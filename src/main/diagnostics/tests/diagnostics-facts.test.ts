@@ -699,6 +699,16 @@ describe('meteredReadings', () => {
     expect(JSON.stringify(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, metered: listed } }).browser.metered)).not.toMatch(/private|integration:/)
   })
 
+  it('states, for each holder, whether the person set its figure or it is the default of its kind, a number or no limit either way', () => {
+    const listed = meteredReadings([
+      { ...reading, kind: 'integration' as const, used: 9, budget: NO_DAILY_LIMIT, figure: 'unasked' as const },
+      { ...reading, kind: 'integration' as const, used: 8, budget: 50_000, figure: 'set' as const },
+      { ...reading, kind: 'site' as const, used: 7, budget: 200_000, figure: 'unasked' as const }
+    ])
+    expect(listed.map(({ kind, budget, figure }) => [kind, budget, figure])).toEqual([['integration', 'no limit', 'unasked'], ['integration', 50_000, 'set'], ['site', 200_000, 'unasked']])
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, metered: listed } }).browser.metered).toEqual(listed)
+  })
+
   it('leaves the figure out of a reading that has none, so a holder\'s own reading keeps its six fields', () => {
     expect(Object.keys(meteredReadings([{ ...reading, used: 5 }])[0] ?? {})).toEqual(['kind', 'code', 'group', 'used', 'budget', 'refused'])
   })

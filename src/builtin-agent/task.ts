@@ -1,5 +1,5 @@
-// One task of the built-in agent: the loop of `pi-agent-core` run over the person's AI model, within the budget of one task, with the person able to
-// stop it, pause it between steps and add words to it. It runs in the agent's hidden page and reaches the model only through the stream function
+// One task of the built-in agent: the loop of `pi-agent-core` run over the person's AI model, with no limit of its own on steps or tokens (it ends when the
+// model has no more to do, when the person stops it or when the browser refuses a call), and with the person able to stop it, pause it between steps and add words to it. It runs in the agent's hidden page and reaches the model only through the stream function
 // it is handed. Everything outside the loop (the clock, the tools, where the record goes) is handed in, so the tests drive it with a stream of their own.
 import { Agent } from '@earendil-works/pi-agent-core'
 import type { AgentEvent, AgentMessage, AgentTool, StreamFn } from '@earendil-works/pi-agent-core'
@@ -8,8 +8,7 @@ import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { INSTRUCTIONS } from './answer.js'
 import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, MAX_STEP_THINKING_CHARS, isFailureEnd, isOpen } from './bounds.js'
 import type { FailureEnd, StoredCall, StoredMessage, StoredStep, StoredTask, TaskState } from './bounds.js'
-import { MAX_CALLS_PER_STEP, endWords, limitReached } from './budget.js'
-import type { LimitHit } from './budget.js'
+import { MAX_CALLS_PER_STEP } from './budget.js'
 import { boundContext } from './context.js'
 import { cardOf, declinedOf, planOf } from './codes/results.js'
 import { FALLBACK_MODE, counted, inMode } from './modes.js'
@@ -45,7 +44,7 @@ export interface TaskResult {
   readonly task: StoredTask
   /** What the conversation keeps as the agent's last words, or null when there are none. `cut`: the agent did not finish them. */
   readonly answer: { readonly text: string, readonly cut: boolean } | null
-  /** How the last request ended, or why the task did: `end`, `length`, `refused`, `cancelled`, `failed`, `step-limit` or `token-limit`. */
+  /** How the last request ended, or why the task did: `end`, `length`, `refused`, `cancelled` or `failed`. */
   readonly stopReason: string
   /** How the call to the model that ended a failed task ended it (`FAILURE_ENDS`). */
   readonly error?: FailureEnd
@@ -91,7 +90,6 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
   let paused = false
   let finished = false
   let prompted = false
-  let limit: LimitHit | null = null
   /** How many requests ran in each mode. */
   let ran: ModeCounts = {}
   let last: AssistantMessage | undefined
@@ -116,11 +114,9 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     toolExecution: 'sequential',
     finishTurn: async ({ message }, signal) => {
       if (message.role !== 'assistant' || message.stopReason === 'error' || message.stopReason === 'aborted') return undefined
-      // Another step follows when the model asked for a tool or the person added words; a limit is checked then, so no step begins past one.
+      // Another step follows when the model asked for a tool or the person added words; a pause holds it here, between steps.
       const more = message.content.some((block) => block.type === 'toolCall') || agent.hasQueuedMessages()
       if (!more) return undefined
-      limit = limitReached(modelSteps(), tokens)
-      if (limit !== null) return { action: 'end' }
       while (paused && !stopRequested && signal?.aborted !== true) await new Promise<void>((resolve) => { release = resolve })
       return stopRequested ? { action: 'end' } : undefined
     }
@@ -185,7 +181,6 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
 
   const ending = (): { state: TaskState, error?: FailureEnd } => {
     if (stopRequested) return { state: 'stopped' }
-    if (limit !== null) return { state: limit }
     if (last?.stopReason === 'aborted') return { state: 'stopped' }
     if (last?.stopReason === 'error') {
       const code = isFailureEnd(last.errorMessage) ? last.errorMessage : 'unavailable'
@@ -196,7 +191,6 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
   }
 
   const answerOf = (ended: TaskState): TaskResult['answer'] => {
-    if (ended === 'step-limit' || ended === 'token-limit') return { text: endWords(ended, steps, tokens), cut: true }
     if (last === undefined) return null
     const text = textOf(last)
     const broken = last.stopReason === 'error' || last.stopReason === 'aborted'
@@ -209,7 +203,7 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     const { state: ended, error } = ending()
     state = ended
     paused = false
-    const stopReason = ended === 'done' ? (last?.rawStopReason ?? 'end') : ended === 'stopped' ? 'cancelled' : ended === 'failed' ? 'failed' : ended
+    const stopReason = ended === 'done' ? (last?.rawStopReason ?? 'end') : ended === 'stopped' ? 'cancelled' : 'failed'
     const result: TaskResult = { task: { ...record(), ...(error === undefined ? {} : { error }) }, answer: answerOf(ended), stopReason, unread: [...unread], ...(error === undefined ? {} : { error }) }
     deps.changed(result.task)
     return result

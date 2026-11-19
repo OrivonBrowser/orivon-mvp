@@ -7,7 +7,6 @@
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { describeFailure } from '../../src/builtin-agent/answer.js'
-import { MAX_TASK_STEPS } from '../../src/builtin-agent/budget.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
@@ -23,6 +22,8 @@ import type { ModelRun } from './model-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
+/** The tool steps queued for a task that calls its model as fast as it can. */
+const FAST_STEPS = 102
 const BUDGET_WORDS = describeFailure('budget')
 const HELD_WORDS = describeFailure('limit')
 
@@ -67,8 +68,8 @@ it('[app:builtin-ai-agent-says-why-a-task-failed] a failed task\'s card says why
       check('a limit taken off again is no limit', await waitFor(async () => ((await open.locator(`${LIMIT_ROW} .budget-use`).textContent()) ?? '').endsWith('(no limit)'), 30_000))
 
       // ---- 2. the agent calls its model faster than the browser lets a page ----
-      // A bucket holds 64 calls and gains 8 a second, so a task of a hundred answers given at once empties it before its step limit when the steps come faster than about
-      // twenty a second; on a slower machine a task ends at the step limit with the bucket lower than it was, and the next one empties it.
+      // A bucket holds 64 calls and gains 8 a second, so a task of a hundred answers given at once empties it before the last answer when the steps come faster than about
+      // twenty a second; on a slower machine a task ends on its last answer with the bucket lower than it was, and the next one empties it.
       let held: Card | undefined
       let panel2 = back as Page
       let rounds = 0
@@ -77,7 +78,7 @@ it('[app:builtin-ai-agent-says-why-a-task-failed] a failed task\'s card says why
       while (held?.state !== 'failed' && rounds < 6) {
         rounds += 1
         await panel2.locator('#new').click()
-        await queueScripts(launched, Array.from({ length: MAX_TASK_STEPS + 2 }, (_, index) => toolStep(`call-${String(index + 1)}`, 'Working.')))
+        await queueScripts(launched, Array.from({ length: FAST_STEPS }, (_, index) => toolStep(`call-${String(index + 1)}`, 'Working.')))
         await say(panel2, 'Keep calling as fast as you can')
         await waitFor(async () => (await lastCard(panel2))?.state !== undefined && !['running', 'paused'].includes((await lastCard(panel2))?.state ?? 'running'), 120_000)
         held = await lastCard(panel2)
@@ -85,7 +86,7 @@ it('[app:builtin-ai-agent-says-why-a-task-failed] a failed task\'s card says why
       // The scripts the task left unused are put away: the next message would take the first of them, and run them as fast as the task ran.
       await queueScripts(launched, [])
       const steps = held?.steps.length ?? 0
-      check('a task whose calls came too fast ends failed, and the card says how far it got and that the browser held its calls back', held?.state === 'failed' && held.heading === `Failed after ${String(steps)} steps` && steps < MAX_TASK_STEPS - 1 && held.failure === HELD_WORDS, JSON.stringify([rounds, held?.state, held?.heading, held?.failure]))
+      check('a task whose calls came too fast ends failed, and the card says how far it got and that the browser held its calls back', held?.state === 'failed' && held.heading === `Failed after ${String(steps)} steps` && steps < FAST_STEPS - 1 && held.failure === HELD_WORDS, JSON.stringify([rounds, held?.state, held?.heading, held?.failure]))
       check('and not that the budget is used up', held?.failure.includes('budget') === false && HELD_WORDS.includes('Trying again can work'))
       check('the passing line says the same', ((await panel2.locator('#error').textContent()) ?? '') === HELD_WORDS)
       const again = await reopened(launched)

@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { Message } from '@earendil-works/pi-ai'
 import { MAX_CONTEXT_MESSAGES } from '../answer.js'
 import { MAX_MESSAGE_CHARS } from '../bounds.js'
-import { MAX_CALLS_PER_STEP, MAX_TASK_STEPS } from '../budget.js'
+import { MAX_CALLS_PER_STEP } from '../budget.js'
+import { LONG_TASK_STEPS } from './records.js'
 import { LOW_WATER, MAX_CONTEXT_BYTES, MAX_REQUEST_BYTES, boundContext } from '../context.js'
 import { MAX_INPUT_MESSAGES, pictureBytes, requestBytes } from '../request.js'
 import { MAX_RESULT_BYTES } from '../untrusted.js'
 import { answered, asking, checkOf, earlierAnswer, problemWith, system, user } from './transcripts.js'
 
-// The request of every step of a task that grows to its step limit, made as the loop makes it: the whole transcript so far, bounded. A request that does not begin
+// The request of every step of a task that grows to a hundred steps, made as the loop makes it: the whole transcript so far, bounded. A request that does not begin
 // with every message the request before it sent is a move of the cut: a provider's cache is lost from the first message that differs, and the Claude Code route ends
 // its program and starts another. A move needs a request over the bound, and takes it down to LOW_WATER of the room the never-cut messages leave, so two moves are
 // more than (1 - LOW_WATER) of that room of added bytes apart, and a task moves at most 1 + (bytes it adds) / ((1 - LOW_WATER) * room) times.
@@ -71,12 +72,12 @@ function run (profile: Profile): Run {
   const images = profile.images === true
   const earlier = Array.from({ length: profile.earlier ?? 0 }, (_, index) => index % 2 === 0 ? user(`${String(index)} ${'h'.repeat(300)}`) : earlierAnswer(`${String(index)} ${'a'.repeat(300)}`))
   const person = user('p'.repeat(MAX_MESSAGE_CHARS))
-  const steps = Array.from({ length: MAX_TASK_STEPS }, (_, n) => profile.step(n))
+  const steps = Array.from({ length: LONG_TASK_STEPS }, (_, n) => profile.step(n))
   const moves: number[] = []
   let sent: Message[] = []
   let largest = 0
   let words = 0
-  for (let upTo = 0; upTo < MAX_TASK_STEPS; upTo += 1) {
+  for (let upTo = 0; upTo < LONG_TASK_STEPS; upTo += 1) {
     const messages = [system(), ...earlier, person, ...steps.slice(0, upTo).flat()]
     const bound = boundContext(messages, earlier.length, images)
     largest = Math.max(largest, total(bound, images))
@@ -109,31 +110,31 @@ const runOf = (name: string): Run => {
 
 describe('the cut of the request over the steps of a task', () => {
   for (const [name, profile] of Object.entries(PROFILES)) {
-    it(`keeps each request of a task of ${String(MAX_TASK_STEPS)} steps of ${name} calls within the bound and moves it no more than the bytes added allow`, () => {
+    it(`keeps each request of a task of ${String(LONG_TASK_STEPS)} steps of ${name} calls within the bound and moves it no more than the bytes added allow`, () => {
       const { moves, largest, added, fixed } = runOf(name)
       expect(largest).toBeLessThanOrEqual(MAX_CONTEXT_BYTES)
       // A request is over the bound on its bytes or on its count of messages, and each has its own room between two moves.
       const earlier = profile.earlier ?? 0
       const byBytes = Math.floor(added.bytes / ((1 - LOW_WATER) * (MAX_CONTEXT_BYTES - fixed.bytes)))
       const byCount = Math.floor(added.messages / ((1 - LOW_WATER) * (MAX_INPUT_MESSAGES - earlier - fixed.messages)))
-      expect(moves.length).toBeLessThanOrEqual(Math.min(MAX_TASK_STEPS, 1 + byBytes + byCount))
+      expect(moves.length).toBeLessThanOrEqual(Math.min(LONG_TASK_STEPS, 1 + byBytes + byCount))
     }, 30_000)
   }
 
   it('moves in a block, a handful of times in a task, once the transcript passes the bound: one step in eight or more, where the steps are of the usual size', () => {
-    expect(runOf('typical').moves.length).toBeLessThanOrEqual(MAX_TASK_STEPS / 8)
-    expect(runOf('heavy').moves.length).toBeLessThanOrEqual(MAX_TASK_STEPS / 5)
+    expect(runOf('typical').moves.length).toBeLessThanOrEqual(LONG_TASK_STEPS / 8)
+    expect(runOf('heavy').moves.length).toBeLessThanOrEqual(LONG_TASK_STEPS / 5)
     expect(runOf('many calls').moves.length).toBeLessThanOrEqual(3)
   })
 
   it('has to move at nearly every step when one step is more than the room between two moves', () => {
-    expect(runOf('extreme').moves.length).toBeGreaterThan(MAX_TASK_STEPS / 2)
+    expect(runOf('extreme').moves.length).toBeGreaterThan(LONG_TASK_STEPS / 2)
   })
 })
 
 describe('the cut of the request over the steps of a task that looks at its site', () => {
   for (const name of ['build and look', 'a look at every step']) {
-    it(`keeps each request of a task of ${String(MAX_TASK_STEPS)} steps of ${name} within the bound on its words and the bound on the whole with its pictures`, () => {
+    it(`keeps each request of a task of ${String(LONG_TASK_STEPS)} steps of ${name} within the bound on its words and the bound on the whole with its pictures`, () => {
       const { largest, words } = runOf(name)
       expect(words).toBeLessThanOrEqual(MAX_CONTEXT_BYTES)
       expect(largest).toBeLessThanOrEqual(MAX_REQUEST_BYTES)
@@ -141,17 +142,17 @@ describe('the cut of the request over the steps of a task that looks at its site
   }
 
   it('moves no more often than the same steps without the looks, one step in eight or fewer, because a picture is cleared only at a move and never because a new look was made', () => {
-    expect(runOf('build and look').moves.length).toBeLessThanOrEqual(MAX_TASK_STEPS / 8)
+    expect(runOf('build and look').moves.length).toBeLessThanOrEqual(LONG_TASK_STEPS / 8)
     expect(runOf('build and look').moves.length).toBeLessThanOrEqual(runOf('typical').moves.length)
   })
 
   it('moves at most every other step when every step is a look at the largest picture there is, since each picture is a third of the room', () => {
-    expect(runOf('a look at every step').moves.length).toBeLessThanOrEqual(MAX_TASK_STEPS / 2)
+    expect(runOf('a look at every step').moves.length).toBeLessThanOrEqual(LONG_TASK_STEPS / 2)
   })
 
   it('is the cut of a task that never looked, when the model reads no picture: nothing of a picture is counted', () => {
     const { largest, moves } = runOf('build and look, no pictures')
     expect(largest).toBeLessThanOrEqual(MAX_CONTEXT_BYTES)
-    expect(moves.length).toBeLessThanOrEqual(MAX_TASK_STEPS / 8)
+    expect(moves.length).toBeLessThanOrEqual(LONG_TASK_STEPS / 8)
   })
 })

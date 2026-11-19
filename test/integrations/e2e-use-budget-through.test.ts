@@ -2,7 +2,7 @@
 // test/apps/integrations/meter-site/ answers a code of its own and asks the metered group inside the calls it answers, so a site that asks for
 // the relay's code draws a question with a box: the unit the relay spends, the relay by its name, a start that holds a site to what it was
 // held to before the box existed. The number left there is the most the site spends through the relay in a day, whatever half of the relay's
-// budget comes to; the relay's total still refuses every site once it is spent.
+// budget comes to; a limit the person sets on the relay still refuses every site once it is spent.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-through.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -10,7 +10,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, answeringWith, noNativeDialogs, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { openSite } from './code-support.js'
-import { RELAY_CODE, callCode, launchMeter } from './meter-support.js'
+import { RELAY_CODE, callCode, launchMeter, relayEntry, setRelayLimit } from './meter-support.js'
 import type { MeterRun } from './meter-support.js'
 import { askUseTracked, readRows } from './use-support.js'
 
@@ -26,7 +26,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** Each ask reports 60,000 tokens of the relay's 200,000 a day. */
+/** Each ask reports 60,000 tokens: the relay has no limit of its own until the person sets one, and a site is held to half of the default, 200,000 tokens, until its question sets a figure. */
 const ASK = { report: 60_000, maxTokens: 10 }
 const ANSWERED = { ok: true, value: { text: 'done', usage: { tokens: 60_000 } } }
 const REFUSED = { ok: true, value: { text: 'refused: limit' } }
@@ -66,8 +66,9 @@ it('[app:use-budget-asked-through-integration] the question of a code an integra
   await untouched.site.close()
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:use-budget-asked-through-integration] a site that is asked again is not asked a second time, and the integration\'s total still refuses a site that has room left in its figure', async () => {
+it('[app:use-budget-asked-through-integration] a site that is asked again is not asked a second time, and a limit the person set on the integration still refuses a site that has room left in its figure', async () => {
   await run.reset()
+  await setRelayLimit(await relayEntry(run), '200,000', '180,000 of 200,000 tokens used today')
   const wide = await openSite(run.app, run.chrome, 'through-wide')
   const asked = askUseTracked(wide.site, wide.view, [RELAY_CODE])
   const panel = await waitQuestion(run.app)
@@ -79,7 +80,7 @@ it('[app:use-budget-asked-through-integration] a site that is asked again is not
 
   const again = await askUseTracked(wide.site, wide.view, [RELAY_CODE]).outcome
   expect(again, 'the second ask is answered from the grant, with no question').toMatchObject({ handles: [{ code: RELAY_CODE }] })
-  expect(await callCode(wide.site, wide.view, RELAY_CODE, 'relay', [ASK]), 'the relay has twenty thousand of its day left from the sites before, so this one is answered').toEqual(ANSWERED)
+  expect(await callCode(wide.site, wide.view, RELAY_CODE, 'relay', [ASK]), 'the relay has twenty thousand of its limit left from the sites before, so this one is answered').toEqual(ANSWERED)
   expect(await callCode(wide.site, wide.view, RELAY_CODE, 'relay', [ASK]), 'the relay\'s day of two hundred thousand is spent, whatever the site\'s figure says').toEqual(REFUSED)
   await wide.site.close()
 }, QA_TEST_TIMEOUT_MS)

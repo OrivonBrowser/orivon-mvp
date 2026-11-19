@@ -176,7 +176,7 @@ version, on or off); for each of the eight apps holding the most network connect
 holds and how many it may (numbers only, never the app's name or address); for each of the eight
 metered groups used or refused most today (for now the groups that spend your AI model), who holds
 the grant (a site, an installed integration or an extension), the group's name, how much it has used today,
-the daily budget you gave it, or the words "no limit" for the AI agent that comes with Orivon while you have set none, and how many of its calls were refused (numbers and the group's
+the daily budget it holds, or the words "no limit" for an installed integration (the AI agent that comes with Orivon included) while you have set none, whether you set that budget or it is the default for that kind of holder, and how many of its calls were refused (numbers and the group's
 public name, never the site or integration, and never what a call asked or answered); how many
 times you set a daily budget this session, as a count for each kind of holder (a site, an installed
 integration or an extension), never which one or what number; for the AI agent, whether you switched AI agents on, the short id the
