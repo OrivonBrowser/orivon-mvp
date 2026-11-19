@@ -12,6 +12,7 @@ import { keysOf } from '../../integrations/registry-model.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
 import { isReservedNamespace, isReservedScheme } from '../../integrations/reserved.js'
 import { isReservedOrigin } from '../../integrations/reserved-origin.js'
+import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import { subjectOfDeclaration, subjectOfEntry } from '../../integrations/revocations.js'
 import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -80,6 +81,8 @@ export interface DeclarationContext {
   readonly alongside?: readonly Integration[]
   /** Leaves out the checks that this build can run the declaration's hosting, and a Crypto's or an Address list's coins. Only a test build's install seam sets it. */
   readonly skipRunnableGate?: boolean
+  /** The origin is a folder on this computer served to the install by the one runner that loads folders: an origin under the unpacked name is refused without it. */
+  readonly unpacked?: true
   /** The declaration is to run for its site alone, with no install: what a Crypto and the person's Account may be used for differs from an install's. */
   readonly onTheFly?: true
   /** Why Orivon has turned off what the subject names, if it has (`IntegrationsService.revocationFor`). */
@@ -156,7 +159,7 @@ function pageContentRefusal (declaration: Integration): Refusal | null {
 
 function checksOf (declaration: Integration, context: DeclarationContext, uses: readonly PlannedUse[]): readonly Refusal[] {
   const { origin, entries, standards, alongside = [] } = context
-  if (integrationPrincipal(origin, declaration.id) === null || isReservedOrigin(origin)) return [unsafeOrigin(origin)]
+  if (integrationPrincipal(origin, declaration.id) === null || isReservedOrigin(origin) || (isUnpackedOrigin(origin) && context.unpacked !== true)) return [unsafeOrigin(origin)]
   const turnedOff = context.revocationFor(subjectOfDeclaration(declaration, origin, declarationHashOf(declaration)))
   if (turnedOff !== undefined) return [revoked(turnedOff)]
   const gate = context.skipRunnableGate === true ? null : runnableRefusal(declaration)
@@ -265,6 +268,8 @@ export interface InstallPlanDeps {
   readonly now: () => number
   /** See `DeclarationContext.skipRunnableGate`. */
   readonly skipRunnableGate?: boolean
+  /** See `DeclarationContext.unpacked`. Set in the runner's deps and never by a request. */
+  readonly unpacked?: true
 }
 
 export interface InstallPlanRequest {
@@ -356,7 +361,7 @@ function itemOf (declaration: Integration, others: readonly Integration[], read:
   const entries = deps.integrations.entries()
   const id = registryIdOf(origin, declaration)
   const refusals = [
-    ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}) }, uses),
+    ...checksOf(declaration, { origin, entries, standards: deps.standards, alongside: others, revocationFor: deps.integrations.revocationFor, ...(deps.skipRunnableGate === true ? { skipRunnableGate: true } : {}), ...(deps.unpacked === true ? { unpacked: true as const } : {}) }, uses),
     ...libraryRefusals(declaration, others, origin, kept, entries),
     ...(deps.integrations.holdsUnreadableId(id) && !entries.some((entry) => entry.id === id) ? [heldEntryRefusal(deps.integrations, id, declaration.name)] : [])
   ]

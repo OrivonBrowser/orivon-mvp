@@ -17,6 +17,8 @@ import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
+import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
+import { unpackedSite } from './unpacked-words.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseVia, UsesSource } from './uses-facts.js'
 
@@ -126,6 +128,20 @@ export function withVerified (list: PageList, isVerified: (id: string) => boolea
   return {
     ...list,
     rows: list.rows.map((row) => !row.builtIn && asked(row) && isVerified(row.id) ? { ...row, verified: true as const } : row)
+  }
+}
+
+/**
+ * `list` with each row of an integration loaded from a folder drawing `Unpacked · <the folder's name>` where a site is drawn, and `Unpacked` alone when
+ * `folderName` no longer knows the folder. Such a row is never a site's and never the browser's, so it is never drawn as one or as 'Built in'.
+ */
+export function withUnpacked (list: PageList, folderName: (origin: string) => string | undefined): PageList {
+  return {
+    ...list,
+    rows: list.rows.map((row) => {
+      const origin = row.site === undefined ? undefined : `https://${row.site}`
+      return origin !== undefined && isUnpackedOrigin(origin) ? { ...row, site: unpackedSite(folderName(origin)) } : row
+    })
   }
 }
 

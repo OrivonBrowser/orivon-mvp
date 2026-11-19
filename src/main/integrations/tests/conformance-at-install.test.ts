@@ -159,7 +159,7 @@ describe('checkProvides', () => {
     const invokeFor = (_integration: Integration, code: string): ConformanceInvoke => async (fn) => { reached.push(`${code}.${fn}`); return { provider: 'A', level: 2 } }
     const result = await checkProvides(score, 'Score', depsOver({}, { registry: registryOf, invokeFor }))
     expect(reached).toEqual(['WEB3_SCORE_0_1.websiteScore'])
-    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Score did not pass the tests for WEB3_SCORE_0_1: 1 of 1 failed.' } })
+    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Score did not pass the tests for WEB3_SCORE_0_1: 1 of 1 failed.', detail: 'websiteScore answered {"level":2,"provider":"A"}, expected {"level":3,"provider":"A"}' } })
   })
 
   it('says the build cannot run a page or component resolver when it has no way to reach it, rather than failing its tests', async () => {
@@ -200,7 +200,7 @@ describe('checkProvides', () => {
     it('refuses in the words of the code and the tests of its groups that failed', async () => {
       const invokeFor = (): ConformanceInvoke => async () => ({ made: 'up' })
       const result = await checkProvides(node(['ETH_NET_0_1_READONLY']), 'Node', depsOver({}, { registry: official, invokeFor }))
-      expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 5 failed.' } })
+      expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Node did not pass the tests for ETH_NET_0_1_READONLY: 2 of 5 failed.', detail: 'getBalance answered, expected invalid; getLogs answered, expected limit' } })
     })
 
     it('stops at the first code that fails and says which', async () => {
@@ -243,7 +243,7 @@ describe('checkProvides for a name resolver', () => {
   it('refuses a resolver that fails the vectors of the code it lists, and names that code', async () => {
     const invokeFor = (): ConformanceInvoke => async () => ({ made: 'up' })
     const result = await checkProvides(resolver(['NAMES_0_3']), 'Sol', depsOver({}, { registry: official, invokeFor }))
-    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Sol did not pass the tests for NAMES_0_3: 1 of 1 failed.' } })
+    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Sol did not pass the tests for NAMES_0_3: 1 of 1 failed.', detail: 'resolve answered, expected invalid' } })
   })
 
   it('reports no tests, never a pass, for a code whose standard this build does not hold', async () => {
@@ -319,7 +319,7 @@ describe('checkProvides for a protocol', () => {
   it('turns away a provider that answers a scheme it does not serve', async () => {
     const lax: ConformanceInvoke = async (fn, args) => fn === 'mount' ? { mountId: 'm1', identity: null, problem: null, detail: null } : await serving()(fn, args)
     const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => lax }))
-    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Fix did not pass the tests for PROTOCOL_0_1: 1 of 5 failed.' } })
+    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Fix did not pass the tests for PROTOCOL_0_1: 1 of 5 failed.', detail: 'mount answered, expected invalid' } })
   })
 
   const schemeFileOf = (...vectors: ReturnType<typeof spelling>[]): SchemeFile => ({ format: 'orivon-scheme/1', scheme: 'fixproto', vectors } as unknown as SchemeFile)
@@ -335,7 +335,7 @@ describe('checkProvides for a protocol', () => {
 
   it('turns the install away when one of those tests fails, counting it with the module\'s', async () => {
     const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => serving(), extraConformance: extraOver(spelling('ABC', 'ABC')) }))
-    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Fix did not pass the tests for PROTOCOL_0_1: 1 of 6 failed.' } })
+    expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Fix did not pass the tests for PROTOCOL_0_1: 1 of 6 failed.', detail: 'canonical answered {"name":"abc","refusal":null}, expected {"name":"ABC","refusal":null}' } })
   })
 
   it('runs only the module\'s vectors when the hook reports nothing', async () => {

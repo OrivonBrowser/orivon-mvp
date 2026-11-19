@@ -12,6 +12,7 @@ import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { KEY_KIND_BY_TYPE, allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
@@ -199,10 +200,12 @@ const BUILT_IN_ACCOUNT = 'It signs there from the same keys. Creating or importi
 const EXTENSION_WORDS = 'Whether an extension runs in a private window is set on the extensions page, in its details.'
 const VAULT_WORDS = 'Saved passwords are not offered in a private window.'
 const PAYMENT_WORDS = 'Payments are not available in a private window.'
+const UNPACKED_WORDS = 'An unpacked integration never runs in a private window'
 
 /** What the switch 'Allow in private windows' says it does for this integration. */
-export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'> & { id?: string }): string {
+export function privateWindowsWords (entry: Pick<IntegrationEntry, 'builtIn' | 'type'> & { id?: string, origin?: string }): string {
   if (entry.type === 'payment') return PAYMENT_WORDS
+  if (entry.origin !== undefined && isUnpackedOrigin(entry.origin)) return UNPACKED_WORDS
   if (entry.type === 'extension') return EXTENSION_WORDS
   if (entry.id === VAULT_ENTRY_ID) return VAULT_WORDS
   if (entry.builtIn && entry.type !== 'ai-agent') return `${entry.type === 'account' ? BUILT_IN_ACCOUNT : BUILT_IN_WORDS} ${LATER}`
@@ -375,7 +378,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     budgets: first.principal === undefined ? [] : facts.budgets?.rowsFor(first.principal) ?? [],
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
     update: { ...(first.declarationHash === undefined || first.builtIn ? {} : { hash: first.declarationHash }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
-    privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
+    privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension' && (first.origin === undefined || !isUnpackedOrigin(first.origin)), allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn,
     ...(!first.builtIn && first.origin !== undefined && first.declaration !== undefined && facts.keptFiles?.(first.origin, first.declaration) === true ? { removeWarning: KEPT_REMOVE_WARNING } : {})

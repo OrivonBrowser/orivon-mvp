@@ -147,8 +147,9 @@ export async function checkProvides (declaration: Integration, name: string, dep
     const more = await deps.extraConformance?.(declaration, code, invoke ?? unavailable)
     const report = more === undefined ? own : addReports(own, more)
     if (report.failed.length > 0) {
-      console.warn(`[integrations] ${name} failed its tests for ${code}: ${report.failed.map((failure) => `${failure.fn} ${failure.reason}`).join('; ')}`)
-      return { refusal: conformanceFailed(name, code, report.failed.length, report.ran) }
+      const detail = report.failed.map((failure) => `${failure.fn} ${failure.reason}`).join('; ')
+      console.warn(`[integrations] ${name} failed its tests for ${code}: ${detail}`)
+      return { refusal: conformanceFailed(name, code, report.failed.length, report.ran, detail) }
     }
     total = total === undefined ? report : addReports(total, report)
   }

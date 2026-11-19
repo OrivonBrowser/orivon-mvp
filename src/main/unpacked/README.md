@@ -3,25 +3,36 @@
 **What lives here.** The pieces that let a developer load an integration from a folder as the install loads one from a site, without the folder
 ever being a site. The folder is read once into memory and served to the install at an origin no site can hold
 ([`../../integrations/unpacked-origin.ts`](../../integrations/unpacked-origin.ts), under `unpacked.invalid`), so what runs is the pinned copy taken at
-one moment and never the live folder. This directory holds the reading and the record; no runner installs from a folder yet, and no file outside
-this directory imports it.
+one moment and never the live folder. Adding a folder and reloading it are the install and the update the integrations directory already runs: this
+directory swaps only where the files come from, who is said to publish them and how the question names them, and records which folders were added.
+No file outside this directory imports it yet, and no request carries anything that reaches it: a page, a message or a test hook cannot ask for it.
 
 | File | Job |
 |---|---|
+| `unpacked-install.ts` | `createUnpackedInstall`: `add(path, caller, signal)`, `reload(origin, caller, signal)`, `remove(origin, caller, signal)`, `list()` and `lastOutcome(origin)`. An add of a folder with no rows is the install question; an add of one that has rows is a reload; a reload of a folder whose rows are gone installs it afresh. A reload is `integration-updates.ts`'s `reload`: nothing is asked when only code changed, the update question is asked when a declaration widened, and a folder that fails the install's checks leaves what runs as it was. The result is a `FolderOutcome` (`loaded`, `unchanged`, `cancelled` or `refused`, with the words and the check's detail for the developer); a refusal is noted for a report (`unpacked-refused:<code>`) and shown on the folder's card while the folder is as it was refused. The folder's record is written only after the install succeeds |
+| `unpacked-runner.ts` | `unpackedRunnerDeps`: the install's own deps with the parts a folder swaps. The manifest and the files come from the folder's memory (`../shipped-bundle/files-fetch.ts`), the bundle store pins the folder's files, nobody is said to publish them (`unobservable`, so no later look compares a publisher), no provider has rated them, the question names the folder (`source`), and `unpacked: true` lets the plan accept the folder's origin. The site's update look and the site's extensions are removed. Nothing else is replaced |
+| `folder-read.ts` | `readFolder(path)`: the real path, the files (`folder-files.ts`), the origin made from the path, the manifest and the bundle hash of the listed files, or why the folder is refused, in words for the person who made it |
 | `folder-files.ts` | `readFolderFiles(realPath)`: the files of a folder by canonical path, or why it is refused. A symbolic link or a file that is neither a file nor a folder is refused, a name that starts with a dot is left out (but the `.well-known` folder at the top), a name no site could serve is refused, and the folder may hold no more than the bundle's own caps allow (`MAX_BUNDLE_ENTRIES`, `MAX_BUNDLE_BYTES`, `MAX_ASSET_BYTES`) |
 | `unpacked-store.ts` | `createUnpackedStore`: `<profile>/integrations/unpacked.json`, `{ version: 1, folders: [{ origin, path, bundleHash, addedAt }] }`, read when first asked and written only when it changes. A file it cannot use is copied beside itself, as the integrations stores do; with no profile folder (a private window) it is in memory only |
 
-The files the bundle hash covers, and the files served as a site, are not here: `../shipped-bundle/listed-files.ts` and
+The words that name a folder in a question and in a row (`UNPACKED_SOURCE_FACT`, `unpackedOriginLine`, `unpackedSite`) are in
+[`../integrations/unpacked-words.ts`](../integrations/unpacked-words.ts), so the install and update questions and the page's rows draw them without
+importing this directory. The files the bundle hash covers, and the files served as a site, are not here either: `../shipped-bundle/listed-files.ts` and
 `../shipped-bundle/files-fetch.ts`, which the pre-installed sites use as well.
+
+An integration loaded from a folder never runs in a private window (`allowedInPrivateWindows` in [`../../integrations/registry-model.ts`](../../integrations/registry-model.ts)),
+and the plan refuses its origin unless the deps made here say a folder is being installed (`install-plan.ts`). The one place `unpacked: true` is set is `unpacked-runner.ts`.
 
 **Tied to Electron?** No: none of these files imports `electron`, and they run under plain vitest.
 
 **What it depends on.** [`../../integrations/unpacked-origin.ts`](../../integrations/unpacked-origin.ts) (what an unpacked origin is),
-[`../../broker/policy/`](../../broker/policy/) (the bundle caps and the canonical path), [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts),
-[`../integrations/`](../integrations/) (`stored-file.ts` and `kept-stores.ts`, how a small JSON file is read, set aside and reported),
-[`../diagnostics/`](../diagnostics/) (`noteProblem`).
+[`../../broker/policy/`](../../broker/policy/) (the bundle caps, the canonical path and the principal), [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts),
+[`../../loader/fetch/manifest-at-root.ts`](../../loader/fetch/manifest-at-root.ts) (reads the manifest from the folder's files),
+[`../integrations/`](../integrations/) (`install-runner.ts` and `integration-updates.ts`, which this directory drives, and `stored-file.ts` and `kept-stores.ts`, how a small JSON file is read, set aside and reported),
+[`../shipped-bundle/`](../shipped-bundle/), [`../consent/`](../consent/) (the caller of a question), [`../diagnostics/`](../diagnostics/) (`noteProblem`).
 
-**What it must never import.** `electron`, the renderer, the preload, IPC, `../install/` or anything on the path a request travels into the install
-(`../integrations/install-runner.ts`, `install-plan.ts`, `install-entry-points.ts`): nothing here is reachable from a page or a message.
+**What it must never import.** `electron`, the renderer, the preload, IPC, `../install/` or `../integrations/install-entry-points.ts`: nothing here is
+reachable from a page or a message. It may import `../integrations/install-runner.ts` and `integration-updates.ts`, since those are what it drives, and
+`../integrations/install-plan.ts` and the entry points that carry a request into the install must never import it.
 
 **Owner stream.** `integrations`.
