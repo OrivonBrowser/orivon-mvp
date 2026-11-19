@@ -1055,7 +1055,9 @@ this is the one door it has instead: a click on a link, a script's `window.open`
 names, in front and beside the tab, with nothing passed but the name. The link is read as exactly `orvint://GUI/<name>` (the scheme and the
 word GUI in any case, one trailing slash, a name that is a package name); any other link of the scheme, with a query, a fragment, an escape
 or another place, does nothing and leaves a line in the report. A page opens one only for a press of the person (the input the browser
-process saw in that tab, in the last five seconds, once for each press), so a script that fires the link opens nothing. No integration
+process saw in that tab, in the last five seconds, once for each press), so a script that fires the link opens nothing. That press is one mark for the whole tab, so a
+frame of another site cannot use it: a click or navigation opens only when the page's own frame sent it, and a `window.open` only while no frame of another site is in the
+page. No integration
 claims `orvint`: a protocol or a link scheme that lists it, or a scheme that starts with it, is refused at install, and no program or app is
 offered a link of it. The page the link opens acts on nothing without a press of its own.
 

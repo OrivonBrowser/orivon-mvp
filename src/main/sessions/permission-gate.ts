@@ -69,9 +69,12 @@ const guiLinks = createGuiLinks<WebContents>({
   log: (line) => { console.warn(line) }
 })
 
-/** An `orvint:` link the page of `tab` opened with `window.open`: the same door, the same press, as a link it followed. True only when the page of a package was opened. */
-export function openGuiLink (tab: WebContents, url: string): boolean {
-  return guiLinks(tab, url, originFromUrl(tab.getURL()))
+/**
+ * An `orvint:` link the page of `tab` opened with `window.open`: the same door, the same press, as a link it followed. `window.open` does not say which frame
+ * called it, so `ownPage` is whether the tab has no frame of another site at all (`ownPageOnly`). True only when the page of a package was opened.
+ */
+export function openGuiLink (tab: WebContents, url: string, ownPage: boolean): boolean {
+  return guiLinks(tab, url, originFromUrl(tab.getURL()), ownPage)
 }
 
 const externalLinks = createExternalLinks({
@@ -81,7 +84,7 @@ const externalLinks = createExternalLinks({
   // The press a link that skips the question needs: the same input the door of a package's page reads.
   person: { fresh: (tab) => sitePopups.personInput(tab as unknown as WebContents), spend: (tab) => sitePopups.spendInput(tab as unknown as WebContents), pageOf: (tab) => originFromUrl((tab as unknown as WebContents).getURL()) },
   offered: () => protocolOffer,
-  guiLink: (tab, url, from) => { guiLinks(tab as unknown as WebContents, url, from) }
+  guiLink: (tab, url, from, ownPage) => { guiLinks(tab as unknown as WebContents, url, from, ownPage) }
 })
 
 /**

@@ -124,8 +124,8 @@ export interface PopupHost {
   popupBlocked?: (details: HandlerDetails, opener: PopupOpener) => boolean
   /** Asks the person whether `url`, an address another program on the computer handles, may be handed to it: what a click on a link to it does. `byPerson` says the person's own press led to the open, which is spent by now. Absent in a test with no gate: such an open does nothing. */
   openExternal?: (url: string, byPerson: boolean) => void
-  /** Takes an `orvint:` link the page opened (`../sessions/gui-links.ts`): the door decides, by the person's own press, whether the page of a package opens. Absent in a test with no door: such an open does nothing. */
-  openGuiLink?: (url: string) => void
+  /** Takes an `orvint:` link the page opened (`../sessions/gui-links.ts`): the door decides, by the person's own press, whether the page of a package opens. `ownPage` is `ownPageOnly`'s answer, as a window open does not say which frame made it. Absent in a test with no door: such an open does nothing. */
+  openGuiLink?: (url: string, ownPage: boolean) => void
   /** What opening `url` from a routed app's page asks the person, or undefined when nothing: the page is not a routed app's, or the address stays inside its sessions (route/leave-decision.ts). Absent in a test with no routes. */
   leaveFor?: (url: string, from: PopupOpener) => Leave | undefined
   /** Asks that question for the opener's tab and makes ready what the answer needs. Absent: such an open is cancelled. */
@@ -323,7 +323,7 @@ export function windowOpenHandler (
     if (host.atCapacity()) return { action: 'deny' }
     // Ahead of the blocker, which would count the link as a pop-up and spend the press the door reads: the link opens no window of its own, whatever it says.
     if (isOrvintLink(details.url)) {
-      host.openGuiLink?.(details.url)
+      host.openGuiLink?.(details.url, host.ownPageOnly?.() === true)
       return { action: 'deny' }
     }
     const from = opener()
