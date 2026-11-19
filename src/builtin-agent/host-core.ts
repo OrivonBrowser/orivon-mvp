@@ -5,9 +5,8 @@ import type { AgentTool } from '@earendil-works/pi-agent-core'
 import type { AgentMode } from '../contracts/index.js'
 import { describeFailure, instructionsFor, readsPictures } from './answer.js'
 import type { ModelHandle } from './answer.js'
-import { MAX_CONVERSATIONS, MAX_STORED_BYTES, hasRoom, makeRoom, titleOf, withTask } from './bounds.js'
+import { MAX_CONVERSATIONS, MAX_OUTPUT_TOKENS, MAX_STORED_BYTES, hasRoom, makeRoom, titleOf, withTask } from './bounds.js'
 import type { StoredConversation, StoredTask } from './bounds.js'
-import { outputLimit } from './budget.js'
 import type { CodeAccess } from './codes/access.js'
 import { CHECK_SITE_TOOL } from './codes/check-site.js'
 import { PLAN_TOOL } from './codes/plan-tool.js'
@@ -170,7 +169,7 @@ export function createAgentHost (deps: HostDeps): AgentHost {
       id: started.id,
       after: started.after,
       history: conversation.messages.slice(0, -1),
-      streamFn: respondStreamFn({ model, conversationId: conversation.id, outputLimit: () => outputLimit(turn.task?.tokens() ?? 0), images }),
+      streamFn: respondStreamFn({ model, conversationId: conversation.id, outputLimit: () => MAX_OUTPUT_TOKENS, images }),
       images,
       instructions: instructionsFor({ planned, checks, notAllowed: made?.notAllowed ?? [], off: made?.off ?? [] }),
       ...(modes === undefined ? {} : { modes }),

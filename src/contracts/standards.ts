@@ -81,9 +81,12 @@ export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterab
  * in flight. A call the page cancels, or one that times out, keeps its place
  * among them until the integration has finished its work.
  *
- * Some groups are metered, a language model's tokens for one: the person's
- * grant of such a group carries a daily budget, and the browser counts what each
- * call used against it. A call, or a stream, started once the day's total has
+ * Some groups are metered, a language model's tokens for one: the browser
+ * counts what each call used, and a site's grant of such a group carries a daily
+ * budget by default, which the person can change. An integration's grant carries
+ * none unless the person sets one, and is then never refused for the day's total;
+ * a site that reaches the group through such an integration is held to a daily
+ * figure of its own. A call, or a stream, started once the day's total has
  * reached the budget rejects `'limit'` with `platformCode` `BUDGET_REASON`, before
  * any provider is asked, until local midnight or until the person raises the
  * budget. A call under way when the budget is crossed finishes. What a call used

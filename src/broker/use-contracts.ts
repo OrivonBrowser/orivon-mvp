@@ -50,7 +50,7 @@ export type CodeGrantDecision = 'not-now' | 'this-time' | 'remembered'
 /** What the person answered: how long, and which groups of which asked code they left on. */
 export interface CodeGrantAnswer {
   readonly decision: CodeGrantDecision
-  /** `budgets` holds the daily budget the person set for a metered group among `groups`, a number or no limit; a metered group left out of it gets the browser's default. */
+  /** `budgets` holds the daily budget the person set for a metered group among `groups`, a number or no limit; a metered group left out of it gets the default of the holder's kind: for a site and an extension a number, for an integration no limit. */
   readonly groups: ReadonlyArray<{
     readonly code: string
     readonly groups: readonly string[]
@@ -204,7 +204,10 @@ export interface BudgetReading {
   readonly budget: DailyBudget | null
   /** Calls refused today for a spent budget. Refusals are the integration's, so a site's use through it counts none. */
   readonly refused: number
-  /** For a site's use through an integration: whether the budget is a figure the person set for the site, or the share it is held to when none was set. */
+  /**
+   * Whether the budget is a figure the person set (`set`) or what the browser gives when none was (`unasked`: the default of the holder's kind). For a site's use
+   * through an integration, the figure the person set for the site or the share it is held to when none was set. Absent when the holder's grant has gone.
+   */
   readonly figure?: 'set' | 'unasked'
 }
 

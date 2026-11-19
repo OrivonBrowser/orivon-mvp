@@ -3,6 +3,7 @@
 // the type it should.
 
 import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
+import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
 
 export type CodeGrantDuration = 'remembered' | 'this-time'
@@ -22,8 +23,9 @@ export interface CodeGrant {
   readonly givenUnder?: GivenUnder
   /**
    * For a group the module meters: the most the holder may use in a local day, in the unit of the module's meter, or `NO_DAILY_LIMIT` when
-   * the holder has none. Absent on a row written before the group was metered, which the browser treats as the default budget; set by the
-   * person's answer or by the browser's default.
+   * the holder has none. Absent on a row the person never gave a figure for, which the browser reads as the default of the holder's kind
+   * (`defaultBudgetOf`): no limit for an integration, `DEFAULT_DAILY_BUDGET` for a site and an extension. A site's and an extension's row may
+   * also hold that default as a number, which the browser wrote and reads as unchosen (`isChosenBudget`).
    */
   readonly dailyBudget?: DailyBudget
   /**
@@ -44,8 +46,29 @@ export interface ThroughBudget {
 /** Entries one row may hold: an integration meters few groups, and the newest are kept. */
 export const MAX_THROUGH_BUDGETS = 4
 
-/** The daily budget a grant of a metered group gets when nothing else says (provisional: what a few long conversations come to). */
+/** The daily budget a site's and an extension's grant of a metered group gets when nothing else says (provisional: what a few long conversations come to). */
 export const DEFAULT_DAILY_BUDGET = 200_000
+
+/**
+ * What a holder of this kind may use of a metered group in a local day when the person set no figure: an integration has no limit, because it is
+ * software the person installed to work for them and a day's budget would stop it in the middle of its work; a site and an extension get
+ * `DEFAULT_DAILY_BUDGET`, so a page the person only visited cannot spend without one. A site that reaches a model through an integration with no
+ * limit is still held to a figure of its own (`unaskedShareOf`).
+ */
+export const defaultBudgetOfKind = (kind: 'site' | 'integration' | 'extension'): DailyBudget => kind === 'integration' ? NO_DAILY_LIMIT : DEFAULT_DAILY_BUDGET
+
+/** The default budget of a principal that holds grants; that of a site for anything else, so a string that names no holder is never given more than a site. */
+export const defaultBudgetOf = (principal: Principal): DailyBudget => defaultBudgetOfKind(parsePrincipal(principal)?.kind === 'integration' ? 'integration' : 'site')
+
+/** The daily budget a row gives its group: the figure it holds, else the default of its holder's kind. */
+export const budgetOfGrant = (grant: Pick<CodeGrant, 'principal' | 'dailyBudget'>): DailyBudget => grant.dailyBudget ?? defaultBudgetOf(grant.principal)
+
+/**
+ * Whether a row's figure is one the person chose: a figure is held, and it is not the number the browser wrote for a site or an extension that was
+ * asked nothing. An integration's row never holds its default (that is no limit, and is not written), so any figure it holds is the person's.
+ */
+export const isChosenBudget = (grant: Pick<CodeGrant, 'principal' | 'dailyBudget'>): boolean =>
+  grant.dailyBudget !== undefined && (defaultBudgetOf(grant.principal) === NO_DAILY_LIMIT || grant.dailyBudget !== DEFAULT_DAILY_BUDGET)
 
 /** The part of a holder's budget that a site starts from, and is held to when no figure was asked of it: half, rounded down. */
 export const UNASKED_SHARE = 0.5
@@ -99,6 +122,23 @@ export const reachedBudget = (used: number, budget: DailyBudget): boolean => bud
 
 /** A remembered grant as stored: the principal is the file's, and the duration is always `remembered`. */
 export type PersistedCodeGrant = Omit<CodeGrant, 'principal' | 'duration'>
+
+/** The number a file that carries no `chosenBudgets` mark holds in the row of every holder that was asked nothing about a metered group. */
+const UNMARKED_FILE_DEFAULT = 200_000
+
+/**
+ * The rows of a file that carries no `chosenBudgets` mark. Such a file puts a number in the row of every holder that was asked nothing, so an
+ * integration's row holding exactly `UNMARKED_FILE_DEFAULT` is read as one the person did not choose and has no figure, which is no limit; any
+ * other figure is kept. A file that is written back carries the mark, and from then on every figure an integration's row holds is the person's.
+ */
+export function withoutUnchosenBudgets (principal: Principal, rows: readonly PersistedCodeGrant[]): readonly PersistedCodeGrant[] {
+  if (parsePrincipal(principal)?.kind !== 'integration') return rows
+  return rows.map((row) => {
+    if (row.dailyBudget !== UNMARKED_FILE_DEFAULT) return row
+    const { dailyBudget: _unchosen, ...rest } = row
+    return rest
+  })
+}
 
 /** Rows one principal may hold, in memory and on disk. */
 export const MAX_CODE_GRANTS_PER_PRINCIPAL = 512

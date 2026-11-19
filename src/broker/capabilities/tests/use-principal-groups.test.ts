@@ -6,7 +6,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { meteredModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
-import { DEFAULT_DAILY_BUDGET } from '../../grants/code-grant-storage.js'
+import { NO_DAILY_LIMIT } from '../../grants/code-grant-storage.js'
 import { MeterLedger } from '../../grants/meter-ledger.js'
 import { extensionPrincipal, integrationPrincipal } from '../../policy/principal.js'
 import type { CodeGrantAnswer } from '../../use-contracts.js'
@@ -120,6 +120,6 @@ describe('what a forget and a grant again would have dropped', () => {
     const { use } = holding()
     use.forgetPrincipal(AGENT)
     use.grantPrincipal(AGENT, use.plan(SITE, [CODE]), allow(['spend']), { askedAtInstall: true })
-    expect(use.budgets.holdings(AGENT)).toEqual([{ code: CODE, group: 'spend', unit: 'tokens', budget: DEFAULT_DAILY_BUDGET, used: 0, refused: 0 }])
+    expect(use.budgets.holdings(AGENT)).toEqual([{ code: CODE, group: 'spend', unit: 'tokens', budget: NO_DAILY_LIMIT, used: 0, refused: 0 }])
   })
 })
