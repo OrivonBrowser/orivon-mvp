@@ -123,6 +123,13 @@ export function startMetering (options: MeteringOptions): MeteredCall | null {
   }
 }
 
+/** What the router needs to put a refused call to the person: the budgets it reads the spent figure from, the asker, and the clock. Each is read at the call. */
+export interface AskingOptions {
+  readonly budgets?: (() => UseBudgets | undefined) | undefined
+  readonly askSpent?: (() => AskSpentSite | undefined) | undefined
+  readonly now: () => number
+}
+
 /**
  * Puts the refusal `error` to the person when it was a site's figure that was spent: true when they raised it, so the call may be admitted again, and
  * false for every other end (kept, closed, the call no longer waiting) and for a refusal that is not a site's. An integration's own budget, an extension's
@@ -132,5 +139,31 @@ export async function raisedAfterRefusal (error: unknown, source: UseBudgets | u
   const refused = typeof error === 'object' && error !== null ? refusals.get(error) : undefined
   if (refused === undefined || source === undefined || sender === undefined) return false
   const spent = source.spent(refused.principal, refused.code, refused.group, refused.root)
-  return spent !== undefined && await ask({ spent, caller: refused.principal, sender, signal })
+  const raised = spent !== undefined && await ask({ spent, caller: refused.principal, sender, signal })
+  // The call goes on, so it is not one that was refused.
+  if (raised) source.unrefuse(refused.principal, refused.code, refused.group)
+  return raised
+}
+
+/**
+ * What a call does when `admit` refused it: a refusal for a figure a site has spent waits for the person, no longer than the call itself would wait (until
+ * its asker leaves or its deadline comes), and the call is admitted again, with everything checked afresh, when they raised the figure. Any other refusal,
+ * and every other end of the wait, throws the refusal as it was. Only a metered refusal gets here, so the path of every other call has no wait in it.
+ */
+export async function admittedAfterAsking<T> (refusal: unknown, again: () => T, how: AskingOptions, call: { readonly deadlineAt: number, readonly sender?: number | undefined }, abandoned: AbortSignal): Promise<T> {
+  const ask = how.askSpent?.()
+  if (ask === undefined || !isMeteredRefusal(refusal)) throw refusal
+  const ending = new AbortController()
+  const stop = (): void => { ending.abort() }
+  const timer = setTimeout(stop, Math.max(0, call.deadlineAt - how.now()))
+  abandoned.addEventListener('abort', stop, { once: true })
+  let raised = false
+  try {
+    raised = await raisedAfterRefusal(refusal, how.budgets?.(), ask, call.sender, ending.signal)
+  } finally {
+    clearTimeout(timer)
+    abandoned.removeEventListener('abort', stop)
+  }
+  if (!raised) throw refusal
+  return again()
 }

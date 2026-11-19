@@ -104,6 +104,7 @@ describe('a site\'s own budget, spent', () => {
     expect(await pending).toEqual({ text: 'ok', usage: { inputTokens: 5, outputTokens: 5 } })
     expect(built.answering.asked).toBe(1)
     expect(built.meter.used(SITE, CODE, 'spend'), 'the call counted as one never refused').toBe(110)
+    expect(built.meter.refused(SITE, CODE, 'spend'), 'and is not among the calls refused for the limit').toBe(0)
   })
 
   it('is refused as it always was when the person kept the limit, and no provider is asked', async () => {

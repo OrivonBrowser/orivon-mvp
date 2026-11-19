@@ -36,6 +36,7 @@ function stubUse (calls: BrokerCall[], overrides: Partial<BrokerUseMethods>): Br
     budgets: {
       open: () => { throw new Error('this stub method was not configured for this test') },
       spent: () => { throw new Error('this stub method was not configured for this test') },
+      unrefuse: () => { throw new Error('this stub method was not configured for this test') },
       readings: () => { throw new Error('this stub method was not configured for this test') },
       holdings: () => { throw new Error('this stub method was not configured for this test') },
       change: () => { throw new Error('this stub method was not configured for this test') },

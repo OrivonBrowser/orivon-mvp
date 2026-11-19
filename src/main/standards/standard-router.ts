@@ -20,7 +20,7 @@ import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-bu
 import { createProviderWork, type TrackedCall } from './provider-work.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
-import { isMeteredRefusal, raisedAfterRefusal, startMetering, type MeteredCall } from './use-metering.js'
+import { admittedAfterAsking, startMetering, type MeteredCall } from './use-metering.js'
 import { paymentWalk } from './who-pays.js'
 
 export { BUCKET_CAPACITY, REFILL_PER_SECOND }
@@ -98,6 +98,8 @@ function namespaceOf (name: string): string | null {
 
 export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
+  /** What a call refused for a figure a site spent needs to put it to the person. */
+  const asking = { budgets, askSpent, now }
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
@@ -162,29 +164,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   function unreachable (error: unknown): OrivonErrorCode {
     const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
     return typeof code === 'string' && FORWARDED.has(code) ? code as OrivonErrorCode : 'unavailable'
-  }
-
-  /**
-   * What a call does when `admit` refused it for a figure a site has spent: waits for the person, no longer than the call itself would wait (until its
-   * asker leaves or its deadline comes), and is admitted again, with everything checked afresh, when they raised the figure. Any other end is the refusal
-   * as it was. Only the refusal of a spent budget gets here, so the path of every other call has no wait in it.
-   */
-  async function admitAfterAsking (refusal: unknown, again: () => Admitted, context: CallContext, abandoned: AbortSignal): Promise<Admitted> {
-    const ask = askSpent?.()
-    if (ask === undefined) throw refusal
-    const ending = new AbortController()
-    const stop = (): void => { ending.abort() }
-    const timer = setTimeout(stop, Math.max(0, context.deadlineAt - now()))
-    abandoned.addEventListener('abort', stop, { once: true })
-    let raised = false
-    try {
-      raised = await raisedAfterRefusal(refusal, budgets?.(), ask, context.sender, ending.signal)
-    } finally {
-      clearTimeout(timer)
-      abandoned.removeEventListener('abort', stop)
-    }
-    if (!raised) throw refusal
-    return again()
   }
 
   /** Everything a call checks and takes before any provider is asked: depth, time, the function and its arguments, the door, the bucket, the providers, the key its in-flight count is held under. */
@@ -265,12 +244,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
     const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, false, only)
     let admitted: Admitted
-    try {
-      admitted = admitNow()
-    } catch (error) {
-      if (!isMeteredRefusal(error)) throw error
-      admitted = await admitAfterAsking(error, admitNow, context, abandoned)
-    }
+    try { admitted = admitNow() } catch (error) { admitted = await admittedAfterAsking(error, admitNow, asking, context, abandoned) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
     const ticket = tracker?.start({
       caller: context.caller,
@@ -348,12 +322,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const abandoned = tracked.signal
     const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, true, only)
     let admitted: Admitted
-    try {
-      admitted = admitNow()
-    } catch (error) {
-      if (!isMeteredRefusal(error)) throw error
-      admitted = await admitAfterAsking(error, admitNow, context, abandoned)
-    }
+    try { admitted = admitNow() } catch (error) { admitted = await admittedAfterAsking(error, admitNow, asking, context, abandoned) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
     const started = now()
     const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)

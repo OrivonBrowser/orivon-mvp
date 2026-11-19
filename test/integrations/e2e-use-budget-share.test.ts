@@ -11,6 +11,7 @@ import { DEFAULT_DAILY_BUDGET } from '../../src/broker/grants/code-grant-storage
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { answeringWith, questionGone } from '../support/question-support.js'
 import { unhandled } from './stream-support.js'
 import { RELAY_CODE, callCode, launchMeter } from './meter-support.js'
 import type { MeterRun } from './meter-support.js'
@@ -39,7 +40,7 @@ it('[app:use-budget-integration-share-per-site] a site that has spent half of an
 
   expect(await relay(first), 'a site holding nothing of the metered group is answered by the relay that does').toEqual(ANSWERED)
   expect(await relay(first), 'sixty thousand is under a hundred thousand, so this ask is answered although it takes the site past its share').toEqual(ANSWERED)
-  expect(await relay(first), 'the site has spent its share of the relay\'s day').toEqual(REFUSED)
+  expect(await answeringWith(run.app, 'Keep the limit', relay(first)), 'the site has spent its share of the relay\'s day: the person is asked about the site\'s figure and keeps it').toEqual(REFUSED)
   expect(await relay(first), 'and stays refused').toEqual(REFUSED)
   expect((await run.state()).asked, 'the meter was asked for the two answered asks and for no refused one').toEqual(['spend', 'spend'])
 
@@ -52,6 +53,7 @@ it('[app:use-budget-integration-share-per-site] a site that has spent half of an
   const third = await run.asker('share-third')
   expect(await relay(third), 'and so is a site that spent nothing').toEqual(REFUSED)
   expect(await run.relayOwn(ASK), 'and the relay\'s own ask').toEqual({ text: 'refused: limit' })
+  expect(await questionGone(run.app), 'the total is the relay\'s own budget: nothing of it was put to the person').toBe(true)
   expect((await run.state()).asked, 'the meter was asked for four answers and for none after the day was spent').toEqual(['spend', 'spend', 'spend', 'spend'])
 
   const page = await openIntegrations(run.app, run.chrome, entryPath('https://meters.eth#relay'))

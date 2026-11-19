@@ -270,6 +270,10 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       if (row === undefined || counted === undefined) return undefined
       return spentSite(caller, counted, group, root === caller ? undefined : root, row.dailyBudget ?? DEFAULT_DAILY_BUDGET)
     },
+    unrefuse (caller, code, group) {
+      const counted = moduleOf(code)
+      if (counted !== undefined) meter.unrefuse(caller, counted, group)
+    },
     readings () {
       const own = meter.today().flatMap((reading): BudgetReading[] => {
         const kind = parsePrincipal(reading.principal)?.kind

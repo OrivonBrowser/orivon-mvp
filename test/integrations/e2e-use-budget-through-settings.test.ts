@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Locator, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, answeringWith, noNativeDialogs, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
@@ -92,10 +92,10 @@ it('[app:use-budget-through-integration-in-settings] the panel of a site lists w
 
   await setFigure(line, '100,000', '60,000 of 100,000 tokens used today')
   expect(await callCode(site, view, RELAY_CODE, 'relay', [ASK]), 'raised, the next call is answered').toEqual(ANSWERED)
-  expect(await callCode(site, view, RELAY_CODE, 'relay', [ASK]), 'and refused once the new figure is used').toEqual(REFUSED)
+  expect(await answeringWith(run.app, 'Keep the limit', callCode(site, view, RELAY_CODE, 'relay', [ASK])), 'and refused once the new figure is used, the person keeping it when asked').toEqual(REFUSED)
 
   await setFigure(line, '10,000', '120,000 of 10,000 tokens used today')
-  expect(await callCode(site, view, RELAY_CODE, 'relay', [ASK]), 'lowered below the day\'s use, the next call is refused at once').toEqual(REFUSED)
+  expect(await answeringWith(run.app, 'Keep the limit', callCode(site, view, RELAY_CODE, 'relay', [ASK])), 'lowered below the day\'s use, the next call is refused at once, the person keeping the new figure when asked').toEqual(REFUSED)
 
   const forged = await settings.evaluate(async (request) => {
     const bridge = (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal

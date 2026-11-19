@@ -285,6 +285,8 @@ export interface UseBudgets {
    * own budget, or a root that is not a site): the person is not asked about those. Read at once after a refusal, never to decide one.
    */
   spent (caller: Principal, code: string, group: string, root?: string): SpentBudget | undefined
+  /** Takes back the refusal `open` counted for a call that then went on because the person raised the figure, so the calls refused for the limit are those that were. */
+  unrefuse (caller: Principal, code: string, group: string): void
   /** Today's use of every holder that has used a metered group or been refused one. */
   readings (): readonly BudgetReading[]
   /**

@@ -11,7 +11,7 @@ import { startAppServer } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { answerQuestion, noNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, answeringWith, noNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
@@ -141,7 +141,7 @@ it('[app:use-budget-set-from-uses-page] a website that holds the AI model has th
 
   await setBudgetTo(popup, '5', `${grouped(used)} of 5 tokens used today`)
   expect((await seen(popup)).box, 'the box shows the budget main holds').toBe('5')
-  const refused = await respond(site, view)
+  const refused = await answeringWith(run.app, 'Keep the limit', respond(site, view))
   expect(refused.error, 'the day is spent under the lower budget').toMatchObject({ code: 'limit' })
   await closeSiteInfo(run.app, popup)
 

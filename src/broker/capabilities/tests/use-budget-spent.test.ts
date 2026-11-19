@@ -94,6 +94,18 @@ describe('which figure a refused call of a metered group reached', () => {
     expect(use.budgets.spent(EXTENSION, TOKENS, 'spend')).toBeUndefined()
   })
 
+  it('takes back the refusal it counted when the call went on, never below none', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [TOKENS]), tokens(100))
+    use.budgets.open(SITE, TOKENS, 'spend').count(100)
+    expect(refused(() => use.budgets.open(SITE, TOKENS, 'spend'))).toBe(true)
+    expect(use.budgets.holdings(SITE)[0]?.refused).toBe(1)
+    use.budgets.unrefuse(SITE, TOKENS, 'spend')
+    expect(use.budgets.holdings(SITE)[0]?.refused).toBe(0)
+    use.budgets.unrefuse(SITE, TOKENS, 'spend')
+    expect(use.budgets.holdings(SITE)[0]?.refused, 'there was none to take back').toBe(0)
+  })
+
   it('moves with the person\'s change: a raised figure is no longer spent', () => {
     const { use } = build()
     use.grant(SITE, use.plan(SITE, [TOKENS]), tokens(100))
