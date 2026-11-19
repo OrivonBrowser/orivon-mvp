@@ -9,7 +9,7 @@ import { MAX_INPUT_MESSAGES, pictureBytes, requestBytes } from '../request.js'
 import { MAX_RESULT_BYTES } from '../untrusted.js'
 import { answered, asking, checkOf, earlierAnswer, problemWith, system, user } from './transcripts.js'
 
-// The request of every step of a task that grows to its step limit, made as the loop makes it: the whole transcript so far, bounded. A request that does not begin
+// The request of every step of a task that grows to a hundred steps, made as the loop makes it: the whole transcript so far, bounded. A request that does not begin
 // with every message the request before it sent is a move of the cut: a provider's cache is lost from the first message that differs, and the Claude Code route ends
 // its program and starts another. A move needs a request over the bound, and takes it down to LOW_WATER of the room the never-cut messages leave, so two moves are
 // more than (1 - LOW_WATER) of that room of added bytes apart, and a task moves at most 1 + (bytes it adds) / ((1 - LOW_WATER) * room) times.
