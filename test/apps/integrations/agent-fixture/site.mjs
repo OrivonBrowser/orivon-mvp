@@ -83,12 +83,24 @@ const codeOf = (error) => (error && typeof error.code === 'string' ? error.code 
 
 window.act = async (job) => {
   const report = { members: Object.keys(window.orivonIntegration).sort(), plan: null, calls: [] }
-  if (job.plan !== undefined) {
-    if (window.orivonIntegration.agent === undefined) report.plan = 'absent'
-    else {
-      try { await window.orivonIntegration.agent.plan(job.plan); report.plan = 'accepted' } catch (error) { report.plan = codeOf(error) }
+  const agent = window.orivonIntegration.agent
+  // \`readMode\` reads the mode as the page sees it: at the start, with an argument that would set it if the member took one, and after the plan.
+  const readMode = async () => { try { return await agent.mode() } catch (error) { return 'error:' + codeOf(error) } }
+  if (job.readMode === true) {
+    report.agentMembers = agent === undefined ? null : Object.keys(agent).sort()
+    if (agent !== undefined && typeof agent.mode === 'function') {
+      report.modeAtStart = await readMode()
+      try { report.modeWithArgument = await agent.mode('auto') } catch (error) { report.modeWithArgument = 'error:' + codeOf(error) }
+      report.modeAfterArgument = await readMode()
     }
   }
+  if (job.plan !== undefined) {
+    if (agent === undefined) report.plan = 'absent'
+    else {
+      try { await agent.plan(job.plan); report.plan = 'accepted' } catch (error) { report.plan = codeOf(error) }
+    }
+  }
+  if (job.readMode === true && agent !== undefined && typeof agent.mode === 'function') report.modeAfterPlan = await readMode()
   const handles = {}
   for (const call of job.calls || []) {
     try {

@@ -8,8 +8,23 @@ import { readQuestion, waitQuestion } from '../support/question-support.js'
 /** The longest a step that must not ask anything is waited for. */
 export const NO_QUESTION_MS = 20_000
 
-export interface ActReport { readonly members: string[], readonly plan: string | null, readonly calls: Array<{ ok: true, value: unknown } | { ok: false, code: string }> }
-export interface Job { readonly plan?: ReadonlyArray<{ code: string, fn: string, why: string }>, readonly calls?: ReadonlyArray<{ code: string, fn: string, args?: readonly unknown[] }> }
+export interface ActReport {
+  readonly members: string[]
+  readonly plan: string | null
+  readonly calls: Array<{ ok: true, value: unknown } | { ok: false, code: string }>
+  /** With `readMode`: the members of `agent` (null where the page has none), and the mode the page read at the start, when it called `mode` with an argument that would set one, again after that, and after its plan. */
+  readonly agentMembers?: string[] | null
+  readonly modeAtStart?: string
+  readonly modeWithArgument?: string
+  readonly modeAfterArgument?: string
+  readonly modeAfterPlan?: string
+}
+export interface Job {
+  readonly plan?: ReadonlyArray<{ code: string, fn: string, why: string }>
+  readonly calls?: ReadonlyArray<{ code: string, fn: string, args?: readonly unknown[] }>
+  /** Reads `agent.mode()` as the report above says. */
+  readonly readMode?: boolean
+}
 
 /** A call of the integration hosting seam of the test build, which exists only in a build made with the developer grant. */
 export async function hosting<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {

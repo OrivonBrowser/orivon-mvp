@@ -1,5 +1,6 @@
 // The two documents and the stylesheet of the built-in agent. The hidden page holds the conversations and asks the model; the panel is
 // what the person types in. Both load a script from the bundle (built from host.ts and panel.ts) and nothing from anywhere else.
+import { emptyLine } from './panel-words.js'
 
 export const HOST_PAGE = `<!doctype html>
 <meta charset="utf-8">
@@ -28,7 +29,7 @@ export const PANEL_PAGE = `<!doctype html>
   <p id="notice" class="notice" role="status" hidden></p>
   <p id="error" class="notice error" role="alert" hidden></p>
   <section id="chat">
-    <p id="empty" class="hint">Write a message. The agent asks the AI model you connected and answers here. It uses only what you allowed it, and asks you before it writes, spends or acts as you.</p>
+    <p id="empty" class="hint">${emptyLine('manual')}</p>
     <ol id="messages" aria-live="polite"></ol>
     <form id="form">
       <textarea id="field" rows="3" aria-label="Your message" placeholder="Write a message"></textarea>
@@ -107,7 +108,8 @@ main { display: flex; flex-direction: column; height: 100%; padding: 12px 16px; 
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 h1 { font-size: 16px; margin: 0; }
 h2 { font-size: 13px; margin: 8px 0 0; }
-.bar { display: flex; gap: 8px; }
+.bar { display: flex; gap: 6px; flex-wrap: wrap; }
+.bar button { padding: 6px 10px; }
 button { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; min-height: 32px; cursor: pointer; }
 button:hover { background: var(--bubble); }
 button:disabled { opacity: 0.5; cursor: default; background: transparent; }

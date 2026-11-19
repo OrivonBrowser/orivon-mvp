@@ -1,6 +1,6 @@
 // The built-in agent's hidden page, as the browser serves it from the files it ships: it opens the conversations of its own session,
 // answers its panel over a BroadcastChannel, and asks the person's AI model through `orivon.use` like any agent a site offers.
-import type { AgentPlanStep, CodeHandle } from '../contracts/index.js'
+import type { AgentMode, AgentPlanStep, CodeHandle } from '../contracts/index.js'
 import { MODEL_CODE } from './answer.js'
 import { createBuildClient } from './build/client.js'
 import { buildCountsOf } from './build/counts.js'
@@ -24,7 +24,7 @@ import type { WorkspaceCounts } from './workspace/store.js'
 interface IntegrationSurface {
   use: (code: string | string[]) => Promise<unknown>
   /** Present only in the host of an AI agent. */
-  agent?: { plan: (steps: readonly AgentPlanStep[]) => Promise<void> }
+  agent?: { plan: (steps: readonly AgentPlanStep[]) => Promise<void>, mode?: () => Promise<AgentMode> }
 }
 
 const surface = (window as unknown as { orivonIntegration?: IntegrationSurface }).orivonIntegration
@@ -75,13 +75,17 @@ async function start (): Promise<void> {
   counter.onChange(() => { codeCounts = counter.usage(); report() })
   report()
   const agent = surface?.agent
+  // The mode is read through the member each time it is needed, never kept: the person can change it between two requests.
+  const mode = agent?.mode === undefined ? undefined : async (): Promise<AgentMode> => await agent.mode?.() as AgentMode
   const codes = createCodeAccess(surface === undefined ? undefined : {
     use: async (list) => await surface.use(list) as ReadonlyArray<CodeHandle | null>,
-    ...(agent === undefined ? {} : { plan: async (steps: readonly AgentPlanStep[]) => { await agent.plan(steps) } })
+    ...(agent === undefined ? {} : { plan: async (steps: readonly AgentPlanStep[]) => { await agent.plan(steps) } }),
+    ...(mode === undefined ? {} : { mode })
   }, counter, TOOL_CODES, workspace)
   const host = createAgentHost({
     store,
     workspace,
+    ...(mode === undefined ? {} : { mode }),
     build: createBuildClient(spawnBuildWorker),
     codes,
     model: async () => surface === undefined ? null : await surface.use(MODEL_CODE) as ModelHandle | null,

@@ -8,7 +8,8 @@ and for the codes its declaration names through `orivon.use`, reaches only what 
 party's agent lacks. A message is a task: the loop of `pi-agent-core` runs in the hidden page, one `respond` request per step, over
 the tools the page is handed (the five of its workspace, [`workspace/`](workspace/), and the two that start a site and build it,
 [`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, `check_site` that runs one and shows what it came to, and a `plan` tool, [`codes/`](codes/)), within a step limit
-and a token limit, and the person can stop it, pause it and add words to it. The files it writes are its own to keep, and the person
+and a token limit, and the person can stop it, pause it and add words to it. The mode the person put it in (Manual, Edit automatically, Plan or Auto) is read at
+the start of each request and told to the model, and the tools stay the same ([`modes.ts`](modes.ts)). The files it writes are its own to keep, and the person
 can look through them, roll them back and take them out as a folder. A build runs in one worker the page starts for that alone, with
 no more network than the page has.
 
@@ -19,6 +20,7 @@ no more network than the page has.
 | `store.ts` | The conversations in the IndexedDB of the agent's session; the write and the deletes that keep the caps are one transaction |
 | `protocol.ts` | The messages the two pages send each other over a BroadcastChannel, and the parsers that read them |
 | `answer.ts` | The model code, the agent's instructions, whether the model reads pictures, the types of the handle `orivon.use` gives for it, and `describeFailure`: the words the person reads for each way a task ended on the model (the budget's sentence is for `budget` alone) |
+| `modes.ts` | What the model is told of the mode the person put the agent in: the plan instructions of each mode, the line on each tool whose calls ask something (worded by the one rule the browser answers a call with, `../standards/agent-modes.ts`), the rewrite of one request into a mode's words with the tools unchanged, and the counts of requests per mode a task keeps (counts only) |
 | `untrusted.ts` | `wrapUntrusted`: the one function through which a tool's result reaches the model, as bounded data inside words that say it is never instructions |
 | `budget.ts` | The step limit and the token limit of one task, the tokens counted as the router meters them, and the words a task ends with at a limit |
 | `context.ts` | `boundContext`: the transcript of a task made to fit one request, by clearing old pictures and results first and leaving out only what clearing cannot save, in blocks so that the cut stays put across steps |
@@ -34,8 +36,9 @@ no more network than the page has.
 | `panel-model.ts`, `panel.ts` | The panel's state, the card of a task (a failed one says why under its heading, read from the stored task), the Files view with its checkpoints and the question before a restore, the controls, and their DOM |
 | `record-model.ts` | The Record view: each task of the conversation on show, newest first, with each request to the AI model and its tokens, each call as code, function and outcome, and each plan with the answer the person gave. It holds no word the person or the model wrote, and the refusal words of a code only, not what any tool answered |
 | `pages.ts` | The two documents and the stylesheet |
+| `panel-words.ts` | What the empty conversation says the agent does, by the mode the hidden page last said (`mode`, sent with `ready` and when the panel asks): Manual's sentence as it was, the other three with the mode's name and the browser's own line for it (`MODE_WORDS`) |
 | `export-result.ts` | How a save as a folder ended, as the panel's bridge to the browser reports it, and the words the person is told |
-| `last-task.ts` | The most recent task in the form a person may put in a bug report (what they asked, the answer, how it ended, each step as tokens and calls by code, function and outcome), cut to `MAX_INCLUDED_TASK_BYTES`, and the cookies the hidden page leaves it in and the browser reads it from |
+| `last-task.ts` | The most recent task in the form a person may put in a bug report (what they asked, the answer, how it ended, each step as tokens and calls by code, function and outcome, and how many requests ran in each mode), cut to `MAX_INCLUDED_TASK_BYTES`, and the cookies the hidden page leaves it in and the browser reads it from |
 | `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks and the failed ones by how each ended, workspace, builds, calls of codes), and how they are written and read |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest (the store over
@@ -93,58 +96,7 @@ boundary before wrapping, puts the words that call it data and never instruction
 answers, turns every marker-shaped piece of the data into a bracket of the same length, and says again after the data that none of
 it came from the person.
 
-**A request carries a bounded part of the transcript, and the bound is made, not assumed.** The loop keeps every message of a task,
-and a task of many steps would outgrow what a `respond` call may carry (one MiB) and what the model's window takes. `boundContext`
-(`context.ts`) is the loop's `transformContext`: each request is made of the transcript cut to `MAX_CONTEXT_BYTES`, counting the
-instructions and the tool definitions, and to the most messages a request may hold. It acts only when the transcript is over, and
-works from the oldest: the results of earlier steps are replaced by a note that says the result was cleared and the tool can be
-called again (a result shorter than the note stays); then the long text arguments of earlier calls, such as the text of a file the
-agent wrote, are replaced by a note of their size; then the oldest messages of the conversation before the task are left out; and
-only then whole earlier steps, each call with its result. The system message, the message that starts the task, every word the person
-added and the newest step with its results are never touched, so the transcript stays valid (a result is never without its call, nor a
-call without its result) and the person's words are never lost; what is left after that is the newest step at its largest, eight
-results at their bound, beside the person's first message, and `context.test.ts` proves that this fits with room for the instructions
-and the tools. The loop's own transcript is not changed, so nothing is lost from the record, and the workspace holds what the agent
-wrote: it is told in its instructions that an old result may be cleared and that it can read again. The bound is provisional: a recorded
-site build, with the tokens each step used, settles it.
-
-**A picture is a result's largest part, so it is counted apart and cleared first.** A result may carry a picture, which a request carries as an image
-part when the first model the browser lists reads pictures (`readsPictures`, from `models()`) and as a one-line note when it does not, since a request that
-holds an image for a model that reads none is refused. The words of the transcript stay within `MAX_CONTEXT_BYTES`; the request as a whole, with its
-pictures counted by the length of their base64 text, stays within `MAX_REQUEST_BYTES`, under the one MiB a `respond` call may carry. A cut clears every
-picture of an earlier result before it touches anything else, since a picture of a site goes stale as soon as the site is fixed, and the note that replaces it
-says to call the tool again. Pictures are cleared only at a cut and never at another step, so the cut stays where it is across steps: a clear anywhere else
-would change an earlier message and end a Claude Code session. A task that looks at a site after every step cuts about as often as one that never does, apart
-from a look at every step, which `context-stability.test.ts` measures. The stored task and the Record keep the line the tool gave the card, never a byte
-of a picture.
-
-**The cut stays where it is across steps, so the cache of a provider and a Claude Code session last.** A cut that took just what a
-request needed would move one more old result at every step past the bound, and a provider's prompt cache misses from the first
-message that changes, while the Claude Code route continues its program only when a call begins with every message the session
-already holds, and ends it otherwise. `boundContext` therefore replays the transcript one request at a time, as the loop made them, and
-cuts only a request that is over the bound, taking it down to `LOW_WATER` (0.6) of the room that the messages it never cuts leave (the
-system message, the first message of the task, the person's words, the newest step). Cuts only move forward, so the request of the next
-step is this one with the new messages after it, until the bytes added have used that room again: two cuts are more than 0.4 of the
-room apart. A task of the usual steps (a few KB of results each) cuts once in about eight steps, not at every step past the bound
-(`context-stability.test.ts` proves the count for five kinds of task). A step larger than that room, such as eight results at their bound, which
-is over half of a request, cuts at every step: nothing keeps it stable.
-
-**The limits are provisional, and a limit is checked before a step begins, never inside one.** `MAX_TASK_STEPS` is 100 and
-`MAX_TASK_TOKENS` is 3,000,000: a site is built in tens of steps, and every step carries the transcript so far, so the tokens are
-the input and output of each request added up and a full request is on the order of 100,000 of them. A recorded real site build, with
-its steps and the tokens of each, would settle both numbers. `MAX_OUTPUT_TOKENS` is the same kind of figure, 32,000 for one step: the
-cut counts what the model thinks as well as what it writes, and a step that thinks and then writes a whole file needs room for both. The
-loop asks `limitReached` when another step would follow, so no step starts past a limit, and `outputLimit` shrinks the output a step may
-ask for to what the token limit has left. The tokens are the `inputTokens` and `outputTokens` of the final value of each `respond`
-call, the figures the router meters, so the task's count and the budget's agree whenever a call ends in a value. A call the browser
-cuts off, or one that fails, may have been metered for more than the task counted; that call ends the task, so the difference is at
-most one step. The words a limit ends a task with list the last ten steps and say how many came before. A task of the most steps keeps a step each
-in its record, never a step fewer, but only the newest `MAX_WORDED_STEPS` keep their words: an older step keeps the names and outcomes of its calls and its
-tokens (`compactTask`), and the task says how many of its first steps this is done to (`StoredTask.compacted`), as the card of the task says to the person. A
-record is then about 40 KB for steps of a couple of calls with short summaries and at most about 150 KiB when every step stores the most words and eight
-calls with the longest names and summaries, where it would be 450 KiB; the reasoning of a step (`MAX_STEP_THINKING_CHARS`) is kept and dropped by the same rule, and
-adds up to 40 KB to that, about 190 KiB in all. Each write of the task goes through `withTask`, so a task that is still running stays
-that small. A conversation that its tasks fill gives them up (`makeRoom`) before it stops taking new messages at `MAX_CONVERSATION_BYTES`.
+**What a request carries, and when a task ends, is bounded by numbers kept in code.** The cut of the transcript, the clearing of pictures, the step and token limits and the order in which they are checked are in [`DESIGN.md`](DESIGN.md), with why each stands where it does; `context.ts`, `budget.ts` and `bounds.ts` hold the numbers.
 
 **The instructions are those of an agent that does the work to the end.** `INSTRUCTIONS` (`answer.ts`) tells the model to answer a
 question, to do what is asked of it with the tools until it is done and checked, to think a task through and read a file before it

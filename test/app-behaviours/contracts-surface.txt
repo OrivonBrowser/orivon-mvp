@@ -382,8 +382,9 @@ export type {
   OrivonUse
 } from './standards.js'
 export { BUDGET_REASON, USE_LIMITS } from './standards.js'
-export { AGENT_PLAN_LIMITS } from './integration-host.js'
+export { AGENT_MODES, AGENT_PLAN_LIMITS } from './integration-host.js'
 export type {
+  AgentMode,
   AgentPlanStep,
   OrivonAgentHost,
   OrivonIntegrationHost,
@@ -454,8 +455,11 @@ export interface AgentPlanStep {
   readonly fn: string
   readonly why: string
 }
+export const AGENT_MODES = ['manual', 'edits', 'plan', 'auto'] as const
+export type AgentMode = typeof AGENT_MODES[number]
 export interface OrivonAgentHost {
   plan(steps: readonly AgentPlanStep[]): Promise<void>
+  mode(): Promise<AgentMode>
 }
 export interface OrivonIntegrationHost {
   readonly version: 0
