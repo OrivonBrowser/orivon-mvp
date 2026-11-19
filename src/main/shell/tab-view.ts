@@ -430,7 +430,7 @@ export function wireView (id: string, record: TabRecord): void {
     spendInput: () => { sitePopups.spendInput(wc) },
     ownPageOnly: () => ownPageOnly(wc),
     openExternal: (url, byPerson) => { void askExternalLink(wc, url, byPerson).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
-    openGuiLink: (url) => { openGuiLink(wc, url) },
+    openGuiLink: (url, ownPage) => { openGuiLink(wc, url, ownPage) },
     leaveFor: (url, from) => leaveForOpen(record, from.url, url, from.partition),
     chooseLeave: async (leave) => await chooseLeave(wc, leave)
   }, () => { const url = wc.getURL(); return { url, partition: record.partition, websitePageOfApp: isWebsitePageOfApp(url, appTabViews.has(record.view)) } }))

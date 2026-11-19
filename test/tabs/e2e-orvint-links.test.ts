@@ -2,14 +2,15 @@
 // package, only for a real press, once for each press, with the opener's page left where it was. Every other `orvint`
 // address does nothing and leaves a line for the report; nothing under `orvint` reaches the system's opener or a question.
 // Real mouse clicks drive the pages (they reach the browser process as input); a script's own link or window.open does
-// not count. What a page opens is read as the address the shell was told to load (`navigations`), since the Settings
+// not count, and neither does a frame of another site in the page (one press is one mark for the whole tab). What a page
+// opens is read as the address the shell was told to load (`navigations`), since the Settings
 // page that answers `orivon://integrations/GUI/<name>` until the GUI page exists replaces it with `orivon://settings/integrations`.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/tabs/e2e-orvint-links.test.ts
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Frame, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
@@ -54,18 +55,44 @@ setTimeout(() => {
 </script>`
 }
 
+/** A page of another site, as an ad is embedded: links, a window.open and a message from the page around it that makes it open one. */
+const AD_PAGE = `<!doctype html><title>ad</title><body style="font:16px sans-serif">
+<a id="adlink" href="orvint://GUI/orivon.swarm">ad link</a>
+<a id="adblank" target="_blank" href="orvint://GUI/orivon.swarm">ad blank</a>
+<button id="adopen">ad open</button>
+<script>
+document.getElementById('adopen').onclick = () => { window.open('orvint://GUI/orivon.swarm') }
+window.addEventListener('message', () => { window.open('orvint://GUI/orivon.swarm'); location.href = 'orvint://GUI/orivon.swarm' })
+</script>`
+
+/** A page with its own links and the frame of another site (`ad`): the page's own link and window.open, and a button that tells the frame to open the link with the press the person made in the page. */
+const framedPage = (ad: string): string => `<!doctype html><title>framed</title><body style="font:16px sans-serif">
+<a id="own" href="orvint://GUI/orivon.ipfs">own</a> <button id="ownopen">own open</button> <button id="relay">relay</button><br>
+<iframe id="ad" src="${ad}/ad" width="420" height="110"></iframe>
+<script>
+window.__alive = 'yes'
+document.getElementById('ownopen').onclick = () => { window.open('orvint://GUI/orivon.ipfs') }
+document.getElementById('relay').onclick = () => { document.getElementById('ad').contentWindow.postMessage('go', '*') }
+</script>`
+
 let site: FixtureServer
 let autoSite: FixtureServer
+let adSite: FixtureServer
+let framedSite: FixtureServer
 const scratch: string[] = []
 
 beforeAll(async () => {
   const serve = async (): Promise<FixtureServer> => await startServer((request, response) => { html(response, PAGES[new URL(request.url ?? '/', 'http://x').pathname] ?? PAGES['/'] ?? '') })
   site = await serve()
   autoSite = await serve()
+  adSite = await startServer((_request, response) => { html(response, AD_PAGE) })
+  framedSite = await startServer((_request, response) => { html(response, framedPage(adSite.origin)) })
 })
 afterAll(async () => {
   await site.close()
   await autoSite.close()
+  await adSite.close()
+  await framedSite.close()
   for (const dir of scratch) rmSync(dir, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -222,6 +249,47 @@ it('[app:orvint-link-refuses-everything-else] any other orvint address, a link f
       await delay(ABSENCE_SETTLE_MS)
       check('the second, fired by the page 700 ms later, loaded nothing', (await guiNavigations(app)).length === 1, JSON.stringify(await navigations(app)))
       check('no native dialog and no system opener at the end', launched() === '' && (await noNativeDialogs(app)).length === 0)
+    })
+
+    // A frame of another site shares the page's press, so its links are refused: the page's own link still opens.
+    await runPhase('orvint link from a frame of another site', async (check) => {
+      const opened = (await guiNavigations(app)).length
+      const framed = await visit(app, chrome, `${framedSite.origin}/`)
+      const framedTab = await frontTab(chrome)
+      const tabs = (await tabIds(chrome)).length
+      const adFrame = (): Frame | undefined => framed.frames().find((frame) => frame.url().startsWith(`${adSite.origin}/ad`))
+      check('the page holds the frame of the other site', await waitFor(() => adFrame() !== undefined))
+      await adFrame()?.waitForLoadState('load')
+      /** The lines of the report that refuse a link of the frame's kind for `origin`, as the door words them. */
+      const toldFor = (origin: string): string[] => mainOutput(app).split('\n').filter((line) => line.includes('[links] refused "orvint://GUI/') && line.includes(` from ${origin}: `) && line.includes('frame of another site'))
+      /** After the settle, whether the shell was told to load `pages` pages of packages in all, still holds `tabs` tabs and launched nothing. */
+      const unchanged = async (pages: number): Promise<boolean> => { await delay(ABSENCE_SETTLE_MS); return (await guiNavigations(app)).length === pages && (await tabIds(chrome)).length === tabs && launched() === '' }
+
+      // The person presses a link inside the frame: a click that names the frame as the one that sent the link.
+      await adFrame()?.click('#adlink')
+      check('a click on a link in the frame is refused, and the report names the frame\'s site', await waitFor(() => toldFor(adSite.origin).length >= 1), mainOutput(app).split('\n').filter((line) => line.includes('[links]')).join('\n'))
+      // A window.open from the frame, and a link that opens a new window: the open does not say which frame made it, so the page, which holds a frame of another site, is not taken for the person's.
+      await adFrame()?.click('#adopen')
+      check('a window.open in the frame, after a press in it, is refused', await waitFor(() => toldFor(framedSite.origin).length >= 1))
+      await adFrame()?.click('#adblank')
+      check('a link of the frame that opens a new window is refused', await waitFor(() => toldFor(framedSite.origin).length >= 2))
+      // The person presses the page's own button, and the frame's script uses that press to open the link by window.open and by navigation.
+      await framed.click('#relay')
+      check('a window.open and a navigation the frame makes after a press in the page are refused', await waitFor(() => toldFor(framedSite.origin).length >= 3 && toldFor(adSite.origin).length >= 2), mainOutput(app).split('\n').filter((line) => line.includes('[links]')).join('\n'))
+      check('nothing opened, no tab was made and nothing reached the system', await unchanged(opened), JSON.stringify(await navigations(app)))
+      check('the page and its frame are where they were', (await addresses(app)).includes(`${framedSite.origin}/`) && await aliveIn(framed) === 'yes' && adFrame() !== undefined)
+
+      // The page's own link, in the same page and with the frame still in it, opens the page of the package.
+      await framed.click('#own')
+      check('a click on the page\'s own link opens the page of the package, though a frame of another site is in the page', await waitGui(app, opened + 1) && GUI_PAGE('orivon.ipfs').test((await guiNavigations(app))[opened] ?? ''), JSON.stringify(await navigations(app)))
+      await closeTab(chrome, await frontTab(chrome))
+      await selectTab(chrome, framedTab)
+
+      // Its own window.open cannot say that the frame was not the one that opened it, so a page with such a frame opens nothing by it.
+      await framed.click('#ownopen')
+      check('a window.open of the page itself is refused while a frame of another site is in it', await waitFor(() => mainOutput(app).includes(`[links] no more refused orvint links from ${framedSite.origin}`)))
+      check('and opened nothing', await unchanged(opened + 1), JSON.stringify(await navigations(app)))
+      check('no native dialog was drawn', (await noNativeDialogs(app)).length === 0)
     })
   } finally {
     await closeElectron(app)

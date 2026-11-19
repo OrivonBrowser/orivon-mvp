@@ -199,14 +199,20 @@ export interface ExternalLinkDeps<W> {
    */
   offered?: () => ((scheme: string, url: string, from: BuiltInLinkSource) => Promise<boolean>) | undefined
   /**
-   * Takes every link of the `orvint` scheme, whatever it says, with the origin of the page it came from (null when the page has none). It decides, and it
-   * need not answer: the link never reaches the OS, an app, a built-in or the question. Absent in a test, and before the shell exists: such a link is then dropped.
+   * Takes every link of the `orvint` scheme, whatever it says, with the origin of the page it came from (null when the page has none) and whether the frame
+   * that sent it is the tab's own page, the one rule a press is read by (`fromOwnPage`). It decides, and it need not answer: the link never reaches the OS, an
+   * app, a built-in or the question. Absent in a test, and before the shell exists: such a link is then dropped.
    */
-  guiLink?: (tab: PromptingTab, url: string, from: string | null) => void
+  guiLink?: (tab: PromptingTab, url: string, from: string | null, ownPage: boolean) => void
 }
 
 /** The `openExternal` request handler's decision: true launches the URL in the OS's app. A link the person sent to an app answers false: the OS is not asked, and the app's page gets it. */
 export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
+  /** Whether the frame a link came from, told by the origin of its last address, is the tab's own page: a frame of another site shares the tab's one mark of input, so only the page's own can be taken to have had the person's press. Never for a page with no origin. */
+  function fromOwnPage (tab: PromptingTab, origin: string | null): boolean {
+    return origin !== null && deps.person?.pageOf(tab) === origin
+  }
+
   /**
    * Whether a press of the person stands behind a link now, spending nothing: one a page opened with `window.open` is told by its opener, which read it (and checked
    * which frame) before the link got here; any other link reads the tab's own press, and only for a link the tab's own page sent, as a frame of another site
@@ -214,7 +220,7 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
    */
   function pressHeld (tab: PromptingTab, origin: string, byOpener: boolean | undefined): boolean {
     if (byOpener !== undefined) return byOpener
-    return deps.person?.fresh(tab) === true && deps.person.pageOf(tab) === origin
+    return deps.person?.fresh(tab) === true && fromOwnPage(tab, origin)
   }
 
   /** Spends the press `pressHeld` found, true when the link may use it: a window's opener spent its own, and any other press must still be there. */
@@ -228,10 +234,12 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
   return async function request (tab: PromptingTab, details: { externalURL?: string | undefined, requestingUrl?: string | undefined }, opened?: { readonly byPerson: boolean }): Promise<boolean> {
     const url = details.externalURL
     if (url === undefined) return false
-    // Ahead of the one question a tab may ask and of everything below: the door has its own rule (a press, once), and the link goes nowhere else.
+    // Ahead of the one question a tab may ask and of everything below: the door has its own rule (a press, once, in the page's own frame), and the link goes nowhere else.
+    // A window's opener cannot say which frame it was (`opened`), so for it no frame is the page's own.
     if (isOrvintLink(url)) {
       try {
-        deps.guiLink?.(tab, url, originFromUrl(details.requestingUrl ?? ''))
+        const from = originFromUrl(details.requestingUrl ?? '')
+        deps.guiLink?.(tab, url, from, opened === undefined && fromOwnPage(tab, from))
       } catch (error) {
         console.error('[links] an orvint link failed:', error)
       }

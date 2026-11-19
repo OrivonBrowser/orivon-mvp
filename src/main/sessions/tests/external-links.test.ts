@@ -621,12 +621,13 @@ describe('createExternalLinks with a site that serves the scheme for the pages i
 describe('createExternalLinks with a link of the orvint scheme', () => {
   const GUI = 'orvint://GUI/orivon.ipfs'
 
-  function withDoor () {
-    const guiLink = vi.fn<(tab: unknown, url: string, from: string | null) => void>()
+  function withDoor (pageOf: () => string | null = () => 'https://shop.example') {
+    const guiLink = vi.fn<(tab: unknown, url: string, from: string | null, ownPage: boolean) => void>()
     const confirm = vi.fn(async () => true)
     const { routing } = routed({ builtIn: true, apps: [TORRENT_APP], fallback: TORRENT_APP.origin })
     const offered = vi.fn(async () => true)
-    const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, routing: () => routing as unknown as LinkRouting<typeof WINDOW>, offered: () => offered, guiLink })
+    const person = { fresh: () => true, spend: () => () => {}, pageOf }
+    const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, routing: () => routing as unknown as LinkRouting<typeof WINDOW>, offered: () => offered, guiLink, person })
     return { request, guiLink, confirm, routing, offered }
   }
 
@@ -635,8 +636,33 @@ describe('createExternalLinks with a link of the orvint scheme', () => {
     const tab = fakeTab()
     expect(await request(tab, { externalURL: GUI, requestingUrl: PAGE })).toBe(false)
     expect(guiLink).toHaveBeenCalledTimes(1)
-    expect(guiLink).toHaveBeenCalledWith(tab, GUI, 'https://shop.example')
+    expect(guiLink).toHaveBeenCalledWith(tab, GUI, 'https://shop.example', true)
     for (const step of [confirm, routing.builtIn, routing.appsFor, routing.choose, routing.open, offered]) expect(step).not.toHaveBeenCalled()
+  })
+
+  it('tells the door the frame is the page\'s own only when its origin is the tab\'s page, as a link to a program is read', async () => {
+    const { request, guiLink } = withDoor(() => 'https://shop.example')
+    const own = [PAGE, 'https://shop.example/other?x=1']
+    const another = ['https://ads.example/banner', 'http://shop.example/', 'https://shop.example:8443/', 'https://sub.shop.example/']
+    for (const requestingUrl of [...own, ...another]) await request(fakeTab(), { externalURL: GUI, requestingUrl })
+    expect(guiLink.mock.calls.map((call) => call[3])).toEqual([...own.map(() => true), ...another.map(() => false)])
+    expect(guiLink.mock.calls.map((call) => call[2])).toEqual([...own, ...another].map((url) => new URL(url).origin))
+  })
+
+  it('tells the door the frame is not the page\'s own for a page with no origin, for a tab whose page cannot be read, and with no person to read it by', async () => {
+    const blank = withDoor(() => null)
+    for (const requestingUrl of ['about:blank', 'file:///home/person/page.html', undefined]) await blank.request(fakeTab(), { externalURL: GUI, requestingUrl })
+    expect(blank.guiLink.mock.calls.map((call) => call[3])).toEqual([false, false, false])
+    const guiLink = vi.fn<(tab: unknown, url: string, from: string | null, ownPage: boolean) => void>()
+    await createExternalLinks({ windowShowing: () => WINDOW, confirm: vi.fn(async () => true), guiLink })(fakeTab(), { externalURL: GUI, requestingUrl: PAGE })
+    expect(guiLink).toHaveBeenCalledWith(expect.anything(), GUI, 'https://shop.example', false)
+  })
+
+  it('never takes the frame of a window\'s opener for the page\'s own: it cannot say which frame the window was opened by', async () => {
+    const { request, guiLink } = withDoor()
+    await request(fakeTab(), { externalURL: GUI, requestingUrl: PAGE }, { byPerson: true })
+    expect(guiLink).toHaveBeenCalledOnce()
+    expect(guiLink.mock.calls[0]?.[3]).toBe(false)
   })
 
   it('hands the door a link it will refuse as it came, and answers the system no for it', async () => {
