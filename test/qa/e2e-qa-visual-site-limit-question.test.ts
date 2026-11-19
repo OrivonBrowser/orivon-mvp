@@ -49,7 +49,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `site-limit-question-${scheme}`, {
-          expected: 'A question panel under the address pill. Its head is the bold origin "https://shop.example" and the heading reads "A site reached its daily limit". Under it, one paragraph: "https://shop.example has used today\'s limit of 200,000 tokens of your AI model." and a second, in the muted colour: "It can do no more of this today unless you raise the limit. The call it just made is waiting for your answer. If you keep the limit, it is refused." Then one row with the code icon and "Use your AI model", and under it a number box "New limit [408,624] tokens a day". A link "Open this site in Settings" sits above two buttons, "Keep the limit" first and "Raise the limit". No warning colour.',
+          expected: 'A question panel under the address pill. Its head is the bold origin "https://shop.example", then the heading "A site reached its daily limit", then one bold paragraph: "https://shop.example has used today\'s limit of 200,000 tokens of your AI model." Under it the link "Open this site in Settings", and a card with the code icon, "Use your AI model" and a number box "New limit [408,624] tokens a day". Below the card, in the muted colour: "It can do no more of this today unless you raise the limit. The call it just made is waiting for your answer. If you keep the limit, it is refused." Two buttons at the bottom right, "Keep the limit" as a plain text button and "Raise the limit" filled. No warning colour; nothing is cut at an edge.',
           action: 'Asked the panel the question a Web3site gets when its own daily limit of the AI model is spent, through the test hook.',
           pointer: 'keep'
         }))
@@ -77,7 +77,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `site-limit-question-website-${scheme}`, {
-          expected: 'The same panel in the warning style: the headline in the warning colour begins "This is an ordinary website, not a Web3site." and goes on with the limit sentence, the muted paragraphs include the line that a Web3site\'s code is fixed by its address and this page\'s is whatever its server sends, the number box is unchanged, and a line above the buttons says to press Raise the limit twice. The buttons are "Keep the limit" and "Raise the limit".',
+          expected: 'The same panel in the warning style: the bold paragraph is in the warning colour (red in light, orange in dark) and begins "This is an ordinary website, not a Web3site." before the limit sentence. The muted paragraphs under the card add the line that a Web3site\'s code is fixed by its address and this page\'s is whatever its server sends. A bold line in a stronger red above the buttons says to press Raise the limit twice because Orivon cannot check the code of this page. The number box and the buttons are as in the Web3site question.',
           action: 'Asked the same limit question for an ordinary website that holds the grant.',
           pointer: 'keep'
         }))
@@ -103,7 +103,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('in the smallest window the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `site-limit-question-through-smallest-window-${scheme}`, {
-          expected: 'A window 500 px wide, the smallest the shell keeps. The question panel is as wide as the window leaves it. The sentence reads "https://shop.example has used today\'s limit of 100,000 tokens of your AI model through Community assistant hosted by an organisation with a very ..." (the integration\'s name cut with an ellipsis), wrapped onto several lines inside the card, the number box starts at 200,040, and both buttons are fully visible.',
+          expected: 'A window 500 px wide, the smallest the shell keeps: the tab strip and the address bar are cut to what fits. The question panel is as wide as the window leaves it. The bold sentence reads "https://shop.example has used today\'s limit of 100,000 tokens of your AI model through Community assistant hosted by an organi..." wrapped onto three lines (the integration\'s name cut with an ellipsis), the number box starts at 200,040, the muted lines wrap, and both buttons are fully visible inside the card.',
           action: 'Asked the limit question for a site whose figure through an integration with a long name is spent, in a 500 px wide window.',
           audit: { pages: [panel], verticalScroll: 'forbid' },
           pointer: 'keep'
