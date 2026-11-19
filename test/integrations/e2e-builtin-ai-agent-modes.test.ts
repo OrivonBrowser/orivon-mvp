@@ -13,6 +13,7 @@ import type { Page } from 'playwright'
 import { MODE_INSTRUCTIONS } from '../../src/builtin-agent/modes.js'
 import { TASK_BEGIN } from '../../src/main/diagnostics/agent-task-text.js'
 import { AGENT_MODES, MODE_WORDS } from '../../src/main/agent-floor/modes.js'
+import type { AgentMode } from '../../src/main/agent-floor/modes.js'
 import { confirmGone } from '../support/confirm-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -62,13 +63,15 @@ it('[app:builtin-ai-agent-is-told-its-mode-and-the-tools-follow-it] [app:builtin
       const keep = (id: string): ReturnType<typeof callStep> => callStep(id, 'IPFS_0_2__add', { bytes: sent, name: 'note.txt' }, 'Keeping it.')
 
       // ---- 0. the empty conversation of the panel says what the agent does in the mode it is in, as the person changes it: Manual's sentence as it always was, and no claim to ask where it does not ----
-      const emptyIn = async (mode: string): Promise<string> => {
+      const emptyIn = async (mode: AgentMode): Promise<string> => {
         await setMode(mode)
-        await waitFor(async () => (mode === 'manual') === ((await panel.locator('#empty').textContent()) ?? '').includes('asks you before it writes'), 20_000)
+        // The panel asks again every moment, so the line is the new mode's once it has: wait for that mode's own words, never for the old one's to be gone.
+        const said = mode === 'manual' ? 'asks you before it writes' : `Mode: ${MODE_WORDS[mode].label}. ${MODE_WORDS[mode].line}`
+        await waitFor(async () => ((await panel.locator('#empty').textContent()) ?? '').includes(said), 30_000)
         return (await panel.locator('#empty').textContent()) ?? ''
       }
       const lines: Record<string, string> = {}
-      for (const mode of [...AGENT_MODES, 'manual'] as const) lines[mode] = await emptyIn(mode)
+      for (const mode of [...AGENT_MODES, 'manual' as const]) lines[mode] = await emptyIn(mode)
       check(`Manual says it asks before it writes, spends or acts as the person (${lines['manual'] ?? ''})`, lines['manual']?.endsWith('It uses only what you allowed it, and asks you before it writes, spends or acts as you.') === true)
       check(`each other mode says its name and the browser's line for it, and none says the agent asks before it writes (${JSON.stringify(lines['edits'])})`,
         (['edits', 'plan', 'auto'] as const).every((mode) => lines[mode]?.includes(`Mode: ${MODE_WORDS[mode].label}. ${MODE_WORDS[mode].line}`) === true && lines[mode]?.includes('asks you before it writes') === false))
