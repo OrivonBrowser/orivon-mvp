@@ -108,7 +108,8 @@ main { display: flex; flex-direction: column; height: 100%; padding: 12px 16px; 
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 h1 { font-size: 16px; margin: 0; }
 h2 { font-size: 13px; margin: 8px 0 0; }
-.bar { display: flex; gap: 8px; flex-wrap: wrap; }
+.bar { display: flex; gap: 6px; flex-wrap: wrap; }
+.bar button { padding: 6px 10px; }
 button { font: inherit; color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; min-height: 32px; cursor: pointer; }
 button:hover { background: var(--bubble); }
 button:disabled { opacity: 0.5; cursor: default; background: transparent; }
