@@ -84,13 +84,15 @@ export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterab
  * Some groups are metered, a language model's tokens for one: the person's
  * grant of such a group carries a daily budget, and the browser counts what each
  * call used against it. A call, or a stream, started once the day's total has
- * reached the budget rejects `'limit'` with `platformCode` `BUDGET_REASON`, before
- * any provider is asked, until local midnight or until the person raises the
- * budget. A call under way when the budget is crossed finishes. What a call used
- * is what the provider reports; a provider that reports nothing, and a call that
- * is cancelled, times out, fails or is cut off, count in full at the most the
- * request allows the call to use. The page is told neither the budget nor the
- * total, only that a call was refused.
+ * reached the budget is held before any provider is asked: the browser may ask
+ * the person first, and the call waits for the answer, no longer than its own
+ * deadline. If the person raises the budget the call goes on. Otherwise it
+ * rejects `'limit'` with `platformCode` `BUDGET_REASON`, until local midnight or
+ * until the person raises the budget. A call under way when the budget is
+ * crossed finishes. What a call used is what the provider reports; a provider
+ * that reports nothing, and a call that is cancelled, times out, fails or is cut
+ * off, count in full at the most the request allows the call to use. The page is
+ * told neither the budget nor the total, only that a call was refused.
  */
 export type CodeHandle = { readonly code: StandardCode } &
 Readonly<Record<string, (...args: unknown[]) => Promise<unknown> | CodeStream>>

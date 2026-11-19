@@ -14,7 +14,7 @@ import { originHash } from '../grants/origin-hash.js'
 import { parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
-import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetThrough, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization, UseBudgets } from '../use-contracts.js'
+import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetThrough, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, SpentBudget, StandardRegistryView, UseAuthorization, UseBudgets } from '../use-contracts.js'
 
 export interface UseCapabilityOptions {
   readonly ledger: CodeGrantLedger
@@ -224,6 +224,22 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     })
   }
 
+  /**
+   * The figure of a site that `caller`'s refused call reached: its own budget when it is the site, its figure through `served` when it is an integration
+   * answering for a site and its own total still has room. An integration's or an extension's own total is theirs, and `undefined` here.
+   */
+  function spentSite (caller: Principal, counted: string, group: string, served: string | undefined, budget: DailyBudget): SpentBudget | undefined {
+    const kind = parsePrincipal(caller)?.kind
+    const used = meter.used(caller, counted, group)
+    if (served === undefined) {
+      return kind === 'site' && typeof budget === 'number' && reachedBudget(used, budget) ? { kind: 'own', site: caller, code: counted, group, budget, used } : undefined
+    }
+    if (kind !== 'integration' || parsePrincipal(served)?.kind !== 'site' || reachedBudget(used, budget)) return undefined
+    const figure = siteCapOf(served, counted, group, budget)
+    const usedThrough = meter.usedForRoot(caller, counted, group, served)
+    return usedThrough >= figure ? { kind: 'through', site: served, code: counted, group, budget: figure, used: usedThrough } : undefined
+  }
+
   const budgets: UseBudgets = {
     open (caller, code, group, root): BudgetTicket {
       const kind = parsePrincipal(caller)?.kind
@@ -247,6 +263,12 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
           meter.add(caller, counted, group, amount, served)
         }
       }
+    },
+    spent (caller, code, group, root) {
+      const row = ledger.get(caller, code, group)
+      const counted = moduleOf(code)
+      if (row === undefined || counted === undefined) return undefined
+      return spentSite(caller, counted, group, root === caller ? undefined : root, row.dailyBudget ?? DEFAULT_DAILY_BUDGET)
     },
     readings () {
       const own = meter.today().flatMap((reading): BudgetReading[] => {
