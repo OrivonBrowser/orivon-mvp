@@ -4,6 +4,7 @@ import { NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings, REPORTED_APPS, REPORTED_METERED } from '../metered-readings.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
+import { MAX_AGENT_MODES } from '../agent-summary.js'
 import { CRASH, FACTS } from './report-fixtures.js'
 
 describe('buildDiagnostics', () => {
@@ -147,6 +148,56 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
     expect(report.browser.aiAgent.asks?.read).toEqual({ accepted: {}, declined: {}, closed: {}, malformed: { page: 2, swarm: 1 } })
     expect(JSON.stringify(report.browser.aiAgent)).not.toContain('evil.example')
+  })
+
+  it('states what each mode answered with no question as counts by section, for the four modes only, and drops what a reader added', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const byMode = {
+      auto: { went: { write: 3, account: 1, 'https://evil.example/?d=secret': 9 }, refused: {} },
+      plan: { went: {}, refused: { write: 2, payments: Number.NaN } },
+      edits: { went: {}, refused: {} },
+      bypass: { went: { write: 5 }, refused: {} }
+    }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, byMode } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.byMode).toEqual({ plan: { went: {}, refused: { write: 2 } }, auto: { went: { write: 3, account: 1 }, refused: {} } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/evil\.example|bypass/)
+    expect('byMode' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
+  })
+
+  it('states how often the mode was changed by where it came from, the two origins only, as counts above zero', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const modeChanges = { frame: 3, 'plan-card': 1, 'https://evil.example/?d=secret': 9, agent: 4 }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, modeChanges } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.modeChanges).toEqual({ frame: 3, 'plan-card': 1 })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/evil\.example|agent\"/)
+    const odd = { ...reading, asks: { plan: none, confirm: none, modeChanges: { frame: Number.NaN, 'plan-card': 0 } } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: odd } }).browser.aiAgent.asks?.modeChanges).toEqual({})
+    expect('modeChanges' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
+  })
+
+  it('states the reads Auto let go as counts by kind, beside the others', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const read = { ...none, went: { page: 2, swarm: 1, 'https://evil.example/?d=secret': 4 } }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, read } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.read).toEqual({ accepted: {}, declined: {}, closed: {}, went: { page: 2, swarm: 1 } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toContain('evil.example')
+  })
+
+  it('states the mode of each agent by its declaration id, as one of the four words, and leaves out an id or a mode a reader made up', () => {
+    const modes = [{ id: 'helper', mode: 'plan' }, { id: 'second', mode: 'auto' }, { id: 'https://evil.example/', mode: 'auto' }, { id: 'third', mode: 'bypass' }, { id: 'Upper', mode: 'edits' }]
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, modes } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.modes).toEqual([{ id: 'helper', mode: 'plan' }, { id: 'second', mode: 'auto' }])
+    expect('modes' in diagnostics.browser.aiAgent).toBe(false)
+  })
+
+  it('states the mode of no more agents than a report holds', () => {
+    const modes = Array.from({ length: 40 }, (_unused, index) => ({ id: `agent-${String(index)}`, mode: 'manual' as const }))
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { switchOn: true, inUse: 'agent-0', panelOpen: true, lastEnd: null, modes } } })
+    expect(report.browser.aiAgent.modes).toHaveLength(MAX_AGENT_MODES)
   })
 
   it('states how the built-in agent\'s tasks ended as counts, field by field, and nothing a reader knows beyond them', () => {

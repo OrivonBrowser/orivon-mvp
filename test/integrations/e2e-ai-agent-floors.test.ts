@@ -11,7 +11,6 @@ import * as raw from 'multiformats/codecs/raw'
 import { sha256 } from 'multiformats/hashes/sha2'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
@@ -23,6 +22,8 @@ import { startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { agentSiteFiles } from '../apps/integrations/agent-fixture/site.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { actAs, agentBox, hosting, NO_QUESTION_MS, planCard, unasked } from './ai-agent-floors-support.js'
+import type { ActReport, Job } from './ai-agent-floors-support.js'
 import { reportedAgent } from './ai-agent-panel-support.js'
 import { addFrom, installedOutcomes, storedSetting } from './ai-agent-support.js'
 import { holdsAgentWords } from './agent-leak-words-support.js'
@@ -38,48 +39,13 @@ const WHY = 'Keep the note the person asked for.'
 const PLAN_MESSAGE = 'These are the steps it plans. You are asked again before each step that changes something. The agent\'s reasons below are its own words, not the browser\'s.'
 const CHANGED_MESSAGE = 'This call is not in the plan you accepted. Go ahead adds it, and you are asked again before it happens. The agent\'s reasons below are its own words, not the browser\'s.'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 4 + 600_000
-/** The longest a step that must not ask anything is waited for. */
-const NO_QUESTION_MS = 20_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-interface ActReport { readonly members: string[], readonly plan: string | null, readonly calls: Array<{ ok: true, value: unknown } | { ok: false, code: string }> }
-interface Job { readonly plan?: ReadonlyArray<{ code: string, fn: string, why: string }>, readonly calls?: ReadonlyArray<{ code: string, fn: string, args?: readonly unknown[] }> }
-
 const cidOf = async (bytes: Uint8Array): Promise<string> => CID.createV1(raw.code, await sha256.digest(bytes)).toString()
 
-async function hosting<T> (app: ElectronApplication, method: keyof IntegrationHostSeam, ...args: unknown[]): Promise<T> {
-  return await app.evaluate(async (_electron, [name, params]) => {
-    const found = (globalThis as unknown as { __orivonDevIntegrationHosting?: Record<string, (...rest: unknown[]) => unknown> }).__orivonDevIntegrationHosting
-    if (found === undefined) throw new Error('the integration hosting seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-    return await found[name as string]!(...(params as unknown[]))
-  }, [method, args] as const) as T
-}
-
-/** The agent's page acts: declares the plan when it has one and makes each call, reporting how each ended. It returns when all have, which is after the person has answered. */
-const act = async (app: ElectronApplication, job: Job): Promise<ActReport> => await hosting<ActReport>(app, 'call', PRINCIPAL, 'act', job)
-
-/** The agent's reason on the sheet, and the caption over it. */
-async function agentBox (sheet: Page): Promise<{ caption: string, words: string }> {
-  return await sheet.evaluate(() => ({
-    caption: (document.querySelector('.cs-agent .cs-payload-caption, .cs-agent > :first-child')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
-    words: (document.querySelector('.cs-agent-words')?.textContent ?? '').replace(/\s+/g, ' ').trim()
-  }))
-}
-
-/** Waits for the plan card and says what it showed; the caller presses. */
-async function planCard (app: ElectronApplication): Promise<{ page: Page, title: string, detail: string, buttons: string[], message: string, facts: string[] }> {
-  const page = await waitQuestion(app)
-  await page.waitForSelector('.q:not(.arming)')
-  const said = await readQuestion(page)
-  return { page, title: said.title, detail: said.detail, buttons: said.buttons, message: said.message, facts: said.facts }
-}
-
-/** A step that must be answered with no question at all: it resolves, and nothing was left on screen. */
-async function unasked<T> (app: ElectronApplication, work: Promise<T>): Promise<{ done: boolean, value: T | undefined }> {
-  const settled = await Promise.race([work.then((value) => ({ done: true as const, value })), delay(NO_QUESTION_MS).then(() => ({ done: false as const, value: undefined }))])
-  return { done: settled.done, value: settled.value as T | undefined }
-}
+/** The agent's page acts through its host. */
+const act = async (app: ElectronApplication, job: Job): Promise<ActReport> => await actAs(app, PRINCIPAL, job)
 
 it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-call-outside-its-plan-draws-a-new-card] [app:ai-agent-read-calls-are-not-asked-about] [app:ai-agent-plan-member-is-the-agents-alone] [app:ai-agent-floors-leave-a-sites-calls-alone] [app:ai-agent-asks-reach-the-report-as-counts] a fixture agent declares its plan on a card, each write it makes is a sheet with the facts and its own words apart, a no reaches it as denied, a call outside the plan draws a new card, a read of an address it was shown asks nothing and one it composed asks, a site keeps its rule, and the report counts the questions', async () => {
   await runPhase('ai-agent-floors', async (check) => {
@@ -177,7 +143,7 @@ it('[app:ai-agent-write-needs-a-plan-card-then-the-persons-press] [app:ai-agent-
       check(`and the call is made once the person pressed (${JSON.stringify(pinned.calls)})`, pinned.calls[0]?.ok === true && pinRequests() >= 1)
 
       // ---- 7. a read of a content id the browser gave the agent is not asked about; one the agent composed is, and Refuse reaches it as denied ----
-      const reading = await unasked(app, act(app, { calls: [{ code: CODE, fn: 'get', args: [noteCid] }] }))
+      const reading = await unasked(act(app, { calls: [{ code: CODE, fn: 'get', args: [noteCid] }] }))
       check('a read of the content id the add of step 5 answered is made with no card and no sheet', reading.done && await questionGone(app) && await confirmGone(app))
       const readCall = reading.value?.calls[0]
       check(`and gives the agent the file (${JSON.stringify(readCall)})`, readCall?.ok === true && textOf((readCall as { value: unknown }).value) === NOTE)

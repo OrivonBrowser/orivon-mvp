@@ -3,7 +3,7 @@ import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js
 import type { ConfirmAnswer } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { QuestionResult } from '../../shell/question/question-spec.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
-import { NOT_NOW, GO_AHEAD } from '../plan-card.js'
+import { NOT_NOW, GO_AHEAD, GO_AHEAD_EDITS } from '../plan-card.js'
 import { createShellAgentAsks } from '../shell-asks.js'
 
 const never = new AbortController().signal
@@ -30,6 +30,26 @@ describe('the plan card in the window the person uses', () => {
     expect(await rig({ pressed: GO_AHEAD }).asks.planCard(CARD, never)).toBe('go')
     expect(await rig({ pressed: NOT_NOW }).asks.planCard(CARD, never)).toBe('not-now')
     expect(await rig({ pressed: 7 }).asks.planCard(CARD, never)).toBe('not-now')
+  })
+
+  it('answers each of the three presses of the card that ends Plan mode, and Escape or anything else as the way out', async () => {
+    const planning = { ...CARD, mode: 'plan' as const }
+    expect(await rig({ pressed: GO_AHEAD }).asks.planCard(planning, never)).toBe('go')
+    expect(await rig({ pressed: GO_AHEAD_EDITS }).asks.planCard(planning, never)).toBe('go-edits')
+    expect(await rig({ pressed: NOT_NOW }).asks.planCard(planning, never)).toBe('not-now')
+    expect(await rig({ pressed: 9 }).asks.planCard(planning, never)).toBe('not-now')
+  })
+
+  it('draws the three buttons on the card that ends Plan mode', async () => {
+    const { asks, log } = rig()
+    await asks.planCard({ ...CARD, mode: 'plan' }, never)
+    expect(log.asked[0]).toMatchObject({ spec: { buttons: ['Keep planning', 'Go ahead, ask each change', 'Go ahead, edit automatically'], cancelId: NOT_NOW } })
+  })
+
+  it('takes the third number for no yes on any other card, where no such button was drawn', async () => {
+    for (const card of [CARD, { ...CARD, mode: 'edits' as const }, { ...CARD, mode: 'plan' as const, changed: true }]) {
+      expect(await rig({ pressed: GO_AHEAD_EDITS }).asks.planCard(card, never)).toBe('not-now')
+    }
   })
 
   it('is asked on the tab in front, under the card the browser drew', async () => {

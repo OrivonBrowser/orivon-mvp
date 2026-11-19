@@ -22,8 +22,14 @@ export type { PanelGuestEntry } from './side-panel-guests.js'
 
 export const SIDE_PANEL_OVERLAY = 'side-panel'
 
-/** What the browser draws around a guest that shows a page of its own: who it is and where it comes from, and a Stop that ends its work. */
-export interface GuestFrame { name: string, site: string }
+/** One choice of the mode control a frame may carry: the words are the browser's, handed over by the guest's owner in main. `loose` marks the one that asks the least. */
+export interface GuestMode { id: string, label: string, line: string, loose?: true }
+
+/** The mode control of a frame: the choices, and which one is in force now. */
+export interface GuestModes { current: string, options: readonly GuestMode[] }
+
+/** What the browser draws around a guest that shows a page of its own: who it is and where it comes from, a Stop that ends its work, and, for a guest with modes, the control that picks one. */
+export interface GuestFrame { name: string, site: string, modes?: GuestModes }
 
 /** Words that stand in the body of a guest that has no page to show, and the label of the one link under them. */
 export interface GuestNotice { text: string, link?: string }
@@ -41,6 +47,8 @@ export interface PanelGuest {
   stop?: () => void
   /** Runs when the person follows the notice's link. */
   link?: () => void
+  /** Runs when the person picks one of the frame's `modes`; the id is always one the frame offers. */
+  pickMode?: (mode: string) => void
   /** Runs once when the view leaves the panel: the panel closes, another view is chosen, or `setGuest(null)`. */
   closed?: () => void
 }
@@ -277,7 +285,7 @@ export class PanelHost implements SidePanelHost {
     this.notify()
   }
 
-  /** The view picker's list opened or closed. A guest sits above the panel's page, so it steps aside while the list is open. */
+  /** A list the panel's page draws over the guest's body opened or closed (the view picker's, or the frame's modes). A guest sits above the panel's page, so it steps aside while one is open. */
   pickerToggled (open: boolean): void {
     if (this.pickerOpen === open) return
     this.pickerOpen = open
@@ -294,6 +302,25 @@ export class PanelHost implements SidePanelHost {
       ...(guest.frame === undefined ? {} : { frame: guest.frame, full: this.full }),
       ...(guest.notice === undefined ? {} : { notice: guest.notice })
     }
+  }
+
+  /** The modes the shown guest's frame offers, which a request to pick one is checked against: none when no guest is shown or its frame has no mode control. */
+  offeredModes (): readonly string[] {
+    return this.guest?.frame?.modes?.options.map((option) => option.id) ?? []
+  }
+
+  /** The person picked a mode in the frame the panel's page draws. A mode the frame does not offer, and a guest with no mode control, are no request. */
+  guestMode (mode: string): void {
+    const { guest } = this
+    if (guest === null || !this.offeredModes().includes(mode)) return
+    contain('side panel guest mode', undefined, () => { guest.pickMode?.(mode) })
+  }
+
+  /** Redraws the frame of the guest `id` when it is the one shown, with `frame`: nothing else moves, so every window's frame follows a change made in another. */
+  updateFrame (id: string, frame: GuestFrame): void {
+    if (this.guest === null || this.guest.id !== id || this.guest.frame === undefined) return
+    this.guest = { ...this.guest, frame }
+    this.window.overlays.send(SIDE_PANEL_OVERLAY, { type: 'view', view: this.current, guest: this.guestSummary() })
   }
 
   /** The person pressed a control the panel's page draws for the guest: Stop, the notice's link, or the full view. */

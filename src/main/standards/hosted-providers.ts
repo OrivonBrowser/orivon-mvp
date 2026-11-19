@@ -18,7 +18,7 @@ import type { SubsystemContext } from '../registry.js'
 import { accountDoor } from '../wallet/account-door-seat.js'
 import { createAgentCounts } from '../agent-floor/counts.js'
 import { createAgentGate } from '../agent-floor/gate.js'
-import { agentAsks, agentReads, seatAgentFloors } from '../agent-floor/seat.js'
+import { agentAsks, agentReads, modeOf, seatAgentFloors, setMode } from '../agent-floor/seat.js'
 import { decodeFacts } from './builtin-decoders.js'
 import { checkServed } from '../network-nodes/serve-check.js'
 import type { ServeCheckDeps } from '../network-nodes/serve-check.js'
@@ -99,7 +99,9 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     asks: agentAsks,
     now: Date.now,
     decode: (decoder, payload) => decodeFacts(decoder, payload),
-    counts
+    counts,
+    // The person's choice, read at each call from the store the agent panel seats: until it is seated every agent is in Manual.
+    modes: { modeOf, switchTo: (principal, mode) => setMode(principal, mode, 'plan-card').ok }
   })
   seatAgentFloors({ gate, counts })
   const hub = createChannelHub({

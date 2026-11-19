@@ -65,6 +65,9 @@ export function requiresCallConfirmation (section: Section, effect: string): boo
  * `own-sheet`: the plan is required too, and the confirmation is the one the Account or the payment already asks for every caller. `free`: the
  * grant is the person's answer, as for a site.
  *
+ * That is the agent's Manual mode, the default. The person may put an agent in another mode (`../main/agent-floor/modes.ts`), which answers some of
+ * the questions above itself and says which; it never answers the Account's or the payment's own sheet, a provider's own question or a grant.
+ *
  * Provisional until practice tests show the tiring and the missing, section by section:
  * - `write`: it changes something the person keeps (a broadcast, a kept file, a published folder, a record).
  * - `resource-sharing`: it spends the person's storage or bandwidth for others.
