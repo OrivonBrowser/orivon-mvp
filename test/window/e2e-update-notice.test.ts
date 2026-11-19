@@ -19,7 +19,8 @@ import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, tabIds, waitFo
 const TEST_TIMEOUT_MS = 120_000
 const TAG = 'v99.0.0'
 const RELEASE_PAGE = `https://github.com/OrivonBrowser/orivon-mvp/releases/tag/${TAG}`
-const LATEST_PAGE = 'https://latest.orivonstack.eth/'
+// The network is a black hole, so nothing is known of where the name's page lives: the bar shows the name bare.
+const LATEST_PAGE = 'latest.orivonstack.eth'
 const FILE = 'update-check-state.json'
 
 let server: Server
