@@ -1,5 +1,6 @@
 // What the built-in agent's panel shows, as a function of what has happened: the messages of its hidden page and what the person pressed.
 // Pure, so the rules (which conversation an answer belongs to, when the person can send or must stop) run under plain vitest.
+import type { AgentMode } from '../contracts/index.js'
 import { describeFailure } from './answer.js'
 import { MAX_CONVERSATIONS, MAX_STORED_BYTES, isOpen } from './bounds.js'
 import type { CallEnd, ConversationSummary, StoredConversation, StoredStep, StoredTask, TaskState } from './bounds.js'
@@ -44,6 +45,8 @@ export interface PanelState {
   readonly exported: string | null
   readonly notice: string | null
   readonly error: string | null
+  /** The mode the person has put the agent in, as the hidden page last said: Manual until it says. */
+  readonly mode: AgentMode
 }
 
 export type PanelEvent =
@@ -61,7 +64,7 @@ export type PanelEvent =
 
 export const INITIAL: PanelState = {
   view: 'chat', connected: false, conversations: [], usage: null, current: null, streaming: null, busy: false, steered: 0,
-  workspace: null, restoring: null, unfolded: [], exporting: false, exported: null, notice: null, error: null
+  workspace: null, restoring: null, unfolded: [], exporting: false, exported: null, notice: null, error: null, mode: 'manual'
 }
 
 function fromHost (state: PanelState, message: HostMessage): PanelState {
@@ -93,6 +96,7 @@ function fromHost (state: PanelState, message: HostMessage): PanelState {
       restoring: message.checkpoints.some((each) => each.seq === state.restoring) ? state.restoring : null
     }
     case 'export-files': return state
+    case 'mode': return { ...state, mode: message.mode }
   }
 }
 

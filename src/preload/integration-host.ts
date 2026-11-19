@@ -8,7 +8,7 @@
 // One launched with INTEGRATION_HOST_TUNNEL_ARGUMENT, because it is a tunnel, is also given
 // `provideTunnel`, and receives the port of each stream the browser asks it to open on a channel of its own. A component's
 // document is never given `provideTunnel`. One launched with INTEGRATION_HOST_AGENT_ARGUMENT, because its row is an AI agent's, is given
-// `agent.plan`; a component's document never is.
+// `agent.plan` and `agent.mode`; a component's document never is.
 import { contextBridge, ipcRenderer } from 'electron'
 import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_EGRESS_CHANNEL, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_NET_SERVERS_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../main/channels.js'
 import { LIMITS } from '../contracts/index.js'

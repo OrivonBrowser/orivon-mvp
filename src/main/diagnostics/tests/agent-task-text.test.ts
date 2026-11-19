@@ -24,6 +24,15 @@ describe('the text of an included task', () => {
     expect(text).toMatch(/ended: done/)
   })
 
+  it('says how many requests ran in each mode, in the names the person knows the modes by, and says nothing when the task was told no mode', () => {
+    const text = agentTaskText(task({ modes: { plan: 1, manual: 2, auto: 3 } }))
+    expect(text).toContain('Requests by mode: Manual 2, Plan 1, Auto 3.')
+    expect(text.split('\n').findIndex((line) => line.startsWith('Requests by mode'))).toBeLessThan(text.split('\n').indexOf('You asked:'))
+    expect(agentTaskText(task({ modes: { edits: 4 } }))).toContain('Requests by mode: Edit automatically 4.')
+    expect(agentTaskText(task())).not.toContain('Requests by mode')
+    expect(agentTaskText(task({ modes: {} }))).not.toContain('Requests by mode')
+  })
+
   it('reads a plan the person did not allow and a call they said no to as declined, and a call that failed as failed', () => {
     const text = agentTaskText(task({ steps: [{ tokens: 10, calls: [{ label: 'plan', outcome: 'declined' }, { label: 'NAMES_0_2 setRecord', outcome: 'declined' }, { label: 'IPFS_0_2 get', outcome: 'error' }, { label: 'IPFS_0_2 add', outcome: 'pending' }] }] }))
     expect(text).toContain('1. 10 tokens; plan: declined; NAMES_0_2 setRecord: declined; IPFS_0_2 get: failed; IPFS_0_2 add: not finished')

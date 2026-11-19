@@ -5,6 +5,7 @@ import { MAX_MESSAGE_CHARS } from './bounds.js'
 import { exportWords, parseExportResult } from './export-result.js'
 import { CALL_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, kib, reduce, restoreQuestion, shownItems, taskControl, thinkingKey, usageLine, waiting, workspaceLine } from './panel-model.js'
 import type { PanelEvent, PanelState, ShownStep, ShownTask } from './panel-model.js'
+import { emptyLine } from './panel-words.js'
 import { CHANNEL, parseHostMessage } from './protocol.js'
 import { recordOf, recordTitle } from './record-model.js'
 import type { RecordCall, RecordTask } from './record-model.js'
@@ -118,6 +119,7 @@ function drawMessages (): void {
   const shown = shownItems(state)
   const pending = waiting(state)
   view.empty.hidden = shown.length > 0 || pending
+  view.empty.textContent = emptyLine(state.mode)
   view.messages.replaceChildren(...shown.map((each) => {
     if (each.kind === 'task') return drawTask(each.task)
     const { message } = each
@@ -318,7 +320,7 @@ view.field.addEventListener('keydown', (event) => {
 view.stop.addEventListener('click', () => { tell({ type: 'stop' }) })
 view.pause.addEventListener('click', () => { tell({ type: 'pause' }) })
 view.resume.addEventListener('click', () => { tell({ type: 'resume' }) })
-byId('new').addEventListener('click', () => { dispatch({ kind: 'new' }); view.field.focus() })
+byId('new').addEventListener('click', () => { dispatch({ kind: 'new' }); tell({ type: 'mode' }); view.field.focus() })
 view.history.addEventListener('click', () => { dispatch({ kind: 'show', view: state.view === 'list' ? 'chat' : 'list' }) })
 view.workspace.addEventListener('click', () => {
   const opening = state.view !== 'files'
@@ -331,5 +333,11 @@ view.export.addEventListener('click', () => {
   tell({ type: 'export' })
 })
 view.notice.addEventListener('click', () => { dispatch({ kind: 'dismiss' }) })
+// The person changes the mode in the browser's frame around this page, which tells it nothing and fires no event in it: while the empty conversation is in
+// view the page asks again every moment, so what it says the agent does is the mode the agent is in. Nothing is asked once there is a conversation to read.
+const MODE_ASK_MS = 1500
+const askMode = (): void => { if (state.connected && !document.hidden && state.view === 'chat' && state.current === null) tell({ type: 'mode' }) }
+window.setInterval(askMode, MODE_ASK_MS)
+document.addEventListener('visibilitychange', askMode)
 render()
 tell({ type: 'hello' })

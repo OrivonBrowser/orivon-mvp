@@ -11,6 +11,12 @@ describe('what the two pages of the built-in agent say to each other', () => {
     expect(parsePanelMessage({ type: 'send', id: null, text: 'hi' })).toEqual({ type: 'send', id: null, text: 'hi' })
   })
 
+  it('reads the panel asking for the mode and the page saying it, and refuses a mode that is none of the four', () => {
+    expect(parsePanelMessage({ type: 'mode' })).toEqual({ type: 'mode' })
+    for (const mode of ['manual', 'edits', 'plan', 'auto']) expect(parseHostMessage({ type: 'mode', mode })).toEqual({ type: 'mode', mode })
+    for (const odd of [undefined, null, 'Manual', 'ask', '', 3, {}]) expect(parseHostMessage({ type: 'mode', mode: odd })).toBeNull()
+  })
+
   it('refuses a send with no words, too many words, or an id that is not one', () => {
     expect(parsePanelMessage({ type: 'send', id: null, text: '   ' })).toBeNull()
     expect(parsePanelMessage({ type: 'send', id: null, text: 'x'.repeat(MAX_MESSAGE_CHARS + 1) })).toBeNull()

@@ -189,7 +189,7 @@ describe('the scripted model\'s engine', () => {
       ]
     }
     expect((await respondOf(model, conversation)).final?.stopReason).toBe('end')
-    expect(model.nodeState().requests).toEqual([{ model: 'scripted-large', messages: 3, last: 'script:plain', lastFull: 'script:plain', allText: 'Look at this.\n\nscript:plain', tools: ['get_time'], images: 1, instructions: 9, instructionsFull: 'Be brief.', conversationId: 'c-9' }])
+    expect(model.nodeState().requests).toEqual([{ model: 'scripted-large', messages: 3, last: 'script:plain', lastFull: 'script:plain', allText: 'Look at this.\n\nscript:plain', tools: ['get_time'], toolEnds: { get_time: 'Tells the time.' }, images: 1, instructions: 9, instructionsFull: 'Be brief.', conversationId: 'c-9' }])
   })
 
   it('answers from the scripts a spec queued, one per call, and then as it would have', async () => {

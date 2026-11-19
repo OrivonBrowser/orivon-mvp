@@ -63,6 +63,8 @@ export type FromIntegration =
   | { readonly type: 'cancel', readonly id: number }
   /** An AI agent's plan: the calls it intends, as it declared them. Only an AI agent's host may send it; the `answer` is empty when the person accepted it. */
   | { readonly type: 'plan', readonly id: number, readonly steps: readonly unknown[] }
+  /** An AI agent asks which mode the person has put it in. Only an AI agent's host may send it; the `answer` carries the mode. */
+  | { readonly type: 'mode', readonly id: number }
   | { readonly type: 'tunnel-opened', readonly id: number, readonly ok: boolean }
   /** What the call `id` is doing now, for the loading screen of the load it serves. The document sends it for every call in flight, whether or not anyone is looking, and the browser drops what nobody listens to. */
   | { readonly type: 'progress', readonly id: number, readonly detail: string, readonly fraction?: number }
@@ -188,6 +190,12 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       if (!isId(id)) return refuse(undefined, 'a request has an id')
       if (!Array.isArray(data.steps) || data.steps.length === 0 || data.steps.length > AGENT_PLAN_LIMITS.steps) return refuse(id, 'a plan has 1 to 16 steps')
       return { ok: true, message: { type, id, steps: [...data.steps as unknown[]] } }
+    }
+    case 'mode': {
+      const extra = keysOnly(data, ['type', 'id'])
+      if (extra !== undefined) return refuse(id, extra)
+      if (!isId(id)) return refuse(undefined, 'a request has an id')
+      return { ok: true, message: { type, id } }
     }
     case 'progress': {
       const extra = keysOnly(data, ['type', 'id', 'detail', 'fraction'])

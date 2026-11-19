@@ -2,14 +2,16 @@ import { IDBFactory } from 'fake-indexeddb'
 import { validateToolArguments } from '@earendil-works/pi-ai'
 import type { AgentTool } from '@earendil-works/pi-agent-core'
 import { describe, expect, it } from 'vitest'
-import type { CodeHandle } from '../../../contracts/index.js'
+import { AGENT_MODES } from '../../../contracts/index.js'
+import type { AgentMode, CodeHandle } from '../../../contracts/index.js'
+import { toolWords } from '../../modes.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { blocksOfCar, carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { MAX_WORKSPACE_FILES } from '../../workspace/bounds.js'
 import { createCodeAccess } from '../access.js'
 import { NO_CODE_COUNTS, idbCountStorage, openCodeCounter } from '../counts.js'
-import { KEEP_SITE_TOOL, keepSiteTool } from '../keep-site.js'
+import { KEEP_SITE_TOOL, keepSiteAsks, keepSiteTool } from '../keep-site.js'
 import type { KeepLimits } from '../keep-site.js'
 import type { FolderSource } from '../site-folder.js'
 import { moduleOf } from '../modules.js'
@@ -66,9 +68,9 @@ interface Kept {
   readonly declined: boolean
 }
 
-async function keeping (store: FolderSource, handle: CodeHandle, args: Record<string, unknown> = {}, options: { limits?: Partial<KeepLimits>, signal?: AbortSignal, counted?: (outcome: CallOutcome) => void } = {}): Promise<Kept> {
+async function keeping (store: FolderSource, handle: CodeHandle, args: Record<string, unknown> = {}, options: { limits?: Partial<KeepLimits>, signal?: AbortSignal, counted?: (outcome: CallOutcome) => void, mode?: () => Promise<AgentMode> } = {}): Promise<Kept> {
   let next = 0
-  const tool = keepSiteTool(handle, MODULE as NonNullable<typeof MODULE>, { files: store, counted: (_code, outcome) => { options.counted?.(outcome) }, newId: () => `keep-${String(++next)}`, ...(options.limits === undefined ? {} : { limits: options.limits }) })
+  const tool = keepSiteTool(handle, MODULE as NonNullable<typeof MODULE>, { files: store, counted: (_code, outcome) => { options.counted?.(outcome) }, newId: () => `keep-${String(++next)}`, ...(options.limits === undefined ? {} : { limits: options.limits }), ...(options.mode === undefined ? {} : { mode: options.mode }) })
   if (tool === null) throw new Error('no tool')
   const valid = validateToolArguments(tool, { type: 'toolCall', id: 'c1', name: KEEP_SITE_TOOL, arguments: args as never })
   const result = await tool.execute('c1', valid, options.signal)
@@ -101,6 +103,48 @@ describe('the tool that keeps a folder of the workspace', () => {
     expect(() => validateToolArguments(tool, { type: 'toolCall', id: 'c1', name: 'keep_site', arguments: {} })).not.toThrow()
     expect(() => validateToolArguments(tool, { type: 'toolCall', id: 'c1', name: 'keep_site', arguments: { folder: 'garden/dist' } })).not.toThrow()
     expect(JSON.stringify(tool.parameters)).not.toContain('required')
+  })
+
+  describe('what its calls ask, in the mode the agent is in', () => {
+    it('is the strictest of the three calls it makes, read from the code\'s own definition, and the tool describes itself in Manual', async () => {
+      const store = await workspace()
+      const tool = keepSiteTool(node().handle, MODULE, { files: store, counted: () => {} }) as AgentTool<any>
+      const asks = keepSiteAsks(tool)
+      expect(asks).toMatchObject({ floor: 'gate', effect: 'local' })
+      expect(tool.description).toBe(toolWords('manual', asks as NonNullable<typeof asks>))
+      expect(tool.description).toContain('Name those three functions of IPFS_0_2 in the plan')
+    })
+
+    it('says nothing of a question where the mode asks none of the three calls, and says the mode refuses them in Plan', async () => {
+      const store = await workspace()
+      const asks = keepSiteAsks(keepSiteTool(node().handle, MODULE, { files: store, counted: () => {} }) as AgentTool<any>)
+      expect(asks).toBeDefined()
+      const words = (mode: AgentMode): string => toolWords(mode, asks as NonNullable<typeof asks>)
+      expect(words('edits')).toBe((asks as NonNullable<typeof asks>).base)
+      expect(words('auto')).toBe((asks as NonNullable<typeof asks>).base)
+      expect(words('plan')).toContain('refused with no question')
+      expect(words('manual')).toContain('the person confirms each of those calls')
+    })
+
+    it('is known for no tool this file did not make', () => {
+      expect(keepSiteAsks({ name: 'other' } as never)).toBeUndefined()
+    })
+
+    it.each(AGENT_MODES)('tells a refusal of the first call as the mode\'s in Plan and as the person\'s no in every other mode: %s', async (mode) => {
+      const store = await workspace(inFolder('site/dist', SITE))
+      const one = node({ refuse: { fn: 'importBegin', code: 'denied' } })
+      const kept = await keeping(store, one.handle, { folder: 'site/dist' }, { mode: async () => mode })
+      expect(kept.isError).toBe(true)
+      if (mode === 'plan') {
+        expect(kept.text).toContain('Plan mode')
+        expect(kept.card).toBe('not kept: refused: Plan mode')
+        expect(kept.declined).toBe(false)
+      } else {
+        expect(kept.text).toContain('the person did not allow it')
+        expect(kept.card).toBe('not kept: refused: the person did not allow it')
+        expect(kept.declined).toBe(true)
+      }
+    })
   })
 
   describe('the content id it makes', () => {

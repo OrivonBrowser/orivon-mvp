@@ -137,6 +137,7 @@ dashboard, an extension page. A page that finds it in any of those has found a d
 | `net` | types that reach the network | `connect`, `connectSecure`, `lookup`, with the checks and errors of `orivon.net` |
 | `provideTunnel(open)` | `tunnel` entries | Registers the opener the browser calls to carry its traffic |
 | `agent.plan(steps)` | `ai-agent` entries | Declares the calls the agent intends before one that asks the person; resolves once the person has said Go ahead |
+| `agent.mode()` | `ai-agent` entries | The mode the person has put the agent in now (`manual`, `edits`, `plan` or `auto`), read-only: it can change between calls, and nothing in the page sets it |
 
 **Providing a code.** `provide` takes the code and an object of functions, named as the standard's module names
 them. It is called once per declared code: a code in the entry's `codes` or, for a type without `codes` (a
@@ -202,6 +203,8 @@ agent declares another, when the person stops the agent, and after ten minutes (
 confirmed by the person, each time and never for the session, in a question that shows the facts of the call with the plan's reason beside
 them under a label saying the agent wrote it. A call the person does not allow rejects `'denied'`, the same code whatever the reason. The
 floors are the core's (`src/standards/floors.ts`); no module, provider or agent changes them.
+
+**An AI agent's mode.** The person picks how much of that the agent may do without asking: Manual (above), Edit automatically (a call that stays on this computer goes ahead), Plan (every call that would change something is refused `'denied'` with no question, and an accepted plan ends it) or Auto. `agent.mode()` tells an agent the mode as it is at the call, to the agent's own host only: a request from any other host is refused `'denied'` and counts against it. It reads and never sets, and the mode can change between two calls, so an agent reads it again at the start of each piece of work.
 
 **Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel, protocol)
 that holds what carries its reach, and is typed to the three operations that open traffic. A network node, data gathering and a tunnel hold the

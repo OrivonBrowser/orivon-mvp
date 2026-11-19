@@ -15,6 +15,13 @@ describe('what the built-in agent panel shows', () => {
     expect(INITIAL).toMatchObject({ connected: false, view: 'chat', current: null, busy: false })
   })
 
+  it('starts saying the agent is in Manual, and takes the mode each time the page says it', () => {
+    expect(INITIAL.mode).toBe('manual')
+    expect(run([host({ type: 'mode', mode: 'edits' })]).mode).toBe('edits')
+    expect(run([host({ type: 'mode', mode: 'plan' }), host({ type: 'mode', mode: 'manual' })]).mode).toBe('manual')
+    expect(run([host({ type: 'mode', mode: 'auto' }), { kind: 'new' }]).mode).toBe('auto')
+  })
+
   it('is connected once the page says it is ready, and busy when an answer is already being written', () => {
     expect(run([host({ type: 'ready', busy: 'a' })])).toMatchObject({ connected: true, busy: true })
   })
