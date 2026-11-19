@@ -4,13 +4,15 @@
 // same. In Plan a call that changes something is refused with no card and no sheet, and the model is told it is the mode's and not the person's no;
 // the plan it declares is a card of three presses, and after Go ahead, edit automatically the model is told the plan was approved and the mode it is in
 // now, so the same task goes on and its call goes ahead with no question; Keep planning tells it the person wants more planning and the mode is
-// still Plan. The bug report's last task states how many requests ran in each mode and nothing of what was asked.
+// still Plan. The bug report's last task states how many requests ran in each mode and nothing of what was asked. The panel's empty conversation says what
+// the agent does in its mode: Manual's sentence as it always was, and in each other mode the mode's name and the browser's own line, never that it asks first.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-modes.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { MODE_INSTRUCTIONS } from '../../src/builtin-agent/modes.js'
 import { TASK_BEGIN } from '../../src/main/diagnostics/agent-task-text.js'
+import { AGENT_MODES, MODE_WORDS } from '../../src/main/agent-floor/modes.js'
 import { confirmGone } from '../support/confirm-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
@@ -43,7 +45,7 @@ const printing = (record: (name: string, pass: boolean, detail?: string) => void
 const requestOf = async (run: ModelRun, number: number): Promise<Awaited<ReturnType<typeof modelWhen>>['requests'][number] | undefined> =>
   (await modelWhen(run, 'a', (state) => state.requests.length >= number)).requests[number - 1]
 
-it('[app:builtin-ai-agent-is-told-its-mode-and-the-tools-follow-it] [app:builtin-ai-agent-refused-in-plan-is-the-modes-no-and-asks-nothing] [app:builtin-ai-agent-carries-an-approved-plan-out-in-the-same-task] [app:builtin-ai-agent-report-states-requests-per-mode] the built-in agent reads its mode at each request and is told it in its instructions and tool lines, a call refused in Plan asks nothing and is the mode\'s, an approved plan is carried out in the same task and the report counts the requests by mode', async () => {
+it('[app:builtin-ai-agent-is-told-its-mode-and-the-tools-follow-it] [app:builtin-ai-agent-refused-in-plan-is-the-modes-no-and-asks-nothing] [app:builtin-ai-agent-carries-an-approved-plan-out-in-the-same-task] [app:builtin-ai-agent-report-states-requests-per-mode] [app:builtin-ai-agent-panel-says-what-the-agent-does-in-its-mode] the built-in agent reads its mode at each request and is told it in its instructions and tool lines, a call refused in Plan asks nothing and is the mode\'s, an approved plan is carried out in the same task, the report counts the requests by mode and the panel\'s empty conversation says what the agent does in its mode', async () => {
   await runPhase('builtin-ai-agent-modes', async (record) => {
     const check = printing(record)
     let launched: Awaited<ReturnType<typeof launchWithNode>> | undefined
@@ -58,6 +60,19 @@ it('[app:builtin-ai-agent-is-told-its-mode-and-the-tools-follow-it] [app:builtin
       const setMode = async (mode: string): Promise<string> => (await hosting<{ ok: boolean, mode: string }>(app, 'setAgentMode', AGENT_PRINCIPAL, mode)).mode
       const plan = (why: string): Record<string, unknown> => ({ steps: [{ code: 'IPFS_0_2', function: 'add', why }] })
       const keep = (id: string): ReturnType<typeof callStep> => callStep(id, 'IPFS_0_2__add', { bytes: sent, name: 'note.txt' }, 'Keeping it.')
+
+      // ---- 0. the empty conversation of the panel says what the agent does in the mode it is in: Manual's sentence as it always was, and no claim to ask where it does not ----
+      const emptyIn = async (mode: string): Promise<string> => {
+        await setMode(mode)
+        await panel.locator('#new').click()
+        await waitFor(async () => (mode === 'manual') === ((await panel.locator('#empty').textContent()) ?? '').includes('asks you before it writes'), 20_000)
+        return (await panel.locator('#empty').textContent()) ?? ''
+      }
+      const lines: Record<string, string> = {}
+      for (const mode of [...AGENT_MODES, 'manual'] as const) lines[mode] = await emptyIn(mode)
+      check(`Manual says it asks before it writes, spends or acts as the person (${lines['manual'] ?? ''})`, lines['manual']?.endsWith('It uses only what you allowed it, and asks you before it writes, spends or acts as you.') === true)
+      check(`each other mode says its name and the browser's line for it, and none says the agent asks before it writes (${JSON.stringify(lines['edits'])})`,
+        (['edits', 'plan', 'auto'] as const).every((mode) => lines[mode]?.includes(`Mode: ${MODE_WORDS[mode].label}. ${MODE_WORDS[mode].line}`) === true && lines[mode]?.includes('asks you before it writes') === false))
 
       // ---- 1. Manual, the default: the instructions and the line on a tool that asks say so ----
       await run.reset()

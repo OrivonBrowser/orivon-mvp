@@ -220,6 +220,44 @@ describe('the hidden page of the built-in agent, told the mode the person put it
     expect(JSON.stringify(task?.modes)).not.toMatch(/private/)
   })
 
+  describe('the mode said to the panel', () => {
+    let posted: HostMessage[]
+    const upon = async (options: { told?: boolean } = {}): Promise<void> => {
+      await begin(options)
+      posted = []
+      host = createAgentHost({
+        store, model: async () => model.handle, post: (message: HostMessage) => { posted.push(message) }, now: () => ++clock, newId: () => `id${String(++ids)}`,
+        ...(options.told === false ? {} : { mode: async () => { reads += 1; return mode } })
+      })
+    }
+    const saidModes = (): string[] => posted.flatMap((message) => message.type === 'mode' ? [message.mode] : [])
+
+    it.each(AGENT_MODES)('says %s when the panel says hello and again when it asks, as the page reads it each time', async (told) => {
+      mode = told
+      await upon()
+      await host.handle({ type: 'hello' })
+      expect(posted.map((message) => message.type).slice(0, 3)).toEqual(['ready', 'mode', 'list'])
+      expect(saidModes()).toEqual([told])
+      mode = told === 'plan' ? 'auto' : 'plan'
+      await host.handle({ type: 'mode' })
+      expect(saidModes()).toEqual([told, mode])
+    })
+
+    it('says Manual when the page has no mode member, when it cannot read the mode, and when what it reads is none of the four', async () => {
+      await upon({ told: false })
+      await host.handle({ type: 'mode' })
+      expect(saidModes()).toEqual(['manual'])
+      await upon()
+      mode = 'x' as unknown as AgentMode
+      await host.handle({ type: 'mode' })
+      expect(saidModes()).toEqual(['manual'])
+      posted = []
+      host = createAgentHost({ store, model: async () => model.handle, post: (message: HostMessage) => { posted.push(message) }, now: () => ++clock, newId: () => `id${String(++ids)}`, mode: async () => { throw denied() } })
+      await host.handle({ type: 'mode' })
+      expect(saidModes()).toEqual(['manual'])
+    })
+  })
+
   it('tells Manual when the page has no mode member, as the plan words always said, and keeps no count', async () => {
     await begin({ told: false })
     const sending = host.handle({ type: 'send', id: null, text: 'keep a note' })

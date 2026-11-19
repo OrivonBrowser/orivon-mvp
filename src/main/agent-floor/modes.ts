@@ -4,30 +4,17 @@
 // outside this folder, and an agent call that reaches them is asked there whatever the mode.
 import { AGENT_MODES } from '../../contracts/index.js'
 import type { AgentMode } from '../../contracts/index.js'
-import { callVerdict, staysHere } from '../../standards/agent-modes.js'
-import type { CallVerdict } from '../../standards/agent-modes.js'
+import { callVerdict, MODE_WORDS, staysHere } from '../../standards/agent-modes.js'
+import type { CallVerdict, ModeWords } from '../../standards/agent-modes.js'
 
-// The modes and the rule that says what each does to a call are shared with the built-in agent, which tells its model the same: contracts/ names the modes, standards/ holds the rule.
-export { AGENT_MODES, callVerdict, staysHere }
-export type { AgentMode, CallVerdict }
+// The modes, the rule that says what each does to a call and the words each is drawn with are shared with the built-in agent, which tells its model and its person the same: contracts/ names the modes, standards/ holds the rule and the words.
+export { AGENT_MODES, callVerdict, MODE_WORDS, staysHere }
+export type { AgentMode, CallVerdict, ModeWords }
 
 /** The mode of an agent the person never chose one for, and of every agent when no store of modes is seated. */
 export const DEFAULT_AGENT_MODE: AgentMode = 'manual'
 
 export const isAgentMode = (value: unknown): value is AgentMode => typeof value === 'string' && (AGENT_MODES as readonly string[]).includes(value)
-
-/** A mode in the person's words: the name on the picker and one line saying what it changes. */
-export interface ModeWords {
-  readonly label: string
-  readonly line: string
-}
-
-export const MODE_WORDS: Readonly<Record<AgentMode, ModeWords>> = Object.freeze({
-  manual: { label: 'Manual', line: 'Asks before each change, and for a plan that changes something.' },
-  edits: { label: 'Edit automatically', line: 'Changes that stay on this computer go ahead. Anything that leaves it still asks.' },
-  plan: { label: 'Plan', line: 'Reads and plans only. Every change is refused until you approve its plan.' },
-  auto: { label: 'Auto', line: 'Asks nothing of its own. Signing and paying still use your Account and payment sheets.' }
-})
 
 /**
  * Whether a declared plan is put to the person as a card, given what each of its steps gets in `mode`: Plan always (the card is how the plan ends), Auto

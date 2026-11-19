@@ -1,6 +1,7 @@
 // What each mode of an AI agent does to a call, as one table: the browser's gate reads it to answer a call, and the built-in agent reads it to tell its
-// model what a call will ask in the mode it is in, so the words and the questions never disagree. Pure; the person's choice of mode, where it is kept
-// and how it is drawn are `../main/agent-floor/`'s.
+// model what a call will ask in the mode it is in, so the words and the questions never disagree. The mode in the person's words (its name and the one
+// line saying what it changes) is here too, for the picker and for the built-in agent's panel to say the same. Pure; the person's choice of mode, where it
+// is kept and how it is drawn are `../main/agent-floor/`'s.
 import type { AgentMode } from '../contracts/index.js'
 import type { AgentFloor } from './floors.js'
 
@@ -9,6 +10,19 @@ import type { AgentFloor } from './floors.js'
  * `gate` floor the confirmation sheet) or `refuse` (denied at once, with no question and no place in the line).
  */
 export type CallVerdict = 'go' | 'ask' | 'refuse'
+
+/** A mode in the person's words: the name on the picker and one line saying what it changes. */
+export interface ModeWords {
+  readonly label: string
+  readonly line: string
+}
+
+export const MODE_WORDS: Readonly<Record<AgentMode, ModeWords>> = Object.freeze({
+  manual: { label: 'Manual', line: 'Asks before each change, and for a plan that changes something.' },
+  edits: { label: 'Edit automatically', line: 'Changes that stay on this computer go ahead. Anything that leaves it still asks.' },
+  plan: { label: 'Plan', line: 'Reads and plans only. Every change is refused until you approve its plan.' },
+  auto: { label: 'Auto', line: 'Asks nothing of its own. Signing and paying still use your Account and payment sheets.' }
+})
 
 /** The effects that change nothing outside this computer. Any other effect, and any a newer module adds, leaves it. */
 const STAYS_HERE: readonly string[] = ['none', 'local']

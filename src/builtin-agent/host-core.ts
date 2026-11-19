@@ -99,6 +99,11 @@ export function createAgentHost (deps: HostDeps): AgentHost {
   workspace?.onChange(() => { postWorkspace().catch((error: unknown) => { console.error('[orivon-agent]', error) }) })
 
   const postList = async (): Promise<void> => { post({ type: 'list', conversations: await store.list(), usage: await store.usage() }) }
+  /** Says the mode the agent is in as the page reads it now, Manual when the page gives none or cannot read it, for the panel to word what the agent does by it. */
+  const postMode = async (): Promise<void> => {
+    const read: unknown = await deps.mode?.().catch(() => undefined)
+    post({ type: 'mode', mode: isAgentMode(read) ? read : FALLBACK_MODE })
+  }
   const keep = async (conversation: StoredConversation): Promise<void> => {
     const { dropped } = await store.save(conversation)
     if (dropped > 0) post({ type: 'notice', text: droppedNotice(dropped) })
@@ -212,11 +217,15 @@ export function createAgentHost (deps: HostDeps): AgentHost {
       switch (message.type) {
         case 'hello':
           post({ type: 'ready', busy: running?.id ?? null })
+          await postMode()
           await postList()
           await postWorkspace()
           return
         case 'workspace':
           await postWorkspace()
+          return
+        case 'mode':
+          await postMode()
           return
         case 'restore':
           await restore(message.seq, message.id)
