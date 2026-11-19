@@ -15,6 +15,7 @@ const WHY_WORDS: Readonly<Record<Exclude<CardWhy, 'judged'>, string>> = {
   'not-judged': 'No provider you use has judged it yet.',
   'not-counted': 'A provider judged the content, but not at the address the page named, so its level does not count here.',
   'no-grant': 'This page has not been allowed to read your Web3 Score providers, so it was not rated.',
+  'standard-off': 'Web3 Score is turned off in Settings > Integrations > Standards, so no page can read your Web3 Score providers and this one was not rated.',
   'over-cap': 'This page names more subjects than Orivon rates at once, so this one was not rated.',
   'over-allowance': 'This page asked for ratings too quickly, so this one was not rated.'
 }

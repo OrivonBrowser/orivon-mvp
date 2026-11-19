@@ -36,6 +36,10 @@ export interface ChannelDoors {
   handleFor (code: string, options: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null
   authorize (code: string, fn: string, args: readonly unknown[], chainRoot?: string): UseAuthorization
   checkResult (code: string, fn: string, value: unknown): boolean
+  /** Whether the person has switched off the standard that defines `code`, read at every request: the Account's door answers outside `handleFor` and `authorize`, so it asks the switch itself, and gives no handle while it is off (the broker's own answer is the same `null` and tells the report). */
+  standardOff (code: string): boolean
+  /** Throws `unavailable`, with the switch's words, while `standardOff(code)`: for a host the Account's door is offered to, which holds the right to the Account and is told why it waits. */
+  requireStandardOn (code: string): void
 }
 
 /**
@@ -281,7 +285,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (message.codes.some((code) => !declaresUse(code))) throw fail('denied', 'this code is not one the integration declares')
       const specs = message.codes.map((code): CodeHandleSpec | null => {
         const own = accountFunctions(code)
-        if (own !== null) return { code, functions: [...own] }
+        if (own !== null && !doors.standardOff(code)) return { code, functions: [...own] }
         return doors.handleFor(code, { provided: router.hasProvider(code, principal), ...(message.groups === undefined ? {} : { groups: message.groups }) })
       })
       answer(message.id, { ok: true, value: specs })
@@ -354,9 +358,13 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
       const door = accountFunctions(message.code) === null ? undefined : deps.account
       if (door !== undefined) {
+        // The host is offered the door, so it is told why a switched-off Account waits (a host that is not is refused `denied` below, as always); an answer the switch went off during is withheld.
+        doors.requireStandardOn(message.code)
         // An AI agent's call of the Account's door meets the floors like any other: a plan first, then the Account's own sheet.
         await agentSteps.ask(message, message.args, [], now() + USE_LIMITS.maxCallMs)
-        answer(message.id, { ok: true, value: await callAccount(message, door) })
+        const value = await callAccount(message, door)
+        if (doors.standardOff(message.code)) throw fail('denied', 'this code is not granted to this caller')
+        answer(message.id, { ok: true, value })
         return
       }
       const prepared = await agentSteps.after(message, prepareCall(message))

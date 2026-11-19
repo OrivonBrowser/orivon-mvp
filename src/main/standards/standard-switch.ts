@@ -14,6 +14,8 @@ const defines = (row: IntegrationEntry, moduleCode: string): boolean =>
 /**
  * Whether the person has `moduleCode`'s standard on. The switch is the state of the row that defines it: on when one is on, off when every one is off. A standard no row
  * defines yet has no switch to be off: an installed one is defined before its row is written, so that its own tests and the grants it asks for can run.
+ * While `builtins.json` cannot be used the built-in standard rows are seeded on, so a standard the person switched off is served again until the file is mended: the limit
+ * `blocked-lists.ts` words for every built-in, and not one this function can see.
  */
 export function standardIsOn (entries: readonly IntegrationEntry[], moduleCode: string): boolean {
   const rows = entries.filter((row) => defines(row, moduleCode))

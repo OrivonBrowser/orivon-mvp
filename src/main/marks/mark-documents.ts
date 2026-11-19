@@ -17,6 +17,8 @@ export const MAX_SLOTS = 512
 export interface MarkDocumentsDeps {
   /** Whether the origin holds `trust.score` now. */
   readonly granted: (origin: string) => boolean
+  /** Whether the person has switched off the standard that answers a score (Web3 Score), now: no page reads a mark's result while it is, a grant or none. */
+  readonly standardOff: () => boolean
   /** The lookup (`page-score-lookup.ts`); it rejects `limit` past the origin's allowance, and nothing else. */
   readonly markFor: (origin: string, subject: string) => Promise<PageMark>
   readonly log?: (line: string) => void
@@ -129,6 +131,7 @@ export function createMarkDocuments (deps: MarkDocumentsDeps): MarkDocuments {
   function resolve (state: DocState, subject: string): Promise<MarkOutcome> {
     const { origin } = state.link
     if (!deps.granted(origin)) return Promise.resolve(neutralOutcome('no-grant'))
+    if (deps.standardOff()) return Promise.resolve(neutralOutcome('standard-off'))
     if (subject.length === 0 || subject.length > MARK_LIMITS.subjectChars) return Promise.resolve(neutralOutcome('names-nothing'))
     const held = state.subjects.get(subject)
     if (held !== undefined) return held

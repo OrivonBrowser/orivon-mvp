@@ -3,6 +3,7 @@
 import { ipcMain } from 'electron'
 import type { WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { WEB3_SCORE_CODE } from '../../integrations/dependency-graph.js'
 import { neutralMark } from '../browsing/page-mark.js'
 import type { PageMark } from '../browsing/page-mark.js'
 import { sitePopups } from '../site-settings/site-popups.js'
@@ -22,6 +23,8 @@ export const installMarks: ShellInstaller = {
   install: (_app, services, ctx) => {
     const docs = createMarkDocuments({
       granted: (origin) => holdsScoreGrant(ctx.broker, origin),
+      // The same read of the person's switch that refuses `trust.mark`: an element a page placed is neutral while Web3 Score is off, for a page that holds the grant too.
+      standardOff: () => ctx.broker?.use.standardOff(WEB3_SCORE_CODE) ?? false,
       markFor: async (origin, subject): Promise<PageMark> => ctx.pageMark === undefined ? neutralMark('not-judged') : await ctx.pageMark(origin, subject)
     })
     const watched = new WeakSet<WebContents>()

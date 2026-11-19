@@ -109,9 +109,15 @@ sender frame; there is no path that reads a principal from a message.
 **A standard the person switched off is served to no holder, read at the one place groups are chosen.** `CreateBrokerOptions.standardSwitch` is main's reading of the
 standard's row in the registry of integrations, taken at every ask. While it is off, `use.ts`'s `pageGroups` returns no group, so for a site, an integration and an
 extension alike the plan reads the code as declined and asks nothing, `handleFor` gives no handle and `authorize` refuses. A caller that holds the grant is refused
-`unavailable` with words naming the switch; any other still gets the uniform `denied`, so no site learns what the person switched off. The switch changes no
+`unavailable` with words naming the switch; any other still gets the uniform `denied`. The switch is the person's choice and not a secret: a plan for an off code reads
+`declined` and answers at once while a code no module defines is asked about, so a site can tell an installed standard that is off from an unknown one. The switch changes no
 grant: it waits and serves again when the standard is on. A broker made without a switch (a test's) has every standard on; the shell's is always
-given one, and a switch that cannot be read is off. The browser's own code reaches a provider through the router's internal door and meets none of this.
+given one, and a switch that cannot be read is off. The browser's own code reaches a provider through the router's internal door and meets none of this. A door that serves a code without `authorize` reads the same
+switch through `standardOff` and `requireStandardOn` of that capability, never a copy of the rule: `orivon.trust.websiteScore` and `orivon.trust.mark` read it after the
+`trust.score` grant, so only a site that holds the grant is told `unavailable` and the words, and the answer of a lookup that was running when the person switched
+Web3 Score off is withheld as `denied`. The host channel's Account door (`src/main/integration-host/channel.ts`) reads it the same way, so an integration a site runs for
+itself is given no Account while the Account's standard is off. A payment sheet is open for as long as the person takes, so the host of `orivon.pay` is given the same read
+(`PayGrant.standardOff`) and withdraws a sheet that is open when the switch goes off.
 
 ### `policy/manifest-patterns.ts` must map every declarable capability
 
