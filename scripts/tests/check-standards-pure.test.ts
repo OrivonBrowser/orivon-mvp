@@ -51,6 +51,20 @@ describe('checkStandardsArePure', () => {
       expect(checkStandardsArePure(fixture({ [FILE]: body })).offenders).toEqual([`${FILE} names a module without a from clause`])
     })
 
+    it.each([
+      ['a constructor parameter property', 'class Meter {\n  constructor (private readonly budget: number) {}\n}\nexport { Meter }\n', /parameter property/],
+      ['a parameter property with a default', "class Refusal extends Error {\n  constructor (message: string, readonly tooBig = false) { super(message) }\n}\nexport { Refusal }\n", /parameter property/],
+      ['an enum', 'export enum Kind { A, B }\n', /enum/],
+      ['a namespace', 'export namespace Limits { export const MAX = 1 }\n', /namespace/],
+      ['an import-equals require', "import fs = require('node:fs')\nexport {}\n", /import equals/]
+    ])('fails on %s, syntax Node type stripping cannot run', (_label, body, why) => {
+      const result = checkStandardsArePure(fixture({ [FILE]: body }))
+      expect(result.ok).toBe(false)
+      const stripping = result.offenders.filter((offender) => offender.startsWith(`${FILE} cannot be type-stripped by Node: `))
+      expect(stripping).toHaveLength(1)
+      expect(stripping[0]).toMatch(why)
+    })
+
     it('fails on any import in the standard code file, which may import nothing', () => {
       const file = 'src/broker/policy/standard-code.ts'
       expect(checkStandardsArePure(fixture({ [file]: "import type { StandardModule } from '../../standards/module-format.js'\nexport {}\n" })).offenders)
@@ -83,6 +97,23 @@ describe('checkStandardsArePure', () => {
       ['a file of a folder on the list', "import { hasHidden } from './decoders/hidden-characters.js'\nexport {}\n"],
       ['prose about importing in a comment', "// import { app } from 'electron' would break the SDK\n/* require('node:fs') */\nexport {}\n"]
     ])('allows %s', (_label, body) => {
+      expect(checkStandardsArePure(fixture({ [FILE]: body }))).toEqual({ ok: true, offenders: [], missing: [] })
+    })
+
+    it('allows what type stripping erases: annotations, interfaces, type-only imports, declared fields, generics and assertions', () => {
+      const body = [
+        "import type { StandardModule } from './module-format.js'",
+        'export interface Shape<T> { readonly value: T }',
+        'export type Pair = readonly [string, number]',
+        'export class Meter<T extends object> {',
+        '  private readonly budget: number',
+        '  readonly #seen = new Set<T>()',
+        '  constructor (budget: number) { this.budget = budget }',
+        '  total (items: readonly T[]): number { return (items.length as number) + this.budget }',
+        '}',
+        'export const none = null as StandardModule | null',
+        ''
+      ].join('\n')
       expect(checkStandardsArePure(fixture({ [FILE]: body }))).toEqual({ ok: true, offenders: [], missing: [] })
     })
 

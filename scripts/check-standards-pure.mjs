@@ -6,8 +6,14 @@
  * src/broker/policy/standard-code.ts, which imports nothing. A file of src/standards/ that is not listed (risk-table, call-context,
  * record-identity, record-types/, schemes/) reaches the broker, so it is no more allowed here than electron or node:*. The SDK copies
  * these files as they are, so a new import is a file it would be missing: the list changes in the same commit.
+ *
+ * The SDK also runs them under plain Node, which strips types and transforms nothing else. Each file is therefore put through Node's own
+ * stripper (`module.stripTypeScriptTypes`), which refuses what a transform would have to run: a constructor parameter property, an `enum`,
+ * a `namespace`, `import x = require(...)`. It is the parser the SDK's Node uses, so the guard cannot disagree with it; TypeScript 7 ships
+ * no in-process parser to walk instead.
  */
 import { readFileSync } from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
 import { join, posix } from 'node:path'
 import { isInvokedDirectly } from './cli.mjs'
 
@@ -47,6 +53,20 @@ const OFFICIAL_JSON = /^src\/standards\/official\/[a-z0-9-]+\.json$/
 /** Removes line and block comments so prose about importing does not trip the check. Naive on purpose, as check-contracts-pure.mjs is: it does not track string literals. */
 const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ')
 
+/** Why Node's type stripping refuses `source`, or null when it runs as it is. The stripper's experimental-feature warning is muted for the call: it would print on every run of the guard. */
+function strippingRefusal (source) {
+  const { emitWarning } = process
+  process.emitWarning = () => {}
+  try {
+    stripTypeScriptTypes(source, { mode: 'strip' })
+    return null
+  } catch (error) {
+    return error instanceof Error ? error.message.split('\n')[0] : String(error)
+  } finally {
+    process.emitWarning = emitWarning
+  }
+}
+
 /** The root-relative path a specifier names from `file`, with `.js` read as the `.ts` it stands for; null for a package or a `node:` module. */
 function resolveSpecifier (file, specifier) {
   if (!specifier.startsWith('.')) return null
@@ -68,13 +88,16 @@ export function checkStandardsArePure (root) {
   const offenders = []
   const missing = []
   for (const file of STANDARDS_PURE_FILES) {
-    let source
+    let raw
     try {
-      source = stripComments(readFileSync(join(root, file), 'utf8'))
+      raw = readFileSync(join(root, file), 'utf8')
     } catch {
       missing.push(file)
       continue
     }
+    const source = stripComments(raw)
+    const refusal = strippingRefusal(raw)
+    if (refusal !== null) offenders.push(`${file} cannot be type-stripped by Node: ${refusal}`)
     if (UNSPECIFIED_REFERENCE_PATTERNS.some((pattern) => pattern.test(source))) offenders.push(`${file} names a module without a from clause`)
     for (const [, specifier] of source.matchAll(SPECIFIER_PATTERN)) {
       if (!allowed(file, resolveSpecifier(file, specifier))) offenders.push(`${file} names ${specifier}`)
@@ -91,14 +114,15 @@ if (isInvokedDirectly(import.meta.url)) {
       for (const file of missing) console.error(`  ${file}`)
     }
     if (offenders.length > 0) {
-      console.error('\nThe conformance runner may import only its own files, src/contracts/ and src/broker/policy/standard-code.ts. These do more:\n')
+      console.error('\nThe conformance runner may import only its own files, src/contracts/ and src/broker/policy/standard-code.ts, and must run under Node\'s type stripping. These do more:\n')
       for (const offender of offenders) console.error(`  ${offender}`)
       console.error(
         '\nNot allowed: electron, node:*, any package, the broker, the loader, or a file of src/standards/ that is not on the list.' +
-        '\nA file the runner now needs goes on the list in this script, and into what the SDK copies; one that reaches the broker stays out.\n'
+        '\nA file the runner now needs goes on the list in this script, and into what the SDK copies; one that reaches the broker stays out.' +
+        '\nA file Node cannot type-strip uses TypeScript that needs a transform (a parameter property, enum, namespace): write it as plain fields and assignments.\n'
       )
     }
     process.exit(1)
   }
-  console.log(`The conformance runner (${STANDARDS_PURE_FILES.length} files) imports nothing outside itself.`)
+  console.log(`The conformance runner (${STANDARDS_PURE_FILES.length} files) imports nothing outside itself and runs under Node's type stripping.`)
 }

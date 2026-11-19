@@ -583,6 +583,8 @@ what each one enforces.
 `check:dev-grant-absent` · `check:advisories` · `check:native-dialogs` · `check:no-domain-rules` · `check:egress` ·
 `check:floating-promises` · `check:test-paths` · `check:impact-map` · `check:app-behaviours` · `check:contracts-surface` (the last two: section App behaviours)
 
+`check:standards-pure` also fails a file of the conformance runner that Node's type stripping cannot run (a constructor parameter property, an `enum`, a `namespace`, `import x = require(...)`): the SDK runs those files under plain Node, which transforms nothing.
+
 `check:no-domain-rules` fails when `src/` or `test/` names a top-level domain that a proxy or a tunnel resolves for itself: the core holds no rule, list, refusal sentence or fixture for one, since a domain is found from what a proxy opens (the labels are in `scripts/check-no-domain-rules.labels.json`; the one file allowed to name one is the ENS contenthash codec, which names the labels of ENS's record format).
 
 `check:size` also fails a `src/**/README.md` a change makes larger than 12 KB or grows while over it, against the base
