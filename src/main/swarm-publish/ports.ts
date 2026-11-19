@@ -1,6 +1,7 @@
 // What the publisher needs from the rest of the browser, as plain functions, so it is unit tested with no window, no node and no host: the folder
 // a caller keeps, the check before publishing, the sheet, and the node. `install-publisher.ts` builds them from the real ones.
 
+import type { AnsweredByMode } from '../../standards/agent-modes.js'
 import type { AnnounceCall } from '../announce/announcer.js'
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import type { GateContext, PublishVerdict } from '../publish-scan/gate.js'
@@ -65,6 +66,12 @@ export interface PublisherDeps {
   readonly stats: SwarmPublishStats
   /** Whether the sheet is asked; true unless a test turns it off. */
   readonly askBeforeUpload?: boolean
+  /**
+   * Whether the person's mode answers a sheet with its yes, so it is not asked and nothing is kept of the answer: `swarm-publish` is the sheet that asks before
+   * a folder is uploaded, `swarm-feed` the one that asks before a feed is pointed at a reference not uploaded here. Asked only where the sheet would be drawn;
+   * absent, none is answered.
+   */
+  readonly answeredByMode?: AnsweredByMode
   /** How many times a partition of `caller` has been retired, as a Delete of the site does: a yes given before that is not one any more. Zero without it. */
   readonly retirementsOf?: (caller: string) => number
   readonly now: () => number

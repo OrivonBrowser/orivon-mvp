@@ -1,6 +1,7 @@
 // What the announcer's tests share: the folders and sites they name, the verdicts the check can give, and a rig that stands in for the node, the check, the sheet and the
 // pinning service, and records everything that happened to them in order.
 
+import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import type { MappingState, PunchFailure, PunchState } from '../../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure, HostReplies } from '../../../protocols/verifier-host/protocol.js'
@@ -74,6 +75,8 @@ export interface Setup {
     pinsFailure: CodeFailure | undefined
     nodeFailure: CodeFailure | undefined
     askBefore: boolean
+    /** What the person's mode answers in the person's place: nothing by default. */
+    answeredBy: AnsweredByMode | undefined
     /** How many times a partition of the caller has been retired. */
     retirements: number
     onLink: (() => void) | undefined
@@ -114,6 +117,7 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     pinsFailure: undefined,
     nodeFailure: undefined,
     askBefore: true,
+    answeredBy: undefined,
     retirements: 0,
     onLink: undefined,
     holdSheet: undefined
@@ -192,7 +196,8 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     onChange: () => { changes.count += 1 },
     stats,
     retirementsOf: () => state.retirements,
-    get askBeforeAnnounce () { return state.askBefore }
+    get askBeforeAnnounce () { return state.askBefore },
+    answeredByMode: (caller, question) => state.answeredBy?.(caller, question) ?? false
   })
   return { announcer, stats, events, sent, asked, lines, previewed, changes, state }
 }

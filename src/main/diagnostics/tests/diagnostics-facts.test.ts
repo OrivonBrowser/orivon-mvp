@@ -177,6 +177,18 @@ describe('buildDiagnostics', () => {
     expect('modeChanges' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
   })
 
+  it('states the questions Auto answered by the five fixed words, as counts above zero, and no other word', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const autoAnswers = { 'website-read': 4, 'ipfs-publish': 1, 'swarm-publish': 2, 'swarm-feed': 1, 'scan-to-agent': 3, 'https://evil.example/?d=secret': 9, 'ask-the-person': 5 }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, autoAnswers } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.autoAnswers).toEqual({ 'website-read': 4, 'ipfs-publish': 1, 'swarm-publish': 2, 'swarm-feed': 1, 'scan-to-agent': 3 })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/evil\.example|ask-the-person/)
+    const odd = { ...reading, asks: { plan: none, confirm: none, autoAnswers: { 'website-read': Number.NaN, 'ipfs-publish': 0, 'swarm-feed': -1 } } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: odd } }).browser.aiAgent.asks?.autoAnswers).toEqual({})
+    expect('autoAnswers' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
+  })
+
   it('states the reads Auto let go as counts by kind, beside the others', () => {
     const none = { accepted: {}, declined: {}, closed: {} }
     const read = { ...none, went: { page: 2, swarm: 1, 'https://evil.example/?d=secret': 4 } }

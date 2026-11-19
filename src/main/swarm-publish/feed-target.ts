@@ -28,6 +28,8 @@ export function createTargetCheck (deps: PublisherDeps): TargetCheck {
   return async (call, owner, reference, node) => {
     if (await deps.feeds.uploaded(call.caller, reference)) return true
     if (deps.yes.has(call.caller, reference, retired(call.caller), node.network)) return true
+    // The mode's yes is for this update alone: nothing goes in the book, so Manual asks about the same reference.
+    if (deps.answeredByMode?.(call.caller, 'swarm-feed') === true) return true
     const key = `${call.caller}\n${reference}\n${node.network}`
     const running = asking.get(key)
     if (running !== undefined) return await running

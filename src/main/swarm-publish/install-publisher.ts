@@ -29,7 +29,7 @@ import type { Roads } from './own-node/node-fetch.js'
 import { createOwnNodeStore } from './own-node/store.js'
 import { setInstalledPublisher } from './installed.js'
 import type { InstalledPublisher } from './installed.js'
-import type { PublishCall } from './ports.js'
+import type { PublishCall, PublisherDeps } from './ports.js'
 import { createSwarmPublisher } from './publisher.js'
 import { SwarmPublishStats } from './stats.js'
 import { UploadJobs } from './uploads.js'
@@ -47,6 +47,8 @@ export interface PublisherInputs {
   readonly previews?: PreviewOpener | undefined
   /** How many times a partition of a caller has been retired, as a Delete of the site does. */
   readonly retirementsOf?: (caller: string) => number
+  /** Whether the person's mode answers one of the two sheets for a caller with its yes; none does when absent. */
+  readonly answeredByMode?: PublisherDeps['answeredByMode']
   /** The folder of the profile, where the feed keys are sealed. */
   readonly folder: string
   /** A private session seals no key: a feed's key lives for the run, like the rest of the session. */
@@ -63,7 +65,7 @@ async function keeps (verifier: PublisherInputs['verifier'], call: PublishCall, 
 }
 
 /** Builds the process's publisher, in place of any built before. The check before publishing must be installed first. */
-export function installSwarmPublisher ({ verifier, yes, previews, retirementsOf, folder, privateSession, log = (line) => { console.log(line) } }: PublisherInputs): InstalledPublisher {
+export function installSwarmPublisher ({ verifier, yes, previews, retirementsOf, answeredByMode, folder, privateSession, log = (line) => { console.log(line) } }: PublisherInputs): InstalledPublisher {
   const sealing = privateSession ? SESSION_ONLY_STORAGE : devPasswordStorage() ?? safeStorage
   const vault = createCredentialVault({ path: join(folder, 'swarm-feed-keys.json'), storage: sealing })
   const feeds = createFeedKeys(vault)
@@ -102,6 +104,7 @@ export function installSwarmPublisher ({ verifier, yes, previews, retirementsOf,
     previews,
     feeds, jobs, yes, stats,
     ...(retirementsOf !== undefined && { retirementsOf }),
+    ...(answeredByMode !== undefined && { answeredByMode }),
     now
   })
   setSwarmPublishReader(() => stats.reading())
