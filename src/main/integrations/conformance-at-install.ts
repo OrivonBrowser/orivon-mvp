@@ -5,6 +5,7 @@
 // the caller installs what passed.
 import { createHash } from 'node:crypto'
 import type { Integration, NameResolutionIntegration, StandardIntegration } from '../../contracts/index.js'
+import { mayDefine } from '../../broker/policy/standard-code.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import { runConformance } from '../../standards/conformance.js'
@@ -30,15 +31,19 @@ import type { RunRefusal } from './run-refusals.js'
 export const MAX_MODULE_BYTES = 256 * 1024
 
 /**
- * The browser's standards with the modules a site defines in the same install, which the browser holds only once the install
- * writes them. A node of the site is tested against the code the site defines. A module of a code the browser holds already is
- * left out, so what the browser holds decides. Modules that cannot be held together throw, which refuses the install.
+ * The browser's standards with the modules a site defines in the same install or update, which the browser holds only once the
+ * change writes them. A node of the site is tested against the code the site defines. A module of a code `origin` itself defines
+ * replaces the one held under that code, so a standard the site edited is tested as it will be held. A module of any other code the
+ * browser holds is left out, so what the browser holds decides and a site cannot shadow another's standard. Modules that cannot be
+ * held together throw, which refuses the change.
  */
-export function withSiteStandards (held: StandardRegistryView, site: Iterable<StandardModule>): StandardRegistryView {
+export function withSiteStandards (held: StandardRegistryView, site: Iterable<StandardModule>, origin: string): StandardRegistryView {
+  const offered = [...site]
+  const ownCodes = new Set(offered.filter((module) => mayDefine(module.code, { official: false, host: origin })).map((module) => module.code))
   const known = new Set(held.list().map((module) => module.code))
-  const added = [...site].filter((module) => !known.has(module.code))
+  const added = offered.filter((module) => ownCodes.has(module.code) || !known.has(module.code))
   if (added.length === 0) return held
-  return createStandardRegistry([...held.list(), ...added]).asView()
+  return createStandardRegistry([...held.list().filter((module) => !ownCodes.has(module.code)), ...added]).asView()
 }
 
 /** The files of the bundle the site offers, by the path a declaration writes. */

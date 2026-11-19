@@ -13,7 +13,7 @@ import type { SchemeFile } from '../../../standards/schemes/scheme.js'
 import { createDecoderRunner } from '../../standards/decoder-runner.js'
 import { runDecode } from '../../standards/decoder-host/run-decode.js'
 import { goodDecoder, importingDecoder } from '../../standards/decoder-host/tests/wasm-fixtures.js'
-import { checkProvides, checkStandard } from '../conformance-at-install.js'
+import { checkProvides, checkStandard, withSiteStandards } from '../conformance-at-install.js'
 import type { ConformanceDeps } from '../conformance-at-install.js'
 import { checkItem } from '../item-checks.js'
 import { FUNCTIONS, HOLDER, OTHER, REGISTRY, SIGNATURES, describing, nodeOver, plain, resolverOf } from './name-call-world.js'
@@ -374,5 +374,43 @@ describe('an integration that declares the contracts of its name system', () => 
     const claiming = { signature: 'transfer(address,uint256)', shape: 'give-name' as const, args: [{ role: 'account' as const }, { role: 'token' as const }], now: HOLDER }
     const result = await install(resolverOf([describing(held, { functions: [...FUNCTIONS, claiming] })]), { [REGISTRY]: held })
     expect(result).toMatchObject({ ok: false, refusal: { code: 'contract-declaration', words: expect.stringContaining('it claims a function the wallet reads itself') } })
+  })
+})
+
+describe('withSiteStandards', () => {
+  const vectorsOf = (view: ReturnType<typeof withSiteStandards>, code: string): unknown => view.lookup(code)?.behaviour.vectors
+  const withVectors = (code: string, vectors: readonly unknown[]): StandardModule => {
+    const module = moduleJson()
+    module.code = code
+    module.behaviour.vectors = vectors
+    return module as StandardModule
+  }
+  const A = [{ fn: 'getUTXOs', args: ['aa'], expect: { kind: 'error', code: 'invalid' } }]
+  const B = [{ fn: 'getUTXOs', args: ['aa'], expect: { kind: 'error', code: 'limit' } }]
+
+  it('holds a module of the site beside the ones the browser holds', () => {
+    const view = withSiteStandards(createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[]), [withVectors(CODE, A)], ORIGIN)
+    expect(vectorsOf(view, CODE)).toEqual(A)
+    expect(view.lookup('WEB3_SCORE_0_1')).not.toBeNull()
+  })
+
+  it('reads the site\'s edited module in place of the one held under a code the site itself defines', () => {
+    const held = createStandardRegistry([withVectors(CODE, A)]).asView()
+    expect(vectorsOf(withSiteStandards(held, [withVectors(CODE, B)], ORIGIN), CODE)).toEqual(B)
+    expect(vectorsOf(held, CODE)).toEqual(A)
+  })
+
+  it('keeps the module held under a code another origin defines, whatever the site offers under it', () => {
+    const other = 'TRADE_0_1@other.example'
+    const held = createStandardRegistry([withVectors(other, A)]).asView()
+    expect(withSiteStandards(held, [withVectors(other, B)], ORIGIN)).toBe(held)
+  })
+
+  it('keeps an official module, which no site defines, and the module of a code a subdomain defines', () => {
+    const official = createStandardRegistry(OFFICIAL_MODULES as readonly StandardModule[]).asView()
+    const bare = withVectors('BTC_NET_0_1', B)
+    expect(withSiteStandards(official, [bare], ORIGIN)).toBe(official)
+    const held = createStandardRegistry([withVectors('TRADE_0_1@a.site.example', A)]).asView()
+    expect(withSiteStandards(held, [withVectors('TRADE_0_1@a.site.example', B)], ORIGIN)).toBe(held)
   })
 })

@@ -378,7 +378,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     const checked = await checkAll(deps, plan, items, bundle, pin)
     if ('refusal' in checked) return done(refused(checked.refusal))
     const connections = await connectionsOf(deps, bundle?.tree.root, items)
-    const beside = usesBesideStandards(deps.standards, items, checked.modules)
+    const beside = usesBesideStandards(deps.standards, items, checked.modules, plan.origin)
     const asked = beside.items.filter((item) => !item.asksNothing)
     // Only a question about one integration shows an icon: with several there is no one name for it to stand beside.
     const icon = asked.length === 1 && bundle !== undefined && asked[0] !== undefined ? await deps.icons?.fromFetched(bundle, asked[0].declaration, deps.integrations.entries()) : undefined
