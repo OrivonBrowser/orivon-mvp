@@ -36,11 +36,16 @@ export interface ChannelDoors {
   handleFor (code: string, options: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null
   authorize (code: string, fn: string, args: readonly unknown[], chainRoot?: string): UseAuthorization
   checkResult (code: string, fn: string, value: unknown): boolean
+  /** Whether the person has switched off the standard that defines `code`, read at every request: the Account's door answers outside `handleFor` and `authorize`, so it asks the switch itself. */
+  standardOff (code: string): boolean
+  /** Throws `unavailable`, with the switch's words, while `standardOff(code)`: for a host the Account's door is offered to, which holds the right to the Account and is told why it waits. */
+  requireStandardOn (code: string): void
 }
 
 /**
  * The Account's door for an integration a site runs for itself (`../wallet/account-specific-door.ts`), bound to this host's principal. The Account
  * is the browser's alone, so the broker never lets an integration use it; a host this door is given for is answered here instead, and only here.
+ * The person's switch on the Account's standard stops the door as it stops every other code: no handle, each call refused, an answer on its way withheld.
  */
 export interface ChannelAccountDoor {
   /** The functions the host's `use('ACCOUNT_0_1')` is given, or null when this integration is not one a site runs for itself now. */
@@ -281,7 +286,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (message.codes.some((code) => !declaresUse(code))) throw fail('denied', 'this code is not one the integration declares')
       const specs = message.codes.map((code): CodeHandleSpec | null => {
         const own = accountFunctions(code)
-        if (own !== null) return { code, functions: [...own] }
+        // With the standard off the door gives no handle: the broker's own answer for the code is the same `null` and tells the report.
+        if (own !== null && !doors.standardOff(code)) return { code, functions: [...own] }
         return doors.handleFor(code, { provided: router.hasProvider(code, principal), ...(message.groups === undefined ? {} : { groups: message.groups }) })
       })
       answer(message.id, { ok: true, value: specs })
@@ -354,9 +360,14 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (!declaresUse(message.code)) throw fail('denied', 'this code is not one the integration declares')
       const door = accountFunctions(message.code) === null ? undefined : deps.account
       if (door !== undefined) {
+        // The host is offered the door, so it is the one told why a switched-off Account waits; a host that is not offered it is refused `denied` below, as it always was.
+        doors.requireStandardOn(message.code)
         // An AI agent's call of the Account's door meets the floors like any other: a plan first, then the Account's own sheet.
         await agentSteps.ask(message, message.args, [], now() + USE_LIMITS.maxCallMs)
-        answer(message.id, { ok: true, value: await callAccount(message, door) })
+        const value = await callAccount(message, door)
+        // The person may have switched the Account's standard off while the call waited on a question or a sheet: what it came to is withheld, as a code call's is.
+        if (doors.standardOff(message.code)) throw fail('denied', 'this code is not granted to this caller')
+        answer(message.id, { ok: true, value })
         return
       }
       const prepared = await agentSteps.after(message, prepareCall(message))

@@ -89,7 +89,9 @@ function world (options: { readonly standInFirst?: boolean, readonly standInAnsw
       doors: {
         handleFor: (code, handleOptions) => use.handleForPrincipal(principal, code, handleOptions),
         authorize: (code, fn, args, chainRoot) => use.authorizePrincipal(principal, code, fn, args, chainRoot),
-        checkResult: (code, fn, value) => use.checkResult(code, fn, value)
+        checkResult: (code, fn, value) => use.checkResult(code, fn, value),
+        standardOff: (code) => use.standardOff(code),
+        requireStandardOn: (code) => { use.requireStandardOn(code) }
       },
       declared: { provides: principal === HELPER ? ['SWARM_0_2'] : [], uses: CODES },
       functionsOf: (code) => view.functionsFor(code),
