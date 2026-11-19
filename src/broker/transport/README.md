@@ -192,7 +192,8 @@ answered, either read marking the sheet. The payment also belongs to the documen
 question per frame at a time, an answer recorded only while the page is still on its origin) for the `request` group of `PAY_0_1`,
 then checks it as a call of the module's one function, so a refusal, a Not now and a taken-back right all read `denied`. What it
 returns holds the call's slot until the host releases it and aborts its signal when the right is taken back, so a sheet that is open is
-withdrawn unconfirmed. Registering a provider for `PAY_0_1` would let `use.call` reach the code with no click, no tab and no sheet, so none is
+withdrawn unconfirmed. It also carries `standardOff`, which reads whether the person has switched the payments standard off: a state and not an end of the signal, since a
+switch keeps the right held. The host reads it at each change of the person's switches and withdraws a sheet that is open the same way, telling the person why. Registering a provider for `PAY_0_1` would let `use.call` reach the code with no click, no tab and no sheet, so none is
 registered and `use.request` hands out no handle for it.
 
 **`pay.request` answers with the payment's id and the sheet opens after.** A call whose budget ends while the person reads the sheet

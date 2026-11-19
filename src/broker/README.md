@@ -115,7 +115,8 @@ given one, and a switch that cannot be read is off. The browser's own code reach
 switch through `standardOff` and `requireStandardOn` of that capability, never a copy of the rule: `orivon.trust.websiteScore` and `orivon.trust.mark` read it after the
 `trust.score` grant, so only a site that holds the grant is told `unavailable` and the words, and the answer of a lookup that was running when the person switched
 Web3 Score off is withheld as `denied`. The host channel's Account door (`src/main/integration-host/channel.ts`) reads it the same way, so an integration a site runs for
-itself is given no Account while the Account's standard is off.
+itself is given no Account while the Account's standard is off. A payment sheet is open for as long as the person takes, so the host of `orivon.pay` is given the same read
+(`PayGrant.standardOff`) and withdraws a sheet that is open when the switch goes off.
 
 ### `policy/manifest-patterns.ts` must map every declarable capability
 
