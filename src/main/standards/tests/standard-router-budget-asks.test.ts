@@ -5,6 +5,7 @@ import { createUseCapability } from '../../../broker/capabilities/use.js'
 import { fail } from '../../../broker/errors.js'
 import { CodeGrantLedger } from '../../../broker/grants/code-grant-ledger.js'
 import { MeterLedger } from '../../../broker/grants/meter-ledger.js'
+import { untilEnded } from '../../../broker/transport/dispatch/use.js'
 import { extensionPrincipal, integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { CodeGrantAnswer } from '../../../broker/use-contracts.js'
 import { BUDGET_REASON } from '../../../contracts/index.js'
@@ -14,6 +15,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { meteredModuleJson, moduleJson } from '../../../standards/tests/module-fixture.js'
 import type { AskSpentSite, SpentSiteAsk } from '../router-types.js'
 import { createStandardRouter, type CodeProvider, type ProviderTable } from '../standard-router.js'
+import { ASK_MARGIN_MS } from '../use-metering.js'
 
 const CODE = 'TOKENS_0_1@tokens.eth'
 const SITE = 'https://bisq.eth'
@@ -133,17 +135,40 @@ describe('a site\'s own budget, spent', () => {
     expect(asked.asks).toHaveLength(0)
   })
 
-  it('ends the wait with the call\'s own deadline, and the call is then refused as ever', async () => {
+  it('ends the wait a little before the call\'s own deadline, and the call is then refused as ever', async () => {
     const asked = asker()
     const built = build(asked.ask)
     built.meter.add(SITE, CODE, 'spend', 100)
     const pending = outcome(built.router.forBroker.call(page(SITE), never))
     await flush()
-    expect(asked.asks[0]?.signal.aborted).toBe(false)
-    await vi.advanceTimersByTimeAsync(20_001)
+    await vi.advanceTimersByTimeAsync(20_000 - ASK_MARGIN_MS - 1)
+    expect(asked.asks[0]?.signal.aborted, 'the call still has its time to wait').toBe(false)
+    await vi.advanceTimersByTimeAsync(2)
     expect(asked.asks[0]?.signal.aborted, 'the question is told the call stopped waiting').toBe(true)
     expect(await pending).toEqual(REFUSED)
     expect(built.answering.asked).toBe(0)
+  })
+
+  it('rejects limit with the budget reason, never timeout, when nobody answers before the transport\'s own timer for the same deadline', async () => {
+    const asked = asker()
+    const built = build(asked.ask)
+    built.meter.add(SITE, CODE, 'spend', 100)
+    const routed = page(SITE)
+    // What the broker's door does with every call: a timer of its own at the deadline, raced against the router.
+    const pending = outcome(untilEnded(routed.deadlineAt - Date.now(), [], async (stop) => await built.router.forBroker.call(routed, stop)))
+    await flush()
+    await vi.advanceTimersByTimeAsync(routed.deadlineAt - Date.now() + 1)
+    expect(await pending).toEqual(REFUSED)
+    expect(built.answering.asked).toBe(0)
+  })
+
+  it('refuses at once, drawing nothing, a call with less time left than the wait needs', async () => {
+    const asked = asker()
+    const built = build(asked.ask)
+    built.meter.add(SITE, CODE, 'spend', 100)
+    const shortCall = { ...topLevel(SITE, Date.now(), ASK_MARGIN_MS - 1, undefined, TAB), code: CODE, fn: 'answer', args: [REQUEST] }
+    expect(await outcome(built.router.forBroker.call(shortCall, never))).toEqual(REFUSED)
+    expect(asked.asks).toHaveLength(0)
   })
 
   it('ends the wait when the asker leaves', async () => {

@@ -52,7 +52,7 @@ export const proposedLimit = (spent: SpentBudget): number => Math.min(MAX_DAILY_
 
 /**
  * The question: the site, that it used today's limit of N tokens of the person's AI model, what that stops, and a box that starts at twice the limit.
- * Keep the limit leaves it as it is, and is what Escape and a closed tab answer. A call that waits is told nothing of the words: they are the person's.
+ * Keep the limit leaves it as it is, and is what Escape answers. A call that waits is told nothing of the words: they are the person's.
  */
 export function siteLimitQuestion ({ spent, metered, site, integration, website }: SiteLimitInput): QuestionSpec {
   const limit = `${groupedNumber(spent.budget)} ${metered.unit}`

@@ -2,8 +2,9 @@
 // same site and group, and what each answer does. The router waits on `ask`; this is the whole of the decision, with the tab, the question panel and the
 // Settings setters handed in, so a unit test drives it with hand-written ones.
 //
-// Keeping the limit, an Escape, a closed tab: the calls that waited are refused as they always were, and the site is not asked again that day unless
-// its limit changes, so a site that goes on calling is refused at once. A raise goes through the setter Settings uses and the calls go on.
+// Keeping the limit, or an Escape, which answers the same: the calls that waited are refused as they always were, and the site is not asked again that day
+// unless its limit changes, so a site that goes on calling is refused at once. A closed tab, a new page in it or the calls going away answer nothing: the
+// calls are refused the same way and the next one asks again. A raise goes through the setter Settings uses and the calls go on.
 import { isDailyBudget } from '../../../broker/grants/code-grant-storage.js'
 import type { BudgetChange, ThroughChange } from '../budget-rows.js'
 import { SITE_LIMIT_COUNTS, type SiteLimitCounts } from '../../diagnostics/site-limit-hook.js'
@@ -21,8 +22,8 @@ export interface QuestionHooks {
 
 export interface SiteLimitDeps {
   /**
-   * Draws `spec` over the tab `sender` and resolves with the answer, with `signal` ending it as a cancel. Resolves undefined when that tab is gone: nothing was
-   * drawn, so nothing was answered.
+   * Draws `spec` over the tab `sender` and resolves with the answer, with `signal` ending it as a cancel. Resolves undefined when that tab is gone, or went to
+   * another page or was closed while the question was open: nothing was answered.
    */
   readonly ask: (sender: number, spec: QuestionSpec, signal: AbortSignal, hooks: QuestionHooks) => Promise<QuestionResult | undefined>
   /** The setters the Settings page uses: a site's own limit (`budgetSettings.set`) and its figure through an integration (`throughSettings.set`). */
@@ -95,16 +96,26 @@ export function createSiteLimitQuestions (deps: SiteLimitDeps): SiteLimitQuestio
       shown: () => { if (!drawn) { drawn = true; count('shown') } },
       link: () => { count('settings'); deps.openSettings(sender) }
     })
-    // No call waits on it any more, or its tab went: nothing was decided, so nothing is remembered.
-    if (result === undefined || ending.signal.aborted) return false
-    if (result.clicked === true && result.response === KEEP_LIMIT) {
+    // No call waits on it any more, or its tab was closed or went to another page: the person answered nothing, so nothing is remembered and the next
+    // call of the site asks again.
+    if (result === undefined || ending.signal.aborted) {
+      if (drawn) count('closed')
+      return false
+    }
+    if (result.clicked !== true) {
+      // Escape, which answers Keep the limit. A question that never reached the screen ended the same way, and the person saw nothing to answer.
+      if (!drawn) return false
       count('kept')
       keep(key, spent.budget)
       return false
     }
-    if (result.clicked !== true || result.response !== RAISE_LIMIT) {
-      count('closed')
+    if (result.response === KEEP_LIMIT) {
+      count('kept')
       keep(key, spent.budget)
+      return false
+    }
+    if (result.response !== RAISE_LIMIT) {
+      count('closed')
       return false
     }
     const typed = result.amounts?.[LIMIT_ROW]

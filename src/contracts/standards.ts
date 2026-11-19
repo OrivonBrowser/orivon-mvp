@@ -85,10 +85,10 @@ export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterab
  * grant of such a group carries a daily budget, and the browser counts what each
  * call used against it. A call, or a stream, started once the day's total has
  * reached the budget is held before any provider is asked: the browser may ask
- * the person first, and the call waits for the answer, no longer than its own
- * deadline. If the person raises the budget the call goes on. Otherwise it
- * rejects `'limit'` with `platformCode` `BUDGET_REASON`, until local midnight or
- * until the person raises the budget. A call under way when the budget is
+ * the person first, and the call waits for the answer, ending a moment before
+ * its own deadline. If the person raises the budget the call goes on. Otherwise
+ * it rejects `'limit'` with `platformCode` `BUDGET_REASON`, never `'timeout'`,
+ * until local midnight or until the person raises the budget. A call under way when the budget is
  * crossed finishes. What a call used is what the provider reports; a provider
  * that reports nothing, and a call that is cancelled, times out, fails or is cut
  * off, count in full at the most the request allows the call to use. The page is

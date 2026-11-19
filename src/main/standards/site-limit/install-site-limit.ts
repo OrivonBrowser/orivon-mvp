@@ -28,7 +28,18 @@ export function installSiteLimit (ctx: SubsystemContext, standards: StandardsSer
     ask: async (sender, spec, signal, hooks) => {
       const contents = tabOf(sender)
       if (contents === undefined) return undefined
-      return await askQuestion({ contents }, spec, { signal, endOnNavigation: true, onShown: hooks.shown, onLink: hooks.link })
+      // The panel ends a question on a new page or a closed tab as it ends one on Escape; only the first two are told apart here, by watching the tab first.
+      let left = false
+      const leave = (): void => { left = true }
+      contents.once('did-navigate', leave)
+      contents.once('destroyed', leave)
+      try {
+        const result = await askQuestion({ contents }, spec, { signal, endOnNavigation: true, onShown: hooks.shown, onLink: hooks.link })
+        return left ? undefined : result
+      } finally {
+        contents.removeListener('did-navigate', leave)
+        contents.removeListener('destroyed', leave)
+      }
     },
     changeOwn: own.set,
     changeThrough: through.set,

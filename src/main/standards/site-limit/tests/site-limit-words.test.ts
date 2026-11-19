@@ -21,7 +21,7 @@ describe('the question a site\'s spent daily limit puts to the person', () => {
     expect(spec.link).toBe('Open this site in Settings')
   })
 
-  it('answers Escape, a closed tab and a navigation with keeping the limit, and guards the raise against a stray click', () => {
+  it('has Escape answer keeping the limit, and guards the raise against a stray click', () => {
     const spec = ask(own)
     expect(spec.cancelId).toBe(KEEP_LIMIT)
     expect(spec.guarded).toEqual([RAISE_LIMIT])

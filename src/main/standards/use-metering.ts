@@ -123,6 +123,12 @@ export function startMetering (options: MeteringOptions): MeteredCall | null {
   }
 }
 
+/**
+ * How long before its deadline a call that waits for the person stops waiting. The transport ends the call itself at the deadline and answers `timeout`; the
+ * refusal `limit` with the reason `budget` that the contract promises pages must reach it first, so the wait ends this much earlier.
+ */
+export const ASK_MARGIN_MS = 250
+
 /** What the router needs to put a refused call to the person: the budgets it reads the spent figure from, the asker, and the clock. Each is read at the call. */
 export interface AskingOptions {
   readonly budgets?: (() => UseBudgets | undefined) | undefined
@@ -146,16 +152,19 @@ export async function raisedAfterRefusal (error: unknown, source: UseBudgets | u
 }
 
 /**
- * What a call does when `admit` refused it: a refusal for a figure a site has spent waits for the person, no longer than the call itself would wait (until
- * its asker leaves or its deadline comes), and the call is admitted again, with everything checked afresh, when they raised the figure. Any other refusal,
- * and every other end of the wait, throws the refusal as it was. Only a metered refusal gets here, so the path of every other call has no wait in it.
+ * What a call does when `admit` refused it: a refusal for a figure a site has spent waits for the person, until its asker leaves or `ASK_MARGIN_MS` before
+ * its deadline, and the call is admitted again, with everything checked afresh, when they raised the figure. Any other refusal, and every other end of the
+ * wait, throws the refusal as it was. Only a metered refusal gets here, so the path of every other call has no wait in it.
  */
 export async function admittedAfterAsking<T> (refusal: unknown, again: () => T, how: AskingOptions, call: { readonly deadlineAt: number, readonly sender?: number | undefined }, abandoned: AbortSignal): Promise<T> {
   const ask = how.askSpent?.()
   if (ask === undefined || !isMeteredRefusal(refusal)) throw refusal
+  // A call with no room left for an answer is refused as it is, with nothing drawn for the person to miss.
+  const waitMs = call.deadlineAt - how.now() - ASK_MARGIN_MS
+  if (waitMs <= 0) throw refusal
   const ending = new AbortController()
   const stop = (): void => { ending.abort() }
-  const timer = setTimeout(stop, Math.max(0, call.deadlineAt - how.now()))
+  const timer = setTimeout(stop, waitMs)
   abandoned.addEventListener('abort', stop, { once: true })
   let raised = false
   try {

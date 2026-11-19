@@ -3,9 +3,9 @@
 // Counts only: a site, a code, a number or a tab has no place in a report.
 
 /**
- * `shown`: questions drawn. `kept`, `raised`, `settings`, `closed`: how each ended, where `settings` counts a press of the link to Settings (the question
- * stays open), and `closed` an Escape, a closed tab or a new page. `notApplied`: a raise the change refused. `wentOn`: calls that went on to a provider after a
- * raise.
+ * `shown`: questions drawn. `kept`, `raised`, `settings`, `closed`: how each ended, where `kept` counts Keep the limit and an Escape, `settings` a press of the
+ * link to Settings (the question stays open), and `closed` a question no one answered: its tab closed or went to another page, or no call waited on it any
+ * more. `notApplied`: a raise the change refused. `wentOn`: calls that went on to a provider after a raise.
  */
 export const SITE_LIMIT_COUNTS = ['shown', 'kept', 'raised', 'settings', 'closed', 'notApplied', 'wentOn'] as const
 

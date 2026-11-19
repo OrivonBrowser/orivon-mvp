@@ -14,8 +14,9 @@
 
 When a call of a metered group made by a **site** meets the site's spent daily budget, its own or the figure it is held to through an integration, the
 browser asks the person over the tab the call came from, before it fails the call. The call waits for the answer. If the person raises the limit, the call
-goes on to the provider as if it had never been refused. Otherwise, and when the call's own deadline passes first, it fails with `limit` and the reason
-`budget`, as it did before.
+goes on to the provider as if it had never been refused. Otherwise, and when the wait ends first, a quarter of a second before the call's own deadline, it
+fails with `limit` and the reason `budget`, as it did before: never `timeout`, which the transport answers at the deadline itself and which pages do not
+expect from a spent limit.
 
 - **The question** is the shell's question panel, never a page of the site. It says which site, that it used today's limit of N tokens of the person's AI
   model (the unit and the group's words are the module's), and that it can do no more of this today unless the limit is raised. A site that is not a
@@ -29,12 +30,13 @@ goes on to the provider as if it had never been refused. Otherwise, and when the
 - **One question for the calls that wait for the same thing.** Calls of the same site, code and group that arrive while it is open wait for its answer. If
   the last call that waited is withdrawn (its page left, its deadline passed) the question is withdrawn with it.
 - **Keeping the limit holds for the day.** The site is not asked again for that group until the next local day or until its figure changes; later calls are
-  refused at once, as before. Escape, a closed tab and a new page answer as Keep does, because the person is not interrupted twice for one limit.
+  refused at once, as before. Only the person's own answers hold: Keep the limit, and Escape, which answers the same. A closed tab, a new page in it, and
+  calls that went away answer nothing: the waiting call is refused as above and the next call of the site asks again.
 - **A call with no tab to draw over** (no sender) is refused as before, with no question.
 - **Only a site is asked.** An integration's own budget is never put to the person this way, and an extension is not asked. A call a site makes through an
   integration is asked for the site's figure when that figure is what was reached; when it is the integration's own total that was reached, the budget is
   the integration's and nothing is asked.
-- **The report counts**: questions shown, how each ended (kept, raised, settings link, closed), raises the setter refused, and calls that went on after a
+- **The report counts**: questions shown, how each ended (kept, raised, settings link, closed without an answer), raises the setter refused, and calls that went on after a
   raise. It names no site, code or number.
 
 ## Context

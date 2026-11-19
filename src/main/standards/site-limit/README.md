@@ -3,12 +3,14 @@
 **What lives here.** What becomes of a site's call of a metered group (`LLM_0_1`'s `respond`) that is refused because the site has used its daily limit,
 its own or the figure it is held to through an integration. The router does not fail such a call at once: it hands the refusal to the asker made here and
 waits for the answer, no longer than the call's own deadline. The asker puts one question over the tab the call came from. A raise sends the call on to the
-provider as if it had never been refused; keeping the limit, an Escape, a closed tab or the deadline fails it `limit` with the reason `budget`, as before.
+provider as if it had never been refused; keeping the limit, an Escape, a closed tab, a new page in it or the deadline fails it `limit` with the reason `budget`, as
+before, and only keeping the limit or an Escape is remembered for the day: a closed tab, a new page or calls that went away answer nothing, so the next call asks
+again. The wait ends a quarter of a second before the deadline, so the refusal reaches the page before the transport's own `timeout` does.
 
 | File | What it is |
 |---|---|
 | `site-limit-words.ts` | the question as data: the site, the limit used in the group's unit, what that stops, a number box that starts at twice the figure and may not be set at or under what the site used or over the largest daily budget, Keep the limit first (what Escape answers) and Raise the limit, a link to Settings, and the website warning style with a second press when the caller is an ordinary website holding the grant |
-| `site-limit-question.ts` | `createSiteLimitQuestions`: one question for the calls of one site and group that wait on the same thing (withdrawn when the last of them stops waiting), what each answer does, the limit kept for the day (until the next day or until the figure changes), and the counts for the report. The tab, the panel and the setters are handed in |
+| `site-limit-question.ts` | `createSiteLimitQuestions`: one question for the calls of one site and group that wait on the same thing (withdrawn when the last of them stops waiting), what each answer does, the limit kept for the day by Keep or Escape (until the next day or until the figure changes), and the counts for the report. The tab, the panel and the setters are handed in |
 | `install-site-limit.ts` | the tied part: the live tab of a call, the question panel (`askQuestion`, ended by a navigation), the setters Settings uses (`budgetSettings.set`, `throughSettings.set`), the link into Settings, and the reader the report calls |
 
 **Tied to Electron?** Only `install-site-limit.ts`, through `webContents` and the question panel. The two other files take what they need as arguments, so a

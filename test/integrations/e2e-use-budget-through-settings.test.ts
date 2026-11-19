@@ -136,7 +136,7 @@ it('[app:use-budget-through-integration-in-settings] the panel of a site lists w
   await site.close()
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:use-budget-through-integration-in-settings] a site whose figure nobody set is shown the share it is held to and told so, and setting a number there replaces the share', async () => {
+it('[app:use-budget-through-integration-in-settings] [app:site-model-limit-keep] a site whose figure nobody set is shown the share it is held to and told so, and setting a number there replaces the share', async () => {
   await run.reset()
   const { site, view } = await run.asker('panel-share')
   const siteTab = await activeTab()
@@ -151,6 +151,9 @@ it('[app:use-budget-through-integration-in-settings] a site whose figure nobody 
 
   await setFigure(line, '30,000', '60,000 of 30,000 tokens used today')
   expect(await line.locator('.budget-note').count(), 'now it is a number the person set').toBe(0)
+  // Settings is in front, so the site's own tab keeps its question out of sight and nobody answers it: the wait ends a moment before the deadline in the
+  // budget refusal, never `timeout`, and nothing is kept for the day, so the next call asks again.
+  expect(await callCode(site, view, RELAY_CODE, 'relay', [ASK]), 'a question nobody answers ends in the budget refusal').toEqual(REFUSED)
   expect(await refusedKeeping(siteTab, () => callCode(site, view, RELAY_CODE, 'relay', [ASK])), 'the figure holds from the next call, the person keeping it when asked').toEqual(REFUSED)
   await site.close()
 }, QA_TEST_TIMEOUT_MS)

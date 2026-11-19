@@ -145,15 +145,45 @@ describe('keeping the limit', () => {
     await again
   })
 
-  it('treats Escape, a closed tab and a new page as keeping it, counted apart', async () => {
+  it('treats an Escape, drawn on the screen, as keeping the limit, so the site is not asked again that day', async () => {
+    const { questions, drawn, request, flush } = rig()
+    const first = questions.ask(request())
+    await flush()
+    drawn[0]?.hooks.shown()
+    drawn[0]?.answer(escape)
+    expect(await first).toBe(false)
+    expect(await questions.ask(request())).toBe(false)
+    expect(drawn).toHaveLength(1)
+    expect(questions.counts()).toMatchObject({ shown: 1, kept: 1, closed: 0 })
+  })
+
+  it('remembers nothing when the tab was closed or went to another page: the call is refused and the next call asks again', async () => {
+    const { questions, drawn, request, flush } = rig()
+    const first = questions.ask(request())
+    await flush()
+    drawn[0]?.hooks.shown()
+    drawn[0]?.answer(undefined)
+    expect(await first).toBe(false)
+    const next = questions.ask(request())
+    await flush()
+    expect(drawn, 'the site is asked again at once').toHaveLength(2)
+    expect(questions.counts()).toMatchObject({ shown: 1, kept: 0, closed: 1 })
+    drawn[1]?.answer(press(KEEP_LIMIT))
+    expect(await next).toBe(false)
+  })
+
+  it('remembers nothing of a question that never reached the screen, even when it ended as an Escape does', async () => {
     const { questions, drawn, request, flush } = rig()
     const first = questions.ask(request())
     await flush()
     drawn[0]?.answer(escape)
     expect(await first).toBe(false)
-    expect(await questions.ask(request())).toBe(false)
-    expect(drawn).toHaveLength(1)
-    expect(questions.counts()).toMatchObject({ kept: 0, closed: 1 })
+    const next = questions.ask(request())
+    await flush()
+    expect(drawn).toHaveLength(2)
+    expect(questions.counts()).toMatchObject({ shown: 0, kept: 0, closed: 0 })
+    drawn[1]?.answer(press(KEEP_LIMIT))
+    await next
   })
 
   it('keeps a site\'s own limit and its figure through an integration apart, and one site apart from another', async () => {
