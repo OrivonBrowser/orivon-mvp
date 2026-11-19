@@ -157,12 +157,22 @@ export async function relayEntry (run: MeterRun): Promise<Page> {
 /** The relay's use of the day as its entry words it, with the limit beside it or "(no limit)". */
 export const relayUse = async (page: Page): Promise<string> => (await page.locator(`${RELAY_ROW} .budget-use`).textContent()) ?? ''
 
-/** Sets the relay's daily limit on its entry as the person does, or takes it off with an empty box, and waits for the row to read `shows`. */
+/**
+ * Sets the relay's daily limit on its entry as the person does, or takes it off with an empty box, and waits for the row to read `shows`. The page
+ * draws the row again when what it shows changes, which drops a number typed in the one it replaces, so a number that does not enable Set is typed again.
+ */
 export async function setRelayLimit (page: Page, text: string, shows: string): Promise<void> {
   const row = page.locator(RELAY_ROW)
-  await row.locator('.budget-input').fill(text)
   const set = row.getByRole('button', { name: /^Set the daily limit/ })
-  if (!(await waitFor(async () => await set.isEnabled(), 30_000))) throw new Error('the Set button of the relay\'s limit stayed off')
-  await set.click()
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await row.locator('.budget-input').fill(text)
+    if (!(await waitFor(async () => await set.isEnabled(), 2_500))) continue
+    try {
+      await set.click({ timeout: 5_000 })
+      break
+    } catch {
+      // The row was drawn again under the pointer: type the number into the new one.
+    }
+  }
   if (!(await waitFor(async () => (await relayUse(page)) === shows, 30_000))) throw new Error(`the relay's row reads ${await relayUse(page)}, not ${shows}`)
 }
