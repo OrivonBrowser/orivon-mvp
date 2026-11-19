@@ -574,11 +574,11 @@ check whenever the `electron` range in `package.json` or the version `package-lo
 
 ## Guards
 
-Nineteen checks that are not tests but fail the build the same way. Each is `npm run check:<name>`,
+Twenty checks that are not tests but fail the build the same way. Each is `npm run check:<name>`,
 and CI's `check` job runs all of them; [`../../scripts/README.md`](../../scripts/README.md) says
 what each one enforces.
 
-`check:natives` · `check:contracts` · `check:secrets` · `check:vectors` · `check:comments` ·
+`check:natives` · `check:contracts` · `check:standards-pure` · `check:secrets` · `check:vectors` · `check:comments` ·
 `check:size` · `check:questions` · `check:manifest-parity` · `check:page-globals` ·
 `check:dev-grant-absent` · `check:advisories` · `check:native-dialogs` · `check:no-domain-rules` · `check:egress` ·
 `check:floating-promises` · `check:test-paths` · `check:impact-map` · `check:app-behaviours` · `check:contracts-surface` (the last two: section App behaviours)

@@ -70,6 +70,10 @@ jobs:
       - name: Contracts are complete and reference only their own siblings
         run: npm run check:contracts
 
+      # The conformance runner runs outside the browser, so its files import only each other and the contracts.
+      - name: The conformance runner imports nothing outside itself
+        run: npm run check:standards-pure
+
       # An independent node:crypto implementation must match the table the
       # unit tests hold derive.ts to. Keys are not exportable (ADR-0003), so a
       # derivation change is unrecoverable (ADR-0010).

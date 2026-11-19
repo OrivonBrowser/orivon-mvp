@@ -20,6 +20,7 @@ code it guards could be disabled by the change it exists to catch.
 |---|---|
 | `check-no-native-modules.mjs` | **Rule 8.** No dependency may require a compiler at install time. Runs on `postinstall`, so it fires on every `npm install` |
 | `check-contracts-pure.mjs` | `src/contracts/` is complete and references nothing outside itself |
+| `check-standards-pure.mjs` | The files of the conformance runner (`src/standards/` and the standard code rules) import only each other, `src/contracts/` and `src/broker/policy/standard-code.ts`: no Electron, broker or loader. A listed file that is gone fails too |
 | `check-no-secrets.mjs` | No credentials in git-tracked files |
 | `check-vectors.mjs` | The golden derivation table `src/broker/policy/derive-vectors.json` matches an independent `node:crypto` implementation. A verifier: no mode writes the table. It also runs every `vectors/*-vectors.mjs` (`src/wallet/keys/key-vectors.json` today): an append-only list of the modules that must exist, each with a floor of rows, and a module may import only `node:*` and files of `vectors/` |
 | `check-manifest-parity.mjs` | Every field `src/contracts/manifest.ts` declares is in the loader's manifest allowlist, and the allowlist names no field the contract lacks. Both sides are read from their source text |
