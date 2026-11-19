@@ -43,6 +43,27 @@ const UNSET = 'You have not set a limit for this site: it is held to half of the
 
 const useOf = async (line: Locator): Promise<string> => (await line.locator('.budget-use').textContent()) ?? ''
 
+const activeTab = async (): Promise<number> => await run.chrome.evaluate(() => Array.from(document.querySelectorAll('.tab')).findIndex((tab) => tab.classList.contains('active')))
+
+async function showTab (index: number): Promise<void> {
+  await run.chrome.evaluate((at) => { document.querySelectorAll<HTMLElement>('.tab')[at]?.click() }, index)
+  expect(await waitFor(async () => await activeTab() === index), `tab ${String(index)} is in front`).toBe(true)
+}
+
+/**
+ * A call past a site's spent limit asks the person over the site's own tab, and a tab that is not in front keeps its question until the person comes
+ * back to it: the site's tab is brought to the front for the call and the person keeps the limit, then the tab that was in front returns.
+ */
+async function refusedKeeping<T> (siteTab: number, call: () => Promise<T>): Promise<T> {
+  const was = await activeTab()
+  await showTab(siteTab)
+  try {
+    return await answeringWith(run.app, 'Keep the limit', call())
+  } finally {
+    await showTab(was)
+  }
+}
+
 /** Opens the panel of `site` in Settings and returns its line through the relay. */
 async function lineOf (id: string): Promise<{ settings: Page, line: Locator }> {
   const settings = await openSettings(run.app, run.chrome, '/apps')
@@ -62,6 +83,7 @@ async function setFigure (line: Locator, text: string, use: string): Promise<voi
 it('[app:use-budget-through-integration-in-settings] the panel of a site lists what it used through the relay against the figure it set in its question, names the relay as it is installed, and a figure set there applies from the next call and keeps the day\'s use', async () => {
   await run.reset()
   const { site, view } = await openSite(run.app, run.chrome, 'panel-figure')
+  const siteTab = await activeTab()
   const asked = askUseTracked(site, view, [RELAY_CODE])
   const panel = await waitQuestion(run.app)
   await panel.waitForSelector('.q:not(.arming)')
@@ -70,7 +92,7 @@ it('[app:use-budget-through-integration-in-settings] the panel of a site lists w
   await answerQuestion(run.app, 'Allow on this site')
   expect(await asked.outcome).toMatchObject({ handles: [{ code: RELAY_CODE }] })
   expect(await callCode(site, view, RELAY_CODE, 'relay', [ASK])).toEqual(ANSWERED)
-  expect(await callCode(site, view, RELAY_CODE, 'relay', [ASK]), 'sixty thousand is past the fifty the person set').toEqual(REFUSED)
+  expect(await refusedKeeping(siteTab, () => callCode(site, view, RELAY_CODE, 'relay', [ASK])), 'sixty thousand is past the fifty the person set, the person keeping it when asked').toEqual(REFUSED)
 
   const { settings, line } = await lineOf('panel-figure')
   expect(await line.locator('.budget-words').textContent(), 'the metered group through the relay by the name it is installed under').toBe(WORDS)
@@ -92,10 +114,10 @@ it('[app:use-budget-through-integration-in-settings] the panel of a site lists w
 
   await setFigure(line, '100,000', '60,000 of 100,000 tokens used today')
   expect(await callCode(site, view, RELAY_CODE, 'relay', [ASK]), 'raised, the next call is answered').toEqual(ANSWERED)
-  expect(await answeringWith(run.app, 'Keep the limit', callCode(site, view, RELAY_CODE, 'relay', [ASK])), 'and refused once the new figure is used, the person keeping it when asked').toEqual(REFUSED)
+  expect(await refusedKeeping(siteTab, () => callCode(site, view, RELAY_CODE, 'relay', [ASK])), 'and refused once the new figure is used, the person keeping it when asked').toEqual(REFUSED)
 
   await setFigure(line, '10,000', '120,000 of 10,000 tokens used today')
-  expect(await answeringWith(run.app, 'Keep the limit', callCode(site, view, RELAY_CODE, 'relay', [ASK])), 'lowered below the day\'s use, the next call is refused at once, the person keeping the new figure when asked').toEqual(REFUSED)
+  expect(await refusedKeeping(siteTab, () => callCode(site, view, RELAY_CODE, 'relay', [ASK])), 'lowered below the day\'s use, the next call is refused at once, the person keeping the new figure when asked').toEqual(REFUSED)
 
   const forged = await settings.evaluate(async (request) => {
     const bridge = (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal
@@ -117,6 +139,7 @@ it('[app:use-budget-through-integration-in-settings] the panel of a site lists w
 it('[app:use-budget-through-integration-in-settings] a site whose figure nobody set is shown the share it is held to and told so, and setting a number there replaces the share', async () => {
   await run.reset()
   const { site, view } = await run.asker('panel-share')
+  const siteTab = await activeTab()
   expect(await callCode(site, view, RELAY_CODE, 'relay', [ASK])).toEqual(ANSWERED)
 
   const { line } = await lineOf('panel-share')
@@ -128,7 +151,7 @@ it('[app:use-budget-through-integration-in-settings] a site whose figure nobody 
 
   await setFigure(line, '30,000', '60,000 of 30,000 tokens used today')
   expect(await line.locator('.budget-note').count(), 'now it is a number the person set').toBe(0)
-  expect(await callCode(site, view, RELAY_CODE, 'relay', [ASK]), 'the figure holds from the next call').toEqual(REFUSED)
+  expect(await refusedKeeping(siteTab, () => callCode(site, view, RELAY_CODE, 'relay', [ASK])), 'the figure holds from the next call, the person keeping it when asked').toEqual(REFUSED)
   await site.close()
 }, QA_TEST_TIMEOUT_MS)
 
