@@ -250,11 +250,18 @@ describe('whose budget a call is counted against', () => {
     await expect(built.router.forBroker.call(call('answer', [REQUEST]), never)).resolves.toBeDefined()
   })
 
-  it('holds an integration that was only given the default to the default', async () => {
+  it('never refuses an integration that was given no figure, however much it has spent, and counts what it spends', async () => {
     const built = build([provider('p', { answer: () => ({ text: 'ok', usage: used(DEFAULT_DAILY_BUDGET) }) })])
     built.use.grantPrincipal(ASSISTANT, built.use.plan(SITE, [CODE]), { decision: 'remembered', groups: [{ code: CODE, groups: ['spend'] }] }, { askedAtInstall: true })
-    await built.router.forBroker.call(call('answer', [REQUEST], ASSISTANT), never)
-    expect(await codeOf(built.router.forBroker.call(call('answer', [REQUEST], ASSISTANT), never))).toBe('limit')
+    for (let call_ = 0; call_ < 3; call_ += 1) await built.router.forBroker.call(call('answer', [REQUEST], ASSISTANT), never)
+    expect(built.usedBy(ASSISTANT)).toBe(3 * DEFAULT_DAILY_BUDGET)
+  })
+
+  it('holds a site that was only given the default to the default', async () => {
+    const built = build([provider('p', { answer: () => ({ text: 'ok', usage: used(DEFAULT_DAILY_BUDGET) }) })])
+    built.use.grant(SITE, built.use.plan(SITE, [CODE]), { decision: 'remembered', groups: [{ code: CODE, groups: ['spend'] }] })
+    await built.router.forBroker.call(call('answer', [REQUEST]), never)
+    expect(await codeOf(built.router.forBroker.call(call('answer', [REQUEST]), never))).toBe('limit')
   })
 
   it('does not budget the browser\'s own calls', async () => {

@@ -309,3 +309,70 @@ describe('parsePersistedCodeGrants', () => {
     expect(parsePersistedCodeGrants(many)).toHaveLength(512)
   })
 })
+
+describe('a file written before an integration had no limit by default', () => {
+  const integration = integrationPrincipal(SITE, 'wallet') ?? ''
+  const extension = extensionPrincipal('abcdefghijklmnopabcdefghijklmnop') ?? ''
+  const METERED = { ...ROW, code: 'TOKENS_0_1@tokens.eth', group: 'spend' }
+
+  function legacy (root: string, principal: string, grants: readonly object[]): void {
+    mkdirSync(join(root, 'grants', originHash(principal)), { recursive: true })
+    writeFileSync(codesPath(root, principal), JSON.stringify({ version: 1, principal, grants }))
+  }
+
+  it('reads an integration\'s row at exactly the old default as one the person never chose: it holds no figure', () => {
+    const root = userData()
+    legacy(root, integration, [{ ...METERED, dailyBudget: 200_000 }])
+    const [row] = nodeCodeGrantStorage(root).read(integration) ?? []
+    expect(row).toMatchObject({ code: METERED.code, group: 'spend' })
+    expect(row).not.toHaveProperty('dailyBudget')
+  })
+
+  it('keeps every other figure of an integration, and a row that says no limit', () => {
+    const root = userData()
+    legacy(root, integration, [{ ...METERED, dailyBudget: 199_999 }, { ...METERED, group: 'other', dailyBudget: 250_000 }, { ...METERED, group: 'free', dailyBudget: 'no limit' }])
+    expect(nodeCodeGrantStorage(root).read(integration)?.map((row) => row.dailyBudget)).toEqual([199_999, 250_000, 'no limit'])
+  })
+
+  it('leaves the rows of a site and of an extension as they are: their default is that number', () => {
+    const root = userData()
+    legacy(root, SITE, [{ ...METERED, dailyBudget: 200_000 }])
+    legacy(root, extension, [{ ...METERED, dailyBudget: 200_000 }])
+    expect(nodeCodeGrantStorage(root).read(SITE)?.[0]?.dailyBudget).toBe(200_000)
+    expect(nodeCodeGrantStorage(root).read(extension)?.[0]?.dailyBudget).toBe(200_000)
+  })
+
+  it('writes the mark that says every figure in the file is the person\'s, so a figure chosen later at that number stays', () => {
+    const root = userData()
+    const storage = nodeCodeGrantStorage(root)
+    legacy(root, integration, [{ ...METERED, dailyBudget: 200_000 }])
+    const rows = storage.read(integration) ?? []
+    storage.write(integration, rows.map((row) => ({ ...row, dailyBudget: 200_000 })))
+    expect(JSON.parse(readFileSync(codesPath(root, integration), 'utf8'))).toMatchObject({ version: 1, chosenBudgets: true })
+    expect(storage.read(integration)?.[0]?.dailyBudget).toBe(200_000)
+  })
+
+  it('reads a file without the mark again as before every time, until the browser writes it', () => {
+    const root = userData()
+    legacy(root, integration, [{ ...METERED, dailyBudget: 200_000 }])
+    const storage = nodeCodeGrantStorage(root)
+    expect(storage.read(integration)?.[0]).not.toHaveProperty('dailyBudget')
+    expect(storage.read(integration)?.[0]).not.toHaveProperty('dailyBudget')
+  })
+
+  it('drives a ledger on the old file to no limit with no change by the person, and keeps a figure the person set', () => {
+    const root = userData()
+    const other = integrationPrincipal(SITE, 'other') ?? ''
+    legacy(root, integration, [{ ...METERED, dailyBudget: 200_000 }])
+    legacy(root, other, [{ ...METERED, dailyBudget: 50_000 }])
+    const ledger = new CodeGrantLedger({ storage: nodeCodeGrantStorage(root), now: () => 1 })
+    expect(ledger.granted(integration)[0]).not.toHaveProperty('dailyBudget')
+    expect(ledger.granted(other)[0]?.dailyBudget).toBe(50_000)
+  })
+
+  it('reads the copy a private window is given the same way', () => {
+    const root = userData()
+    legacy(root, integration, [{ ...METERED, dailyBudget: 200_000 }])
+    expect(privateCodeGrantStorage(root).read(integration)?.[0]).not.toHaveProperty('dailyBudget')
+  })
+})

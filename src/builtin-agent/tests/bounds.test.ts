@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_CONVERSATIONS, MAX_CONVERSATION_BYTES, NO_FAILURES, MAX_STEP_THINKING_CHARS, MAX_STORED_BYTES, MAX_TASKS_KEPT, MAX_TITLE_CHARS, MAX_WORDED_STEPS, compactTask, conversationBytes, countTasks, hasRoom, isOpen, makeRoom, pruneToCaps, titleOf, withTask } from '../bounds.js'
 import type { StoredConversation, StoredStep, StoredTask, TaskState } from '../bounds.js'
-import { MAX_TASK_STEPS } from '../budget.js'
-import { worstStep, worstTask, worstThoughtfulTask } from './records.js'
+import { LONG_TASK_STEPS, worstStep, worstTask, worstThoughtfulTask } from './records.js'
 
 const conversation = (id: string, updatedAt: number, text = 'hello'): StoredConversation => ({ id, title: id, createdAt: updatedAt, updatedAt, messages: [{ role: 'user', text }] })
 
@@ -148,23 +147,23 @@ describe('the record of a long task', () => {
     expect(none.steps.every((step) => step.text === '' && (step.kind !== 'model' || step.calls.every((call) => call.summary === '' && call.id === '')))).toBe(true)
   })
 
-  it('bounds a task of the most steps, each at its largest, to about 150 KiB, where it would be about 450 KiB', () => {
+  it('bounds a long task of a hundred steps, each at its largest, to about 150 KiB, where it would be about 450 KiB', () => {
     const given = worstTask('t')
-    expect(given.steps).toHaveLength(MAX_TASK_STEPS)
+    expect(given.steps).toHaveLength(LONG_TASK_STEPS)
     const whole = conversationBytes({ ...conversation('a', 1), tasks: [given] })
     expect(whole).toBeGreaterThan(400 * 1024)
     const kept = withTask(conversation('a', 1), given)
     expect(conversationBytes(kept)).toBeLessThan(160 * 1024)
-    expect(kept.tasks?.[0]).toMatchObject({ compacted: MAX_TASK_STEPS - MAX_WORDED_STEPS, tokens: given.tokens })
+    expect(kept.tasks?.[0]).toMatchObject({ compacted: LONG_TASK_STEPS - MAX_WORDED_STEPS, tokens: given.tokens })
     expect(kept.tasks?.[0]?.steps.slice(-MAX_WORDED_STEPS)).toEqual(given.steps.slice(-MAX_WORDED_STEPS))
   })
 
   it('bounds a task each time it is written, so the record of a task that is still running stays small', () => {
     let held = conversation('a', 1)
-    for (let steps = 1; steps <= MAX_TASK_STEPS; steps++) held = withTask(held, worstTask('t', 1, steps))
+    for (let steps = 1; steps <= LONG_TASK_STEPS; steps++) held = withTask(held, worstTask('t', 1, steps))
     expect(held.tasks).toHaveLength(1)
     expect(conversationBytes(held)).toBeLessThan(160 * 1024)
-    expect(held.tasks?.[0]?.compacted).toBe(MAX_TASK_STEPS - MAX_WORDED_STEPS)
+    expect(held.tasks?.[0]?.compacted).toBe(LONG_TASK_STEPS - MAX_WORDED_STEPS)
   })
 })
 
@@ -261,12 +260,12 @@ describe('a conversation that its task records fill', () => {
     const made = makeRoom(held)
     expect(hasRoom(made)).toBe(true)
     expect(made.tasks?.map((each) => each.id)).toEqual(['t3', 't4'])
-    expect(made.tasks?.[0]?.compacted).toBe(MAX_TASK_STEPS)
+    expect(made.tasks?.[0]?.compacted).toBe(LONG_TASK_STEPS)
     expect(made.tasks?.[1]).toBe(held.tasks?.[3])
     expect(made.messages).toBe(held.messages)
   })
 
-  it('takes a new message after the most tasks of the most steps, each step at its largest', () => {
+  it('takes a new message after the most tasks of a hundred steps each, each step at its largest', () => {
     const held = filled(Array.from({ length: MAX_TASKS_KEPT }, (_, index) => worstTask(`t${String(index)}`, index)))
     expect(held.tasks).toHaveLength(MAX_TASKS_KEPT)
     expect(hasRoom(held)).toBe(false)

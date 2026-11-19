@@ -40,8 +40,8 @@ like a site's.
   the person ordered. A site's lookup and the browser's own loads follow gateways as before.
 - **Content is marked untrusted.** Tool results and fetched pages reach the model wrapped as untrusted. A page is read
   through `WEB_FETCH_0_1`: the first fetch from each origin asks, and loopback and the local network are refused.
-- **Budgets.** Each task has a step limit and a token limit, both *provisional*. A spending limit per task is a later
-  decision.
+- **Budgets.** A task has no step or token limit of its own; the person's daily limit on the AI model, when they set one, is the
+  one stop ([ADR-TBD](ADR-TBD-an-integration-has-no-daily-model-limit-unless-the-person-sets-one.md)).
 - **Off by default.** Settings holds the switch, and switching it off ends work in flight.
 - **The agent declares a panel, and the browser frames it.** The declaration names a page of the agent's own bundle. That
   page is shown in the side panel of every window, in a view of the agent's host session (so with the same seal, and no

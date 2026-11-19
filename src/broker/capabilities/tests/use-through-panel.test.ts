@@ -300,7 +300,7 @@ describe('what the report states of a site\'s use through an integration', () =>
       { kind: 'site-through-integration', code: TOKENS, group: 'spend', used: 30, budget: 500, refused: 0, figure: 'unasked' }
     ]))
     expect(readings.filter((reading) => reading.kind === 'site-through-integration')).toHaveLength(2)
-    expect(readings.find((reading) => reading.kind === 'integration'), 'the integration\'s own reading is as it was').toEqual({ kind: 'integration', code: TOKENS, group: 'spend', used: 150, budget: 1000, refused: 0 })
+    expect(readings.find((reading) => reading.kind === 'integration'), 'the integration\'s own reading is as it was').toEqual({ kind: 'integration', code: TOKENS, group: 'spend', used: 150, budget: 1000, refused: 0, figure: 'set' })
     expect(JSON.stringify(readings)).not.toMatch(/a\.eth|b\.eth|bisq|assistant|integration:/)
   })
 
