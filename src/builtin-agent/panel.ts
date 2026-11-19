@@ -333,11 +333,11 @@ view.export.addEventListener('click', () => {
   tell({ type: 'export' })
 })
 view.notice.addEventListener('click', () => { dispatch({ kind: 'dismiss' }) })
-// The person changes the mode in the browser's frame around this page, which tells it nothing: while the empty conversation is on show, the page asks again
-// when it comes back to the front or the frame moves it aside and back, so what it says the agent does is the mode the agent is in.
-const askMode = (): void => { if (!document.hidden && state.view === 'chat' && state.current === null) tell({ type: 'mode' }) }
-window.addEventListener('focus', askMode)
-window.addEventListener('resize', askMode)
+// The person changes the mode in the browser's frame around this page, which tells it nothing and fires no event in it: while the empty conversation is in
+// view the page asks again every moment, so what it says the agent does is the mode the agent is in. Nothing is asked once there is a conversation to read.
+const MODE_ASK_MS = 1500
+const askMode = (): void => { if (state.connected && !document.hidden && state.view === 'chat' && state.current === null) tell({ type: 'mode' }) }
+window.setInterval(askMode, MODE_ASK_MS)
 document.addEventListener('visibilitychange', askMode)
 render()
 tell({ type: 'hello' })

@@ -61,10 +61,9 @@ it('[app:builtin-ai-agent-is-told-its-mode-and-the-tools-follow-it] [app:builtin
       const plan = (why: string): Record<string, unknown> => ({ steps: [{ code: 'IPFS_0_2', function: 'add', why }] })
       const keep = (id: string): ReturnType<typeof callStep> => callStep(id, 'IPFS_0_2__add', { bytes: sent, name: 'note.txt' }, 'Keeping it.')
 
-      // ---- 0. the empty conversation of the panel says what the agent does in the mode it is in: Manual's sentence as it always was, and no claim to ask where it does not ----
+      // ---- 0. the empty conversation of the panel says what the agent does in the mode it is in, as the person changes it: Manual's sentence as it always was, and no claim to ask where it does not ----
       const emptyIn = async (mode: string): Promise<string> => {
         await setMode(mode)
-        await panel.locator('#new').click()
         await waitFor(async () => (mode === 'manual') === ((await panel.locator('#empty').textContent()) ?? '').includes('asks you before it writes'), 20_000)
         return (await panel.locator('#empty').textContent()) ?? ''
       }
