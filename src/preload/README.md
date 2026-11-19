@@ -114,7 +114,9 @@ own first visit gets routing and shimmed globals from its next navigation.
 before the preload runs and read a closed root attached to the element through `ElementInternals.shadowRoot`, and a
 declarative closed root the page seeded is adopted by `attachShadow` without an error. The watcher makes a `<span>` inside the
 element, attaches the closed root to it, and checks on every scan that the span is still the element's child and carries the
-attribute the guard sheet names, drawing a fresh one when the page moved or removed it. Nothing in the root's `:host` rule varies
+attribute the guard sheet names, drawing a fresh one when the page moved or removed it.
+The shared mark sheet is a constructable one the root adopts, never a `<style>` element in it: a page whose policy allows no inline
+style refuses the element, and the marks would come out as default buttons. Nothing in the root's `:host` rule varies
 with the result: `getComputedStyle` of the host returns every `:host` declaration, and the result is the grant's to give. The
 guard sheet is user-origin `!important` and lists properties, never a `:has()` rule, because a `:has()` on ancestors would rewrite
 the page's own layout. A page can still hide, cover or distort a mark through an ancestor, which is why a real mark is the one a

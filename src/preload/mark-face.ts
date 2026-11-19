@@ -39,6 +39,20 @@ export const FACE_CSS = `
 button.web3-mark.pulsing { animation: pulse 700ms ease-out 3; }
 `
 
+/**
+ * The sheet every mark of the document adopts, made on the first draw. A constructable sheet is set from script and is neither
+ * an element nor a fetch, so a page's Content-Security-Policy that refuses inline styles does not apply to it, as it does to a
+ * `<style>` element written into the root. `replaceSync` ignores an `@import`, and the shared sheet has none.
+ */
+let sheet: CSSStyleSheet | undefined
+function faceSheet (): CSSStyleSheet {
+  if (sheet === undefined) {
+    sheet = new CSSStyleSheet()
+    sheet.replaceSync(`${marksCss}\n${FACE_CSS}`)
+  }
+  return sheet
+}
+
 /** The span has the page's element as its parent and carries the attribute the guard sheet names. */
 const holds = (host: Element, span: Element, attr: string): boolean => {
   if (span.parentNode !== host || !span.hasAttribute(attr)) return false
@@ -60,8 +74,7 @@ export function createFace (host: HTMLElement, attr: string, onPress: () => void
     span = document.createElement('span')
     span.setAttribute(attr, '')
     const root = span.attachShadow({ mode: 'closed' })
-    const style = document.createElement('style')
-    style.textContent = `${marksCss}\n${FACE_CSS}`
+    root.adoptedStyleSheets = [faceSheet()]
     button = document.createElement('button')
     button.type = 'button'
     button.className = 'web3-mark'
@@ -71,7 +84,7 @@ export function createFace (host: HTMLElement, attr: string, onPress: () => void
     row = document.createElement('div')
     row.className = 'row'
     row.append(button, chip)
-    root.append(style, row)
+    root.append(row)
     // A press counts when it is the person's: a click, and the Enter and Space that a button turns into one, are trusted; a script's are not.
     button.addEventListener('click', (event) => { if (event.isTrusted) onPress() })
     host.append(span)
