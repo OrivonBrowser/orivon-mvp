@@ -66,7 +66,8 @@ export function requiresCallConfirmation (section: Section, effect: string): boo
  * grant is the person's answer, as for a site.
  *
  * That is the agent's Manual mode, the default. The person may put an agent in another mode (`../main/agent-floor/modes.ts`), which answers some of
- * the questions above itself and says which; it never answers the Account's or the payment's own sheet, a provider's own question or a grant.
+ * the questions above itself and says which; it never answers the Account's or the payment's own sheet or a grant. Auto alone also answers the browser's
+ * questions about reading a website and about publishing (`../main/agent-floor/answered-by-mode.ts`).
  *
  * Provisional until practice tests show the tiring and the missing, section by section:
  * - `write`: it changes something the person keeps (a broadcast, a kept file, a published folder, a record).

@@ -75,7 +75,7 @@ export interface Journey {
 }
 
 /** The shell with the scripted models and fixtures for IPFS, a peer, Swarm and a chain that holds the person's name, and a relay set in Settings. */
-export async function launchJourney (options: Pick<LaunchOptions, 'scheme'> = {}): Promise<Journey> {
+export async function launchJourney (options: Pick<LaunchOptions, 'scheme' | 'args'> = {}): Promise<Journey> {
   const tree = await withDeclaredTree(scriptedModelBundle())
   const network = createFixtureNetwork()
   const node = await startFixtureGateway({ v1: tree }, { features: 'add,pin,car,provide,ipns', network })

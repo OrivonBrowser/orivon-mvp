@@ -8,8 +8,8 @@ import type { ToolAsks } from '../modes.js'
 import { MAX_TOOL_NAME_CHARS } from './names.js'
 
 /**
- * How a call of a code ended, as the report counts it: `invalid` is a call the agent did not send; `denied` is a rejection that says the person refused (a Reject on a
- * sheet, a withdrawn grant, a Stop); `declined` is a call that resolved with the person's no as its answer (declines.ts).
+ * How a call of a code ended, as the report counts it: `invalid` is a call the agent did not send; `denied` is a rejection that says the person or the mode refused (a Reject on a
+ * sheet, a withdrawn grant, a Stop, Plan mode, the check Auto sent back to the agent); `declined` is a call that resolved with the person's no as its answer (declines.ts).
  */
 export type CallOutcome = 'ok' | 'invalid' | 'denied' | 'declined' | 'failed'
 
@@ -94,6 +94,15 @@ export interface Refusal {
 export const REFUSED_CARD = 'refused: the person did not allow it'
 
 const DENIED = 'The call was refused: the person did not allow it. Do not make it again; go on without it, or tell the person what you could not do.'
+
+/** What the card shows for a check before publishing that Auto sent back to the agent: nobody was asked, so it is not the person's no. */
+export const CHECK_SENT_BACK_CARD = 'not published: the check found something'
+
+/** Whether `value`, what a publish resolved with, is the check's answer to the agent while the agent is in Auto: the mode gave it, and the person was never asked. */
+export async function sentBackByAuto (value: unknown, mode: (() => Promise<AgentMode>) | undefined): Promise<boolean> {
+  if (mode === undefined || typeof value !== 'object' || value === null || (value as { verdict?: unknown }).verdict !== 'ask-agent') return false
+  return await mode().catch(() => undefined) === 'auto'
+}
 
 /** A call refused by the mode and not by the person: Plan mode refuses every call that would change something, with no question. It is not the person's no, so it is not `declined`. */
 export const PLAN_MODE_REFUSAL: Refusal = {
