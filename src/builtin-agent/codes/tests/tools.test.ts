@@ -9,7 +9,7 @@ import { toolWords } from '../../modes.js'
 import { MAX_TOOL_DESCRIPTION_CHARS } from '../../request.js'
 import { DECLINES } from '../declines.js'
 import { toolNameOf } from '../names.js'
-import { PLAN_MODE_REFUSAL, REFUSED_CARD, cardOf, declinedOf } from '../results.js'
+import { CHECK_SENT_BACK_CARD, PLAN_MODE_REFUSAL, REFUSED_CARD, cardOf, declinedOf } from '../results.js'
 import type { CallOutcome } from '../results.js'
 import { toolsOfCode } from '../tools.js'
 import { FIXTURE_CODE, fixtureModule, recordingHandle, refusedWith } from './fixture.js'
@@ -196,6 +196,43 @@ describe('a call whose answer is the person\'s no', () => {
       expect(declinedOf(direct.details)).toBe(true)
     })
   }
+
+  const PUBLISHES = DECLINES.filter((entry) => entry.value === 'ask-agent')
+
+  it.each(AGENT_MODES)('shows the check sent back to the agent as the person\'s no in every mode but Auto, where nobody was asked: %s', async (mode) => {
+    expect(PUBLISHES.length).toBeGreaterThan(0)
+    for (const entry of PUBLISHES) {
+      const answer = { [entry.field]: entry.value, kinds: ['secret'] }
+      const call = begin([entry.fn], () => answer, moduleOf(entry.code), async () => mode)
+      const result = await call.viaLoop(entry.fn, SAMPLE_ARGS[`${entry.code} ${entry.fn}`] ?? {})
+      const direct = await call.tool(entry.fn).execute('c2', SAMPLE_ARGS[`${entry.code} ${entry.fn}`] ?? {})
+      // The model reads what the provider answered, word for word, whatever the mode.
+      expect(result.text, `${entry.code} ${entry.fn}`).toBe(JSON.stringify(answer))
+      if (mode === 'auto') {
+        expect(call.counted, `${entry.code} ${entry.fn}`).toEqual([[entry.code, 'denied'], [entry.code, 'denied']])
+        expect(result.card).toBe(CHECK_SENT_BACK_CARD)
+        expect(declinedOf(direct.details)).toBe(false)
+      } else {
+        expect(call.counted, `${entry.code} ${entry.fn}`).toEqual([[entry.code, 'declined'], [entry.code, 'declined']])
+        expect(result.card).toBe(REFUSED_CARD)
+        expect(declinedOf(direct.details)).toBe(true)
+      }
+    }
+  })
+
+  it('keeps every other no the person\'s own in Auto, and reads a mode that cannot be read as the person\'s', async () => {
+    for (const entry of DECLINES.filter((each) => each.value !== 'ask-agent')) {
+      const call = begin([entry.fn], () => ({ [entry.field]: entry.value }), moduleOf(entry.code), async () => 'auto')
+      expect((await call.viaLoop(entry.fn, SAMPLE_ARGS[`${entry.code} ${entry.fn}`] ?? {})).card, `${entry.code} ${entry.fn} ${entry.value}`).toBe(REFUSED_CARD)
+      expect(call.counted).toEqual([[entry.code, 'declined']])
+    }
+    for (const entry of PUBLISHES) {
+      const unreadable = begin([entry.fn], () => ({ [entry.field]: entry.value }), moduleOf(entry.code), async () => { throw new Error('gone') })
+      expect((await unreadable.viaLoop(entry.fn, SAMPLE_ARGS[`${entry.code} ${entry.fn}`] ?? {})).card).toBe(REFUSED_CARD)
+      const plain = run(entry.code, entry.fn, { [entry.field]: entry.value })
+      expect((await plain.viaLoop(entry.fn, SAMPLE_ARGS[`${entry.code} ${entry.fn}`] ?? {})).card).toBe(REFUSED_CARD)
+    }
+  })
 
   it('is ok when the answer only resembles one: the verdict went ahead, or another field or function holds the word', async () => {
     const resembling: Array<[string, string, unknown]> = [

@@ -4,6 +4,7 @@
 import { fail } from '../../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
+import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import type { FenceHost } from '../../../protocols/verifier-host/url-fence.js'
 import type { OwnFetch } from '../../route/own-requests.js'
 import { msLeft, routeOriginOf, servedBy, type BuiltinEnvironment } from '../builtin-providers/environment.js'
@@ -34,6 +35,8 @@ export interface WebFetchHost {
   /** `road` says which road the last request of the read took, for the report's counts; a route that does not say counts nowhere. */
   readonly route: (routeOrigin: string | undefined) => { readonly fence: FenceHost, readonly send: OwnFetch, readonly road?: () => ReadRoad | undefined }
   readonly ask: (question: ReadQuestion, signal: AbortSignal) => Promise<PersonsAnswer>
+  /** Whether the person's mode answers the question about a website with a yes, so it is not asked. Asked only where the question would be drawn; absent, none is answered. */
+  readonly answeredByMode?: AnsweredByMode
   /** Ports a page may name beside 443; empty in every build but a test build. */
   readonly extraPorts?: () => readonly string[]
 }
@@ -92,11 +95,18 @@ export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFet
     for (const ending of endings.get(caller) ?? []) ending.abort()
   }
 
-  async function allowed (question: ReadQuestion, signal: AbortSignal): Promise<boolean> {
+  /** `byMode` holds the websites the person's mode already said yes to for the read being made: a redirect inside one is not a second question. */
+  async function allowed (question: ReadQuestion, signal: AbortSignal, byMode: Set<string>): Promise<boolean> {
     const { caller, url } = question
     const known = answers.get(caller, url.origin)
     if (known !== undefined) return known === 'allow'
     if (answers.refusesAll(caller)) return false
+    // The mode's yes is for this read alone: it is not kept, so the same website asks again once the person leaves that mode.
+    if (byMode.has(url.origin)) return true
+    if (host.answeredByMode?.(caller, 'website-read') === true) {
+      byMode.add(url.origin)
+      return true
+    }
     const key = `${caller}\n${url.origin}`
     let open = asking.get(key)
     if (open === undefined) {
@@ -136,8 +146,9 @@ export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFet
       const signal = AbortSignal.any([context.signal, AbortSignal.timeout(msLeft(env, context))])
       const at = env.now()
       const where = parties.sender === undefined ? {} : { sender: parties.sender }
+      const byMode = new Set<string>()
       try {
-        const page = await readPage(args[0], { ...route, ports: ['443', ...(host.extraPorts?.() ?? [])], allowed: async (url) => await allowed({ caller, url, ...where }, signal) }, signal)
+        const page = await readPage(args[0], { ...route, ports: ['443', ...(host.extraPorts?.() ?? [])], allowed: async (url) => await allowed({ caller, url, ...where }, signal, byMode) }, signal)
         record.add({ at, caller, origin: page.origin, outcome: 'read', status: page.answer.status, bytes: page.bytes }, route.road?.())
         return page.answer
       } catch (error) {
