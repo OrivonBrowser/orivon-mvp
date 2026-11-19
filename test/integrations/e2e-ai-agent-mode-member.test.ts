@@ -27,6 +27,8 @@ const NAME = 'Mode reading agent'
 const PRINCIPAL = integrationPrincipal(ORIGIN, 'actor') ?? ''
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 4 + 600_000
 const MODES = ['manual', 'edits', 'plan', 'auto'] as const
+/** How long an install's questions may take to appear: the browser reads the site, plans the install and tests what it adds first, which took 7 to 20 seconds on a loaded machine. */
+const INSTALL_QUESTION_MS = 90_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -51,8 +53,8 @@ it('[app:ai-agent-mode-member-reads-the-persons-choice-and-sets-nothing] a fixtu
 
       // ---- 1. the agent is added and its host runs ----
       await addFrom(app, ORIGIN)
-      await answerQuestion(app, 'Add to browser')
-      await answerQuestion(app, 'Replace')
+      await answerQuestion(app, 'Add to browser', INSTALL_QUESTION_MS)
+      await answerQuestion(app, 'Replace', INSTALL_QUESTION_MS)
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
       check('the switch is on once the agent is added', await waitFor(() => storedSetting(userData, 'ai.agent') === true, 20_000))
       const started = await hosting<{ ok: boolean }>(app, 'start', PRINCIPAL)

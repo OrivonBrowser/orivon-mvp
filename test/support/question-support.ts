@@ -230,9 +230,9 @@ export async function pressLabelled (page: Page, label: string): Promise<void> {
   }
 }
 
-/** Waits out the guard, then presses the button with this label (twice while the panel asks for a double press). */
-export async function answerQuestion (app: App, label: string): Promise<void> {
-  const page = await waitQuestion(app)
+/** Waits out the guard, then presses the button with this label (twice while the panel asks for a double press). `timeoutMs` is how long the question may take to appear. */
+export async function answerQuestion (app: App, label: string, timeoutMs?: number): Promise<void> {
+  const page = await waitQuestion(app, timeoutMs)
   await page.waitForSelector('.q:not(.arming)')
   await pressLabelled(page, label)
 }
