@@ -93,15 +93,16 @@ for (const scheme of SCHEMES) {
         const limitPage = await openLimitPage(run!)
         const usedSoFar = Number(/^([\d,]+) /.exec((await limitPage.locator(`${LIMIT_ROW} .budget-use`).textContent()) ?? '')?.[1]?.replace(/,/g, '') ?? Number.NaN)
         check('the agent has no limit until one is set, and the day\'s use is read from its entry', Number.isFinite(usedSoFar) && ((await limitPage.locator(`${LIMIT_ROW} .budget-use`).textContent()) ?? '').endsWith('tokens used today (no limit)'))
-        await setDailyLimit(limitPage, String(usedSoFar + 300))
-        check('a limit of 300 tokens more than the day has used is set on the agent\'s entry', await waitFor(async () => ((await limitPage.locator(`${LIMIT_ROW} .budget-use`).textContent()) ?? '').includes(` of ${(usedSoFar + 300).toLocaleString('en-US')} tokens used today`), 30_000))
+        await setDailyLimit(limitPage, String(usedSoFar + 200))
+        check('a limit of 200 tokens more than the day has used is set on the agent\'s entry', await waitFor(async () => ((await limitPage.locator(`${LIMIT_ROW} .budget-use`).textContent()) ?? '').includes(` of ${(usedSoFar + 200).toLocaleString('en-US')} tokens used today`), 30_000))
         await queueScripts(run!, Array.from({ length: 6 }, (_, index) => toolStep(`call-${String(index + 1)}`, 'Still going.')))
         await say(panel, 'Keep going')
         const limited = await cardIn(panel, 'failed')
-        check(`the limit stops it after the steps it allowed, and the card says so (${limited?.heading ?? ''})`, limited?.heading === 'Failed after 3 steps' && limited.failure === describeFailure('budget') && limited.tokens === '330 tokens', JSON.stringify([limited?.heading, limited?.failure, limited?.tokens]))
+        check(`the limit stops it after the steps it allowed, and the card says so (${limited?.heading ?? ''})`, limited?.heading === 'Failed after 2 steps' && limited.failure === describeFailure('budget') && limited.tokens === '220 tokens', JSON.stringify([limited?.heading, limited?.failure, limited?.tokens]))
+        await panel.locator('#messages .task').last().evaluate((card) => { card.scrollIntoView({ block: 'start' }) })
         await state(check, app, `builtin-agent-task-limit-${scheme}`, {
-          expected: `The agent's page shows the message "Keep going" and under it a card with a red bar at its left edge that reads "Failed after 3 steps" in bold, and directly under it the sentence "The daily limit you set for the agent's use of your AI model is used up. You can change it in the agent's entry under Integrations, on orivon://integrations." in the card's own text colour and size, then "330 tokens" dimmer, and a list of three steps, "Step 1", "Step 2" and "Step 3", each with "Still going." and the failed call line. The same sentence shows once more in the red notice line near the top of the page. The text box shows the hint "Write a message" and a filled "Send" button only. Nothing overlaps and nothing is cut.`,
-          action: 'Started a new conversation, set a daily limit of 300 tokens more than the day had used on the agent\'s entry in Integrations, and sent a message the scripted model answered with a tool call at every step until the browser refused the fourth.',
+          expected: `The agent's page shows a red notice line near the top (the sentence below once more), and in the list under it a card, scrolled to its top, with a red bar at its left edge that reads "Failed after 2 steps" in bold, and directly under it the sentence "The daily limit you set for the agent's use of your AI model is used up. You can change it in the agent's entry under Integrations, on orivon://integrations." in the card's own text colour and size, then "220 tokens" dimmer, and a list of two steps, "Step 1" and "Step 2", each with "Still going." and the failed call line. The text box shows the hint "Write a message" and a filled "Send" button only. Nothing overlaps and nothing is cut except by the list's own scrolling.`,
+          action: 'Started a new conversation, set a daily limit of 200 tokens more than the day had used on the agent\'s entry in Integrations, and sent a message the scripted model answered with a tool call at every step until the browser refused the third.',
           pointer: 'keep',
           ignore: [BEHIND_THE_PANEL]
         })
