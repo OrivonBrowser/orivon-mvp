@@ -156,21 +156,35 @@ async function trustOutcomes (server: AppServer, view: Page): Promise<Array<{ ok
 it('[app:use-refused-while-standard-off] orivon.trust.websiteScore and orivon.trust.mark of a site that holds trust.score are refused with the words while Web3 Score is off, a site that holds none is denied as always, and the grant serves again when the switch is on', async () => {
   const holder = await startAppServer()
   servers.push(holder)
-  await grantApp(app, holder.origin, appManifest('standard-off-score', { trust: { score: true } }), [{ capability: 'trust.score', patterns: [] }])
+  const bare = await startAppServer()
+  servers.push(bare)
+  await registerBareSite(app, bare.origin, 'standard-off-score-bare')
+  // The tab shows one site at a time, so the read of another site's outcomes opens it first, and the site in front is read where it is.
+  let front: { site: AppServer, view: Page } | undefined
+  const outcomes = async (site: AppServer): Promise<Array<{ ok: true } | { ok: false, code: string, message: string }>> => {
+    if (front?.site !== site) front = { site, view: await visit(app, chrome, `${site.origin}/`) }
+    return await trustOutcomes(site, front.view)
+  }
+  // The manifest is registered with a capability the dev hook can grant, and `trust.score` itself is asked of the person from the page and allowed, as a site gets it.
+  await grantApp(app, holder.origin, appManifest('standard-off-score', { secrets: {}, trust: { score: true } }), [{ capability: 'secrets', patterns: [] }])
   const holderView = await visit(app, chrome, `${holder.origin}/`)
-  const { site: bare, view: bareView } = await newSite('standard-off-score-bare')
+  front = { site: holder, view: holderView }
+  const asking = pageCall(holder, holderView, async () => await (window as unknown as { orivon: { app: { requestGrant: (request: { capability: string }) => Promise<boolean> } } }).orivon.app.requestGrant({ capability: 'trust.score' }))
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow')
+  expect(await asking).toBe(true)
   const answered = [{ ok: true }, { ok: true }]
   const denied = [{ ok: false, code: 'denied', message: expect.any(String) }, { ok: false, code: 'denied', message: expect.any(String) }]
-  expect(await trustOutcomes(holder, holderView)).toEqual(answered)
-  expect(await trustOutcomes(bare, bareView)).toEqual(denied)
+  expect(await outcomes(holder)).toEqual(answered)
+  expect(await outcomes(bare)).toEqual(denied)
 
   await switchStandardInPlace('off', SCORE_ROW)
   // The holder hears that the standard is off and where the switch is; the site that never held trust.score is refused as it was with the switch on.
-  expect(await trustOutcomes(holder, holderView)).toEqual([{ ok: false, code: 'unavailable', message: WORDS }, { ok: false, code: 'unavailable', message: WORDS }])
-  expect(await trustOutcomes(bare, bareView)).toEqual(denied)
+  expect(await outcomes(holder)).toEqual([{ ok: false, code: 'unavailable', message: WORDS }, { ok: false, code: 'unavailable', message: WORDS }])
+  expect(await outcomes(bare)).toEqual(denied)
 
   await switchStandardInPlace('on', SCORE_ROW)
-  expect(await trustOutcomes(holder, holderView)).toEqual(answered)
+  expect(await outcomes(holder)).toEqual(answered)
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
