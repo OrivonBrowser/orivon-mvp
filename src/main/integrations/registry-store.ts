@@ -73,6 +73,15 @@ export function readInstalledFileIfPresent (userData: string, log: Log = () => {
   return read.kind === 'read' ? { entries: parseInstalledEntries(read.file.entries).entries, handBack: parseHandBack(read.file.handBack) } : undefined
 }
 
+/**
+ * `builtins.json` of the folder `userData`, what the person chose for each built-in row, or undefined when it is not there or cannot be used. Nothing is set aside or
+ * written: a private session reads the opening profile's choices again to follow what the person turns off there.
+ */
+export function readBuiltInChoicesIfPresent (userData: string, log: Log = () => {}): readonly BuiltInChoice[] | undefined {
+  const read = readStoredFile(join(userData, INTEGRATIONS_DIR, BUILTINS_FILE), FILE_VERSION, log, { setAside: false, list: 'entries' })
+  return read.kind === 'read' ? parseBuiltInChoices(read.file.entries) : undefined
+}
+
 /** The rows of the profile folder `userData`, read without a store. */
 export const readInstalledEntries = (userData: string, log: Log = () => {}): readonly IntegrationEntry[] => readInstalledFile(userData, log).entries
 
