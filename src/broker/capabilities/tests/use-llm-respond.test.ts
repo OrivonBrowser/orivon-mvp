@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../errors.js'
-import { DEFAULT_DAILY_BUDGET } from '../../grants/code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, NO_DAILY_LIMIT } from '../../grants/code-grant-storage.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
 import { extensionPrincipal, integrationPrincipal } from '../../policy/principal.js'
 import { createOfficialRegistry } from '../../../standards/official/index.js'
@@ -47,13 +47,14 @@ describe('LLM_0_1 respond, a metered group every holder may be granted', () => {
     use.authorize(SITE, MODEL, 'models', []).release()
   })
 
-  it('keeps the budget the person set for a site, and an integration that is granted it holds the default', () => {
+  it('keeps the budget the person set for a site, and an integration that is granted it holds no figure and no limit', () => {
     const { use, ledger } = build()
     use.grant(SITE, use.plan(SITE, [MODEL]), { decision: 'remembered', groups: [{ code: MODEL, groups: ['respond'], budgets: { respond: 50_000 } }] })
     expect(ledger.get(SITE, MODEL, 'respond')?.dailyBudget).toBe(50_000)
     const plan = use.plan(SITE, [MODEL])
     use.grantPrincipal(INTEGRATION, { ...plan, codes: [{ code: MODEL, known: true, declined: false, groups: [{ id: 'respond', words: 'Use your AI model', risk: 5, section: 'read', alreadyGranted: false }] }] }, allowRespond, { askedAtInstall: true })
-    expect(ledger.get(INTEGRATION, MODEL, 'respond')?.dailyBudget).toBe(DEFAULT_DAILY_BUDGET)
+    expect(ledger.get(INTEGRATION, MODEL, 'respond')).not.toHaveProperty('dailyBudget')
+    expect(use.budgets.holdings(INTEGRATION)).toMatchObject([{ code: MODEL, group: 'respond', budget: NO_DAILY_LIMIT }])
     expect(use.handleForPrincipal(INTEGRATION, MODEL, { provided: true })).toEqual({ code: MODEL, functions: ['models', 'respond'], streams: ['respond'] })
   })
 

@@ -15,7 +15,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { openSite } from './code-support.js'
-import { METER_CODE, RELAY_CODE, callCode, launchMeter } from './meter-support.js'
+import { METER_CODE, RELAY_CODE, callCode, launchMeter, relayEntry, relayUse, setRelayLimit } from './meter-support.js'
 import type { MeterRun } from './meter-support.js'
 import { askUseTracked, readRows } from './use-support.js'
 
@@ -31,7 +31,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** Each ask reports 60,000 tokens of the relay's 200,000 a day. */
+/** Each ask reports 60,000 tokens: the relay has no limit until the person sets one, and a site is held to half of the default, 200,000 tokens, until a figure is set for it. */
 const ASK = { report: 60_000, maxTokens: 10 }
 const ANSWERED = { ok: true, value: { text: 'done', usage: { tokens: 60_000 } } }
 const REFUSED = { ok: true, value: { text: 'refused: limit' } }
@@ -40,6 +40,7 @@ const REFUSED = { ok: true, value: { text: 'refused: limit' } }
 const LINE = `li.budget[data-budget="${METER_CODE}|spend|through"]`
 const WORDS = 'Metered tokens (spend) through Relay node'
 const UNSET = 'You have not set a limit for this site: it is held to half of the integration\'s daily limit.'
+const UNSET_NO_LIMIT = 'You have not set a limit for this site, and the integration has none: it is held to half of the default daily limit.'
 
 const useOf = async (line: Locator): Promise<string> => (await line.locator('.budget-use').textContent()) ?? ''
 
@@ -121,13 +122,24 @@ it('[app:use-budget-through-integration-in-settings] a site whose figure nobody 
 
   const { line } = await lineOf('panel-share')
   expect(await line.locator('.budget-words').textContent()).toBe(WORDS)
-  expect(await useOf(line), 'half of the relay\'s 200,000 a day').toBe('60,000 of 100,000 tokens used today')
-  expect(await line.locator('.budget-note').textContent(), 'the line does not claim a number the person never set').toBe(UNSET)
+  expect(await useOf(line), 'half of the default, as the relay has no limit').toBe('60,000 of 100,000 tokens used today')
+  expect(await line.locator('.budget-note').textContent(), 'the line does not claim a number the person never set, and says the relay has no limit').toBe(UNSET_NO_LIMIT)
   expect(await line.locator('.budget-input').inputValue()).toBe('100,000')
   expect(await line.getByRole('button', { name: /^Set the daily limit/ }).isDisabled(), 'the share is not a change').toBe(true)
 
-  await setFigure(line, '30,000', '60,000 of 30,000 tokens used today')
-  expect(await line.locator('.budget-note').count(), 'now it is a number the person set').toBe(0)
+  const entry = await relayEntry(run)
+  const spent = /^([\d,]+) /.exec(await relayUse(entry))?.[1] ?? ''
+  await setRelayLimit(entry, '400,000', `${spent} of 400,000 tokens used today`)
+  const limited = await lineOf('panel-share')
+  expect(await useOf(limited.line), 'with a limit on the relay, half of it').toBe('60,000 of 200,000 tokens used today')
+  expect(await limited.line.locator('.budget-note').textContent(), 'and the line says the share is of the integration\'s limit').toBe(UNSET)
+  expect(await limited.line.locator('.budget-input').inputValue()).toBe('200,000')
+  await setRelayLimit(await relayEntry(run), '', `${spent} tokens used today (no limit)`)
+
+  const back = await lineOf('panel-share')
+  expect(await useOf(back.line), 'and the share is half of the default again once the limit is taken off').toBe('60,000 of 100,000 tokens used today')
+  await setFigure(back.line, '30,000', '60,000 of 30,000 tokens used today')
+  expect(await back.line.locator('.budget-note').count(), 'now it is a number the person set').toBe(0)
   expect(await callCode(site, view, RELAY_CODE, 'relay', [ASK]), 'the figure holds from the next call').toEqual(REFUSED)
   await site.close()
 }, QA_TEST_TIMEOUT_MS)
@@ -149,7 +161,7 @@ it('orivon://report states a site\'s use through the relay against its figure, w
   })).toBe(true)
   const through = metered.filter((reading) => reading['kind'] === 'site-through-integration')
   expect(through.map((reading) => reading['figure']).sort(), 'two sites set a figure, one never did').toEqual(['set', 'set', 'unasked'])
-  expect(through.find((reading) => reading['figure'] === 'unasked'), 'the share of the relay\'s 200,000 and what the site used').toEqual({ kind: 'site-through-integration', code: METER_CODE, group: 'spend', used: 60_000, budget: 100_000, refused: 0, figure: 'unasked' })
+  expect(through.find((reading) => reading['figure'] === 'unasked'), 'the share of the default, as the relay has no limit, and what the site used').toEqual({ kind: 'site-through-integration', code: METER_CODE, group: 'spend', used: 60_000, budget: 100_000, refused: 0, figure: 'unasked' })
   expect(through.map((reading) => Object.keys(reading).sort()), 'numbers, a kind and whether the figure was set, nothing else').toEqual(through.map(() => ['budget', 'code', 'figure', 'group', 'kind', 'refused', 'used']))
   expect(JSON.stringify(metered)).not.toMatch(/127\.0\.0\.1|panel-|relay|integration:/i)
   await site.close()

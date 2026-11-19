@@ -4,7 +4,6 @@ import type { AgentMode } from '../contracts/index.js'
 import { describeFailure } from './answer.js'
 import { MAX_CONVERSATIONS, MAX_STORED_BYTES, isOpen } from './bounds.js'
 import type { CallEnd, ConversationSummary, StoredConversation, StoredStep, StoredTask, TaskState } from './bounds.js'
-import { MAX_TASK_STEPS, MAX_TASK_TOKENS } from './budget.js'
 import { PLAN_TOOL, callLabel } from './codes/names.js'
 import type { HostMessage } from './protocol.js'
 import type { Usage } from './store.js'
@@ -204,8 +203,9 @@ export function taskHeading (task: StoredTask): string {
     case 'paused': return `Paused after ${steps}`
     case 'done': return endedOnNo(task) ? `Nothing done after ${steps}: you said no` : `Done in ${steps}`
     case 'stopped': return `${task.interrupted === true ? 'Stopped when the agent was closed' : 'Stopped'} after ${steps}`
-    case 'step-limit': return `Stopped at the step limit of ${String(MAX_TASK_STEPS)} after ${steps}`
-    case 'token-limit': return `Stopped at the token limit of ${MAX_TASK_TOKENS.toLocaleString('en-US')} after ${steps}`
+    // A record may carry how a task ended at a limit of steps or of tokens; a task that runs now has none, so these only draw one that was kept.
+    case 'step-limit': return `Stopped at a step limit after ${steps}`
+    case 'token-limit': return `Stopped at a token limit after ${steps}`
     case 'failed': return `Failed after ${steps}`
   }
 }
@@ -241,7 +241,7 @@ function shownTask (task: StoredTask, steered: number): ShownTask {
     return { kind: 'model', label: `Step ${String(number)}`, text: answered ? '' : step.text, thinking: step.thinking ?? '', ...(step.thoughtUnshared === true && (step.thinking ?? '') === '' ? { thoughtUnshared: true as const } : {}), calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
   })
   const read = task.steps.filter((step) => step.kind === 'steer').length
-  return { id: task.id, state: task.state, heading: taskHeading(task), failure: task.state === 'failed' ? describeFailure(task.error ?? '') : null, tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
+  return { id: task.id, state: task.state, heading: taskHeading(task), failure: task.state === 'failed' ? describeFailure(task.error ?? '') : null, tokens: `${task.tokens.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
 }
 
 export type ShownItem =

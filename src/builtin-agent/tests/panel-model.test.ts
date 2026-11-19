@@ -139,7 +139,7 @@ describe('what the built-in agent panel shows of a task', () => {
     }
 
     it('say the budget is used up for the budget only, and that calls were held back for every other limit', () => {
-      expect(failure({ error: 'budget' })).toBe('The budget your AI model may spend for the agent is used up.')
+      expect(failure({ error: 'budget' })).toBe('The daily limit you set for the agent\'s use of your AI model is used up. You can change it in the agent\'s entry under Integrations, on orivon://integrations.')
       expect(failure({ error: 'limit' })).toContain('held back')
       expect(failure({ error: 'limit' })).not.toContain('budget')
     })
@@ -164,8 +164,8 @@ describe('what the built-in agent panel shows of a task', () => {
     expect(taskHeading(taskOf('done', steps))).toBe('Done in 2 steps')
     expect(taskHeading(taskOf('stopped', steps))).toBe('Stopped after 2 steps')
     expect(taskHeading(taskOf('stopped', steps, { interrupted: true }))).toBe('Stopped when the agent was closed after 2 steps')
-    expect(taskHeading(taskOf('step-limit', steps))).toBe('Stopped at the step limit of 100 after 2 steps')
-    expect(taskHeading(taskOf('token-limit', steps))).toBe('Stopped at the token limit of 3,000,000 after 2 steps')
+    expect(taskHeading(taskOf('step-limit', steps))).toBe('Stopped at a step limit after 2 steps')
+    expect(taskHeading(taskOf('token-limit', steps))).toBe('Stopped at a token limit after 2 steps')
     expect(taskHeading(taskOf('failed', []))).toBe('Failed after 0 steps')
   })
 
@@ -222,7 +222,7 @@ describe('what the built-in agent panel shows of a task', () => {
     const card = items[1]
     expect(card?.kind === 'task' ? card.task : null).toMatchObject({
       heading: 'Done in 2 steps',
-      tokens: '1,234 of 3,000,000 tokens',
+      tokens: '1,234 tokens',
       steps: [{ kind: 'model', label: 'Step 1', calls: [{ name: 'read_page', outcome: 'ok', summary: 'A page' }] }, { kind: 'model', label: 'Step 2', text: 'Hello' }]
     })
   })
