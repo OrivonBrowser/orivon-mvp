@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import { answerWords, canReport, detailOf, lastWords, readUnpackedList } from '../unpacked-model.js'
+import type { UnpackedFolder } from '../unpacked-model.js'
+import { stateWords } from '../unpacked-words.js'
+
+const FOLDER: UnpackedFolder = {
+  origin: 'https://site-0a1b2c3d.unpacked.invalid',
+  path: '/work/site',
+  basename: 'site',
+  host: 'site-0a1b2c3d.unpacked.invalid',
+  bundleHash: 'sha256:abc',
+  declarations: [{ id: 'node', providerId: 'integration:abc#node' }],
+  state: { kind: 'loaded', count: 1 }
+}
+
+describe('readUnpackedList', () => {
+  it('reads the list main answers, folders and all', () => {
+    expect(readUnpackedList({ on: true, folders: [FOLDER] })).toEqual({ on: true, folders: [FOLDER] })
+    expect(readUnpackedList({ on: false, folders: [] })).toEqual({ on: false, folders: [] })
+  })
+
+  it.each([
+    [undefined],
+    [null],
+    ['list'],
+    [{ kind: 'unavailable', words: 'Unpacked integrations are off' }],
+    [{ on: 'yes', folders: [] }],
+    [{ on: true }],
+    [{ on: true, folders: [{ ...FOLDER, host: 3 }] }],
+    [{ on: true, folders: [{ ...FOLDER, state: null }] }],
+    [{ on: true, folders: [FOLDER, 'folder'] }]
+  ])('is no list for %j', (answer) => {
+    expect(readUnpackedList(answer)).toBeUndefined()
+  })
+})
+
+describe('what a card says of its state', () => {
+  it('counts what loaded, in the singular and the plural', () => {
+    expect(stateWords({ kind: 'loaded', count: 1 })).toBe('Loaded 1 integration')
+    expect(stateWords({ kind: 'loaded', count: 3 })).toBe('Loaded 3 integrations')
+  })
+
+  it('says the folder changed, or is gone, or why the try was refused', () => {
+    expect(stateWords({ kind: 'changed' })).toBe('Changed since the last load')
+    expect(stateWords({ kind: 'not-found' })).toBe('Folder not found')
+    expect(stateWords({ kind: 'refused', words: 'Orivon cannot read this folder.', detail: 'no manifest' })).toBe('Orivon cannot read this folder.')
+  })
+
+  it('keeps the detail of a refusal apart from its words, and has none for another state', () => {
+    expect(detailOf({ ...FOLDER, state: { kind: 'refused', words: 'No.', detail: 'index.html is missing' } })).toBe('index.html is missing')
+    expect(detailOf(FOLDER)).toBeUndefined()
+  })
+})
+
+describe('the last try of a folder', () => {
+  it('has words of its own only when it changed nothing: the files were as loaded, or the person kept what ran', () => {
+    expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'unchanged', words: 'Nothing changed since the last load.' } })).toBe('Nothing changed since the last load.')
+    expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'cancelled', words: 'You kept what ran.' } })).toBe('You kept what ran.')
+    expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'loaded', words: 'Loaded.' } })).toBeUndefined()
+    expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'refused', words: 'No.' } })).toBeUndefined()
+    expect(lastWords(FOLDER)).toBeUndefined()
+  })
+
+  it('can be reported once a refused try left a note, and not before', () => {
+    expect(canReport({ ...FOLDER, lastOutcome: { kind: 'refused', words: 'No.', problem: 'p-1' } })).toBe(true)
+    expect(canReport({ ...FOLDER, lastOutcome: { kind: 'refused', words: 'No.' } })).toBe(false)
+    expect(canReport(FOLDER)).toBe(false)
+  })
+})
+
+describe('answerWords', () => {
+  it('is null for an answer that did what was asked', () => {
+    expect(answerWords({ kind: 'ok' })).toBeNull()
+    expect(answerWords({ ok: true })).toBeNull()
+    expect(answerWords({ kind: 'loaded', bundleHash: 'sha256:abc' })).toBeNull()
+  })
+
+  it('says what a switch that is off answers', () => {
+    expect(answerWords({ kind: 'unavailable', words: 'Unpacked integrations are off' })).toBe('Unpacked integrations are off')
+  })
+
+  it('joins the words of a refusal to its detail when it has one', () => {
+    expect(answerWords({ kind: 'refused', words: 'Orivon cannot read this folder:', detail: 'the manifest lists index.html.' })).toBe('Orivon cannot read this folder: the manifest lists index.html.')
+    expect(answerWords({ kind: 'refused', words: 'Orivon cannot read this folder.' })).toBe('Orivon cannot read this folder.')
+  })
+
+  it('words a failed request as the page words every refusal, and an empty answer as an invalid request', () => {
+    expect(answerWords({ ok: false, reason: 'private-session' })).toBe('Integrations are added, removed and allowed in a normal window.')
+    expect(answerWords({ ok: false })).toBe('That could not be done.')
+    expect(answerWords(undefined)).not.toBeNull()
+    expect(answerWords(null)).not.toBeNull()
+  })
+})

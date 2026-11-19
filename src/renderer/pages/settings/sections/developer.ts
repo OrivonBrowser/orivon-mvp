@@ -34,6 +34,13 @@ export const developer: Section = {
       control: { type: 'toggle', key: 'developer.ethTestnets' }
     },
     {
+      id: 'developer-unpacked',
+      label: 'Unpacked integrations',
+      help: 'Load an integration from a folder on this computer, through the normal install. For developers.',
+      keywords: ['integration', 'folder', 'sdk', 'unpacked', 'local', 'load', 'reload', 'test'],
+      control: { type: 'toggle', key: 'developer.unpackedIntegrations' }
+    },
+    {
       id: 'developer-mode',
       label: 'Developer mode',
       help: 'Set from outside the browser, never from a page or from here. When on, a local address can be treated as a Web3site for testing, and the shell\'s own pages can be inspected.',

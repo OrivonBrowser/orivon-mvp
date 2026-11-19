@@ -551,7 +551,7 @@ in Settings > Web3sites: its integrations are removed in the Integrations sectio
 
 ### Where an install starts
 
-Three places lead to the one install above, and none adds anything itself.
+Four places lead to the one install above, and none adds anything itself.
 
 - **The site info popover.** Its Uses page lists, under 'Brings its own', each integration the site's manifest declares that the
   browser does not have: the name the site gave it, its type in words and an Add to browser button. The list is read from the
@@ -562,6 +562,12 @@ Three places lead to the one install above, and none adds anything itself.
   name such as `bisq.eth`, or an http or https address; one that carries a user name or a password is not an address), and the
   install is asked for everything that site offers.
 - **The sheet that finds a provider for a code** adds a catalogue's candidate through the same address.
+- **A folder on this computer**, under the Developer switch 'Unpacked integrations' (`developer.unpackedIntegrations`, off by default). The folder
+  is read once into memory and served to the install at `https://<slug>.unpacked.invalid`, a name under the reserved `.invalid` that no site can hold and
+  no resolver routes: the slug is the folder's name and the first digits of the hash of its real path, so two folders never share an origin. The install
+  runs its own plan, checks, question and writes over those files, and the question says the source is a folder on this computer that no site publishes. Only
+  the lookup of a public address is not run, since the folder has none. The origin is refused on every other route, so no page, message or address names it, and
+  an integration loaded from a folder never runs in a private window. What runs is the copy pinned at that moment, never the live folder.
 
 Each entry point refuses a private window before it reads an address, with the install's own words.
 
@@ -815,11 +821,20 @@ index: a row for each type, each with an icon of its own, how many integrations 
 the registry's order, and Health last in a group of its own, with the dot when something needs the person. A row opens that place, which shows the
 chosen type with its rows under a heading for each key, in the person's order, across the full width, under a link "< Integrations" that returns to the
 index (the Back button does too). Every place is below the
-section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/models`), the bare address is the index, and `orivon://integrations/...` and
+section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/models`, `/unpacked`), the bare address is the index, and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a move above the engine row of a group the internet answers asks first), and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
+
+Unpacked folders have a view of their own, `/integrations/unpacked`, with a line in the index after Libraries that counts the folders while the switch is on. The view opens
+with the switch (the same setting as the Developer row of Settings) and, with it on, the button 'Add folder...' and a card for each folder: its name and path, the bundle
+hash the SDK prints for the same files, the host it is served at, the provider id of each declaration, the state (loaded, changed since the last load, not found, or why
+the last try was refused, with the check's detail), and the buttons Reload, Remove, Show folder, Copy log and, once a try was refused and noted, Report this problem. Reload
+is the update path: it asks nothing while only code changed, asks the update question when a declaration widened, and leaves what runs as it was when the files fail the install's
+checks. Copy log puts the path, origin, bundle hash, provider ids, health and last outcome on the clipboard. A row loaded from a folder reads `Unpacked`, then the folder's name, where a site is
+named. The folders written down (`integrations/unpacked.json` in the profile) persist as any installed site does; nothing is read from a folder until the person adds or reloads it. With the
+switch off the view is the switch alone and every other request answers that the feature is off, and a profile that never turned it on changes in nothing.
 
 A group lists every row that serves its code, not only the rows stored under it. The rule is the router's (`satisfiesCode`,
 read through `src/integrations/serving.ts`): a row that is on and provides a code with no profile serves the profile codes of

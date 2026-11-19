@@ -6,12 +6,14 @@ import { MODELS_BLURB } from '../../integrations/model-words.js'
 import { INDEX, TYPES } from '../../integrations/registry.js'
 import { restFor } from '../../integrations/router.js'
 import type { IndexItem } from '../../integrations/types.js'
+import { UNPACKED_BLURB } from '../../integrations/unpacked-words.js'
 import type { Row, Section } from '../model.js'
 
 /** What the index's rows that are not a type say of themselves. */
 const OTHER_WORDS: Readonly<Record<string, string>> = {
   loading: 'Load sites from, in this order: IPFS, Swarm, HTTPS and the other sources Orivon tries.',
   models: MODELS_BLURB,
+  unpacked: UNPACKED_BLURB,
   health: 'What is not working, and what you can do about it.'
 }
 
@@ -36,6 +38,7 @@ const KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   'address-list': ['addresses', 'coins', 'derivation'],
   extension: ['extensions', 'chrome', 'addons', 'plugins', 'puzzle', 'crx', 'shortcuts'],
   library: ['libraries', 'shared copies', 'storage'],
+  unpacked: ['unpacked', 'folder', 'developer', 'sdk', 'local', 'test', 'load', 'reload'],
   health: ['problems', 'failing', 'report', 'not working']
 }
 

@@ -1,0 +1,73 @@
+// What the Unpacked view reads of main, with no DOM: the answers of `unpacked.list` and the commands, as `src/main/integrations/unpacked-commands.ts` makes them (a copy of the
+// shapes, so a change to one is made in both), and what a card shows of a folder. Pure.
+import { refusalWords } from './model.js'
+
+export type UnpackedState =
+  | { readonly kind: 'loaded', readonly count: number }
+  | { readonly kind: 'changed' }
+  | { readonly kind: 'not-found' }
+  | { readonly kind: 'refused', readonly words: string, readonly detail?: string }
+
+/** What came of the last try for a folder, kept in main's memory. */
+export interface UnpackedLast {
+  readonly kind: 'loaded' | 'unchanged' | 'cancelled' | 'refused'
+  readonly words: string
+  readonly detail?: string
+  /** The id of the note a refused try left for a report. */
+  readonly problem?: string
+}
+
+export interface UnpackedFolder {
+  readonly origin: string
+  readonly path: string
+  readonly basename: string
+  /** The host the folder is served at while it is loaded. */
+  readonly host: string
+  /** `sha256:` and the digits the SDK prints for the same files. */
+  readonly bundleHash: string
+  /** One for each declaration the folder loaded: its id, and the id a Web3 Score provider files its verdict under. */
+  readonly declarations: ReadonlyArray<{ readonly id: string, readonly providerId?: string }>
+  readonly state: UnpackedState
+  readonly lastOutcome?: UnpackedLast
+}
+
+export interface UnpackedList {
+  readonly on: boolean
+  readonly folders: readonly UnpackedFolder[]
+}
+
+const isText = (value: unknown): value is string => typeof value === 'string'
+
+function readFolder (value: unknown): UnpackedFolder | undefined {
+  const folder = value as Partial<UnpackedFolder> | null
+  if (typeof folder !== 'object' || folder === null || !isText(folder.origin) || !isText(folder.path) || !isText(folder.basename) || !isText(folder.host) || !isText(folder.bundleHash)) return undefined
+  if (!Array.isArray(folder.declarations) || typeof folder.state !== 'object' || folder.state === null) return undefined
+  return folder as UnpackedFolder
+}
+
+/** The list main answered, or undefined for an answer that is not one (the feature is unavailable, or the page is talking to another build). */
+export function readUnpackedList (value: unknown): UnpackedList | undefined {
+  const list = value as Partial<UnpackedList> | null
+  if (typeof list !== 'object' || list === null || typeof list.on !== 'boolean' || !Array.isArray(list.folders)) return undefined
+  const folders = list.folders.map(readFolder)
+  return folders.some((folder) => folder === undefined) ? undefined : { on: list.on, folders: folders as UnpackedFolder[] }
+}
+
+/** The detail a refused state carries under its words. */
+export const detailOf = (folder: UnpackedFolder): string | undefined => folder.state.kind === 'refused' ? folder.state.detail : undefined
+
+/** The words of the last try when the state says nothing of it: the folder was as loaded, or the person kept what ran. A refusal is the state itself. */
+export const lastWords = (folder: UnpackedFolder): string | undefined => folder.lastOutcome?.kind === 'unchanged' || folder.lastOutcome?.kind === 'cancelled' ? folder.lastOutcome.words : undefined
+
+/** Whether a report can be opened for the folder: its last try was refused and a note was made of it. */
+export const canReport = (folder: UnpackedFolder): boolean => folder.lastOutcome?.problem !== undefined
+
+/** What a command answered, in the words a refusal is shown by; null when it did what was asked. */
+export function answerWords (answer: unknown): string | null {
+  const reply = answer as { kind?: unknown, ok?: unknown, reason?: unknown, detail?: unknown, words?: unknown, bundleHash?: unknown } | null | undefined
+  if (reply === null || reply === undefined || typeof reply !== 'object') return refusalWords('invalid-request')
+  if (reply.kind === 'unavailable' && isText(reply.words)) return reply.words
+  if (reply.kind === 'refused' && isText(reply.words)) return isText(reply.detail) ? `${reply.words} ${reply.detail}` : reply.words
+  if (reply.ok === false) return refusalWords(isText(reply.reason) ? reply.reason : 'failed', isText(reply.detail) ? reply.detail : undefined)
+  return null
+}

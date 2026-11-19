@@ -47,7 +47,7 @@ for (const scheme of SCHEMES) {
         const page = await openIntegrations(app, chrome)
         await turnOff(app, { [`${SITE_ORIGIN}#mine`]: 'It sent addresses away.' })
         await redraw(page)
-        check('the index lists twenty rows in two lists, Health alone in the second', await waitFor(async () => (await page.locator('a.index-row').count()) === 20 && (await page.locator('ul.index-list').count()) === 2))
+        check('the index lists twenty-one rows in two lists, Health alone in the second', await waitFor(async () => (await page.locator('a.index-row').count()) === 21 && (await page.locator('ul.index-list').count()) === 2))
         check('the dot is on the line of Settings and on the Health row, and on no other row', await waitFor(async () => await sidebarDots(page) === 1 && (await page.locator('a.index-row .dot.warn').count()) === 1))
         check('no link back to the index is drawn over the index', await backLink(page).count() === 0)
         await prepareWindow(app, WIDE)
@@ -60,7 +60,7 @@ for (const scheme of SCHEMES) {
         })
         await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, document.querySelector('.content')?.scrollHeight ?? 0) })
         await state(check, app, `integrations-index-end-${scheme}`, {
-          expected: 'The same index scrolled to its foot, with the Settings sidebar as before. The first list ends with Tunnel (2), Catalogue (1), Search (9), Dashboard (3), Link schemes (4), Protocols (1), AI agent (1), Models (no count), Payments (4), Standards (33), Accounts (2), Crypto (4), Address lists (10), Extensions (1) and Libraries (no count), and below it, after a gap, a second bordered list of the same width holds one row, Health, with a pulse line glyph, a small orange dot after its name and a thin chevron pointing right at the right end; the first rows are scrolled out above. Rows are drawn as in the state before, no row is lit as if the pointer were on it and nothing overlaps or is cut.',
+          expected: 'The same index scrolled to its foot, with the Settings sidebar as before. The first list ends with Tunnel (2), Catalogue (1), Search (9), Dashboard (3), Link schemes (4), Protocols (1), AI agent (1), Models (no count), Payments (4), Standards (33), Accounts (2), Crypto (4), Address lists (10), Extensions (1), Libraries (no count) and Unpacked (a folder glyph, no count while its switch is off), and below it, after a gap, a second bordered list of the same width holds one row, Health, with a pulse line glyph, a small orange dot after its name and a thin chevron pointing right at the right end; the first rows are scrolled out above. Rows are drawn as in the state before, no row is lit as if the pointer were on it and nothing overlaps or is cut.',
           action: 'Scrolled the index of orivon://settings/integrations to its foot.'
         })
         await prepareWindow(app, NARROW)
