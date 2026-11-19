@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_PLAN_NAME_CHARS, REFUSED_CARD, cardOf, declinedOf, planOf, refusalOf, resultText } from '../results.js'
+import { MAX_PLAN_NAME_CHARS, PLAN_MODE_REFUSAL, REFUSED_CARD, cardOf, declinedOf, planOf, refusalOf, refusedByMode, resultText } from '../results.js'
+import type { ToolAsks } from '../../modes.js'
 
 describe('the text a result of a code is handed to the model as', () => {
   it('is the record written out, with bytes shown as text when they are text', () => {
@@ -104,5 +105,39 @@ describe('the steps of a plan a call keeps for the record', () => {
     expect(kept).toHaveLength(16)
     expect(kept?.[0]?.code).toHaveLength(MAX_PLAN_NAME_CHARS)
     expect(kept?.[0]?.fn).toHaveLength(MAX_PLAN_NAME_CHARS)
+  })
+})
+
+describe('a refusal that is the mode\'s', () => {
+  const asks: ToolAsks = { floor: 'gate', effect: 'local', base: 'add of IPFS_0_2.' }
+  const denied = Object.assign(new Error('refused'), { code: 'denied' })
+
+  it('is told only for a denied call of a tool that asks, made in a mode that refuses it, and is not the person\'s no', async () => {
+    const refusal = await refusedByMode(denied, asks, async () => 'plan')
+    expect(refusal).toBe(PLAN_MODE_REFUSAL)
+    expect(refusal?.declined).toBeUndefined()
+    expect(refusal?.outcome).toBe('denied')
+    expect(refusal?.words).toContain('Plan mode')
+    expect(refusal?.words).toContain('the person was not asked')
+    expect(refusal?.card).toBe('refused: Plan mode')
+  })
+
+  it('is told in no other mode, where a denied call is the person\'s answer', async () => {
+    for (const mode of ['manual', 'edits', 'auto'] as const) expect(await refusedByMode(denied, asks, async () => mode), mode).toBeUndefined()
+  })
+
+  it('is told for no other ending, for no tool that asks nothing, and when the mode is not known', async () => {
+    const plan = async (): Promise<'plan'> => 'plan'
+    expect(await refusedByMode(Object.assign(new Error('x'), { code: 'timeout' }), asks, plan)).toBeUndefined()
+    expect(await refusedByMode(Object.assign(new Error('x'), { code: 'revoked' }), asks, plan)).toBeUndefined()
+    expect(await refusedByMode('denied', asks, plan)).toBeUndefined()
+    expect(await refusedByMode(null, asks, plan)).toBeUndefined()
+    expect(await refusedByMode(denied, undefined, plan)).toBeUndefined()
+    expect(await refusedByMode(denied, asks, undefined)).toBeUndefined()
+    expect(await refusedByMode(denied, asks, async () => { throw new Error('gone') })).toBeUndefined()
+  })
+
+  it('keeps the person\'s no for the words it always had', () => {
+    expect(refusalOf(denied)).toMatchObject({ outcome: 'denied', card: REFUSED_CARD, declined: true })
   })
 })

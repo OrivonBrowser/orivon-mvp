@@ -12,6 +12,8 @@ import { MAX_CALLS_PER_STEP, endWords, limitReached } from './budget.js'
 import type { LimitHit } from './budget.js'
 import { boundContext } from './context.js'
 import { cardOf, declinedOf, planOf } from './codes/results.js'
+import { FALLBACK_MODE, counted, inMode } from './modes.js'
+import type { ModeCounts, ModeSource } from './modes.js'
 import { AGENT_MODEL } from './model-stream.js'
 import { historyMessages } from './transcript.js'
 
@@ -28,6 +30,8 @@ export interface TaskDeps {
   readonly images?: boolean
   /** The tools the loop is handed; the model is offered these and no others. */
   readonly tools: readonly AgentTool<any>[]
+  /** The mode the agent is in, read at the start of each request: it decides the instructions and the line on each tool that asks, never the tools. Without it a request is the transcript as it stands. */
+  readonly modes?: ModeSource
   readonly now: () => number
   /** Each piece of the words being written. */
   readonly delta: (piece: string) => void
@@ -88,10 +92,12 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
   let finished = false
   let prompted = false
   let limit: LimitHit | null = null
+  /** How many requests ran in each mode. */
+  let ran: ModeCounts = {}
   let last: AssistantMessage | undefined
   let release: (() => void) | undefined
 
-  const record = (): StoredTask => ({ id: deps.id, after: deps.after, state, startedAt, tokens, steps: [...steps] })
+  const record = (): StoredTask => ({ id: deps.id, after: deps.after, state, startedAt, tokens, steps: [...steps], ...(Object.keys(ran).length === 0 ? {} : { modes: ran }) })
   const emit = (): void => { deps.changed(record()) }
   const modelSteps = (): number => steps.filter(isModel).length
 
@@ -99,8 +105,14 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
   const agent = new Agent({
     initialState: { systemPrompt: deps.instructions ?? INSTRUCTIONS, model: AGENT_MODEL, tools: [...deps.tools], messages: earlier },
     streamFn: deps.streamFn,
-    // The loop keeps every message of the task; each request is made of them cut to fit (context.ts).
-    transformContext: async (messages) => boundContext(messages, earlier.length, deps.images === true),
+    // The loop keeps every message of the task; each request is made of them in the mode the agent is in as it begins, cut to fit (modes.ts, context.ts).
+    transformContext: async (messages) => {
+      const source = deps.modes
+      if (source === undefined) return boundContext(messages, earlier.length, deps.images === true)
+      const mode = await source.read().catch(() => FALLBACK_MODE)
+      ran = counted(ran, mode)
+      return boundContext(inMode(messages, mode, source), earlier.length, deps.images === true)
+    },
     toolExecution: 'sequential',
     finishTurn: async ({ message }, signal) => {
       if (message.role !== 'assistant' || message.stopReason === 'error' || message.stopReason === 'aborted') return undefined

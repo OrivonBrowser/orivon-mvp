@@ -1,5 +1,7 @@
 // What the built-in agent's two pages say to each other over a BroadcastChannel of their shared session: the hidden page that holds the
 // conversations and asks the model, and the panel the person types in. Pure: the parsers take what arrives and return a message or null.
+import { AGENT_MODES } from '../contracts/index.js'
+import type { AgentMode } from '../contracts/index.js'
 import { CALL_ENDS, MAX_MESSAGE_CHARS, NO_TASKS } from './bounds.js'
 import type { ConversationSummary, StoredConversation, TaskCounts, TaskState } from './bounds.js'
 import type { Usage } from './store.js'
@@ -27,6 +29,8 @@ export type PanelMessage =
   | { readonly type: 'restore', readonly seq: number, readonly id: string | null }
   /** Asks for the files, to be saved as a folder. */
   | { readonly type: 'export' }
+  /** Asks which mode the person has put the agent in now, to be said as `mode`. */
+  | { readonly type: 'mode' }
 
 export interface ExportFile {
   readonly path: string
@@ -46,6 +50,8 @@ export type HostMessage =
   | { readonly type: 'workspace', readonly files: readonly FileInfo[], readonly checkpoints: readonly CheckpointInfo[] }
   /** Every file with its text, sent to the panels after one of them asked to save them as a folder. */
   | { readonly type: 'export-files', readonly files: readonly ExportFile[] }
+  /** The mode the agent is in as the page read it, after a panel asked, and with `ready`: the panel words what the agent does by it. */
+  | { readonly type: 'mode', readonly mode: AgentMode }
 
 const MAX_ID_CHARS = 128
 
@@ -65,6 +71,7 @@ export function parsePanelMessage (data: unknown): PanelMessage | null {
     case 'remove': return isId(data.id) ? { type: 'remove', id: data.id } : null
     case 'workspace': return { type: 'workspace' }
     case 'export': return { type: 'export' }
+    case 'mode': return { type: 'mode' }
     case 'restore':
       if (typeof data.seq !== 'number' || !Number.isSafeInteger(data.seq) || data.seq < 0) return null
       if (data.id !== null && !isId(data.id)) return null
@@ -100,7 +107,7 @@ const isStep = (value: unknown): boolean => {
 const isTask = (value: unknown): value is { readonly state: TaskState } =>
   isRecord(value) && typeof value.id === 'string' && typeof value.after === 'number' && STATES.includes(value.state as string) && typeof value.startedAt === 'number' &&
   typeof value.tokens === 'number' && Array.isArray(value.steps) && value.steps.every(isStep) && (value.compacted === undefined || isCount(value.compacted)) &&
-  (value.error === undefined || typeof value.error === 'string')
+  (value.error === undefined || typeof value.error === 'string') && (value.modes === undefined || isRecord(value.modes))
 
 const isConversation = (value: unknown): value is StoredConversation =>
   isRecord(value) && typeof value.id === 'string' && typeof value.title === 'string' && typeof value.createdAt === 'number' &&
@@ -152,6 +159,7 @@ export function parseHostMessage (data: unknown): HostMessage | null {
     case 'notice': return typeof data.text === 'string' ? { type: 'notice', text: data.text } : null
     case 'workspace':
       return Array.isArray(data.files) && data.files.every(isFile) && Array.isArray(data.checkpoints) && data.checkpoints.every(isCheckpoint) ? { type: 'workspace', files: data.files, checkpoints: data.checkpoints } : null
+    case 'mode': return typeof data.mode === 'string' && (AGENT_MODES as readonly string[]).includes(data.mode) ? { type: 'mode', mode: data.mode as AgentMode } : null
     case 'export-files': return Array.isArray(data.files) && data.files.every(isExportFile) ? { type: 'export-files', files: data.files.map(({ path, text }) => ({ path, text })) } : null
     default: return null
   }

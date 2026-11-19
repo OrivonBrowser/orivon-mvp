@@ -4,7 +4,8 @@ import { ACCOUNT_CODE } from '../../../integrations/dependency-graph.js'
 import { streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import type { ChannelAgentDoor } from '../channel-agent.js'
-import { USE_LIMITS } from '../../../contracts/index.js'
+import { AGENT_MODES, USE_LIMITS } from '../../../contracts/index.js'
+import type { AgentMode } from '../../../contracts/index.js'
 import { NET, NODE, answersOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
 
@@ -22,6 +23,8 @@ interface Door {
   readonly declared: unknown[]
   /** What the person does with the next question; a function holds it until called. */
   decide: (what: 'yes' | 'no' | 'wait') => void
+  /** The mode the person puts the agent in from now on. */
+  put: (mode: AgentMode) => void
   release: () => void
 }
 
@@ -30,6 +33,7 @@ function door (): Door {
   const declared: unknown[] = []
   let mode: 'yes' | 'no' | 'wait' = 'yes'
   let open: (() => void) | undefined
+  let chosen: AgentMode = 'manual'
   const answer = async (signal: AbortSignal): Promise<void> => {
     if (mode === 'no') throw fail('denied', 'this call is not allowed')
     if (mode === 'wait') {
@@ -43,8 +47,10 @@ function door (): Door {
     admitted,
     declared,
     decide: (what) => { mode = what },
+    put: (next) => { chosen = next },
     release: () => { open?.() },
     door: {
+      mode: () => chosen,
       admit: async (call) => { admitted.push(call); await answer(call.signal) },
       declare: async (steps, _declaresUse, signal) => { declared.push(steps); await answer(signal) }
     }
@@ -258,6 +264,66 @@ describe('agent.plan through the channel', () => {
     await settle()
     expect(d.declared).toEqual([])
     expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 3, ok: false, code: 'invalid' }])
+    expect(r.strikes).toHaveLength(1)
+  })
+})
+
+describe('agent.mode through the channel', () => {
+  it.each(AGENT_MODES)('answers the mode the person has put the agent in: %s', async (mode) => {
+    const d = door()
+    d.put(mode)
+    const r = rig({ agent: d.door })
+    r.channel.receive({ type: 'mode', id: 5 })
+    await settle()
+    expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 5, ok: true, value: mode }])
+    expect(r.strikes).toEqual([])
+  })
+
+  it('reads the mode again at each request, because the person can change it between two', async () => {
+    const d = door()
+    const r = rig({ agent: d.door })
+    r.channel.receive({ type: 'mode', id: 1 })
+    d.put('plan')
+    r.channel.receive({ type: 'mode', id: 2 })
+    d.put('auto')
+    r.channel.receive({ type: 'mode', id: 3 })
+    await settle()
+    expect(answersOf(r.sent).map((answer) => (answer as { value?: unknown }).value)).toEqual(['manual', 'plan', 'auto'])
+  })
+
+  it('asks the person nothing and sets nothing: the door is read and not called', async () => {
+    const d = door()
+    const r = rig({ agent: d.door })
+    r.channel.receive({ type: 'mode', id: 5 })
+    await settle()
+    expect(d.declared).toEqual([])
+    expect(d.admitted).toEqual([])
+  })
+
+  it('refuses a request from a host that is no agent\'s, and counts it against the host', async () => {
+    const r = rig()
+    r.channel.receive({ type: 'mode', id: 5 })
+    await settle()
+    expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 5, ok: false, code: 'denied' }])
+    expect(r.strikes).toHaveLength(1)
+  })
+
+  it('refuses a request with a field it does not have, and tells the request', async () => {
+    const d = door()
+    d.put('plan')
+    const r = rig({ agent: d.door })
+    r.channel.receive({ type: 'mode', id: 5, set: 'auto' })
+    await settle()
+    expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 5, ok: false, code: 'invalid' }])
+    expect(r.strikes).toHaveLength(1)
+  })
+
+  it('counts a request with no valid id against the host and answers nothing, there being no request to answer', async () => {
+    const d = door()
+    const r = rig({ agent: d.door })
+    r.channel.receive({ type: 'mode', id: -1 })
+    await settle()
+    expect(answersOf(r.sent)).toEqual([])
     expect(r.strikes).toHaveLength(1)
   })
 })

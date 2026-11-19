@@ -39,9 +39,9 @@ describe('the hidden page of the built-in agent', () => {
     host = createAgentHost({ store, model: async () => granted ? model.handle : null, post: (message) => { posted.push(message) }, now: () => ++clock, newId: () => `id${String(++ids)}`, tools: () => [page.tool] })
   })
 
-  it('answers hello with its state and the conversations it keeps', async () => {
+  it('answers hello with its state, the mode it is in (Manual when the page gives none) and the conversations it keeps', async () => {
     await host.handle({ type: 'hello' })
-    expect(posted).toEqual([{ type: 'ready', busy: null }, { type: 'list', conversations: [], usage: { conversations: 0, bytes: 0, tasks: { ...NO_TASKS, failures: NO_FAILURES } } }])
+    expect(posted).toEqual([{ type: 'ready', busy: null }, { type: 'mode', mode: 'manual' }, { type: 'list', conversations: [], usage: { conversations: 0, bytes: 0, tasks: { ...NO_TASKS, failures: NO_FAILURES } } }])
   })
 
   it('keeps the message, asks the model once with the conversation, streams the answer and keeps it', async () => {

@@ -1,5 +1,6 @@
 // What the built-in agent keeps, and how much. Pure: the store and the pages both read these, and the tests drive them without a browser.
 import { BUDGET_REASON } from '../contracts/index.js'
+import type { ModeCounts } from './modes.js'
 
 /** Conversations kept; the oldest go first when a new one would pass it. */
 export const MAX_CONVERSATIONS = 40
@@ -21,6 +22,8 @@ export const MAX_OUTPUT_TOKENS = 32_000
 const MESSAGE_OVERHEAD_BYTES = 32
 const TASK_OVERHEAD_BYTES = 64
 const STEP_OVERHEAD_BYTES = 32
+/** The most a task's counts per mode take as JSON: four short names and a count each. */
+const MODES_BYTES = 128
 
 /** How a task stands: `running` and `paused` are open; every other state is how it ended. */
 export type TaskState = 'running' | 'paused' | 'done' | 'stopped' | 'step-limit' | 'token-limit' | 'failed'
@@ -97,6 +100,8 @@ export interface StoredTask {
   readonly interrupted?: true
   /** How the call to the model that ended a failed task ended it: `limit` is every limit but the budget's, which is `budget`. */
   readonly error?: FailureEnd
+  /** How many of its requests to the model ran in each mode the person had put the agent in (`modes.ts`): counts only, absent when it was not told. */
+  readonly modes?: ModeCounts
 }
 
 /** How many failed tasks each way of ending (`FAILURE_ENDS`) accounts for; a way no task ended is 0. */
@@ -148,7 +153,7 @@ const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
 
 const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind !== 'model' ? 0 : bytesOf(step.thinking ?? '') + step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES + (call.plan ?? []).reduce((each, planned) => each + bytesOf(planned.code) + bytesOf(planned.fn), 0), 0))
-const taskBytes = (task: StoredTask): number => TASK_OVERHEAD_BYTES + bytesOf(task.error ?? '') + task.steps.reduce((sum, step) => sum + stepBytes(step), 0)
+const taskBytes = (task: StoredTask): number => TASK_OVERHEAD_BYTES + (task.modes === undefined ? 0 : MODES_BYTES) + bytesOf(task.error ?? '') + task.steps.reduce((sum, step) => sum + stepBytes(step), 0)
 
 export function conversationBytes (conversation: StoredConversation): number {
   return bytesOf(conversation.title) +

@@ -61,6 +61,21 @@ async function stripFacts (overlay: Page): Promise<{ label: string, title: strin
   })
 }
 
+/** Whether the agent's own page fits its panel as drawn: no sideways scroll and each of the buttons of its top row inside it, and the dim line of an empty conversation. */
+async function pageFacts (panel: Page): Promise<{ fits: boolean, buttons: number, empty: string, detail: string }> {
+  return await panel.evaluate(() => {
+    const width = document.documentElement.clientWidth
+    const row = Array.from(document.querySelectorAll('.bar button')) as HTMLElement[]
+    const out = row.filter((button) => { const box = button.getBoundingClientRect(); return box.left < -0.5 || box.right > width + 0.5 })
+    return {
+      fits: document.documentElement.scrollWidth <= width + 1 && out.length === 0,
+      buttons: row.length,
+      empty: document.getElementById('empty')?.textContent ?? '',
+      detail: JSON.stringify({ scroll: document.documentElement.scrollWidth, width, out: out.map((button) => button.textContent), lines: new Set(row.map((button) => Math.round(button.getBoundingClientRect().top))).size })
+    }
+  })
+}
+
 const modeNow = async (overlay: Page): Promise<string> => await overlay.evaluate(() => (document.querySelector('.sp-mode-button') as HTMLElement | null)?.dataset['mode'] ?? '')
 
 /** Opens the menu with the pointer, waits for it to be drawn and for the agent's page to step aside. */
@@ -82,7 +97,7 @@ for (const scheme of SCHEMES) {
       const { app } = run
       await stubNativeDialogs(app)
       await runPhase('visual states of the mode control of the built-in AI agent panel', async (check) => {
-        await startAgent(run!)
+        const panel = await startAgent(run!)
         const overlay = await framedOverlay(app)
 
         // ---- the frame in Manual ----
@@ -132,10 +147,11 @@ for (const scheme of SCHEMES) {
         await answerQuestion(app, 'Turn on Auto')
         check('the strip says Auto, in the warning tone, once main has saved it', await waitFor(async () => await modeNow(overlay) === 'auto', 20_000) && (await stripFacts(overlay)).label === 'Auto' && (await stripFacts(overlay)).loose)
         check('and the agent\'s page is back in place', await waitFor(async () => (await viewAt(app, AGENT_PANEL_URL))?.visible === true, 20_000))
+        check('and its dim line says Auto, in the browser\'s words, rather than that the agent asks before it writes', await waitFor(async () => (await pageFacts(panel)).empty.includes(`Mode: ${MODE_WORDS.auto.label}. ${MODE_WORDS.auto.line}`), 20_000))
         const auto = await stripFacts(overlay)
         check(`nothing in the strip spills past the panel in Auto (${auto.detail})`, auto.fits)
         await state(check, app, `agent-mode-frame-auto-${scheme}`, {
-          expected: `The side panel is open with the browser's strip under its header: "${AGENT_NAME}" in bold, "Built in" dimmer, then the mode button now reading "Auto" in the warning colour (amber text, an amber-tinted outline and wash; no icon), its chevron beside it; then the Full view icon button and the red-outlined "Stop". The word "Auto" is fully visible in the button. Under the strip the agent's page fills the panel as before. The question is gone. Nothing is cut or pushed past the panel's edge.`,
+          expected: `The side panel is open with the browser's strip under its header: "${AGENT_NAME}" in bold, "Built in" dimmer, then the mode button now reading "Auto" in the warning colour (amber text, an amber-tinted outline and wash; no icon), its chevron beside it; then the Full view icon button and the red-outlined "Stop". The word "Auto" is fully visible in the button. Under the strip the agent's page fills the panel as before, except that its dim line now reads "Mode: Auto." and "${MODE_WORDS.auto.line}" after what the agent uses, instead of saying it asks before it writes. The question is gone. Nothing is cut or pushed past the panel's edge.`,
           action: 'Answered Turn on Auto on the question.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -152,8 +168,11 @@ for (const scheme of SCHEMES) {
         const narrow = await stripFacts(overlay)
         check(`at 280 pixels nothing in the strip spills past the panel (${narrow.detail})`, narrow.label === 'Edit automatically' && narrow.fits)
         check(`the longest mode name is cut with an ellipsis there, and whole in the button's tooltip (${narrow.title})`, narrow.cut && narrow.title.startsWith('Edit automatically: '))
+        const page = await pageFacts(panel)
+        check(`the agent's page does not scroll sideways at 280 pixels, and its four buttons are whole inside it (${page.detail})`, page.fits && page.buttons === 4)
+        check(`and its dim line says the mode the agent is in (${page.empty})`, await waitFor(async () => (await pageFacts(panel)).empty.includes(`Mode: ${MODE_WORDS.edits.label}. ${MODE_WORDS.edits.line}`), 20_000))
         await state(check, app, `agent-mode-narrow-${scheme}`, {
-          expected: `The side panel is at its narrowest, a little over a fifth of the window's width at the right, with a thicker accent line along its left edge (the resize edge has the focus). Its strip holds the agent's name cut with an ellipsis ("Orivon..."), no "Built in", the mode button reading "Edit auto..." cut with an ellipsis and followed by its chevron, the Full view icon button and the red-outlined "Stop". Everything is on one line inside the panel, nothing overlaps and nothing is pushed past the panel's right edge or hidden under another control. Under the strip the agent's page fills the narrow body; its own row of four buttons is wider than the panel, so "Conversations" is cut at the right edge and a scroll bar runs along the foot of the agent's page: that is the agent's page, not the strip.`,
+          expected: `The side panel is at its narrowest, a little over a fifth of the window's width at the right, with a thicker accent line along its left edge (the resize edge has the focus). Its strip holds the agent's name cut with an ellipsis ("Orivon..."), no "Built in", the mode button reading "Edit auto..." cut with an ellipsis and followed by its chevron, the Full view icon button and the red-outlined "Stop". Everything is on one line inside the panel, nothing overlaps and nothing is pushed past the panel's right edge or hidden under another control. Under the strip the agent's page fills the narrow body: its row of four buttons (Record, Files, Conversations, New) wraps onto a second line, so every button is whole and no scroll bar runs along the foot of the page; its dim line reads "Mode: Edit automatically." and "${MODE_WORDS.edits.line}" after what the agent uses.`,
           action: 'Chose Edit automatically, then pressed Home on the panel\'s edge to make the panel as narrow as it goes.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
