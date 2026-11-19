@@ -1,6 +1,6 @@
 // The card of a task of the agent that comes with the browser says why the task could not go on, in words read from the stored task: it is there after the panel is
 // closed and opened again. The daily budget being used up is told from any other limit: a task refused for the budget says the budget is used up, and a task whose
-// calls to the AI model came faster than the browser lets a page make them says the browser held its calls back and that trying again can work, never the budget.
+// calls to the AI model the browser held back, because its page asked faster than the browser lets a page, says so and that trying again can work, never the budget.
 // The bug report counts the failed tasks by how each ended, the budget apart from every other limit, and says nothing of what was asked.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-failure-words.test.ts
@@ -16,8 +16,7 @@ import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { panelPage, panelPages, reportedAgent, toggleAgent } from './ai-agent-panel-support.js'
 import { AGENT_PANEL_URL, connected, lastAnswer, say } from './builtin-agent-support.js'
 import { previewText, reportPageOf } from './builtin-agent-report-support.js'
-import { LIMIT_ROW, cardIn, cardsOf, lastCard, openLimitPage, queueScripts, setDailyLimit, startAgent, toolStep } from './builtin-agent-task-support.js'
-import type { Card } from './builtin-agent-task-support.js'
+import { LIMIT_ROW, cardIn, cardsOf, holdModelCallsBack, lastCard, letModelCallsThrough, openLimitPage, queueScripts, setDailyLimit, startAgent, toolStep } from './builtin-agent-task-support.js'
 import { launchModels } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
@@ -66,26 +65,24 @@ it('[app:builtin-ai-agent-says-why-a-task-failed] a failed task\'s card says why
       const open = await openLimitPage(launched)
       check('a limit taken off again is no limit', await waitFor(async () => ((await open.locator(`${LIMIT_ROW} .budget-use`).textContent()) ?? '').endsWith('(no limit)'), 30_000))
 
-      // ---- 2. the agent calls its model faster than the browser lets a page ----
-      // A bucket holds 64 calls and gains 8 a second, so a task of a hundred answers given at once empties it before its step limit when the steps come faster than about
-      // twenty a second; on a slower machine a task ends at the step limit with the bucket lower than it was, and the next one empties it.
-      let held: Card | undefined
-      let panel2 = back as Page
-      let rounds = 0
+      // ---- 2. the agent's page calls its model faster than the browser lets a page ----
+      // A bucket holds 64 calls and gains 8 a second. A task empties it by itself only when its steps come faster than about twenty a second, which a machine under
+      // load does not reach (about three a second measured), so the agent's own page keeps it empty while the task asks; a step that finds a call to spare goes on
+      // to the next, which finds none. The scripts are tool steps, so a task that gets through once is not ended by an answer.
       await launched.reset()
       await delay(2000)
-      while (held?.state !== 'failed' && rounds < 6) {
-        rounds += 1
-        await panel2.locator('#new').click()
-        await queueScripts(launched, Array.from({ length: MAX_TASK_STEPS + 2 }, (_, index) => toolStep(`call-${String(index + 1)}`, 'Working.')))
-        await say(panel2, 'Keep calling as fast as you can')
-        await waitFor(async () => (await lastCard(panel2))?.state !== undefined && !['running', 'paused'].includes((await lastCard(panel2))?.state ?? 'running'), 120_000)
-        held = await lastCard(panel2)
-      }
-      // The scripts the task left unused are put away: the next message would take the first of them, and run them as fast as the task ran.
+      await queueScripts(launched, Array.from({ length: MAX_TASK_STEPS + 2 }, (_, index) => toolStep(`call-${String(index + 1)}`, 'Working.')))
+      let panel2 = back as Page
+      await panel2.locator('#new').click()
+      await holdModelCallsBack(launched)
+      await say(panel2, 'Carry on with that again')
+      await waitFor(async () => (await lastCard(panel2))?.state !== undefined && !['running', 'paused'].includes((await lastCard(panel2))?.state ?? 'running'), 120_000)
+      const held = await lastCard(panel2)
+      await letModelCallsThrough(launched)
+      // The scripts the task left unused are put away: the next message would take the first of them.
       await queueScripts(launched, [])
       const steps = held?.steps.length ?? 0
-      check('a task whose calls came too fast ends failed, and the card says how far it got and that the browser held its calls back', held?.state === 'failed' && held.heading === `Failed after ${String(steps)} steps` && steps < MAX_TASK_STEPS - 1 && held.failure === HELD_WORDS, JSON.stringify([rounds, held?.state, held?.heading, held?.failure]))
+      check('a task whose calls the browser held back ends failed, and the card says how far it got and that the browser held its calls back', held?.state === 'failed' && held.heading === `Failed after ${String(steps)} steps` && steps < MAX_TASK_STEPS - 1 && held.failure === HELD_WORDS, JSON.stringify([held?.state, held?.heading, held?.failure]))
       check('and not that the budget is used up', held?.failure.includes('budget') === false && HELD_WORDS.includes('Trying again can work'))
       check('the passing line says the same', ((await panel2.locator('#error').textContent()) ?? '') === HELD_WORDS)
       const again = await reopened(launched)
@@ -110,7 +107,7 @@ it('[app:builtin-ai-agent-says-why-a-task-failed] a failed task\'s card says why
       }, 30_000), JSON.stringify(seen))
       const reportPage = reportPageOf(launched.app)
       const preview = reportPage === undefined ? '' : await previewText(reportPage)
-      check('and says nothing of what was asked', preview !== '' && !preview.includes('Keep calling as fast as you can') && !preview.includes('Please do something'))
+      check('and says nothing of what was asked', preview !== '' && !preview.includes('Carry on with that again') && !preview.includes('Please do something'))
       check('no native message box was opened', (await noNativeDialogs(launched.app)).length === 0)
     })
   } finally {
