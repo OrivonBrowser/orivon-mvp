@@ -25,7 +25,7 @@ import {
 } from './builtin-agent-journey-support.js'
 import type { Journey, Sheet } from './builtin-agent-journey-support.js'
 import { BATCH, filesOfTar } from './swarm-publish-support.js'
-import { HOST_A, HOST_B, startPageServer } from './web-fetch-support.js'
+import { HOST_A, HOST_B, HOST_C, startPageServer } from './web-fetch-support.js'
 import type { PageServer } from './web-fetch-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 6 + 900_000
@@ -93,6 +93,13 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
       check('the person puts the agent in Auto', await setMode('auto') === 'auto')
       const stays = await sendTask(journey, panel, [callStep('f4', FETCH, { url: plainB }, 'Trying the other site again.'), finalStep('Still refused.')], `Please read ${plainB} once more`)
       check(`in Auto the refused website is refused again with no question and nothing is sent to it (${JSON.stringify(callsOf(stays.card))})`, !callsOf(stays.card)[0]?.startsWith('WEB_FETCH_0_1 fetchText: done') && hits(HOST_B).length === 0 && await nobodyAsked())
+
+      // ---- 3b. Edit automatically is not Auto: a website it has not read asks as it always did ----
+      const plainC = served.url(HOST_C, '/plain')
+      check('the person puts the agent in Edit automatically', await setMode('edits') === 'edits')
+      const edits = await sendTask(journey, panel, [callStep('f5', FETCH, { url: plainC }, 'Reading a third site.'), finalStep('I did not read it.')], `Please read ${plainC}`, [{ kind: 'question', press: 'Not now' }])
+      check(`Edit automatically asks about the third website and Not now sends nothing to it (${JSON.stringify([questionOf(edits.sheets[0]).title, hits(HOST_C)])})`, questionOf(edits.sheets[0]).title === 'Read a web page?' && hits(HOST_C).length === 0)
+      check('the person puts the agent back in Auto', await setMode('auto') === 'auto')
 
       // ---- 4. Auto builds, keeps and publishes a site: no plan card, no sheet for the calls, no browser question; only the wallet's sheet for the name ----
       const built = await sendTask(journey, panel, describedSite(), 'Make me a small site about my garden')
@@ -164,9 +171,12 @@ it('[app:ai-agent-auto-answers-the-browsers-other-questions-about-its-calls] [ap
       const asks = (reported as unknown as { asks?: Asks }).asks
       check(`Auto answered one website read, one announce, one upload, one feed update and sent two checks back to the agent (${JSON.stringify(asks?.autoAnswers)})`,
         JSON.stringify(asks?.autoAnswers) === JSON.stringify({ 'website-read': 1, 'ipfs-publish': 1, 'swarm-publish': 1, 'swarm-feed': 1, 'scan-to-agent': 2 }))
+      // The report already lists the websites the page reader read, by origin and count, as its own record of reads; what these counts add is five words and numbers.
       const preview = await reportPreview(app)
-      const leaked = [HOST_A, HOST_B, kept.cid, keptS.cid, NAME, FOLDER, TOKEN, OTHER_REFERENCE, FEED, 'Plain text page'].filter((words) => preview.includes(words))
-      check(`the report holds no website, content id, name, label, reference or token (${JSON.stringify(leaked)})`, preview !== '' && leaked.length === 0)
+      const wordsOf = JSON.stringify(asks)
+      const leaked = [kept.cid, keptS.cid, NAME, FOLDER, TOKEN, OTHER_REFERENCE, FEED, 'Plain text page'].filter((words) => preview.includes(words))
+      const addressed = [HOST_A, HOST_B, HOST_C, kept.cid, OTHER_REFERENCE, FEED, '/plain'].filter((words) => wordsOf.includes(words))
+      check(`the report holds no content id, name, label, reference, token or word of a page (${JSON.stringify(leaked)}), and the counts of what Auto answered hold no address (${JSON.stringify(addressed)})`, preview !== '' && leaked.length === 0 && addressed.length === 0)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {
       await journey?.close()

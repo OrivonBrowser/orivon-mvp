@@ -56,7 +56,7 @@ caller (`src/main/agent-floor/answered-by-mode.ts` is the one place that decides
 first four are answered with their yes. The check is answered with Ask the agent: it hands the findings back to the agent
 and publishes nothing, and it is never answered with Publish anyway. A scan that finds a key or private data in a folder
 means publishing is permanent and the person was not asked, so the one answer that cannot leak is the one the mode gives;
-the agent fixes the folder and calls again. An Auto answer is kept nowhere: not in the answers of websites, nor in the
+the agent fixes the folder and calls again. The built-in agent's card for that call says the folder was not published and counts it as refused by a rule, never as the person's no, because nobody was asked. An Auto answer is kept nowhere: not in the answers of websites, nor in the
 book of yeses, nor in the scan's answers, so the person who switches the agent back to Manual is asked about the same
 website or folder, and a refusal the person gave earlier still refuses. Every other check a call goes through is kept
 (the way to be reached, that the folder is the caller's own, the scan, the port opened after a yes), and a site, an
