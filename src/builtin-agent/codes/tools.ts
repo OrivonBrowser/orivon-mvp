@@ -3,25 +3,31 @@
 // loop hands them over through `wrapUntrusted`, request.ts) and words for the person's card. Nothing here decides what needs the person's yes: the
 // browser does, when the call is made.
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core'
-import type { CodeHandle } from '../../contracts/index.js'
+import type { AgentMode, CodeHandle } from '../../contracts/index.js'
 import { checkArgs } from '../../standards/call-shape.js'
 import { agentFloor } from '../../standards/floors.js'
 import { isStreamResult } from '../../standards/module-format.js'
 import type { FunctionSpec, GroupSpec, StandardModule } from '../../standards/module-format.js'
+import { BASE_CHARS, toolWords } from '../modes.js'
+import type { ToolAsks } from '../modes.js'
 import { MAX_TOOL_DESCRIPTION_CHARS } from '../request.js'
 import { toolNameOf } from './names.js'
 import { argsFrom, parametersOf } from './schema.js'
 import { isDeclined } from './declines.js'
-import { REFUSED_CARD, refusalOf, resultText } from './results.js'
+import { REFUSED_CARD, refusalOf, refusedByMode, resultText } from './results.js'
 import type { CallCard, CallOutcome } from './results.js'
 
 export interface CodeToolsDeps {
   /** A call of `code` ended this way. */
   readonly counted: (code: string, outcome: CallOutcome) => void
+  /** The mode the agent is in now, read when a call is refused to tell the mode's refusal from the person's; without it a refusal is the person's. */
+  readonly mode?: () => Promise<AgentMode>
 }
 
 export interface CodeTools {
   readonly tools: AgentTool<any>[]
+  /** What the calls of each tool whose calls ask something ask, by the tool's name: the mode decides which of them it does. */
+  readonly asks: ReadonlyMap<string, ToolAsks>
   /** The functions of the handle that got no tool: a stream, a name or a schema that does not fit, a function the module does not define. */
   readonly left: readonly string[]
 }
@@ -29,13 +35,8 @@ export interface CodeTools {
 const answered = (text: string, card: string, isError: boolean, declined = false): AgentToolResult<CallCard> =>
   ({ content: [{ type: 'text', text }], details: { card, ...(declined ? { declined: true as const } : {}) }, ...(isError ? { isError: true } : {}) })
 
-/** What the tool says to the model about a function: the group's words, the module's, and what the person is asked before it is called. */
-function describeFunction (module: StandardModule, fn: string, spec: FunctionSpec, group: GroupSpec): string {
-  const asked = agentFloor(group.section, spec.effect) === 'free'
-    ? ''
-    : ' The person confirms each call of it, and you declare it with the plan tool first.'
-  return `${fn} of ${module.code}: ${group.words}. ${module.description}${asked}`.slice(0, MAX_TOOL_DESCRIPTION_CHARS)
-}
+/** What the tool says to the model about a function, before the line about what a call of it asks: the group's words and the module's. */
+const describeFunction = (module: StandardModule, fn: string, group: GroupSpec, room: number): string => `${fn} of ${module.code}: ${group.words}. ${module.description}`.slice(0, room)
 
 /** The shape check of the arguments the model named, as the one reason it is told when they do not fit, or null when they fit. */
 function whyNotSent (spec: FunctionSpec, given: unknown): { readonly reason: string, readonly args?: undefined } | { readonly reason?: undefined, readonly args: unknown[] } {
@@ -51,6 +52,7 @@ const notSent = (reason: string): string => `Nothing was sent. ${reason}.`
 export function toolsOfCode (handle: CodeHandle, module: StandardModule, deps: CodeToolsDeps): CodeTools {
   const tools: AgentTool<any>[] = []
   const left: string[] = []
+  const asked = new Map<string, ToolAsks>()
   for (const fn of Object.keys(handle)) {
     const call = handle[fn]
     if (typeof call !== 'function') continue
@@ -63,10 +65,14 @@ export function toolsOfCode (handle: CodeHandle, module: StandardModule, deps: C
       continue
     }
     const count = (outcome: CallOutcome): void => { deps.counted(module.code, outcome) }
+    const floor = agentFloor(group.section, spec.effect)
+    // A tool whose calls ask something is described in the mode the agent is in at each request (../modes.ts); this is its description in Manual, the browser's default.
+    const asks: ToolAsks | undefined = floor === 'free' ? undefined : { floor, effect: spec.effect, base: describeFunction(module, fn, group, BASE_CHARS) }
+    if (asks !== undefined) asked.set(name, asks)
     tools.push({
       name,
       label: `${module.code} ${fn}`,
-      description: describeFunction(module, fn, spec, group),
+      description: asks === undefined ? describeFunction(module, fn, group, MAX_TOOL_DESCRIPTION_CHARS) : toolWords('manual', asks),
       parameters: parameters as never,
       // The arguments are checked as the model wrote them, before the loop fits them to the schema, so a near miss is refused in the shape language's words and never reshaped.
       prepareArguments: (given) => {
@@ -88,12 +94,12 @@ export function toolsOfCode (handle: CodeHandle, module: StandardModule, deps: C
           count('ok')
           return answered(resultText(value), '', false)
         } catch (error) {
-          const refusal = refusalOf(error)
+          const refusal = await refusedByMode(error, asks, deps.mode) ?? refusalOf(error)
           count(refusal.outcome)
           return answered(refusal.words, refusal.card, true, refusal.declined === true)
         }
       }
     })
   }
-  return { tools, left }
+  return { tools, left, asks: asked }
 }

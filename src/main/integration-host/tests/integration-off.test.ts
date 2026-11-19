@@ -309,6 +309,7 @@ describe('the door of an AI agent\'s host', () => {
     const forks = forkRig()
     const seen = { admitted: vi.fn(), asked: vi.fn(), heard: vi.fn() }
     const door: ChannelAgentDoor = {
+      mode: () => 'manual',
       declare: async () => {},
       admit: async (call) => { seen.admitted(call) },
       asked: (call) => { seen.asked(call) },
@@ -334,6 +335,37 @@ describe('the door of an AI agent\'s host', () => {
     expect(seen.admitted).toHaveBeenCalledTimes(1)
     expect(seen.asked).toHaveBeenCalledWith({ code: NET, fn: 'getBlockHeight', args: [] })
     expect(seen.heard).toHaveBeenCalledWith(expect.objectContaining({ code: NET, fn: 'getBlockHeight' }))
+  })
+
+  it('answers agent.mode with the mode the door reads at the request, and refuses it once the agent is turned off', async () => {
+    const r = rig()
+    const forks = forkRig()
+    let chosen: 'manual' | 'plan' = 'plan'
+    let on = true
+    const door: ChannelAgentDoor = { mode: () => chosen, declare: async () => {}, admit: async () => {} }
+    const hub = createChannelHub({
+      start: async () => ({ ok: false, reason: 'unknown' }),
+      principalOfPort: () => undefined,
+      broker: () => r.use,
+      router: () => r.router.forBroker,
+      declared: () => ({ provides: [NET], uses: [NET] }),
+      registry: { functionsFor: () => [] },
+      strike: () => {},
+      mayRun: () => on,
+      agent: () => door
+    })
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    await adapter.opened
+    forks.ports[0]?.arrive({ type: 'mode', id: 1 })
+    chosen = 'manual'
+    forks.ports[0]?.arrive({ type: 'mode', id: 2 })
+    await later()
+    expect(answerTo(forks, 1)).toMatchObject({ id: 1, ok: true, value: 'plan' })
+    expect(answerTo(forks, 2)).toMatchObject({ id: 2, ok: true, value: 'manual' })
+    on = false
+    forks.ports[0]?.arrive({ type: 'mode', id: 3 })
+    await later()
+    expect(answerTo(forks, 3)).toMatchObject({ id: 3, ok: false, code: 'denied' })
   })
 })
 

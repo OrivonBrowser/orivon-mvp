@@ -166,6 +166,72 @@ describe('agent.plan', () => {
   })
 })
 
+describe('agent.mode', () => {
+  it('is in the bridge of an AI agent\'s host only', () => {
+    expect(createHostRuntime({}, undefined, true).bridge.mode).toBeTypeOf('function')
+    expect(createHostRuntime({}).bridge.mode).toBeUndefined()
+    expect(createHostRuntime({}, undefined, false).bridge.mode).toBeUndefined()
+  })
+
+  it.each(['manual', 'edits', 'plan', 'auto'])('asks the browser with nothing but the id, and resolves with the mode it answers: %s', async (mode) => {
+    const runtime = createHostRuntime({}, undefined, true)
+    const port = end()
+    runtime.accept(port)
+    const settled = runtime.bridge.mode?.()
+    await flush()
+    expect(port.sent).toEqual([{ type: 'mode', id: 1 }])
+    port.arrive({ type: 'answer', id: 1, ok: true, value: mode })
+    await expect(settled).resolves.toBe(mode)
+  })
+
+  it('asks again at every call, so a change between two calls is seen', async () => {
+    const runtime = createHostRuntime({}, undefined, true)
+    const port = end()
+    runtime.accept(port)
+    const first = runtime.bridge.mode?.()
+    await flush()
+    port.arrive({ type: 'answer', id: 1, ok: true, value: 'plan' })
+    const second = runtime.bridge.mode?.()
+    await flush()
+    port.arrive({ type: 'answer', id: 2, ok: true, value: 'edits' })
+    await expect(first).resolves.toBe('plan')
+    await expect(second).resolves.toBe('edits')
+    expect(port.sent).toEqual([{ type: 'mode', id: 1 }, { type: 'mode', id: 2 }])
+  })
+
+  it('gives the page no value that is not one of the four modes', async () => {
+    const runtime = createHostRuntime({}, undefined, true)
+    const port = end()
+    runtime.accept(port)
+    let id = 0
+    for (const value of ['Plan', 'yolo', '', 3, null, undefined, { mode: 'auto' }, ['auto']]) {
+      id += 1
+      const settled = runtime.bridge.mode?.()
+      await flush()
+      port.arrive({ type: 'answer', id, ok: true, value })
+      await expect(settled).rejects.toMatchObject({ code: 'unavailable' })
+    }
+  })
+
+  it('rejects with the code of the browser\'s refusal', async () => {
+    const runtime = createHostRuntime({}, undefined, true)
+    const port = end()
+    runtime.accept(port)
+    const settled = runtime.bridge.mode?.()
+    await flush()
+    port.arrive({ type: 'answer', id: 1, ok: false, code: 'denied' })
+    await expect(settled).rejects.toMatchObject({ code: 'denied' })
+  })
+
+  it('times out when the browser never answers', async () => {
+    const runtime = createHostRuntime({}, undefined, true)
+    runtime.accept(end())
+    const assertion = expect(runtime.bridge.mode?.()).rejects.toMatchObject({ code: 'timeout' })
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1)
+    await assertion
+  })
+})
+
 describe('what a page may provide', () => {
   const dispatch = (async () => await Promise.resolve(null)) as never
   const attempt = (allowed: Record<string, string[]>, code: string, names: string[]): unknown => refused(() => { createHostRuntime(allowed).bridge.provide(code, names, dispatch, () => {}, noPull) })

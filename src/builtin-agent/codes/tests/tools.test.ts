@@ -1,22 +1,25 @@
 import { runToolCall } from '@earendil-works/pi-agent-core'
 import type { AgentTool } from '@earendil-works/pi-agent-core'
 import { describe, expect, it } from 'vitest'
+import { AGENT_MODES } from '../../../contracts/index.js'
+import type { AgentMode } from '../../../contracts/index.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { toolWords } from '../../modes.js'
 import { MAX_TOOL_DESCRIPTION_CHARS } from '../../request.js'
 import { DECLINES } from '../declines.js'
 import { toolNameOf } from '../names.js'
-import { REFUSED_CARD, cardOf, declinedOf } from '../results.js'
+import { PLAN_MODE_REFUSAL, REFUSED_CARD, cardOf, declinedOf } from '../results.js'
 import type { CallOutcome } from '../results.js'
 import { toolsOfCode } from '../tools.js'
 import { FIXTURE_CODE, fixtureModule, recordingHandle, refusedWith } from './fixture.js'
 
 const textOf = (result: { readonly content: ReadonlyArray<{ readonly type: string, readonly text?: string }> }): string => result.content.map((part) => part.text ?? '').join('')
 
-function begin (names: readonly string[], answer?: Parameters<typeof recordingHandle>[1], module: StandardModule = fixtureModule) {
+function begin (names: readonly string[], answer?: Parameters<typeof recordingHandle>[1], module: StandardModule = fixtureModule, mode?: () => Promise<AgentMode>) {
   const handle = recordingHandle(names, answer)
   const counted: Array<[string, CallOutcome]> = []
-  const made = toolsOfCode(handle.handle, module, { counted: (code, outcome) => { counted.push([code, outcome]) } })
+  const made = toolsOfCode(handle.handle, module, { counted: (code, outcome) => { counted.push([code, outcome]) }, ...(mode === undefined ? {} : { mode }) })
   const tool = (fn: string): AgentTool<any> => {
     const found = made.tools.find((each) => each.name === toolNameOf(module.code, fn))
     if (found === undefined) throw new Error(`no tool for ${fn}`)
@@ -216,5 +219,62 @@ describe('a call whose answer is the person\'s no', () => {
     const result = await call.viaLoop('find', { title: 'a' })
     expect(call.counted).toEqual([[FIXTURE_CODE, 'ok']])
     expect(result.card).toBe('')
+  })
+})
+
+describe('the tools of a code, and the mode the agent is in', () => {
+  it('say what a call asks in Manual, the browser\'s default, and name what a call of each tool that asks asks, for the mode to word', () => {
+    const { tool, asks } = begin(['find', 'amount', 'keep'])
+    expect([...asks.keys()]).toEqual(['NOTES_0_1__keep'])
+    const kept = asks.get('NOTES_0_1__keep')
+    expect(kept).toMatchObject({ floor: 'gate', effect: 'local' })
+    expect(tool('keep').description).toBe(toolWords('manual', kept as NonNullable<typeof kept>))
+    expect(tool('find').description).not.toContain('confirms')
+  })
+
+  it('leave a tool whose calls ask nothing out of the table, whatever the mode', () => {
+    const { asks } = begin(['find', 'amount'])
+    expect(asks.size).toBe(0)
+  })
+
+  it('keep the description of every official code under the bound with the line of every mode, so no mode cuts a line', () => {
+    for (const module of OFFICIAL_MODULES) {
+      const { asks } = begin([...Object.keys(module.functions)], undefined, module)
+      for (const [name, asked] of asks) {
+        for (const mode of AGENT_MODES) {
+          const words = toolWords(mode, asked)
+          expect(words.length, `${name} ${mode}`).toBeLessThanOrEqual(MAX_TOOL_DESCRIPTION_CHARS)
+          expect(words.startsWith(asked.base), `${name} ${mode}`).toBe(true)
+        }
+      }
+    }
+  })
+
+  it.each(AGENT_MODES)('tell a refusal of a call that asks as the mode\'s when the mode refuses it, and as the person\'s no when it does not: %s', async (mode) => {
+    const run = begin(['keep'], () => refusedWith('denied'), fixtureModule, async () => mode)
+    const result = await run.viaLoop('keep', { title: 'a', body: 'AQID' })
+    expect(result.isError).toBe(true)
+    if (mode === 'plan') {
+      expect(result.text).toBe(PLAN_MODE_REFUSAL.words)
+      expect(result.text).toContain('Plan mode')
+      expect(result.card).toBe('refused: Plan mode')
+      expect(run.counted).toEqual([[FIXTURE_CODE, 'denied']])
+      await run.tool('keep').execute('c2', { title: 'a', body: 'AQID' }).then((made) => { expect(declinedOf(made.details)).toBe(false) })
+    } else {
+      expect(result.text).toContain('the person did not allow it')
+      expect(result.card).toBe(REFUSED_CARD)
+      await run.tool('keep').execute('c2', { title: 'a', body: 'AQID' }).then((made) => { expect(declinedOf(made.details)).toBe(true) })
+    }
+  })
+
+  it('never tells the mode\'s refusal for a call that asks nothing, or for a rejection that is not a denial, or when the mode cannot be read', async () => {
+    const free = begin(['find'], () => refusedWith('denied'), fixtureModule, async () => 'plan')
+    expect((await free.viaLoop('find', { title: 'a' })).card).toBe(REFUSED_CARD)
+    const other = begin(['keep'], () => refusedWith('timeout'), fixtureModule, async () => 'plan')
+    expect((await other.viaLoop('keep', { title: 'a', body: 'AQID' })).card).toBe('failed: took too long')
+    const unreadable = begin(['keep'], () => refusedWith('denied'), fixtureModule, async () => { throw new Error('gone') })
+    expect((await unreadable.viaLoop('keep', { title: 'a', body: 'AQID' })).card).toBe(REFUSED_CARD)
+    const plain = begin(['keep'], () => refusedWith('denied'))
+    expect((await plain.viaLoop('keep', { title: 'a', body: 'AQID' })).card).toBe(REFUSED_CARD)
   })
 })

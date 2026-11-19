@@ -1,8 +1,8 @@
 // What `window.orivonIntegration` is made of, with no Electron in it: which document the preload is declared to run in, and the
 // isolated-world half of the host's channel. Everything the page can call is a closure over state that stays in the isolated
 // world (T17); nothing here keeps a reference the page could reach. The page-facing half is integration-host-world.ts.
-import { AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.js'
-import type { AgentPlanStep } from '../contracts/index.js'
+import { AGENT_MODES, AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.js'
+import type { AgentMode, AgentPlanStep } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import { isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
@@ -101,6 +101,8 @@ export interface HostBridge {
   readonly callStream: (code: string, fn: string, args: readonly unknown[], serving: number | undefined) => StreamSource
   /** An AI agent's plan, as the browser asks the person about it. Present only in the host of an AI agent. */
   readonly plan?: (steps: readonly AgentPlanStep[]) => Promise<void>
+  /** The mode the person has put the AI agent in, one of the four the contract names. Present only in the host of an AI agent. */
+  readonly mode?: () => Promise<AgentMode>
   /**
    * Says what the call `id`, which this document is answering, is doing now. Whatever it is given: it never throws, and sends nothing for a call the browser did
    * not ask the lines of, a call that ended and text that is empty once cleaned. The text is cut to a hundred characters and cleaned; a fraction that is not
@@ -158,6 +160,9 @@ function planOf (steps: unknown): Array<{ code: string, fn: string, why: string 
   })
 }
 
+/** What the browser answered to a request for the agent's mode, when it is one of the four; anything else is no answer the page may be given. */
+const isAgentMode = (value: unknown): value is AgentMode => typeof value === 'string' && (AGENT_MODES as readonly string[]).includes(value)
+
 export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel, agent = false): HostRuntime {
   const provided = new Map<string, Provided>()
   const waiting = new Map<number, Waiting>()
@@ -201,6 +206,12 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       reject(error)
     }
   })
+
+  const modeOf = async (): Promise<AgentMode> => {
+    const mode = await request((id) => ({ type: 'mode', id }))
+    if (!isAgentMode(mode)) throw refusal('unavailable', 'the browser gave no mode')
+    return mode
+  }
 
   const reply = (message: Extract<ToIntegration, { type: 'answer' }>): void => {
     const pending = waiting.get(message.id)
@@ -419,8 +430,8 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
         // Whatever the page handed over, a line never fails the call.
       }
     },
-    // The member an AI agent's host has and no other: the browser checks the plan again, and refuses it from any other host.
-    ...(agent ? { plan: async (steps: readonly AgentPlanStep[]) => { await request((id) => ({ type: 'plan', id, steps: planOf(steps) })) } } : {})
+    // The members an AI agent's host has and no other: the browser checks the plan again, and refuses either request from any other host.
+    ...(agent ? { plan: async (steps: readonly AgentPlanStep[]) => { await request((id) => ({ type: 'plan', id, steps: planOf(steps) })) }, mode: modeOf } : {})
   }
 
   return {

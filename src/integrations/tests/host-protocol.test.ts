@@ -40,6 +40,16 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'ready', provides: [], tunnel: 'yes' })).toMatchObject({ ok: false })
   })
 
+  it('reads the request for an AI agent\'s mode as a type and an id, and refuses anything more or less', () => {
+    expect(parseFromIntegration({ type: 'mode', id: 4 })).toEqual({ ok: true, message: { type: 'mode', id: 4 } })
+    expect(parseFromIntegration({ type: 'mode', id: 4, mode: 'auto' })).toMatchObject({ ok: false, id: 4 })
+    expect(parseFromIntegration({ type: 'mode', id: 4, set: 'auto' })).toMatchObject({ ok: false, id: 4 })
+    expect(parseFromIntegration({ type: 'mode', id: 4, caller: 'x' })).toMatchObject({ ok: false, id: 4 })
+    expect(parseFromIntegration({ type: 'mode' })).toMatchObject({ ok: false })
+    expect(parseFromIntegration({ type: 'mode', id: 0 })).toMatchObject({ ok: false })
+    expect(parseFromIntegration({ type: 'mode', id: '4' })).toMatchObject({ ok: false })
+  })
+
   it('reads an AI agent\'s plan as a list of one to sixteen steps and refuses anything else', () => {
     const steps = [{ code: 'IPFS_0_1', fn: 'add', why: 'Keep it' }]
     expect(parseFromIntegration({ type: 'plan', id: 4, steps })).toEqual({ ok: true, message: { type: 'plan', id: 4, steps } })

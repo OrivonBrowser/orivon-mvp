@@ -78,11 +78,11 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     const mustBeOn = (): void => {
       if (!deps.mayRun(principal) && !expected.has(principal)) throw fail('denied', 'this integration is off')
     }
-    // An agent that was turned off is not asked about: its plan is refused as its calls are.
+    // An agent that was turned off is not asked about: its plan and its mode are refused as its calls are.
     const door = deps.agent?.(principal)
     const agent: ChannelAgentDoor | undefined = door === undefined
       ? undefined
-      : { ...door, declare: async (steps, declaresUse, signal) => { mustBeOn(); await door.declare(steps, declaresUse, signal) } }
+      : { ...door, declare: async (steps, declaresUse, signal) => { mustBeOn(); await door.declare(steps, declaresUse, signal) }, mode: () => { mustBeOn(); return door.mode() } }
     const channel = createChannel({
       principal,
       send: (message) => { adapter.postMessage(message) },

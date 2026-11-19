@@ -214,6 +214,17 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     }
     : undefined
 
+  /** `agent.mode`, beside `plan`: it only reads the mode the person chose, and the bridge has checked the value is one of the four. */
+  const mode = typeof bridge.mode === 'function'
+    ? async (): Promise<string> => {
+      try {
+        return await bridge.mode?.() as string
+      } catch (error) {
+        throw revive(error)
+      }
+    }
+    : undefined
+
   // `net` is present only in the host of a type that reaches the network, where integration-host-net-world.ts left it on `target` in the same
   // synchronous preload turn; taken here and removed, so no script of the page gets a turn while it is there.
   const netKey = Symbol.for('orivon.integration-net')
@@ -224,5 +235,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown) => void) | undefined
   Reflect.deleteProperty(target, tunnelKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

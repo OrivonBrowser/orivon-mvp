@@ -53,6 +53,9 @@ describe('agent in the main world', () => {
     const agent = (api as unknown as { agent: Record<string, unknown> }).agent
     expect(Object.keys(agent)).toEqual(['plan'])
     expect(Object.isFrozen(agent)).toBe(true)
+    const both = (stand({ ...fakeBridge(), plan: async () => {}, mode: async () => 'manual' }).api as unknown as { agent: Record<string, unknown> }).agent
+    expect(Object.keys(both).sort()).toEqual(['mode', 'plan'])
+    expect(Object.isFrozen(both)).toBe(true)
     expect(Object.keys(stand().api)).not.toContain('agent')
   })
 
@@ -76,6 +79,27 @@ describe('agent in the main world', () => {
   it('rejects with an error carrying the code of the browser\'s refusal', async () => {
     const { api } = stand(withPlan(async () => { throw { code: 'denied', message: 'this call is not allowed' } }))
     await expect((api as unknown as { agent: { plan: (steps: unknown) => Promise<void> } }).agent.plan([step])).rejects.toMatchObject({ code: 'denied', name: 'OrivonError' })
+  })
+})
+
+describe('agent.mode in the main world', () => {
+  const withMode = (mode: NonNullable<HostBridge['mode']>): HostBridge => ({ ...fakeBridge(), plan: async () => {}, mode })
+  const modeOf = (api: Api): (() => Promise<unknown>) => (api as unknown as { agent: { mode: () => Promise<unknown> } }).agent.mode
+
+  it('hands the page what the bridge reads, a call at a time, and takes no argument that could set it', async () => {
+    let chosen: 'manual' | 'plan' = 'plan'
+    const calls: unknown[][] = []
+    const { api } = stand(withMode(async (...args: unknown[]) => { calls.push(args); return chosen }))
+    const mode = modeOf(api) as (...args: unknown[]) => Promise<unknown>
+    await expect(mode()).resolves.toBe('plan')
+    chosen = 'manual'
+    await expect(mode('auto')).resolves.toBe('manual')
+    expect(calls).toEqual([[], []])
+  })
+
+  it('rejects with an error carrying the code of the browser\'s refusal', async () => {
+    const { api } = stand(withMode(async () => { throw { code: 'denied', message: 'this integration is not an AI agent' } }))
+    await expect(modeOf(api)()).rejects.toMatchObject({ code: 'denied', name: 'OrivonError' })
   })
 })
 

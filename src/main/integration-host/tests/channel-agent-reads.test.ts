@@ -73,6 +73,7 @@ function world (options: { readonly standInFirst?: boolean, readonly standInAnsw
     now: () => Date.now()
   })
   const door: ChannelAgentDoor = {
+    mode: () => 'manual',
     declare: async () => {},
     admit: async () => {},
     asked: () => {},

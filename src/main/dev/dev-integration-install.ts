@@ -86,7 +86,7 @@ declare global {
 
 const SURFACE = `(() => {
   const host = window.orivonIntegration
-  return { type: typeof host, keys: host === undefined ? [] : Object.keys(host).sort(), version: host === undefined ? null : host.version, provide: typeof host?.provide, use: typeof host?.use }
+  return { type: typeof host, keys: host === undefined ? [] : Object.keys(host).sort(), version: host === undefined ? null : host.version, provide: typeof host?.provide, use: typeof host?.use, agent: host?.agent === undefined ? null : Object.keys(host.agent).sort() }
 })()`
 
 /** The world Electron runs a preload in when context isolation is on. */

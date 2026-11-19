@@ -366,6 +366,53 @@ describe('the channel of an AI agent\'s host', () => {
     })
   })
 
+  describe('agent.mode', () => {
+    afterEach(() => { seatAgentModes(undefined) })
+
+    function modeRig () {
+      const store = createAgentModeStore({ path: join(mkdtempSync(join(tmpdir(), 'orivon-hosted-modes-')), 'agent-modes.json'), isAgent: (principal) => principal === AGENT })
+      seatAgentModes(store)
+      seatAgentSwitch({ get: () => true, set: () => {} })
+      const made = setup({ ownerOfPort: AGENT as Principal })
+      expect(made.service.install(installed(agent, 'ai-agent')).ok).toBe(true)
+      made.observers[0]?.(AGENT as Principal, made.doc.adapter)
+      return { ...made, store }
+    }
+    const valuesOf = (sent: readonly unknown[]): unknown[] => answersOf(sent).map((answer) => (answer as { value?: unknown }).value)
+
+    it('answers the mode the seat holds for this agent, read at each request, and sets nothing', async () => {
+      const { doc, store } = modeRig()
+      doc.deliver({ type: 'mode', id: 1 })
+      await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
+      expect(store.setMode(AGENT, 'plan').ok).toBe(true)
+      doc.deliver({ type: 'mode', id: 2 })
+      await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(2) })
+      expect(store.setMode(AGENT, 'edits').ok).toBe(true)
+      doc.deliver({ type: 'mode', id: 3 })
+      await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(3) })
+      expect(valuesOf(doc.sent)).toEqual(['manual', 'plan', 'edits'])
+      expect(modeOf(AGENT)).toBe('edits')
+    })
+
+    it('answers Manual while the seat holds no store, as the gate treats the agent', async () => {
+      const { doc } = modeRig()
+      seatAgentModes(undefined)
+      doc.deliver({ type: 'mode', id: 1 })
+      await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
+      expect(valuesOf(doc.sent)).toEqual(['manual'])
+    })
+
+    it('refuses a host whose row is no agent\'s with denied and a line in the log, and answers it no mode', async () => {
+      seatAgentModes(createAgentModeStore({ path: join(mkdtempSync(join(tmpdir(), 'orivon-hosted-modes-')), 'agent-modes.json'), isAgent: () => true }))
+      const { doc, observers, log } = setup()
+      observers[0]?.(PRINCIPAL, doc.adapter)
+      doc.deliver({ type: 'mode', id: 1 })
+      await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
+      expect(answersOf(doc.sent)).toEqual([{ type: 'answer', id: 1, ok: false, code: 'denied' }])
+      expect(log.some((line) => line.includes('not an AI agent'))).toBe(true)
+    })
+  })
+
   it('refuses a plan from a host whose row is no agent\'s, whatever it says of itself, and asks the person nothing', async () => {
     const cards: unknown[] = []
     seatAgentAsks({ planCard: async (card) => { cards.push(card); return 'go' }, confirm: async () => 'confirm' })
