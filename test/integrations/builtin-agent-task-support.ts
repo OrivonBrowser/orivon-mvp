@@ -1,7 +1,7 @@
 // What the specs of the built-in agent's tasks share: the scripts the scripted model is queued with, the task cards the panel draws read back
 // through the page, and the first run that gets the agent allowed and its panel open.
 import type { Page } from 'playwright'
-import { AGENT_PANEL_URL, AGENT_ROW, connected, pressAgentSwitch } from './builtin-agent-support.js'
+import { AGENT_PANEL_URL, AGENT_PRINCIPAL, AGENT_ROW, connected, pressAgentSwitch } from './builtin-agent-support.js'
 import { panelPage, toggleAgent } from './ai-agent-panel-support.js'
 import { storedSetting } from './ai-agent-support.js'
 import { principalOf, seam } from './model-support.js'
@@ -97,6 +97,30 @@ export interface Card {
     readonly thoughtOpens: boolean
     readonly calls: readonly string[]
   }>
+}
+
+/**
+ * Starts the agent's own page asking the browser for the list of its AI models every 20 ms. A page's calls to one code share a bucket of 64 that gains 8 a
+ * second (src/main/standards/rate-buckets.ts), so the bucket sits empty while this runs and the agent's next call to its model is the browser holding it back.
+ * A task empties the bucket by itself only when its steps come faster than about twenty a second, which a machine under load never does: this takes
+ * the machine's speed out of a spec whose subject is what the card says of a held-back call. The list of models is a cheap call the agent is already
+ * allowed to make, so nothing else of the agent's is changed. `letModelCallsThrough` ends it.
+ */
+export async function holdModelCallsBack (run: ModelRun): Promise<void> {
+  const started = await seam<string>(run.app, 'call', AGENT_PRINCIPAL, 'eval', `(async () => {
+    const model = await window.orivonIntegration.use('LLM_0_1')
+    if (model === null || typeof model.models !== 'function') return 'no handle'
+    window.__holdingBack = true
+    const ask = () => { if (window.__holdingBack !== true) return; model.models().catch(() => {}); setTimeout(ask, 20) }
+    ask()
+    return 'holding'
+  })()`)
+  if (started !== 'holding') throw new Error(`the agent's page could not start asking for its models: ${started}`)
+}
+
+/** Ends what `holdModelCallsBack` started; the bucket refills from there at 8 calls a second. */
+export async function letModelCallsThrough (run: ModelRun): Promise<void> {
+  await seam<string>(run.app, 'call', AGENT_PRINCIPAL, 'eval', "(() => { window.__holdingBack = false; return 'released' })()")
 }
 
 /** The task cards of the conversation on show, in order. */
