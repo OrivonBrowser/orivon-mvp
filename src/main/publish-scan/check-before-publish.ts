@@ -14,8 +14,8 @@ export type { Finding, FindingKind } from './types.js'
 let installed: PublishGate | undefined
 
 /** Builds the process's gate over `verifier`, in place of any built before. */
-export function installPublishGate (verifier: PublishGateDeps['verifier'], retirementsOf?: PublishGateDeps['retirementsOf']): PublishGate {
-  const gate = createPublishGate({ verifier, ask: askInTab, ...(retirementsOf !== undefined && { retirementsOf }) })
+export function installPublishGate (verifier: PublishGateDeps['verifier'], retirementsOf?: PublishGateDeps['retirementsOf'], answeredByMode?: PublishGateDeps['answeredByMode']): PublishGate {
+  const gate = createPublishGate({ verifier, ask: askInTab, ...(retirementsOf !== undefined && { retirementsOf }), ...(answeredByMode !== undefined && { answeredByMode }) })
   installed = gate
   setPublishScanReader(() => gate.stats.reading())
   exposePublishGateForTests(gate)

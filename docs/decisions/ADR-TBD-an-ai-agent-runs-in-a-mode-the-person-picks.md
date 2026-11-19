@@ -4,7 +4,9 @@
 - **Date:** 2026-11-18
 - **Type:** product / security
 - **Decided by:** owner (the four modes of Claude Code: Manual, Edit automatically, Plan and Auto, for the agents of this
-  browser); AI recommendation for the table below and for where each mode stops, which are *provisional* where they say so
+  browser), and on 2026-11-19 that Auto also answers the browser's questions about reading a website and about publishing,
+  which the first draft kept asking; AI recommendation for the table below and for where each mode stops, which are
+  *provisional* where they say so
 - **Builds on:** [ADR-TBD](ADR-TBD-the-ai-intent-agent-is-an-integration-that-reaches-the-world-only-through-codes.md)
   (the agent is an integration that reaches the world only through codes), the floors in
   [`src/standards/floors.ts`](../../src/standards/floors.ts)
@@ -24,6 +26,9 @@ cannot, and the agent may be told its mode but never given a way to change it.
 | Call of a `gate` floor whose effect is `network` | a sheet each call | a sheet each call | refused, no question | goes |
 | Call of an `own-sheet` floor (the Account, a payment) | plan, then that sheet | plan, then that sheet | refused, no question | that sheet only |
 | Read of an address or a reference the model composed | asks | asks | asks | goes |
+| The browser's question about reading a website | asks | asks | asks | goes, kept nowhere |
+| The sheets "Publish this site?" (IPFS) and "Publish this site to Swarm?", and the one that points a Swarm feed at something not uploaded here | asks | asks | asks | goes, kept nowhere |
+| The check before publishing, when it found something | asks | asks | asks | goes back to the agent, nothing published |
 
 - **Manual** is what the floors always were.
 - **Edit automatically** lets a call go when it changes nothing outside this computer: the function's own declared effect
@@ -35,16 +40,31 @@ cannot, and the agent may be told its mode but never given a way to change it.
   declaration as `denied` and the mode stays Plan. *Go ahead, ask each change* accepts the plan and moves the agent to
   Manual. *Go ahead, edit automatically* accepts it and moves the agent to Edit automatically. The press that accepts
   and the change of mode are one step: when the mode cannot be saved, the plan is not accepted.
-- **Auto** asks none of the agent's questions: no plan card, no sheet, no question about an address the model composed.
+- **Auto** asks the person none of the browser's questions about the agent's calls: no plan card, no sheet, no question
+  about an address the model composed, none about reading a website and none about publishing.
 
-**What no mode removes** is every question a caller gets whoever it is: the Account's signing sheet and the payment sheet
-(`src/main/wallet/sign-flow.ts` and `src/main/payments/ask-payment.ts`, reached for an agent call as for any other), a
-provider's own question, and the grant of a group (Integrations). Auto lets an `own-sheet` call past the agent floor, and
-those sheets still ask. Auto never signs, pays or grants on the person's behalf.
+**What no mode removes** is every question a caller gets whoever it is and that spends or signs: the Account's signing sheet
+and the payment sheet (`src/main/wallet/sign-flow.ts` and `src/main/payments/ask-payment.ts`, reached for an agent call as
+for any other), and the grant of a group (Integrations). Auto lets an `own-sheet` call past the agent floor, and those sheets
+still ask. Auto never signs, pays or grants on the person's behalf.
+
+**What Auto answers in the person's place besides the agent's own questions** is five questions of the providers the
+browser itself ships, each for a caller the registry says is an AI agent and the person put in Auto, and for no other
+caller (`src/main/agent-floor/answered-by-mode.ts` is the one place that decides it): the website a page read is made of
+(`WEB_FETCH_0_1` `fetchText`), "Publish this site?" (IPFS_0_2 `provide`, and a name of a folder not announced yet),
+"Publish this site to Swarm?", "Point this feed at something not uploaded here?", and the check before publishing. The
+first four are answered with their yes. The check is answered with Ask the agent: it hands the findings back to the agent
+and publishes nothing, and it is never answered with Publish anyway. A scan that finds a key or private data in a folder
+means publishing is permanent and the person was not asked, so the one answer that cannot leak is the one the mode gives;
+the agent fixes the folder and calls again. An Auto answer is kept nowhere: not in the answers of websites, nor in the
+book of yeses, nor in the scan's answers, so the person who switches the agent back to Manual is asked about the same
+website or folder, and a refusal the person gave earlier still refuses. Every other check a call goes through is kept
+(the way to be reached, that the folder is the caller's own, the scan, the port opened after a yes), and a site, an
+integration and an agent in any other mode are asked exactly as before.
 
 **Choosing Auto for an agent the first time asks once**, in the browser's words, what it allows: a page the agent reads
-can steer it to send what it knows or to publish. The browser records the person's yes per agent and keeps it when the
-agent changes mode.
+can steer it to send what it knows, to publish, or to read websites, and that a check which finds something still stops a
+publish. The browser records the person's yes per agent and keeps it when the agent changes mode.
 
 **The person picks the mode in the frame the browser draws around the agent's panel**, beside Stop: a button naming the mode, and a menu of the four with the
 browser's line for each, Auto marked as the loosest. The panel's page only names a mode; main checks the name, asks Auto's first question itself in the window
@@ -76,7 +96,9 @@ by Edit automatically because nothing in it asked) is not kept as accepted, so a
   again under the same principal starts in Manual and asks Auto's first question again.
 - **What a report says (`orivon://report`).** Each agent's mode by its declaration id (one of four fixed words), and, per
   mode and section, how many plans and calls the mode answered itself (`went`, `refused`), beside the questions that were
-  asked; the reads Auto let go, by kind. Counts only: never an address, an argument, a function or a word of a card.
+  asked; the reads Auto let go, by kind; and how many times Auto answered each of the five questions above, under the words
+  `website-read`, `ipfs-publish`, `swarm-publish`, `swarm-feed` and `scan-to-agent`. Counts only: never an address, an
+  argument, a function, a site, a content id or a word of a card.
 
 ## Context
 
@@ -94,6 +116,13 @@ function's effect; a mode only decides whether a call that needs the person is a
 - **A per-call "allow for the session".** Rejected: it grants a function for as long as the session lives, whatever the
   model is later steered to send through it, and a person who pressed it for one file has pressed it for all. A mode is a
   statement about the whole run, shown on the panel at every moment, and the person can take it back with one press.
+- **An Auto that leaves the browser's questions about a website and the publish sheets asked.** Rejected: they are the
+  questions that interrupt an agent the person already trusted with the task, an Auto that still asks to load a page does
+  not do what its name says, and the first question for Auto already says that publishing goes ahead. What matters is that
+  nothing it cannot take back is published unchecked, and the check, not a person's press on a sheet the agent can lead
+  them to, is what stands there.
+- **An Auto that answers the check with Publish anyway.** Rejected: it would publish a key or private data that the scan
+  found, with nobody asked, and that cannot be taken back.
 - **An Auto that also signs and pays.** Rejected: signing and paying are the two actions a page the agent reads is most
   likely to steer, and they are already the browser's own sheets for every caller. No mode of an agent is allowed to
   weaken a question a site is asked for the same call.
@@ -115,8 +144,12 @@ because the person who picks it cannot see in advance what a page will tell the 
 
 ## Consequences
 
-- An agent in Auto can keep and publish files and send transactions that need no sheet of their own without any question;
-  the panel and the report say which mode it is in, and the person is the one who put it there.
+- An agent in Auto can keep and publish files, read websites and send transactions that need no sheet of their own
+  without any question; the panel and the report say which mode it is in, and the person is the one who put it there. A
+  pinning service the person set is asked to keep a copy of what an agent in Auto announced, as the sheet's Publish would
+  have had it.
+- An agent in Auto that publishes a folder the scan holds back is told what kinds of thing were found and nothing is
+  announced: its next call, after it fixed the folder, is checked again.
 - Plan mode adds a path where a call is refused before it is asked about: the agent's instructions must say so, or it
   loops on `denied`. An agent learns its mode from `agent.mode()`; an installed agent that never reads it gets the refusals
   as `denied` and no more, which is what a refusal always was.

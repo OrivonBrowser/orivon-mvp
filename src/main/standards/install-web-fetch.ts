@@ -22,6 +22,7 @@ import type { SubsystemContext } from '../registry.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import type { BuiltinEnvironment } from './builtin-providers/environment.js'
+import { answeredByMode } from '../agent-floor/answered-by-mode.js'
 import { isBuiltInAgent } from './asker-of.js'
 import { answersFile } from './web-fetch/answers-file.js'
 import { createConnectLedger } from './web-fetch/connection-watch.js'
@@ -104,7 +105,8 @@ export function installWebFetch (ctx: SubsystemContext, standards: StandardsServ
         pinned
       }),
       extraPorts: fixturePorts,
-      ask: async (question, signal) => await ask(ctx, question, signal)
+      ask: async (question, signal) => await ask(ctx, question, signal),
+      answeredByMode
     }
   })
   standards.providers.add(webFetch.provider, { core: true })

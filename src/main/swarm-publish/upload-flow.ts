@@ -108,6 +108,8 @@ export function createUploadFlow (deps: PublisherDeps, notify: Notify): (call: P
       deps.stats.sheetAnswer('switched-off')
       return true
     }
+    // The mode's Publish is for this upload alone: nothing goes in the book, so Manual asks about the same folder.
+    if (deps.answeredByMode?.(call.caller, 'swarm-publish') === true) return true
     return await asked(call, cid, sheet, target)
   }
 
