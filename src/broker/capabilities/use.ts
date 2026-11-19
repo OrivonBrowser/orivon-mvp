@@ -102,7 +102,8 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
 
   /** After a Not now the whole visit is declined, so every row not granted in full is, known or unknown alike: the plan says nothing about what this browser supports. */
   function planCode (principal: Principal, code: string, wanted: readonly string[] | undefined, visitDeclined: boolean): PlanCode {
-    // A standard the person switched off is not asked about: the switch is the answer, so the code reads as declined and no question is put for it.
+    // A standard the person switched off is not asked about: the switch is the answer, so the code reads as declined and no question is put for it. A code no module defines is asked
+    // about, so a page can tell the two apart by whether its answer comes at once; accepted, because what the person has switched off is theirs to decide and not to hide.
     const declined = ledger.isDeclined(principal, code) || turnedOff(code)
     const ids = standards === undefined ? [] : pageGroups(principal, code, wanted)
     const view = ids.length === 0 ? null : standards?.describe(code)
@@ -413,7 +414,8 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     if (standards === undefined) throw fail('unavailable', 'this browser holds no standards')
     const spec = standards.lookup(code)?.functions
     const group = spec !== undefined && Object.hasOwn(spec, fn) ? spec[fn]?.group : undefined
-    // A caller that holds the grant is told why it waits; any other is denied as it always was, so no site learns which standards the person switched off.
+    // A caller that holds the grant is told why it waits; any other is denied as it always was. The switch is the person's choice and not a secret: a site can still tell an installed
+    // standard that is off from a code no module defines, because `planCode` reads the first as declined at once and asks about the second.
     if (group !== undefined && ledger.has(principal, code, group)) methods.requireStandardOn(code)
     if (group === undefined || !pageGroups(principal, code).includes(group) || !standards.functionsFor(code, [group]).includes(fn) || !ledger.has(principal, code, group)) throw denied()
     const shape = standards.checkCall(code, fn, args)

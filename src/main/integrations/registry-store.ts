@@ -295,7 +295,8 @@ export class RegistryStore {
   /**
    * Reads both files. A row of `installed.json` that does not hold is kept as the file has it, every object of it, and counted in the log; so are
    * the keys of a row it reads that this build does not know. A file that cannot be used as a whole is copied beside itself and read as empty, and
-   * is never written over: `blockedFiles` names it, and `save` refuses until the next start.
+   * is never written over: `blockedFiles` names it, and `save` refuses until the next start. A `builtins.json` that is blocked reads as no choices, so every built-in row is seeded
+   * on, a standard the person switched off included: it is served again until the file is mended, the same accepted limit `blocked-lists.ts` gives for every built-in.
    */
   load (): StoredRegistry {
     const builtIns = this.#read(BUILTINS_FILE)

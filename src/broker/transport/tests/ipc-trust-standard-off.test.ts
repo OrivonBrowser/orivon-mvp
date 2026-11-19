@@ -51,7 +51,7 @@ describe('orivon.trust while Web3 Score is switched off', () => {
     expect(refused).toEqual([SCORE, SCORE])
   })
 
-  it('denies a site that never held trust.score as it always did, so no site learns the switch', async () => {
+  it('denies a site that never held trust.score as it always did, so only a holder is told of the switch', async () => {
     const { ask, asked, off, refused } = await world()
     const before = await ask(OTHER, 'trust.websiteScore', { address: 'scored.eth' })
     off.add(SCORE)
