@@ -170,9 +170,10 @@ export interface OrivonAgentHost {
    * - `'plan'`: the agent may read and look. Every call that would change something is refused `'denied'` with no question to the person, so none
    *   should be tried. The agent ends by telling the person its plan in words and declaring it with `plan`; the person approves it, which lets the
    *   same task go on in `'manual'` or `'edits'` mode, or asks for more planning.
-   * - `'auto'`: the browser asks none of the questions it keeps for an agent: no plan card, no confirmation of a call, no question about an address
-   *   the agent wrote itself. The Account's and the payment's own sheets, a provider's own question and the grant of a group the agent does not hold
-   *   still ask, and the agent acts only on what the person asked.
+   * - `'auto'`: the browser asks the person none of its questions about the agent's calls: no plan card, no confirmation of a call, no question about an
+   *   address the agent wrote itself, about reading a website or about publishing. A check before publishing that finds something publishes nothing and
+   *   hands what it found back to the agent. The Account's and the payment's own sheets and the grant of a group the agent does not hold still ask, and the
+   *   agent acts only on what the person asked.
    *
    * Rejects `'denied'` once the agent has been switched off.
    */

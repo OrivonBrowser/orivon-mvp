@@ -1,6 +1,6 @@
 // What the spec of an AI agent's reads shares: fixture websites served over TLS under names the browser maps to this computer, the shell launched over the
 // scripted models and a fixture IPFS node with those names let through, and the question the browser asks when the agent composes an address read back.
-import type { Page } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { launchWithNode } from './builtin-agent-codes-support.js'
 import type { CodesRun } from './builtin-agent-codes-support.js'
@@ -12,19 +12,30 @@ export interface ReadingRun extends CodesRun {
   readonly pages: PageServer
 }
 
+const NAMES = [HOST_A, HOST_B, HOST_C]
+
+/** The launch arguments that map the fixture websites to this computer and let their certificate through. */
+export const pageArgs = (pages: PageServer): string[] => {
+  const rules = `--host-resolver-rules=${NAMES.map((host) => `MAP ${host} 127.0.0.1`).join(', ')}, ${HERMETIC_RESOLVER.replace('--host-resolver-rules=', '')}`
+  return [rules, `--ignore-certificate-errors-spki-list=${pages.spki}`]
+}
+
+/** Tells the page reader of a running shell that the fixture websites are public names and which port they answer on. */
+export async function trustPages (app: ElectronApplication, pages: PageServer): Promise<void> {
+  await app.evaluate((_electron, [fixtures, port]) => {
+    const hook = (globalThis as unknown as { __orivonDevWebFetch?: { fixtures: (names: string[], ports: string[], rebinding: string[]) => void } }).__orivonDevWebFetch
+    if (hook === undefined) throw new Error('the page reader seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
+    hook.fixtures([...(fixtures as readonly string[])], [port as string], [])
+  }, [NAMES, String(pages.port)] as const)
+}
+
 /** The shell with the scripted models, a fixture IPFS node and the fixture websites, whose names the browser maps to this computer and the page reader is told are public. */
 export async function launchReading (): Promise<ReadingRun> {
   const pages = await startPageServer()
-  const names = [HOST_A, HOST_B, HOST_C]
-  const rules = `--host-resolver-rules=${names.map((host) => `MAP ${host} 127.0.0.1`).join(', ')}, ${HERMETIC_RESOLVER.replace('--host-resolver-rules=', '')}`
   let launched: CodesRun | undefined
   try {
-    launched = await launchWithNode({ args: [rules, `--ignore-certificate-errors-spki-list=${pages.spki}`] })
-    await launched.run.app.evaluate((_electron, [fixtures, port]) => {
-      const hook = (globalThis as unknown as { __orivonDevWebFetch?: { fixtures: (names: string[], ports: string[], rebinding: string[]) => void } }).__orivonDevWebFetch
-      if (hook === undefined) throw new Error('the page reader seam is not in this build (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)')
-      hook.fixtures([...(fixtures as readonly string[])], [port as string], [])
-    }, [names, String(pages.port)] as const)
+    launched = await launchWithNode({ args: pageArgs(pages) })
+    await trustPages(launched.run.app, pages)
   } catch (error) {
     await launched?.close()
     await pages.close()
