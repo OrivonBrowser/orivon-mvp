@@ -831,8 +831,9 @@ Unpacked folders have a view of their own, `/integrations/unpacked`, with a line
 with the switch (the same setting as the Developer row of Settings) and, with it on, the button 'Add folder...' and a card for each folder: its name and path, the bundle
 hash the SDK prints for the same files, the host it is served at, the provider id of each declaration, the state (loaded, changed since the last load, not found, or why
 the last try was refused, with the check's detail), and the buttons Reload, Remove, Show folder, Copy log and, once a try was refused and noted, Report this problem. Reload
-is the update path: it asks nothing while only code changed, asks the update question when a declaration widened, and leaves what runs as it was when the files fail the install's
-checks. Copy log puts the path, origin, bundle hash, provider ids, health and last outcome on the clipboard. A row loaded from a folder reads `Unpacked`, then the folder's name, where a site is
+reads what the folder declares now: it asks nothing while only code changed, asks the update question when a declaration widened, asks the install question for an entry the folder
+gained, asks whether to remove an entry the folder no longer declares, keeps what an unchanged entry was allowed, and leaves what runs as it was when an entry it adds would be refused.
+The card counts every entry the folder holds and, under the count, says what the last reload added, updated and removed. Copy log puts the path, origin, bundle hash, provider ids, health and last outcome on the clipboard. A row loaded from a folder reads `Unpacked`, then the folder's name, where a site is
 named. The folders written down (`integrations/unpacked.json` in the profile) persist as any installed site does; nothing is read from a folder until the person adds or reloads it. With the
 switch off the view is the switch alone and every other request answers that the feature is off, and a profile that never turned it on changes in nothing.
 

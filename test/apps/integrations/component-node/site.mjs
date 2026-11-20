@@ -81,3 +81,21 @@ export function componentNodeSiteFiles ({ wrong = false, version = '1.0.0', inte
     })
   }
 }
+
+/**
+ * The site's files with the code it defines named for `host`: a standard may be defined only by the site whose name it ends in, and a folder loaded as an unpacked integration is
+ * served at a name made from its path, so a spec learns the host once the folder is made and names the code for it.
+ * @param {string} host
+ * @param {{ wrong?: boolean }} [options]
+ * @returns {Record<string, string | Uint8Array>} path -> content
+ */
+export function componentNodeFilesAt (host, { wrong = false } = {}) {
+  const code = `CALC_0_1@${host}`
+  const standard = JSON.parse(new TextDecoder().decode(componentNodeStandard(wrong)))
+  standard.code = code
+  const bytes = new TextEncoder().encode(JSON.stringify(standard, null, 2))
+  const integrations = componentNodeIntegrations({ wrong }).map((declaration) => declaration.type === 'standard' ? { ...declaration, code, hash: sha256(bytes) } : { ...declaration, codes: [code] })
+  const files = componentNodeSiteFiles({ wrong, integrations })
+  const manifest = JSON.parse(files['.well-known/orivon.json'])
+  return { ...files, [COMPONENT_NODE_STANDARD]: bytes, '.well-known/orivon.json': JSON.stringify({ ...manifest, standards: [code] }) }
+}

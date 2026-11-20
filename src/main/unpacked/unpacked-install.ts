@@ -10,12 +10,15 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { Refusal } from '../integrations/install-refusals.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
+import { buildInstallPlan } from '../integrations/install-plan.js'
 import { createIntegrationUpdates } from '../integrations/integration-updates.js'
-import type { UpdateExtras } from '../integrations/integration-updates.js'
+import type { UpdateExtras, UpdateOutcome } from '../integrations/integration-updates.js'
 import type { Turns } from '../integrations/turns.js'
 import { folderNameOf } from '../integrations/unpacked-words.js'
 import { installedOf } from '../integrations/update-plan.js'
+import type { InstalledRow } from '../integrations/update-plan.js'
 import { integrationIdOf } from '../../trust/integration-subject.js'
+import { KEEP, NO_CHANGES, REMOVE, changesLine, declaresWhatIsLoaded, changesOf, listOf, loadedWords, removalQuestion } from './folder-changes.js'
 import { readFolder } from './folder-read.js'
 import type { FolderRead } from './folder-read.js'
 import { unpackedRunnerDeps } from './unpacked-runner.js'
@@ -40,6 +43,8 @@ export interface UnpackedInstallDeps {
 export interface LastOutcome {
   readonly kind: 'loaded' | 'unchanged' | 'cancelled' | 'refused'
   readonly words: string
+  /** What a reload did to the folder's entries (added, updated, removed), when it did any: the sentence the card shows under the count. */
+  readonly changes?: string
   /** What the check found, for a developer: the failed tests of a refused load, each with its reason. */
   readonly detail?: string
   /** Milliseconds since the epoch. */
@@ -101,6 +106,15 @@ type Read = Extract<FolderRead, { readonly ok: true }>
 
 const AREA = 'integration'
 
+/** How long reading what the folder declares may take: the folder is in memory, so this only bounds a stuck read. */
+const PLAN_BOUND_MS = 30_000
+
+/** What a reload answers when the files are the ones already running and every entry is as accepted. */
+const UNCHANGED = 'Nothing changed since the last load'
+
+/** `words`, after what a reload did before the step that stopped: "Removed A. Nothing was added." */
+const said = (done: readonly string[], words: string): string => done.length === 0 ? words : `${done.join(' ')} ${words}`
+
 /** What the card of a folder whose first add was refused says when no words of the try were kept. */
 const NOT_LOADED = 'This folder was not loaded.'
 
@@ -130,11 +144,16 @@ export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInsta
 
   const unread = (path: string, read: Extract<FolderRead, { readonly ok: false }>, origin?: string): FolderOutcome => refuse(path, origin ?? read.origin, 'folder', `Orivon cannot load this folder: ${read.reason}.`, undefined)
 
-  /** Writes the folder down once it is loaded, keeping the day it was first added. */
-  function loaded (read: Read, ids: readonly string[]): FolderOutcome {
+  /** Writes the folder down as it is loaded now, keeping the day it was first added. */
+  function settle (read: Read): void {
     const before = store.get(read.origin)
     store.put({ origin: read.origin, path: read.path, bundleHash: read.bundleHash, addedAt: before?.addedAt ?? install.now() })
-    note(read.origin, { kind: 'loaded', words: `Loaded ${String(ids.length)} ${ids.length === 1 ? 'integration' : 'integrations'}.`, bundleHash: read.bundleHash })
+  }
+
+  /** The folder is loaded: what it holds is `ids`, and `changes` says what a reload did to them. */
+  function loaded (read: Read, ids: readonly string[], changes?: string): FolderOutcome {
+    settle(read)
+    note(read.origin, { kind: 'loaded', words: loadedWords(ids.length, changes), ...(changes === undefined ? {} : { changes }), bundleHash: read.bundleHash })
     return { outcome: 'loaded', origin: read.origin, ids, bundleHash: read.bundleHash }
   }
 
@@ -148,39 +167,96 @@ export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInsta
     return lines.length === 0 ? undefined : lines.join('; ')
   }
 
-  async function installFrom (read: Read, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<FolderOutcome> {
+  /** The install of what the folder declares and nothing installed from it holds; `lead` says what a reload did before it, so a stop or a refusal does not read as if nothing had happened. */
+  async function runInstall (read: Read, caller: DialogCaller | undefined, signal: AbortSignal | undefined, lead: readonly string[] = []): Promise<{ readonly ids: readonly string[] } | FolderOutcome> {
     const runner = createInstallRunner(unpackedRunnerDeps(install, deps.userData, read), deps.turns)
     let result: Awaited<ReturnType<typeof runner.install>>
     try {
       result = await runner.install({ hintedUrl: `${read.origin}/`, caller, signal })
     } catch (error) {
       console.error('[unpacked] the install of a folder failed:', error)
-      return refuse(read.path, read.origin, 'error', 'Orivon could not load this folder.', String(error), read.bundleHash)
+      return refuse(read.path, read.origin, 'error', said(lead, 'Orivon could not load this folder.'), String(error), read.bundleHash)
     }
-    if (result.outcome === 'installed') return loaded(read, result.ids)
-    if (result.outcome === 'cancelled') return stopped(read, 'cancelled', 'Nothing was added.')
-    return refuse(read.path, read.origin, result.refusals[0]?.code ?? 'none', result.refusals.map((refusal) => refusal.words).join(' '), detailOf(result.refusals), read.bundleHash)
+    if (result.outcome === 'installed') return { ids: result.ids }
+    if (result.outcome === 'cancelled') return stopped(read, 'cancelled', said(lead, 'Nothing was added.'))
+    return refuse(read.path, read.origin, result.refusals[0]?.code ?? 'none', said(lead, result.refusals.map((refusal) => refusal.words).join(' ')), detailOf(result.refusals), read.bundleHash)
   }
 
-  async function reloadFrom (read: Read, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<FolderOutcome> {
-    const runner = unpackedRunnerDeps(install, deps.userData, read)
-    const updates = createIntegrationUpdates({ ...runner, ...deps.updates, paused: () => false }, deps.turns)
-    let result: Awaited<ReturnType<typeof updates.reload>>
+  async function installFrom (read: Read, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<FolderOutcome> {
+    const ran = await runInstall(read, caller, signal)
+    return 'ids' in ran ? loaded(read, ran.ids) : ran
+  }
+
+  /** What the update path says of the entries already loaded: its outcome, or the outcome of a reload that failed outright. */
+  async function updateHeld (read: Read, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<{ readonly result: UpdateOutcome } | { readonly failed: FolderOutcome }> {
+    const updates = createIntegrationUpdates({ ...unpackedRunnerDeps(install, deps.userData, read), ...deps.updates, paused: () => false }, deps.turns)
     try {
-      result = await updates.reload(read.origin, caller, signal)
+      return { result: await updates.reload(read.origin, caller, signal) }
     } catch (error) {
       console.error('[unpacked] the reload of a folder failed:', error)
-      return refuse(read.path, read.origin, 'error', 'Orivon could not reload this folder.', String(error), read.bundleHash)
+      return { failed: refuse(read.path, read.origin, 'error', 'Orivon could not reload this folder.', String(error), read.bundleHash) }
     }
-    switch (result.outcome) {
-      case 'updated': return loaded(read, result.ids)
-      case 'none': return stopped(read, 'unchanged', result.words ?? 'Nothing changed since the last load')
-      case 'kept': return stopped(read, 'cancelled', 'The version that was loaded is kept.')
-      case 'cancelled': return stopped(read, 'cancelled', 'Nothing was changed.')
-      case 'refused': return refuse(read.path, read.origin, result.refusals?.[0]?.code ?? 'reload', result.words.join(' '), detailOf(result.refusals), read.bundleHash)
-      case 'stopped':
-      case 'paused': return refuse(read.path, read.origin, result.outcome, 'Something loaded from this folder waits for your OK, so nothing was reloaded.', undefined, read.bundleHash)
+  }
+
+  /** Asks, and removes the entries the folder no longer declares once the person presses Remove. The names removed, or the outcome that stops the reload. */
+  async function removeGone (read: Read, gone: readonly InstalledRow[], caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<{ readonly names: readonly string[] } | { readonly stop: FolderOutcome }> {
+    const answer = await install.ask(caller, removalQuestion(read.path, gone), signal)
+    if (answer.clicked !== true || answer.response !== REMOVE || signal?.aborted === true) return { stop: stopped(read, 'cancelled', answer.clicked === true && answer.response === KEEP ? 'The entries the folder no longer declares are kept.' : 'Nothing was changed.') }
+    const names: string[] = []
+    for (const row of gone) {
+      const removed = await deps.remove(row.id)
+      if (!removed.ok) return { stop: refuse(read.path, read.origin, 'remove', removed.words ?? `Orivon could not remove ${row.declaration.name}.`, undefined, read.bundleHash) }
+      names.push(row.declaration.name)
     }
+    return { names }
+  }
+
+  /**
+   * Moves what runs to what the folder declares now. The entries it no longer declares go first, once the person says so (the update path refuses to move files under
+   * an entry the folder dropped); the entries already loaded move by the update path, which asks only when a grant widens; and the entries the folder gained are installed
+   * last, by the install everybody gets, which asks the install question for those alone. A try that stops after a step leaves that step done and says so.
+   */
+  async function reloadFrom (read: Read, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<FolderOutcome> {
+    const planned = await buildInstallPlan(unpackedRunnerDeps(install, deps.userData, read), { hintedUrl: `${read.origin}/`, boundMs: PLAN_BOUND_MS })
+    const changes = planned.ok ? changesOf(rowsOf(read.origin), planned.plan) : NO_CHANGES
+    const unfit = changes.added.flatMap((item) => item.refusals)
+    if (unfit.length > 0) return refuse(read.path, read.origin, unfit[0]?.code ?? 'plan', unfit.map((refusal) => refusal.words).join(' '), undefined, read.bundleHash)
+    const done: string[] = []
+    let removed: readonly string[] = []
+    if (changes.gone.length > 0) {
+      const gone = await removeGone(read, changes.gone, caller, signal)
+      if ('stop' in gone) return gone.stop
+      removed = gone.names
+      done.push(`Removed ${listOf(removed)}.`)
+    }
+    let moved = false
+    if (rowsOf(read.origin).length > 0) {
+      const ran = await updateHeld(read, caller, signal)
+      if ('failed' in ran) return ran.failed
+      const { result } = ran
+      const nothing = done.length === 0 ? 'Nothing was changed.' : 'Nothing else was changed.'
+      switch (result.outcome) {
+        case 'updated':
+          moved = true
+          settle(read)
+          break
+        case 'none':
+          if (changes.added.length === 0 && done.length === 0) return stopped(read, 'unchanged', result.words ?? UNCHANGED)
+          break
+        case 'kept': return stopped(read, 'cancelled', said(done, 'The version that was loaded is kept.'))
+        case 'cancelled': return stopped(read, 'cancelled', nothing)
+        case 'refused': return refuse(read.path, read.origin, result.refusals?.[0]?.code ?? 'reload', said(done, result.words.join(' ')), detailOf(result.refusals), read.bundleHash)
+        case 'stopped':
+        case 'paused': return refuse(read.path, read.origin, result.outcome, said(done, 'Something loaded from this folder waits for your OK, so nothing was reloaded.'), undefined, read.bundleHash)
+      }
+    }
+    let added: readonly string[] = []
+    if (changes.added.length > 0) {
+      const ran = await runInstall(read, caller, signal, moved ? [...done, 'The integrations already loaded were reloaded.'] : done)
+      if (!('ids' in ran)) return ran
+      added = changes.added.filter((item) => ran.ids.includes(item.id)).map((item) => item.declaration.name)
+    }
+    return loaded(read, rowsOf(read.origin).map((row) => row.id), changesLine({ added, updated: moved ? changes.moved : [], removed }))
   }
 
   async function loadFrom (read: FolderRead, path: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined, origin?: string): Promise<FolderOutcome> {
@@ -230,8 +306,8 @@ export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInsta
     if (last?.kind === 'refused' && last.bundleHash === read.bundleHash) return { ...base, state: { kind: 'refused', words: last.words, ...(last.detail === undefined ? {} : { detail: last.detail }) } }
     const pinned = await install.bundles.pinnedHash(origin) ?? bundleHash
     // A reload that found nothing to move for these very files has settled them: a folder whose integrations run none of its files keeps its old pin, so the pin cannot say.
-    const settled = last?.kind === 'unchanged' && last.bundleHash === read.bundleHash
-    return { ...base, state: settled || read.bundleHash === pinned ? { kind: 'loaded', count: rows.length } : { kind: 'changed' } }
+    const settled = (last?.kind === 'unchanged' || last?.kind === 'loaded') && last.bundleHash === read.bundleHash
+    return { ...base, state: (settled || read.bundleHash === pinned) && declaresWhatIsLoaded(read.manifest, origin, rows) ? { kind: 'loaded', count: rows.length } : { kind: 'changed' } }
   }
 
   return {

@@ -60,10 +60,11 @@ describe('what a card says of its state', () => {
 })
 
 describe('the last try of a folder', () => {
-  it('has words of its own only when it changed nothing and the folder is as loaded: the files were as loaded, or the person kept what ran', () => {
+  it('has words of its own only when the folder is as loaded: the files were as loaded, the person kept what ran, or a reload added, updated or removed entries', () => {
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'unchanged', words: 'Nothing changed since the last load.' } })).toBe('Nothing changed since the last load.')
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'cancelled', words: 'You kept what ran.' } })).toBe('You kept what ran.')
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'loaded', words: 'Loaded.' } })).toBeUndefined()
+    expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'loaded', words: 'Loaded 3 integrations. Added A and B.', changes: 'Added A and B.' } })).toBe('Added A and B.')
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'refused', words: 'No.' } })).toBeUndefined()
     expect(lastWords(FOLDER)).toBeUndefined()
   })
