@@ -123,6 +123,7 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       const entered = await waitForTab(chrome, { address: `ipfs://${partialRoot}/`, title: 'Partial app' }, 60_000)
       check(`the app opened (${JSON.stringify(entered.info)})`, entered.ok)
       check(`the capability switched on is granted (${JSON.stringify(savedGrants(userData, partialOrigin))})`, await waitFor(() => JSON.stringify(savedGrants(userData, partialOrigin)) === '["fs"]', 20_000))
+      await waitFor(() => savedCodeGrants(userData, partialOrigin).length > 0, 20_000)
       const kept = savedCodeGrants(userData, partialOrigin)
       check(`only the score group is granted, remembered and marked as asked at install (${JSON.stringify(kept)})`, kept.length === 1 && kept[0]?.row.startsWith('WEB3_SCORE_0_1/') === true && kept[0].askedAtInstall)
       const url = `${partialOrigin}/`
