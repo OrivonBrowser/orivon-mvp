@@ -17,6 +17,7 @@ import { createProtocolReplace } from '../integrations/protocol-replace.js'
 import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
+import { createPackageNames } from '../integrations/package-names.js'
 import { createTurns } from '../integrations/turns.js'
 import { listedSites } from '../preinstalled/listed.js'
 import { startPreinstalls } from '../preinstalled/start.js'
@@ -77,6 +78,8 @@ export const integrationInstallSubsystem: Subsystem = {
     const installDeps = {
       loader,
       integrations,
+      // Which site holds which package name: a private window reads the copy of the profile's and adds no package.
+      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession }),
       standards: { view: standards.view, providers: standards.providers },
       // Read at the moment of the question: the shield is published once the shell exists.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),

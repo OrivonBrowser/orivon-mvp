@@ -76,8 +76,8 @@ window.addEventListener('message', (event) => {
  * The site as a bundle: every file under files/, an entry page that asks for a code on request, and the manifest that declares both integrations.
  * @returns {Record<string, string | Uint8Array>} path -> content
  */
-/** @param {{ version?: string, uses?: string[], echo?: boolean, integrations?: object[] }} [options] */
-export function componentLogicSiteFiles ({ version = '1.0.0', uses = [], echo = false, integrations = componentLogicIntegrations({ uses, echo }) } = {}) {
+/** @param {{ appId?: string, version?: string, uses?: string[], echo?: boolean, integrations?: object[] }} [options] `appId` is the package name the manifest declares; a second copy added to one browser needs another. */
+export function componentLogicSiteFiles ({ appId = 'component.logic.example', version = '1.0.0', uses = [], echo = false, integrations = componentLogicIntegrations({ uses, echo }) } = {}) {
   const files = componentLogicFiles()
   const entry = new TextEncoder().encode('<!doctype html><meta charset="utf-8"><title>Calculator</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>A site whose integration computes in a WebAssembly component.<script src="app.js"></script></body>')
   const page = { 'app.js': new TextEncoder().encode(APP_SCRIPT) }
@@ -87,7 +87,7 @@ export function componentLogicSiteFiles ({ version = '1.0.0', uses = [], echo = 
     'index.html': entry,
     '.well-known/orivon.json': JSON.stringify({
       orivonApiVersion: 0,
-      id: 'component.logic.example',
+      id: appId,
       name: 'Calculator site',
       version,
       entry: 'index.html',

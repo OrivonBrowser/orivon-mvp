@@ -56,6 +56,6 @@ describe('the words an upload is shown in', () => {
     expect(failedWords('ceiling')).toContain(`${String(MAX_UPLOAD_SECONDS / 60)} minutes`)
     expect(failedWords('refused')).toMatch(/batch|storage/i)
     expect(failedWords('too-big')).toMatch(/folders/)
-    expect(failedWords('unreachable')).toMatch(/Settings/)
+    expect(failedWords('unreachable')).toMatch(/Swarm package/)
   })
 })

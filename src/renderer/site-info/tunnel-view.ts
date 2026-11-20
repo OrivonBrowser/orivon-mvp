@@ -1,5 +1,5 @@
 import type { BuiltInTunnelKind, SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
-import { createSwitch } from './switch.js'
+import { createSwitch } from '../pages/shared/grant-rows.js'
 import { backIcon, tunnelIcon } from './icons.js'
 import { ALWAYS_FAILED, TAB_TUNNEL_FAILED } from './tab-words.js'
 import { USES_TITLE } from './uses-model.js'

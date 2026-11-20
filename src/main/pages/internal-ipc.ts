@@ -7,7 +7,7 @@
 import { ipcMain } from 'electron'
 import type { IpcMainInvokeEvent, Session, WebContents } from 'electron'
 import { INTERNAL_COMMAND_CHANNEL } from '../channels.js'
-import { INTERNAL_SCHEME } from './internal-pages.js'
+import { INTERNAL_SCHEME, pageAt } from './internal-pages.js'
 import type { InternalPageId } from './internal-pages.js'
 import type { InternalPageRegistry } from './internal-registry.js'
 
@@ -41,7 +41,7 @@ export function authorizeCall (facts: CallFacts): InternalPageId | null {
   }
   // The address the shell opened it at: a page that has navigated elsewhere,
   // to another internal page included, is no longer the page it was.
-  return url.protocol === `${INTERNAL_SCHEME}:` && url.hostname === facts.registeredAs ? facts.registeredAs : null
+  return url.protocol === `${INTERNAL_SCHEME}:` && pageAt(url.hostname, url.pathname) === facts.registeredAs ? facts.registeredAs : null
 }
 
 interface Envelope {

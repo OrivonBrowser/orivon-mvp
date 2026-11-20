@@ -97,8 +97,8 @@ it('[app:integration-name-resolver-order-live][app:integration-ens-resolver-firs
     const cids = await identifiers()
     const answer = (cid: string): { ownerDefault: { type: string, value: string } } => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } })
     // The first resolver also holds an answer for a .eth name that the fixture ENS resolver holds too: whichever is asked first decides which page opens.
-    const firstResolver = await withDeclaredTree(fixturensResolverFiles({ title: 'First names', namespaces: ['.fixturens', '.eth'], names: { [NAME]: answer(cids.first), [SECOND_SITE]: answer(cids.first) } }))
-    const secondResolver = await withDeclaredTree(fixturensResolverFiles({ title: 'Second names', names: { [NAME]: answer(cids.second) } }))
+    const firstResolver = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.first.example', title: 'First names', namespaces: ['.fixturens', '.eth'], names: { [NAME]: answer(cids.first), [SECOND_SITE]: answer(cids.first) } }))
+    const secondResolver = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.second.example', title: 'Second names', names: { [NAME]: answer(cids.second) } }))
     const rig = await startRig({ firstResolver, secondResolver, ...PAGES }, {})
     const names = { [FIRST_SITE]: 'firstResolver', [SECOND_SITE]: 'secondResolver' }
     try {

@@ -2,6 +2,7 @@
   "format": "orivon-standard/1",
   "code": "BOLTZ_NET_0_1",
   "kind": "network-node",
+  "nodeKind": "other",
   "title": "Boltz swaps",
   "waitWords": "your Boltz node",
   "description": "Read the fees of a swap from Bitcoin to a Lightning payment, make one and follow it at Boltz. Only the browser's own payments ask it: a site's ask for it is answered as for a code nothing defines.",

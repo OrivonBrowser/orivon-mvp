@@ -10,6 +10,7 @@ const CHANGE_ELSEWHERE = 'Change this in a normal window.'
 export const privateWindowsSection: EntrySection = {
   id: 'private-windows',
   title: 'Private windows',
+  column: 'side',
   order: 80,
   render: (_rows, ctx, entry) => {
     const { settable, allowed, words } = entry.privateWindows

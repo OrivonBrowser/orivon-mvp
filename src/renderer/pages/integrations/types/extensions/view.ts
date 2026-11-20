@@ -71,7 +71,7 @@ function extensionContext (): PageContext {
   }
 }
 
-function frame (root: HTMLElement, info: TypeInfo, navigate: (path: string) => void, place: ExtensionPlace): Mounted {
+function frame (root: HTMLElement, navigate: (path: string) => void, place: ExtensionPlace): Mounted {
   const links = TABS.map((tab) => h('a', {
     className: 'tab-btn',
     href: pathFor(tab.view),
@@ -82,11 +82,7 @@ function frame (root: HTMLElement, info: TypeInfo, navigate: (path: string) => v
   const tabs = h('nav', { className: 'tabs ext-tabs', role: 'tablist' }, ...links)
   tabs.setAttribute('aria-label', 'Extensions')
   const inner = h('div', { className: 'ext-view' })
-  replaceChildren(root,
-    h('h2', { className: 'type-title', textContent: info.label }),
-    h('p', { className: 'type-blurb', textContent: info.blurb }),
-    tabs,
-    inner)
+  replaceChildren(root, tabs, inner)
   return { view: place.view, key: pathFor(place.view, place.id ?? undefined), inner, links }
 }
 
@@ -128,7 +124,7 @@ export const extensionsView: TypeView = {
     // A new place starts empty; a redraw of the same one keeps what is on screen until its data arrives.
     if (mounted === null || mounted.key !== key) {
       if (mounted !== null) EXTENSION_VIEWS[mounted.view].leave?.()
-      mounted = frame(root, info, ctx.navigate, asked)
+      mounted = frame(root, ctx.navigate, asked)
     }
     const here = mounted
     markTabs(here.links, asked)

@@ -45,6 +45,9 @@ export type RefusalCode =
   | 'update-too-many-rows'
   | 'kept-bundle'
   | 'list-unreadable'
+  | 'no-package-name'
+  | 'package-name-held'
+  | 'package-names-unreadable'
 
 export interface Refusal {
   readonly code: RefusalCode
@@ -127,6 +130,17 @@ export const keptBundle = (origin: string, kind: KeptBundleKind): Refusal =>
 export const listUnreadable = (words: string): Refusal =>
   refusal('list-unreadable', words)
 
+/** A site whose address gives no name to a package (a host label no name can hold, or more labels than a name may have) offers none, so it adds no integration. */
+export const noPackageName = (origin: string): Refusal =>
+  refusal('no-package-name', `${origin} cannot offer integrations: its address gives no name for the package they would make.`)
+
+/** `holder` is the origin that added a package of this name first and holds integrations of it now: only it may add to the package or update it. */
+export const packageNameHeld = (name: string, holder: string, origin: string): Refusal =>
+  refusal('package-name-held', `${origin} cannot add the package ${name}: ${holder} added a package of that name to this browser first, and only it may add to it or update it. Remove that package to free the name.`)
+
+export const packageNamesUnreadable = (): Refusal =>
+  refusal('package-names-unreadable', 'Orivon cannot read the file that keeps which site holds the name of each package, so it adds no integration until that file is moved out of the profile folder and Orivon is restarted.')
+
 export const noIntegrations = (origin: string): Refusal =>
   refusal('no-integrations', `${origin} does not offer any integrations.`)
 
@@ -205,6 +219,10 @@ export const reservedNamespace = (namespace: string): Refusal =>
 
 export const reservedScheme = (scheme: string): Refusal =>
   refusal('reserved-scheme', `${scheme} is not an address scheme an integration can serve here: the internet or Orivon already uses it.`)
+
+/** A link scheme that is, or starts with, a name the browser keeps for its own pages and links: no app takes its links, whatever the person would choose. */
+export const reservedLinkScheme = (scheme: string): Refusal =>
+  refusal('reserved-scheme', `${scheme}: Orivon keeps the links of this scheme for itself, so no app can take them.`)
 
 /** A link scheme an integration already serves as an address: its links open in the browser, so no app can take them. */
 export const claimedScheme = (scheme: string, by: string): Refusal =>

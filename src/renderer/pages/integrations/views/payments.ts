@@ -39,8 +39,6 @@ export function paymentsView (): TypeView {
       if (ctx.isPrivate) {
         typeListView.leave?.()
         replaceChildren(root,
-          h('h2', { className: 'type-title', textContent: info.label }),
-          h('p', { className: 'type-blurb', textContent: info.blurb }),
           h('div', { className: 'empty-state compact payments-private' }, h('strong', { textContent: PRIVATE_PAYMENTS })))
         return
       }

@@ -1,7 +1,7 @@
 // The uploads the browser is making or has just made, held apart from the call that began them: a call has a minute and an upload may take longer,
 // so the call answers `uploading` and the same call again joins the job. One job for each caller and folder. A job that ended well is remembered for
 // a while so the repeat of the call answers the reference again; one that failed is handed to the next call once, and the call after it starts afresh.
-// Settings reads the newest few as words, never with a content id, a reference or a batch.
+// The Swarm package page reads the newest few as words, never with a content id, a reference or a batch.
 
 import { MAX_UPLOAD_SECONDS, pausedWords, phaseOf, sendingWords } from '../../protocols/swarm-node/upload-clock.js'
 import type { FailedBecause } from '../../protocols/swarm-node/upload-clock.js'
@@ -119,7 +119,7 @@ export class UploadJobs {
     return found.end
   }
 
-  /** The uploads for Settings: those running, then those that ended, newest first. */
+  /** The uploads for the Swarm package page: those running, then those that ended, newest first. */
   view (): readonly JobView[] {
     const running = [...this.#running.values()].reverse().map((job): JobView => {
       const phase = job.phase()

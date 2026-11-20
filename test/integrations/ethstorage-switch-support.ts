@@ -47,19 +47,20 @@ function heldGrants (app: ElectronApplication, principal: string): Array<{ id: s
 /** The switch of the EthStorage need on the page of row `rowId`, and the words beside it. */
 export async function switchOf (running: ElectronApplication, chrome: Page, rowId: string): Promise<{ page: Page, words: string, typeWords: string, isOn: boolean }> {
   const page = await openIntegrations(running, chrome, entryPath(rowId))
-  const line = page.locator('#section-grants .entry-grant', { hasText: SWITCH_WORDS })
+  const line = page.locator('#section-grants .row', { hasText: SWITCH_WORDS })
   await line.waitFor({ timeout: 20_000 })
-  const type = page.locator('#section-grants .entry-grant', { hasText: 'Serves the pages of' }).first()
-  return { page, words: ((await line.textContent()) ?? '').trim(), typeWords: ((await type.textContent()) ?? '').trim(), isOn: await line.locator('input[type=checkbox]').isChecked() }
+  const type = page.locator('#section-grants .row', { hasText: 'Serves the pages of' }).first()
+  return { page, words: ((await line.textContent()) ?? '').trim(), typeWords: ((await type.textContent()) ?? '').trim(), isOn: await line.locator('.switch').getAttribute('aria-checked') === 'true' }
 }
 
 async function flip (running: ElectronApplication, chrome: Page, rowId: string, on: boolean): Promise<void> {
   const page = await openIntegrations(running, chrome, entryPath(rowId))
-  const line = page.locator('#section-grants .entry-grant', { hasText: SWITCH_WORDS })
+  const line = page.locator('#section-grants .row', { hasText: SWITCH_WORDS })
   await line.waitFor({ timeout: 20_000 })
-  const box = line.locator('input[type=checkbox]')
-  if (await box.isChecked() !== on) await line.locator('.switch').click()
-  expect(await waitFor(async () => await box.isChecked() === on, 20_000)).toBe(true)
+  const toggle = line.locator('.switch')
+  const isOn = async (): Promise<boolean> => await toggle.getAttribute('aria-checked') === 'true'
+  if (await isOn() !== on) await toggle.click()
+  expect(await waitFor(async () => await isOn() === on, 20_000)).toBe(true)
 }
 
 /** The views of the tabs at an address under `prefix`: a tab opened before the switch moved keeps the page it had until it is loaded again, so more than one may show it. */

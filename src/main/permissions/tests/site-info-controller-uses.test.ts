@@ -62,6 +62,20 @@ describe('createSiteInfoController -- the groups of standard codes a site holds'
     ])
   })
 
+  it('marks the rows of a standard the person switched off in Settings, reading the switch each time, and none while the registry that holds it cannot be read', () => {
+    let state: 'on' | 'off' = 'off'
+    const entries = () => [{ id: 'builtin:std-ETH_NET_0_1', type: 'standard', builtIn: true, state }, { id: 'builtin:std-IPFS_0_1', type: 'standard', builtIn: true, state: 'on' }]
+    const { broker, controller } = world({ integrations: { entries } as unknown as SubsystemContext['integrations'] })
+    allow(broker, 'ETH_NET_0_1', 'read')
+    allow(broker, 'IPFS_0_1', 'store')
+    expect(controller.usesFor(SITE).map((row) => [row.code, row.on, row.standardOff])).toEqual([['ETH_NET_0_1', true, true], ['IPFS_0_1', true, undefined]])
+    state = 'on'
+    expect(controller.usesFor(SITE).map((row) => row.standardOff)).toEqual([undefined, undefined])
+    const unread = world()
+    allow(unread.broker, 'ETH_NET_0_1', 'read')
+    expect(unread.controller.usesFor(SITE).map((row) => row.standardOff)).toEqual([undefined])
+  })
+
   it('lists nothing for a site that holds nothing, and for an address that is no origin', async () => {
     const { controller } = world()
     expect((await controller.siteInfoFor(SITE)).uses).toEqual([])

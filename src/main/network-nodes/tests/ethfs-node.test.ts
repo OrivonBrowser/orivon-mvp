@@ -579,7 +579,7 @@ describe('ETHFS_0_1 uploads', () => {
   })
 })
 
-describe('the EthFS row of the Network nodes list', () => {
+describe('the EthFS row of the Nodes list', () => {
   it('says what it uses on the line every row has, and carries no hand-written note beside it', () => {
     expect(networkNodeRows().filter((row) => row.id === ETHFS_NODE_ID)).toEqual([
       { builtIn: true, id: ETHFS_NODE_ID, type: 'network-node', key: 'ETHFS_0_1', name: 'EthFS', provides: ['ETHFS_0_1'], uses: [{ code: 'ETH_NET_0_1' }, { code: 'ETH_0_1' }], installedAt: 0 }

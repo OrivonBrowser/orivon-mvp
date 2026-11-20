@@ -1,9 +1,12 @@
-// What the UI holds of the registry, and what a view, an entry section and an index row are. The row and group
-// types are a copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values,
-// from main, so a change to one is made in both.
+// What the UI holds of the registry, and what a view, an entry section and an index row are. The row and group types are a
+// copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values, from main, so a change to one is made in both.
 import type { IntegrationType } from '../../../contracts/integrations.js'
+import type { NodeKind } from '../../../standards/module-format.js'
+import type { SearchFacts } from '../../../main/integrations/builtins/search.js'
 import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
+import type { GrantIconKind } from '../shared/grant-icons.js'
+import type { PackagesFeed } from './packages-feed.js'
 import type { Place } from './router.js'
 
 export type { IntegrationType }
@@ -43,6 +46,12 @@ export interface RowUse {
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
 export type FoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
 
+/** How many sites and integrations hold a grant of a standard that is off; a copy of `StandardHolders` in `src/main/integrations/page-rows.ts`. */
+export interface StandardHolders {
+  readonly sites: number
+  readonly integrations: number
+}
+
 export interface IntegrationRow {
   readonly id: string
   readonly key: string
@@ -66,6 +75,10 @@ export interface IntegrationRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name (`pages/shared/service-icon.ts`); never set on an installed row. */
   readonly icon?: string
+  /** The code a standard's row defines (`ETH_NET_0_1`); set on the rows of the standard type only. */
+  readonly code?: string
+  /** The sites and integrations that hold a grant of a standard that is off, which is refused while it is. Set on a standard row that is off and has holders. */
+  readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration: its switch and Forget act on that record, it has no grip and no page, and its key is the domain. */
   readonly found?: { readonly carrier: FoundCarrier }
   /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */
@@ -76,6 +89,8 @@ export interface IntegrationRow {
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
   readonly verified?: true
+  /** What a search engine's row is to the address bar: the mode it searches in, the id Settings keeps for it and the address it opens. Set on a row of the search type only. */
+  readonly search?: SearchFacts
   /** What the Web3 Score providers say of the integration, as the mark its row wears (`src/trust/integration-mark.ts`); absent for a row that is no integration's code to judge. */
   readonly mark?: IntegrationMark
 }
@@ -97,10 +112,17 @@ export interface IntegrationGroup {
   readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
+  /** The kind of node the group's code is, sent on every group of a network node: the list puts a heading over the groups of each kind. */
+  readonly nodeKind?: NodeKind
+  /** What the group's code is called, and what it serves in its module's words, on a group of a network node whose module the browser holds. */
+  readonly title?: string
+  readonly serves?: string
   /** A group of name resolvers whose names the internet's DNS answers: a move above its engine row is confirmed first. */
   readonly engineFirst?: true
   /** A line under the heading, for a scheme whose links open in the browser. */
   readonly note?: string
+  /** Set on the group of a link scheme: what its links do now (asking each time, an integration inside Orivon, or the system's app), and the rows that can open them inside Orivon; with none, the choice 'orivon' is unavailable. `setLinkChoice` sets it. */
+  readonly linkChoice?: { readonly current: 'ask' | 'orivon' | 'system', readonly openers: readonly ServingRow[] }
 }
 
 /** The place a record type no source gathers yet holds in the load order; none of a group's rows. */
@@ -215,8 +237,8 @@ export interface PageContext {
   readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */
   request: <T = Reply>(type: string, body?: object) => Promise<T>
-  /** A path of this UI, such as `/integrations/type/network-node` (`pathFor`). */
-  navigate: (path: string) => void
+  /** A path of this UI, such as `/integrations/type/network-node` (`pathFor`). `stay` is for a move inside one page (a code or a scheme chosen): it keeps the scroll place and the keyboard. */
+  navigate: (path: string, stay?: boolean) => void
   /** The address now: path, query and hash, as a link to it would read. */
   address: () => string
   /** Takes the person to another of the browser's pages, through main. */
@@ -234,6 +256,8 @@ export interface PageContext {
    * gesture on it is not cut. Any other draw (a place, a command's answer, an armed button) makes every row again.
    */
   readonly keepRows: boolean
+  /** The packages the index draws (the shelf, the providers of each type, the search), read from main while the index is on show. */
+  readonly packages: PackagesFeed
   /** Says something to a screen reader. */
   announce: (words: string) => void
   /** The words for the last thing main refused, shown above the list. */
@@ -279,13 +303,17 @@ export interface PageView {
   leave?: () => void
   /** As `TypeView.remark`. */
   remark?: (snapshot: Snapshot) => boolean
+  /** What stands at the right end of the line that holds the link back, over the view; null or absent leaves the line with the link alone. */
+  crumb?: (place: Place, ctx: PageContext) => HTMLElement | null
 }
 
 /** A part of an integration's page. Null leaves it out. */
 export interface EntrySection {
   readonly id: string
   readonly title: string
-  /** Sections run top to bottom by this number; the first is 10. */
+  /** The wide column, or the narrow one beside it (under it on a narrow page). */
+  readonly column: 'main' | 'side'
+  /** Sections run top to bottom by this number inside their column; the first is 10. */
   readonly order: number
   render: (rows: readonly IntegrationRow[], ctx: PageContext, entry: EntryDetail) => HTMLElement | null
   /**
@@ -312,6 +340,8 @@ export interface Host {
 export interface IndexLink {
   readonly id: string
   readonly label: string
+  /** The place the row opens. */
+  readonly place: Place
   /** What follows the section's name in the address it opens. */
   readonly rest: string
   readonly count: number | null
@@ -344,7 +374,10 @@ export interface LevelFact {
 /** One group of a code an integration uses, with the words and risk the install question drew it with. */
 export interface DetailUseGroup {
   readonly id: string
+  /** The module's own words for what the group lets the integration do. */
   readonly words: string
+  /** The row's words as the site-info popup words a site's row of the group: "Ethereum network (read)". */
+  readonly rowWords: string
   readonly risk: 'low' | 'medium' | 'high' | 'severe'
   /** The integration cannot do without it. */
   readonly required: boolean
@@ -355,6 +388,10 @@ export interface DetailUseGroup {
 
 export interface DetailUse {
   readonly code: string
+  /** The module's title, or the code itself when no module describes it. */
+  readonly title: string
+  /** The glyph of the code's rows. */
+  readonly icon: GrantIconKind
   readonly words: string
   readonly optional: boolean
   readonly why?: string
@@ -369,12 +406,15 @@ export interface DetailUse {
   readonly notAnswering?: string
   /** The groups of the code the entry lists, in the module's order; none for a code with no group to switch. */
   readonly groups?: readonly DetailUseGroup[]
+  /** The integration holds a grant of the code and the standard that defines it is off in Settings: the grant serves nothing until the standard is on. */
+  readonly standardOff?: true
 }
 
 export interface DetailGrant {
   readonly id: string
   readonly words: string
   readonly detail?: string
+  readonly icon: GrantIconKind
   readonly risk: number
   readonly optional: boolean
   readonly on: boolean
@@ -400,7 +440,7 @@ export interface EntryDetail {
   readonly uses: readonly DetailUse[]
   /** The metered groups the integration holds, with today's use; absent from an older answer. */
   readonly budgets?: readonly BudgetRow[]
-  readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number }>
+  readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number, readonly standardOff?: true }>
   readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   readonly turnedOffByOrivon?: string
@@ -408,3 +448,5 @@ export interface EntryDetail {
   /** Said above the Remove button: removing it leaves it unable to be added back for now. */
   readonly removeWarning?: string
 }
+
+export type { PackageMember, PackageCard, PackageDetail, PackagesAnswer, PackagePictureAnswer, PackageAnswer, PackageCandidate, FindPackageAnswer } from './package-types.js'

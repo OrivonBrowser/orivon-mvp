@@ -1,4 +1,4 @@
-// The publisher the process runs, for the parts of the shell that reach what it keeps without being handed it: Settings (the uploads under way) and
+// The publisher the process runs, for the parts of the shell that reach what it keeps without being handed it: the Swarm package page (the uploads under way) and
 // the Delete of a site (its feed keys). Set once, when the standards install; before that, and in a unit test, nothing is published.
 
 import type { FeedKeys } from './feed-keys.js'
@@ -10,7 +10,7 @@ export interface InstalledPublisher {
   readonly publisher: SwarmPublisher
   readonly jobs: UploadJobs
   readonly feeds: FeedKeys
-  /** The node the person named, which Settings names, checks, chooses and forgets. */
+  /** The node the person named, which the Swarm package page names, checks, chooses and forgets. */
   readonly ownNode: OwnNode
 }
 

@@ -70,6 +70,13 @@ describe('the engine row', () => {
     expect(rowsOf(accepted(remove(off, ref(installedId('a'), '*'))), '*')).toEqual(['Orivon:on'])
   })
 
+  it('does not keep a row above it on when Orivon turns that row off to keep a rule, which the person\'s own press is refused for', () => {
+    const above = accepted(move(seeded(engineRowOf('*'), installed(nameResolver('a', '*'), '*')), ref(installedId('a'), '*'), 0, { confirmed: true }))
+    const off = accepted(setState(above, ref('builtin:chromium', '*'), 'off'))
+    expect(setState(off, ref(installedId('a'), '*'), 'off', {})).toEqual({ ok: false, reason: 'engine-needed' })
+    expect(rowsOf(accepted(setState(off, ref(installedId('a'), '*'), 'off', { enforced: true })), '*')).toEqual(['A:off', 'Orivon:off'])
+  })
+
   it('may be switched off in another group, which keeps those names off DNS', () => {
     const entries = seeded(installed(nameResolver('a', '.orv'), '.orv'))
     expect(rowsOf(accepted(setState(entries, ref('builtin:chromium-orv', '.orv'), 'off')), '.orv')).toEqual(['A:on', 'Orivon:off'])

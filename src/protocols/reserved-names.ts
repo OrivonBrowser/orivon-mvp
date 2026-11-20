@@ -45,8 +45,11 @@ export const RESERVED_SCHEMES: ReadonlySet<string> = new Set([
   'javascript', 'mailto', 'view-source', 'ws', 'wss'
 ])
 
-/** Every scheme starting with one of these is Orivon's own (`orivon`) or Chromium's (`chrome-extension`, `chrome-search`). */
-export const RESERVED_SCHEME_PREFIXES: readonly string[] = ['orivon', 'chrome-']
+/** The scheme a web page may use for its one link into a package's page of the browser (`orvint://GUI/<package.name>`, read by `src/protocols/links/orvint.ts`). Kept apart from `orivon` so that nothing a page sends can name one of the browser's own pages. */
+export const ORVINT_SCHEME = 'orvint'
+
+/** Every scheme starting with one of these is Orivon's own (`orivon`, `orvint`) or Chromium's (`chrome-extension`, `chrome-search`). */
+export const RESERVED_SCHEME_PREFIXES: readonly string[] = ['orivon', ORVINT_SCHEME, 'chrome-']
 
 /**
  * The schemes the external-link gate never hands to the operating system (`NEVER_EXTERNAL` in `src/main/sessions/external-links.ts`, which a
@@ -61,7 +64,7 @@ export const NEVER_EXTERNAL_SCHEMES: readonly string[] = [
   'ms-msdt', 'search-ms'
 ]
 
-/** The link schemes the browser reads with a grammar of its own (`ROUTED_SCHEMES` in `src/main/integrations/builtins/link-schemes.ts`, held to this list by a unit test): none is hierarchical, so none can serve pages. */
+/** The link schemes the browser reads with a grammar of its own (each is one of `ROUTED_SCHEMES` in `src/main/integrations/builtins/link-schemes.ts`, which also holds `mailto`): none is hierarchical, so none can serve pages. */
 export const OWN_GRAMMAR_SCHEMES: readonly string[] = ['magnet', 'bitcoin', 'nostr']
 
 /**
@@ -83,8 +86,13 @@ const FIXED_RESERVED_SCHEMES: ReadonlySet<string> = new Set([
   ...IANA_PERMANENT_SCHEMES
 ])
 
+/** Whether `scheme` is, or starts with, one of the names Orivon and Chromium keep for their own schemes (`RESERVED_SCHEME_PREFIXES`), in any case. */
+export function hasReservedSchemePrefix (scheme: string): boolean {
+  const name = scheme.toLowerCase()
+  return RESERVED_SCHEME_PREFIXES.some((prefix) => name.startsWith(prefix))
+}
+
 /** Whether `scheme` is one of the fixed lists above or starts with a reserved prefix. The schemes a built-in descriptor serves are not in it: `isReservedScheme` in `src/integrations/reserved.ts` adds them. */
 export function isFixedReservedScheme (scheme: string): boolean {
-  const name = scheme.toLowerCase()
-  return FIXED_RESERVED_SCHEMES.has(name) || RESERVED_SCHEME_PREFIXES.some((prefix) => name.startsWith(prefix))
+  return FIXED_RESERVED_SCHEMES.has(scheme.toLowerCase()) || hasReservedSchemePrefix(scheme)
 }

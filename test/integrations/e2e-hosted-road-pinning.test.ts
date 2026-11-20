@@ -14,13 +14,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { FAILURE_WORDS } from '../../src/main/pinning/pin-wire.js'
+import { FAILURE_WORDS } from '../../src/packages/ipfs/main/pinning/pin-wire.js'
 import { startFixturePinningService } from '../apps/pinning-service/service.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { openSettings } from '../support/web3sites-kept-support.js'
+import { openPackagePage } from '../support/package-gui-support.js'
 import { hostedRefusals, nameFixtures } from './hosted-road-support.js'
 
 /** The name the browser has for the hosted service, which the run maps to a fixture on loopback. */
@@ -63,7 +63,7 @@ const credentials = (): string => existsSync(credentialsFile()) ? readFileSync(c
 const held = (): boolean => credentials().includes('"ipfs-pinning"')
 
 async function openSection (): Promise<Page> {
-  const page = await openSettings(app, chrome, '/pinning')
+  const page = await openPackagePage(app, chrome, 'orivon.ipfs')
   await page.waitForSelector('#row-pinning-service')
   return page
 }

@@ -51,10 +51,10 @@ export function libraryComponentIntegrations ({ library = true } = {}) {
 /**
  * The site as a bundle: every file under files/component/, an entry page and the manifest that declares the integrations.
  * `files` replaces or adds files (a test hand-edits one), and `integrations` replaces the declarations.
- * @param {{ library?: boolean, files?: Record<string, string | Uint8Array>, integrations?: object[] }} [options]
+ * @param {{ appId?: string, library?: boolean, files?: Record<string, string | Uint8Array>, integrations?: object[] }} [options] `appId` is the package name the manifest declares; a second copy added to one browser needs another
  * @returns {Record<string, string | Uint8Array>} path -> content
  */
-export function libraryComponentSiteFiles ({ library = true, files = {}, integrations = libraryComponentIntegrations({ library }) } = {}) {
+export function libraryComponentSiteFiles ({ appId = 'library.component.example', library = true, files = {}, integrations = libraryComponentIntegrations({ library }) } = {}) {
   const held = { ...libraryComponentFiles(), ...files }
   const entry = new TextEncoder().encode('<!doctype html><meta charset="utf-8"><title>Library hash</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>A site whose integration links a library.</body>')
   return {
@@ -62,7 +62,7 @@ export function libraryComponentSiteFiles ({ library = true, files = {}, integra
     'index.html': entry,
     '.well-known/orivon.json': JSON.stringify({
       orivonApiVersion: 0,
-      id: 'library.component.example',
+      id: appId,
       name: 'Library component site',
       version: '1.0.0',
       entry: 'index.html',

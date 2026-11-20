@@ -1,5 +1,6 @@
-// Visual QA of Integrations > Loading (Load sites from, in this order): the table at its default order, with a row lifted
-// mid-drag, and with the HTTP row switched on, and of the line Settings > Web3 shows for it; of the site info popover's Loaded from block and Load from page on a name with two records; of a
+// Visual QA of Integrations > Loading (the rule "First that answers", the PATH strip and the ladder of loaders): the page at its default
+// order from its top, at the ladder and at its foot, with a step lifted mid-drag, with the HTTP step switched on and in a narrow window,
+// and of the line Settings > Web3 shows for it; of the site info popover's Loaded from block and Load from page on a name with two records; of a
 // name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; of the line that
 // names a second source that sent different bytes; and of a site
 // holding a broad grant held back from its server (the question and the holding page), each in light and in dark, audited,
@@ -27,6 +28,7 @@ import { savedGrants } from '../web3/first-visit-support.js'
 import { chooseLoadFrom, heldQuestion, HOLDING_TITLE, pressHeld, startReaskRig } from '../web3/reask-support.js'
 import { openLoadedFrom } from '../support/site-info-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
+import { showRows } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { runCommand } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
@@ -53,15 +55,23 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 /** The room left under the table's foot when the page is shown from its foot, in px: enough to see that no line stands under the table, and little enough that the page heading above stays whole. */
 const ROOM_UNDER_TABLE = 24
 
-/** Shows the page from its top edge, from its end (the heading above the table leaves the window and the line under the table stands whole), or scrolled just far enough that the foot of the table stands `ROOM_UNDER_TABLE` above the window's foot, and leaves the pointer in the empty margin, so no row wears the hover look. */
-async function showTable (settings: Page, from: 'top' | 'foot' | 'end' = 'top'): Promise<void> {
-  await settings.evaluate(({ edge, room }) => {
-    const column = document.querySelector('.content')
+/** The width of the window in the narrow states, in px: at 640 and under the controls of a step move under its note. */
+const NARROW_WINDOW = 600
+
+/** The room left over the ladder's head when the page is shown from it, in px: its top corner stays whole. */
+const ROOM_OVER_LADDER = 16
+
+/** Shows the page from its top edge, with the ladder's head at the window's top edge (`ladder`), from its end (the rule above the ladder leaves the window and the line under it stands whole), or scrolled just far enough that the foot of the ladder stands `ROOM_UNDER_TABLE` above the window's foot, and leaves the pointer in the empty margin, so no row wears the hover look. */
+async function showTable (settings: Page, from: 'top' | 'ladder' | 'foot' | 'end' = 'top'): Promise<void> {
+  await settings.evaluate(({ edge, room, over }) => {
+    // The column of the page scrolls in a wide window, the frame around it in a narrow one.
+    const column = [document.querySelector('.content'), document.querySelector('.layout')].find((each) => each !== null && each.scrollHeight > each.clientHeight + 1) ?? null
     const table = document.querySelector('.load-order')
     column?.scrollTo(0, 0)
     if (edge === 'end') column?.scrollTo(0, column.scrollHeight)
+    if (edge === 'ladder' && column !== null && table !== null) column.scrollBy(0, Math.round(table.getBoundingClientRect().top - over))
     if (edge === 'foot' && column !== null && table !== null) column.scrollBy(0, Math.max(0, Math.ceil(table.getBoundingClientRect().bottom - (window.innerHeight - room))))
-  }, { edge: from, room: ROOM_UNDER_TABLE })
+  }, { edge: from, room: ROOM_UNDER_TABLE, over: ROOM_OVER_LADDER })
   await settings.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
   await settings.mouse.move(1270, 20)
 }
@@ -74,14 +84,27 @@ for (const scheme of SCHEMES) {
         const settings = await openIntegrations(app, chrome, '/loading')
         await settings.waitForSelector(ROWS)
         await prepareWindow(app)
-        await showTable(settings, 'foot')
+        await showTable(settings)
         check('eight rows are drawn', await settings.locator(ROWS).count() === 8)
         await state(check, app, `integrations-loading-${scheme}`, {
-          expected: 'orivon://settings/integrations/loading is open: the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, no line nested under it, and in the content a small link "Integrations" with a chevron pointing left before it over the heading "Loading" with a muted paragraph that starts "Load sites from, in this order." Under it "In this order" on the left and the muted hint "Drag", a dotted-grip character and "or press Alt+Up / Alt+Down" on the right, then one framed list of eight source rows and two more rows among them, all of the same height; the eight sources each start with a small grip of dots. 1 "Site Owner Default" (no badge) with a grey note and the control On | Off with On chosen. 2 an "IPFS" badge, "Orivon\'s IPFS node", a grey note starting "Verified. Runs on this computer", and On | Ask | Off with On chosen. 3 "Swarm", "Orivon\'s Swarm node", On chosen. 4 "EthFS", "Files on Ethereum", a grey note starting "Verified. Read through the Ethereum node you use", On chosen. 5 "IPFS", "Public gateways", Ask chosen. 6 "Web3", "Sites on Ethereum", a grey note starting "Not checked. Read by the integration that serves web3:// addresses", On chosen. Under them, before the two servers, two quieter rows, each starting with the same small grip of dots as the sources above and with no On | Off control: an "Arweave" badge, the grey words "No source yet" and a small button "Find one" at the right edge; then the same for a "Torrent" badge. Then 7 "HTTPS", "The site\'s server", On chosen. 8 "HTTP", "The site\'s server", a red "Unprotected" badge before its note, and the row dimmed with Off chosen. The sources, notes and controls line up in columns, long notes end in an ellipsis and nothing wraps or overlaps. Between each source\'s note and its control sits one small grey "Web?" mark (a small round grey dot before the word, no chip and no "!"), the same on all eight sources and on neither "No source yet" row; it ends before the control and never covers the note. No red wash, no warning line and no "Restore the recommended order" link are shown: the page is scrolled a little, so the foot of the table stands above the window foot with empty space under it, where a warning line or that link would be.',
+          expected: 'orivon://settings/integrations/loading is open: the Settings sidebar with its one line "Integrations" highlighted and a small orange dot at its right end, no line nested under it. In the content the line "Integrations / Loading" with a chevron before "Integrations", then the heading "LOADING" in large condensed capitals with a small round count "7" and a small tile holding a numbered-list glyph beside it, the button "Add from a site..." at the right edge, and a short accent-coloured bar under them. Under the bar the rule in much larger condensed capitals, "FIRST THAT ANSWERS", over the muted words "Loaders fetch a site\'s files from where its name points. The first one that answers is used." Under that one framed strip headed "PATH": "You open a name", then, each joined to the next by an arrow, "Orivon\'s IPFS node" (ringed as the one that answers), "Orivon\'s Swarm node", "Files on Ethereum", "Public gateways" with a small "asks first" tag, "Sites on Ethereum", "The site\'s server", and a dashed "The site\'s server" with a "skipped" tag, the HTTP loader that is off; the strip ends on a green-ringed "loaded by Orivon\'s IPFS node" on its own line. Under the strip the top of a framed card headed "LOADERS" with "6 of 7 on, in order" at its right edge and its first step: a ringed "1" on a vertical rail, a tile with Orivon\'s mark, "Site Owner Default" with a small grey "Web?" mark, "Built in" with a green dot and "Working", "Serves the owner\'s default record", the grey note "The record the name\'s owner set as its content, loaded through the rows of its type below", and at the right a switch that is on and two small arrows with the up arrow dimmed. The second step starts at the window foot. Nothing overlaps.',
           action: 'Opened orivon://settings/integrations/loading on a fresh profile.'
         })
 
+        await showTable(settings, 'ladder')
+        await state(check, app, `integrations-loading-ladder-${scheme}`, {
+          expected: 'The page scrolled so the framed card headed "LOADERS", with "6 of 7 on, in order" at its right edge, starts just under the window top, and the rule and the PATH strip are above the window. The steps stand on one vertical rail, each with a ringed number, a tile with the loader\'s mark, its name in the accent colour with a small grey "Web?" mark, a "Built in" line with a status dot and word ("Working", or "Needs setup: no Ethereum node" for the two that read Ethereum), a "Serves" line with a record-type chip and "records", a grey note, and at the right a switch and an up and a down arrow: 1 "Site Owner Default" with the up arrow dimmed; 2 "Orivon\'s IPFS node" with its number filled in the accent colour, the small accent words "ANSWERS FIRST" and an "Ask first" button; 3 "Orivon\'s Swarm node"; 4 "Files on Ethereum"; 5 "Public gateways", whose "Ask first" button is lit orange; 6 "Sites on Ethereum", cut by the window foot. All the switches are on, long notes end in an ellipsis and nothing overlaps.',
+          action: 'Scrolled the page until the card of loaders starts under the top of the window.'
+        })
+
+        await showTable(settings, 'foot')
+        await state(check, app, `integrations-loading-foot-${scheme}`, {
+          expected: 'The page scrolled so the foot of the card stands above the window foot, in the default order: step 5 "Public gateways" with its orange "Ask first" button, cut at the window top, then 6 "Sites on Ethereum"; the two quieter "No source yet" steps, 7 "Arweave" and 8 "Torrent", each with a dashed grey number, a dimmed tile, "Holds the place of", a record-type chip and "records", a "Find one" button and the arrows, and no switch; 9 "The site\'s server" with the chip "HTTPS"; and 10 "The site\'s server" with the chip "HTTP", dimmed, with a grey number, its switch off and a red "Unprotected" badge before its note "Anyone on the network can change what it sends", its down arrow dimmed. Under the steps a dashed rule and two grey paragraphs, "A loader that is off is skipped. Use the arrows to change which one is asked first." and one beginning "A name can carry several records", then the end of the card with room under it. No red wash, no red line and no "Restore the recommended order" link are shown.',
+          action: 'Scrolled the page until the foot of the card of loaders stands above the window foot.'
+        })
+
         await showTable(settings)
+        check('the HTTPS row and the Swarm row stand in the window together', await showRows(settings, ['https', 'swarm-node']))
         const grip = await settings.locator(`${ROWS}[data-id="https"] .drag-grip`).boundingBox()
         const above = await settings.locator(`${ROWS}[data-id="swarm-node"]`).boundingBox()
         if (grip === null || above === null) throw new Error('the table is not drawn')
@@ -91,7 +114,7 @@ for (const scheme of SCHEMES) {
         await settings.mouse.move(grip.x + grip.width / 2, above.y + 6, { steps: 8 })
         check('the HTTPS row is lifted and a drop line is drawn', await waitFor(async () => await settings.locator(`${ROWS}.drag-lifted`).count() === 1 && await settings.locator('.lo-list .drop-line:not([hidden])').count() === 1))
         await state(check, app, `integrations-loading-dragging-${scheme}`, {
-          expected: 'The same list with the "HTTPS" row lifted: it has a soft shadow and sits above its neighbours, and a thin line in the accent colour marks the gap above the "Swarm" row, between the "Orivon\'s IPFS node" row and the Swarm row; the Swarm row, which the pointer is over, is tinted grey. The other rows stay where they were, each source still wearing its grey "Web?" mark before its control (the lifted row too), and nothing else changed on the page. The pointer is the grabbing hand.',
+          expected: 'The ladder scrolled so steps 3 to 9 are in the window, with step 9, "The site\'s server" with the chip "HTTPS", lifted: it is a white card with a soft shadow that sits above its neighbours. A thin line in the accent colour marks the gap above step 3, "Orivon\'s Swarm node", between step 2 and step 3; the Swarm step, which the pointer is over, is tinted blue-grey. The other steps stay where they were, each with its ringed number on the rail, its mark tile, its name and grey "Web?" mark, its status line, its "Serves" line, its grey note, a switch and two arrows; the two quieter "No source yet" steps, 7 and 8 ("Arweave" and "Torrent"), have dashed grey numbers, a "Find one" button and the arrows, and no switch. Nothing overlaps. The pointer is the grabbing hand.',
           action: 'Pressed the HTTPS row\'s grip, moved it up to the top edge of the Swarm row and held the button.'
         })
         await settings.keyboard.press('Escape')
@@ -99,13 +122,13 @@ for (const scheme of SCHEMES) {
         check('Escape set the row down', await waitFor(async () => await settings.locator(`${ROWS}.drag-lifted`).count() === 0))
 
         await settings.mouse.move(1270, 20)
-        await settings.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^On$/ }).click()
-        await settings.locator(`${ROWS}[data-id="http"] .segmented button.armed`).click()
+        await settings.locator(`${ROWS}[data-id="http"] .lo-switch`).click()
+        await settings.locator(`${ROWS}[data-id="http"] .lo-switch.armed`).click()
         check('the HTTP row is on and marked', await waitFor(async () => await settings.locator(`${ROWS}[data-id="http"].unprotected`).count() === 1 && await settings.locator('.load-order .lo-warning').isVisible()))
         await showTable(settings, 'end')
         check('the red line is inside the window', await settings.locator('.load-order .lo-warning').evaluate((line) => { const box = line.getBoundingClientRect(); return box.top >= 0 && box.bottom <= window.innerHeight }))
         await state(check, app, `integrations-loading-http-on-${scheme}`, {
-          expected: 'The same list with the "HTTP" row switched on: the row has a light red wash, is no longer dimmed, its "Unprotected" badge is red and On is chosen in a red tint. The page is scrolled to its end, so the page heading "Integrations" with its sentence and its button is above the window and the red line under the list stands whole, with room under it: it reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected." The other seven rows and the two "No source yet" rows between the Web3 row and HTTPS are as before, every source (the HTTP row too, on its red wash) wearing its grey "Web?" mark before its control, nothing overlaps, no "Press again" is left on any button, and no "Restore the recommended order" link is shown, since the rows are in their recommended sequence.',
+          expected: 'The ladder scrolled to the end of the page after the HTTP step, number 10, "The site\'s server" with the chip "HTTP", was switched on: the step has a light red wash and is no longer dimmed, its switch is on, and a red "Unprotected" badge stands before its note "Anyone on the network can change what it sends". Under the steps one red line reads "HTTP sites load under their name in a secure tab, yet anyone on the network can change them. Such a page is marked Unprotected."; under it a dashed rule and the two grey foot paragraphs, the first "A loader that is off is skipped. Use the arrows to change which one is asked first.", the second beginning "A name can carry several records". The card ends with room under it. The down arrow of step 10 is dimmed, since nothing is below it, and steps 6 to 9 above are as they were. The page heading and the rule are above the window.',
           action: 'Pressed On on the HTTP row, then pressed it again when it asked.'
         })
       })
@@ -122,6 +145,7 @@ for (const scheme of SCHEMES) {
         await page.waitForSelector('.load-order .lo-empty')
         await prepareWindow(app)
         await showTable(page)
+        check('the Arweave row and the Web3 row stand in the window together', await showRows(page, ['builtin:no-source-arw', 'web3']))
         const grip = await page.locator('.load-order .lo-empty[data-record-type="arw"] .drag-grip').boundingBox()
         const above = await page.locator(`${ROWS}[data-id="web3"]`).boundingBox()
         if (grip === null || above === null) throw new Error('the table is not drawn')
@@ -131,16 +155,39 @@ for (const scheme of SCHEMES) {
         await page.mouse.move(grip.x + grip.width / 2, above.y + 6, { steps: 8 })
         check('the Arweave row is lifted and a drop line is drawn', await waitFor(async () => await page.locator('.load-order .lo-empty.drag-lifted').count() === 1 && await page.locator('.lo-list .drop-line:not([hidden])').count() === 1))
         await state(check, app, `integrations-loading-gap-dragging-${scheme}`, {
-          expected: 'orivon://settings/integrations/loading with the "Arweave" "No source yet" row lifted from between the "Web3" row and the "Torrent" row: it has a soft shadow and sits above its neighbours, its grip of dots, grey words "No source yet" and "Find one" button still in place, and a thin accent line marks the gap above the "Web3" row, between the "Public gateways" row and the Web3 row. The eight sources and the "Torrent" row keep their places, each source wearing its grey "Web?" mark before its control, and nothing overlaps. The pointer is the grabbing hand.',
+          expected: 'The ladder with the quieter "No source yet" step for "Arweave" (7) lifted from below the "Sites on Ethereum" step (6): a white card with a soft shadow, its dashed number, "Holds the place of Arweave records" and the "Find one" button still in place. A thin line in the accent colour marks the gap above the "Sites on Ethereum" step, between "Public gateways" (5) and it; the "Sites on Ethereum" step, under the pointer, is tinted blue-grey. The other steps keep their places, each with its number on the rail, mark tile, name and grey "Web?" mark, status line, note, switch and two arrows, and nothing overlaps. The pointer is the grabbing hand.',
           action: 'Pressed the grip of the Arweave No source yet row, moved it up to the top edge of the Web3 row and held the button.'
         })
         await page.mouse.up()
         check('the Arweave row sits between the gateways and Web3', await waitFor(async () => (await page.locator('.load-order .lo-list > li').evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id'] ?? ''))).join() === 'owner,ipfs-node,swarm-node,ethfs,ipfs-gateways,builtin:no-source-arw,web3,builtin:no-source-magnet,https,http'))
         await showTable(page, 'foot')
         await state(check, app, `integrations-loading-gap-moved-${scheme}`, {
-          expected: 'The list after the drop, ten rows of the same height in one frame. In order: the Site Owner Default, "IPFS" "Orivon\'s IPFS node", "Swarm" "Orivon\'s Swarm node", "EthFS" "Files on Ethereum", "IPFS" "Public gateways", then the quieter "Arweave" row with a grip of dots, the grey words "No source yet" and a small "Find one" button at the right edge, then "Web3" "Sites on Ethereum", then the "Torrent" "No source yet" row with its grip and "Find one" button, then "HTTPS", and last the dimmed red-badged "HTTP" row. The Arweave row has no On | Off control and no mark; each source wears its grey "Web?" mark before its control. Nothing is lifted, no drop line is drawn, no row is hovered, and "Restore the recommended order" is not shown since the eight sources are in their recommended sequence: the page is scrolled a little, so the foot of the table stands above the window foot with empty space under it, where that link would be.',
+          expected: 'The ladder after the drop, scrolled so the foot of its card stands above the window foot, in the order: "Public gateways" (5), then the quieter "Arweave" step (6) with a dashed number, its tile, "No source yet", "Holds the place of Arweave records" and a small "Find one" button at the right edge, then "Sites on Ethereum" (7), then the "Torrent" "No source yet" step (8) with its "Find one" button, then "The site\'s server" with the chip "HTTPS" (9), and last the dimmed "The site\'s server" with the chip "HTTP" (10): its switch is off and a red "Unprotected" badge stands before its note. Under the steps a dashed rule and the two grey foot paragraphs, with room under the card. Nothing is lifted, no drop line is drawn, no step is hovered, no red line is shown, and "Restore the recommended order" is not shown since the eight sources are in their recommended sequence.',
           action: 'Released the Arweave row above the Web3 row.'
         })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS * 2)
+
+  it(`Integrations > Loading keeps the ladder whole in a narrow window (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await runPhase('visual states of the Loading page in a narrow window', async (check) => {
+        const page = await openIntegrations(app, chrome, '/loading')
+        await page.waitForSelector(ROWS)
+        await prepareWindow(app, { width: NARROW_WINDOW, height: 800 })
+        await showTable(page)
+        checkState(check, await captureState(app, `integrations-loading-narrow-${scheme}`, {
+          expected: 'The page in a window 600 px wide: the Settings header over the page with its search field and one row of section names cut at the right edge, and the page filling the width. The line "Integrations / Loading"; the heading "LOADING" with its count "7" and glyph tile, and "Add from a site..." at the right edge of the same line; the accent bar; "FIRST THAT ANSWERS" in condensed capitals on one line over its two-line sentence; and the PATH strip in five short lines of steps that ends on the green-ringed "loaded by Orivon\'s IPFS node", every step whole. Under the strip the top of the card "LOADERS" with "6 of 7 on, in order" and the first step "Site Owner Default", its switch and arrows at the right edge. Nothing scrolls sideways and nothing overlaps.',
+          action: 'Opened orivon://settings/integrations/loading on a fresh profile in a window 600 px wide.'
+        }))
+        await showTable(page, 'ladder')
+        checkState(check, await captureState(app, `integrations-loading-narrow-ladder-${scheme}`, {
+          expected: 'The page in a window 600 px wide, scrolled so the card of loaders starts under the top of the window. Steps 1 to 4 stand on the rail, each with its ringed number, tile and name, status line, "Serves" line and grey note, and the switch and the two arrows stand under the note, in line with the text, instead of at the right edge; long notes wrap onto a second line instead of ending in an ellipsis. Step 2 has its number filled in the accent colour and the small accent words "ANSWERS FIRST". Nothing scrolls sideways and nothing overlaps.',
+          action: 'Scrolled the page until the card of loaders starts under the top of the window.'
+        }))
       })
     } finally {
       await closeElectron(app)
@@ -156,6 +203,7 @@ for (const scheme of SCHEMES) {
         await page.waitForSelector('.load-order .lo-empty')
         await prepareWindow(app)
         await showTable(page)
+        check('the two No source yet steps stand in the window together', await showRows(page, ['builtin:no-source-arw', 'builtin:no-source-magnet']))
         check('a row for each of the two record types nobody gathers', await page.locator('.load-order .lo-empty').count() === 2)
         const candidate = (id: string, name: string, detail: string, score: 1 | 2 | 3 | 4 | null): { option: { id: string, message: string, detail: string, score: 1 | 2 | 3 | 4 | null }, choose: () => void } =>
           ({ option: { id, message: `Add ${name} to the browser`, detail, score }, choose: () => {} })
@@ -172,7 +220,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(sheet)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `integrations-loading-find-one-${scheme}`, {
-          expected: 'orivon://settings/integrations/loading is open as in its default state, eight source rows with the "Arweave" and "Torrent" rows reading "No source yet" and a "Find one" button each between the "Web3" and "HTTPS" rows. Over the page a question panel floats under the address pill with the heading "Find a source for Arweave records", the sentence "Orivon has no source that loads Arweave records. Choose one to add to your browser." and three radio rows: "Add Arweave gateway to the browser" with the dim line "from Orivon Featured \u00b7 Score L3" and a small shield marked L3 at its right edge, "Add Permaweb mirror to the browser" with "from Orivon Featured \u00b7 Not rated" and a Not rated shield, and "Not now", which is the selected one (filled dot, framed row). Under them the buttons Cancel and Continue. The panel is whole inside the window, nothing is cut or overlaps, and no row of the table is hovered. Each source row wears its grey "Web?" mark before its control.',
+          expected: 'orivon://settings/integrations/loading is open, scrolled so the two "No source yet" steps stand in the window: step 7 with "Holds the place of Arweave records" and a "Find one" button, step 8 the same for Torrent, then step 9 "The site\'s server" (HTTPS), the dimmed HTTP step 10 and the start of the card\'s foot; the steps above are partly under the panel. Over the page a question panel floats under the address pill with the heading "Find a source for Arweave records", the sentence "Orivon has no source that loads Arweave records. Choose one to add to your browser." and three radio rows: "Add Arweave gateway to the browser" with the dim line "from Orivon Featured \u00b7 Score L3" and a small shield marked L3 at its right edge, "Add Permaweb mirror to the browser" with "from Orivon Featured \u00b7 Not rated" and a Not rated shield, and "Not now", which is the selected one (filled dot, framed row). Under them the buttons Cancel and Continue. The panel is whole inside the window, nothing is cut or overlaps, and no step is hovered.',
           action: 'Opened orivon://settings/integrations/loading on a fresh profile and asked the panel the question the Find one button opens when two catalogue entries list Arweave records, through the test hook.',
           pointer: 'keep'
         })

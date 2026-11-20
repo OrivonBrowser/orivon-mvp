@@ -17,7 +17,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
 import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
-import { openSettings } from '../support/web3sites-kept-support.js'
+import { openPackagePage } from '../support/package-gui-support.js'
 import { verifierListening } from './code-support.js'
 import { nameNode, OWN_TOKEN, startOwnBee } from './swarm-own-node-support.js'
 import type { OwnBee } from './swarm-own-node-support.js'
@@ -66,7 +66,7 @@ const nameOf = (host: string): string => `https://${host}:${String(bee.port)}`
 const hostsAsked = (): string[] => bee.seen.map((each) => String(each.headers.host).replace(/:\d+$/, ''))
 
 it('[app:swarm-own-node-name-judged-by-connection] keeps a node named by a name when its answers connect where the name was judged to lead, and keeps nothing and says so in words when an answer connected to this computer, counting it by kind and never by address', async () => {
-  const settings = await openSettings(app, chrome, '/swarm-storage')
+  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
   await settings.waitForSelector('#own-node-state')
 
   // The browser reports where each answer to a request of the node's connected, so a node by a name that is let through is asked and kept.

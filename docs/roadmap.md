@@ -19,6 +19,7 @@ In progress: links from other programs that open in Orivon. An `orivon:open?u=..
 ## Expected next
 
 - Integrations. Sites use IPFS, Swarm, Ethereum, names and Web3 Score by standard code (`orivon.use`), the person chooses the providers in `orivon://settings/integrations`, and a site can offer providers of its own, among them network nodes, name resolvers, tunnels, extensions, a dashboard for the new tab, sources that load content Orivon has no code for and, for the wallet, Accounts (a hardware wallet over USB), Cryptos and Address lists, that the person adds with one question. The built-in wallet is built on these codes, and so are payments: a site asks to be paid with `orivon.pay` and the browser shows the routes that can pay it, from a direct transfer to swaps through Uniswap, THORChain and Boltz and the facilitators a site brings.
+- The IPFS, Swarm and ENS protocol code leaves core for their packages. Today the pinning service and the Swarm storage and own-node pages are the code of the IPFS and Swarm packages (`src/packages/`), and the protocol code they stand on (`src/protocols/ipfs`, `swarm`, `ens`, the verifier and the light client) is still core's. Next, that code moves into the packages and runs through the integration host, so that core holds the organising machinery and no service.
 - Signed self-update: the check runs by default, installing always waits for the person's
   "Yes, install", and a manual download path is always offered.
 - Orivon Explore as a directory of apps.

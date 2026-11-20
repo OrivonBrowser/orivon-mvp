@@ -81,7 +81,10 @@ async function openEntry (app: ElectronApplication, chrome: Page, id: string): P
 }
 
 const texts = async (scope: Page | Locator, selector: string): Promise<string[]> => (await scope.locator(selector).allTextContents()).map((text) => text.trim())
-const useLines = async (page: Page): Promise<string[]> => await texts(page, '#section-uses .entry-use-line')
+// A use row is the words the site-info popup gives a site's row of it, then its code and who answers it.
+const useLines = async (page: Page): Promise<string[]> => await page.locator('#section-uses .use-row').evaluateAll((rows) =>
+  rows.map((row) => `${row.querySelector('.use-words')?.textContent ?? ''} | ${row.querySelector('.use-meta')?.textContent ?? ''}`))
+const CHANGE = '#section-chosen .chosen-row .link-button'
 const fileOf = (app: ElectronApplication, name: string): string => join(profileDirOf(app) ?? '', 'integrations', name)
 const grantsOf = (app: ElectronApplication): { providerOverrides: Record<string, string>, grants: Array<{ id: string, on: boolean }> } =>
   (JSON.parse(readFileSync(fileOf(app, 'grants.json'), 'utf8')) as { grants: Array<{ principal: string, providerOverrides: Record<string, string>, grants: Array<{ id: string, on: boolean }> }> }).grants.find((each) => each.principal === DESK_PRINCIPAL) as never
@@ -112,7 +115,7 @@ it('shows who an installed integration is, what it earned at install, what it ma
     expect(await texts(page, '#section-used-by p')).toEqual(['No site uses it yet.'])
 
     // Its grants: the one it cannot do without is labelled, the other is a switch that reaches its record.
-    const grants = page.locator('#section-grants .entry-grant')
+    const grants = page.locator('#section-grants .row')
     expect(await grants.first().textContent()).toBe('Connects to the network on its ownRequired')
     expect(await grants.first().locator('.switch').count()).toBe(0)
     await grants.nth(1).locator('.switch').click()
@@ -120,24 +123,28 @@ it('shows who an installed integration is, what it earned at install, what it ma
     expect(grantsOf(app).grants.find((item) => item.id === 'network-node')?.on).toBe(true)
 
     // What it uses: answered by the first provider the person ordered, a code nobody answers said so.
-    expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by First node', 'Bitcoin network · no provider yet'])
-    expect(await page.locator('#section-uses .entry-use').first().locator('.link-btn').textContent()).toBe('Change')
-    expect(await page.locator('#section-uses .entry-use').nth(1).locator('.link-btn').count()).toBe(0)
-    // The first code's group it cannot do without is labelled Required under its line; the second code is the one marked Optional.
-    expect(await texts(page, '#section-uses .badge')).toEqual(['Required', 'Optional'])
+    expect(await useLines(page)).toEqual([`Ethereum network (read) | ${READ} · First node`, `Bitcoin network (read) | BTC_NET_0_1_READONLY · No provider yet`])
+    // The one code with a choice to make is under 'Chosen for this integration', with Change; the one nobody answers is not.
+    expect(await texts(page, '#section-chosen .chosen-row .row-message')).toEqual(['Ethereum network: Browser default (First node)'])
+    expect(await page.locator(CHANGE).textContent()).toBe('Change')
+    expect(await page.locator('#section-uses .link-button').count()).toBe(0)
+    // The group it cannot do without is labelled Required, with no switch; the second code's group is a switch that is off and wears the Optional chip.
+    expect(await texts(page, '#section-uses .grant-state')).toEqual(['Required'])
+    expect(await texts(page, '#section-uses .use-optional')).toEqual(['Optional'])
+    expect(await page.locator('#section-uses .switch').count()).toBe(1)
 
     const callerBefore = await answering(app, DESK_PRINCIPAL)
     expect(callerBefore).toHaveLength(2)
     expect(callerBefore[1]).toBe('spare-eth')
 
     // [Change] opens the list: the browser's choice first, then the others.
-    await page.locator('#section-uses .entry-use').first().locator('.link-btn').click()
-    expect(await texts(page, '#section-uses .provider-choice')).toEqual(['Browser default (First node)', 'Spare node'])
-    expect(await page.locator('#section-uses .provider-choice input').first().isChecked()).toBe(true)
-    await page.locator('#section-uses .provider-choice', { hasText: 'Spare node' }).click()
-    expect(await waitFor(async () => (await useLines(page))[0] === 'Ethereum network (read) · answered by Spare node')).toBe(true)
-    expect(await page.locator('#section-uses .provider-choice').count()).toBe(0)
-    expect(await page.locator('#section-uses .entry-use').first().textContent()).toContain('Chosen for this integration alone.')
+    await page.locator(CHANGE).click()
+    expect(await texts(page, '#section-chosen .provider-choice')).toEqual(['Browser default (First node)', 'Spare node'])
+    expect(await page.locator('#section-chosen .provider-choice input').first().isChecked()).toBe(true)
+    await page.locator('#section-chosen .provider-choice', { hasText: 'Spare node' }).click()
+    expect(await waitFor(async () => (await useLines(page))[0] === `Ethereum network (read) | ${READ} · Spare node`)).toBe(true)
+    expect(await page.locator('#section-chosen .provider-choice').count()).toBe(0)
+    expect(await texts(page, '#section-chosen .chosen-row .row-message')).toEqual(['Ethereum network: Spare node'])
     expect(grantsOf(app).providerOverrides).toEqual({ [READ]: 'builtin:spare-node' })
 
     // Its own calls go to the row it was given; everyone else's go on as the person ordered.
@@ -145,10 +152,10 @@ it('shows who an installed integration is, what it earned at install, what it ma
     expect(await answering(app, 'https://bisq.eth')).toEqual(callerBefore)
 
     // The browser's choice again.
-    await page.locator('#section-uses .entry-use').first().locator('.link-btn').click()
-    expect(await page.locator('#section-uses .provider-choice input').nth(1).isChecked()).toBe(true)
-    await page.locator('#section-uses .provider-choice', { hasText: 'Browser default' }).click()
-    expect(await waitFor(async () => (await useLines(page))[0] === 'Ethereum network (read) · answered by First node')).toBe(true)
+    await page.locator(CHANGE).click()
+    expect(await page.locator('#section-chosen .provider-choice input').nth(1).isChecked()).toBe(true)
+    await page.locator('#section-chosen .provider-choice', { hasText: 'Browser default' }).click()
+    expect(await waitFor(async () => (await useLines(page))[0] === `Ethereum network (read) | ${READ} · First node`)).toBe(true)
     expect(grantsOf(app).providerOverrides).toEqual({})
     expect(await answering(app, DESK_PRINCIPAL)).toEqual(callerBefore)
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -160,7 +167,7 @@ it('shows who an installed integration is, what it earned at install, what it ma
 it('says on the row in the list what the page of the integration says it uses: the code, the integration chosen for it alone, and a chosen one that stopped answering', async () => {
   const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir, { providerOverrides: { [READ]: 'builtin:spare-node' } }) } })
   try {
-    const list = await openIntegrations(app, chrome, '/type/network-node')
+    const list = await openIntegrations(app, chrome, `/type/network-node?code=${CODE}`)
     const desk = list.locator('.irow', { hasText: 'Price desk' }).first()
     const uses = async (): Promise<string[]> => await texts(desk, '.row-uses')
     const lost = async (): Promise<string[]> => await texts(desk, '.row-uses-warn')
@@ -175,8 +182,8 @@ it('says on the row in the list what the page of the integration says it uses: t
 
     // The page of the integration reads the same facts.
     const page = await openEntry(app, chrome, DESK_ID)
-    expect(await useLines(page)).toEqual(['Ethereum network (read) · answered by First node', 'Bitcoin network · no provider yet'])
-    expect(await texts(page, '#section-uses .uses-warn')).toEqual(["Spare node is chosen for ETH_NET_0_1_READONLY but is not answering. The browser's order answers it instead."])
+    expect(await useLines(page)).toEqual([`Ethereum network (read) | ${READ} · First node`, 'Bitcoin network (read) | BTC_NET_0_1_READONLY · No provider yet'])
+    expect(await texts(page, '#section-chosen .uses-warn')).toEqual(["Spare node is chosen for ETH_NET_0_1_READONLY but is not answering. The browser's order answers it instead."])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -186,7 +193,7 @@ it('says on the row in the list what the page of the integration says it uses: t
 it('counts a node that is on as an answer only while it works: Helios, off in Settings for this run, leaves the row and the page of an integration with nothing that answers', async () => {
   const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
   try {
-    const list = await openIntegrations(app, chrome, '/type/network-node')
+    const list = await openIntegrations(app, chrome, `/type/network-node?code=${CODE}`)
     const desk = list.locator('.irow', { hasText: 'Price desk' }).first()
     const uses = async (): Promise<string[]> => await texts(desk, '.row-uses')
     const warned = async (): Promise<string[]> => await texts(desk, '.row-uses .uses-warn')
@@ -196,9 +203,9 @@ it('counts a node that is on as an answer only while it works: Helios, off in Se
     expect(await waitFor(async () => (await uses())[0] === 'Uses ETH_NET_0_1_READONLY: nothing answers it, BTC_NET_0_1_READONLY when there is one')).toBe(true)
     expect(await warned()).toEqual(['ETH_NET_0_1_READONLY: nothing answers it'])
     const page = await openEntry(app, chrome, DESK_ID)
-    expect(await useLines(page)).toEqual(['Ethereum network (read) · no provider yet', 'Bitcoin network · no provider yet'])
+    expect(await useLines(page)).toEqual([`Ethereum network (read) | ${READ} · No provider yet`, 'Bitcoin network (read) | BTC_NET_0_1_READONLY · No provider yet'])
     // A node that works answers again, and the line is grey.
-    await openIntegrations(app, chrome, '/type/network-node')
+    await openIntegrations(app, chrome, `/type/network-node?code=${CODE}`)
     expect(await request(list, { type: 'setState', id: 'builtin:first-node', key: READ, state: 'on' })).toEqual({ ok: true })
     expect(await waitFor(async () => (await uses())[0] === 'Uses ETH_NET_0_1_READONLY, BTC_NET_0_1_READONLY when there is one')).toBe(true)
     expect(await warned()).toEqual([])
@@ -280,8 +287,9 @@ it('says why Orivon turned an integration off, and gives it no switch and no way
     expect(await page.locator('.entry-turned-off').textContent()).toBe('Turned off by Orivon: It sent addresses away.')
     expect(await page.locator('#section-health .entry-state').count()).toBe(0)
     expect(await page.locator('#section-grants .switch').count()).toBe(0)
+    expect(await page.locator('#section-uses .switch').count()).toBe(0)
     expect(await page.locator('#section-private-windows').count()).toBe(0)
-    expect(await page.locator('#section-uses .link-btn').count()).toBe(0)
+    expect(await page.locator('#section-chosen .link-button').count()).toBe(0)
     expect(await texts(page, '.entry-actions .btn')).toEqual(['Remove'])
     expect(await request(page, { type: 'setState', id: DESK_ID, key: CODE, state: 'on' })).toEqual({ ok: false, reason: 'turned-off' })
     expect(mainOutput(app)).not.toContain('uncaught exception')

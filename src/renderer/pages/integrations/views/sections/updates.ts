@@ -6,6 +6,7 @@ import { frame, line } from './frame.js'
 export const updatesSection: EntrySection = {
   id: 'updates',
   title: 'Updates',
+  column: 'side',
   order: 70,
   render: (_rows, _ctx, entry) => {
     const held = heldBackWords(entry.update)

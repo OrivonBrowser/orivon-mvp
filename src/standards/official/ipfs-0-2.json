@@ -2,6 +2,7 @@
   "format": "orivon-standard/1",
   "code": "IPFS_0_2",
   "kind": "network-node",
+  "nodeKind": "network",
   "title": "IPFS",
   "waitWords": "your IPFS node",
   "description": "Read files from IPFS, keep files and whole folders on this computer through the IPFS node, look at a kept folder as a page and at how it runs, and publish it to the IPFS network under a lasting address.",

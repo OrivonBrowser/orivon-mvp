@@ -2,12 +2,13 @@
 // the middle, and a search box that finds any row. Every address is a place in
 // it (`orivon://settings/search`), so the address bar always says where the
 // person is and a link goes straight to a section.
-import { gearIcon } from '../shared/icons.js'
+import { gearIcon, searchGlassIcon } from '../shared/icons.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import { onArmEnded } from '../shared/armed.js'
 import { BodyHost, pageTitle } from './body-host.js'
 import type { Row, Section } from './model.js'
 import { attentionDot, groupLabelFor, NAV_ICON } from './nav.js'
+import { packageRowSections } from './package-rows.js'
 import { pathFor, placeFor, rowFromHash } from './router.js'
 import { renderRow } from './rows.js'
 import { searchRows } from './search.js'
@@ -64,14 +65,14 @@ function renderSectionBody (section: Section): HTMLElement {
 }
 
 function renderSearchBody (query: string): HTMLElement {
-  const hits = searchRows(sections, query, isShown)
+  const hits = searchRows([...sections, ...packageRowSections()], query, isShown)
   if (hits.length === 0) return h('p', { className: 'empty', textContent: `Nothing in Settings matches "${query}".` })
   return h('section', { className: 'section' },
     h('h2', { textContent: `${String(hits.length)} ${hits.length === 1 ? 'result' : 'results'}` }),
     h('div', { className: 'card' }, ...hits.map(({ section, row }) => h('button', {
       className: 'hit',
       type: 'button',
-      onclick: () => { go(section, row.id, row.rest) }
+      onclick: () => { if (row.opens === undefined) go(section, row.id, row.rest); else void state.openPage(row.opens.page, row.opens.path) }
     },
     h('div', { className: 'hit-body' },
       h('span', { className: 'hit-label', textContent: row.label }),
@@ -254,7 +255,7 @@ async function start (): Promise<void> {
     h('div', { className: 'layout' },
       h('nav', { className: 'sidebar' },
         h('div', { className: 'sidebar-head' }, gearIcon(), h('h1', { textContent: 'Settings' })),
-        search,
+        h('label', { className: 'sfield' }, searchGlassIcon(), search),
         h('div', { className: 'nav-scroll' }, nav)),
       content))
   render()

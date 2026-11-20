@@ -4,6 +4,7 @@ import { attentionDot } from '../settings/nav.js'
 import { searchRows } from '../settings/search.js'
 import { integrations } from '../settings/sections/integrations.js'
 import { listedSections } from '../settings/sections/index.js'
+import { packageRow } from '../settings/sections/integration-packages.js'
 import { INDEX } from '../integrations/registry.js'
 import { pathFor as integrationsPathFor, restFor } from '../integrations/router.js'
 
@@ -19,11 +20,11 @@ describe('the Integrations section', () => {
     expect(integrations.watchAttention).toBeTypeOf('function')
   })
 
-  it('has one searchable row for the section and one for each row of its index', () => {
+  it('has one searchable row for the section, one for the list of every package and one for each row of its index', () => {
     const places = INDEX.filter((item) => item !== 'separator')
-    expect(integrations.rows.map((row) => row.id)).toEqual(['integrations-add', ...places.map((item) => `integrations-${item.id}`)])
+    expect(integrations.rows.map((row) => row.id)).toEqual(['integrations-add', 'integrations-packages', ...places.map((item) => `integrations-${item.id}`)])
     for (const [index, item] of places.entries()) {
-      const row = integrations.rows[index + 1] as Row
+      const row = integrations.rows[index + 2] as Row
       expect(row.label).toBe(item.label)
       expect(row.rest, row.id).toBe(restFor(item.place))
       expect(row.help, row.id).not.toBe('')
@@ -43,6 +44,18 @@ describe('the Integrations section', () => {
     const hit = hits.find((each) => each.row.id === id)
     expect(hit, query).toBeDefined()
     expect(hit?.row.rest).toBe(id === 'integrations-add' ? '' : restFor(INDEX.filter((item) => item !== 'separator').find((item) => `integrations-${item.id}` === id)?.place ?? { view: 'health' }))
+  })
+
+  it('finds the list of every package, and the Info page of a package by its title, and says which place each opens', () => {
+    expect(searchRows([integrations], 'all packages', shown)[0]?.row).toMatchObject({ id: 'integrations-packages', rest: '/packages' })
+    const found = packageRow({ name: 'com.example.prices', title: 'Price desk', builtIn: false, verified: true, origin: 'https://prices.example', site: 'prices.example', members: [], hasGui: false })
+    expect(found).toMatchObject({ id: 'integrations-package-com.example.prices', label: 'Price desk', rest: '/package/com.example.prices' })
+    expect(found.help).toBe('The package com.example.prices. From prices.example.')
+    const own = packageRow({ name: 'orivon.ipfs', title: 'IPFS', builtIn: true, verified: false, summary: 'Fetches content by its id.', members: [], hasGui: true })
+    expect(own.help).toBe('Fetches content by its id.')
+    const hits = searchRows([{ ...integrations, rows: [found, own] }], 'price desk', shown)
+    expect(hits.map((hit) => hit.row.id)).toEqual(['integrations-package-com.example.prices'])
+    expect(searchRows([{ ...integrations, rows: [found, own] }], 'prices.example', shown)).toHaveLength(1)
   })
 
   it('finds the places by the section\'s own name too', () => {

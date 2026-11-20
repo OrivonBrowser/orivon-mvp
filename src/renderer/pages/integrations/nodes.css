@@ -1,0 +1,62 @@
+/* The Nodes page: the codes in a list at the left under the kind of node each is, the chosen code in a framed panel at the right, the PATH strip over
+   both. Below 900 px the codes stand above the chosen code. Its palette is play.css's (`--pwo-*`); the rows in the panel are the generic list's cards
+   (type-frame.css). */
+
+.integrations-body {
+  .nodes-split { display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: start; gap: 20px; }
+
+  .code-list { min-width: 0; padding: 6px 8px 10px; border: 1px solid var(--pwo-line); border-radius: 12px; background: var(--pwo-panel); }
+  .kind-head { display: flex; align-items: center; gap: 8px; margin: 10px 8px 4px; color: var(--pwo-dim); font-size: 12px; }
+  .kind-head .icon { flex: none; width: 15px; height: 15px; color: var(--pwo-acc); }
+  .code-lines { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+  .code-line { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; color: var(--pwo-text); text-decoration: none; }
+  .code-line:hover { background: var(--pwo-hover); }
+  .code-line:focus-visible { outline: 2px solid var(--pwo-acc); outline-offset: 2px; }
+  .code-line[aria-current='true'] { border-color: var(--pwo-acc); background: var(--pwo-raised); box-shadow: 0 0 14px var(--pwo-glow); }
+  .code-line > .icon { flex: none; width: 15px; height: 15px; margin-left: auto; color: var(--pwo-dim); }
+  .code-line[aria-current='true'] > .icon { color: var(--pwo-acc); }
+  .code-tile { display: grid; place-items: center; flex: none; width: 34px; height: 34px; overflow: hidden; border: 1px solid var(--pwo-line); border-radius: 9px; background: var(--pwo-well); color: var(--pwo-text); font-size: 18px; object-fit: contain; }
+  img.code-tile { padding: 0; }
+  .code-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+  .code-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .code-key { color: var(--pwo-dim); font-size: 11.5px; overflow-wrap: anywhere; }
+  .code-answer { color: var(--pwo-dim); font-size: 12px; overflow-wrap: anywhere; }
+  .code-key, .code-chip, .detail-title.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+  /* The chosen code, framed as the PATH strip is. */
+  .group.code-detail { position: relative; min-width: 0; margin-top: 0; padding: 20px 22px 22px; border: 1px solid var(--pwo-line); border-radius: 12px; background: var(--pwo-panel); }
+  .code-detail::before, .code-detail::after { content: ''; position: absolute; width: 14px; height: 14px; border: 0 solid var(--pwo-acc); pointer-events: none; }
+  .code-detail::before { top: -5px; left: -5px; border-top-width: 1px; border-left-width: 1px; border-top-left-radius: 4px; }
+  .code-detail::after { right: -5px; bottom: -5px; border-right-width: 1px; border-bottom-width: 1px; border-bottom-right-radius: 4px; }
+  .code-detail .detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0; color: var(--pwo-text); font-size: 26px; font-weight: 600; line-height: 1.1; letter-spacing: normal; }
+  .detail-glyph { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border: 1px solid var(--pwo-line); border-radius: 9px; background: var(--pwo-raised); color: var(--pwo-acc); }
+  .detail-glyph .icon { width: 18px; height: 18px; }
+  .detail-title { min-width: 0; text-transform: uppercase; letter-spacing: 0.06em; overflow-wrap: anywhere; }
+  .detail-title.mono { font-size: 18px; text-transform: none; letter-spacing: 0; }
+  .code-chip { padding: 2px 9px; border: 1px solid var(--pwo-line); border-radius: 6px; background: var(--pwo-well); color: var(--pwo-text); font-size: 12.5px; font-weight: 400; letter-spacing: 0; }
+  .serves { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 10px 0 0; color: var(--pwo-text); }
+  .serves-label { color: var(--pwo-dim); font-size: 12px; }
+  .detail-sub { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 22px 0 8px; padding-top: 16px; border-top: 1px dashed var(--pwo-line); }
+  .detail-sub h4 { margin: 0; color: var(--pwo-text); font-size: 14px; }
+  .detail-sub span { color: var(--pwo-dim); font-size: 13px; }
+  /* A provider's name wraps in the panel instead of being cut: a long one ("THORNode (Nine Realms, Liquify)") is the code's only way to be told apart. */
+  .code-detail .row-name { white-space: normal; overflow-wrap: anywhere; }
+  .code-detail .foot { max-width: 68ch; margin: 14px 0 0; color: var(--pwo-dim); font-size: 13px; }
+
+  /* The providers' rows are laid out for the room the panel has, not the window's: beside the list, a panel under about 720 px has no room for a
+     status column and a name side by side, so the status takes a line of its own under the name, as it does in a narrow window (style.css). */
+  .code-detail { container: code-detail / inline-size; }
+  @container code-detail (max-width: 720px) {
+    .code-detail .irow { flex-wrap: wrap; row-gap: 6px; }
+    .code-detail .row-main { flex-basis: 40%; }
+    .code-detail .irow .row-health { flex-basis: 100%; order: 5; padding-left: 4px; }
+  }
+
+  @media (max-width: 900px) {
+    .nodes-split { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .group.code-detail { padding: 16px 14px 18px; }
+    .code-detail .detail-head { font-size: 22px; }
+  }
+}

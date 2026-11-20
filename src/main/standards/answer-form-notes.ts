@@ -17,6 +17,19 @@ export function noteWrongForm (code: string, fn: string): void {
   })
 }
 
+/**
+ * Notes that an ask for a code of `moduleCode` was refused because the person switched its standard off (Settings > Integrations > Standards): a call a held grant would
+ * have let through, or a request for the code. Counted like `noteWrongForm`, by the standard only: never the site, the integration or the code as it was asked.
+ */
+export function noteSwitchedOff (moduleCode: string): void {
+  const official = Object.hasOwn(OFFICIAL_MODULE_SHA256, moduleCode)
+  noteProblem({
+    area: 'standards',
+    summary: official ? `An ask for ${moduleCode} was refused because its standard is switched off.` : 'An ask for an installed standard was refused because it is switched off.',
+    code: 'standard-off'
+  })
+}
+
 const REFUSALS = {
   'argument-form': { official: (code: string, fn: string) => `A call of ${fn} of ${code} was refused for an argument the standard does not allow.`, other: 'A call of an installed standard was refused for an argument it does not allow.' },
   'sole-answerer': { official: (code: string, fn: string) => `A call of ${fn} of ${code} ended at its first provider, which the standard lets alone answer.`, other: 'A call of an installed standard ended at its first provider, which it lets alone answer.' },

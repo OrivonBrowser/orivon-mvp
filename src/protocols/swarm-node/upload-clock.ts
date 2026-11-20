@@ -50,10 +50,10 @@ export function failedWords (because: FailedBecause): string {
   switch (because) {
     case 'no-peer': return `No peer took a chunk for ${String(CHUNK_TIMEOUT_SECONDS)} seconds, so the upload stopped. Nothing of it is promised to stay. Try again in a while.`
     case 'ceiling': return `The upload ran for ${String(MAX_UPLOAD_SECONDS / 60)} minutes without finishing and was stopped. Nothing of it is promised to stay. Try again with a smaller folder.`
-    case 'refused': return 'The node refused the upload: the storage cannot take it. Open Settings, Swarm storage to see the batch.'
+    case 'refused': return 'The node refused the upload: the storage cannot take it. Open the Swarm package in Integrations to see the batch.'
     case 'too-big': return 'The node cannot list this many files side by side in its index, so nothing was uploaded. Put the files in folders and try again.'
-    case 'unreachable': return 'Orivon\'s Swarm node did not answer. Check Settings, Swarm storage, then try again.'
-    case 'unauthorized': return 'The node refused the request. Check Settings, Swarm storage, then try again.'
+    case 'unreachable': return 'Orivon\'s Swarm node did not answer. Check the Swarm package in Integrations, then try again.'
+    case 'unauthorized': return 'The node refused the request. Check the Swarm package in Integrations, then try again.'
     case 'unverified': return 'The node answered, but what it holds under that reference is not the folder that was sent, so Orivon did not accept it.'
   }
 }

@@ -23,15 +23,17 @@
 // this file stays under the 500-line limit (Rule 2). Several helpers below
 // are exported for that file's use only, not for any outside consumer.
 
-import type { ConsentGranularity, Manifest } from '../../contracts/index.js'
+import type { Manifest } from '../../contracts/index.js'
 import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES, collisionKey, isValidCanonicalPath } from '../../broker/policy/canonical-path.js'
 import { ownProperty } from '../../broker/policy/own-property.js'
 import { compareVersions } from '../../broker/policy/update.js'
 import { DDOC_PATH } from '../ddoc-declaration.js'
+import { readConsentGranularity, readCrossOriginIsolated } from './app-flags.js'
 import { readCapabilities } from './capabilities.js'
 import { readDomain } from './domain.js'
 import { readIntegrations } from './integrations.js'
 import { readOrIgnore } from './integration-values.js'
+import { readPackage } from './package-info.js'
 import { readStandards } from './standards.js'
 import { readSupport } from './support.js'
 import { readWidgets } from './widgets.js'
@@ -86,12 +88,7 @@ const MAX_NAME_LENGTH = 200
 const MAX_VERSION_LENGTH = 256
 const MAX_ENTRY_LENGTH = 1024
 
-const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'support', 'integrations', 'standards', 'widgets']
-
-// The two literals contracts/manifest.ts's ConsentGranularity actually has --
-// kept here, not derived from the type, because TypeScript erases that type
-// at runtime and this array is what the runtime check below is against.
-const CONSENT_GRANULARITIES: readonly ConsentGranularity[] = ['all-or-nothing', 'per-capability']
+const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'support', 'integrations', 'package', 'standards', 'widgets']
 
 /**
  * Two slots are reserved off MAX_BUNDLE_ENTRIES, not one. fetch/bundle.ts
@@ -129,16 +126,16 @@ export const MAX_MANIFEST_BYTES = MAX_ASSETS * ASSET_LINE_BYTES + NON_ASSET_ALLO
 // any more -- renamed accordingly. A bidi override in `name` renders in the
 // grant prompt as a different string than it compares as (T25's RLO
 // filename-spoof trick); a zero-width character in `id` renders identically
-// to another id while comparing unequal, defeating the T18 collision check.
+// to another id while comparing unequal, defeating the hold that gives a package name to one origin.
 // Exported for manifest/capabilities.ts's curve-name check.
 export const UNSAFE_TEXT_CHARS = /[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/
 
 /**
  * A high surrogate not followed by its low half, or a low surrogate not
  * preceded by its high half. An unpaired surrogate encodes inconsistently
- * across storage and display, a risk for the T18 collision-surfacing
- * requirement this file's `id` checks already exist for: two ids that are
- * "the same" at one layer and not at another.
+ * across storage and display, a risk for the package-name hold this file's
+ * `id` checks exist for: two ids that are "the same" at one layer and not at
+ * another.
  * `id` only, not `name` -- name is free-form display text where an unpaired
  * surrogate is merely a rendering glitch, not an identity collision risk.
  */
@@ -373,37 +370,6 @@ function readAssets (value: Record<string, unknown>, entry: string): readonly st
   })
 }
 
-/**
- * `consentGranularity` (contracts/manifest.ts's own doc comment carries the
- * design reasoning -- not repeated here, Rule 1). Absent is legal and left
- * OUT of the returned object entirely, the same "only add when defined"
- * convention `assets` already uses below -- the contract's own "omitted
- * means 'all-or-nothing'" default is a fact for a CALLER to apply, not a
- * value this parser should invent and hand back as if the manifest had
- * written it.
- */
-function readConsentGranularity (value: Record<string, unknown>): ConsentGranularity | undefined {
-  const raw = ownProperty(value, 'consentGranularity', isAny)
-  if (raw === undefined) return undefined
-  if (typeof raw !== 'string' || !(CONSENT_GRANULARITIES as readonly string[]).includes(raw)) {
-    reject(`consentGranularity must be "all-or-nothing" or "per-capability", got ${describeValue(raw)}`)
-  }
-  return raw as ConsentGranularity
-}
-
-/**
- * `crossOriginIsolated` (contracts/manifest.ts's own doc carries the reasoning):
- * `true` is the only accepted value. `false` is rejected rather than read as
- * absent, the same "presence, not a value, is the ask" rule the capability
- * flags follow, so a manifest never says one thing and means another.
- */
-function readCrossOriginIsolated (value: Record<string, unknown>): true | undefined {
-  const raw = ownProperty(value, 'crossOriginIsolated', isAny)
-  if (raw === undefined) return undefined
-  if (raw !== true) reject(`crossOriginIsolated must be true when present, got ${describeValue(raw)}`)
-  return true
-}
-
 // --- top level ---------------------------------------------------------------
 
 function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> {
@@ -461,6 +427,7 @@ function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> 
   const domain = readDomain(value)
   const support = readSupport(value)
   const { integrations, ignored: ignoredIntegrations } = readOrIgnore(pinned, 'integrations', () => readIntegrations(value, pinned), { integrations: undefined })
+  const { info: packageInfo, ignored: ignoredPackage } = readOrIgnore(pinned, 'package', () => readPackage(value), { info: undefined })
   const { standards, ignored: ignoredStandards } = readOrIgnore(pinned, 'standards', () => readStandards(value), { standards: undefined })
   const { widgets, ignored: ignoredWidgets } = readOrIgnore(pinned, 'widgets', () => readWidgets(value), { widgets: undefined })
 
@@ -477,10 +444,11 @@ function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> 
     ...(domain !== undefined && { domain }),
     ...(support !== undefined && { support }),
     ...(integrations !== undefined && { integrations }),
+    ...(packageInfo !== undefined && { package: packageInfo }),
     ...(standards !== undefined && { standards }),
     ...(widgets !== undefined && { widgets })
   }
-  return { manifest, ignoredFields: unknownKeys(value, MANIFEST_KEYS), ignoredIntegrations: [...ignoredIntegrations, ...ignoredStandards, ...ignoredWidgets] }
+  return { manifest, ignoredFields: unknownKeys(value, MANIFEST_KEYS), ignoredIntegrations: [...ignoredIntegrations, ...ignoredPackage, ...ignoredStandards, ...ignoredWidgets] }
 }
 
 function parseJsonText (text: string): unknown {

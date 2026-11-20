@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import { INTEGRATION_LIMITS } from '../../../contracts/index.js'
+import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../../contracts/index.js'
 import { createInstalledIcons } from '../installed-icons.js'
 import type { FetchedBundle, IntegrationBundles } from '../integration-bundles.js'
 import { icoOf, pngOf, svgOf, text } from './icon-fixtures.js'
@@ -157,5 +157,36 @@ describe('createInstalledIcons.fromFetched', () => {
   it('draws no icon when the file cannot be read', async () => {
     const failing = { ...bundlesOver({}), readFetched: async () => { throw new Error('staging gone') } }
     expect(await createInstalledIcons(failing).fromFetched(fetched, withIcon('a', 'Acme', 'icon.png'), entries)).toBeUndefined()
+  })
+})
+
+describe('createInstalledIcons.picturesFor', () => {
+  const entries = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'))
+  const banner = text(svgOf(`<desc>${'x'.repeat(INTEGRATION_LIMITS.iconBytes)}</desc>`))
+  const named = (title: string, path: string, origin = ORIGIN): { readonly origin: string, readonly title: string, readonly path: string } => ({ origin, title, path })
+
+  it('gives the data URL of the good picture a package names, by its origin, which may be larger than an icon', async () => {
+    const urls = await createInstalledIcons(bundlesOver({ 'banner.svg': banner, 'icon.png': GOOD })).picturesFor([named('Acme prices', 'banner.svg'), named('Other prices', 'icon.png', 'https://other.example')], entries)
+    expect([...urls.keys()]).toEqual([ORIGIN, 'https://other.example'])
+    expect(urls.get(ORIGIN)).toMatch(/^data:image\/svg\+xml;base64,/)
+  })
+
+  it('gives nothing for a picture past the size a package may name, one that fails, or one that is not there', async () => {
+    const icons = createInstalledIcons(bundlesOver({ 'huge.bin': new Uint8Array(PACKAGE_LIMITS.pictureBytes + 1), 'bad.svg': text(svgOf('<script/>')) }))
+    expect((await icons.picturesFor([named('A', 'huge.bin'), named('B', 'bad.svg', 'https://b.example'), named('C', 'missing.png', 'https://c.example')], entries)).size).toBe(0)
+  })
+
+  it('never draws a picture beside the name of a built-in, or one that is a built-in\'s mark', async () => {
+    const mark = readFileSync(new URL('../../../renderer/assets/integrations/helios.png', import.meta.url))
+    const icons = createInstalledIcons(bundlesOver({ 'icon.png': GOOD, 'helios.png': mark }))
+    expect((await icons.picturesFor([named('Helios', 'icon.png')], entries)).size).toBe(0)
+    expect((await icons.picturesFor([named('Feeds', 'helios.png')], entries)).size).toBe(0)
+    expect((await icons.picturesFor([named('Heliosphere', 'icon.png')], entries)).size).toBe(1)
+  })
+
+  it('reads nothing when no files are pinned for the site', async () => {
+    const files = bundlesOver({ 'icon.png': GOOD }, null)
+    expect((await createInstalledIcons(files).picturesFor([named('Acme', 'icon.png')], entries)).size).toBe(0)
+    expect(files.reads).toEqual([])
   })
 })

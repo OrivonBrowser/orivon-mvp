@@ -7,6 +7,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import type { CodeProvider, ProviderTable } from '../../standards/standard-router.js'
 import type { InstallPlanDeps } from '../install-plan.js'
+import { createPackageNames } from '../package-names.js'
 import type { StandardsRead } from '../planned-uses.js'
 import { ORIGIN } from './support.js'
 
@@ -49,8 +50,9 @@ export function providerTable (...providers: CodeProvider[]): ProviderTable {
 
 export const ROOT: ContentAddress = { cid: 'bafyroot', via: 'ipfs', pointersVerified: true }
 
-export const manifestRead = (integrations: readonly Integration[] | undefined, origin = ORIGIN): FirstManifest =>
-  ({ kind: 'app', canonicalOrigin: origin, manifest: { integrations } as unknown as Manifest, bytes: new Uint8Array([1]), content: ROOT })
+/** `over` is the rest of the manifest: its `id`, `name` and `package`. */
+export const manifestRead = (integrations: readonly Integration[] | undefined, origin = ORIGIN, over: Record<string, unknown> = {}): FirstManifest =>
+  ({ kind: 'app', canonicalOrigin: origin, manifest: { integrations, ...over } as unknown as Manifest, bytes: new Uint8Array([1]), content: ROOT })
 
 export interface Spy {
   readonly deps: InstallPlanDeps
@@ -61,7 +63,8 @@ export function planDeps (read: FirstManifest, over: Partial<InstallPlanDeps> = 
   const reads: string[] = []
   const deps: InstallPlanDeps = {
     loader: { readManifest: async (url) => { reads.push(url); return read } },
-    integrations: { entries: () => [], privateSession: false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, roomForRecords: () => 1024, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined },
+    integrations: { entries: () => [], privateSession: false, holdsUnreadable: () => false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, roomForRecords: () => 1024, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined },
+    packageNames: createPackageNames({ userData: undefined }),
     standards: standardsWith(),
     softeningFor: async () => ({ level: undefined, badge: { level: 3 } }),
     now: () => 77,

@@ -2,8 +2,7 @@
 // stops announcing it, and read what it holds of the folders a page lists. None of it can fail the call it rides on: the announce has already happened, and a
 // service that cannot be asked is a state the page reads, not an error. Durable: the service comes in.
 
-import type { PinReading, PinningService } from '../pinning/pinning-service.js'
-import type { ReleaseOutcome } from '../pinning/pinning-stats.js'
+import type { PinReading, PinningService, ReleaseOutcome } from './pin-port.js'
 
 /** Who stopped announcing a folder: the caller, the origin its partition follows and the tab it ran in. */
 export interface Withdrawer {

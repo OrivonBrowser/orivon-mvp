@@ -1,4 +1,4 @@
-// How a report reads what the person's pinning service was asked, without importing it: src/main/pinning/ fills the reader once, when the service is
+// How a report reads what the person's pinning service was asked, without importing it: the IPFS package (src/packages/ipfs/) fills the reader once, when the service is
 // installed. Before that, and in a unit test, no service is set and nothing was asked.
 import type { PinningReading } from './publishing-stated.js'
 

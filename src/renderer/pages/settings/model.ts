@@ -53,6 +53,8 @@ export interface Row {
   readonly group?: string
   /** In a section with a body: the place a search hit for this row opens, as `/<place>` with its query and hash. */
   readonly rest?: string
+  /** A row that is not drawn in Settings but found by its search: the hit opens this page of the shell, as `pages` opens it, in place of a place here. */
+  readonly opens?: { readonly page: string, readonly path: string }
   /** Absent means always shown. */
   readonly visible?: (state: SettingsState) => boolean
 }
