@@ -173,12 +173,6 @@ grant or choice is made "this time only" for these files: an answer that has to 
 leave a row for the next start with no record. A restart sets the file aside again without a second copy (a copy of the same bytes is not made twice), and
 `settlePins` skips every site while the file is not read whole, so the keys pinned for an Account in it are not forgotten.
 
-**A change is kept before it is announced.** `IntegrationsService` writes the files and only then swaps the rows and
-tells the listeners, so a disk that refuses the change (`not-saved`) leaves the registry as it was. Whatever edit is
-handed to `change`, the service refuses it when a built-in that was there is not there after: removal is the one thing a
-built-in does not allow, whichever path asks (the domain command, a site's Delete, an uninstall, a revocation-list
-entry, which turns it off at most).
-
 **The list of Web3 Score providers has one writer, the registry.** `builtins/scores.ts` ships the official provider as a
 row of the `web3-score` key, and `scoreSourcesOf` reads the rows that are on, in the person's order, as the providers
 `../browsing/mixed-score-client.ts` asks; no setting names one. A profile whose settings file still holds the retired

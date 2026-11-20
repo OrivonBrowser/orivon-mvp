@@ -18,6 +18,12 @@ import type { PackageCard, PackageDetail } from './packages.js'
 import type { OfferedCandidate, ScoreLevel } from './catalogue-service.js'
 import type { Request } from './request-fields.js'
 
+/** What the Integrations domain is given for the packages. */
+export interface PackageCommandDeps {
+  /** What the shelf of packages and a package's Info page read: the names the sites hold, the protocols the browser serves and the pictures. Without it they are unavailable. */
+  readonly packages?: PackageFacts
+}
+
 /** What the shelf and the Info page read of the browser; without it they have none. */
 export interface PackageFacts {
   readonly names: Pick<PackageNames, 'of' | 'list'>

@@ -32,10 +32,11 @@ import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
 import { keptCommands } from './kept-commands.js'
 import { packageCommands } from './package-commands.js'
-import type { PackageFacts } from './package-commands.js'
+import type { PackageCommandDeps } from './package-commands.js'
 import type { KeptCommandDeps } from './kept-commands.js'
 import { activateLinkRow, forgetHandler } from './link-scheme-rows.js'
 import { linkChoiceCommands } from './link-choice-commands.js'
+import type { LinkChoiceDeps } from './link-choice-commands.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { withMarks } from './integration-marks.js'
 import type { MarkFacts } from './integration-marks.js'
@@ -60,7 +61,7 @@ export type DomainReply =
   | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string }
   | { readonly ok: false, readonly reason: DomainRefusal, readonly detail?: string }
 
-export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommandDeps {
+export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommandDeps, PackageCommandDeps, LinkChoiceDeps {
   readonly service: IntegrationsService
   /** The standard modules the browser ships, to head a group with the title of its code. */
   readonly modules: readonly ModuleFacts[]
@@ -126,16 +127,12 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommand
   readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
-  /** What the shelf of packages and a package's Info page read: the names the sites hold, the protocols the browser serves and the pictures. Without it they are unavailable. */
-  readonly packages?: PackageFacts
   /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
   readonly marks?: MarkFacts
   /** Who holds a code grant now, so a standard that is off says how many holders it stopped. Read only while a standard is off. Without it no row says so. */
   readonly standardHolders?: HoldersFacts
   /** The record of the domains found for a proxy or a tunnel integration, which Name resolution lists. Read at each ask: it exists once the browser is ready. Without it the page lists none. */
   readonly found?: () => FoundRecord | undefined
-  /** Told of each scheme whose link choice the person just set on the Link schemes page, so an app this session remembered for it gives way. Without it nothing is told. */
-  readonly linkChosen?: (scheme: string) => void
 }
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
