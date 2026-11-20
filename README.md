@@ -290,6 +290,11 @@ You need Node.js 22.13 or newer and nothing else: no compiler, on any system. A 
 build if any dependency would need one. [`docs/development/setup.md`](docs/development/setup.md)
 has the details.
 
+The install also downloads the files of the local nodes and light clients from IPFS gateways, each
+checked against its pinned hash. When no gateway gives a build, the launch does not wait for it: one line
+names the node and how to provide its files by hand, the node stays off, and the next launches skip it for
+six hours (`node scripts/fetch-local-nodes.mjs --retry` asks again at once).
+
 ## Roadmap
 
 **Now:** a full browser shell with profiles, private windows and Chrome extensions · the capability
