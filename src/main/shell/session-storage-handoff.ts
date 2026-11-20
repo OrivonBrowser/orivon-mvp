@@ -94,10 +94,14 @@ export function holdSessionStorage (contents: WebContents, snapshot: StorageSnap
   contents.once('did-stop-loading', () => { handoff.drop(contents) })
 }
 
-/** The entries held for `sender`'s top frame, once, when its document is of the origin they were read from; null otherwise. */
+/** The entries held for `sender`'s top frame, once, when its document is of the origin they were read from; null otherwise. A frame
+ * with no committed address yet is the empty document a view starts with, whose preload runs before the page's: it is no page, so
+ * it takes nothing and does not end the hold. */
 export function takeHeldStorage (sender: WebContents, senderFrame: unknown): StorageEntries | null {
   if (senderFrame === null || senderFrame === undefined || senderFrame !== sender.mainFrame) return null
-  return handoff.take(sender, originFromUrl((senderFrame as { url: string }).url)) ?? null
+  const url = (senderFrame as { url: string }).url
+  if (url === '' || url === 'about:blank') return null
+  return handoff.take(sender, originFromUrl(url)) ?? null
 }
 
 export const installSessionStorageHandoff: ShellInstaller = {

@@ -167,6 +167,16 @@ describe('holdSessionStorage and takeHeldStorage', () => {
     expect(handoff.takeHeldStorage(wc as never, frame)).toBeNull()
   })
 
+  it('keeps the entries through the empty document a view starts with, for the page that follows it', () => {
+    const { wc, frame } = page('')
+    handoff.holdSessionStorage(wc as never, snapshot)
+    expect(handoff.takeHeldStorage(wc as never, frame)).toBeNull()
+    frame.url = 'about:blank'
+    expect(handoff.takeHeldStorage(wc as never, frame)).toBeNull()
+    frame.url = 'https://a.example/'
+    expect(handoff.takeHeldStorage(wc as never, frame)).toEqual([['challenge', 'one']])
+  })
+
   it('keeps no entries once the view\'s load has ended', () => {
     const { wc, frame } = page('https://a.example/')
     handoff.holdSessionStorage(wc as never, snapshot)
