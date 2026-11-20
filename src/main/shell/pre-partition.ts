@@ -67,7 +67,7 @@ export function repartitionBeforeCommit (wc: WebContents, id: string, record: Ta
     const target = event.url
     // Not in the event: a view closed from inside its own navigation event is not safe to close. The page's note of the navigation was sent before it began, so it is here by this turn.
     setImmediate(() => {
-      if (record.view === view && !wc.isDestroyed()) repartitionView(id, record, url, nextPartition, false, referrerOfInitiator(wc, initiatorUrl, target))
+      if (record.view === view && !wc.isDestroyed()) repartitionView(id, record, url, nextPartition, false, referrerOfInitiator(wc, initiatorUrl, target), true)
     })
   }
   wc.on('will-navigate', (event) => { handle(event, false) })
