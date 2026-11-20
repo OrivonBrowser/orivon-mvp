@@ -291,9 +291,7 @@ describe('TabManager -- navigate() swaps a view only when entering or leaving an
     const manager = newManager(ctxWithRegisteredOrigins('https://b.example'))
     const id = manager.createTab('https://a.example/')
     manager.navigate(id, 'https://b.example/')
-
     const old = createdViews[0] as RecordedView
-    expect(old.webContents.close).not.toHaveBeenCalled()
     expect(old.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
     manager.closeTab(id)
     expect(old.webContents.close).toHaveBeenCalledTimes(1)
@@ -545,8 +543,7 @@ describe('TabManager -- did-navigate repartitions a tab for a redirect, link, fo
     const view = createdViews[0] as RecordedView
 
     view.webContents.emit('did-navigate', {}, 'https://b.example/')
-
-    expect(view.webContents.close).not.toHaveBeenCalled()
+    expect(view.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
     manager.closeTab(id)
     expect(view.webContents.close).toHaveBeenCalledTimes(1)
   })

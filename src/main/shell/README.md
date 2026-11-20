@@ -222,7 +222,8 @@ parked under the app's partition, or under its origin when it runs in the shared
 session is parked under one key for the tab (`site:`), so a tab holds at most one, and any website the tab next reaches in
 the shared session gets it back, as websites in a tab already share one view while no swap lies between them. These are
 closed instead: a local file's view (the shared local session holds every unrecorded file, so a parked
-view would carry one file's history to the next), an internal page's, the new-tab page's (only its own view can show it),
+view would carry one file's history to the next), an internal page's, the new-tab page's while it shows that page (the view
+built for it that has since loaded a website, which is where a typed address first goes, is kept as any website's is),
 and a website view that still has an opener (parked, it would hand the link to the next page, which is what cutting
 the opener is for). A returning parked view is left holding only the page it came back
 to (`tab-history.ts`'s `settleOuterHistory`): the pages before it are the tab's outer history, and

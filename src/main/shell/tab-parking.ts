@@ -55,11 +55,12 @@ function hasOpener (contents: WebContents): boolean {
 
 /** An app's view, and a website's in the default session, is parked on about:blank for the tab's return; any other
  * view is closed: an internal page's, which is one per window and is opened again from the shell, not returned to; the
- * new-tab page's, which only its own view can show; a local file's; and a website's that holds a link to its opener. A
- * website view already parked under the key is closed, so a tab never keeps two. */
-export function retireView (record: TabRecord, view: WebContentsView, partition: string | undefined): void {
+ * new-tab page's while it shows that page (`showedNewTab`: a view built for it that has since loaded a website is kept as
+ * any website's is); a local file's; and a website's that holds a link to its opener. A website view already parked
+ * under the key is closed, so a tab never keeps two. */
+export function retireView (record: TabRecord, view: WebContentsView, partition: string | undefined, showedNewTab: boolean): void {
   record.host.devtools?.closeFor(view.webContents)
-  const parksWebsite = !dashboardViews.has(view) && !hasOpener(view.webContents)
+  const parksWebsite = !showedNewTab && !hasOpener(view.webContents)
   const key = parkKeyFor(partition, appTabViews.has(view), appTabOrigins.get(view) ?? null, parksWebsite)
   if (key === undefined || partition === INTERNAL_PARTITION || view.webContents.isDestroyed()) {
     closeView(view)
@@ -128,6 +129,7 @@ export function repartitionView (
   if (host.isClosing()) return
   const oldView = record.view
   const oldPartition = record.partition
+  const showedNewTab = record.isDashboardTab
   const wasShown = host.isShown(id)
 
   // A step through the tab's own history is the only way into the new-tab page's view; an address that merely matches stays an ordinary page.
@@ -162,7 +164,7 @@ export function repartitionView (
 
   // Only once the record shows the new view: the old one's handlers then
   // ignore it, so closing it here cannot reach forgetTab().
-  retireView(record, oldView, oldPartition)
+  retireView(record, oldView, oldPartition, showedNewTab)
 
   if (wasShown) host.attachView(id, newView)
 

@@ -161,7 +161,7 @@ describe('retireView -- a retiring view is parked or closed', () => {
     const { view, shell } = fakeView()
     const record = fakeRecord()
 
-    retireView(record as never, shell, undefined)
+    retireView(record as never, shell, undefined, false)
 
     expect(record.parkedViews.get('site:')).toBe(shell)
     expect(view.loadURL).toHaveBeenCalledWith('about:blank')
@@ -173,28 +173,33 @@ describe('retireView -- a retiring view is parked or closed', () => {
     view.opener = {}
     const record = fakeRecord()
 
-    retireView(record as never, shell, undefined)
+    retireView(record as never, shell, undefined, false)
 
     expect(record.parkedViews.size).toBe(0)
     expect(view.close).toHaveBeenCalledTimes(1)
   })
 
-  it('closes the new-tab page\'s view, which only shows that page', () => {
-    const { view, shell } = fakeView()
-    dashboardViews.add(shell)
+  it('closes a view that shows the new-tab page, and parks one built for it that has loaded a website since', () => {
+    const shows = fakeView()
+    const loaded = fakeView()
+    dashboardViews.add(shows.shell)
+    dashboardViews.add(loaded.shell)
     const record = fakeRecord()
 
-    retireView(record as never, shell, undefined)
-
+    retireView(record as never, shows.shell, undefined, true)
     expect(record.parkedViews.size).toBe(0)
-    expect(view.close).toHaveBeenCalledTimes(1)
+    expect(shows.view.close).toHaveBeenCalledTimes(1)
+
+    retireView(record as never, loaded.shell, undefined, false)
+    expect(record.parkedViews.get('site:')).toBe(loaded.shell)
+    expect(loaded.view.close).not.toHaveBeenCalled()
   })
 
   it('closes a view of a local file', () => {
     const { view, shell } = fakeView()
     const record = fakeRecord()
 
-    retireView(record as never, shell, LOCAL_FILES_PARTITION)
+    retireView(record as never, shell, LOCAL_FILES_PARTITION, false)
 
     expect(record.parkedViews.size).toBe(0)
     expect(view.close).toHaveBeenCalledTimes(1)
@@ -204,7 +209,7 @@ describe('retireView -- a retiring view is parked or closed', () => {
     const { view, shell } = fakeView()
     const record = fakeRecord()
 
-    retireView(record as never, shell, 'orivon-internal')
+    retireView(record as never, shell, 'orivon-internal', false)
 
     expect(record.parkedViews.size).toBe(0)
     expect(view.close).toHaveBeenCalledTimes(1)
@@ -217,8 +222,8 @@ describe('retireView -- a retiring view is parked or closed', () => {
     const site = fakeView()
     const record = fakeRecord()
 
-    retireView(record as never, app.shell, undefined)
-    retireView(record as never, site.shell, undefined)
+    retireView(record as never, app.shell, undefined, false)
+    retireView(record as never, site.shell, undefined, false)
 
     expect([...record.parkedViews.keys()].sort()).toEqual([`app:${APP}`, 'site:'])
     expect(record.parkedViews.get(`app:${APP}`)).toBe(app.shell)
@@ -230,8 +235,8 @@ describe('retireView -- a retiring view is parked or closed', () => {
     const second = fakeView()
     const record = fakeRecord()
 
-    retireView(record as never, first.shell, undefined)
-    retireView(record as never, second.shell, undefined)
+    retireView(record as never, first.shell, undefined, false)
+    retireView(record as never, second.shell, undefined, false)
 
     expect(first.view.close).toHaveBeenCalledTimes(1)
     expect(record.parkedViews.get('site:')).toBe(second.shell)
@@ -342,6 +347,19 @@ describe('TabManager -- a website the tab leaves for an app is kept for the tab\
     expect(viewAt(0).webContents.close).toHaveBeenCalledTimes(1)
     manager.navigate(id, `${SITE}/`)
     expect(createdViews).toHaveLength(3)
+  })
+
+  it('keeps the view a new tab loaded a website in, which is where a typed address first goes', () => {
+    const manager = newManager(ctxWithApps(APP))
+    const id = manager.createTab()
+    manager.navigate(id, `${SITE}/start`)
+    viewAt(0).webContents.emit('did-navigate', {}, `${SITE}/start`)
+    manager.navigate(id, `${APP}/consent`)
+
+    expect(createdViews).toHaveLength(2)
+    expect(viewAt(0).webContents.close).not.toHaveBeenCalled()
+    viewAt(1).webContents.emit('did-navigate', {}, `${SITE}/return`)
+    expect(manager.activeWebContents()).toBe(viewAt(0).webContents)
   })
 
   it('closes a website view that has an opener, as before', () => {
