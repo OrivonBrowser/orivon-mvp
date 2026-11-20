@@ -9,6 +9,7 @@ import { createCallTracker, type CallTracker } from './call-tracker.js'
 import { createConnectionLevels, type ConnectionLevels } from './connection-levels.js'
 import { liveRegistry, type LiveRegistry } from './live-registry.js'
 import { createStandardRouter, type CodeProvider, type ProviderTable, type StandardRouter } from './standard-router.js'
+import type { AskSpentSite } from './router-types.js'
 
 /** The providers that answer, and the person's order among them. */
 export interface ProviderBook extends ProviderTable {
@@ -67,6 +68,8 @@ export interface StandardsService {
   observe (outcomes: ProviderOutcomes | undefined): void
   /** Where the router finds the daily budgets of metered groups, asked at each call; a metered call is `unavailable` until it answers. */
   budgetsFrom (source: (() => UseBudgets | undefined) | undefined): void
+  /** Where the router puts a site's metered call that was refused for a figure the site has spent, asked at each call; until this is called such a call is refused at once. */
+  askSpentFrom (source: (() => AskSpentSite | undefined) | undefined): void
   /** Tells the router whether a call that missed a provider paid by subscription may go on to one paid per request. The router asks at each call; until this is called, it may not. */
   allowPerRequestFallback (allowed: (() => boolean) | undefined): void
 }
@@ -133,7 +136,8 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
   let watching: ProviderOutcomes | undefined
   let budgets: (() => UseBudgets | undefined) | undefined
   let perRequest: (() => boolean) | undefined
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), fallbackToPerRequest: () => perRequest?.() === true })
+  let spentAsker: (() => AskSpentSite | undefined) | undefined
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true })
   return {
     registry,
     view: registry.view,
@@ -145,6 +149,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     served: createServedNotes(),
     observe: (outcomes) => { watching = outcomes },
     budgetsFrom: (source) => { budgets = source },
+    askSpentFrom: (source) => { spentAsker = source },
     allowPerRequestFallback: (allowed) => { perRequest = allowed }
   }
 }

@@ -245,6 +245,24 @@ export interface BudgetThrough {
   readonly holderBudget: DailyBudget
 }
 
+/**
+ * The figure of a site that a refused call reached: the site's own daily budget of a metered group, or the figure it is held to for what it uses of
+ * the group through the integration that answers it. Main's alone: it is what the browser asks the person about, and a page never learns it.
+ */
+export interface SpentBudget {
+  /** `own`: the site's budget of the group. `through`: the figure the site is held to through an integration. */
+  readonly kind: 'own' | 'through'
+  /** The site, by its origin. */
+  readonly site: string
+  /** The code of the module that defines the group, which is what a count is kept under. */
+  readonly code: string
+  readonly group: string
+  /** The figure the day's use reached. */
+  readonly budget: number
+  /** What the site has used today against it, which may pass the figure by the calls that were under way when it was crossed. */
+  readonly used: number
+}
+
 /** How many budgets the person has set this run, by who holds the grant: counts only, for `orivon://report`. */
 export interface BudgetChangeCount {
   readonly kind: 'site' | 'integration' | 'extension'
@@ -264,6 +282,14 @@ export interface UseBudgets {
    * origin has spent its share of the budget through the caller, and counted under it as well as under the caller's total.
    */
   open (caller: Principal, code: string, group: string, root?: string): BudgetTicket
+  /**
+   * What `open` with the same arguments refuses for, when the figure it reached is a site's: a site's own budget, or the figure the site `root` is held
+   * to through the integration `caller`. Undefined when `open` would not refuse, and when it refuses for any other figure (an integration's or an extension's
+   * own budget, or a root that is not a site): the person is not asked about those. Read at once after a refusal, never to decide one.
+   */
+  spent (caller: Principal, code: string, group: string, root?: string): SpentBudget | undefined
+  /** Takes back the refusal `open` counted for a call that then went on because the person raised the figure, so the calls refused for the limit are those that were. */
+  unrefuse (caller: Principal, code: string, group: string): void
   /** Today's use of every holder that has used a metered group or been refused one. */
   readings (): readonly BudgetReading[]
   /**

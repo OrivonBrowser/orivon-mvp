@@ -94,6 +94,12 @@ export class MeterLedger {
     this.#today(principal, code, group).refused += 1
   }
 
+  /** Takes back one refusal of today: the call it was counted for went on after all. It never goes below none. */
+  unrefuse (principal: Principal, code: string, group: string): void {
+    const count = this.#count(principal, code, group)
+    if (count !== undefined && count.refused > 0) count.refused -= 1
+  }
+
   /** Everything counted for `principal`, in memory and on disk. */
   forget (principal: Principal): void {
     this.#principals.delete(principal)

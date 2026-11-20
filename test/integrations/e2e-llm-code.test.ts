@@ -7,7 +7,7 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-llm-code.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, answeringWith, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { SCRIPTED_MODELS } from '../apps/integrations/scripted-model/site.mjs'
 import { grantCode, openSite, readRows } from './code-support.js'
@@ -126,7 +126,7 @@ it('[app:llm-0-1-respond-is-offered-to-a-site-under-a-budget] a Web3site that as
     expect(first.loop).toBe('done')
     expect(first.result).toMatchObject({ ok: true, value: { stopReason: 'end' } })
     await startRun(spender.site, spender.view, 'second', MODEL_CODE, 'respond', [{ input: request }], { watchResult: true })
-    const second = await runWhen(spender.site, spender.view, 'second', (seen) => ended(seen) && seen.result !== 'pending')
+    const second = await answeringWith(run.app, 'Keep the limit', runWhen(spender.site, spender.view, 'second', (seen) => ended(seen) && seen.result !== 'pending'))
     expect(second.items, 'a refused call reaches no model').toEqual([])
     expect(second.result).toEqual({ ok: false, code: 'limit' })
   } finally {
