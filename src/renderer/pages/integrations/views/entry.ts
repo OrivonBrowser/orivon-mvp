@@ -4,7 +4,7 @@
 // for again whenever the registry changes, and the last one stays drawn meanwhile.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { typeFacts } from '../index-model.js'
-import { kindPlace, packageOf } from '../entry-page-model.js'
+import { drawnCardOf, kindPlace, packageOf } from '../entry-page-model.js'
 import { pathFor } from '../router.js'
 import type { EntryDetail, EntrySection, IndexItem, IntegrationRow, PageContext, PageView, Reply, Snapshot } from '../types.js'
 import { entryHero, kindLink } from './entry-hero.js'
@@ -19,15 +19,16 @@ export function entryView (sections: readonly EntrySection[], items: ReadonlyArr
   let latest = 0
   /** The detail last drawn, and the snapshot it was asked against: the same snapshot needs no new ask. */
   let held: { readonly id: string, readonly snapshot: Snapshot, readonly entry: EntryDetail | null } | null = null
-  /** The integration the page is drawn for, the context it was drawn with and the marks its rows wore then. */
-  let drawn: { readonly id: string, readonly ctx: PageContext, readonly marks: string } | null = null
+  /** The integration the page is drawn for, the context it was drawn with, the marks its rows wore then and the card of its package it drew. */
+  let drawn: { readonly id: string, readonly ctx: PageContext, readonly marks: string, readonly card: string } | null = null
 
   /** Asks main for the detail again; the page is drawn again only when the answer is not the one it shows. */
   function load (id: string, ctx: PageContext): void {
     const turn = ++latest
     const asked = ctx.snapshot
-    // The package that holds the integration is read with the packages the index draws; a change of what they hold draws the page again.
-    void ctx.packages.refresh().then((changed) => { if (changed && turn === latest) ctx.repaint() })
+    // The package that holds the integration is read with the packages the index draws, and the page is drawn again only when the card it drew
+    // changed: as the browser starts, verdicts land one after another, each changing the Web3 mark of some card, which this page does not show.
+    void ctx.packages.refresh().then((changed) => { if (changed && turn === latest && drawnCardOf(ctx.packages.cards, id) !== drawn?.card) ctx.repaint() })
     void ctx.request<Answer | undefined>('entry', { id }).then((answer) => {
       if (turn !== latest) return
       const entry = answer !== undefined && answer.ok && 'entry' in answer ? answer.entry : null
@@ -63,7 +64,7 @@ export function entryView (sections: readonly EntrySection[], items: ReadonlyArr
       const current = held !== null && held.id === place.id ? held : null
       if (current === null || current.snapshot !== ctx.snapshot) load(place.id, ctx)
       const detail = current?.entry ?? null
-      drawn = { id: place.id, ctx, marks: marksOf(rows) }
+      drawn = { id: place.id, ctx, marks: marksOf(rows), card: drawnCardOf(ctx.packages.cards, place.id) }
       const card = packageOf(ctx.packages.cards, place.id)
       replaceChildren(root, h('div', { className: 'pwe-page' },
         entryHero(first, detail, card, ctx),

@@ -24,6 +24,9 @@ type Outcome =
   | { readonly kind: 'missing' }
   | { readonly kind: 'unavailable' }
 
+/** An outcome as one string, its integrations' pages in order: a read that finds what the page shows draws nothing again. */
+const outcomeKey = (outcome: Outcome): string => JSON.stringify(outcome.kind === 'found' ? { ...outcome, entries: [...outcome.entries] } : outcome)
+
 const WORDS = {
   reading: 'Reading the package...',
   about: 'About this package',
@@ -190,20 +193,24 @@ export function packageInfoView (items: ReadonlyArray<IndexItem | 'separator'>):
   let latest = 0
   /** The outcome last read, and the snapshot it was read against: the same snapshot needs no new read. */
   let held: { readonly name: string, readonly snapshot: Snapshot, readonly outcome: Outcome } | null = null
+  /** The package the page is drawn for and the context it was drawn with. */
+  let shown: { readonly name: string, readonly ctx: PageContext } | null = null
 
   function load (name: string, ctx: PageContext): void {
     const turn = ++latest
     const asked = ctx.snapshot
     void read(name, ctx).then((outcome) => {
       if (turn !== latest) return
+      const same = held !== null && held.name === name && outcomeKey(held.outcome) === outcomeKey(outcome)
       held = { name, snapshot: asked, outcome }
-      ctx.repaint()
+      if (!same) ctx.repaint()
     })
   }
 
   return {
     render: (root, place, ctx) => {
       if (place.view !== 'package') return
+      shown = { name: place.name, ctx }
       const current = held !== null && held.name === place.name ? held : null
       if (current === null || current.snapshot !== ctx.snapshot) load(place.name, ctx)
       const outcome = current?.outcome
@@ -212,6 +219,14 @@ export function packageInfoView (items: ReadonlyArray<IndexItem | 'separator'>):
       else if (outcome.kind === 'missing') replaceChildren(root, missing(place.name))
       else replaceChildren(root, h('p', { className: 'muted', textContent: UNAVAILABLE_WORDS }))
     },
-    leave: () => { held = null; latest += 1 }
+    // A verdict that lands changes the mark of a row and nothing else in the registry. It can change the package's Web3 level, so the package is read
+    // again, and the page is drawn again only when what it shows changed: verdicts land one after another as the browser starts, and a press on the
+    // page is never cut by a node replaced for nothing.
+    remark: () => {
+      if (shown === null) return false
+      load(shown.name, shown.ctx)
+      return true
+    },
+    leave: () => { held = null; shown = null; latest += 1 }
   }
 }
