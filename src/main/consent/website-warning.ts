@@ -2,7 +2,8 @@
 // Web3site. A website's code is whatever its server sends, so the words say what a Web3site's code is held to and this page's is not, and
 // then what the group asked for lets the page do. One table names the groups that carry it, so a question for any of them reads the same.
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
-import type { CodeGrantRow } from './code-grant-words.js'
+import { pairsOf } from './code-row-pairs.js'
+import type { RowPairs } from './code-row-pairs.js'
 
 /** A group a website's question warns about: the module's code, its group, and what allowing it lets a page do. */
 interface WarnedGroup {
@@ -25,18 +26,18 @@ export const WEBSITE_CODE_LINE = 'A Web3site\'s code is fixed by its address and
 /** The line about the buttons that need a second press. */
 export const WEBSITE_WARNING_NOTE = 'Press Only this time or Allow on this site twice: Orivon cannot check the code of this page.'
 
-function warnedBy (row: CodeGrantRow): WarnedGroup | undefined {
-  const module = moduleCodeOf(row.code)
-  return module === undefined ? undefined : WARNED_GROUPS.find((entry) => entry.code === module && entry.group === row.group)
+function warnedBy (pair: { readonly code: string, readonly group: string | undefined }): WarnedGroup | undefined {
+  const module = moduleCodeOf(pair.code)
+  return module === undefined ? undefined : WARNED_GROUPS.find((entry) => entry.code === module && entry.group === pair.group)
 }
 
-/** True when a row asks for a group a website is warned about, whichever profile of the code it names: the question a website's warning is added to. */
-export function warnsWebsite (rows: readonly CodeGrantRow[]): boolean {
-  return rows.some((row) => warnedBy(row) !== undefined)
+/** True when a row asks for a group a website is warned about, whichever profile of the code it names, and whichever code leads a row that stands for several: the question a website's warning is added to. */
+export function warnsWebsite (rows: readonly RowPairs[]): boolean {
+  return rows.flatMap(pairsOf).some((pair) => warnedBy(pair) !== undefined)
 }
 
 /** The lines above the buttons of a website's question, shown as written: the line about its code, then what each warned group allows, once; empty when no row is warned about. */
-export function websiteWarningDetail (rows: readonly CodeGrantRow[]): string {
-  const allowed = [...new Set(rows.flatMap((row) => warnedBy(row)?.allows ?? []))]
+export function websiteWarningDetail (rows: readonly RowPairs[]): string {
+  const allowed = [...new Set(rows.flatMap(pairsOf).flatMap((pair) => warnedBy(pair)?.allows ?? []))]
   return allowed.length === 0 ? '' : [WEBSITE_CODE_LINE, ...allowed].join('\n')
 }
