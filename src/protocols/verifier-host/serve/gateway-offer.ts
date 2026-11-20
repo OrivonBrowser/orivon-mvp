@@ -3,10 +3,11 @@
 // itself is `../gateway-consent.ts`'s.
 
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http'
+import { VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
 import { ResolutionError, SourceOffered } from '../../resolution/records.js'
 import { CONSENT_PATH, GATEWAYS_ROW } from '../gateway-consent.js'
 import type { SourceConsent } from '../gateway-consent.js'
-import type { SourceOffer } from './error-pages.js'
+import type { SourceOffer, VerifierPage } from './error-pages.js'
 
 /** The only paths of a served name that are the host's own, not the site's. */
 const OWN_PREFIX = '/.orivon/'
@@ -23,6 +24,8 @@ export function isDocumentLoad (req: IncomingMessage): boolean {
   return req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document' && req.headers['sec-purpose'] === undefined
 }
 
+const CONSENT_PAGE: VerifierPage = 'consent'
+
 /**
  * The person followed the error page's button: the site this request is for is loaded through the row the link names, this once, and the
  * page is sent back to where it was. Only the token the error page was given for that row says yes, and only a navigation the person started (a click or
@@ -30,10 +33,10 @@ export function isDocumentLoad (req: IncomingMessage): boolean {
  */
 export function answerConsent (consent: SourceConsent, headers: IncomingHttpHeaders, url: URL, partition: string | undefined, res: ServerResponse, csp: string): void {
   if (headers['sec-fetch-mode'] !== 'navigate' || headers['sec-fetch-user'] !== '?1' || !consent.grant(partition, url.searchParams.get('source') ?? '', url.searchParams.get('token'))) {
-    res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('this is not the page that asks')
+    res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store', [VERIFIER_PAGE_HEADER]: CONSENT_PAGE }).end('this is not the page that asks')
     return
   }
-  res.writeHead(303, { location: returnPathOf(url.searchParams.get('to')), 'cache-control': 'no-store', 'content-security-policy': csp }).end()
+  res.writeHead(303, { location: returnPathOf(url.searchParams.get('to')), 'cache-control': 'no-store', 'content-security-policy': csp, [VERIFIER_PAGE_HEADER]: CONSENT_PAGE }).end()
 }
 
 /**
