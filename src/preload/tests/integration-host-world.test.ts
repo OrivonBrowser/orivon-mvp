@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { MAX_FAILURE_DETAIL } from '../../integrations/host-protocol.js'
 import { installHostApi } from '../integration-host-world.js'
 import type { HostBridge, HostDispatch, HostPull } from '../integration-host-surface.js'
 
@@ -189,15 +190,31 @@ describe('a call dispatched to a provided function', () => {
       chainId: () => { throw Object.assign(new Error('bad address'), { code: 'invalid' }) },
       getBalance: async () => await Promise.reject(Object.assign(new Error('slow'), { code: 'limit' }))
     })
-    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'invalid' })
-    await expect(run('getBalance')).resolves.toEqual({ ok: false, code: 'limit' })
+    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'invalid', message: 'bad address' })
+    await expect(run('getBalance')).resolves.toEqual({ ok: false, code: 'limit', message: 'slow' })
   })
 
   it('answers unavailable for anything else it threw, including a getter that throws', async () => {
     const hostile = { get code (): string { throw new Error('getter') } }
     const { run } = provideOne({ chainId: () => { throw 'text' }, getBalance: () => { throw hostile } })
-    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'unavailable' })
+    await expect(run('chainId')).resolves.toEqual({ ok: false, code: 'unavailable', message: 'text' })
     await expect(run('getBalance')).resolves.toEqual({ ok: false, code: 'unavailable' })
+  })
+
+  it('answers the words of what it threw for the browser\'s log: an error\'s message, or the text itself, cut to the length of a text record, and nothing from a message that is no text or a getter that throws', async () => {
+    const hostile = { get message (): string { throw new Error('getter') } }
+    const { run } = provideOne({
+      chainId: () => { throw Object.assign(new Error('x'.repeat(5_000)), { code: 'denied' }) },
+      getBalance: () => { throw hostile },
+      getBlock: () => { throw { message: 42, code: 'limit' } },
+      getLogs: () => { throw null }
+    })
+    const cut = await run('chainId') as { ok: boolean, code: string, message: string }
+    expect(cut).toMatchObject({ ok: false, code: 'denied' })
+    expect(cut.message).toBe('x'.repeat(MAX_FAILURE_DETAIL))
+    await expect(run('getBalance')).resolves.toEqual({ ok: false, code: 'unavailable' })
+    await expect(run('getBlock')).resolves.toEqual({ ok: false, code: 'limit' })
+    await expect(run('getLogs')).resolves.toEqual({ ok: false, code: 'unavailable' })
   })
 
   it('fires the signal of the call a cancel names, and of no other', async () => {

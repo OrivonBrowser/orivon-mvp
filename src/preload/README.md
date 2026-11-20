@@ -194,3 +194,8 @@ that skipped it would take measurably less time and so tell its integration that
 forgets a call when its reply or its cancel is posted. The function the integration holds never throws and returns nothing whatever it is
 given (`integration-host-world.ts`'s `progressFor` passes strings and numbers on and nothing else). A call from outside the page, in the
 component seam, is given a function that does nothing: it serves no load.
+
+**[`integration-host-world.ts`](integration-host-world.ts) carries a thrown function's words out beside its code.** A function of an integration that throws is answered with the code it
+threw (`'unavailable'` for any other) and, when the thrown value is a text or an `Error`, its message, cut at 2,048 characters in the page's own world; `integration-host-surface.ts` cleans
+it again (control characters and runs of white space become one space) and posts it as the `detail` of the failed reply. Main writes it to the debugging log and never hands it to the asker. A
+message that is missing, is no text or cannot be read (a getter that throws) is left out, and the call is answered as it always was.

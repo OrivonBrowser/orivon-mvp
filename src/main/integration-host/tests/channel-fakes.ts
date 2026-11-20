@@ -30,6 +30,8 @@ export interface Rig {
   readonly router: StandardRouter
   readonly sent: ToIntegration[]
   readonly strikes: string[]
+  /** The lines the channel wrote to the log about a call that failed. */
+  readonly logged: string[]
   /** The failure of each ending of the component's background instance the document reported (undefined: it returned). */
   readonly backgroundEnds: Array<string | undefined>
   /** The code and the functions each `lacks` message the document sent named. */
@@ -88,6 +90,7 @@ export function rig (options: RigOptions = {}): Rig {
   router = createStandardRouter({ registry: view, providers: { providersFor: () => [provider], coreFor: () => [] }, now: () => Date.now() })
   const sent: ToIntegration[] = []
   const strikes: string[] = []
+  const logged: string[] = []
   const backgroundEnds: Array<string | undefined> = []
   const lacks: Rig['lacks'] = []
   const channel = createChannel({
@@ -103,6 +106,7 @@ export function rig (options: RigOptions = {}): Rig {
     functionsOf: (code) => view.functionsFor(code),
     moduleOf: moduleCodeOf,
     strike: (reason) => { strikes.push(reason) },
+    log: (message) => { logged.push(message) },
     backgroundEnded: (failure) => { backgroundEnds.push(failure) },
     lacks: (code, missing) => { lacks.push({ code, missing }) },
     ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs }),
@@ -111,7 +115,7 @@ export function rig (options: RigOptions = {}): Rig {
     ...(options.agent === undefined ? {} : { agent: options.agent })
   })
   if (options.provide !== false) channel.receive({ type: 'ready', provides: [NET] })
-  return { channel, router, sent, strikes, backgroundEnds, lacks, seen, use, ledger, answerWith: (next) => { answer = next } }
+  return { channel, router, sent, strikes, logged, backgroundEnds, lacks, seen, use, ledger, answerWith: (next) => { answer = next } }
 }
 
 /** The calls the document was sent, in order. */
