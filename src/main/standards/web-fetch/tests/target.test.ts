@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../../../protocols/name-router.js'
 import { MAX_URL_LENGTH } from '../limits.js'
-import { checkReach, parseTarget } from '../target.js'
+import { parseTarget } from '../target.js'
 import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
@@ -91,40 +91,5 @@ describe('an address as written', () => {
     expect(refusal('https://127.0.0.1/', 'https://example.com/a')).toBe('not-public')
     expect(refusal('//[::1]/', 'https://example.com/a')).toBe('not-public')
     expect(refusal('/x', 'not a base')).toBe('bad-address')
-  })
-})
-
-describe('a name by what it leads to', () => {
-  const url = new URL('https://pages.example/')
-  const host = (answer: readonly string[] | Error, farEnd = false) => ({
-    farEnd,
-    resolveHost: async (): Promise<readonly string[]> => {
-      if (answer instanceof Error) throw answer
-      return answer
-    }
-  })
-
-  it('passes a name that resolves to public addresses only', async () => {
-    expect(await checkReach(url, host(['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946']))).toEqual({ ok: true })
-  })
-
-  it('refuses a name when any answer is not public, whichever order they come in', async () => {
-    for (const answers of [['10.0.0.5'], ['93.184.216.34', '10.0.0.5'], ['127.0.0.1', '93.184.216.34'], ['::1'], ['::ffff:192.168.1.1'], ['169.254.169.254'], ['fd00::1']]) {
-      expect(await checkReach(url, host(answers)), answers.join()).toEqual({ ok: false, refusal: 'inside' })
-    }
-  })
-
-  it('refuses a name that resolves to nothing, and tells it apart from a lookup that failed only in the record', async () => {
-    expect(await checkReach(url, host([]))).toEqual({ ok: false, refusal: 'inside' })
-    expect(await checkReach(url, host(new Error('ENOTFOUND')))).toEqual({ ok: false, refusal: 'unresolved' })
-  })
-
-  it('looks nothing up when the tunnel resolves the name at its far end, and still refuses a name that only means something on a local network', async () => {
-    let asked = 0
-    const far = { farEnd: true, resolveHost: async (): Promise<readonly string[]> => { asked += 1; return ['10.0.0.5'] } }
-    expect(await checkReach(url, far)).toEqual({ ok: true })
-    expect(asked).toBe(0)
-    expect(await checkReach(new URL('https://printer.local/'), far)).toEqual({ ok: false, refusal: 'inside' })
-    expect(await checkReach(new URL('https://router/'), far)).toEqual({ ok: false, refusal: 'inside' })
   })
 })

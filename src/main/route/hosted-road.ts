@@ -1,15 +1,15 @@
 // The way a request to a hosted service the person named leaves: a model provider, the sign-in service of a plan, a pinning service. The request carries the
 // person's key or token, so it goes only to a public address. A name is looked up first, by the resolver the request will use, and nothing is sent when it leads
 // to this computer or a local network; the browser then reports the address each response came from, and a response from any other than a public address is
-// cancelled unread. Both are the page reader's and the Swarm node's watch (`../standards/web-fetch/connection-watch.ts`), here with a lookup before the request.
+// cancelled unread. Both are the page reader's and the Swarm node's watch (`public-read/connection-watch.ts`), here with a lookup before the request.
 // A server on this computer or a home network is not reached by this road: the person typed its address, and `createLocalRpcFetch` dials it. Electron-free: what
 // reports an address, the road of a request and the lookup are handed in by `install-hosted-roads.ts`.
 import type { FenceHost } from '../../protocols/verifier-host/url-fence.js'
-import { ConnectedInside, connectionChecked, ProxyInside, ReachRefused } from '../standards/web-fetch/connection-watch.js'
-import type { ConnectLedger } from '../standards/web-fetch/connection-watch.js'
-import type { ReadRoad } from '../standards/web-fetch/proxy-road.js'
-import { checkReach } from '../standards/web-fetch/target.js'
 import type { OwnFetch } from './own-requests.js'
+import { checkReach } from './public-read/address-fence.js'
+import { ConnectedInside, connectionChecked, ProxyInside, ReachRefused } from './public-read/connection-watch.js'
+import type { ConnectLedger } from './public-read/connection-watch.js'
+import type { ReadRoad } from './public-read/proxy-road.js'
 
 /** The hosted roads there are, as a report names them. */
 export const ROAD_NAMES = ['models', 'sign-in', 'pinning'] as const

@@ -1,7 +1,7 @@
 // Puts the page reader into this process: the provider that answers `WEB_FETCH_0_1` for the browser itself, the file that keeps the websites the person
 // allowed, and the question it asks. A page is requested by the person's own route (`ownFetch`), by a `net.request` in the default session so that a
 // tunnel's sign-in is answered and a redirect is handed back to be judged. While the name relay runs, a request that does not leave by a tunnel is made in the
-// session pointed at the pinned endpoint, to the address the relay's lookup found and the fence judged (`web-fetch/pinned-road.ts`). Otherwise the address each
+// session pointed at the pinned endpoint, to the address the relay's lookup found and the fence judged (`../route/public-read/pinned-road.ts`). Otherwise the address each
 // response came from is read from the session's own report of it (`onResponseStarted` and `onBeforeRedirect`, which carry the server's `ip`) and judged before
 // the page is read, and a session whose proxy for the address is on this computer or a local network is refused before the request is made. Called once by
 // `install-standards.ts`. Tied to Electron through `net`, `session`, `webContents` and the profile folder.
@@ -11,23 +11,24 @@ import type { Session } from 'electron'
 import type { Principal } from '../../broker/policy/principal.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
-import { exposeWebFetchForTests, fixtureAddress, fixtureConnects, fixtureOpensProxyRoad, fixturePorts } from '../dev/dev-web-fetch.js'
+import { exposeWebFetchForTests } from '../dev/dev-web-fetch.js'
 import { setWebFetchReader } from '../diagnostics/web-fetch-hook.js'
 import { answerChallengeOnly } from '../route/lookup-session.js'
 import { pinnedCredentials, relayLookup, sharedPinnedEndpoint } from '../route/name-relay/pinned-endpoint.js'
 import { sessionThrough } from '../route/name-relay/pinned-session.js'
 import { ownDirectSession, ownFetch, ownRouteFor, type OwnFetch } from '../route/own-requests.js'
+import { createConnectLedger } from '../route/public-read/connection-watch.js'
+import { createPinnedRoad } from '../route/public-read/pinned-road.js'
+import { fixtureAddress, fixtureConnects, fixtureOpensProxyRoad, fixturePorts } from '../route/public-read/public-read-test-seam.js'
+import { createReadRoute } from '../route/public-read/read-route.js'
+import { proxyAnswerOf, watchConnections } from '../route/public-read/session-ledger.js'
 import { publishWebFetch } from '../registry-web-fetch.js'
 import type { SubsystemContext } from '../registry.js'
-import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import type { BuiltinEnvironment } from './builtin-providers/environment.js'
 import { answeredByMode } from '../agent-floor/answered-by-mode.js'
 import { isBuiltInAgent } from './asker-of.js'
 import { answersFile } from './web-fetch/answers-file.js'
-import { createConnectLedger } from './web-fetch/connection-watch.js'
-import { createPinnedRoad } from './web-fetch/pinned-road.js'
-import { createReadRoute } from './web-fetch/read-route.js'
 import { ALLOW, REFUSE_ALL, readCallerOf, readQuestion } from './web-fetch/read-question.js'
 import { createWebFetch, type PersonsAnswer, type ReadQuestion, type WebFetch } from './web-fetch/web-fetch-provider.js'
 import type { StandardsService } from './standards-service.js'
@@ -45,8 +46,6 @@ async function ask (ctx: SubsystemContext, question: ReadQuestion, signal: Abort
   return result.response === REFUSE_ALL ? 'refuse-all' : 'refuse'
 }
 
-const WEB_URLS = { urls: ['https://*/*'] }
-
 /** The sessions a request of the page reader may be made in without a tunnel: the default one, and the one that follows the system's proxy. */
 function sessionsOfDirectRequests (): Session[] {
   const direct = ownDirectSession() as Session | undefined
@@ -63,28 +62,12 @@ export function installWebFetch (ctx: SubsystemContext, standards: StandardsServ
   }
   // Listens for the address each response came from only while a read is in flight, since the session's listener sees every request of every page.
   const connections = createConnectLedger({
-    attach: () => {
-      const taken = sessionsOfDirectRequests().flatMap((target) => {
-        const owner = webRequestOwnerFor(target)
-        return [
-          owner.onResponseStarted(WEB_URLS, (url) => connections.watching(url), (details) => { connections.reached(details.url, (details as { ip?: string }).ip) }),
-          owner.onBeforeRedirect(WEB_URLS, (url) => connections.watching(url), (details) => { connections.reached(details.url, details.ip) })
-        ]
-      })
-      return () => { for (const handle of taken) handle.remove() }
-    },
+    attach: () => watchConnections(connections, sessionsOfDirectRequests),
     standsFor: (url) => fixtureConnects(url)
   })
   // The session's own answer for the proxy of an address, once, before a request that leaves by it: undefined when it cannot say.
-  const proxyAnswerFor = async (routeOrigin: string | undefined, url: string): Promise<string | undefined> => {
-    const target = ownRouteFor(routeOrigin) === 'direct' ? ownDirectSession() as Session | undefined : session.defaultSession
-    if (target === undefined) return undefined
-    try {
-      return await target.resolveProxy(url)
-    } catch {
-      return undefined
-    }
-  }
+  const proxyAnswerFor = async (routeOrigin: string | undefined, url: string): Promise<string | undefined> =>
+    await proxyAnswerOf(ownRouteFor(routeOrigin) === 'direct' ? ownDirectSession() as Session | undefined : session.defaultSession)(url)
   const pinned = createPinnedRoad({
     lookup: relayLookup,
     endpoint: sharedPinnedEndpoint,

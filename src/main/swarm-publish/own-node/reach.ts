@@ -2,7 +2,7 @@
 // refused, so a name cannot do what only an address typed as numbers may (T12). The lookup is the one the request will use; through a tunnel the far
 // end resolves the name and none is looked up here. An address typed as numbers needs no lookup.
 
-import { checkReach } from '../../standards/web-fetch/target.js'
+import { checkReach } from '../../route/public-read/address-fence.js'
 import type { FenceHost } from '../../../protocols/verifier-host/url-fence.js'
 import type { NodeAddress } from './address.js'
 

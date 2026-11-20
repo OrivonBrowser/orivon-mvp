@@ -2,11 +2,11 @@
 // request's own lookup with one on this computer, so the request is made to the address that was judged: the relay looks the name up once, the fence judges
 // every address that comes back, and the request is made through the pinned endpoint, which connects to the address pinned for the host and port and to nothing
 // else. Each hop of a read, a redirect included, is looked up and pinned before it is sent. Electron-free: the relay's lookup, the endpoint and the request in
-// the session pointed at it are handed in by `install-web-fetch.ts`.
+// the session pointed at it are handed in by `../../standards/install-web-fetch.ts`.
 import { canonicalAddress, isPublicUnicast } from '../../../broker/policy/address.js'
-import type { PinnedEndpoint } from '../../route/name-relay/pinned-endpoint.js'
-import type { RelayHostLookup } from '../../route/name-relay/relay-lookup.js'
-import type { OwnFetch } from '../../route/own-requests.js'
+import type { PinnedEndpoint } from '../name-relay/pinned-endpoint.js'
+import type { RelayHostLookup } from '../name-relay/relay-lookup.js'
+import type { OwnFetch } from '../own-requests.js'
 import { ConnectedInside, ReachRefused, watchPinned } from './connection-watch.js'
 
 export interface PinnedRoadDeps {
