@@ -466,6 +466,30 @@ describe('what stops a plan before any item', () => {
   })
 })
 
+describe('the words that stop a plan', () => {
+  const wordsOf = async (read: Parameters<typeof planDeps>[0], hintedUrl: string, ids?: readonly string[]): Promise<string | undefined> => {
+    const result = await buildInstallPlan(planDeps(read).deps, { hintedUrl, ids })
+    return result.ok ? undefined : result.refusal.words
+  }
+
+  it('name the site by its origin, with no slash after it, in every line, whichever form the address was typed in', async () => {
+    expect(await wordsOf({ kind: 'website' }, 'https://plain.eth/')).toBe('https://plain.eth does not offer any integrations.')
+    expect(await wordsOf(manifestRead(undefined), 'https://plain.eth/')).toBe(ORIGIN + ' does not offer any integrations.')
+    expect(await wordsOf({ kind: 'unread', reason: 'the name did not resolve' }, 'https://noint.eth/')).toBe('Orivon could not read what https://noint.eth offers: the name did not resolve')
+    expect(await wordsOf({ kind: 'unread', reason: 'the name did not resolve' }, 'https://noint.eth/some/page?x=1')).toBe('Orivon could not read what https://noint.eth offers: the name did not resolve')
+    expect(await wordsOf(manifestRead([score]), ORIGIN + '/', ['missing'])).toBe(ORIGIN + ' does not offer an integration called missing.')
+  })
+
+  it('say of a site whose address cannot name a publisher that it cannot offer integrations, with its origin in the same form', async () => {
+    const result = await buildInstallPlan(planDeps(manifestRead([score], 'not an origin')).deps, { hintedUrl: ORIGIN + '/' })
+    expect(result.ok && result.plan.items[0]?.refusals.map((refusal) => refusal.words)).toEqual(['not an origin cannot offer integrations: its address cannot name a publisher.'])
+  })
+
+  it('keep the address as it was given when it names no origin at all', async () => {
+    expect(await wordsOf({ kind: 'website' }, 'ipfs://bafy')).toBe('ipfs://bafy does not offer any integrations.')
+  })
+})
+
 describe('a private window', () => {
   it('refuses an install before anything is read, in the words the person is told', async () => {
     const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, roomForRecords: () => 1024, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } })

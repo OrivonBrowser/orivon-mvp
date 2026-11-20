@@ -113,7 +113,7 @@ describe('what the next version of a site would do to what is installed', () => 
 
   it('lists the USB grant as new when an update adds a device filter, and only then', async () => {
     const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
-    const account = (hid: AccountIntegration['hid']): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', entry: 'account.html', descriptors: [descriptor], ...(hid === undefined ? {} : { hid }) })
+    const account = (hid: AccountIntegration['hid'], descriptors: AccountIntegration['descriptors'] = [descriptor]): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', entry: 'account.html', descriptors, ...(hid === undefined ? {} : { hid }) })
     // The Account is started like any page, and answers its tests the way a stand-in for the host does.
     const updateOf = async (installedAs: AccountIntegration, next: AccountIntegration): Promise<UpdatePlan> => {
       const made = createRig({ site: { integrations: [installedAs], files: { 'account.html': '<!doctype html><title>account</title>' } } })
@@ -131,6 +131,10 @@ describe('what the next version of a site would do to what is installed', () => 
     const widened = await updateOf(account([{ vendorId: 0x2c97 }]), account([{ vendorId: 0x2c97 }, { vendorId: 0x1209 }]))
     expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { hid: true } })
     expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['hid'])
+    expect(widened.items[0]?.facts).toEqual(['It now lists a device filter it did not list before'])
+    const keys = await updateOf(account(undefined), account(undefined, [descriptor, { ...descriptor, key: { ...descriptor.key, keyList: ['m/44\'/60\'/0\'/1/{0-*}'] } }]))
+    expect(keys.items[0]).toMatchObject({ kind: 'widened', widening: { keys: true } })
+    expect(keys.items[0]?.facts).toEqual(['It now holds keys it did not hold before'])
     const narrowed = await updateOf(account([{ vendorId: 0x2c97 }, { vendorId: 0x1209 }]), account([{ vendorId: 0x2c97 }]))
     expect(narrowed.items[0]?.grants).toEqual([])
   })
@@ -160,7 +164,7 @@ describe('what the next version of a site would do to what is installed', () => 
       { site: { integrations: [scoreDeclaration()] } },
       { integrations: [scoreDeclaration({ address: 'https://other-score.example' })] }
     )
-    expect(update.items[0]?.facts).toEqual(['It now reaches an address it did not'])
+    expect(update.items[0]?.facts).toEqual(['It now reaches an address it did not reach before'])
     expect(update.asks).toBe(true)
   })
 
@@ -228,7 +232,7 @@ describe('the question for an update', () => {
     expect(content.question.message).toBe(`${ORIGIN} has a new version of these integrations that asks for more.`)
     expect(content.question.choices?.map((choice) => choice.message)).toEqual(['Runs while the browser runs'])
     expect(content.question.choices?.[0]?.detail).toBe('Site search')
-    expect(content.question.detail).toBe('Site score: It now reaches an address it did not')
+    expect(content.question.detail).toBe('Site score: It now reaches an address it did not reach before')
     expect(content.question.buttons).toEqual(['Keep the old version', 'Update'])
     expect(content.question.cancelId).toBe(0)
     expect(content.question.guarded).toEqual([1])

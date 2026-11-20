@@ -1,7 +1,7 @@
 // What installing the integrations a site offers would do, and what refuses it. The plan reads the declarations
 // through the loader at the root the site's name leads to now, never from a page, and writes nothing.
 import type { Integration, IntegrationHosting, IntegrationType, ProtocolIntegration } from '../../contracts/index.js'
-import { isPersistableOrigin } from '../../broker/policy/origin.js'
+import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
@@ -425,8 +425,9 @@ export async function buildInstallPlan (deps: InstallPlanDeps, request: InstallP
   const refusedHere = privateRefusal(deps.integrations)
   if (refusedHere !== null) return { ok: false, refusal: refusedHere }
   const read = await deps.loader.readManifest(request.hintedUrl, request.boundMs)
-  if (read.kind === 'unread') return { ok: false, refusal: unreadable(request.hintedUrl, read.reason) }
-  if (read.kind === 'website') return { ok: false, refusal: noIntegrations(request.hintedUrl) }
+  const asked = originFromUrl(request.hintedUrl) ?? request.hintedUrl
+  if (read.kind === 'unread') return { ok: false, refusal: unreadable(asked, read.reason) }
+  if (read.kind === 'website') return { ok: false, refusal: noIntegrations(asked) }
   const origin = read.canonicalOrigin
   // Before the question: a file that cannot be written would take the answer and lose it, or write over what the version that made the file can read.
   const blocked = deps.integrations.blockedFiles()
