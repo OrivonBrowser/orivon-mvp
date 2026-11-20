@@ -69,6 +69,29 @@ describe('a host that asks for a socket', () => {
     expect(await net.handle(event, request('net.connect', { host: '192.168.1.1', port: 80 }))).toMatchObject({ ok: false, code: 'denied', message: 'the local network is not reachable by an integration' })
   })
 
+  it('tells the browser which host a refused connection asked for, and only a refusal of that kind', async () => {
+    const asked: string[] = []
+    const event = frameFor('https://site.example')
+    const connect = async (...args: [unknown, { host: string }]): Promise<never> => {
+      const [, { host }] = args
+      throw fail(host === 'gone.example' ? 'unreachable' : host === 'busy.example' ? 'limit' : 'denied', 'no')
+    }
+    const net = createHostNet({
+      principal: PRINCIPAL,
+      mainFrame: () => event.senderFrame,
+      net: stubBroker([], { connect: connect as never, connectSecure: connect as never, lookup: async () => { throw fail('denied', 'no') } }).net,
+      createPortPair: () => fakePortPair().pair,
+      refused: (host) => { asked.push(host) }
+    })
+
+    expect(await net.handle(event, request('net.connect', { host: '192.168.1.20', port: 80 }, 'r1'))).toMatchObject({ ok: false, code: 'denied' })
+    expect(await net.handle(event, request('net.connectSecure', { host: '10.0.0.1', port: 443 }, 'r2'))).toMatchObject({ ok: false, code: 'denied' })
+    expect(await net.handle(event, request('net.connect', { host: 'gone.example', port: 80 }, 'r3'))).toMatchObject({ ok: false, code: 'unreachable' })
+    expect(await net.handle(event, request('net.connect', { host: 'busy.example', port: 80 }, 'r4'))).toMatchObject({ ok: false, code: 'limit' })
+    expect(await net.handle(event, request('net.lookup', { hostname: '192.168.1.20' }, 'r5'))).toMatchObject({ ok: false, code: 'denied' })
+    expect(asked).toEqual(['192.168.1.20', '10.0.0.1'])
+  })
+
   it('is refused a datagram socket and a listening server, and the broker is never asked', async () => {
     const { calls, event, net } = rig()
 

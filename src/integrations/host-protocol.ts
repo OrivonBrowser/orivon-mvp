@@ -25,7 +25,7 @@ export const MAX_FAILURE_DETAIL = 2048
 
 /**
  * What a document said of why a call failed, as one line of plain text for a log: any run of white space or control characters is one space, and it is cut to `MAX_FAILURE_DETAIL`.
- * Nothing but text is taken, and nothing that is empty once cleaned. The words are the integration's own and are never shown to a person or handed to a caller.
+ * Nothing but text is taken, and nothing that is empty once cleaned. The words are the integration's own and are never handed to a caller; a person reads them only on the pages of a tunnel integration, cleaned again and quoted as the tunnel's own.
  */
 export function failureDetailOf (value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
@@ -82,7 +82,8 @@ export type FromIntegration =
   | { readonly type: 'plan', readonly id: number, readonly steps: readonly unknown[] }
   /** An AI agent asks which mode the person has put it in. Only an AI agent's host may send it; the `answer` carries the mode. */
   | { readonly type: 'mode', readonly id: number }
-  | { readonly type: 'tunnel-opened', readonly id: number, readonly ok: boolean }
+  /** `failure` is the code the opener refused with, when it refused with one, and `detail` the words it gave (`failureDetailOf`): both only when `ok` is false. An opener that threw something else, or returned no stream, sends neither. */
+  | { readonly type: 'tunnel-opened', readonly id: number, readonly ok: boolean, readonly failure?: OrivonErrorCode, readonly detail?: string }
   /** What the call `id` is doing now, for the loading screen of the load it serves. The document sends it for every call in flight, whether or not anyone is looking, and the browser drops what nobody listens to. */
   | { readonly type: 'progress', readonly id: number, readonly detail: string, readonly fraction?: number }
   /** A component's background instance ended by itself, in `failure` or by returning (none); the document starts it again on its own wait. */
@@ -226,10 +227,14 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, id, detail: data.detail, fraction: data.fraction as number } }
     }
     case 'tunnel-opened': {
-      const extra = keysOnly(data, ['type', 'id', 'ok'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'failure', 'detail'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id) || typeof data.ok !== 'boolean') return refuse(id, 'tunnel-opened names the stream it answers and whether it opened')
-      return { ok: true, message: { type, id, ok: data.ok } }
+      if (data.ok) return Object.hasOwn(data, 'failure') || Object.hasOwn(data, 'detail') ? refuse(id, 'a stream that opened carries no failure') : { ok: true, message: { type, id, ok: true } }
+      // As for a reply, the words are for the log and the person's page of the tunnel: a document that sends none, or sends what is no text, still has its stream answered.
+      const detail = failureDetailOf(data.detail)
+      const failure = typeof data.failure === 'string' && Object.hasOwn(CODES, data.failure) ? data.failure as OrivonErrorCode : undefined
+      return { ok: true, message: { type, id, ok: false, ...(failure === undefined ? {} : { failure }), ...(detail === undefined ? {} : { detail }) } }
     }
     case 'background-ended': {
       const extra = keysOnly(data, ['type', 'failure'])

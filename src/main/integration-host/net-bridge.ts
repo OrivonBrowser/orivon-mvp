@@ -38,6 +38,12 @@ export interface HostNetDeps {
   readonly createPortPair: () => PortPair
   readonly limiter?: ControlLimiter
   readonly log?: (message: string) => void
+  /**
+   * Called with the host a `net.connect` or `net.connectSecure` asked for when the broker refused it as `denied`, which is how an address no integration may reach is
+   * refused (`unreachable`, the unresolved name's code, is for a name's answers, and is not reported: nothing here tells which names resolve to the person's own network).
+   * The integration is told the code alone; this is for the browser's own record of why a tunnel fails.
+   */
+  readonly refused?: (host: string) => void
 }
 
 export interface HostNet {
@@ -109,7 +115,10 @@ export function createHostNet (deps: HostNetDeps): HostNet {
       try {
         return { id: envelope.id, ok: true, result: await run(event, method as NetControlMethod, envelope.id, envelope.payload, envelope.timeoutMs) }
       } catch (error) {
-        if ((error as { code?: unknown } | null)?.code === undefined) deps.log?.(`[integration-host] a net request failed: ${String(error)}`)
+        const code = (error as { code?: unknown } | null)?.code
+        if (code === undefined) deps.log?.(`[integration-host] a net request failed: ${String(error)}`)
+        const asked = (envelope.payload as { host?: unknown } | null)?.host
+        if (code === 'denied' && (method === 'net.connect' || method === 'net.connectSecure') && typeof asked === 'string') deps.refused?.(asked)
         return toFailureResponse(envelope.id, error)
       }
     },

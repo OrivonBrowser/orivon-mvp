@@ -15,6 +15,20 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: true })).toMatchObject({ ok: true })
   })
 
+  it('reads a stream that did not open with the code and the words its opener gave, and drops either that is not one', () => {
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false })).toEqual({ ok: true, message: { type: 'tunnel-opened', id: 4, ok: false } })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false, failure: 'unavailable', detail: '  this tunnel\n holds no   network ' })).toEqual({ ok: true, message: { type: 'tunnel-opened', id: 4, ok: false, failure: 'unavailable', detail: 'this tunnel holds no network' } })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false, failure: 'oops', detail: 7 })).toEqual({ ok: true, message: { type: 'tunnel-opened', id: 4, ok: false } })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false, failure: 'constructor' })).toEqual({ ok: true, message: { type: 'tunnel-opened', id: 4, ok: false } })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false, detail: 'x'.repeat(MAX_FAILURE_DETAIL * 3) })).toMatchObject({ ok: true, message: { detail: 'x'.repeat(MAX_FAILURE_DETAIL) } })
+  })
+
+  it('refuses a stream that opened and still carries a failure, and any other field', () => {
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: true, failure: 'timeout' })).toMatchObject({ ok: false, id: 4 })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: true, detail: 'fine' })).toMatchObject({ ok: false, id: 4 })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false, host: 'a.example' })).toMatchObject({ ok: false, id: 4 })
+  })
+
   it('reads the end of a background run with the failure it ended in, or with none', () => {
     expect(parseFromIntegration({ type: 'background-ended' })).toEqual({ ok: true, message: { type: 'background-ended' } })
     expect(parseFromIntegration({ type: 'background-ended', failure: 'timeout' })).toEqual({ ok: true, message: { type: 'background-ended', failure: 'timeout' } })
