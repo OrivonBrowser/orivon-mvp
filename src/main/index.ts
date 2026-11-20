@@ -51,6 +51,7 @@ import { copyPrivatePicture } from './launch/private-picture.js'
 import { moveLongNamedPartitionFolders } from './launch/partition-folders.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { startFailureText } from './startup/start-failure.js'
+import { openWebContent } from './startup/web-ready.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { codeFactsOf } from './consent/code-grant-facts.js'
@@ -266,6 +267,8 @@ export function boot (runtime: Runtime): void {
       app.exit(1)
       return
     }
+    // The route has set every session and every enabled extension is loaded: a web page may load from here.
+    openWebContent()
 
     const shell = createShellServices(app.getPath('userData'), runtime, ctx)
     // Wires every window's tab lifecycle into the extensions library
