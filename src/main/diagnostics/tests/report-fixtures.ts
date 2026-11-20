@@ -3,6 +3,7 @@ import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import type { ProblemNote } from '../problem-notes.js'
 import type { ReportChoices, ReportSources } from '../report-payload.js'
+import type { StartupRecord } from '../../startup/startup-marks.js'
 
 export const HOME = '/home/ann'
 
@@ -30,6 +31,18 @@ export const PROBLEM: ProblemNote = {
 }
 
 export const OTHER_PROBLEM: ProblemNote = { id: '1111222233334444', area: 'update', summary: 'The update could not be checked.', at: '2026-10-07T10:40:00Z', lastAt: '2026-10-07T10:40:00Z', count: 1 }
+
+export const STARTUP: StartupRecord = {
+  schema: 1,
+  base: 'process-creation',
+  complete: true,
+  firstRun: false,
+  electron: '44.0.0',
+  app: '0.1.0',
+  packaged: false,
+  marks: { entry: 310, launched: 335, bootStart: 480, beforeReadyDone: 495, appReady: 560, extensionsSeedStart: null, extensionsSeeded: null, afterReadyDone: 790, storesLoaded: 820, firstWindowStart: 900, firstWindowCreated: 960, chromeLoaded: 1210, chromeReadyToShow: 1230, windowShown: 1240, firstTabLoaded: 1390 },
+  hooks: [{ name: 'diagnostics', phase: 'beforeReady', ms: 2 }, { name: 'broker', phase: 'afterReady', ms: 41 }]
+}
 
 export const FACTS: DiagnosticsFacts = {
   commit: 'abcdef012345',
@@ -59,7 +72,8 @@ export const FACTS: DiagnosticsFacts = {
   swarmNode: { chainConfigured: true, key: 'kept', plainLeft: false, chainCalls: { blockNumber: { ok: 3 } }, broadcasts: { allowed: 2, refused: { 'other-contract': 1 } }, storage: { purchases: { bought: 1 }, batch: 'usable' } },
   loads: [{ namespace: '.eth', outcome: 'failed', ms: 6400, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 800 }, { stage: 'content', by: "Orivon's IPFS node", state: 'failed', ms: 5600 }] }],
   crashes: [CRASH],
-  problems: [PROBLEM, OTHER_PROBLEM]
+  problems: [PROBLEM, OTHER_PROBLEM],
+  startup: STARTUP
 }
 
 export const CHOICES: ReportChoices = { crashId: CRASH.id, problemId: null, description: '  It crashed.  ', contact: ' ann@example.org ', diagnostics: true, log: true, page: true, dump: true, agentTask: false }

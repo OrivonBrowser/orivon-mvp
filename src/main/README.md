@@ -11,8 +11,7 @@ subsystem registry every other stream plugs into, one directory per job
 `registry-held-use.ts` holds the one field of the question put again when a page that came over plain HTTP uses a code (`heldUse`), its slot and `publishHeldUse`, which `registry.ts` re-exports;
 `registry-marks.ts` holds the two fields of the lookup behind a page's `<orivon-mark>` elements and `orivon.trust.mark` (`websiteMark`, `pageMark`), their slots and `publishWebsiteMark` and `publishPageMark`;
 `registry-unpacked.ts` holds the one field of the folders loaded as integrations (`unpacked`), its slot and `publishUnpacked`, which the install's subsystem calls and `registry.ts` does not re-export;
-`subsystem-run.ts` runs the subsystems' lifecycle hooks and reports their failures (`registry.ts` re-exports it).
-`subsystem-timing.ts` times each subsystem's start hooks and writes the one line of the log that sums a start up.
+`subsystem-run.ts` runs the subsystems' lifecycle hooks, reports their failures and tells a callback how long each start hook took (`registry.ts` re-exports it; `index.ts` passes the start-up record's, `startup/startup-marks-runner.ts`).
 
 **Tied to Electron, entirely.** Only the pure `<name>.ts` files run under plain vitest.
 
