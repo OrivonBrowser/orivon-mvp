@@ -1,5 +1,6 @@
-// Visual QA of the first-visit question of a site that declares several versions of one standard: a group the versions word,
-// answer and teach alike is one row, its tag the first code and how many more it covers, its detail naming every code. The
+// Visual QA of the first-visit question of a site that declares several versions of one standard: a group the versions word
+// and answer alike is one row, its tag the first code and how many more it covers, its detail naming every code and what each
+// learns; and of the site-info popup's Uses page for a site that holds those groups, which lists them as the question did. The
 // question is asked through the e2e build's test hook and built by the functions the browser asks with, in light and in dark,
 // audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader.
 //
@@ -12,6 +13,8 @@ import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import type { CodeFacts } from '../../src/main/consent/code-grant-words.js'
 import { describeInstallPanel, installConsentQuestion } from '../../src/main/consent/install-consent-panel.js'
 import type { QuestionSpec } from '../../src/main/shell/question/question-spec.js'
+import { grantCode } from '../integrations/code-support.js'
+import { closeSiteInfo, openSiteInfo, readUses, registerBareSite } from '../integrations/use-support.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, askDevQuestion, noNativeDialogs, panelFits, readQuestion, readSwitches, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -92,6 +95,39 @@ for (const scheme of SCHEMES) {
           ignore: [FIXTURE_ADDRESS]
         })
         await answerQuestion(app, 'Close')
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}
+
+for (const scheme of SCHEMES) {
+  it(`the site info popup lists the groups several versions of a code were granted as one row, naming every code it covers (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the Uses page with merged rows', async (check) => {
+        // The site holds the read group of three versions and the store group of two, as a first visit that declared them leaves it.
+        await registerBareSite(app, server.origin, 'visual-merged-held-rows')
+        for (const [code, groups] of [['IPFS_0_1', ['read', 'store']], ['IPFS_0_2', ['read', 'store']], ['IPFS_0_3', ['read']]] as const) await grantCode(app, server.origin, code, groups)
+        await visit(app, chrome, `${server.origin}/`)
+        const popup = await openSiteInfo(app, chrome)
+        check('the main page counts the two rows, not the five groups', await popup.locator('#uses-summary').textContent() === 'Uses 2 things from your browser', await popup.locator('#uses-summary').textContent() ?? '')
+        await popup.click('#uses-summary')
+        await popup.waitForSelector('#uses-list')
+        await popup.mouse.move(1, 1)
+        const rows = await readUses(popup)
+        check(`one row for each group, its tag the first code and how many more it covers (${JSON.stringify(rows.map((row) => [row.words, row.tag]))})`, rows.map((row) => `${row.words}|${row.tag}`).join('/') === 'IPFS (read)|IPFS_0_1 +2/IPFS (store)|IPFS_0_1 +1')
+        const tips = await popup.locator('#uses-list .use-row').evaluateAll((list) => list.map((row) => row.getAttribute('title') ?? ''))
+        check(`each names every code it covers in its detail (${JSON.stringify(tips.map((tip) => tip.split('\n')[0]))})`, tips.map((tip) => tip.split('\n')[0]).join('/') === 'Covers IPFS_0_1, IPFS_0_2, IPFS_0_3/Covers IPFS_0_1, IPFS_0_2')
+        await state(check, app, `site-info-uses-merged-rows-${scheme}`, {
+          expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again.", then two rounded rows each with a storage icon and a switch that is on at the right. The first is "IPFS (read)" with, in small monospace under it, the tag "IPFS_0_1 +2" and the name of who answers it. The second is "IPFS (store)" with the tag "IPFS_0_1 +1" and the same kind of line. No row says IPFS_0_2 or IPFS_0_3 alone, and no group is listed twice. Nothing is cut off or overlaps.',
+          action: 'Held the read group of three versions of the IPFS standard and the store group of two, as the developer-only grant hook leaves them, opened the key and pressed the Uses row.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await closeSiteInfo(app, popup)
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {

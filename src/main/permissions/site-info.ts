@@ -215,7 +215,7 @@ export interface SiteInfo {
    * of `buildSiteInfo` here and in tests keeps building the same shape.
    */
   readonly extensionsOnSite: readonly string[]
-  /** The groups of standard codes the site holds (`orivon.use`), one row each; the Uses page switches them. Empty until the controller fills it from the broker. */
+  /** The groups of standard codes the site holds (`orivon.use`), one row each, except that rows saying the same thing are one (`foldUseRows`); the Uses page switches them. Empty until the controller fills it from the broker. */
   readonly uses: readonly CodeUseRow[]
   /** What the browser chooses for the site rather than the site asking for it, each with the page that changes it. */
   readonly chosen: readonly ExclusiveRow[]

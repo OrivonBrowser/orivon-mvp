@@ -21,7 +21,7 @@ off, or the app was never let in), and an app never let in carries `SiteInfo.not
 (`ADR-0085`), and `SiteInfo.notLetInCodes`, the codes its manifest declared, as the visit that was dismissed or refused this run read
 them; what it asks of the first visit (`AppEntry`) is injected by `../shell/window-panels.ts`.
 `site-uses.ts` (pure) builds what the popup's Uses page lists: a `CodeUseRow` for each group of a standard code the site holds
-(`SiteInfo.uses`, read from `broker.use.granted`, so it covers a site that is no registered app) and the `ExclusiveRow`s of what the
+(`SiteInfo.uses`, read from `broker.use.granted`, so it covers a site that is no registered app; `foldUseRows` draws rows that say the same thing as one, which names every code it covers, as the question did when it asked, while `usesFor` keeps one row per group for the wallet, the limits and the switches) and the `ExclusiveRow`s of what the
 browser chose for the site, today its tunnel (`SiteInfo.chosen`). A row of a metered group carries `CodeUseRow.budget`: the day's use against the daily budget in the words of the Settings rows (`../standards/budget-rows.ts`), read from the broker's holdings for the popup's own site by `site-use-budgets.ts`, which finds the holding by the module's code the row's code belongs to; a row switched off keeps none. The controller's `useBudget` changes it with the check Settings uses (`budgetChangeOf`) and the broker's `budgets.change`, for a group the site holds for good only: a group given only this time keeps nothing and has no box, and a budget of no limit is never set for a site (it is the built-in agent's alone). The request names no site; the popup's own is taken. The controller's `useSwitch` takes a group back with its switch,
 or gives it back for good (the switch is the answer to the question, so none is asked); a switch off a wallet code leaves the mark that keeps a Level 4 site from connecting again by itself, and `site-wallet-access.ts` is the controller's reach into the wallet: the address rows (`SiteInfo.wallet`), `chooseAddress` (a word and a list id, the origin and group taken here) and that mark. `site-uses.ts` also builds `SiteInfo.brings`: a `BringsRow` for each integration the site's manifest declares that the registry does not hold (one the manifest marks `onTheFly` carries its code, and the popup says it runs only on this site), which the controller reads from the manifest the broker already has (never from the site) and whose Add to browser the controller hands to `ctx.integrationInstall` (`addIntegration`).
 
@@ -53,7 +53,7 @@ types), [`../../loader/`](../../loader/) (`index.ts`, `manifest/manifest.ts`),
 `../shell/renderer-entry.ts`, `../shell/lock-navigation.ts`, `../shell/press-stamps.ts`, `../shell/shell-session.ts`,
 `../shell/theme-colors.ts`, `../shell/view-background-test-hook.ts`, [`../standards/`](../standards/README.md)'s `StandardsService`
 (`site-uses.ts`, `site-info-controller.ts`: the registry and the provider table, read for the words and the provider of a row) and `budget-rows.ts` (`site-use-budgets.ts`: the budget rows and the check of a change, which Settings shares; `site-uses.ts`: the row type),
-`../consent/code-grant-facts.ts` (the title, icon and answering provider of a code, which the question and this page both draw),
+`../consent/code-grant-facts.ts` (the title, icon and answering provider of a code, which the question and this page both draw), `../consent/code-grant-words.ts`'s `coverTag` and `coverDetail`, `../consent/code-row-pairs.ts` and `../consent/risk-scale.ts` (`site-uses.ts` folds held rows as the question folds them; `../ipc/site-info-ipc.ts` reads `pairsOf` to switch every group of a folded row),
 [`../wallet/connect-hook.ts`](../wallet/connect-hook.ts) and the types of `../wallet/site-wallet.ts` and `../wallet/site-choice.ts`, and `../../wallet/policy/connect-policy.ts`'s `isWalletConnectCode` (`site-wallet-access.ts` only: the address rows and their change),
 `../ipc/site-info-ipc.ts`, the top-level
 `channels.ts`/`registry.ts`, `node:fs/promises`, `node:path`.
@@ -70,7 +70,7 @@ shows grants or switches reaches the broker only through `permissions.ts` or
 grant, so `broker.use.granted` no longer lists the row; `../ipc/site-info-ipc.ts` keeps the rows it switched off for this popup
 (`switchedOffUses` in `site-uses.ts`) and adds them back, off, to every `SiteInfo` it sends. The same memory is what lets the switch
 go back on: main accepts an on only for a row the person switched off in this popup, so a command cannot grant a code by name, and a
-new popup starts with none. A row the site was granted again meanwhile is the grant's, and the memory drops it. `siteInfoFor` reads
+new popup starts with none. A folded row is switched as a whole: `../ipc/site-info-ipc.ts` takes back, or grants again, each group it covers through the controller's `useSwitch`, and the memory keeps the row whole. A row of which the site was granted any group again meanwhile is the grant's, and the memory drops it. `siteInfoFor` reads
 the grants only for a site that holds some (`hasGrantsSync`), because `granted` would create state for every page the toolbar looks at.
 
 **An app's route switch lives on its card and its state in the popover.** `apps-domain.ts` lists each app's route state and

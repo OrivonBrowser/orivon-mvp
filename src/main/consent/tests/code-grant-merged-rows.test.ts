@@ -42,7 +42,7 @@ describe('rows that tell the person the same thing are one switch', () => {
     expect(content.choices[0]?.detail?.split('\n')[0]).toBe(`Covers ${long}, IPFS_0_2`)
   })
 
-  it('keeps rows apart when the words, who answers or what it learns differ', () => {
+  it('keeps rows apart when the icon, the words or who answers it differ', () => {
     const facts: Record<string, CodeFacts> = {
       A_0_1: STORAGE,
       A_0_2: STORAGE,
@@ -52,11 +52,28 @@ describe('rows that tell the person the same thing are one switch', () => {
     }
     const groups = [group('store', 4)]
     const content = drawn(plan(code('A_0_1', groups), code('A_0_2', groups), code('B_0_1', groups), code('C_0_1', [group('read', 4)]), code('D_0_1', groups)), (name) => facts[name])
-    expect(content.rows.map((row) => [row.code, (row.also ?? []).map((pair) => pair.code)])).toEqual([['A_0_1', ['A_0_2']], ['B_0_1', []], ['C_0_1', []], ['D_0_1', []]])
+    // B_0_1 says the same words as A_0_1 and only learns something else, which the folded row lists.
+    expect(content.rows.map((row) => [row.code, (row.also ?? []).map((pair) => pair.code)])).toEqual([['A_0_1', ['A_0_2', 'B_0_1']], ['C_0_1', []], ['D_0_1', []]])
     const differentWords = drawn(plan(code('A_0_1', [group('read', 2)]), code('A_0_2', [group('read', 2, { words: 'other words' })])))
     expect(differentWords.choices).toHaveLength(2)
     const differentAnswer = drawn(plan(code('A_0_1', [group('read', 2)]), code('C_0_1', [group('read', 2)])), (name) => facts[name === 'A_0_1' ? 'A_0_1' : 'C_0_1'])
     expect(differentAnswer.choices).toHaveLength(2)
+  })
+
+  it('lists each distinct line of what the parts learn once, under the Covers line, in the order of the codes', () => {
+    const facts: Record<string, CodeFacts> = { A_0_1: STORAGE, A_0_2: OTHER, A_0_3: STORAGE, A_0_4: { ...STORAGE, learns: { read: 'the content you ask for and the names you look up' } } }
+    const content = drawn(plan(code('A_0_1', [group('read', 2)]), code('A_0_2', [group('read', 2)]), code('A_0_3', [group('read', 2)]), code('A_0_4', [group('read', 2)])), (name) => facts[name])
+    expect(content.choices).toHaveLength(1)
+    expect(content.choices[0]?.detail).toBe([
+      'Covers A_0_1, A_0_2, A_0_3, A_0_4',
+      'Answered by Orivon node (this computer) · Integration L2 · Orivon',
+      'What it learns: the content you ask for',
+      'What it learns: the content you ask for and the names you look up'
+    ].join('\n'))
+    // Only the learns lines of the parts that read differently are told: A_0_2 has no group of that id in its learns, so it adds nothing.
+    const quiet = drawn(plan(code('A_0_1', [group('read', 2)]), code('A_0_2', [group('read', 2)])), (name) => name === 'A_0_2' ? { ...STORAGE, learns: {} } : STORAGE)
+    expect(quiet.choices).toHaveLength(1)
+    expect(quiet.choices[0]?.detail?.split('\n').filter((line) => line.startsWith('What it learns: '))).toEqual(['What it learns: the content you ask for'])
   })
 
   it('shows the merged row at the highest risk of its parts and sorts it by that risk', () => {
@@ -163,23 +180,29 @@ describe('the store\'s declared codes, from the official standards', () => {
       expect(reached.sort()).toEqual(wanted)
       expect(new Set(reached).size).toBe(reached.length)
 
-      const said = rows.map((row) => `${row.choice.message}\n${(row.choice.detail ?? '').replace(/^Covers [^\n]*\n/, '')}`)
+      // What a row says apart from the codes it covers and what each of them learns: the icon, the words and who answers it.
+      const said = rows.map((row) => `${row.choice.icon ?? ''}\n${row.choice.message}\n${(row.choice.detail ?? '').split('\n').filter((line) => !line.startsWith('Covers ') && !line.startsWith('What it learns: ')).join('\n')}`)
       expect(new Set(said).size).toBe(rows.length)
       expect(rows.length).toBeLessThan(wanted.length)
       expect(rows.length).toBeLessThanOrEqual(30)
     })
   }
 
-  it('folds the profiles of a code that read the same into one row, and keeps apart those whose group learns something more', () => {
+  it('folds the versions of a group that say the same words into one row, and tells what each of them learns', () => {
     const service = createStandardsService()
     providers(service)
     const rows = describeDeclaredCodes(declaredPlan(service), codeFactsOf(service), plain, 30)
     const covers = rows.map((row) => [row.choice.message, pairsOf(row).map((pair) => pair.code)])
     expect(covers).toContainEqual(['Read the Ethereum blockchain: balances, transactions and contract data', ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1']])
-    expect(covers).toContainEqual(['Read files from IPFS', ['IPFS_0_1', 'IPFS_0_2']])
-    expect(covers).toContainEqual(['Read files from Swarm', ['SWARM_0_1', 'SWARM_0_2']])
+    expect(covers).toContainEqual(['Read files from IPFS', ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3']])
+    expect(covers).toContainEqual(['Keep files on this computer through IPFS', ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3']])
+    expect(covers).toContainEqual(['Read files from Swarm', ['SWARM_0_1', 'SWARM_0_2', 'SWARM_0_3']])
     expect(covers).toContainEqual(['Publish files from this computer to the IPFS network', ['IPFS_0_2', 'IPFS_0_3']])
-    // The third profile's read also looks up IPNS names, which its row says, so it stays a row of its own.
-    expect(covers).toContainEqual(['Read files from IPFS', ['IPFS_0_3']])
+    // The third version's read also looks up IPNS names: its line is told beside the first two versions' line, which both say the same.
+    const read = rows.find((row) => row.choice.message === 'Read files from IPFS')
+    expect(read?.choice.detail?.split('\n').filter((line) => line.startsWith('What it learns: '))).toEqual([
+      'What it learns: the content ids and paths the site asks for; peers can see which content is fetched',
+      'What it learns: the content ids, IPNS names and paths the site asks for; peers can see which content is fetched and which names are looked up'
+    ])
   })
 })
