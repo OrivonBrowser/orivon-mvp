@@ -497,4 +497,4 @@ export {
   runBeforeQuit,
   runBeforeReady
 } from './subsystem-run.js'
-export type { Subsystem, SubsystemFailure } from './subsystem-run.js'
+export type { HookTimed, Subsystem, SubsystemFailure } from './subsystem-run.js'
