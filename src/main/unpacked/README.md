@@ -23,12 +23,19 @@ settings service does the writing, so the Settings page and a report see the sam
 
 | Request | Answer |
 |---|---|
-| `unpacked.list` | `{ on, folders: [{ origin, path, basename, host, bundleHash?, declarations: [{ id, providerId }], state, lastOutcome? }] }` (`bundleHash` is absent for a folder whose files could not be hashed); `{ on: false, folders: [] }` while it is off or in a window that holds no folders |
+| `unpacked.list` | `{ on, folders: [{ origin, path, basename, host, bundleHash?, declarations: [{ id, name, providerId }], state, lastOutcome? }] }` (`bundleHash` is absent for a folder whose files could not be hashed; `name` is the integration's own name, the one its rows in the Installed list wear); `{ on: false, folders: [] }` while it is off or in a window that holds no folders |
 | `unpacked.add` | opens the folder picker over the window of the tab that asked, then the runner's `add`: `{ kind: 'loaded', origin, ids, bundleHash, words }`, `unchanged`, `refused` (with `words` and the check's `detail`) or `cancelled` when the picker was closed or the question was |
 | `unpacked.reload { origin }`, `unpacked.remove { origin }` | the runner's `reload` (the same outcome shapes) and `remove` (`{ ok: true }`, or `{ ok: false, reason }`) |
 | `unpacked.showFolder { origin }`, `unpacked.report { origin }` | the file manager at the folder's own path, and the report page at the note of the last refusal (the plain form when none was noted) |
 | `unpacked.log { origin }` | `{ ok: true, copy }`: the text "Copy log" copies |
 | `unpacked.setOn { on }` | `{ ok: true }`, or `{ ok: false, reason: 'failed' }` when the setting did not take the value |
+
+**The card.** The Unpacked view draws one card per folder. Its title is the name of the integration the folder declares (the names of its declarations when it holds
+several, each once, joined by commas); a folder that declares none, such as one refused before its manifest was read, is titled with its own name, because nothing else
+names it. The folder's path is the first detail line (`Unpacked` and the path), so two folders whose sites both sit in a `site/` folder are told apart by where they are, and a line of a
+report is matched to its card by the host the card shows (the report keeps that host whole, [`../diagnostics/`](../diagnostics/README.md)). Reload and Remove show
+that they are working until the request ends: the pressed button reads `Reloading...` or `Removing...` and is marked busy, and every button of the card is disabled meanwhile, so
+a second press cannot start a second request. Remove is worded as it is on every row of the page (`Remove`, then `Press again to remove`).
 
 While the setting is off every request but `unpacked.list` and `unpacked.setOn` answers `{ kind: 'unavailable', words: 'Unpacked integrations are off' }`, and with it on in a window that holds no folders (a private window), `{ kind: 'unavailable', words: 'Unpacked integrations are not available in this window' }`. An origin that is no folder the list holds (written down, or refused at its first add) answers `wrong-state`, and a request that names none `invalid-request`. The snapshot of `list` carries `unpacked: { on, count }`, and each row of a folder's integration draws `Unpacked · <folder name>` where a site is drawn. The update watch never asks the network about a folder (`../install/watch-paused.ts`); a reload is the only look at one.
 

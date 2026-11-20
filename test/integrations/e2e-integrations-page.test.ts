@@ -355,7 +355,7 @@ it('removes an installed integration on a second press and its record with it, a
     expect(await menuOf(page, 'My feed')).toEqual(['Details', 'Move to top', 'Remove'])
     await page.getByRole('menuitem', { name: 'Remove' }).click()
     const confirm = page.getByRole('button', { name: 'Confirm removing My feed' })
-    expect(await confirm.textContent()).toBe('Click again to remove')
+    expect(await confirm.textContent()).toBe('Press again to remove')
 
     // The armed button waits through a redraw from elsewhere.
     await describeBuiltIns(app, [...ALL_BUILT_INS, builtIn('Late feed', 'network-node', CODE)])
@@ -423,7 +423,7 @@ it('reads a row Orivon turned off with the reason, offers it no switch, and remo
 
     await row(page, 'My feed').getByRole('button', { name: 'Remove My feed' }).click()
     const confirm = row(page, 'My feed').getByRole('button', { name: 'Confirm removing My feed' })
-    expect(await confirm.textContent()).toBe('Click again to remove')
+    expect(await confirm.textContent()).toBe('Press again to remove')
     expect(await row(page, 'My feed').locator('.btn.icon').count()).toBe(1)
     await pressArmed(confirm)
     expect(await waitFor(async () => !(await namesUnder(page, FEEDS)).includes('My feed'))).toBe(true)

@@ -101,8 +101,8 @@ export const headerSwitch = (page: Page): Locator => page.locator('#row-unpacked
 /** The "Add folder..." button. */
 export const addButton = (page: Page): Locator => page.getByRole('button', { name: 'Add folder...', exact: true })
 
-/** The card of the folder named `name`. */
-export const cardOf = (page: Page, name: string): Locator => page.locator('.unpacked-card', { has: page.locator('.unpacked-name', { hasText: new RegExp(`^${name}$`) }) })
+/** The card of the folder named `name`: found by the last part of the path line, because the card's title is the integration's name and a folder is told apart by where it is. */
+export const cardOf = (page: Page, name: string): Locator => page.locator('.unpacked-card', { has: page.locator('.unpacked-path', { hasText: new RegExp(`[\\\\/]${name}$`) }) })
 
 /** A button of a card by its words (the second press of Remove reads differently, so the first words are matched). */
 export const cardButton = (card: Locator, words: string): Locator => card.locator('button', { hasText: words })

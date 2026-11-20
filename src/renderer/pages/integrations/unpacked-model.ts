@@ -25,8 +25,8 @@ export interface UnpackedFolder {
   readonly host: string
   /** `sha256:` and the digits the SDK prints for the same files; absent for a folder whose files could not be hashed. */
   readonly bundleHash?: string
-  /** One for each declaration the folder loaded: its id, and the id a Web3 Score provider files its verdict under. */
-  readonly declarations: ReadonlyArray<{ readonly id: string, readonly providerId?: string }>
+  /** One for each declaration the folder loaded: its id, the name the declaration gives it (the one every other list of integrations shows) and the id a Web3 Score provider files its verdict under. */
+  readonly declarations: ReadonlyArray<{ readonly id: string, readonly name?: string, readonly providerId?: string }>
   readonly state: UnpackedState
   readonly lastOutcome?: UnpackedLast
 }
@@ -51,6 +51,16 @@ export function readUnpackedList (value: unknown): UnpackedList | undefined {
   if (typeof list !== 'object' || list === null || typeof list.on !== 'boolean' || !Array.isArray(list.folders)) return undefined
   const folders = list.folders.map(readFolder)
   return folders.some((folder) => folder === undefined) ? undefined : { on: list.on, folders: folders as UnpackedFolder[] }
+}
+
+/**
+ * What a card is titled: the name of each integration the folder loaded, as every other list of integrations names it (two of one name are told once), so a card
+ * says what it holds and not the name of the folder, which is the same for every project the SDK makes. A folder that loaded nothing (its first add was refused)
+ * has the folder's own name.
+ */
+export function titleOf (folder: UnpackedFolder): string {
+  const names = [...new Set(folder.declarations.map((each) => each.name).filter((name): name is string => typeof name === 'string' && name !== ''))]
+  return names.length === 0 ? folder.basename : names.join(', ')
 }
 
 /** The detail a refused state carries under its words. */

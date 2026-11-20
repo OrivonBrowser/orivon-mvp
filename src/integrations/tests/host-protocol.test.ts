@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUDGET_REASON } from '../../contracts/index.js'
-import { FORBIDDEN_FIELDS, budgetReasonOf, parseFromIntegration, parseToIntegration, replyCodeOf } from '../host-protocol.js'
+import { FORBIDDEN_FIELDS, MAX_FAILURE_DETAIL, budgetReasonOf, parseFromIntegration, parseToIntegration, replyCodeOf } from '../host-protocol.js'
 
 const CODE = 'ETH_NET_0_1_READONLY'
 
@@ -60,6 +60,22 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'plan', steps })).toMatchObject({ ok: false })
     expect(parseFromIntegration({ type: 'plan', id: 4, steps, approved: true })).toMatchObject({ ok: false, id: 4 })
     expect(parseFromIntegration({ type: 'plan', id: 4, steps, caller: 'x' })).toMatchObject({ ok: false, id: 4 })
+  })
+
+  it('keeps the words a failed reply carries for the log, as one clean line cut to the length of a text record, and leaves out words that are not text or are empty', () => {
+    const failed = (detail: unknown): unknown => parseFromIntegration({ type: 'reply', id: 3, ok: false, code: 'denied', detail })
+    expect(failed('the table has no such name')).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: false, code: 'denied', detail: 'the table has no such name' } })
+    expect(failed('a\nb\u0000c\t  d')).toMatchObject({ message: { detail: 'a b c d' } })
+    expect(failed('z'.repeat(MAX_FAILURE_DETAIL + 10))).toMatchObject({ message: { detail: 'z'.repeat(MAX_FAILURE_DETAIL) } })
+    expect(failed('z'.repeat(MAX_FAILURE_DETAIL * 50))).toMatchObject({ message: { detail: 'z'.repeat(MAX_FAILURE_DETAIL) } })
+    for (const given of [undefined, '', ' \n ', 7, null, { text: 'x' }, ['x']]) {
+      expect(failed(given), JSON.stringify(given)).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: false, code: 'denied' } })
+    }
+  })
+
+  it('refuses words on an answer that succeeded or a stream, which fail nothing', () => {
+    expect(parseFromIntegration({ type: 'reply', id: 3, ok: true, value: 1, detail: 'x' })).toMatchObject({ ok: false, id: 3 })
+    expect(parseFromIntegration({ type: 'reply', id: 3, ok: true, stream: true, detail: 'x' })).toMatchObject({ ok: false, id: 3 })
   })
 
   it('maps a code that is not one of the spellings to unavailable, and keeps the ones that are', () => {

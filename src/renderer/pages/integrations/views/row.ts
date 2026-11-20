@@ -165,7 +165,7 @@ function removeCell (row: IntegrationRow, ctx: PageContext, place: string): HTML
   const button = h('button', {
     className: armed ? 'btn danger small armed' : 'btn danger small',
     type: 'button',
-    textContent: armed ? 'Click again to remove' : 'Remove',
+    textContent: armed ? 'Press again to remove' : 'Remove',
     onclick: () => { press(removeKey(row), () => { command(ctx, 'remove', { id: row.id }) }) }
   })
   button.setAttribute('aria-label', armed ? `Confirm removing ${row.name}` : `Remove ${row.name}`)
@@ -212,7 +212,7 @@ function menuCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly 
     const confirm = h('button', {
       className: 'btn danger small armed',
       type: 'button',
-      textContent: 'Click again to remove',
+      textContent: 'Press again to remove',
       onclick: () => { press(removeKey(row), () => { command(ctx, 'remove', { id: row.id }) }) }
     })
     confirm.setAttribute('aria-label', `Confirm removing ${row.name}`)

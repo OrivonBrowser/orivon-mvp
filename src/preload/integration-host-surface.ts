@@ -4,7 +4,7 @@
 import { AGENT_MODES, AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.js'
 import type { AgentMode, AgentPlanStep } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
-import { isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
+import { failureDetailOf, isStandardCode, parseToIntegration, replyCodeOf } from '../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../integrations/host-protocol.js'
 import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
 import { MAX_STEP_DETAIL, fractionOf, lineOf } from '../protocols/resolution/progress.js'
@@ -255,14 +255,15 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }
     } else {
       try {
-        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown } | null
+        const result = await target.dispatch(message.id, message.fn, message.depth, message.deadlineAt, message.args) as { ok?: unknown, value?: unknown, stream?: unknown, code?: unknown, message?: unknown } | null
         if (result?.ok === true && result.stream === true) {
           heldStreams.set(message.id, target)
           outcome = { type: 'reply', id: message.id, ok: true, stream: true }
+        } else if (result?.ok === true) {
+          outcome = { type: 'reply', id: message.id, ok: true, value: result.value }
         } else {
-          outcome = result?.ok === true
-            ? { type: 'reply', id: message.id, ok: true, value: result.value }
-            : { type: 'reply', id: message.id, ok: false, code: replyCodeOf(result?.code) }
+          const detail = failureDetailOf(result?.message)
+          outcome = { type: 'reply', id: message.id, ok: false, code: replyCodeOf(result?.code), ...(detail === undefined ? {} : { detail }) }
         }
       } catch {
         outcome = { type: 'reply', id: message.id, ok: false, code: 'unavailable' }

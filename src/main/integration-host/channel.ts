@@ -18,6 +18,7 @@ import type { CallContext, CallLane } from '../../standards/call-context.js'
 import { createAgentMembers, createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
 import { withoutCcipRead } from './channel-ccip.js'
+import { DEADLINE_WORDS, createFailureLog } from './channel-failure-log.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
@@ -62,6 +63,8 @@ export interface ChannelDeps extends ChannelAgentDeps {
   /** The module code a provided code belongs to (a profile removed). */
   readonly moduleOf: (code: string) => string | undefined
   readonly strike: (reason: string) => void
+  /** Where a line about a call that failed goes, for the person who reads the log: one line for each, within the allowance of `createHostConsoleLimit`. Without it nothing is written. */
+  readonly log?: (message: string) => void
   /** The component's background instance ended by itself, in this failure or by returning. */
   readonly backgroundEnded?: (failure: OrivonErrorCode | undefined) => void
   /** The document's implementation of a declared code lacks functions the standard defines: the code was refused whole and nothing is routed to it. Told with no functions each time a document provides the code, so a note an earlier host left is taken back. */
@@ -103,6 +106,8 @@ export interface IntegrationChannel {
 
 interface Pending {
   readonly serves: CallContext
+  /** The call as a log line names it: the code the document provided and the function. */
+  readonly what: string
   /** Where the lines said of this call go, and the pace they are taken at. */
   readonly lines: CallLines
   /** Aborts when the call ends in any way, which withdraws the calls made inside it. */
@@ -125,6 +130,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const agentSteps = createAgentSteps(principal, deps.agent, deps.agentOf, closing.signal, now)
   const waiters = new Set<() => void>()
   const turns = createPostingWindow()
+  const failures = createFailureLog(principal, deps.log, now)
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
   let provides: readonly string[] = []
@@ -178,9 +184,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (closed) throw fail('unavailable', 'the host is gone')
       const target = await awaitProvided(request.code, request.fn, request.deadlineAt)
       if (closed) throw fail('unavailable', 'the host is gone')
-      if (target === undefined) throw fail('unavailable', 'the integration has not provided this code')
+      if (target === undefined) throw failures.ended(`${request.code}.${request.fn}`, 'unavailable', 'the integration has not provided this code: its document did not call provide for it', 'the integration has not provided this code')
       if (request.signal.aborted) throw fail('closed', 'the call is no longer wanted')
-      if (pending.size + turns.waiting() >= placesFor(request.lane, MAX_IN_FLIGHT)) throw fail('limit', 'too many calls in flight on this host')
+      if (pending.size + turns.waiting() >= placesFor(request.lane, MAX_IN_FLIGHT)) throw failures.ended(`${target}.${request.fn}`, 'limit', 'too many calls in flight on this host', 'too many calls in flight on this host')
       let id = 0
       return await new Promise<unknown>((resolve, reject) => {
         const ended = new AbortController()
@@ -200,9 +206,10 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           finish({ ok: false, error })
           if (turn.posted()) send({ type: 'cancel', id })
         }
-        const onAbandoned = (): void => { cancel(fail('closed', 'the call is no longer wanted')) }
+        const onAbandoned = (): void => { failures.withdrawn(held.what, request.deadlineAt); cancel(fail('closed', 'the call is no longer wanted')) }
         const held: Pending = {
           serves: request.serves,
+          what: `${target}.${request.fn}`,
           lines: linesOf(request.progress),
           ended,
           finish,
@@ -216,7 +223,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
             return stream
           }
         }
-        timer = setTimeout(() => { cancel(fail('timeout', 'the call took too long')) }, Math.max(0, request.deadlineAt - now()))
+        timer = setTimeout(() => { cancel(failures.ended(held.what, 'timeout', DEADLINE_WORDS, 'the call took too long')) }, Math.max(0, request.deadlineAt - now()))
         timer.unref?.()
         request.signal.addEventListener('abort', onAbandoned, { once: true })
         turn.start(() => {
@@ -247,6 +254,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       return
     }
     if (!message.ok) {
+      failures.note(held.what, message.code, message.detail)
       held.finish({ ok: false, error: fail(message.code, 'the integration reported a failure') })
       return
     }
@@ -282,11 +290,16 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       const specs = message.codes.map((code): CodeHandleSpec | null => {
         const own = accountFunctions(code)
         if (own !== null) return { code, functions: [...own] }
-        return doors.handleFor(code, { provided: router.hasProvider(code, principal), ...(message.groups === undefined ? {} : { groups: message.groups }) })
+        const provided = router.hasProvider(code, principal)
+        const spec = doors.handleFor(code, { provided, ...(message.groups === undefined ? {} : { groups: message.groups }) })
+        if (spec === null) failures.useRefused(code, provided)
+        return spec
       })
       answer(message.id, { ok: true, value: specs })
     } catch (error) {
-      answer(message.id, failureOf(error))
+      const failure = failureOf(error)
+      failures.note(`use(${message.codes.join(', ')})`, failure.code, failures.wordsOf(error))
+      answer(message.id, failure)
     }
   }
 
@@ -359,7 +372,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (answerRuleBroken(message.code, message.fn, value)) throw fail('invalid', `${message.fn}: the answer must set exactly one of its fields`)
       answer(message.id, { ok: true, value: agentSteps.heard(message, value) })
     } catch (error) {
-      answer(message.id, failureOf(error))
+      const failure = failureOf(error)
+      if (failure.code !== 'closed') failures.note(`call of ${message.code}.${message.fn}`, failure.code, failures.wordsOf(error))
+      answer(message.id, failure)
     } finally {
       authorization?.release()
       outbound.delete(message.id)
