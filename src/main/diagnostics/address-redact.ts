@@ -3,6 +3,7 @@
 import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
 import { SHELL_SCHEME } from '../shell/shell-session.js'
 import { MASK } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { isUnpackedHost } from '../../integrations/unpacked-origin.js'
 
 /** `scheme://` and what follows it up to a space or a quote. The scheme is at most 32 characters, so a long run of letters and dots cannot make the search quadratic. */
 const ADDRESS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}):\/\/([^\s'"<>`]+)/g
@@ -44,6 +45,8 @@ function hostAndPort (authority: string): { host: string, port: string } {
 
 /**
  * What stands for the site: nothing for a file, whose host is a share's server or the `~` a home directory became; this computer's own host as it is, one of Orivon's own pages by its name,
+ * the host a folder is served at while a developer has it loaded as an integration (`https://<folder name>-<eight digits>.unpacked.invalid`), which names a folder on this computer and no site
+ * anyone visited, and is the name the Unpacked card shows, so a line of a report can be matched to the folder it is about (the path after it is cut as any is),
  * otherwise `••••` with the last label of the name (`••••.eth`), or `••••` alone for an address, a single label such as a content identifier, and a last label that is no kind. A name under a
  * domain found for a proxy keeps that domain, which the report's own lines already name, even when it is longer than a kind of site is: the hidden part is the name before it, which can be a key.
  */
@@ -53,6 +56,7 @@ function shownSite (scheme: string, authority: string, isFoundHost: (host: strin
   if (host === '') return ''
   if (LOOPBACK.test(host)) return port === '' ? host : `${host}:${port}`
   if (OWN_SCHEMES.has(scheme.toLowerCase())) return host
+  if (scheme.toLowerCase() === 'https' && isUnpackedHost(host)) return host.toLowerCase().replace(/\.$/, '')
   if (ADDRESS_LITERAL.test(host)) return MASK
   const labels = host.split('.')
   const last = labels.at(-1) ?? ''

@@ -117,3 +117,30 @@ describe('redactAddresses', () => {
     expect(Date.now() - started).toBeLessThan(500)
   })
 })
+
+describe('redactAddresses and the host of a folder loaded as an integration', () => {
+  const HOST = 'names-site-0a1b2c3d.unpacked.invalid'
+
+  it('keeps the host a folder is served at, so a line of a report can be matched to the card of its folder, and cuts what follows it as any address is', () => {
+    expect(redactAddresses(`[integration-host] integration:https://${HOST}#names NAMES_0_3.resolve failed`)).toBe(`[integration-host] integration:https://${HOST}/•••• NAMES_0_3.resolve failed`)
+    expect(redactAddresses(`https://${HOST}/names.js?token=abc`)).toBe(`https://${HOST}/••••`)
+    expect(redactAddresses(`https://${HOST}`)).toBe(`https://${HOST}`)
+    expect(redactAddresses(`https://ann:pw@${HOST}:8443/a`)).toBe(`https://${HOST}/••••`)
+    expect(redactAddresses(`HTTPS://${HOST.toUpperCase()}./x`)).toBe(`HTTPS://${HOST}/••••`)
+  })
+
+  it('keeps no other host: one that only lies under the unpacked name, another scheme or a label that is not a folder\'s slug is cut as any site is', () => {
+    expect(redactAddresses('https://bank.example/account')).toBe('https://••••.example/••••')
+    expect(redactAddresses('https://unpacked.invalid/x')).toBe('https://••••.invalid/••••')
+    expect(redactAddresses('https://my-bank-secrets.unpacked.invalid/x')).toBe('https://••••.invalid/••••')
+    expect(redactAddresses('https://a.names-site-0a1b2c3d.unpacked.invalid/x')).toBe('https://••••.invalid/••••')
+    expect(redactAddresses('https://names-site-0a1b2c3d.unpacked.invalid.example.org/x')).toBe('https://••••.org/••••')
+    expect(redactAddresses(`http://${HOST}/x`)).toBe('http://••••.invalid/••••')
+    expect(redactAddresses(`ipfs://${HOST}/x`)).toBe('ipfs://••••.invalid/••••')
+  })
+
+  it('changes nothing on a second pass', () => {
+    const once = redactAddresses(`integration:https://${HOST}#names and https://bank.example/x`)
+    expect(redactAddresses(once)).toBe(once)
+  })
+})
