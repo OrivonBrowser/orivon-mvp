@@ -129,10 +129,10 @@ describe('the index view', () => {
     expect(root.all('index-row').at(-1)?.className).toBe('index-row pwo-tl hlt')
   })
 
-  it('heads the grid with how many types it holds, Health not counted', () => {
+  it('heads the grid with how many types it holds, Health and Unpacked not counted', () => {
     const { root } = draw(snapshot)
     const types = root.all('pwo-types')[0]
-    expect(types?.text()).toContain(`${String(INDEX.filter((item) => item !== 'separator' && item.id !== 'health').length)} types`)
+    expect(types?.text()).toContain(`${String(INDEX.filter((item) => item !== 'separator' && item.id !== 'health' && item.id !== 'unpacked').length)} types`)
   })
 })
 
