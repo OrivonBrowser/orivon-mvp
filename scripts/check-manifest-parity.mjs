@@ -134,6 +134,14 @@ export const DELIBERATELY_DEFERRED = [
     field: 'read',
     reason: 'ADR-0032: CLIPBOARD_CAPABILITY_KEYS does not exist until the clipboard.read app door is ' +
       'built, which removes this entry.'
+  },
+  {
+    interfaceName: 'Capabilities',
+    field: 'fetch',
+    reason: 'ADR-TBD-orivon-fetch-reads-any-address-the-way-a-tab-loads-it: orivon.fetch is declared in the ' +
+      'contracts first. The loader starts accepting `fetch` in the implementation that follows, which removes ' +
+      'this entry and adds the FetchCapability row to PARITY_MAP with its loader array (an interface with no ' +
+      'field has nothing to defer, so the row cannot stand before the array exists).'
   }
 ]
 

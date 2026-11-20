@@ -135,6 +135,12 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
         message: 'See what your Web3 Score provider says about other sites',
         explanation: 'The Web3 Score providers you have on in Integrations are asked about sites this Web3site names. They see which group of sites each one falls in, as when Orivon checks a site for you. With none on, nothing is asked.'
       }
+    case 'fetch':
+      return {
+        warning: false,
+        message: 'Read any public site or Web3 address through your browser',
+        explanation: 'Reads leave from your connection, never with your cookies or logins, and ignore the limits sites set on being read by other sites. They never reach this computer or your local network. The site can tell which names your resolvers answer.'
+      }
     case 'devices.hid':
       return describeDevicesGrant(capability, patterns)
     case 'media.camera':

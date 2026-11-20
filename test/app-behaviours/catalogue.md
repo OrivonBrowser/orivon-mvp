@@ -773,6 +773,7 @@ has a line, so a capability cannot land without that decision.
 | `secrets` | not covered: no spec drives `orivon.secrets` from an app's page |
 | `trust.score` | `score-lookup-needs-the-trust-grant`, `score-lookup-answers-the-chosen-provider`, `score-counts-only-at-listed-names`, `mark-element-draws-what-the-providers-judged`, `mark-element-needs-the-trust-grant`, `mark-result-says-when-a-provider-warns`, `mark-press-opens-the-browsers-card`, `mark-element-is-bounded` |
 | `devices.hid` | `app-hid-undeclared-is-refused`, `app-hid-declared-opens-the-chooser`, `app-hid-device-asked-and-announced`, `app-hid-approved-device-is-remembered`, `app-hid-device-can-be-forgotten`, `website-hid-chooser-unless-blocked` |
+| `fetch` | not covered: the implementation follows ADR-TBD-orivon-fetch-reads-any-address-the-way-a-tab-loads-it |
 
 ## Standard code coverage
 

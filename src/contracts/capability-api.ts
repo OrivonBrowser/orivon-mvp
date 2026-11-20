@@ -39,6 +39,7 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp, OrivonSite } from './app.js'
+import type { OrivonFetch } from './fetch.js'
 import type { ConnectOptions, SecureConnectOptions } from './net-options.js'
 import type { OrivonPay } from './pay.js'
 import type { OrivonTrust } from './trust.js'
@@ -66,6 +67,8 @@ export interface Orivon {
   readonly use: OrivonUse
   /** Ask the browser for a payment (`pay.ts`); the site never names a wallet, a facilitator or a route. */
   readonly pay: OrivonPay
+  /** Read any address the way a tab would load it (`fetch.ts`); needs the `fetch` grant. */
+  readonly fetch: OrivonFetch
 }
 
 /**
