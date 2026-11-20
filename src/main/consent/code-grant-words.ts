@@ -15,7 +15,7 @@ import type { CodeGroupPair } from './code-row-pairs.js'
 import { budgetAmount, throughAmount } from './daily-budget.js'
 import type { BudgetHolder } from './daily-budget.js'
 import { ALONE_ENDINGS_NOTE, ENDINGS_NOTE, endingsWords } from './name-endings.js'
-import { riskLevelOf, shownRisk } from './risk-scale.js'
+import { RISK_ORDER, riskLevelOf, shownRisk } from './risk-scale.js'
 import type { RiskLevel, SofteningFacts } from './risk-scale.js'
 import type { SofteningAnswer } from './score-softening.js'
 import { WEBSITE_WARNING_LEAD, WEBSITE_WARNING_NOTE, warnsWebsite, websiteWarningDetail } from './website-warning.js'
@@ -123,6 +123,10 @@ export function answeredDetail (facts: Pick<CodeFacts, 'answeredBy' | 'answerers
 const TAG_FITS = 40
 
 const learnsLine = (learns: string | undefined): string => learns === undefined ? '' : `\nWhat it learns: ${learns}`
+/** The tag of a row that covers several codes: the first code and how many more. */
+export const coverTag = (codes: readonly string[]): string => `${codes[0] ?? ''} +${String(codes.length - 1)}`
+/** The detail of a row that covers several codes: every code, the lines they share, then each distinct line of what they learn once, in the order of the codes. */
+export const coverDetail = (codes: readonly string[], rest: string, learns: readonly string[]): string => `Covers ${codes.join(', ')}\n${rest}${learns.map(learnsLine).join('')}`
 const sendsLine = (sends: string | undefined): string => sends === undefined ? '' : `${sends}\n`
 const codeLine = (code: string): string => [...code].length > TAG_FITS ? `${code}\n` : ''
 
@@ -134,10 +138,11 @@ interface RowItem {
   /** The level the risk table gives the row, before any softening. */
   readonly base: RiskLevel
   /**
-   * Set for a row that may fold into another: `key` is everything the row shows the person except its code (icon, words, who answers it, what it learns), `rest` the
-   * lines of its detail that follow the codes, and `pair` the group it stands for. A row with a daily budget, and the row of a code no module describes, have none.
+   * Set for a row that may fold into another: `key` is everything the row says apart from its code and what it learns (icon, words, who answers it), `rest` the
+   * lines of its detail that follow the codes and precede what it learns, `learns` what each code it covers learns, each distinct line once, in the order of the
+   * codes, and `pair` the group it stands for. A row with a daily budget, and the row of a code no module describes, have none.
    */
-  readonly same?: { readonly key: string, readonly rest: string, readonly pair: CodeGroupPair }
+  readonly same?: { readonly key: string, readonly rest: string, readonly learns: readonly string[], readonly pair: CodeGroupPair }
 }
 
 /** The rows of one code still to be asked: its groups neither granted nor switched off this visit, or the one generic row when no module describes it. */
@@ -158,19 +163,17 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
     // Only a site is asked what it may spend through an integration, and a group with a budget of its own has that box and no other.
     const via = holder === 'site' && unit === undefined ? facts.through?.[group.id] : undefined
     const amount = unit !== undefined && holder !== undefined ? budgetAmount(unit, holder) : via === undefined ? undefined : throughAmount(via.unit, via.holderBudget, via.name)
-    const rest = `${sendsLine(facts.sends?.[group.id])}${answeredDetail(facts, group.id)}${learnsLine(facts.learns[group.id])}`
+    const rest = `${sendsLine(facts.sends?.[group.id])}${answeredDetail(facts, group.id)}`
+    const learns = facts.learns[group.id]
     return {
       row: { code: entry.code, group: group.id, ...(unit === undefined ? {} : { budgeted: true as const }), ...(via === undefined ? {} : { through: { code: via.code, group: via.group } }) },
-      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${rest}`, risk, tag: entry.code, ...(amount === undefined ? {} : { amount }) },
+      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${rest}${learnsLine(learns)}`, risk, tag: entry.code, ...(amount === undefined ? {} : { amount }) },
       softened: risk !== base,
       base,
-      ...(amount === undefined ? { same: { key: `${facts.icon}\n${group.words}\n${rest}`, rest, pair: { code: entry.code, group: group.id } } } : {})
+      ...(amount === undefined ? { same: { key: `${facts.icon}\n${group.words}\n${rest}`, rest, learns: learns === undefined ? [] : [learns], pair: { code: entry.code, group: group.id } } } : {})
     }
   })
 }
-
-/** Rows are listed broadest first, so the list's scroll never hides the row that matters most; among equals the page's order stands. */
-const RISK_ORDER: Readonly<Record<RiskLevel, number>> = { low: 0, medium: 1, high: 2, severe: 3 }
 
 interface BuiltRow extends RowItem {
   /** The codes the row stands for, with what the registry says of each, the first being the row's own. */
@@ -178,9 +181,10 @@ interface BuiltRow extends RowItem {
 }
 
 /**
- * Folds rows that tell the person the same thing into one: a row joins an earlier row of another code when everything either shows apart from its code matches
+ * Folds rows that tell the person the same thing into one: a row joins an earlier row of another code when the icon, the words and who answers it match
  * (`RowItem.same`). The folded row is the earlier one, shown at the higher risk of the two, its tag the first code and how many more it covers, and its
- * detail names every code before the lines they share. Two groups of one code never fold: the person could not tell which of them a switch means, but the code could.
+ * detail names every code, then the lines they share, then what each learns, every distinct line once, so nothing a version learns is hidden behind the words
+ * of another. Two groups of one code never fold: the person could not tell which of them a switch means, but the code could.
  */
 function foldSame (items: readonly BuiltRow[]): BuiltRow[] {
   const folded: BuiltRow[] = []
@@ -195,12 +199,14 @@ function foldSame (items: readonly BuiltRow[]): BuiltRow[] {
     const parts = [...held.parts, ...item.parts]
     const codes = parts.map((part) => part.entry.code)
     const riskier = RISK_ORDER[item.base] > RISK_ORDER[held.base] ? item : held
+    const learns = [...new Set([...held.same.learns, ...same.learns])]
     folded[at] = {
       ...held,
       row: { ...held.row, also: [...held.row.also ?? [], same.pair] },
-      choice: { ...held.choice, ...(riskier.choice.risk === undefined ? {} : { risk: riskier.choice.risk }), tag: `${codes[0] ?? ''} +${String(codes.length - 1)}`, detail: `Covers ${codes.join(', ')}\n${held.same.rest}` },
+      choice: { ...held.choice, ...(riskier.choice.risk === undefined ? {} : { risk: riskier.choice.risk }), tag: coverTag(codes), detail: coverDetail(codes, held.same.rest, learns) },
       softened: riskier.softened,
       base: riskier.base,
+      same: { ...held.same, learns },
       parts
     }
   }
@@ -219,6 +225,7 @@ function builtRows (plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningF
  * A row of a metered group carries the daily budget `holder` starts from, for the person to change, when `holder` is given; without it the row asks no number.
  */
 export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts, holder?: BudgetHolder): CodeGrantContent {
+  // Broadest first, so the list's scroll never hides the row that matters most; among equals the page's order stands.
   const built = builtRows(plan, factsOf, softening, holder).sort((a, b) => RISK_ORDER[b.base] - RISK_ORDER[a.base])
   const parts = built.flatMap((item) => item.parts)
   const asked = new Set(parts.map((part) => part.entry.code))
