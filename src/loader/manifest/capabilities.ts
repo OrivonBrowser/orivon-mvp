@@ -30,7 +30,7 @@ import { webContextOriginRejection } from '../../broker/policy/web-context-origi
 import { readDevices } from './devices.js'
 import { readEmbed } from './embed.js'
 import { readMedia } from './media.js'
-import { readFetch, readSecrets, readTrust } from './presence-capabilities.js'
+import { readPresenceCapabilities } from './presence-capabilities.js'
 import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isAny, isRecord, optionalStringArray, reject } from './manifest.js'
 
 // --- bounds ----------------------------------------------------------------
@@ -448,24 +448,18 @@ export function readCapabilities (raw: unknown, path: string): Capabilities {
   const fsRaw = ownProperty(raw, 'fs', isAny)
   const idRaw = ownProperty(raw, 'id', isAny)
   const webRaw = ownProperty(raw, 'web', isAny)
-  const secretsRaw = ownProperty(raw, 'secrets', isAny)
   const mediaRaw = ownProperty(raw, 'media', isAny)
-  const trustRaw = ownProperty(raw, 'trust', isAny)
-  const fetchRaw = ownProperty(raw, 'fetch', isAny)
   const devicesRaw = ownProperty(raw, 'devices', isAny)
   const protocols = optionalStringArray(raw, path, 'protocols', MAX_PROTOCOLS, (scheme, i) => {
     validateSchemeName(scheme, `${path}.protocols[${i}]`)
   })
 
-  const result: { -readonly [K in keyof Capabilities]?: Capabilities[K] } = {}
+  const result: { -readonly [K in keyof Capabilities]?: Capabilities[K] } = readPresenceCapabilities(raw, path)
   if (netRaw !== undefined) result.net = readNet(netRaw, `${path}.net`)
   if (fsRaw !== undefined) result.fs = readFs(fsRaw, `${path}.fs`)
   if (idRaw !== undefined) result.id = readIdCapability(idRaw, `${path}.id`)
   if (webRaw !== undefined) result.web = readWeb(webRaw, `${path}.web`)
-  if (secretsRaw !== undefined) result.secrets = readSecrets(secretsRaw, `${path}.secrets`)
   if (mediaRaw !== undefined) result.media = readMedia(mediaRaw, `${path}.media`)
-  if (trustRaw !== undefined) result.trust = readTrust(trustRaw, `${path}.trust`)
-  if (fetchRaw !== undefined) result.fetch = readFetch(fetchRaw, `${path}.fetch`)
   if (devicesRaw !== undefined) result.devices = readDevices(devicesRaw, `${path}.devices`)
   if (protocols !== undefined) result.protocols = protocols
   return result
