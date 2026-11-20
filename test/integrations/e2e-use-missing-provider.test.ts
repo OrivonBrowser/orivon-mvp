@@ -13,7 +13,8 @@ import { tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { askUseTracked, leaveBitcoinUnprovided, leavePricesUnprovided, registerBareSite, startAppServer, waitMissingProviderSheet } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
-const EXPLORE_SEARCH = (code: string): string => `https://explore.orivonstack.eth/#/search?q=${code}`
+// The bar shows the name bare, with no scheme, while nothing is known of where the name's page lives.
+const EXPLORE_SEARCH = (code: string): string => `explore.orivonstack.eth/#/search?q=${code}`
 
 let app: ElectronApplication
 let chrome: Page

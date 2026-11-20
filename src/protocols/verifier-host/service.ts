@@ -42,10 +42,9 @@ import { RoutedSites } from './serve/routed-sites.js'
 import { mustRemount } from './serve/site-facts.js'
 import { postProgress } from './serve/load-progress-post.js'
 import { postingWalks } from './walk-listing.js'
-import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
+import { DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
-import type { RecordType } from '../resolution/records.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
 import { codeOrderOf, ipfsFolder, ipfsGet, swarmGet } from './code-reads.js'
 import { ipnsGet, ipnsResolve } from './ipns-reads.js'
@@ -187,15 +186,6 @@ export interface RunningHost {
   shell: (message: ShellServes | RelayToHost) => void
 }
 
-/**
- * The address scheme a row's content lives under, which is the shell's `<scheme>://<host>` for a name: the scheme of the record type it loads.
- * The empty scheme is a row whose records have none (a web server's): the name is then its own plain origin. Undefined for a row that says nothing.
- */
-export function schemeOfRow (row: string, installedType?: RecordType): string | undefined {
-  const type = installedType ?? BUILTIN_ROWS.find((builtin) => builtin.id === row)?.type
-  return type === 'ipfs' ? 'ipfs' : type === 'bzz' ? 'bzz' : type === 'https' || type === 'http' ? '' : undefined
-}
-
 /** The choice a request of the shell carries counts in the site's own partition only, as a page's request gets none outside it (`serve/server.ts`): a mount of a host that another site's page named would otherwise load it through a source the person chose for it elsewhere. */
 function choiceIn (request: HostLoadChoice & { readonly host: string, readonly partition: string, readonly only?: unknown }): LoadChoice {
   if (request.partition === `https://${request.host}`) return choiceOfRequest(request)
@@ -247,14 +237,19 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   registry.addresses.learnSchemes((name) => learned.get(name))
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, TunnelSet>()
-  // A top-level-domain name is shown by where its content lives, which is known once a row is chosen for its records.
+  // A top-level-domain name is shown by the source its records were tried on, which is known once a row is chosen for them, and as the bare name once they are found not to exist.
   const sitesOf = (of: ProtocolRegistry, via: RoutePace, travels: FetchRoute, code = false, tunnel?: TunnelOfTable, schemes?: SchemeMounter): Sites => {
     const made = new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, row) => {
       const served = of.addresses.servedName(host)
-      const scheme = schemeOfRow(row, of.typeOfRow(row))
-      if (served?.namespace.startsWith('.') !== true || scheme === undefined) return
-      if (scheme === '') learned.delete(served.name)
-      else learned.set(served.name, scheme)
+      if (served?.namespace.startsWith('.') !== true) return
+      // No row: the name's records were not found, so nothing is known of where its page would live and it is shown as the bare name, which is said only when it was shown otherwise.
+      if (row === undefined) {
+        if (learned.delete(served.name)) deps.post({ type: 'name-scheme', host: served.name, scheme: '' })
+        return
+      }
+      const scheme = of.shownSchemeOfRow(row)
+      if (scheme === undefined) return
+      learned.set(served.name, scheme)
       deps.post({ type: 'name-scheme', host: served.name, scheme })
     }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order, of.installedRows()) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined,
     // The reads of a principal's code are no page load: only a website's load is listed on the loading screen.

@@ -37,6 +37,11 @@ export function setupButton (row: IntegrationRow, ctx: PageContext, place: strin
   return button
 }
 
+/** Asks main again for the Account of `row`, if its button was drawn: the Account's own page does it when a change gives its rows only new marks. */
+export function askSetupAgain (row: IntegrationRow, ctx: PageContext): void {
+  if (known.has(row.id)) ask(row.id, ctx)
+}
+
 /**
  * Asks main again for each Account a button was drawn for, as a new snapshot does. A change that gives rows only new marks keeps the
  * buttons where they stand, and the count can have changed with it (accounts added in the Account's own page); the page is drawn

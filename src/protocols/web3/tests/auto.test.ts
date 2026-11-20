@@ -179,6 +179,12 @@ describe('auto mode: the answer', () => {
     expect((thrown(() => answer('0x' + word(1), '/f', null))).facts).toMatchObject({ reason: 'abi' })
   })
 
+  it('is an error when the contract answered raw bytes, which only manual mode takes as the page', () => {
+    const error = thrown(() => answer(utf8('Error: invalid path'), '/f', null))
+    expect(error.code).toBe('bad-answer')
+    expect(error.facts).toMatchObject({ reason: 'abi', step: 'call' })
+  })
+
   it('is the raw return data in a JSON list when returns is ()', () => {
     expect(text(answer('0x' + word(5), '/f', 'returns=()'))).toBe('["0x' + word(5) + '"]')
     expect(text(answer('0x', '/f', 'returns=()'))).toBe('["0x"]')

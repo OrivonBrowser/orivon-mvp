@@ -1,9 +1,10 @@
 // The packages this build ships: which built-in rows, and which always-on protocols that are no row, make up IPFS, Swarm, Ethereum and the rest. A
 // package is the name (`orivon.<x>`, which only a built-in may take: `RESERVED_PACKAGE_PREFIX`), a title, the mark its card shows, and its members.
 // A row that is not listed is one of two kinds: a row that is no integration of its own (the engine row of a group of name resolvers, a stand-in of
-// the load order, the "ask each time" row of a link scheme), which no package holds, or one of a family named below. A unit test lists every row
+// the load order, the "ask each time" and the "don't open through Orivon" rows of a link scheme), which no package holds, or one of a family named below. A unit test lists every row
 // this build describes and fails for one that no package holds or two do, so a feature that ships a built-in adds its row here with it.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 import { markOf } from './marks.js'
 
 export interface BuiltinPackage {
@@ -80,8 +81,8 @@ const MODEL_ROW = /^builtin:(model-[a-f0-9]{12})$/
 
 type Described = Pick<NewBuiltIn, 'id' | 'name'> & { readonly placeholder?: true, readonly engine?: true, readonly icon?: string }
 
-/** The rows that are no integration of their own, and so no package's member: a stand-in of the load order, the engine row of a group, the row that makes a link scheme ask each time. */
-export const isNoPackageRow = (row: Pick<Described, 'id' | 'placeholder' | 'engine'>): boolean => row.placeholder === true || row.engine === true || row.id.startsWith('builtin:ask-')
+/** The rows that are no integration of their own, and so no package's member: a stand-in of the load order, the engine row of a group, the rows that make a link scheme ask each time or send its links to the system. */
+export const isNoPackageRow = (row: Pick<Described, 'id' | 'placeholder' | 'engine'>): boolean => row.placeholder === true || row.engine === true || row.id.startsWith('builtin:ask-') || row.id.startsWith(SYSTEM_LINK_ROW_PREFIX)
 
 const BY_ROW: ReadonlyMap<string, readonly BuiltinPackage[]> = (() => {
   const held = new Map<string, BuiltinPackage[]>()

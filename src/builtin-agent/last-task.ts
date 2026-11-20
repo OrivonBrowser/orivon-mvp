@@ -4,6 +4,8 @@
 import { CALL_ENDS } from './bounds.js'
 import type { CallEnd, StoredConversation, StoredTask, TaskState } from './bounds.js'
 import { callLabel } from './codes/names.js'
+import { modeCountsOf } from './modes.js'
+import type { ModeCounts } from './modes.js'
 
 /** The most the part of a report that holds a task may be, in bytes: what the page writes, and the text the form shows and sends. */
 export const MAX_INCLUDED_TASK_BYTES = 4096
@@ -31,6 +33,8 @@ export interface LastTask {
   readonly answer: string | null
   readonly tokens: number
   readonly steps: readonly LastTaskStep[]
+  /** How many of the task's requests to the model ran in each mode the person had put the agent in; absent when the agent was not told. Counts only. */
+  readonly modes?: ModeCounts
 }
 
 const STATES: readonly string[] = ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']
@@ -71,11 +75,13 @@ const CUTS: ReadonlyArray<{ readonly text: number, readonly steps: number, reado
 ]
 
 function build (found: StoredTask, message: string, answer: string | null, cut: (typeof CUTS)[number]): LastTask {
+  const modes = modeCountsOf(found.modes)
   return {
     state: found.state,
     message: cutChars(message, cut.text),
     answer: answer === null ? null : cutChars(answer, cut.text),
     tokens: found.tokens,
+    ...(modes === undefined ? {} : { modes }),
     steps: found.steps.flatMap((step) => step.kind === 'model' ? [{ tokens: step.tokens, calls: step.calls.slice(0, cut.calls).map((call) => ({ label: cutChars(callLabel(call.name), LABEL_CHARS), outcome: call.outcome })) }] : []).slice(0, cut.steps)
   }
 }
@@ -142,5 +148,6 @@ export function parseLastTask (values: readonly string[]): LastTask | null {
   if (parsed.answer !== null && typeof parsed.answer !== 'string') return null
   const steps = parsed.steps.slice(0, READ_STEPS).map(stepOf)
   if (!steps.every((step): step is LastTaskStep => step !== null)) return null
-  return { state: parsed.state as TaskState, message: cutChars(parsed.message, READ_TEXT_CHARS), answer: parsed.answer === null ? null : cutChars(parsed.answer, READ_TEXT_CHARS), tokens: count(parsed.tokens), steps }
+  const modes = modeCountsOf(parsed.modes)
+  return { state: parsed.state as TaskState, message: cutChars(parsed.message, READ_TEXT_CHARS), answer: parsed.answer === null ? null : cutChars(parsed.answer, READ_TEXT_CHARS), tokens: count(parsed.tokens), ...(modes === undefined ? {} : { modes }), steps }
 }

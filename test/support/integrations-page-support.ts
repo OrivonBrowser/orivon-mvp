@@ -20,6 +20,8 @@ export const builtIn = (name: string, type: NewBuiltIn['type'], key: string): Ne
 export const CODE = 'BTC_PRICE_0_1'
 /** What the page heads that group with: the title of the code's module, then the code. */
 export const FEEDS = `Bitcoin price \u00b7 ${CODE}`
+/** The Nodes page with that code chosen: the page draws one code's providers at a time, and the address names it. */
+export const FEEDS_PATH = `/type/network-node?code=${CODE}`
 
 /** Three ordered built-ins answering one code, then a resolver and two dashboards: what the page lists in the specs. */
 export const NODES: readonly NewBuiltIn[] = [
@@ -205,8 +207,29 @@ export async function openIntegrations (app: ElectronApplication, chrome: Page, 
   return page
 }
 
-/** The names of the rows stored under the heading that holds `key`, in the order drawn: the rows the person can place there. */
+/** The code a heading names: what follows the dot of "Bitcoin network \u00b7 BTC_NET_0_1", or the heading itself. */
+export const codeOf = (heading: string): string => heading.split(' \u00b7 ').at(-1) ?? heading
+
+const exactly = (text: string): RegExp => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
+
+/** The line of `code` in the list of codes the Nodes page draws, whole: "ETH_NET_0_1" is a part of "ETH_NET_0_1_READONLY", which `hasText` alone would also match. */
+export const codeLine = (page: Page, code: string): Locator => page.locator('.code-line', { has: page.locator('.code-key', { hasText: exactly(code) }) })
+
+/**
+ * Chooses `code` on the Nodes page, which draws the providers of one code at a time, and waits until they are drawn. It does nothing on a page
+ * with no list of codes, or when the list has no line for `code`: a heading of another type's group is read where it stands.
+ */
+export async function chooseCode (page: Page, code: string): Promise<void> {
+  const line = codeLine(page, code)
+  if (await line.count() === 0) return
+  if (await line.getAttribute('aria-current') !== 'true') await line.click()
+  await line.and(page.locator('[aria-current="true"]')).waitFor()
+  await page.locator('.code-detail .code-chip, .code-detail .detail-title.mono', { hasText: exactly(code) }).first().waitFor()
+}
+
+/** The names of the rows stored under the heading that holds `key`, in the order drawn: the rows the person can place there. On the Nodes page the heading's code is chosen first. */
 export async function namesUnder (page: Page, heading: string): Promise<string[]> {
+  await chooseCode(page, codeOf(heading))
   return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow:not(.served-row) .row-name').allTextContents()
 }
 
@@ -220,6 +243,7 @@ export const rowNamed = (page: Page, name: string): Locator => page.locator('.ir
 
 /** What each row under the heading that holds `heading` says, in the order drawn, read from the page: a row below the window's foot is read as well as one inside it. */
 export async function rowFacts (page: Page, heading: string): Promise<Array<{ name: string, origin: string, health: string, badge: number, makeDefault: boolean, orivonMark: number }>> {
+  await chooseCode(page, codeOf(heading))
   return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow').evaluateAll((items) => items.map((item) => ({
     name: item.querySelector('.row-name')?.textContent ?? '',
     origin: item.querySelector('.row-origin')?.textContent ?? '',
@@ -232,6 +256,7 @@ export async function rowFacts (page: Page, heading: string): Promise<Array<{ na
 
 /** The names of the rows listed under the heading because they serve its code, though they are stored under another key, in the order drawn. */
 export async function servedNamesUnder (page: Page, heading: string): Promise<string[]> {
+  await chooseCode(page, codeOf(heading))
   return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow.served-row .row-name').allTextContents()
 }
 

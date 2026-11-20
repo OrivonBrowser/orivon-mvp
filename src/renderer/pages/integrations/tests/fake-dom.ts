@@ -12,7 +12,7 @@ export class Node {
     toggle: (name: string, force?: boolean): void => { if (force ?? !this.classes.has(name)) this.classes.add(name); else this.classes.delete(name) }
   }
   readonly styles: Record<string, string> = {}
-  readonly style = { setProperty: (name: string, value: string): void => { this.styles[name] = value }, width: '', left: '' }
+  readonly style = { setProperty: (name: string, value: string): void => { this.styles[name] = value }, removeProperty: (name: string): void => { delete this.styles[name] }, width: '', left: '' }
   className = ''
   href = ''
   title = ''
@@ -30,6 +30,8 @@ export class Node {
   append (...nodes: Array<Node | string>): void { this.children.push(...nodes) }
   replaceChildren (...nodes: Array<Node | string>): void { this.children.length = 0; this.children.push(...nodes) }
   setAttribute (name: string, value: string): void { this.attrs[name] = value }
+  getAttribute (name: string): string | null { return this.attrs[name] ?? null }
+  removeAttribute (name: string): void { delete this.attrs[name] }
   addEventListener (type: string, listener: (event: unknown) => void): void { (this.listeners[type] ??= []).push(listener) }
   querySelector (): null { return null }
   nodes (): Node[] { return this.children.flatMap((child) => child instanceof Node ? [child, ...child.nodes()] : []) }

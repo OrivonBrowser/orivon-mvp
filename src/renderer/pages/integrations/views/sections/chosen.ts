@@ -7,7 +7,7 @@ import { chosenValue, defaultChoice, notAnsweringLine } from '../../entry-words.
 import type { DetailUse, EntrySection, PageContext } from '../../types.js'
 import { command } from '../command.js'
 import { isChoosing, stopChoosing, toggleChoosing } from './choosing.js'
-import { frame } from './frame.js'
+import { frame, popupWell } from './frame.js'
 
 const keyOf = (id: string, use: DetailUse): string => `${id}\n${use.code}`
 
@@ -55,12 +55,13 @@ function row (id: string, use: DetailUse, ctx: PageContext, canChange: boolean):
 export const chosenSection: EntrySection = {
   id: 'chosen',
   title: chosenHeading('integration'),
+  column: 'main',
   order: 52,
   render: (_rows, ctx, entry) => {
     // A choice is listed when it can be changed or when the row chosen stopped answering, which the row says under itself.
     const listed = entry.uses.filter((use) => use.changeable || use.notAnswering !== undefined)
     if (listed.length === 0) return null
     const canChange = entry.turnedOffByOrivon === undefined
-    return frame('chosen', chosenHeading('integration'), h('ul', { className: 'row-list' }, ...listed.map((use) => row(entry.id, use, ctx, canChange))))
+    return frame('chosen', chosenHeading('integration'), popupWell(h('ul', { className: 'row-list' }, ...listed.map((use) => row(entry.id, use, ctx, canChange)))))
   }
 }

@@ -78,6 +78,7 @@ it('draws the package a site offers as one card with its members, loads its pict
       check('the card draws one pair for each kind of member, a protocol and a search engine', (await card.locator('.pwo-pair').count()) === 2)
       check('the card says where the package comes from, by the site', (await card.locator('.pwo-orig').textContent())?.startsWith(`From ${SITE_A}`) === true)
       check('no Open GUI: the package has no page of its own', (await card.locator('.pwo-play').count()) === 0)
+      check('the card wears one Web3 mark beside its name: the weakest of its integrations, Web? while none is judged', (await card.locator('.pwo-cn1 .pwo-wm .web3-mark').count()) === 1)
       check('Info is a link to the package\'s own address', (await card.getByRole('link', { name: 'Info about Shelf' }).getAttribute('href')) === `/integrations/package/${PACKAGE_NAME}`)
 
       await card.scrollIntoViewIfNeeded()

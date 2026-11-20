@@ -11,7 +11,16 @@
 // other shape of a block, or an empty text block, is answered with the 400 the service gives. A tool's reply may hold `{ type: 'image', data, mimeType }` items
 // beside its text, as MCP has them; the fixture says each picture it was given (`<picture image/png 12 bytes>`) where the answer names what a tool said or what the user wrote.
 // Which script runs is named by the user's text: `script:plain`, `script:tool`, `script:two-tools`, `script:hang`, `script:plan-limit`,
-// `script:signed-out`, `script:crash`; any other text is answered `You said: <text>`.
+// `script:signed-out`, `script:crash`, `script:thinking` (a thinking block whose every piece has no words, as the real program prints it when it does not
+// print the model's thinking, then the answer), `script:thinking-words` (the same block with words in it) and `script:thinking-for:<n>` (a piece with no words each
+// second for n seconds, as it prints a long think, then the answer) and `script:retry-for:<n>` (n `api_retry` lines, a second apart, an overloaded service and a
+// rate limit in turn, as it prints while it retries a request by itself, then the answer); any other text is answered `You said: <text>`.
+//
+// Started with an inline `--mcp-config` (a JSON text, the one the browser gives the question) and no prompt, it is asked which models it offers: it reads one
+// `control_request` line (`initialize`) and answers by `config.models` (and records the start in the file `config.asks` names, apart from the sessions' `record`):
+//   an array of entries: a `control_response` that lists them, after a line that is not a response, as the real program prints several;
+//   absent: an error response, as a program that does not take the question answers;
+//   'silent': nothing, ever; 'exit': it ends without a word; 'oversize': more output than the browser reads; 'garbage': a success with a list that is not a list.
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -41,6 +50,36 @@ if (args[0] === 'auth' && args[1] === 'status') {
   const auth = config.auth ?? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'person@example.test', orgId: 'org', orgName: 'Org', subscriptionType: 'max' }
   console.log(JSON.stringify(auth))
   process.exit(auth.loggedIn === true ? 0 : 1)
+}
+
+/** The question the browser asks of the program before any session: which models does it offer. */
+function answerQuestion () {
+  if (config.asks !== undefined) appendFileSync(config.asks, `${JSON.stringify({ pid: process.pid, args, envNames: Object.keys(process.env).sort(), cwd: process.cwd() })}\n`)
+  const asked = createInterface({ input: process.stdin })
+  asked.on('line', (line) => {
+    const message = line.trim() === '' ? {} : JSON.parse(line)
+    if (message.type !== 'control_request' || message.request?.subtype !== 'initialize') return
+    const respond = (response) => emit({ type: 'control_response', response: { request_id: message.request_id, ...response } })
+    if (config.models === 'silent') return
+    if (config.models === 'exit') process.exit(0)
+    if (config.models === 'oversize') {
+      for (let piece = 0; piece < 40; piece += 1) emit({ type: 'system', subtype: 'notice', text: 'x'.repeat(64 * 1024) })
+      return
+    }
+    if (Array.isArray(config.models)) {
+      emit({ type: 'system', subtype: 'status', status: 'ready' })
+      return respond({ subtype: 'success', response: { commands: [], agents: [], models: config.models, claude_code_version: version } })
+    }
+    if (config.models === 'garbage') return respond({ subtype: 'success', response: { models: 'not a list' } })
+    respond({ subtype: 'error', error: 'Unsupported control request: initialize' })
+  })
+  asked.on('close', () => process.exit(0))
+  setInterval(() => {}, 1000)
+}
+const inlineConfig = (flag('--mcp-config') ?? '').trimStart().startsWith('{')
+if (inlineConfig) {
+  answerQuestion()
+  await new Promise(() => {})
 }
 
 const configFile = flag('--mcp-config')
@@ -81,10 +120,29 @@ function startMessage () {
   emit({ type: 'stream_event', event: { type: 'message_start', message: { id, role: 'assistant', usage: usage(1) } } })
   return id
 }
-function text (id, pieces) {
-  emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } })
-  for (const piece of pieces) emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } } })
+function text (id, pieces, index = 0) {
+  emit({ type: 'stream_event', event: { type: 'content_block_start', index, content_block: { type: 'text', text: '' } } })
+  for (const piece of pieces) emit({ type: 'stream_event', event: { type: 'content_block_delta', index, delta: { type: 'text_delta', text: piece } } })
   emit({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text: pieces.join('') }], usage: usage(1), stop_reason: null } })
+}
+/** A thinking block: with `words` the model's own, in pieces, `gapMs` apart; with none, two pieces with no words and then the signature, as the real program prints it. */
+async function thinking (id, words = ['', ''], gapMs = 0) {
+  emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } } })
+  for (const piece of words) {
+    emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: piece } } })
+    if (gapMs > 0) await new Promise((resolve) => setTimeout(resolve, gapMs))
+  }
+  emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'fixture-signature' } } })
+  emit({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'thinking', thinking: words.join(''), signature: 'fixture-signature' }], usage: usage(1), stop_reason: null } })
+  emit({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } })
+}
+/** The program waiting to retry a request `count` times, a second apart: one `api_retry` line each time and nothing else, an overloaded service and a rate limit in turn. */
+async function retrying (count) {
+  for (let attempt = 1; attempt <= count; attempt += 1) {
+    const limited = attempt % 2 === 0
+    emit({ type: 'system', subtype: 'api_retry', attempt, max_retries: 10, retry_delay_ms: 1000, error_status: limited ? 429 : 529, error: limited ? 'rate_limit' : 'overloaded', session_id: 'fixture', uuid: `retry-${attempt}` })
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
 }
 function end (id, said, stop = 'end_turn') {
   emit({ type: 'stream_event', event: { type: 'message_delta', delta: { stop_reason: stop }, usage: usage(4) } })
@@ -119,6 +177,8 @@ async function answer (prompt, pictures = []) {
     process.stderr.write('Error: the program crashed\n')
     process.exit(1)
   }
+  const retries = /script:retry-for:(\d+)/.exec(prompt)
+  if (retries !== null) await retrying(Number(retries[1]))
   const id = startMessage()
   if (prompt.includes('script:signed-out')) return failure(401, 'Invalid API key · Please run /login')
   if (prompt.includes('script:plan-limit')) return failure(429, 'Claude usage limit reached|resets at 5pm')
@@ -127,7 +187,14 @@ async function answer (prompt, pictures = []) {
     text(id, Array.from({ length: Number(long[1]) }, () => 'abcdefghij'))
     return end(id, 'long')
   }
-  if (prompt.includes('script:plain')) {
+  if (prompt.includes('script:thinking')) {
+    const seconds = /script:thinking-for:(\d+)/.exec(prompt)
+    if (seconds !== null) await thinking(id, Array.from({ length: Number(seconds[1]) }, () => ''), 1000)
+    else await thinking(id, prompt.includes('script:thinking-words') ? ['I should ', 'greet.'] : undefined)
+    text(id, ['Hello', ', ', 'world'], 1)
+    return end(id, 'Hello, world')
+  }
+  if (prompt.includes('script:plain') || retries !== null) {
     text(id, ['Hello', ', ', 'world'])
     return end(id, 'Hello, world')
   }

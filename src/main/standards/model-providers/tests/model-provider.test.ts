@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { FAILURE_WORDS } from '../failure-kinds.js'
 import { ASK, CONNECTION, LOCAL, NOW, answering, build, context, failingOnTheWire, fakeRunner, message, read } from './provider-support.js'
-import type { ModelRequest } from '../model-types.js'
+import type { StoredChoice } from '../model-choice.js'
+import type { EffortLevel, ModelRequest } from '../model-types.js'
 
 const respond = async (built: Awaited<ReturnType<typeof build>>, request: ModelRequest = ASK, ctx = context()) => await built.provider.call('LLM_0_1', 'respond', [request], ctx)
 
@@ -45,6 +46,34 @@ describe('respond', () => {
     const built = await build()
     await read(await respond(built, { ...ASK, model: 'large' }))
     expect(built.runner.calls[0]?.entry.id).toBe('large')
+  })
+
+  it('serves the model the person chose when the request names none, and the model the request names when it does', async () => {
+    const built = await build({ choice: () => ({ model: 'large' }) })
+    await read(await respond(built))
+    expect(built.runner.calls[0]?.entry.id).toBe('large')
+    await read(await respond(built, { ...ASK, model: 'small' }))
+    expect(built.runner.calls[1]?.entry.id, 'a request that names a model still gets it').toBe('small')
+    expect(built.ledger.entries().map((entry) => entry.model)).toEqual(['large', 'small'])
+  })
+
+  it('serves the first model when the one chosen is no longer listed, or none is chosen, and says nothing is wrong with the call', async () => {
+    const gone = await build({ choice: () => ({ model: 'withdrawn' }) })
+    expect((await read(await respond(gone))).error).toBeUndefined()
+    expect(gone.runner.calls[0]?.entry.id).toBe('small')
+    expect(gone.ledger.entries()[0]?.model).toBe('small')
+    const none = await build({ choice: () => ({}) })
+    await read(await respond(none))
+    expect(none.runner.calls[0]?.entry.id).toBe('small')
+  })
+
+  it('reads the choice again for each call', async () => {
+    let chosen: StoredChoice = { model: 'large' }
+    const built = await build({ choice: () => chosen })
+    await read(await respond(built))
+    chosen = {}
+    await read(await respond(built))
+    expect(built.runner.calls.map((call) => call.entry.id)).toEqual(['large', 'small'])
   })
 
   it('records the call without its content, and tells the health that it answered', async () => {
@@ -239,5 +268,47 @@ describe('cancel', () => {
     await stream.return(undefined)
     expect(runner.calls[0]?.signal.aborted).toBe(true)
     expect(built.ledger.entries()[0]?.outcome).toBe('cancelled')
+  })
+})
+
+describe('the effort a call is asked to work at', () => {
+  const told: Array<[EffortLevel | undefined, boolean]> = []
+  const withEffort = async (effort: EffortLevel | undefined, levels: readonly EffortLevel[] | undefined, over: { model?: string } = {}) => {
+    told.length = 0
+    const runner = fakeRunner()
+    if (levels !== undefined) runner.levels.set(over.model ?? 'large', levels)
+    const built = await build({ runner, choice: () => ({ ...(over.model === undefined ? { model: 'large' } : { model: over.model }), ...(effort === undefined ? {} : { effort }) }), onEffort: (ran, dropped) => { told.push([ran, dropped]) } })
+    await read(await respond(built, { ...ASK }))
+    return built
+  }
+
+  it('is passed to the library when the model that runs takes it, and the call says so', async () => {
+    const built = await withEffort('high', ['low', 'high'])
+    expect(built.runner.calls[0]?.effort).toBe('high')
+    expect(told).toEqual([['high', false]])
+  })
+
+  it('is left out when the model does not take it or the library names no efforts for it, and the call says so', async () => {
+    expect((await withEffort('max', ['low', 'high'])).runner.calls[0]).not.toHaveProperty('effort')
+    expect(told).toEqual([[undefined, true]])
+    expect((await withEffort('high', undefined)).runner.calls[0]).not.toHaveProperty('effort')
+    expect(told).toEqual([[undefined, true]])
+  })
+
+  it('is none when none was chosen, and the model\'s own applies', async () => {
+    const built = await withEffort(undefined, ['low', 'high'])
+    expect(built.runner.calls[0]).not.toHaveProperty('effort')
+    expect(told).toEqual([[undefined, false]])
+  })
+
+  it('is judged on the model that runs, a request\'s own model included, and no effort is asked of a call that was refused', async () => {
+    const runner = fakeRunner()
+    runner.levels.set('large', ['high'])
+    const built = await build({ runner, choice: () => ({ effort: 'high' }) })
+    await read(await respond(built, { ...ASK, model: 'large' }))
+    await read(await respond(built, { ...ASK, model: 'small' }))
+    expect(runner.calls.map((call) => call.effort)).toEqual(['high', undefined])
+    await read(await respond(built, { ...ASK, model: 'no-such-model-0' }))
+    expect(runner.calls).toHaveLength(2)
   })
 })

@@ -1,6 +1,7 @@
 // Visual QA of the reasoning on the task card of the AI agent that comes with the browser: a task of two steps that thought before each, with the
-// reasoning of its first step opened and the second shut, and a plain answer that was thought about, whose card shows the reasoning shut, each in light
-// and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
+// reasoning of its first step opened and the second shut, a plain answer that was thought about, whose card shows the reasoning shut, and a task of two steps
+// whose model thought and did not share its words, whose card says so under each step, each in light and in dark, audited, compared with a machine-local
+// pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -73,6 +74,20 @@ for (const scheme of SCHEMES) {
         await state(check, app, `builtin-agent-thinking-plain-${scheme}`, {
           expected: `The agent's page shows a new conversation: the message "Hello" in an outlined bubble. Under it a card with a grey bar at its left edge reads "Done in 1 step" in bold with "110 of 3,000,000 tokens" dimmer, and one step, "Step 1", with the dim word "Thinking" and a small right-pointing triangle before it and nothing else: the card does not say the answer's words. Under the card a shaded bubble labelled "Agent" reads "Hello! How can I help?". The text box shows the hint "Write a message" and a filled "Send" button. Nothing overlaps and nothing is cut.`,
           action: 'Started a new conversation and sent "Hello", which the scripted model thought about before answering.',
+          pointer: 'keep',
+          ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
+        })
+
+        // ---- a task whose model thought and did not share its words: the card says so under each step, plainly ----
+        await panel.locator('#new').click()
+        await queueScripts(run!, [thoughtStep('call-1', [''], 'Reading the page.'), thoughtFinal([''], 'The shop opens at nine.')])
+        await say(panel, 'Check the opening hours')
+        const withheld = await cardIn(panel, 'done')
+        check(`the card ends with the two steps, each with the line that says the thought was not shared and nothing to open (${JSON.stringify(withheld?.steps.map((step) => step.thought))})`, withheld?.heading === 'Done in 2 steps' && withheld.steps.length === 2 && withheld.steps.every((step) => step.thought === 'Thought' && step.thoughtNote !== '' && !step.thoughtOpens && step.thinking === ''))
+        check('and the answer is written under the card', await waitFor(async () => (await lastAnswer(panel)) === 'The shop opens at nine.', 20_000))
+        await state(check, app, `builtin-agent-thinking-not-shared-${scheme}`, {
+          expected: `The agent's page shows a new conversation: the message "Check the opening hours" in an outlined bubble. Under it a card with a grey bar at its left edge reads "Done in 2 steps" in bold, then "220 of 3,000,000 tokens" dimmer. Its first step, "Step 1", has under its label one line in small dim text: the word "Thought" followed by the same dim text in italics, "This connection does not share the model's reasoning.", with no triangle before it and nothing to open; under it come the words "Reading the page." and the line "get_time: failed" in red with the dimmer words "Tool get_time not found". The second step, "Step 2", has the same line "Thought" with its italic note, then the words "The shop opens at nine.". The shaded "Agent" bubble that says the same words, "The shop opens at nine.", is under the card. At the bottom the text box shows the hint "Write a message" above a filled "Send" button. The note wraps onto a second line inside the card, ending in "reasoning.", and nothing overlaps or is cut.`,
+          action: 'Started a new conversation and sent "Check the opening hours", which the scripted model thought about in each of two steps without sharing the words.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
         })

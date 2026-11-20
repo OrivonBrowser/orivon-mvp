@@ -38,13 +38,19 @@ export function reversedHost (origin: string): string | undefined {
  * manifest `id` (`packageNameOf`), can take. A port that is not the scheme's own is in front, so another port of one host
  * is another package. A host with no domain structure is shared by every program of its machine or network, so it is named
  * by its port, the scheme's included.
+ *
+ * An IPv6 address is one decimal label, the value of its 16 bytes (at most 39 digits). That spelling is free of every other
+ * name: a one-label hostname of digits is read by the URL parser as an IPv4 address (or is no host at all past 2^32), so no
+ * hostname spells `<port>.<digits>`; an IPv4 name is the port and four numeric labels, so its label count differs; and a
+ * domain's name starts with its top-level domain, which is never all digits. Hex groups would not be free: `1.0.0.0.0.0.0.fe80`
+ * is a domain host whose name, with a port, would read as the address `fe80::1`.
  */
 function labelsOf (url: URL): string[] {
   const host = url.hostname
   const port = url.port === '' ? (url.protocol === 'https:' ? '443' : '80') : url.port
   if (host.startsWith('[')) {
     const bytes = parseIpv6(host.slice(1, -1))
-    return bytes === null ? [] : [port, Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')]
+    return bytes === null ? [] : [port, bytes.reduce((value, byte) => (value << 8n) | BigInt(byte), 0n).toString()]
   }
   const labels = host.split('.')
   if (/^[0-9]+$/.test(labels[labels.length - 1] ?? '') || labels.length === 1) return [port, ...labels.reverse()]

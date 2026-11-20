@@ -16,7 +16,7 @@ describe('the schemes the browser keeps in src/main/', () => {
     expect([...NEVER_EXTERNAL].sort()).toEqual([...NEVER_EXTERNAL_SCHEMES].sort())
   })
 
-  it.each(ROUTED_SCHEMES)('reserves %s, a link scheme the browser reads with a grammar of its own', (scheme) => {
+  it.each(ROUTED_SCHEMES)('reserves %s, a link scheme the browser gives rows of its own', (scheme) => {
     expect(isReservedScheme(scheme)).toBe(true)
   })
 })

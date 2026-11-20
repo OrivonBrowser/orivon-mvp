@@ -39,6 +39,8 @@ export interface CodeUseRow {
   readonly budget?: BudgetRow
   /** False for a row the person switched off in this popover: it stays in the list until the popover closes, so the switch can be put back. */
   readonly on: boolean
+  /** Present when the person switched off the standard that defines the code in Settings: the grant is held and serves nothing until it is switched on. */
+  readonly standardOff?: true
 }
 
 /** A choice the browser makes for a site that has one answer rather than a switch each: the page that changes it. */
@@ -107,10 +109,10 @@ export type ServedByOf = (code: string, group: string) => string | undefined
 /** The budget of the metered group a grant gives, by the code and group it was given under; undefined for a group no module meters. */
 export type BudgetOf = (code: string, group: string) => BudgetRow | undefined
 
-function rowOf (grant: CodeGrant, factsOf: UseFactsOf, servedBy: ServedByOf, budgetOf: BudgetOf): CodeUseRow {
+function rowOf (grant: CodeGrant, factsOf: UseFactsOf, servedBy: ServedByOf, budgetOf: BudgetOf, standardOff: boolean): CodeUseRow {
   const facts = factsOf(grant.code, grant.group)
   const budget = budgetOf(grant.code, grant.group)
-  const base = { code: grant.code, group: grant.group, tag: grant.code, duration: grant.duration, ...(budget === undefined ? {} : { budget }), on: true }
+  const base = { code: grant.code, group: grant.group, tag: grant.code, duration: grant.duration, ...(budget === undefined ? {} : { budget }), on: true, ...(standardOff ? { standardOff: true as const } : {}) }
   if (facts === undefined) return { ...base, icon: 'code-network', words: UNDESCRIBED, risk: UNDESCRIBED_RISK, provider: NO_PROVIDER }
   const served = servedBy(grant.code, grant.group)
   const provider = facts.provider ?? NO_PROVIDER
@@ -120,9 +122,9 @@ function rowOf (grant: CodeGrant, factsOf: UseFactsOf, servedBy: ServedByOf, bud
 const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0
 const byCodeThenGroup = (a: CodeUseRow, b: CodeUseRow): number => compare(a.code, b.code) || compare(a.group, b.group)
 
-/** One row for each group the site holds, by code and then group. */
-export function codeUseRows (grants: readonly CodeGrant[], factsOf: UseFactsOf, servedBy: ServedByOf = () => undefined, budgetOf: BudgetOf = () => undefined): readonly CodeUseRow[] {
-  return grants.map((grant) => rowOf(grant, factsOf, servedBy, budgetOf)).sort(byCodeThenGroup)
+/** One row for each group the site holds, by code and then group; `standardOff` says which codes the person switched off the standard of. */
+export function codeUseRows (grants: readonly CodeGrant[], factsOf: UseFactsOf, servedBy: ServedByOf = () => undefined, budgetOf: BudgetOf = () => undefined, standardOff: (code: string) => boolean = () => false): readonly CodeUseRow[] {
+  return grants.map((grant) => rowOf(grant, factsOf, servedBy, budgetOf, standardOff(grant.code))).sort(byCodeThenGroup)
 }
 
 /** The rows the person switched off while this popover has been open, which are no longer grants. */

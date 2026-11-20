@@ -30,6 +30,28 @@ describe('PackagesFeed', () => {
     expect(feed.cards).toHaveLength(2)
   })
 
+  it('says when a read changed nothing but the Web3 marks of the cards, and not when anything else came with them', async () => {
+    let packages = [card('a'), card('b')]
+    const feed = new PackagesFeed(async () => ({ ok: true, packages }))
+    expect(await feed.refresh()).toBe(true)
+    expect(feed.marksOnly).toBe(false)
+    feed.invalidate()
+    packages = [{ ...card('a'), levelMark: { level: 4, by: 'Attila' } }, card('b')]
+    expect(await feed.refresh()).toBe(true)
+    expect(feed.marksOnly).toBe(true)
+    feed.invalidate()
+    packages = [{ ...card('a'), levelMark: { level: 2, by: 'Attila' } }, { ...card('b'), levelMark: { level: null, why: 'asking' } }]
+    expect(await feed.refresh()).toBe(true)
+    expect(feed.marksOnly).toBe(true)
+    feed.invalidate()
+    packages = [{ ...card('a'), levelMark: { level: 1, by: 'Attila' } }, { ...card('b'), summary: 'new words' }]
+    expect(await feed.refresh()).toBe(true)
+    expect(feed.marksOnly).toBe(false)
+    feed.invalidate()
+    expect(await feed.refresh()).toBe(false)
+    expect(feed.marksOnly).toBe(false)
+  })
+
   it('shares one read between callers that ask at once', async () => {
     const ask = vi.fn(async () => ({ ok: true, packages: [] }))
     const feed = new PackagesFeed(ask)
@@ -125,6 +147,18 @@ describe('PackagesFeed', () => {
       await feed.refresh()
       expect(feed.pictureOf('com.example.a')).toBeUndefined()
       expect(feed.pictureOf('other')).toBeUndefined()
+    })
+
+    it('keeps the picture of a package whose Web3 mark changed: a verdict is no new picture', async () => {
+      let packages = [named]
+      const ask = vi.fn(async (type: string) => type === 'packages' ? { ok: true, packages } : { ok: true, picture: PNG })
+      const feed = new PackagesFeed(ask)
+      await feed.refresh()
+      await feed.loadPicture(named)
+      feed.invalidate()
+      packages = [{ ...named, levelMark: { level: 3, by: 'Attila' } }]
+      await feed.refresh()
+      expect(feed.pictureOf('com.example.a')).toBe(PNG)
     })
 
     it('keeps the picture of a package whose card did not change', async () => {

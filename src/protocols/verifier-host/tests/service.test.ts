@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { request } from 'node:https'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig } from '../protocol.js'
-import { schemeOfRow, startHost } from '../service.js'
+import { startHost } from '../service.js'
 import { startProtocols } from '../protocols.js'
 import { NO_WEB3_READS } from '../web3-row.js'
 import type { Web3Reads } from '../web3-row.js'
@@ -625,21 +625,17 @@ describe('startHost', () => {
   })
 })
 
-describe('the scheme a row\'s content is shown under', () => {
-  it('is the record type\'s own network, and none for a web server, which makes the name its own plain origin', () => {
-    expect(schemeOfRow('ipfs-node')).toBe('ipfs')
-    expect(schemeOfRow('ipfs-gateways')).toBe('ipfs')
-    expect(schemeOfRow('swarm-node')).toBe('bzz')
-    expect(schemeOfRow('https')).toBe('')
-    expect(schemeOfRow('http')).toBe('')
-    expect(schemeOfRow('owner')).toBeUndefined()
-    expect(schemeOfRow('nothing')).toBeUndefined()
-  })
-
-  it('is the type an installed row loads, which its id says nothing of', () => {
-    expect(schemeOfRow('https://integrations.example#mirror', 'ipfs')).toBe('ipfs')
-    expect(schemeOfRow('https://integrations.example#bee', 'bzz')).toBe('bzz')
-    expect(schemeOfRow('https://integrations.example#unknown')).toBeUndefined()
+describe('a name whose records are not found', () => {
+  it('is forgotten: the host says it is no longer shown under a scheme, once, and has nothing to say of a name it never reported', async () => {
+    const d = deps()
+    const host = await startHost(config({ nameSchemes: { 'was.eth': 'ipfs' } }), d)
+    running.push(host)
+    expect((await get(host.port, 'unknown.eth')).status).toBeGreaterThanOrEqual(400)
+    expect(d.posted.filter((message) => message.type === 'name-scheme')).toEqual([])
+    expect((await get(host.port, 'was.eth')).status).toBeGreaterThanOrEqual(400)
+    expect(d.posted.filter((message) => message.type === 'name-scheme')).toEqual([{ type: 'name-scheme', host: 'was.eth', scheme: '' }])
+    expect((await get(host.port, 'was.eth')).status).toBeGreaterThanOrEqual(400)
+    expect(d.posted.filter((message) => message.type === 'name-scheme')).toHaveLength(1)
   })
 })
 

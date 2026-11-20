@@ -167,7 +167,7 @@ it('shows who an installed integration is, what it earned at install, what it ma
 it('says on the row in the list what the page of the integration says it uses: the code, the integration chosen for it alone, and a chosen one that stopped answering', async () => {
   const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir, { providerOverrides: { [READ]: 'builtin:spare-node' } }) } })
   try {
-    const list = await openIntegrations(app, chrome, '/type/network-node')
+    const list = await openIntegrations(app, chrome, `/type/network-node?code=${CODE}`)
     const desk = list.locator('.irow', { hasText: 'Price desk' }).first()
     const uses = async (): Promise<string[]> => await texts(desk, '.row-uses')
     const lost = async (): Promise<string[]> => await texts(desk, '.row-uses-warn')
@@ -193,7 +193,7 @@ it('says on the row in the list what the page of the integration says it uses: t
 it('counts a node that is on as an answer only while it works: Helios, off in Settings for this run, leaves the row and the page of an integration with nothing that answers', async () => {
   const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
   try {
-    const list = await openIntegrations(app, chrome, '/type/network-node')
+    const list = await openIntegrations(app, chrome, `/type/network-node?code=${CODE}`)
     const desk = list.locator('.irow', { hasText: 'Price desk' }).first()
     const uses = async (): Promise<string[]> => await texts(desk, '.row-uses')
     const warned = async (): Promise<string[]> => await texts(desk, '.row-uses .uses-warn')
@@ -205,7 +205,7 @@ it('counts a node that is on as an answer only while it works: Helios, off in Se
     const page = await openEntry(app, chrome, DESK_ID)
     expect(await useLines(page)).toEqual([`Ethereum network (read) | ${READ} · No provider yet`, 'Bitcoin network (read) | BTC_NET_0_1_READONLY · No provider yet'])
     // A node that works answers again, and the line is grey.
-    await openIntegrations(app, chrome, '/type/network-node')
+    await openIntegrations(app, chrome, `/type/network-node?code=${CODE}`)
     expect(await request(list, { type: 'setState', id: 'builtin:first-node', key: READ, state: 'on' })).toEqual({ ok: true })
     expect(await waitFor(async () => (await uses())[0] === 'Uses ETH_NET_0_1_READONLY, BTC_NET_0_1_READONLY when there is one')).toBe(true)
     expect(await warned()).toEqual([])

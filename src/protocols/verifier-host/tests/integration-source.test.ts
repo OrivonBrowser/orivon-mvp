@@ -511,6 +511,11 @@ describe('the rows of the sources that run as pages', () => {
     expect(rows.map((row) => row.installed)).toEqual([{ type: 'arw', name: 'Arweave example' }, { type: 'magnet', name: 'A torrent source' }])
   })
 
+  it('name no scheme of their own, so a name they load is shown as its own https URL', () => {
+    const rows = gatherRows({ gather: { sources: [SOURCE], partitionSalt: SALT } }, rig(() => undefined).asker, { reserveWithin: async () => true, release: () => {} })
+    expect(rows[0]).not.toHaveProperty('scheme')
+  })
+
   it('are none for a source of IPFS or Swarm, whose blocks the host checks itself: a page\'s word that it did would be taken as the check', () => {
     const sources = [{ ...SOURCE, record: 'ipfs' }, { ...SOURCE, row: 'https://arweave.example#bee', record: 'bzz' }] as unknown as GatherSource[]
     expect(acceptedGatherSources(sources)).toEqual([])

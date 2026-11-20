@@ -1,5 +1,6 @@
 // Visual QA of the Uses page of the site info popover for a site that holds a metered group: the row of the AI model carries the day's use against its
-// daily budget and a box to change it, under its switch, and the row of a group nothing meters carries none. Light and dark, audited, compared with a
+// daily budget and a box to change it, under its switch, and the row of a group nothing meters carries none; and the same page when the person switched
+// off the standard of one of the rows, which is drawn dim with "Off in Standards" under it. Light and dark, audited, compared with a
 // machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -74,6 +75,42 @@ for (const scheme of SCHEMES) {
         await state(check, app, `site-info-uses-budget-${scheme}`, {
           expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again." wrapping onto a second line, and two rounded rows. The first has a network icon, the title "Ethereum network (read)", the dim line "ETH_NET_0_1 · Helios (this computer)" and a switch that is on at the right, and nothing under it. The second has a network icon, the title "AI model (respond)", the dim line "LLM_0_1 · No provider yet" and a switch that is on at the right; under those two lines, aligned with the title and inside the same rounded row, the dim line "31,250 of 50,000 tokens used today" and below it the dim words "Up to", a bordered box holding "50,000" right-aligned, the dim words "tokens a day" and a small outlined button "Set" drawn dimmed because the number has not changed. Nothing follows the second row. The box and the button are whole inside the row, nothing is cut or overlapped, and the colours follow the scheme.',
           action: 'Started with a profile where the fixture page\'s site holds the AI model under a budget of 50,000 tokens with 31,250 used today and the Ethereum network, opened the page, the key and the Uses row.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await closeSiteInfo(app, popup)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+}
+
+/** The person's switch on the Ethereum network standard, through the developer hook that edits its row as the switch does. */
+async function switchEthereumNetworkOff (app: ElectronApplication): Promise<void> {
+  const done = await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean } }).__orivonDevIntegrations?.switchOff('builtin:std-ETH_NET_0_1', 'standard') ?? null)
+  if (done !== true) throw new Error('the Ethereum network standard could not be switched off: run this against the e2e build (node scripts/build-e2e.mjs)')
+}
+
+for (const scheme of SCHEMES) {
+  it(`the Uses page draws a held group of a standard the person switched off as a dim row that says so, and the other rows as before (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({ scheme, seedProfile: seedWebsite })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of a standard switched off on the Uses page', async (check) => {
+        await switchEthereumNetworkOff(app)
+        await visit(app, chrome, `${server.origin}/`)
+        const popup = await openSiteInfo(app, chrome)
+        await popup.click('#uses-summary')
+        await popup.waitForSelector('#uses-list')
+        await popup.mouse.move(1, 1)
+        const rows = await popup.locator('#uses-list .use-row').evaluateAll((list) => list.map((row) => [row.querySelector('.use-words')?.textContent ?? '', row.classList.contains('off'), row.querySelector('.use-note')?.textContent ?? null, row.querySelector('.switch')?.getAttribute('aria-checked') ?? null]))
+        check(`only the Ethereum network row is dim and says it is off in Standards, its switch still on (${JSON.stringify(rows)})`, JSON.stringify(rows) === JSON.stringify([['Ethereum network (read)', true, 'Off in Standards', 'true'], ['AI model (respond)', false, null, 'true']]))
+        const fits = await popup.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+        check('nothing runs past the popup\'s width', fits)
+        await state(check, app, `site-info-uses-standard-off-${scheme}`, {
+          expected: 'The site info popup under the key button is open on its Uses page: a back arrow and the bold title "Uses from your browser", the grey sentence "Switch off anything you do not want this site to use. It can ask again." wrapping onto a second line, and two rounded rows. The first is drawn dimmer than the second: its network icon and its title "Ethereum network (read)" are grey and the title is not bold; under the title the dim line "ETH_NET_0_1 · Helios (this computer)" and under that the dim line "Off in Standards"; its switch is on at the right. The second row is as in the budget state: a network icon, the title "AI model (respond)", the dim line "LLM_0_1 · No provider yet", the switch on, and under them "31,250 of 50,000 tokens used today" with the box "50,000" and the Set button. Nothing is cut or overlapped, and the colours follow the scheme.',
+          action: 'Started with a profile where the fixture page\'s site holds the AI model under a budget and the Ethereum network, switched the Ethereum network standard off the way the Standards switch does, then opened the page, the key and the Uses row.',
           ignore: [FIXTURE_ADDRESS]
         })
         await closeSiteInfo(app, popup)

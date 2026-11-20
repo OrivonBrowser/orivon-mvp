@@ -4,9 +4,11 @@
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
 import type { Api, AssistantMessage, AssistantMessageEventStream, JsonObject, Model, ToolCall } from '@earendil-works/pi-ai'
 import type { StreamFn } from '@earendil-works/pi-agent-core'
+import { BUDGET_REASON } from '../contracts/index.js'
 import { MODEL_CODE } from './answer.js'
 import type { ModelHandle, ModelStream } from './answer.js'
-import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS, MAX_STEP_THINKING_CHARS } from './bounds.js'
+import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS, MAX_STEP_THINKING_CHARS, isFailureEnd } from './bounds.js'
+import type { FailureEnd } from './bounds.js'
 import { MAX_CALLS_PER_STEP } from './budget.js'
 import type { TokenUsage } from './budget.js'
 import { requestFromTranscript } from './request.js'
@@ -56,10 +58,15 @@ export function usageOf (value: unknown): Reported | undefined {
   return { inputTokens: countOf(inputTokens), outputTokens: countOf(outputTokens), cachedInputTokens: countOf(cachedInputTokens), reasoningTokens: typeof reasoningTokens === 'number' ? countOf(reasoningTokens) : undefined }
 }
 
-/** The code of the error that ended a call, as the browser gave it. */
-export function codeOf (error: unknown): string {
-  const code = isRecord(error) ? error.code : undefined
-  return typeof code === 'string' ? code : 'unavailable'
+/**
+ * How the error that ended a call ended it, as a task keeps it (`FAILURE_ENDS`): the browser's code, `budget` for the `limit` whose `platformCode` is `BUDGET_REASON`
+ * (the one value of it a page may rely on), and `unavailable` for anything else. The words of the error are never read.
+ */
+export function codeOf (error: unknown): FailureEnd {
+  if (!isRecord(error)) return 'unavailable'
+  const { code } = error
+  if (code === 'limit' && error.platformCode === BUDGET_REASON) return BUDGET_REASON
+  return isFailureEnd(code) && code !== BUDGET_REASON ? code : 'unavailable'
 }
 
 function argumentsOf (text: unknown): { readonly arguments: JsonObject, readonly error?: string } {
@@ -89,7 +96,8 @@ function emptyMessage (model: Model<Api>): AssistantMessage {
 /**
  * Reads `stream` into `message`, announcing each piece to `events`; says whether the answer ran past its cap and was cut. The reasoning items become thinking
  * content, a block for each run of them, in the order the items came. The step keeps the start of its reasoning up to `MAX_STEP_THINKING_CHARS` and ignores
- * the rest, since a long reasoning is no reason to end the step: only the words, which are the answer, are cut.
+ * the rest, since a long reasoning is no reason to end the step: only the words, which are the answer, are cut. A reasoning item with no text says the model
+ * thought and did not share its words: the step gets one thinking block with no text for it, which `task.ts` reads as a thought that was not shared.
  */
 async function read (stream: ModelStream, message: AssistantMessage, events: AssistantMessageEventStream): Promise<{ readonly cut: boolean, readonly last: Reported | undefined }> {
   let text: { index: number } | undefined
@@ -97,6 +105,7 @@ async function read (stream: ModelStream, message: AssistantMessage, events: Ass
   let chars = 0
   let thinking = 0
   let calls = 0
+  let unshared = false
   let last: Reported | undefined
   const ids = new Set<string>()
   const closeText = (): void => {
@@ -111,11 +120,22 @@ async function read (stream: ModelStream, message: AssistantMessage, events: Ass
     events.push({ type: 'thinking_end', contentIndex: thought.index, content: block?.type === 'thinking' ? block.thinking : '', partial: message })
     thought = undefined
   }
+  const markUnshared = (): void => {
+    // Reasoning with words already in this step is the thought; one block with no text stands for the thought whose words were not shared, once for the step.
+    if (unshared || thought !== undefined) return
+    closeText()
+    unshared = true
+    message.content.push({ type: 'thinking', thinking: '' })
+    const index = message.content.length - 1
+    events.push({ type: 'thinking_start', contentIndex: index, partial: message })
+    events.push({ type: 'thinking_end', contentIndex: index, content: '', partial: message })
+  }
   for await (const item of stream) {
     if (!isRecord(item)) continue
     if (item.type === 'usage') { last = usageOf(item) ?? last; continue }
     if (item.type === 'reasoning' && typeof item.text === 'string') {
-      // Reasoning that is empty, as an answer that hides it gives, or only blank before it begins, starts nothing.
+      if (item.text === '') { markUnshared(); continue }
+      // Reasoning that is only blank before it begins starts nothing.
       const piece = item.text.slice(0, MAX_STEP_THINKING_CHARS - thinking)
       if (piece === '' || (thought === undefined && piece.trim() === '')) continue
       closeText()

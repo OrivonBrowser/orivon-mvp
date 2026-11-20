@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelRowView } from '../../../../main/standards/models-view.js'
 import {
-  BILLING_WORDS, CLAUDE_SHEET, FALLBACK_WORDS, KEY_SHEET, LOCAL_SHEET, PLAN_SHEET, claudeFoundWords, clockWords, countWords, healthWords, kindWords, modelsWords, movedWords,
+  BILLING_WORDS, CHOICE_WORDS, CLAUDE_SHEET, EFFORT_WORDS, FALLBACK_WORDS, KEY_SHEET, LOCAL_SHEET, PLAN_SHEET, choiceGroupWords, claudeFoundWords, clockWords, countWords, defaultModelWords, healthWords, kindWords, modelsWords, movedWords,
   refusedWords, removeWords, usageWords
 } from '../model-words.js'
 
@@ -9,7 +9,7 @@ const NOW = new Date(2026, 10, 6, 15, 30).getTime()
 const at = (hour: number, minute: number, day = 6): number => new Date(2026, 10, day, hour, minute).getTime()
 
 const row = (over: Partial<ModelRowView> = {}): ModelRowView => ({
-  id: 'c1', kind: 'openai-compatible', kindLabel: 'OpenAI-compatible server', name: 'Home server', billing: 'none', local: true, on: true, position: 1, models: [], state: 'connected', reason: '', words: '',
+  id: 'c1', kind: 'openai-compatible', kindLabel: 'OpenAI-compatible server', name: 'Home server', billing: 'none', local: true, on: true, position: 1, models: [], choice: { model: null, effort: null, modelListed: true, effortListed: true, defaultModel: '' }, state: 'connected', reason: '', words: '',
   calls: 0, inputTokens: 0, outputTokens: 0, ...over
 })
 
@@ -66,14 +66,14 @@ describe('how a connection is paid', () => {
   it('puts the kind, the billing and where it runs on one line', () => {
     expect(kindWords(row())).toBe('OpenAI-compatible server · No charge · reached directly on this computer or a home network')
     expect(kindWords(row({ kind: 'anthropic', kindLabel: 'Anthropic', billing: 'per-request', local: false }))).toBe('Anthropic · Per request')
-    expect(kindWords(row({ kind: 'claude-code', kindLabel: 'Your Claude Code', billing: 'subscription', program: { version: '2.1.0', plan: 'max' } }))).toBe('Your Claude Code · Subscription · version 2.1.0')
-    expect(kindWords(row({ kind: 'claude-code', kindLabel: 'Your Claude Code', billing: 'subscription', program: { version: '', plan: '' } }))).toBe('Your Claude Code · Subscription · on this computer')
+    expect(kindWords(row({ kind: 'claude-code', kindLabel: 'Your Claude Code', billing: 'subscription', program: { version: '2.1.0', plan: 'max', modelsFrom: 'detected', modelsFallback: '' } }))).toBe('Your Claude Code · Subscription · version 2.1.0')
+    expect(kindWords(row({ kind: 'claude-code', kindLabel: 'Your Claude Code', billing: 'subscription', program: { version: '', plan: '', modelsFrom: 'not-asked', modelsFallback: '' } }))).toBe('Your Claude Code · Subscription · on this computer')
   })
 })
 
 describe('what a connection offers and used', () => {
   it('names the first three models and counts the rest', () => {
-    const models = (count: number): ModelRowView['models'] => Array.from({ length: count }, (_, at) => ({ id: `m${String(at)}`, name: `Model ${String(at)}` }))
+    const models = (count: number): ModelRowView['models'] => Array.from({ length: count }, (_, at) => ({ id: `m${String(at)}`, name: `Model ${String(at)}`, description: '', effortLevels: [] }))
     expect(modelsWords([])).toBe('No models listed')
     expect(modelsWords(models(2))).toBe('Model 0, Model 1')
     expect(modelsWords(models(3))).toBe('Model 0, Model 1, Model 2')
@@ -143,5 +143,29 @@ describe('a move and a refusal', () => {
     expect(refusedWords({ reason: 'invalid-request' })).toMatch(/not a request/)
     expect(refusedWords({ reason: 'x' })).toBe('It did not work.')
     expect(refusedWords(undefined)).toBe('Nothing answered. Try again.')
+  })
+})
+
+describe('the words of the choice of a model and an effort', () => {
+  it('names each level of effort, lowest first', () => {
+    expect(Object.entries(EFFORT_WORDS)).toEqual([['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']])
+  })
+
+  it('says a higher effort thinks longer and uses more of the plan or key, and what each gone choice means', () => {
+    expect(CHOICE_WORDS.effortHelp).toBe('A higher effort thinks longer and uses more of the plan or key.')
+    expect(CHOICE_WORDS.modelStale).toMatch(/no longer offered.*default/)
+    expect(CHOICE_WORDS.effortStale).toMatch(/not offered.*default/)
+  })
+
+  it('words the first option of the model list: Default, and the model it stands for unless that is itself called Default', () => {
+    expect(defaultModelWords('Opus 5.5')).toBe('Default (Opus 5.5)')
+    expect(defaultModelWords('Default (recommended)')).toBe('Default (recommended)')
+    expect(defaultModelWords('default')).toBe('default')
+    expect(defaultModelWords('Defaulted model')).toBe('Default (Defaulted model)')
+    expect(defaultModelWords('  ')).toBe('Default')
+  })
+
+  it('names the group of a row’s selects for a screen reader', () => {
+    expect(choiceGroupWords('Claude Code')).toBe('Model and effort for Claude Code')
   })
 })

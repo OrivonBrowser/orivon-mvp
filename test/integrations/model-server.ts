@@ -22,7 +22,7 @@ export const FLAVOR_MODEL: Readonly<Record<Flavor, string>> = {
   ollama: 'llama3.2:latest'
 }
 
-export type Plan = 'text' | 'thinking' | 'thinking-tool' | 'thinking-hang' | 'tool' | 'hang' | 'drop' | 'plan-limit' | 'workplace-limit' | 'quota' | 'rate-limit' | 'auth' | 'too-large' | 'model-missing' | 'server-error' | 'stream-error' | 'refusal' | 'redirect'
+export type Plan = 'text' | 'thinking' | 'thinking-tool' | 'thinking-hang' | 'thinking-withheld' | 'thinking-redacted' | 'tool' | 'hang' | 'drop' | 'plan-limit' | 'workplace-limit' | 'quota' | 'rate-limit' | 'auth' | 'too-large' | 'model-missing' | 'server-error' | 'stream-error' | 'refusal' | 'redirect'
 
 export interface RecordedRequest {
   readonly method: string
@@ -93,6 +93,8 @@ export interface ModelServerOptions {
   readonly flavor?: Flavor
   /** The models an OpenAI-compatible or Anthropic server lists, when not the one it names by default. */
   readonly models?: readonly string[]
+  /** What an Anthropic server calls the models it lists, by id: a model not named here is called `Claude Fixture`. */
+  readonly names?: Readonly<Record<string, string>>
   /** The key the server accepts, sent the way the flavor's service takes it; any request without it is refused as that service refuses. No key is checked when absent. */
   readonly key?: string
 }
@@ -121,7 +123,7 @@ const ANTHROPIC_ERRORS: Readonly<Record<string, { status: number, body: unknown 
 })()
 
 /** The models each flavor's list holds: the one that answers, and some that do not. */
-function listOf (flavor: Flavor, ids?: readonly string[]): unknown {
+function listOf (flavor: Flavor, ids?: readonly string[], names: Readonly<Record<string, string>> = {}): unknown {
   const id = FLAVOR_MODEL[flavor]
   const listed = (ids: string[]): unknown => ({ object: 'list', data: ids.map((each) => ({ id: each, object: 'model', created: 1686935002, owned_by: 'fixture' })) })
   switch (flavor) {
@@ -129,7 +131,7 @@ function listOf (flavor: Flavor, ids?: readonly string[]): unknown {
     case 'xai': return listed([id, 'grok-imagine-image'])
     case 'anthropic': {
       const held = ids ?? [id]
-      return { data: held.map((each) => ({ id: each, type: 'model', display_name: 'Claude Fixture', created_at: '2026-01-01T00:00:00Z', max_input_tokens: 200000, max_tokens: 64000, capabilities: { image_input: { supported: true } } })), first_id: held[0], has_more: false, last_id: held[held.length - 1] }
+      return { data: held.map((each) => ({ id: each, type: 'model', display_name: names[each] ?? 'Claude Fixture', created_at: '2026-01-01T00:00:00Z', max_input_tokens: 200000, max_tokens: 64000, capabilities: { image_input: { supported: true } } })), first_id: held[0], has_more: false, last_id: held[held.length - 1] }
     }
     case 'gemini': return { models: [
       { name: `models/${id}`, version: '001', displayName: 'Gemini Fixture', inputTokenLimit: 1048576, outputTokenLimit: 65536, supportedGenerationMethods: ['generateContent', 'countTokens'] },
@@ -267,6 +269,22 @@ export async function startModelServer (options: ModelServerOptions = {}): Promi
       finish('tool_use')
       return
     }
+    if (plan === 'thinking-withheld' || plan === 'thinking-redacted') {
+      // A step that thought and whose words the service does not send: a thinking block whose pieces are empty and that has a signature (the display the model was
+      // asked for is not honoured), or a block it redacted. The text follows.
+      if (plan === 'thinking-withheld') {
+        response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }))
+        for (let piece = 0; piece < 2; piece++) response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'thinking_delta', thinking: '' } }))
+        response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'signature_delta', signature: 'fixture-signature' } }))
+      } else {
+        response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'redacted_thinking', data: 'fixture-opaque' } }))
+      }
+      response.write(eventLine('content_block_stop', { index: 0 }))
+      response.write(eventLine('content_block_start', { index: 1, content_block: { type: 'text', text: '' } }))
+      for (const part of ['Hello', ', ', 'world']) response.write(eventLine('content_block_delta', { index: 1, delta: { type: 'text_delta', text: part } }))
+      finish('end_turn', 1)
+      return
+    }
     if (plan === 'thinking' || plan === 'thinking-tool' || plan === 'thinking-hang') {
       response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }))
       for (const part of ['Weighing ', 'the two options.']) response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'thinking_delta', thinking: part } }))
@@ -338,7 +356,7 @@ export async function startModelServer (options: ModelServerOptions = {}): Promi
         return
       }
       if (request.method === 'GET' && (pathname.endsWith('/models') || pathname === '/api/tags')) {
-        send(response, 200, listOf(flavor, options.models))
+        send(response, 200, listOf(flavor, options.models, options.names))
         return
       }
       if (request.method === 'POST' && pathname === '/api/show') {

@@ -100,14 +100,15 @@ describe('the integration host preload checks the document before it exposes any
 describe('the host of an AI agent', () => {
   const declared = `${INTEGRATION_HOST_ENTRY_ARGUMENT}${ENTRY}`
 
-  it('is handed the plan member in its bridge, and a host that was not launched as an agent\'s is not', async () => {
+  it('is handed the plan and mode members in its bridge, and a host that was not launched as an agent\'s is not', async () => {
     await load({ href: ENTRY, mainFrame: true, argument: declared, agent: true })
     const [agentBridge] = electron.installed[1]?.args as [Record<string, unknown>]
-    expect(Object.keys(agentBridge).sort()).toEqual(['callCode', 'callStream', 'plan', 'progress', 'provide', 'use'])
+    expect(Object.keys(agentBridge).sort()).toEqual(['callCode', 'callStream', 'mode', 'plan', 'progress', 'provide', 'use'])
     electron.installed.length = 0
     await load({ href: ENTRY, mainFrame: true, argument: declared })
     const [plain] = electron.installed[1]?.args as [Record<string, unknown>]
     expect(Object.keys(plain)).not.toContain('plan')
+    expect(Object.keys(plain)).not.toContain('mode')
   })
 
   it('is told by the launch argument of the browser, which a page cannot add', async () => {

@@ -188,6 +188,16 @@ export function engineRowId (key: string): string {
 /** Whether the row stands for the browser's own engine in its group (`IntegrationEntry.engine`), which no integration is. */
 export const isEngineRow = (row: Pick<IntegrationEntry, 'engine'>): boolean => row.engine === true
 
+/** The ids of the search engines the browser ships: the Web3's stand under the first prefix, the Web2's under the second, which the first also begins with. */
+export const WEB3_SEARCH_PREFIX = 'builtin:search-web3-'
+export const WEB2_SEARCH_PREFIX = 'builtin:search-'
+
+/** The mode the address bar searches a search row in: the Web3's built-ins are told by their id, and every other row of the type, shipped or a site's, is a Web2 engine. */
+export function searchModeOf (row: Pick<IntegrationEntry, 'type' | 'builtIn' | 'id'>): 'web3' | 'web2' | undefined {
+  if (row.type !== 'search') return undefined
+  return row.builtIn && row.id.startsWith(WEB3_SEARCH_PREFIX) ? 'web3' : 'web2'
+}
+
 /** Every row of a type in the person's order: for a one-list type (`ONE_LIST_TYPES`) the whole list, across its keys. */
 export function entriesOfType (entries: readonly IntegrationEntry[], type: IntegrationType): IntegrationEntry[] {
   return entries.filter((entry) => entry.type === type).sort((a, b) => a.order - b.order)
@@ -212,10 +222,14 @@ export function defaultFor (entries: readonly IntegrationEntry[], type: Integrat
   return entriesOf(entries, type, key).find((entry) => entry.isDefault === true && entry.state === 'on')
 }
 
-/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, and an installed row does not; a payment never does). */
+/** What the id of the built-in row that sends a link scheme's links straight to the system's app starts with; `main/integrations/builtins/link-schemes.ts` spells the rest. */
+export const SYSTEM_LINK_ROW_PREFIX = 'builtin:system-'
+
+/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, an AI agent and the row that sends links to the system's app, and an installed row does not; a payment never does). */
 export function allowedInPrivateWindows (entry: IntegrationEntry): boolean {
   if (entry.type === 'payment') return false
-  return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account' && entry.type !== 'ai-agent')
+  const toSystem = entry.type === 'link-scheme' && entry.id.startsWith(SYSTEM_LINK_ROW_PREFIX)
+  return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account' && entry.type !== 'ai-agent' && !toSystem)
 }
 
 /**

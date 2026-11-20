@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CONVERSATIONS, MAX_CONVERSATION_BYTES, MAX_STEP_THINKING_CHARS, MAX_STORED_BYTES, MAX_TASKS_KEPT, MAX_TITLE_CHARS, MAX_WORDED_STEPS, compactTask, conversationBytes, countTasks, hasRoom, isOpen, makeRoom, pruneToCaps, titleOf, withTask } from '../bounds.js'
+import { MAX_CONVERSATIONS, MAX_CONVERSATION_BYTES, NO_FAILURES, MAX_STEP_THINKING_CHARS, MAX_STORED_BYTES, MAX_TASKS_KEPT, MAX_TITLE_CHARS, MAX_WORDED_STEPS, compactTask, conversationBytes, countTasks, hasRoom, isOpen, makeRoom, pruneToCaps, titleOf, withTask } from '../bounds.js'
 import type { StoredConversation, StoredStep, StoredTask, TaskState } from '../bounds.js'
 import { MAX_TASK_STEPS } from '../budget.js'
 import { worstStep, worstTask, worstThoughtfulTask } from './records.js'
@@ -69,12 +69,21 @@ describe('the tasks a conversation keeps', () => {
       conversation('c', 3)
     ]
     const counts = countTasks(all)
-    expect(counts).toEqual({ done: 1, stopped: 1, paused: 1, stepLimit: 1, tokenLimit: 1, failed: 1, running: 1, steps: 3, tokens: 122 })
+    expect(counts).toEqual({ done: 1, stopped: 1, paused: 1, stepLimit: 1, tokenLimit: 1, failed: 1, running: 1, steps: 3, tokens: 122, failures: { ...NO_FAILURES, unavailable: 1 } })
     expect(JSON.stringify(counts)).not.toContain('secret')
   })
 
   it('counts none for conversations that never ran a task', () => {
-    expect(countTasks([conversation('a', 1)])).toEqual({ done: 0, stopped: 0, paused: 0, stepLimit: 0, tokenLimit: 0, failed: 0, running: 0, steps: 0, tokens: 0 })
+    expect(countTasks([conversation('a', 1)])).toEqual({ done: 0, stopped: 0, paused: 0, stepLimit: 0, tokenLimit: 0, failed: 0, running: 0, steps: 0, tokens: 0, failures: NO_FAILURES })
+  })
+
+  it('counts the failed ones by how the call to the model ended each, the budget apart from every other limit, and an ending it does not know as unavailable', () => {
+    const failed = (id: string, error?: string): StoredTask => ({ ...task(id, 'failed'), ...(error === undefined ? {} : { error: error as never }) })
+    const all: StoredConversation[] = [{ ...conversation('a', 1), tasks: [failed('t1', 'budget'), failed('t2', 'limit'), failed('t3', 'limit'), failed('t4', 'timeout'), failed('t5', 'sk-secret'), failed('t6'), task('t7', 'done')] }]
+    const counts = countTasks(all)
+    expect(counts.failed).toBe(6)
+    expect(counts.failures).toEqual({ ...NO_FAILURES, budget: 1, limit: 2, timeout: 1, unavailable: 2 })
+    expect(JSON.stringify(counts)).not.toContain('secret')
   })
 
   it('counts the bytes of a task toward the conversation, steps and calls included', () => {
@@ -177,6 +186,15 @@ describe('the reasoning a record keeps', () => {
     expect(compactTask(kept, MAX_WORDED_STEPS)).toBe(kept)
     const none = compactTask(kept, 0)
     expect(none.steps.every((step) => thinkingOf(step) === undefined)).toBe(true)
+  })
+
+  it('leaves the mark of a thought the model did not share on the newest steps with their words, and on no older step', () => {
+    const marked = (n: number): StoredStep => ({ kind: 'model', text: `step ${String(n)}`, tokens: 1, calls: [], thoughtUnshared: true })
+    const given = task('t', 'done', 0, Array.from({ length: MAX_WORDED_STEPS + 5 }, (_, n) => marked(n)))
+    const kept = compactTask(given, MAX_WORDED_STEPS)
+    const markOf = (step: StoredStep | undefined): true | undefined => step?.kind === 'model' ? step.thoughtUnshared : undefined
+    expect(kept.steps.slice(0, 5).map(markOf)).toEqual(Array(5).fill(undefined))
+    expect(kept.steps.slice(5).map(markOf)).toEqual(Array(MAX_WORDED_STEPS).fill(true))
   })
 
   it('is dropped with the rest of the words from the tasks before the newest when a conversation is full', () => {

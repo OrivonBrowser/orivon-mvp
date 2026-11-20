@@ -1,5 +1,7 @@
 // What the index of the section lists, with no DOM: one row per `INDEX` item, grouped as the registry groups them, each
 // with the type's count and whether it needs the person. Pure.
+import { loadSlotsOf } from '../../../protocols/resolution/load-order.js'
+import { loadSources } from './model.js'
 import type { Place } from './router.js'
 import { restFor } from './router.js'
 import type { IndexGroup, IndexItem, IntegrationRow, IntegrationType, Snapshot } from './types.js'
@@ -59,4 +61,25 @@ export function typeFacts (items: ReadonlyArray<IndexItem | 'separator'>): Reado
     if (type !== undefined && !facts.has(type)) facts.set(type, { label: item.label, icon: item.icon })
   }
   return facts
+}
+
+/** What heads a type's list: its name and line, how many integrations it holds (as the index counts them; none for a type whose line has no count) and its glyph. */
+export interface TypeHead {
+  readonly label: string
+  readonly blurb: string
+  readonly count: number | null
+  readonly glyph: IndexItem['icon'] | null
+}
+
+/** The head of the list of `type`, from the registry's line for it, so the number over the list is the number the index shows. */
+export function typeHeadOf (items: ReadonlyArray<IndexItem | 'separator'>, info: { readonly type: IntegrationType, readonly label: string, readonly blurb: string }, snapshot: Snapshot): TypeHead {
+  const line = items.find((item): item is IndexItem => item !== 'separator' && item.place.view === 'type' && item.place.type === info.type)
+  return { label: info.label, blurb: info.blurb, count: line?.count?.(snapshot) ?? null, glyph: line?.icon ?? null }
+}
+
+/** What heads the Loading page: the same frame as a type's list, with the number of loaders (the places of a record type no source gathers are not loaders) and no line under the title. */
+export function loadingHeadOf (items: ReadonlyArray<IndexItem | 'separator'>, snapshot: Snapshot): TypeHead {
+  const line = items.find((item): item is IndexItem => item !== 'separator' && item.place.view === 'loading')
+  const loaders = loadSlotsOf(loadSources(snapshot)).filter((slot) => slot.gap === undefined && slot.row.id !== 'owner')
+  return { label: line?.label ?? 'Loading', blurb: '', count: loaders.length, glyph: line?.icon ?? null }
 }

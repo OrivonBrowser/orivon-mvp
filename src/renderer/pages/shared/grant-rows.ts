@@ -10,6 +10,9 @@ export type RiskLevel = 'low' | 'medium' | 'high' | 'severe'
 
 export const ONLY_THIS_TIME = 'Only this time'
 
+/** What a row says under its words when the person switched off the standard of its code in Settings: the grant is kept and serves nothing until it is switched on. */
+export const STANDARD_OFF_WORDS = 'Off in Standards'
+
 /** What a list of uses says over its switches, for the site or the integration they are about. */
 export const usesIntro = (holder: 'site' | 'integration'): string => `Switch off anything you do not want this ${holder} to use. It can ask again.`
 
@@ -98,6 +101,8 @@ export interface UseRowParts {
   readonly risk?: RiskLevel
   /** A line of its own under the meta line, for why the holder uses it. */
   readonly note?: string
+  /** The holder keeps the grant and the person switched off the standard of its code in Settings, so it serves nothing: the row is drawn dim with `STANDARD_OFF_WORDS` under it. */
+  readonly standardOff?: true
 }
 
 function span (className: string, text: string): HTMLElement {
@@ -109,7 +114,7 @@ function span (className: string, text: string): HTMLElement {
  * day's use against the daily limit of a metered group.
  */
 export function useRow (parts: UseRowParts, control: HTMLElement, budget: HTMLElement | null): HTMLElement {
-  const li = h('li', { className: parts.on ? 'row use-row' : 'row use-row off' })
+  const li = h('li', { className: parts.on && parts.standardOff !== true ? 'row use-row' : 'row use-row off' })
   li.dataset['code'] = parts.code
   li.dataset['group'] = parts.group
   if (parts.detail !== undefined) li.title = parts.detail
@@ -124,6 +129,7 @@ export function useRow (parts: UseRowParts, control: HTMLElement, budget: HTMLEl
   const meta = h('span', { className: 'use-meta' }, span('use-tag', parts.tag), ' · ', span('use-provider', parts.provider))
   const text = h('span', { className: 'use-text' }, head, meta)
   if (parts.note !== undefined) text.append(span('use-note', parts.note))
+  if (parts.standardOff === true) text.append(span('use-note use-standard-off', STANDARD_OFF_WORDS))
 
   li.append(grantIcon(parts.icon), text, control)
   if (budget !== null) li.append(budget)
@@ -131,8 +137,8 @@ export function useRow (parts: UseRowParts, control: HTMLElement, budget: HTMLEl
 }
 
 /** What a switch is called to a screen reader. */
-export function useSwitchLabel (parts: Pick<UseRowParts, 'words' | 'tag' | 'once'>): string {
-  return `${parts.words}, ${parts.tag}${parts.once === true ? `, ${ONLY_THIS_TIME.toLowerCase()}` : ''}`
+export function useSwitchLabel (parts: Pick<UseRowParts, 'words' | 'tag' | 'once' | 'standardOff'>): string {
+  return `${parts.words}, ${parts.tag}${parts.once === true ? `, ${ONLY_THIS_TIME.toLowerCase()}` : ''}${parts.standardOff === true ? `, ${STANDARD_OFF_WORDS.toLowerCase()}` : ''}`
 }
 
 /** The link of a chosen row: the way to change the choice. */

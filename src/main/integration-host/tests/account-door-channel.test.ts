@@ -114,3 +114,73 @@ describe('the Account through the channel of a site\'s own integration', () => {
     expect(answersOf(without.sent).at(-1)).toMatchObject({ ok: false })
   })
 })
+
+describe('the Account through that channel while the person has the Account\'s standard switched off', () => {
+  /** A switch the test turns, and the standards each ask it refused, as the report is told. */
+  function switched () {
+    const off = new Set<string>()
+    const refused: string[] = []
+    return { off, refused, standardSwitch: { isOn: (moduleCode: string) => !off.has(moduleCode), refused: (moduleCode: string) => { refused.push(moduleCode) } } }
+  }
+
+  it('gives no handle for the Account, as for a code the browser does not describe, and gives it again when the switch is on', async () => {
+    const { off, refused, standardSwitch } = switched()
+    const r = rig({ account: door().door, standardSwitch })
+    off.add(ACCOUNT_CODE)
+    r.channel.receive({ type: 'use', id: 1, codes: [ACCOUNT_CODE] })
+    await settle()
+    expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: [null] }])
+    expect(refused).toEqual([ACCOUNT_CODE])
+
+    off.delete(ACCOUNT_CODE)
+    r.channel.receive({ type: 'use', id: 2, codes: [ACCOUNT_CODE] })
+    await settle()
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 2, ok: true, value: [{ code: ACCOUNT_CODE, functions: ['accountGetKey', 'accountOperate'] }] })
+  })
+
+  it('refuses a call of the Account to the host the door is offered to, as unavailable, without reaching the door, and serves again when the switch is on', async () => {
+    const { off, refused, standardSwitch } = switched()
+    const seat = door()
+    const r = rig({ account: seat.door, standardSwitch })
+    off.add(ACCOUNT_CODE)
+    await send(r, {})
+    expect(seat.calls).toEqual([])
+    expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 1, ok: false, code: 'unavailable' }])
+    expect(refused).toEqual([ACCOUNT_CODE])
+
+    off.delete(ACCOUNT_CODE)
+    await send(r, { id: 2 })
+    expect(seat.calls).toHaveLength(1)
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 2, ok: true, value: { ok: true, publicKey: PUBLIC_KEY } })
+  })
+
+  it('refuses a host the door is not offered to with the denial it always had, so only a holder is told why', async () => {
+    const { off, refused, standardSwitch } = switched()
+    const seat = door(undefined, null)
+    const r = rig({ account: seat.door, standardSwitch })
+    await send(r, {})
+    const before = answersOf(r.sent).at(-1)
+    off.add(ACCOUNT_CODE)
+    await send(r, { id: 2 })
+    expect(seat.calls).toEqual([])
+    expect(before).toEqual({ type: 'answer', id: 1, ok: false, code: 'denied' })
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 2, ok: false, code: 'denied' })
+    expect(refused).toEqual([])
+  })
+
+  it('withholds what a call the door was still answering came to when the switch went off meanwhile, as a denial', async () => {
+    const { off, standardSwitch } = switched()
+    const r = rig({ account: door(() => { off.add(ACCOUNT_CODE); return { ok: true, publicKey: PUBLIC_KEY } }).door, standardSwitch })
+    await send(r, {})
+    expect(answersOf(r.sent)).toEqual([{ type: 'answer', id: 1, ok: false, code: 'denied' }])
+  })
+
+  it('switches the Account and no other standard', async () => {
+    const { off, standardSwitch } = switched()
+    const seat = door()
+    const r = rig({ account: seat.door, standardSwitch })
+    off.add(NET)
+    await send(r, {})
+    expect(answersOf(r.sent).at(-1)).toMatchObject({ ok: true })
+  })
+})

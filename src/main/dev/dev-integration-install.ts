@@ -8,6 +8,7 @@
 import { app, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import type { Principal } from '../../broker/policy/principal.js'
+import { modeOf, setMode } from '../agent-floor/seat.js'
 import { createPageTracker } from '../children/page-tracker.js'
 import { watchPages } from '../children/watch-pages.js'
 import type { HistoryService } from '../history/history-service.js'
@@ -74,6 +75,8 @@ export interface IntegrationHostSeam extends HostCallSeam, LifetimeSeam {
   takeBackNetwork: (principal: Principal) => Promise<void>
   /** Switches the grant row `id` of the integration on or off, as its switch on the detail page does; the integration stays installed. */
   setGrant: (principal: Principal, id: string, on: boolean) => Promise<void>
+  /** Puts the AI agent `principal` in `mode` as the person's own choice does, and reports the mode it is in now. */
+  setAgentMode: (principal: Principal, mode: string) => { readonly ok: boolean, readonly reason?: string, readonly mode: string }
 }
 
 declare global {
@@ -83,7 +86,7 @@ declare global {
 
 const SURFACE = `(() => {
   const host = window.orivonIntegration
-  return { type: typeof host, keys: host === undefined ? [] : Object.keys(host).sort(), version: host === undefined ? null : host.version, provide: typeof host?.provide, use: typeof host?.use }
+  return { type: typeof host, keys: host === undefined ? [] : Object.keys(host).sort(), version: host === undefined ? null : host.version, provide: typeof host?.provide, use: typeof host?.use, agent: host?.agent === undefined ? null : Object.keys(host.agent).sort() }
 })()`
 
 /** The world Electron runs a preload in when context isolation is on. */
@@ -168,6 +171,10 @@ export function installIntegrationHostSeam (install: InstallRunDeps, host: Integ
       const record = install.integrations.grants.get(principal)
       if (record === undefined || !record.grants.some((item) => item.id === id)) throw new Error(`no grant ${id} is held for ${principal}`)
       install.integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === id ? { ...item, on } : item) })
+    },
+    setAgentMode: (principal, mode) => {
+      const result = setMode(principal, mode)
+      return result.ok ? { ok: true, mode: result.mode } : { ok: false, reason: result.reason, mode: modeOf(principal) }
     }
   }
 }

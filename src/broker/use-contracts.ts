@@ -9,6 +9,17 @@ import type { Principal } from './policy/principal.js'
 
 export type { StandardRegistryView } from '../standards/registry.js'
 
+/**
+ * The person's switch on each standard, as the broker reads it: a standard whose switch is off is not served to any caller that asks for one of its
+ * codes, and a grant already held for it waits, unchanged, until the switch is on again. Main's, because the switch is a row of its registry.
+ */
+export interface StandardSwitch {
+  /** Whether the standard defined by the module `moduleCode` is switched on now. False when that cannot be read, so a switch nobody can read is off. Read at every ask and never kept. */
+  readonly isOn: (moduleCode: string) => boolean
+  /** Told of each ask the switch refused, with the code of the standard that was off, for the report. Never the caller or the code the caller used. */
+  readonly refused?: (code: string) => void
+}
+
 /** One group of one code as the person is asked about it. */
 export interface PlanGroup {
   readonly id: string
@@ -370,4 +381,15 @@ export interface BrokerUseMethods {
   authorizePrincipal (principal: Principal, code: string, fn: string, args: readonly unknown[], chainRoot?: string): UseAuthorization
   /** Whether a result has the shape the module declared. */
   checkResult (code: string, fn: string, value: unknown): boolean
+  /**
+   * Whether the person has switched off the standard that defines `code`, read at every ask: the one read of the switch, for a door that serves a
+   * code without `authorize` (the score a site reads with `trust.score`, the Account's door of an integration a site runs for itself). A code no module
+   * defines is not off. Main's alone: it tells a page nothing.
+   */
+  standardOff (code: string): boolean
+  /**
+   * Refuses `unavailable`, with the words of the switch and the report told, while `standardOff(code)`; nothing otherwise. For a door that has already
+   * decided the caller holds the right to the code, so that only a holder is told why it waits: any other caller must be refused `denied` before this.
+   */
+  requireStandardOn (code: string): void
 }

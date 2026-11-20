@@ -8,7 +8,7 @@ lookup is [`../browsing/page-score-lookup.ts`](../browsing/page-score-lookup.ts)
 | File | Job |
 |---|---|
 | `mark-display.ts` | pure: the draw for an element, the standard result a granted page may read, the words of the tooltip and the card |
-| `mark-documents.ts` | per tab: the elements of its current document, the lookups they cause and the bounds on them (the grant gates every lookup, 64 distinct subjects a document, one lookup for a repeated subject), and a press's outcome |
+| `mark-documents.ts` | per tab: the elements of its current document, the lookups they cause and the bounds on them (the grant and the person's switch on Web3 Score gate every lookup, 64 distinct subjects a document, one lookup for a repeated subject), and a press's outcome |
 | `mark-ipc.ts` | the one listener for the watcher's channel, with its sender, frame, origin and rate checks, and the send that checks the page has not moved |
 | `install-marks.ts` | the installer `../shell/shell-installers.ts` runs at start: the channel, the grant and provider changes that draw again, and the card a press opens |
 | `mark-card-overlay.ts` | the card as an overlay, anchored under the address pill where a page cannot draw |
@@ -22,7 +22,7 @@ The decisions in `mark-display.ts` and `mark-documents.ts` survive a change of s
 **What it depends on.** [`../browsing/`](../browsing/) (the lookup's answer type), [`../overlays/`](../overlays/) (`overlay-types.ts`),
 [`../shell/`](../shell/) (`ShellInstaller`, `WindowRegistry`, `crossingAnchor`), [`../site-settings/`](../site-settings/)
 (`sitePopups`, the browser's own record of the person's input), [`../web3-score/`](../web3-score/) (the help page), the broker's
-`trust.requireScoreGrant`, and [`../../trust/`](../../trust/) (`mark-draw.ts`, `mark-card.ts`).
+`trust.requireScoreGrant` and `use.standardOff`, and [`../../trust/`](../../trust/) (`mark-draw.ts`, `mark-card.ts`).
 
 **What it must never import.** The renderer, or a page's own words: a subject is looked up and shown, never executed, and
 nothing a page sends beyond which element it means reaches a draw.

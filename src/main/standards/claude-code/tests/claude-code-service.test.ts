@@ -1,3 +1,4 @@
+// test:changed reads test/integrations/claude-code-models-answer.json
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,12 +11,18 @@ import type { CodeProvider } from '../../standard-router.js'
 import { CLAUDE_ROW_ID, createClaudeCodeService } from '../claude-code-service.js'
 import type { ClaudeCodeService } from '../claude-code-service.js'
 import { createConnectionFlag } from '../connection-flag.js'
+import type { ConnectionFlag } from '../connection-flag.js'
 import { CLAUDE_CODE_ID } from '../limits.js'
 import type { PreflightResult } from '../preflight.js'
 import type { Program } from '../program-finder.js'
-import { context, read, request, user } from './fixture-support.js'
+import type { ModelRequest } from '../../model-providers/model-types.js'
+import { RECORDED_MODELS, context, read, request, unnamed, user } from './fixture-support.js'
 import { fixtureRun } from './fixture-support.js'
 import type { FixtureRun } from './fixture-support.js'
+import { STARTS_PROGRAMS_MS } from './fixture-support.js'
+import { vi } from 'vitest'
+
+vi.setConfig({ testTimeout: STARTS_PROGRAMS_MS })
 
 let dir: string
 let run: FixtureRun
@@ -41,12 +48,13 @@ const places = (): ModelPlaces => ({
 
 const good = (program: Program): PreflightResult => ({ ok: true, program, plan: 'max' })
 
-function make (privateSession = false): ClaudeCodeService {
+function make (privateSession = false, over: { flag?: (real: ConnectionFlag) => ConnectionFlag } = {}): ClaudeCodeService {
+  const real = createConnectionFlag(join(dir, 'claude-code-connection.json'), privateSession)
   return createClaudeCodeService({
     places: places(),
     ledger: createCallLedger({ now: Date.now }),
     health: createModelHealth(Date.now),
-    flag: createConnectionFlag(join(dir, 'claude-code-connection.json'), privateSession),
+    flag: over.flag?.(real) ?? real,
     partiesOf: () => ({ caller: 'https://one.eth' }),
     now: Date.now,
     check: async () => { checks += 1; return outcome },
@@ -284,5 +292,238 @@ describe('what the Models page is told of the connection', () => {
     await atItsLimit()
     expect(service.usageSince(0)).toMatchObject({ calls: 1 })
     expect(service.usageSince(Date.now() + 60_000)).toBeUndefined()
+  })
+})
+
+describe('the models of the program', () => {
+  const ask = async (text: string, over: Partial<ModelRequest> = {}): Promise<Awaited<ReturnType<typeof read>>> => await read(await providers[0]?.call('LLM_0_1', 'respond', [(over.model === undefined ? unnamed : request)([user(text)], over)], context()))
+  const modelOfStart = (at = -1): string | undefined => { const args = run.starts().at(at)?.args ?? []; return args[args.indexOf('--model') + 1] }
+
+  it('are the fallback list, not asked, until the program is asked', async () => {
+    await service.connect()
+    expect(service.view().modelList).toMatchObject({ source: 'not-asked', defaultId: 'sonnet' })
+    expect(service.status()).toMatchObject({ models: 3, program: { modelsFrom: 'not-asked', modelsFallback: '', defaultModel: 'not-asked' } })
+    expect(run.asks()).toEqual([])
+  })
+
+  it('are asked of the program once, kept for its path and version, and listed by the provider as the program lists them', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    let told = 0
+    service.onChange(() => { told += 1 })
+    const first = await service.models()
+    expect(first).toMatchObject({ source: 'detected', why: '', defaultId: 'default' })
+    expect(first.models).toHaveLength(14)
+    expect(told, 'the screens that show them are told').toBeGreaterThan(0)
+    expect(await service.models()).toBe(first)
+    expect(run.asks(), 'asked once, with the program the last check found').toHaveLength(1)
+    expect(checks, 'no other check was made to find the program').toBe(1)
+    expect(service.view().modelList).toBe(first)
+    expect((await providers[0]?.call('LLM_0_1', 'models', [], context()) as Array<{ id: string }>).map((model) => model.id)).toEqual(first.models.map((model) => model.entry.id))
+    expect(run.asks()).toHaveLength(1)
+  })
+
+  it('start a call that names none with the program\'s own `default`, and a call that names one with that one', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    expect((await ask('script:plain')).final).toMatchObject({ stopReason: 'end' })
+    expect(modelOfStart()).toBe('default')
+    expect((await ask('script:plain', { model: 'claude-opus-4-7' })).final).toMatchObject({ stopReason: 'end' })
+    expect(modelOfStart()).toBe('claude-opus-4-7')
+    expect(run.asks(), 'asked for the first call and not again').toHaveLength(1)
+  })
+
+  it('are the fallback list when the program does not take the question, and a call that names none runs with `sonnet`', async () => {
+    await service.connect()
+    expect((await ask('script:plain')).final).toMatchObject({ stopReason: 'end' })
+    expect(modelOfStart()).toBe('sonnet')
+    expect(service.view().modelList).toMatchObject({ source: 'fallback', why: 'refused' })
+    expect(service.status()).toMatchObject({ models: 3, program: { modelsFrom: 'fallback', modelsFallback: 'refused', defaultModel: 'fallback' } })
+    expect(run.asks()).toHaveLength(1)
+    await ask('script:plain')
+    expect(run.asks(), 'a program that gave no list is not asked for every call').toHaveLength(1)
+  })
+
+  it('are asked again for a new version of the program, and not for the same one', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await service.models()
+    await service.check()
+    await service.models()
+    expect(run.asks()).toHaveLength(1)
+    outcome = good({ ...run.program, version: '2.1.400' })
+    await service.check()
+    await service.models()
+    expect(run.asks()).toHaveLength(2)
+  })
+
+  it('are asked again when the person says detect again, which shows what the program lists now', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    const first = await service.models()
+    run.configure({ models: RECORDED_MODELS.slice(0, 3) })
+    expect(await service.models(), 'held until asked again').toBe(first)
+    const again = await service.detectAgain()
+    expect(again.models.map((model) => model.entry.id)).toEqual(['default', 'opus', 'claude-fable-5-2'])
+    expect(run.asks()).toHaveLength(2)
+    expect(service.view().modelList).toBe(again)
+  })
+
+  it('are the fallback list for a program that cannot be found, and that is not held: the next listing looks for it again', async () => {
+    outcome = { ok: false, code: 'not-found', words: 'Claude Code was not found.', kind: 'connection' }
+    expect(await service.models()).toMatchObject({ source: 'fallback', why: 'no-program', defaultId: 'sonnet' })
+    outcome = good(run.program)
+    run.configure({ models: RECORDED_MODELS })
+    expect(await service.models()).toMatchObject({ source: 'detected' })
+    expect(run.asks()).toHaveLength(1)
+  })
+
+  it('go back to not asked when the person disconnects', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await service.models()
+    await service.disconnect()
+    expect(service.view().modelList.source).toBe('not-asked')
+    await service.connect()
+    expect(service.view().modelList.source).toBe('not-asked')
+    await service.models()
+    expect(run.asks(), 'asked again').toHaveLength(2)
+    await service.disconnect()
+    expect(service.status()).toBeUndefined()
+  })
+
+  it('are stated for a bug report by where they come from, why they fell back, their count and the id a call that names none runs with, and by no word of what the program said', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await ask('script:plain')
+    const status = service.status()
+    expect(status).toMatchObject({ models: 14, program: { modelsFrom: 'detected', modelsFallback: '', defaultModel: 'default', efforts: { none: 1 }, effortsDropped: 0, answersKeptAlive: 0, apiRetries: 0, apiRetriesBy: {} } })
+    expect(JSON.stringify(status)).not.toMatch(/Best for everyday|Efficient for routine|Opus 5\.5|Default \(recommended\)|claude-opus-5-5/)
+  })
+
+  it('state the effort each call ran with, and how many were left out because their model does not list it', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    expect(await service.choose({ effort: 'high' })).toEqual({ ok: true })
+    await ask('script:plain', { model: 'opus' })
+    await ask('script:plain', { model: 'opus' })
+    expect(run.starts().at(-1)?.args).toContain('--effort')
+    await ask('script:plain', { model: 'claude-haiku-4-5-20251001' })
+    expect(await service.choose({ effort: null })).toEqual({ ok: true })
+    await ask('script:plain', { model: 'opus' })
+    expect(service.status()?.program).toMatchObject({ efforts: { high: 2, none: 2 }, effortsDropped: 1 })
+    await service.disconnect()
+    await service.connect()
+    expect(service.status()?.program).toMatchObject({ efforts: {}, effortsDropped: 0, answersKeptAlive: 0, apiRetries: 0, apiRetriesBy: {} })
+  })
+})
+
+describe('what the person chose for the connection', () => {
+  const ask = async (text: string, over: Partial<ModelRequest> = {}): Promise<Awaited<ReturnType<typeof read>>> => await read(await providers[0]?.call('LLM_0_1', 'respond', [(over.model === undefined ? unnamed : request)([user(text)], over)], context()))
+  const asked = (): string => { const args = run.starts().at(-1)?.args ?? []; return args[args.indexOf('--model') + 1] ?? '' }
+  const effortAsked = (): string | undefined => { const args = run.starts().at(-1)?.args ?? []; return args.includes('--effort') ? args[args.indexOf('--effort') + 1] : undefined }
+
+  it('is checked against the models the program lists, asking the program first when none are held', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    expect(await service.choose({ model: 'claude-opus-4-6', effort: 'max' })).toEqual({ ok: true })
+    expect(run.asks(), 'asked once, for the choice').toHaveLength(1)
+    expect(service.view().choice).toEqual({ model: 'claude-opus-4-6', effort: 'max' })
+    expect(await service.choose({ model: 'gpt-9' })).toEqual({ ok: false, reason: 'unknown-model' })
+    expect(await service.choose({ effort: 'xhigh' }), 'a 4.6 model takes no xhigh').toEqual({ ok: false, reason: 'no-effort' })
+    expect(await service.choose({ model: 'claude-haiku-4-5-20251001', effort: 'low' }), 'a model that takes no effort').toEqual({ ok: false, reason: 'no-effort' })
+    expect(service.view().choice, 'a refused change changes nothing').toEqual({ model: 'claude-opus-4-6', effort: 'max' })
+  })
+
+  it('runs a call that names none with the model chosen, at the effort chosen, and a call that names a model with that one', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await service.choose({ model: 'claude-opus-4-8', effort: 'xhigh' })
+    expect((await ask('script:plain')).final).toMatchObject({ stopReason: 'end' })
+    expect(asked()).toBe('claude-opus-4-8')
+    expect(effortAsked()).toBe('xhigh')
+    await ask('script:plain', { model: 'claude-haiku-4-5-20251001' })
+    expect(asked()).toBe('claude-haiku-4-5-20251001')
+    expect(effortAsked(), 'a model that takes no effort is asked for none').toBeUndefined()
+    await service.choose({ model: null, effort: null })
+    await ask('script:plain')
+    expect(asked(), 'the program\'s own default again').toBe('default')
+    expect(effortAsked()).toBeUndefined()
+  })
+
+  it('is kept in the flag\'s file beside the connection, with no word of what the program said of its models, and is read again at the next start', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await service.choose({ model: 'opus', effort: 'high' })
+    const file = JSON.parse(readFileSync(join(dir, 'claude-code-connection.json'), 'utf8')) as Record<string, unknown>
+    expect(Object.keys(file).sort()).toEqual(['connectedAt', 'effort', 'model', 'version'])
+    expect(file).toMatchObject({ model: 'opus', effort: 'high' })
+    const next = make()
+    next.start()
+    expect(next.view().choice).toEqual({ model: 'opus', effort: 'high' })
+    await next.disconnect()
+  })
+
+  it('is forgotten with the connection, and a new connection starts with none', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await service.choose({ model: 'opus' })
+    await service.disconnect()
+    expect(service.view().choice).toEqual({})
+    expect(existsSync(join(dir, 'claude-code-connection.json'))).toBe(false)
+    await service.connect()
+    expect(service.view().choice).toEqual({})
+    expect(await service.choose({ model: 'opus' })).toEqual({ ok: true })
+    await service.disconnect()
+    expect(await service.choose({ model: 'opus' }), 'nothing to choose for').toEqual({ ok: false, reason: 'unknown-connection' })
+  })
+
+  it('is not applied when the program no longer lists the model, and the next change forgets it', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await service.choose({ model: 'claude-opus-4-7', effort: 'xhigh' })
+    run.configure({ models: RECORDED_MODELS.slice(0, 3) })
+    await service.detectAgain()
+    expect(service.status()?.choice).toEqual({ model: 'not-listed', effort: 'xhigh' })
+    expect((await ask('script:plain')).final).toMatchObject({ stopReason: 'end' })
+    expect(asked(), 'the default runs').toBe('default')
+    expect(service.view().choice, 'what was chosen is still there to be shown').toEqual({ model: 'claude-opus-4-7', effort: 'xhigh' })
+    expect(await service.choose({ effort: 'low' })).toEqual({ ok: true })
+    expect(service.view().choice).toEqual({ effort: 'low' })
+  })
+
+  it('is stated for a bug report as whether a model is chosen and listed and which effort, and never the id of the model', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await service.models()
+    expect(service.status()?.choice).toEqual({ model: 'none', effort: 'default' })
+    await service.choose({ model: 'claude-opus-4-7', effort: 'max' })
+    expect(service.status()?.choice).toEqual({ model: 'listed', effort: 'max' })
+    expect(JSON.stringify(service.status())).not.toMatch(/claude-opus-4-7/)
+  })
+
+  it('tells the screens that show it, and says it could not be kept when the file cannot be written', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    let told = 0
+    service.onChange(() => { told += 1 })
+    await service.choose({ model: 'opus' })
+    expect(told).toBeGreaterThan(0)
+    let broken = false
+    const failing = make(false, { flag: (real) => ({ ...real, setChoice: (choice) => { if (broken) throw new Error('the disk is full'); real.setChoice(choice) } }) })
+    failing.start()
+    broken = true
+    expect(await failing.choose({ model: 'sonnet' })).toEqual({ ok: false, reason: 'not-saved' })
+    expect(failing.view().choice, 'nothing changed').toEqual({ model: 'opus' })
+  })
+
+  it('is kept in memory alone in a private session', async () => {
+    const quiet = make(true)
+    run.configure({ models: RECORDED_MODELS })
+    await quiet.connect()
+    await quiet.choose({ model: 'opus' })
+    expect(quiet.view().choice).toEqual({ model: 'opus' })
+    expect(existsSync(join(dir, 'claude-code-connection.json'))).toBe(false)
+    await quiet.disconnect()
   })
 })

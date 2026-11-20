@@ -51,7 +51,7 @@ describe('choosing the dashboard', () => {
     const { commands, ask, grant, settled, state } = rig()
     expect(await commands.use(DASH, CALLER)).toEqual({ ok: true })
     const [, spec] = ask.mock.calls[0] as unknown as [unknown, ReturnType<typeof dashboardQuestion>]
-    expect(spec).toMatchObject({ title: 'Let https://dash.eth see every integration you installed?', risk: 'severe', doublePress: [1], cancelId: 0, buttons: ['Not now', 'Use this dashboard'] })
+    expect(spec).toMatchObject({ title: 'Let dash.eth see every integration you installed?', risk: 'severe', doublePress: [1], cancelId: 0, buttons: ['Not now', 'Use this dashboard'] })
     expect(grant).toHaveBeenCalledWith(SITE, expect.anything(), { decision: 'remembered', groups: [{ code: INTEGRATION_LIST_CODE, groups: ['read'] }] })
     expect(settled).toHaveBeenCalledTimes(1)
     expect(state()).toEqual(['builtin:newtab:idle', `${installedRow().id}:on`])

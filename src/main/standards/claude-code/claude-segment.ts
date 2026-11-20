@@ -1,10 +1,15 @@
-// Reads one answer of a session as the items of `LLM_0_1`: the program's streamed text becomes text and reasoning items, and the first tool call
+// Reads one answer of a session as the items of `LLM_0_1`: the program's streamed text becomes text and reasoning items (a thinking block it streams with
+// no word in it, as it does when it does not print the model's thinking, becomes one reasoning item with no text), and the first tool call
 // it makes through the bridge (with the others it makes in the same breath) becomes tool-call items and ends the answer with the stop `tool`,
-// the program left waiting. The next call of the conversation answers the waiting calls and reads the rest. A failure is thrown as the kind it is.
+// the program left waiting. The next call of the conversation answers the waiting calls and reads the rest. A failure is thrown as the kind it is. While the
+// program thinks with no word shared, writes a tool call's input, or waits to retry a request of its own, nothing it prints is an item: a usage item goes out now and then in that quiet instead.
 import { failureError } from '../model-providers/failure-kinds.js'
+import { createKeepAlive, keepingAlive } from '../model-providers/keep-alive.js'
+import type { KeepAlive, KeepOptions } from '../model-providers/keep-alive.js'
 import type { ModelFinal, ModelItem, StopReason } from '../model-providers/model-types.js'
 import { MAX_CALL_ARGUMENTS, MAX_ID, MAX_ITEM_TEXT } from '../model-providers/stream-mapping.js'
-import { assistantMessage, claudeFailureKind, cliResult, finalUsage, startedMessage, startupProblem, streamedBytes, streamedText } from './cli-events.js'
+import { apiRetry, assistantMessage, claudeFailureKind, cliResult, finalUsage, progressWithoutItem, startedMessage, startupProblem, streamedBlock, streamedBytes, streamedText } from './cli-events.js'
+import type { RetryError } from './cli-events.js'
 import type { ClaudeSession } from './claude-session.js'
 import { START_TIMEOUT_MS, TOOL_BATCH_MS } from './limits.js'
 import type { BridgeCall } from './mcp-bridge.js'
@@ -25,6 +30,12 @@ function callItem (call: BridgeCall): ModelItem | undefined {
   return text.length > MAX_CALL_ARGUMENTS ? undefined : { type: 'toolCall', id: call.id.slice(0, MAX_ID), name: call.name.slice(0, MAX_ID), arguments: text }
 }
 
+/** What a read is given to measure the quiet (`KeepOptions`) and to say what the program reports of its own retries. */
+export interface SegmentOptions extends KeepOptions {
+  /** Told for each retry of a request the program reports, with the word for why. */
+  readonly onRetry?: (error: RetryError) => void
+}
+
 /** The end of an answer, and whether the read cut it short at the output cap, which leaves the program in the middle of a message. */
 export type SegmentFinal = ModelFinal & { readonly cut?: true }
 
@@ -33,13 +44,21 @@ export type SegmentFinal = ModelFinal & { readonly cut?: true }
  * program cut off in the middle of an answer cannot be resumed. The program takes no cap on its output, so once the answer reaches `outputCap` tokens
  * the read ends it with the stop `length` and `cut`, and the caller ends the session. What a message has written is known at its end; until then the cut
  * is decided by the bytes streamed (`STREAM_BYTES_PER_TOKEN` to a token), while the usage reported, of a cut answer and of one that stops for a tool call
- * before its message ends, counts those bytes one for one, an upper bound on the tokens (`message-tally.ts`).
+ * before its message ends, counts those bytes one for one, an upper bound on the tokens (`message-tally.ts`). The usage items sent for the quiet count what is
+ * sure instead (`MessageTally.known`), so none is above the count the answer ends with.
  */
-export async function * readSegment (session: SegmentSession, signal: AbortSignal, outputCap: number): AsyncGenerator<ModelItem, SegmentFinal> {
+export function readSegment (session: SegmentSession, signal: AbortSignal, outputCap: number, options: SegmentOptions = {}): AsyncGenerator<ModelItem, SegmentFinal> {
+  const alive = createKeepAlive(options)
+  return keepingAlive(readItems(session, signal, outputCap, alive, options.onRetry), alive)
+}
+
+async function * readItems (session: SegmentSession, signal: AbortSignal, outputCap: number, alive: KeepAlive, onRetry: SegmentOptions['onRetry']): AsyncGenerator<ModelItem, SegmentFinal> {
   const tally = new MessageTally()
   const streamed = new Set<string>()
   const toolUses = new Set<string>()
   const calls: BridgeCall[] = []
+  /** The thinking blocks of the message being read that are open, by their place in it, each with whether any of its words has streamed. */
+  const thinking = new Map<number, boolean>()
   let message = ''
   let firstCallAt = 0
 
@@ -77,9 +96,17 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
         }
         continue
       }
+      const retrying = apiRetry(event)
+      if (retrying !== undefined) {
+        onRetry?.(retrying.error)
+        const kept = alive.due(tally.known())
+        if (kept !== undefined) yield kept
+        continue
+      }
       const begun = startedMessage(event)
       if (begun !== undefined) {
         message = begun.id
+        thinking.clear()
         tally.snapshot(message, begun.usage)
         continue
       }
@@ -88,12 +115,27 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
         if (message !== '') tally.end(message, counted)
         continue
       }
+      const block = streamedBlock(event)
+      if (block !== undefined) {
+        // A model whose thinking the program does not print still opens a thinking block and closes it with no word in it: that is one empty reasoning item, at the block's place.
+        if (block.edge === 'start') { if (block.kind === 'thinking' || block.kind === 'redacted_thinking') thinking.set(block.index, false) }
+        else {
+          const withheld = thinking.get(block.index) === false
+          thinking.delete(block.index)
+          if (withheld) yield { type: 'reasoning', text: '' }
+        }
+      }
+      if (progressWithoutItem(event)) {
+        const kept = alive.due(tally.known())
+        if (kept !== undefined) yield kept
+      }
       const bytes = streamedBytes(event)
       if (bytes > 0) {
         tally.stream(message, bytes)
         const text = streamedText(event)
         if (text !== undefined) {
           streamed.add(message)
+          if (text.kind === 'reasoning' && thinking.has(text.index)) thinking.set(text.index, true)
           yield * slices(text.kind, text.text)
         }
         if (tally.estimate() >= outputCap) return yield * cutAnswer()

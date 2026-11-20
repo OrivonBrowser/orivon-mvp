@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_TASKS } from '../bounds.js'
+import { FAILURE_ENDS, NO_FAILURES, NO_TASKS } from '../bounds.js'
 import { parseUsage, usageValue } from '../usage-cookie.js'
 import type { BuildCounts } from '../build/counts.js'
 import type { CodeCounts } from '../codes/counts.js'
@@ -116,5 +116,33 @@ describe('the counts of the calls of codes in the same cookie', () => {
 
   it('are read from nothing else: the wrong number of fields, a word or a sign is no counts', () => {
     for (const value of [`${full},1`, full.slice(0, -3), `${full.slice(0, -2)}x`, `${full.slice(0, -2)}-12`, `${full}:1`]) expect(parseUsage(value), value).toBeNull()
+  })
+})
+
+describe('the failed tasks by how they ended', () => {
+  const failures = { ...NO_FAILURES, budget: 2, limit: 1, timeout: 3 }
+  const withFailures = { ...tasks, failures }
+  const everything = { conversations: 3, bytes: 2048, tasks: withFailures, workspace, builds, codes }
+
+  it('follow the counts of the codes, one number for each ending in the order of FAILURE_ENDS', () => {
+    const value = usageValue(everything)
+    const last = value.split(':').at(-1) ?? ''
+    expect(last.split(',')).toHaveLength(FAILURE_ENDS.length)
+    expect(last.split(',').map(Number)).toEqual(FAILURE_ENDS.map((end) => failures[end]))
+    expect(value.startsWith(usageValue({ ...everything, tasks }))).toBe(true)
+  })
+
+  it('are read back as they were written, beside the other counts', () => {
+    expect(parseUsage(usageValue(everything))).toEqual(everything)
+  })
+
+  it('are absent from a cookie written without them, which is read as it was', () => {
+    expect(parseUsage(usageValue({ ...everything, tasks }))).toEqual({ ...everything, tasks })
+  })
+
+  it('are read from nothing else: the wrong number of fields or a word in them is no counts', () => {
+    const value = usageValue(everything)
+    const head = value.split(':').slice(0, -1).join(':')
+    for (const wrong of [`${head}:1,2`, `${head}:${FAILURE_ENDS.map(() => 'x').join(',')}`, `${head}:${[...FAILURE_ENDS, 'extra'].map(() => '1').join(',')}`]) expect(parseUsage(wrong), wrong).toBeNull()
   })
 })

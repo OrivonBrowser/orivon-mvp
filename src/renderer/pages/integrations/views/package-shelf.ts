@@ -3,8 +3,9 @@
 import { h } from '../../shared/dom.js'
 import { chevronLeftIcon, chevronRightIcon } from '../../shared/icons.js'
 import { ALL_PACKAGES_PATH, shelfCardOf, STORE_ADDRESS } from '../package-model.js'
+import { showMark } from '../../shared/integration-mark-view.js'
 import type { TypeFacts } from '../index-model.js'
-import type { IntegrationType, PageContext } from '../types.js'
+import type { IntegrationType, PackageCard, PageContext } from '../types.js'
 import { cardView, link, watchPictures } from './package-card.js'
 import type { PendingPicture } from './package-card.js'
 
@@ -17,6 +18,8 @@ export interface Shelf {
   readonly element: HTMLElement
   /** Puts the scroll back, once the element is on the page. */
   restore: () => void
+  /** Shows the Web3 mark each card of `cards` wears on the card that stands, with no card drawn again. */
+  showMarks: (cards: readonly PackageCard[]) => void
   /** Stops watching the cards and the shelf's size. */
   dispose: () => void
 }
@@ -38,13 +41,15 @@ export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationTy
   const cards = feed.cards
   const waiting: PendingPicture[] = []
   const watchers: Array<{ disconnect: () => void }> = []
+  const slots = new Map<string, HTMLElement>()
 
   const row = h('div', { className: 'pwo-shelf', role: 'region', tabIndex: 0 })
   row.setAttribute('aria-label', 'Packages')
   row.dataset['focus'] = shelfKey('row')
   for (const card of cards) {
-    const { element, pic } = cardView(shelfCardOf(card, feed.icons), ctx, types, feed.pictureOf(card.name), shelfKey)
+    const { element, pic, web3 } = cardView(shelfCardOf(card, feed.icons), ctx, types, feed.pictureOf(card.name), shelfKey)
     row.append(element)
+    slots.set(card.name, web3)
     if (card.hasPicture === true && feed.pictureOf(card.name) === undefined) waiting.push({ card, pic })
   }
 
@@ -117,6 +122,7 @@ export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationTy
       update()
       wanted()
     },
+    showMarks: (shown) => { for (const card of shown) { const slot = slots.get(card.name); if (slot !== undefined) showMark(slot, card.levelMark) } },
     dispose: () => { for (const watcher of watchers.splice(0)) watcher.disconnect() }
   }
 }

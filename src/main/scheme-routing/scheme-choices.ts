@@ -1,11 +1,12 @@
 // The app the person chose to open each kind of link in (d-0596): "always open magnet links in this app". The registry of
 // integrations keeps the choice, as the active row of the scheme's 'link-scheme' key (`../integrations/link-scheme-rows.ts`);
 // this class is the small surface the rest of the shell reads it through. A private session has no registry to write to,
-// so it holds its choices in memory. Disposable: no state of its own beyond that map.
+// so it holds its choices in memory, and a later choice in its registry (the Link schemes page, or any other control of the
+// scheme's rows) ends the one it remembered. Disposable: no state of its own beyond that map.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { blockedWords } from '../integrations/blocked-lists.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
-import { choiceSchemesFor, chooseHandler, choicesSignature, chosenOrigin, forgetHandler, schemesChosenFor } from '../integrations/link-scheme-rows.js'
+import { activeRowIdOf, choiceSchemesFor, chooseHandler, choicesSignature, chosenOrigin, forgetHandler, schemesChosenFor } from '../integrations/link-scheme-rows.js'
 import { isHandableScheme } from '../sessions/external-links.js'
 
 /** The part of the registry the choices go through. */
@@ -36,24 +37,34 @@ export function rememberHandler (registry: SchemeRegistry, scheme: string, origi
   return blockedRefusal(registry, result.reason) ?? false
 }
 
+/** A choice a private session holds: the app, and the row that was active for the scheme when it was made, so a row made active since is told from none. */
+interface Remembered {
+  readonly origin: string
+  readonly over: string | undefined
+}
+
 export class SchemeChoices {
   readonly #registry: SchemeRegistry | null
   readonly #now: () => number
   /** The choices of a private session, which has no registry to keep them in. */
-  readonly #memory = new Map<string, string>()
+  readonly #memory = new Map<string, Remembered>()
+  /** What a private session reads its own registry through: a choice made there afterwards ends what the memory holds for the scheme. */
+  readonly #watched: Pick<SchemeRegistry, 'entries' | 'onChange'> | undefined
   readonly #listeners = new Set<() => void>()
   #stopListening: (() => void) | undefined
   #heard = ''
 
-  /** A null registry keeps the choices in memory only, for a private session. */
-  constructor (registry: SchemeRegistry | null, now: () => number = Date.now) {
+  /** A null registry keeps the choices in memory only, for a private session; `watched` is that session's own registry, whose later word on a scheme wins over the memory's. */
+  constructor (registry: SchemeRegistry | null, now: () => number = Date.now, watched?: Pick<SchemeRegistry, 'entries' | 'onChange'>) {
     this.#registry = registry
     this.#now = now
+    this.#watched = registry === null ? watched : undefined
+    this.#watched?.onChange(() => { this.#yieldToRegistry() })
   }
 
   /** The origin of the app chosen for `scheme`, or undefined when the person is asked each time. */
   get (scheme: string): string | undefined {
-    return this.#registry === null ? this.#memory.get(scheme) : chosenOrigin(this.#registry.entries(), scheme)
+    return this.#registry === null ? this.#memory.get(scheme)?.origin : chosenOrigin(this.#registry.entries(), scheme)
   }
 
   /** The words that say why `set(scheme, origin)` would not keep the choice, when a file of the registry cannot be used; undefined when it would. Asked before the person is asked. */
@@ -70,9 +81,9 @@ export class SchemeChoices {
       const done = rememberHandler(this.#registry, scheme, origin, this.#now)
       return typeof done === 'object' ? done : undefined
     }
-    if (!isHandableScheme(scheme) || originFromUrl(origin) !== origin || this.#memory.get(scheme) === origin) return undefined
-    this.#memory.set(scheme, origin)
-    for (const listener of [...this.#listeners]) listener()
+    if (!isHandableScheme(scheme) || originFromUrl(origin) !== origin || this.#memory.get(scheme)?.origin === origin) return undefined
+    this.#memory.set(scheme, { origin, over: this.#watched === undefined ? undefined : activeRowIdOf(this.#watched.entries(), scheme) })
+    this.#notify()
     return undefined
   }
 
@@ -81,7 +92,7 @@ export class SchemeChoices {
     if (this.get(scheme) === undefined) return false
     if (this.#registry === null) {
       this.#memory.delete(scheme)
-      for (const listener of [...this.#listeners]) listener()
+      this.#notify()
       return true
     }
     const result = this.#registry.change((entries) => forgetHandler(entries, scheme))
@@ -90,10 +101,15 @@ export class SchemeChoices {
     return blockedRefusal(this.#registry, result.reason) ?? false
   }
 
+  /** A choice was just made for `scheme` somewhere else: the app this session remembered for it is no longer the last word. It matters when the choice leaves the registry as it was, as asking each time again does; any other is heard through the registry. */
+  supersede (scheme: string): void {
+    if (this.#memory.delete(scheme)) this.#notify()
+  }
+
   /** Every scheme `origin` was chosen for. */
   schemesOf (origin: string): string[] {
     if (this.#registry !== null) return schemesChosenFor(this.#registry.entries(), origin)
-    return [...this.#memory].filter(([, chosen]) => chosen === origin).map(([scheme]) => scheme)
+    return [...this.#memory].filter(([, chosen]) => chosen.origin === origin).map(([scheme]) => scheme)
   }
 
   /** The schemes `origin` was chosen for by a choice the browser remembers, as opposed to those an integration the person installed takes: only these end with the site. */
@@ -119,6 +135,19 @@ export class SchemeChoices {
       this.#stopListening?.()
       this.#stopListening = undefined
     }
+  }
+
+  /** Ends what the memory holds for a scheme whose active row in the registry is not the one it was made over. */
+  #yieldToRegistry (): void {
+    if (this.#watched === undefined) return
+    const entries = this.#watched.entries()
+    const ended = [...this.#memory].filter(([scheme, held]) => activeRowIdOf(entries, scheme) !== held.over)
+    for (const [scheme] of ended) this.#memory.delete(scheme)
+    if (ended.length > 0) this.#notify()
+  }
+
+  #notify (): void {
+    for (const listener of [...this.#listeners]) listener()
   }
 
   #signature (): string {

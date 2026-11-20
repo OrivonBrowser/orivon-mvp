@@ -496,7 +496,7 @@ async function main () {
     // What this check proves, precisely: parseOmniboxInput's `search` branch
     // reaches loadURL with the exact right target, through the real
     // renderer -> IPC -> TabManager path. What it does NOT prove, and cannot,
-    // is that the engine answered -- the address bar reads
+    // is that the engine answered -- the address bar shows the tab's
     // webContents.getURL(), and Chromium commits the REQUESTED url even when
     // it serves an error page instead. An earlier version of this check
     // claimed to exercise a real network round trip and forbade "mocking" it;
@@ -508,19 +508,14 @@ async function main () {
     // re-implementing the encoding -- hand-rolled variants diverge on !'()*~
     const expectedSearchUrl = `${SEARCH_TEMPLATE}${new URLSearchParams({ q: SEARCH_QUERY }).toString().slice(2)}`
 
-    const wantSearch = { address: expectedSearchUrl }
+    // Nothing is known yet of where the Explore name's page lives, so the bar
+    // shows the name bare, with no scheme.
+    const wantSearch = { address: expectedSearchUrl.replace(/^https:\/\//, '') }
     const search = await navigateTo(SEARCH_QUERY, wantSearch)
 
-    let searchUrl
-    try {
-      searchUrl = new URL(search.info?.address ?? '')
-    } catch {
-      searchUrl = undefined
-    }
-    // The query sits in the fragment (`#/search?q=...`), as Explore reads it.
-
     checkTab('a plain-text address-bar entry resolves to an Explore search, not a URL', wantSearch, search)
-    const q = new URLSearchParams(searchUrl?.hash.split('?')[1] ?? '').get('q')
+    // The query sits in the fragment (`#/search?q=...`), as Explore reads it.
+    const q = new URLSearchParams(search.info?.address?.split('#')[1]?.split('?')[1] ?? '').get('q')
     check(
       'the Explore query carries the exact typed text',
       q === SEARCH_QUERY,

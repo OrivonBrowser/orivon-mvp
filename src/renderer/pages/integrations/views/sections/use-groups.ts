@@ -1,7 +1,8 @@
 // The rows of 'Uses from your browser': one for each group of a code the integration uses, drawn as the site-info popup draws a site's row of the
 // same group: the glyph, the words, the code and who answers it, a chip for what to look at, and the switch. A group the integration cannot do
 // without is labelled Required, and one an integration of its type could not be given is labelled Off, not drawn as a switch main would refuse.
-// A daily limit of the group stands under its row.
+// A daily limit of the group stands under its row. A group it holds of a code whose standard the person switched off in Settings is drawn as the popup draws it: dim, "Off in Standards"
+// under it, the switch still there so the grant can be taken back.
 import { budgetItem } from '../../../shared/budget-row.js'
 import { h } from '../../../shared/dom.js'
 import { createSwitch, stateBadge, useRow, useSwitchLabel } from '../../../shared/grant-rows.js'
@@ -18,6 +19,9 @@ const limitOf = (entry: EntryDetail, code: string, group: string): BudgetRow | u
 export const limitHasRow = (entry: EntryDetail, limit: BudgetRow): boolean =>
   entry.uses.some((use) => use.code === limit.code && use.groups?.some((group) => group.id === limit.group) === true)
 
+/** A held group of a code whose standard is off serves nothing; a group the integration does not hold has nothing to say about it. */
+const standardOffOf = (use: DetailUse, held: boolean): { readonly standardOff?: true } => use.standardOff === true && held ? { standardOff: true } : {}
+
 function groupControl (entry: EntryDetail, use: DetailUse, group: DetailUseGroup, ctx: PageContext, canSwitch: boolean): HTMLElement {
   if (group.required) return stateBadge('Required')
   if (!group.switchable || !canSwitch) {
@@ -29,7 +33,7 @@ function groupControl (entry: EntryDetail, use: DetailUse, group: DetailUseGroup
     return badge
   }
   const toggle = createSwitch(group.on, false, (next) => { command(ctx, 'setUseGroup', { id: entry.id, code: use.code, group: group.id, on: next }) })
-  toggle.setAttribute('aria-label', useSwitchLabel({ words: group.rowWords, tag: use.code }))
+  toggle.setAttribute('aria-label', useSwitchLabel({ words: group.rowWords, tag: use.code, ...standardOffOf(use, group.on) }))
   toggle.dataset['focus'] = `${entry.id}\n${use.code}:group:${group.id}`
   return toggle
 }
@@ -48,7 +52,7 @@ function limitRow (entry: EntryDetail, limit: BudgetRow, ctx: PageContext): HTML
 export function useRows (entry: EntryDetail, use: DetailUse, ctx: PageContext, canSwitch: boolean): HTMLElement[] {
   const meta = { code: use.code, icon: use.icon, tag: use.code, provider: answererWords(use) }
   const groups = use.groups ?? []
-  if (groups.length === 0) return [useRow({ ...meta, group: '', words: use.words, on: true, ...(use.why === undefined ? {} : { note: use.why }) }, stateBadge(use.optional ? 'Optional' : 'Required'), null)]
+  if (groups.length === 0) return [useRow({ ...meta, group: '', words: use.words, on: true, ...(use.why === undefined ? {} : { note: use.why }), ...standardOffOf(use, true) }, stateBadge(use.optional ? 'Optional' : 'Required'), null)]
   return groups.map((group, at) => {
     const limit = canSwitch ? limitOf(entry, use.code, group.id) : undefined
     return useRow({
@@ -59,7 +63,8 @@ export function useRows (entry: EntryDetail, use: DetailUse, ctx: PageContext, c
       on: group.on,
       optional: use.optional,
       risk: group.risk,
-      ...(at === 0 && use.why !== undefined ? { note: use.why } : {})
+      ...(at === 0 && use.why !== undefined ? { note: use.why } : {}),
+      ...standardOffOf(use, group.on)
     }, groupControl(entry, use, group, ctx, canSwitch), limit === undefined ? null : limitRow(entry, limit, ctx))
   })
 }

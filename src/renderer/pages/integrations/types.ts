@@ -1,8 +1,8 @@
-// What the UI holds of the registry, and what a view, an entry section and an index row are. The row and group
-// types are a copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values,
-// from main, so a change to one is made in both.
+// What the UI holds of the registry, and what a view, an entry section and an index row are. The row and group types are a
+// copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values, from main, so a change to one is made in both.
 import type { IntegrationType } from '../../../contracts/integrations.js'
 import type { NodeKind } from '../../../standards/module-format.js'
+import type { SearchFacts } from '../../../main/integrations/builtins/search.js'
 import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { GrantIconKind } from '../shared/grant-icons.js'
@@ -46,6 +46,12 @@ export interface RowUse {
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
 export type FoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
 
+/** How many sites and integrations hold a grant of a standard that is off; a copy of `StandardHolders` in `src/main/integrations/page-rows.ts`. */
+export interface StandardHolders {
+  readonly sites: number
+  readonly integrations: number
+}
+
 export interface IntegrationRow {
   readonly id: string
   readonly key: string
@@ -69,6 +75,10 @@ export interface IntegrationRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name (`pages/shared/service-icon.ts`); never set on an installed row. */
   readonly icon?: string
+  /** The code a standard's row defines (`ETH_NET_0_1`); set on the rows of the standard type only. */
+  readonly code?: string
+  /** The sites and integrations that hold a grant of a standard that is off, which is refused while it is. Set on a standard row that is off and has holders. */
+  readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration: its switch and Forget act on that record, it has no grip and no page, and its key is the domain. */
   readonly found?: { readonly carrier: FoundCarrier }
   /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */
@@ -79,6 +89,8 @@ export interface IntegrationRow {
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
   readonly verified?: true
+  /** What a search engine's row is to the address bar: the mode it searches in, the id Settings keeps for it and the address it opens. Set on a row of the search type only. */
+  readonly search?: SearchFacts
   /** What the Web3 Score providers say of the integration, as the mark its row wears (`src/trust/integration-mark.ts`); absent for a row that is no integration's code to judge. */
   readonly mark?: IntegrationMark
 }
@@ -102,10 +114,15 @@ export interface IntegrationGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
   /** The kind of node the group's code is, sent on every group of a network node: the list puts a heading over the groups of each kind. */
   readonly nodeKind?: NodeKind
+  /** What the group's code is called, and what it serves in its module's words, on a group of a network node whose module the browser holds. */
+  readonly title?: string
+  readonly serves?: string
   /** A group of name resolvers whose names the internet's DNS answers: a move above its engine row is confirmed first. */
   readonly engineFirst?: true
   /** A line under the heading, for a scheme whose links open in the browser. */
   readonly note?: string
+  /** Set on the group of a link scheme: what its links do now (asking each time, an integration inside Orivon, or the system's app), and the rows that can open them inside Orivon; with none, the choice 'orivon' is unavailable. `setLinkChoice` sets it. */
+  readonly linkChoice?: { readonly current: 'ask' | 'orivon' | 'system', readonly openers: readonly ServingRow[] }
 }
 
 /** The place a record type no source gathers yet holds in the load order; none of a group's rows. */
@@ -218,8 +235,8 @@ export interface PageContext {
   readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */
   request: <T = Reply>(type: string, body?: object) => Promise<T>
-  /** A path of this UI, such as `/integrations/type/network-node` (`pathFor`). */
-  navigate: (path: string) => void
+  /** A path of this UI, such as `/integrations/type/network-node` (`pathFor`). `stay` is for a move inside one page (a code or a scheme chosen): it keeps the scroll place and the keyboard. */
+  navigate: (path: string, stay?: boolean) => void
   /** The address now: path, query and hash, as a link to it would read. */
   address: () => string
   /** Takes the person to another of the browser's pages, through main. */
@@ -284,15 +301,25 @@ export interface PageView {
   leave?: () => void
   /** As `TypeView.remark`. */
   remark?: (snapshot: Snapshot) => boolean
+  /** What stands at the right end of the line that holds the link back, over the view; null or absent leaves the line with the link alone. */
+  crumb?: (place: Place, ctx: PageContext) => HTMLElement | null
 }
 
 /** A part of an integration's page. Null leaves it out. */
 export interface EntrySection {
   readonly id: string
   readonly title: string
-  /** Sections run top to bottom by this number; the first is 10. */
+  /** The wide column, or the narrow one beside it (under it on a narrow page). */
+  readonly column: 'main' | 'side'
+  /** Sections run top to bottom by this number inside their column; the first is 10. */
   readonly order: number
   render: (rows: readonly IntegrationRow[], ctx: PageContext, entry: EntryDetail) => HTMLElement | null
+  /**
+   * A change main announced gave the page's rows no new mark, so the page keeps its nodes and draws nothing again. A section that follows
+   * main data outside the registry and the detail (what `render` asks for through `ctx.request`) asks again here, and may only ask: it
+   * repaints through `ctx.repaint` when the answer differs, never replaces a node under a press.
+   */
+  remark?: (rows: readonly IntegrationRow[], ctx: PageContext) => void
 }
 
 /** What the page that holds this UI gives it: the part of the address after the section's name, where to write it, and a way to light the dot of its line. Settings' `SectionNav` is one. */
@@ -377,6 +404,8 @@ export interface DetailUse {
   readonly notAnswering?: string
   /** The groups of the code the entry lists, in the module's order; none for a code with no group to switch. */
   readonly groups?: readonly DetailUseGroup[]
+  /** The integration holds a grant of the code and the standard that defines it is off in Settings: the grant serves nothing until the standard is on. */
+  readonly standardOff?: true
 }
 
 export interface DetailGrant {
@@ -409,7 +438,7 @@ export interface EntryDetail {
   readonly uses: readonly DetailUse[]
   /** The metered groups the integration holds, with today's use; absent from an older answer. */
   readonly budgets?: readonly BudgetRow[]
-  readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number }>
+  readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number, readonly standardOff?: true }>
   readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   readonly turnedOffByOrivon?: string
@@ -418,78 +447,4 @@ export interface EntryDetail {
   readonly removeWarning?: string
 }
 
-/** One integration of a package, or a protocol the browser always serves that has no row. A copy of `PackageMember` in `src/main/integrations/packages.ts`. */
-export interface PackageMember {
-  readonly type: IntegrationType
-  /** The row's name, or the addresses an always-on protocol opens. */
-  readonly name: string
-  /** The bundled mark of a built-in member; an installed member draws the icon main vetted for its `entry` (`PackagesAnswer.icons`). */
-  readonly mark?: string
-  /** The registry id; absent for an always-on protocol, which has no row and no switch. */
-  readonly entry?: string
-  readonly alwaysOn?: true
-}
-
-/** What the shelf of packages draws for each package. A copy of `PackageCard` in `src/main/integrations/packages.ts`. */
-export interface PackageCard {
-  /** `orivon.<x>` for a built-in, else the name its site was added under. */
-  readonly name: string
-  readonly title: string
-  readonly builtIn: boolean
-  /** The origin that offers an installed package; every page that shows a package shows it beside the name. */
-  readonly origin?: string
-  /** The origin as a person reads it. */
-  readonly site?: string
-  /** The name is the site's own reversed host or under it, and the site is https. */
-  readonly verified: boolean
-  readonly mark?: string
-  /** The `data:` URL of the picture the package's manifest names, vetted by main. */
-  readonly picture?: string
-  readonly summary?: string
-  /** The manifest names a picture: `picture` carries it when the cards were asked with pictures, `packagePicture` answers it by name. */
-  readonly hasPicture?: true
-  /** In the order of the integration types. */
-  readonly members: readonly PackageMember[]
-  readonly hasGui: boolean
-}
-
-/** What the Info page draws: the card, and what a card leaves out. A copy of `PackageDetail` in `src/main/integrations/packages.ts`. */
-export interface PackageDetail extends PackageCard {
-  readonly description?: string
-  readonly homepage?: string
-}
-
-/** The answer to the `packages` request. A copy of `PackagesReply` in `src/main/integrations/package-commands.ts`. */
-export type PackagesAnswer =
-  | { readonly ok: true, readonly packages: readonly PackageCard[], readonly icons?: Readonly<Record<string, string>> }
-  | { readonly ok: false, readonly reason: 'unavailable' }
-
-/** The answer to the `packagePicture` request, which names a package: no `picture` when it has none or the file was refused. A copy of `PackagePictureReply` in `src/main/integrations/package-commands.ts`. */
-export type PackagePictureAnswer =
-  | { readonly ok: true, readonly picture?: string }
-  | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' }
-
-/** The answer to the `package` request, which names a package: a name no package has is `not-installed`. A copy of `PackageReply` in `src/main/integrations/package-commands.ts`. */
-export type PackageAnswer =
-  | { readonly ok: true, readonly package: PackageDetail, readonly level?: LevelFact, readonly icons?: Readonly<Record<string, string>> }
-  | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' | 'not-installed' }
-
-/** A catalogue entry that offers a package this browser does not have. A copy of `PackageCandidate` in `src/main/integrations/package-commands.ts`; every field is the catalogue's word. */
-export interface PackageCandidate {
-  readonly name: string
-  readonly summary: string
-  /** The entry's address as the feed wrote it. */
-  readonly address: string
-  /** The name of the catalogue's row. */
-  readonly catalogue: string
-  /** Whether Install can add it: only a site at a name can be added. */
-  readonly installable: boolean
-  /** The Web3 Score level of its address; absent when it could not be asked, null when no provider rates it. */
-  readonly level?: 1 | 2 | 3 | 4 | null
-}
-
-/** The answer to the `findPackage` request: the package a name stands for, or the catalogue entries that offer it. A copy of `FindPackageReply` in `src/main/integrations/package-commands.ts`. */
-export type FindPackageAnswer =
-  | { readonly ok: true, readonly state: 'installed', readonly package: PackageCard, readonly icons?: Readonly<Record<string, string>> }
-  | { readonly ok: true, readonly state: 'missing', readonly candidates: readonly PackageCandidate[] }
-  | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' }
+export type { PackageMember, PackageCard, PackageDetail, PackagesAnswer, PackagePictureAnswer, PackageAnswer, PackageCandidate, FindPackageAnswer } from './package-types.js'

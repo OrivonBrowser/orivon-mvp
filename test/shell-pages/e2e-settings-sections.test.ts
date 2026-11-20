@@ -11,7 +11,7 @@ import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } 
 import { bindingOf, keyCapsOf } from '../support/e2e-helpers.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { backLink, indexRow, openIntegrations } from '../support/integrations-page-support.js'
-import { savedLoadOrder } from '../support/load-order-support.js'
+import { loadRowModes, savedLoadOrder, setLoadRowMode } from '../support/load-order-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { startIngest, telemetryHomeFolder } from '../support/telemetry-ingest.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -137,9 +137,8 @@ it('summarises the load order, shows the node\'s state, and hides the lookup ser
     expect(await page.locator('#row-web3-ipfs-node .value').textContent()).toMatch(/^Off/)
 
     const loading = await openIntegrations(app, chrome, '/loading')
-    const rows = await loading.locator('.load-order .lo-row').evaluateAll((all) => all.map((row) => `${(row as HTMLElement).dataset['id'] ?? ''}:${row.querySelector('.segmented [aria-pressed="true"]')?.textContent ?? ''}`))
-    expect(rows).toEqual(['owner:On', 'ipfs-node:On', 'swarm-node:On', 'ethfs:On', 'ipfs-gateways:Ask', 'web3:On', 'https:On', 'http:Off'])
-    await loading.locator('.load-order .lo-row[data-id="ipfs-node"] .segmented button', { hasText: /^Off$/ }).click()
+    expect(await loadRowModes(loading)).toEqual(['owner:on', 'ipfs-node:on', 'swarm-node:on', 'ethfs:on', 'ipfs-gateways:ask', 'web3:on', 'https:on', 'http:off'])
+    await setLoadRowMode(loading, 'ipfs-node', 'off')
     expect(await waitFor(async () => (await savedLoadOrder(app))?.includes('ipfs-node:off') === true)).toBe(true)
     // The Web3 section is drawn again in the same tab, from what the table saved.
     const web3 = await openSettings(app, chrome, '/web3')

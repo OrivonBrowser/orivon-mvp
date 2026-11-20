@@ -10,14 +10,18 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const revive = (error: unknown, fallback = 'unavailable'): Error => {
     let code = fallback
     let message = 'the browser could not do this'
+    let platformCode: string | undefined
     try {
-      const candidate = error as { code?: unknown, message?: unknown } | null
+      const candidate = error as { code?: unknown, message?: unknown, platformCode?: unknown } | null
       if (typeof candidate?.code === 'string') code = candidate.code
       if (typeof candidate?.message === 'string') message = candidate.message
+      if (typeof candidate?.platformCode === 'string') platformCode = candidate.platformCode
     } catch { /* a getter that throws leaves the fallback */ }
-    const revived = new Error(message) as Error & { code: string }
+    const revived = new Error(message) as Error & { code: string, platformCode?: string }
     revived.name = 'OrivonError'
     revived.code = code
+    // The one `platformCode` the browser sends is the spent budget's, which a page may rely on.
+    if (platformCode !== undefined) revived.platformCode = platformCode
     return revived
   }
   const invalid = (message: string): Error => revive({ code: 'invalid', message })
@@ -210,6 +214,17 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
     }
     : undefined
 
+  /** `agent.mode`, beside `plan`: it only reads the mode the person chose, and the bridge has checked the value is one of the four. */
+  const mode = typeof bridge.mode === 'function'
+    ? async (): Promise<string> => {
+      try {
+        return await bridge.mode?.() as string
+      } catch (error) {
+        throw revive(error)
+      }
+    }
+    : undefined
+
   // `net` is present only in the host of a type that reaches the network, where integration-host-net-world.ts left it on `target` in the same
   // synchronous preload turn; taken here and removed, so no script of the page gets a turn while it is there.
   const netKey = Symbol.for('orivon.integration-net')
@@ -220,5 +235,5 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const provideTunnel = Reflect.getOwnPropertyDescriptor(target, tunnelKey)?.value as ((open: unknown) => void) | undefined
   Reflect.deleteProperty(target, tunnelKey)
 
-  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan }) }) }), enumerable: true })
+  Object.defineProperty(target, 'orivonIntegration', { value: Object.freeze({ version: 0, provide, use: useFor(undefined), ...(net === undefined ? {} : { net }), ...(provideTunnel === undefined ? {} : { provideTunnel }), ...(plan === undefined ? {} : { agent: Object.freeze({ plan, ...(mode === undefined ? {} : { mode }) }) }) }), enumerable: true })
 }

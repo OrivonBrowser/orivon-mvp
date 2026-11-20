@@ -108,6 +108,30 @@ describe('placeFor', () => {
     expect(placeFor(`${IN}/type/extension/details`, '?id=a%20b%26c').place).toMatchObject({ extension: { id: 'a b&c' } })
   })
 
+  it('reads the scheme the Link schemes page has chosen, and writes it back the same', () => {
+    expect(placeFor(`${IN}/type/link-scheme`, '?scheme=magnet')).toEqual({ place: { view: 'type', type: 'link-scheme', scheme: 'magnet' }, canonical: null })
+    expect(pathFor({ view: 'type', type: 'link-scheme', scheme: 'magnet' })).toBe(`${IN}/type/link-scheme?scheme=magnet`)
+    expect(pathFor({ view: 'type', type: 'link-scheme' })).toBe(`${IN}/type/link-scheme`)
+    expect(restFor({ view: 'type', type: 'link-scheme', scheme: 'web+x' })).toBe('/type/link-scheme?scheme=web%2Bx')
+    expect(placeFor(`${IN}/type/link-scheme`, '?scheme=web%2Bx').place).toEqual({ view: 'type', type: 'link-scheme', scheme: 'web+x' })
+  })
+
+  it.each([
+    ['?scheme='],
+    ['?scheme=Magnet'],
+    ['?scheme=1magnet'],
+    ['?scheme=mag%20net'],
+    ['?scheme=mag%3Anet'],
+    [`?scheme=${'a'.repeat(65)}`],
+    ['?other=magnet']
+  ])('sends %s, which names no scheme, to the list of link schemes and says the address to show', (search) => {
+    expect(placeFor(`${IN}/type/link-scheme`, search)).toEqual({ place: { view: 'type', type: 'link-scheme' }, canonical: `${IN}/type/link-scheme` })
+  })
+
+  it('reads a scheme only under the Link schemes type', () => {
+    expect(placeFor(`${IN}/type/search`, '?scheme=magnet')).toEqual({ place: { view: 'type', type: 'search' }, canonical: `${IN}/type/search` })
+  })
+
   it('does not read a place under any other type', () => {
     expect(placeFor(`${IN}/type/search/shortcuts`)).toEqual({ place: { view: 'type', type: 'search' }, canonical: `${IN}/type/search` })
   })
@@ -135,5 +159,34 @@ describe('pathFor', () => {
     expect(restFor({ view: 'health' })).toBe('/health')
     expect(restFor({ view: 'packages' })).toBe('/packages')
     expect(restFor({ view: 'package', name: 'orivon.ipfs' })).toBe('/package/orivon.ipfs')
+  })
+})
+
+describe('the code of the Nodes page', () => {
+  it('reads the code the address names, and writes it back the same', () => {
+    expect(placeFor(`${IN}/type/network-node`, '?code=ETH_PRICE_0_1')).toEqual({ place: { view: 'type', type: 'network-node', code: 'ETH_PRICE_0_1' }, canonical: null })
+    expect(pathFor({ view: 'type', type: 'network-node', code: 'ETH_PRICE_0_1' })).toBe(`${IN}/type/network-node?code=ETH_PRICE_0_1`)
+    expect(restFor({ view: 'type', type: 'network-node', code: 'ETH_PRICE_0_1' })).toBe('/type/network-node?code=ETH_PRICE_0_1')
+  })
+
+  it('reads the address of the page with no code as the page, which chooses its first code', () => {
+    expect(placeFor(`${IN}/type/network-node`, '')).toEqual({ place: { view: 'type', type: 'network-node' }, canonical: null })
+  })
+
+  it('writes a code an installed integration holds with its characters escaped, and reads it back', () => {
+    const code = 'MINE_0_1@x.eth'
+    const path = pathFor({ view: 'type', type: 'network-node', code })
+    expect(path).toBe(`${IN}/type/network-node?code=MINE_0_1%40x.eth`)
+    expect(placeFor(`${IN}/type/network-node`, '?code=MINE_0_1%40x.eth')).toEqual({ place: { view: 'type', type: 'network-node', code }, canonical: null })
+  })
+
+  it('drops an empty code, and a code that is far too long, from the address it corrects to', () => {
+    expect(placeFor(`${IN}/type/network-node`, '?code=')).toEqual({ place: { view: 'type', type: 'network-node' }, canonical: `${IN}/type/network-node` })
+    const long = 'A'.repeat(2000)
+    expect(placeFor(`${IN}/type/network-node`, `?code=${long}`).place).toEqual({ view: 'type', type: 'network-node' })
+  })
+
+  it('takes no code on the page of another type', () => {
+    expect(placeFor(`${IN}/type/link-scheme`, '?code=ETH_PRICE_0_1')).toEqual({ place: { view: 'type', type: 'link-scheme' }, canonical: `${IN}/type/link-scheme` })
   })
 })

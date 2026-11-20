@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, compactedWords, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
+import { CALL_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
 import type { PanelEvent, PanelState, ShownTask } from '../panel-model.js'
 import type { HostMessage } from '../protocol.js'
 import { NO_TASKS } from '../bounds.js'
@@ -13,6 +13,13 @@ const run = (events: readonly PanelEvent[], from: PanelState = INITIAL): PanelSt
 describe('what the built-in agent panel shows', () => {
   it('starts not connected, on a conversation that has not begun', () => {
     expect(INITIAL).toMatchObject({ connected: false, view: 'chat', current: null, busy: false })
+  })
+
+  it('starts saying the agent is in Manual, and takes the mode each time the page says it', () => {
+    expect(INITIAL.mode).toBe('manual')
+    expect(run([host({ type: 'mode', mode: 'edits' })]).mode).toBe('edits')
+    expect(run([host({ type: 'mode', mode: 'plan' }), host({ type: 'mode', mode: 'manual' })]).mode).toBe('manual')
+    expect(run([host({ type: 'mode', mode: 'auto' }), { kind: 'new' }]).mode).toBe('auto')
   })
 
   it('is connected once the page says it is ready, and busy when an answer is already being written', () => {
@@ -117,6 +124,37 @@ describe('what the built-in agent panel shows of a task', () => {
     expect(worthShowing(taskOf('step-limit', [plain]))).toBe(true)
     expect(worthShowing(taskOf('token-limit', []))).toBe(true)
     expect(worthShowing(taskOf('stopped', [plain], { interrupted: true }))).toBe(true)
+  })
+
+  it('draws a card for a task that failed, whatever its steps, to say why', () => {
+    expect(worthShowing(taskOf('failed', []))).toBe(true)
+    expect(worthShowing(taskOf('failed', [plain], { error: 'timeout' }))).toBe(true)
+  })
+
+  describe('the words of a failed task, read from the stored task', () => {
+    const failure = (more: Partial<StoredTask>, steps: readonly StoredStep[] = []): string | null => {
+      const state = run([host({ type: 'conversation', conversation: withTask(taskOf('failed', steps, more)), streaming: '' })])
+      const card = shownItems(state).find((item) => item.kind === 'task')
+      return card?.kind === 'task' ? card.task.failure : 'no card'
+    }
+
+    it('say the budget is used up for the budget only, and that calls were held back for every other limit', () => {
+      expect(failure({ error: 'budget' })).toBe('The budget your AI model may spend for the agent is used up.')
+      expect(failure({ error: 'limit' })).toContain('held back')
+      expect(failure({ error: 'limit' })).not.toContain('budget')
+    })
+
+    it('say what ended a task that had already taken steps, and keep to the stored task, so they are there when the panel is opened again', () => {
+      expect(failure({ error: 'timeout' }, [plain, call('read_page')])).toBe('Your AI model took too long to answer.')
+      expect(failure({})).toBe('Your AI model did not answer.')
+    })
+
+    it('are no part of any other task\'s card', () => {
+      for (const state of ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit'] as const) {
+        const shown = run([host({ type: 'conversation', conversation: withTask(taskOf(state, [plain, call('read_page')], { error: 'budget' })), streaming: '' })])
+        expect(shownItems(shown).flatMap((item) => item.kind === 'task' ? [item.task.failure] : []), state).toEqual([null])
+      }
+    })
   })
 
   it('heads each task with how it stands or ended and how far it got', () => {
@@ -335,6 +373,25 @@ describe('what the built-in agent panel shows of the reasoning of a step', () =>
     expect(worthShowing(taskOf('done', [thought('')]))).toBe(false)
     expect(worthShowing(taskOf('done', [plain]))).toBe(false)
     expect(cardOf(taskOf('done', [thought('Considering.')]))?.heading).toBe('Done in 1 step')
+  })
+
+  it('says, for a step whose model did not share it, that it thought and the connection did not share the words, and for no other step', () => {
+    const unshared: StoredStep = { kind: 'model', text: 'Looking.', calls: [], tokens: 10, thoughtUnshared: true }
+    const card = cardOf(taskOf('done', [unshared, call('read_page'), thought('Considering.'), { ...plain, thinking: '' }]))
+    expect(card?.steps.map((step) => step.kind === 'model' ? [step.thinking, step.thoughtUnshared === true] : null)).toEqual([['', true], ['', false], ['Considering.', false], ['', false]])
+    expect(THOUGHT_WORDS).toEqual({ label: 'Thought', note: 'This connection does not share the model\'s reasoning.' })
+  })
+
+  it('shows the words of the reasoning and not the mark when a step has both, which a step does not record', () => {
+    const both = { kind: 'model', text: 'Looking.', calls: [], tokens: 10, thinking: 'Considering.', thoughtUnshared: true } as StoredStep
+    expect(cardOf(taskOf('done', [both, call('read_page')]))?.steps.map((step) => step.kind === 'model' ? [step.thinking, step.thoughtUnshared === true] : null)).toEqual([['Considering.', false], ['', false]])
+  })
+
+  it('is no reason for a card of its own: a plain answer whose model did not share its reasoning has none, as one that gave none, and a task of several steps has the card', () => {
+    const unshared: StoredStep = { kind: 'model', text: 'Looking.', calls: [], tokens: 10, thoughtUnshared: true }
+    expect(worthShowing(taskOf('done', [unshared]))).toBe(false)
+    expect(worthShowing(taskOf('done', [unshared, plain]))).toBe(true)
+    expect(worthShowing(taskOf('done', [{ ...call('read_page'), thoughtUnshared: true }]))).toBe(true)
   })
 
   it('stays open on the card the person opened it on, however often the card is drawn again, and shuts when they shut it', () => {

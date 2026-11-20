@@ -77,7 +77,7 @@ export function createWeb3Gatherer (reads: () => Web3Reads): DataGatherer {
   }
 }
 
-/** The row, as a protocol offers it. */
+/** The row, as a protocol offers it: its pages are the integration's, so a name it loads is shown under the scheme that integration serves. */
 export function web3Row (reads: () => Web3Reads): LoadSource {
-  return { row: WEB3_ROW, gatherer: createWeb3Gatherer(reads) }
+  return { row: WEB3_ROW, gatherer: createWeb3Gatherer(reads), scheme: WEB3_SCHEME }
 }

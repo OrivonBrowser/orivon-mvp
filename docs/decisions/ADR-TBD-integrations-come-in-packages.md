@@ -67,6 +67,9 @@ reads as another origin's.
 - A name is held per browser, not globally: two browsers may hold one name for two origins. Nothing in a name's
   meaning crosses browsers.
 - A publisher that moves origin cannot update the package under its old name from the new one: it is a new package.
+- The name an origin derives leaves out the scheme, so the two schemes of one host and port number (`http://host:8443`
+  and `https://host:8443`, or `https://127.0.0.1` and `http://127.0.0.1:443`) derive one name: the first to install holds
+  it and the other is refused with words that name the holder. Both are the same host's, so nothing is taken from anyone.
 - Removing the last integration of a package releases its name; nothing else does.
 - Official network-node modules are re-pinned (`nodeKind` is in the file they are hashed as).
 

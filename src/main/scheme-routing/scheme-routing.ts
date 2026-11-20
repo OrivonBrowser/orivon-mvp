@@ -5,6 +5,7 @@
 import { askableScheme, isHandableScheme, MAX_ROUTED_URL_LENGTH, type AppLinkOption, type LinkAnswer, type LinkRouting } from '../sessions/external-links.js'
 import { tabPromptState, type PromptingTab, type TabPromptState } from '../sessions/tab-prompts.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { linkChoiceOf } from '../integrations/link-scheme-rows.js'
 import type { AppDirectory } from './app-directory.js'
 import { activeBuiltinHandler, type BuiltinLinkHandlers } from './builtin-handlers.js'
 import type { OpenUrlQueue } from './open-url-queue.js'
@@ -61,6 +62,8 @@ export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: 
       handler.open(url, from)
       return true
     },
+    // An app the person chose, in this run, is the more recent word: it takes the link as it takes it from the built-in row.
+    handsToSystem: (scheme) => deps.entries !== undefined && choices.get(scheme) === undefined && linkChoiceOf(deps.entries(), scheme) === 'system',
     appsFor: async (scheme) => await apps.appsFor(scheme),
     defaultAmong: (scheme, among) => {
       const chosen = choices.get(scheme)

@@ -18,6 +18,8 @@ interface Harness {
   readonly asked: string[]
   readonly logged: string[]
   readonly grants: Set<string>
+  /** The person's switch on Web3 Score: `off` is true while it is switched off. */
+  readonly switchState: { off: boolean }
   doc: string
   current: boolean
   answer: (subject: string) => Promise<PageMark>
@@ -28,10 +30,12 @@ function harness (answer: (subject: string) => Promise<PageMark> = async () => j
   const asked: string[] = []
   const logged: string[] = []
   const grants = new Set<string>(granted ? [ORIGIN] : [])
+  const switchState = { off: false }
   const state: Harness = {
-    sent, asked, logged, grants, key: {}, doc: '', current: true, answer,
+    sent, asked, logged, grants, switchState, key: {}, doc: '', current: true, answer,
     docs: createMarkDocuments({
       granted: (origin) => grants.has(origin),
+      standardOff: () => switchState.off,
       markFor: async (_origin, subject) => { asked.push(subject); return await state.answer(subject) },
       log: (line) => { logged.push(line) },
       defer: (run) => { queueMicrotask(run) }
@@ -68,6 +72,23 @@ describe('createMarkDocuments', () => {
     await settle()
     expect(h.asked).toEqual([])
     expect(draws(h)[0]).toMatchObject({ mark: 'unscored', result: undefined })
+  })
+
+  it('asks nothing and draws Web? with a neutral result for a page that holds the grant while the person has Web3 Score switched off, and draws the level again once it is on', async () => {
+    const h = harness(async () => judged(4))
+    h.switchState.off = true
+    h.docs.subjects(h.key, h.doc, [{ slot: 0, of: 'ipfs://a', size: 'm', v: 1 }])
+    await settle()
+    expect(h.asked).toEqual([])
+    // The result is the one every neutral reason gives, so the page cannot tell the switch from a subject nobody judged.
+    expect(draws(h)[0]).toMatchObject({ mark: 'unscored', result: { graded: 'unscored' } })
+    expect(h.docs.pressed(h.key, h.doc, 0)).toMatchObject({ granted: true, outcome: { kind: 'neutral', reason: 'standard-off' } })
+
+    h.switchState.off = false
+    h.docs.refresh()
+    await settle()
+    expect(h.asked).toEqual(['ipfs://a'])
+    expect(draws(h).at(-1)).toMatchObject({ mark: 'web3', result: { graded: 'web3', level: 4 } })
   })
 
   it('looks up at most the distinct subjects a document may, whatever the page rewrites `of` to, and draws the rest Web?', async () => {

@@ -1,4 +1,5 @@
 // What a bug report states of the agent that comes with the browser: counts and bytes, never what is in them.
+import { FAILURE_ENDS } from '../../builtin-agent/bounds.js'
 import { TOOL_CODES } from '../../builtin-agent/codes/uses.js'
 
 export interface AgentTaskCounts {
@@ -12,6 +13,11 @@ export interface AgentTaskCounts {
   /** Model steps and tokens, over every task the agent keeps. */
   readonly steps: number
   readonly tokens: number
+  /**
+   * The failed tasks by how the call to the model ended each, as the browser's code for it, or `budget` for the daily budget being spent (every other `limit` is `limit`); an ending
+   * no task had is absent, and so is the field when the session says nothing of it. A code and a count, never what was asked or answered.
+   */
+  readonly failures?: Readonly<Record<string, number>>
 }
 
 export interface AgentToolCalls {
@@ -93,8 +99,13 @@ export interface BuiltInAgentReading {
   readonly exports: AgentExportCounts
 }
 
-function taskCountsStated ({ done, stopped, paused, stepLimit, tokenLimit, failed, running, steps, tokens }: AgentTaskCounts): AgentTaskCounts {
-  return { done, stopped, paused, stepLimit, tokenLimit, failed, running, steps, tokens }
+/** Only the endings a task can have, and only those that happened: a reader that put any other key or value in its place is dropped. */
+function failuresStated (failures: Readonly<Record<string, number>>): Record<string, number> {
+  return Object.fromEntries(FAILURE_ENDS.flatMap((end) => { const count = failures[end]; return typeof count === 'number' && Number.isFinite(count) && count > 0 ? [[end, count]] : [] }))
+}
+
+function taskCountsStated ({ done, stopped, paused, stepLimit, tokenLimit, failed, running, steps, tokens, failures }: AgentTaskCounts): AgentTaskCounts {
+  return { done, stopped, paused, stepLimit, tokenLimit, failed, running, steps, tokens, ...(failures === undefined ? {} : { failures: failuresStated(failures) }) }
 }
 
 const callsStated = ({ ok, error }: AgentToolCalls): AgentToolCalls => ({ ok, error })

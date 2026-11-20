@@ -6,6 +6,7 @@ import { activityIcon } from '../shared/icons.js'
 import { cpuIcon, libraryIcon, listOrderedIcon } from '../shared/integration-icons.js'
 import { TYPE_ICONS } from '../shared/type-icons.js'
 import { LIBRARIES_BLURB } from './library-words.js'
+import { schemeCount } from './link-schemes-model.js'
 import { countOf, needsAttention } from './model.js'
 import type { Place } from './router.js'
 import type { EntrySection, IntegrationType, PageView, IndexItem, TypeInfo, TypeView } from './types.js'
@@ -13,6 +14,7 @@ import { entryView } from './views/entry.js'
 import { healthView } from './views/health.js'
 import { indexView } from './views/index-view.js'
 import { loadingView } from './views/loading.js'
+import { nodesView } from './views/nodes.js'
 import { modelsView } from './views/models.js'
 import { packageInfoView } from './views/package-info.js'
 import { packagesView } from './views/packages.js'
@@ -33,7 +35,10 @@ import { addressListsView } from './views/address-lists.js'
 import { cryptoView } from './views/crypto.js'
 import { dashboardView } from './views/dashboard.js'
 import { librariesView } from './views/libraries.js'
+import { linkSchemesView } from './views/link-schemes.js'
 import { scoresView } from './views/scores-header.js'
+import { standardsView } from './views/standards.js'
+import { searchView } from './views/search.js'
 import { runnerSection } from './views/sections/runner.js'
 import { setupSection } from './views/sections/setup.js'
 import { typeListView } from './views/type-list.js'
@@ -49,7 +54,7 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'web3-score', label: 'Scores', blurb: 'Web3 Score providers judge sites. Their verdicts are the shields you see beside an address.' },
   { type: 'tunnel', label: 'Tunnel', blurb: 'A tunnel carries your traffic. One is used for the whole browser, and a site can have its own.' },
   { type: 'catalogue', label: 'Catalogue', blurb: 'Catalogues suggest sites and apps to open. Every one that is on is read.' },
-  { type: 'search', label: 'Search', blurb: 'Search engines answer what you type in the address bar. One is the default.' },
+  { type: 'search', label: 'Search', blurb: 'What you type in the address bar that is not an address is searched on the Web3 (sites on IPFS with ENS names) or on the Web2 (ordinary search engines). Each has its own engine.' },
   { type: 'dashboard', label: 'Dashboard', blurb: 'The dashboard is the page a new tab opens. One is shown at a time.' },
   { type: 'link-scheme', label: 'Link schemes', blurb: 'Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time.' },
   { type: 'protocol', label: 'Protocols', blurb: 'Protocols open the addresses of a scheme, such as web3://, and serve its pages. One opens each scheme.' },
@@ -78,7 +83,8 @@ export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
   typeLine('catalogue'),
   typeLine('search'),
   typeLine('dashboard'),
-  typeLine('link-scheme'),
+  // What a person chooses for is a scheme, and each has several built-in rows, so the line counts schemes.
+  { ...typeLine('link-scheme'), count: schemeCount },
   typeLine('protocol'),
   typeLine('ai-agent'),
   { id: 'models', label: 'Models', place: { view: 'models' }, icon: cpuIcon },
@@ -96,12 +102,16 @@ export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
 
 /** A type that needs more than the generic list gets its own view here, one line each. */
 export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = {
+  'network-node': nodesView,
   'web3-score': scoresView,
   library: librariesView(),
   payment: paymentsView(),
   dashboard: dashboardView,
+  'link-scheme': linkSchemesView,
   'ai-agent': aiAgentView,
+  search: searchView,
   extension: extensionsView,
+  standard: standardsView(),
   account: accountsView,
   crypto: cryptoView,
   'address-list': addressListsView
@@ -131,7 +141,7 @@ type OtherView = Exclude<Place['view'], 'type'>
 /** The views that are not a type's list. */
 export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
   index: indexView(INDEX),
-  entry: entryView(sortedSections),
+  entry: entryView(sortedSections, INDEX),
   packages: packagesView(INDEX),
   package: packageInfoView(INDEX),
   health: healthView,

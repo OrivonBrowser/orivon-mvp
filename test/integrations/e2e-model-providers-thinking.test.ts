@@ -3,7 +3,9 @@
 // and the summary the fixture streams reaches the integration that asked as `reasoning` items before the text; a model the catalogue does not mark is
 // asked as before, with no thinking in the request and no reasoning in the answer. In a conversation with an id, the signed thinking of a step is given
 // back to the model that wrote it at the next step, and to no other model or conversation; the integration never sees the signature, and orivon://report
-// says, in counts, how many calls gave thinking back beside how each ended and what is kept. (A second caller that writes the
+// says, in counts, how many calls gave thinking back beside how each ended and what is kept. A thinking block the service sends with none of its words, or
+// redacts, reaches the integration as one reasoning item with no text. The model and the effort the person chooses for the connection are what a call that names no model
+// runs and the effort it is asked at (`output_config.effort` of the request, and nothing else of the thinking changes), for a model that thinks adaptively and no other. (A second caller that writes the
 // same id is proven apart in the unit specs: every site this spec opens reaches the model through the one asker integration, which is the caller the router names.)
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-thinking.test.ts
@@ -13,13 +15,16 @@ import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { LedgerEntry } from '../../src/main/standards/model-providers/call-ledger.js'
+import type { ModelStatus } from '../../src/main/standards/model-providers/model-service.js'
 import { selfSigned } from '../support/self-signed.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { startModelServer } from './model-server.js'
 import type { ModelServer } from './model-server.js'
-import { FIXTURE_KEY, KEYRING_ENV, addConnection, hook, placeFirst } from './model-provider-support.js'
+import { FIXTURE_KEY, KEYRING_ENV, addConnection, hook, placeFirst, profileFile } from './model-provider-support.js'
+import { modelsRequest, openModels, rowListed } from './models-page-support.js'
+import { profileOf } from '../web3/app-update-support.js'
 import { launchModels } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
@@ -34,6 +39,7 @@ const SIGNATURE = 'fixture-signature'
 let dir: string
 let server: ModelServer
 let run: ModelRun
+let connectionId = ''
 let asker: Awaited<ReturnType<ModelRun['consumer']>>
 
 beforeAll(async () => {
@@ -47,6 +53,7 @@ beforeAll(async () => {
   asker = await run.consumer('model-asker')
   const connection = await addConnection(run.app, { kind: 'anthropic', name: 'Fixture thinking' }, FIXTURE_KEY)
   expect(connection.models.map((model) => model.id)).toEqual([THINKS, PLAIN, UNBOUND])
+  connectionId = connection.id
   await placeFirst(run.app, connection.id)
 }, 300_000)
 
@@ -81,6 +88,18 @@ it('[app:model-provider-adaptive-claude-model-asks-to-think-and-its-summary-is-r
 
   expect(JSON.stringify(await calls()), 'the record holds no content, the summary included').not.toContain('Weighing')
   expect((await calls()).at(-1)).toMatchObject({ model: THINKS, outcome: 'end' })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:model-provider-thinking-the-service-does-not-send-is-one-reasoning-item-with-no-text] A step of a Claude model whose thinking block comes with none of its words, or redacted, reaches the integration as one reasoning item with no text before the text, and the signature or the opaque payload reaches nobody', async () => {
+  for (const plan of ['thinking-withheld', 'thinking-redacted'] as const) {
+    server.requests.length = 0
+    server.queue(plan)
+    const answer = await run.chat(asker, 'script:plain', { model: THINKS })
+    expect(answer.error, plan).toBeNull()
+    expect(answer.items, plan).toEqual([reasoning(''), text('Hello'), text(', '), text('world'), usage])
+    expect(JSON.stringify(answer), plan).not.toMatch(/fixture-signature|fixture-opaque|redacted/i)
+    expect((await calls()).at(-1), plan).toMatchObject({ model: THINKS, outcome: 'end' })
+  }
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:model-provider-claude-model-without-adaptive-thinking-is-asked-as-before] A Claude model the library does not mark as thinking adaptively is sent with no thinking of any kind, and its answer carries no reasoning items', async () => {
@@ -189,4 +208,68 @@ it('[app:model-provider-report-states-the-thinking-given-back] orivon://report s
   expect(thinking.held.turns).toBeGreaterThanOrEqual(1)
   expect(thinking.held.bytes).toBeGreaterThan(0)
   expect(JSON.stringify(readings), 'counts only').not.toMatch(new RegExp(`${SIGNATURE}|Weighing|think-3|What time`))
+}, QA_TEST_TIMEOUT_MS)
+
+const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
+const choose = async (page: Page, body: Record<string, unknown>): Promise<unknown> => await modelsRequest(page, { type: 'choose', connectionId, ...body })
+const statusOf = async (): Promise<ModelStatus | undefined> => (await hook<readonly ModelStatus[]>(run.app, 'statuses')).find((each) => each.kind === 'anthropic')
+
+it('[app:model-provider-model-and-effort-chosen-are-what-a-call-runs] The model and the effort the person chooses for an API-key connection are what a call that names no model is sent with, as the service\'s own effort setting for a model that thinks adaptively, a call that names a model still gets it, a model that takes no effort is never sent one, and the report says the level and counts the calls without naming a model', async () => {
+  const page = await openModels(run)
+  const row = await rowListed(page, connectionId)
+  expect(row.models.map((model) => [model.id, model.effortLevels]), 'a model that thinks adaptively takes the levels, any other none').toEqual([[THINKS, LEVELS], [PLAIN, []], [UNBOUND, LEVELS]])
+  expect(row.choice).toMatchObject({ model: null, effort: null, defaultModel: THINKS, modelListed: true, effortListed: true })
+  expect(await choose(page, { model: 'gpt-9' })).toMatchObject({ ok: false, reason: 'unknown-model' })
+  expect(await choose(page, { model: PLAIN, effort: 'high' }), 'a model that takes none').toMatchObject({ ok: false, reason: 'no-effort' })
+  expect(await choose(page, { effort: 'turbo' })).toMatchObject({ ok: false, reason: 'invalid-request' })
+  expect(await modelsRequest(page, { type: 'choose', connectionId: 'gone', model: THINKS })).toMatchObject({ ok: false, reason: 'unknown-connection' })
+  expect((await rowListed(page, connectionId)).choice, 'a refusal changes nothing').toMatchObject({ model: null, effort: null })
+  const before = await statusOf()
+
+  expect(await choose(page, { model: UNBOUND, effort: 'max' })).toEqual({ ok: true })
+  expect((await rowListed(page, connectionId)).choice).toMatchObject({ model: UNBOUND, effort: 'max', modelListed: true, effortListed: true })
+  expect(profileFile(profileOf(run.app), 'model-connections.json'), 'the choice is kept with the connection').toMatch(/"effort":\s*"max"/)
+
+  server.requests.length = 0
+  const unnamed = await run.chat(asker, 'script:plain')
+  expect(unnamed.error).toBeNull()
+  expect(server.requests[0], 'the chosen model').toMatchObject({ model: UNBOUND, stream: true })
+  expect(sent().output_config, 'the service\'s own effort setting, and nothing else of the request changes').toEqual({ effort: 'max' })
+  expect(sent().thinking).toEqual({ type: 'adaptive', display: 'summarized' })
+  expect(server.requests[0]?.body).not.toMatch(/budget_tokens|disabled|block_binding|input_transformations/)
+  expect(server.requests[0]?.headers['anthropic-beta'] ?? '', 'no binding control is asked for by an effort').not.toMatch(/thinking-binding|mid-conversation/)
+  expect((await calls()).at(-1)).toMatchObject({ model: UNBOUND, outcome: 'end' })
+
+  server.requests.length = 0
+  expect((await run.chat(asker, 'script:plain', { model: THINKS })).error).toBeNull()
+  expect(server.requests[0], 'a call that names a model keeps it').toMatchObject({ model: THINKS })
+  expect(sent().output_config, 'and is asked at the chosen effort when that model takes it').toEqual({ effort: 'max' })
+
+  server.requests.length = 0
+  expect((await run.chat(asker, 'script:plain', { model: PLAIN })).error).toBeNull()
+  expect(server.requests[0]).toMatchObject({ model: PLAIN })
+  expect(sent().output_config, 'a model that takes none is sent none').toBeUndefined()
+  expect(server.requests[0]?.body).not.toMatch(/thinking|effort/)
+
+  const during = await statusOf()
+  expect(during?.choice).toEqual({ model: 'listed', effort: 'max' })
+  expect(during?.efforts, 'the calls counted by the effort they were asked with').toEqual({ ...before?.efforts, max: (before?.efforts?.['max'] ?? 0) + 2, none: (before?.efforts?.['none'] ?? 0) + 1 })
+  expect(during?.effortsDropped, 'one asked of a model that takes none').toBe((before?.effortsDropped ?? 0) + 1)
+  expect(JSON.stringify(during), 'the report holds a level and counts, never the model chosen').not.toContain(UNBOUND)
+
+  expect(await choose(page, { model: PLAIN }), 'a model that takes none: the effort goes, the choice is kept').toEqual({ ok: true })
+  expect((await rowListed(page, connectionId)).choice).toMatchObject({ model: PLAIN, effort: null })
+  server.requests.length = 0
+  expect((await run.chat(asker, 'script:plain')).error).toBeNull()
+  expect(server.requests[0]).toMatchObject({ model: PLAIN })
+  expect(sent().output_config).toBeUndefined()
+
+  expect(await choose(page, { model: null, effort: null })).toEqual({ ok: true })
+  expect(profileFile(profileOf(run.app), 'model-connections.json')).not.toMatch(/"effort"/)
+  server.requests.length = 0
+  expect((await run.chat(asker, 'script:plain')).error).toBeNull()
+  expect(server.requests[0], 'cleared, the first model the connection lists').toMatchObject({ model: THINKS })
+  expect(sent().output_config, 'and the model keeps its own effort').toBeUndefined()
+  expect((await statusOf())?.choice).toEqual({ model: 'none', effort: 'default' })
+  await page.close()
 }, QA_TEST_TIMEOUT_MS)

@@ -1,3 +1,4 @@
+// test:changed reads test/integrations/claude-code-models-answer.json
 import { readdirSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createCallLedger } from '../../model-providers/call-ledger.js'
@@ -6,12 +7,20 @@ import type { FailureKind } from '../../model-providers/failure-kinds.js'
 import { createModelHealth, USAGE_PROBE_MS } from '../../model-providers/model-health.js'
 import { createClaudeProvider } from '../claude-provider.js'
 import type { StartupRefusal } from '../cli-events.js'
+import { parseModels } from '../detect-models.js'
 import { launchArguments } from '../launch-args.js'
 import { CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, CLAUDE_MODELS, KILL_GRACE_MS, MAX_INSTRUCTIONS_CHARS } from '../limits.js'
+import type { EffortLevel } from '../limits.js'
+import { fallbackList, listFrom } from '../model-list.js'
+import type { ClaudeModelList } from '../model-list.js'
 import { createSessionManager } from '../session-manager.js'
 import type { SessionManager } from '../session-manager.js'
-import { TIME_TOOL, alive, assistant, context, fixtureRun, picture, read, request, toolResult, until, user, withPictures } from './fixture-support.js'
+import { RECORDED_MODELS, TIME_TOOL, alive, assistant, context, fixtureRun, picture, read, request, toolResult, unnamed, until, user, withPictures } from './fixture-support.js'
 import type { FixtureRun } from './fixture-support.js'
+import { STARTS_PROGRAMS_MS } from './fixture-support.js'
+import { vi } from 'vitest'
+
+vi.setConfig({ testTimeout: STARTS_PROGRAMS_MS })
 
 let run: FixtureRun
 let manager: SessionManager
@@ -23,19 +32,31 @@ let caller = 'site:https://one.eth'
 let programAsked = 0
 /** How every failed call ended, as the report counts them. */
 let failures: FailureKind[] = []
+/** How many answers were told to the report as kept going by usage items sent in a quiet of the program's. */
+let keptAlive = 0
+/** The retries the report was told the program made, by the word it gave for why. */
+let retried: string[] = []
+/** The models the program lists now, the effort the person chose, and what each call told of the effort it ran with. */
+let list: ClaudeModelList
+let chosenEffort: string | undefined
+let chosenModel: string | undefined
+let efforts: Array<[EffortLevel | undefined, boolean]> = []
+const detected = (): ClaudeModelList => listFrom({ ok: true, models: parseModels(RECORDED_MODELS) }, undefined)
 
 function build (over: { program?: () => Promise<never>, healthNow?: () => number, startRefused?: (why: StartupRefusal) => void } = {}): void {
   ledger = createCallLedger({ now: Date.now })
   health = createModelHealth(over.healthNow ?? Date.now)
   programAsked = 0
   failures = []
+  keptAlive = 0
+  retried = []
   manager = createSessionManager({ program: over.program ?? (async () => { programAsked += 1; return run.program }), env: () => ({ HOME: '/home/person', PATH: '/usr/bin' }), workDir: run.workDir, now: Date.now, ...(over.startRefused === undefined ? {} : { onStartRefused: over.startRefused }) })
-  provider = createClaudeProvider({ manager, ledger, health, partiesOf: () => ({ caller }), now: Date.now, onFailure: (kind) => { failures.push(kind) } })
+  provider = createClaudeProvider({ manager, ledger, health, partiesOf: () => ({ caller }), now: Date.now, models: async () => list, heldModels: () => list, model: () => chosenModel, effort: () => chosenEffort, onEffort: (ran, dropped) => { efforts.push([ran, dropped]) }, onFailure: (kind) => { failures.push(kind) }, onKeptAlive: () => { keptAlive += 1 }, onApiRetry: (why) => { retried.push(why) } })
 }
 
 const respond = async (req: ReturnType<typeof request>, ctx = context()): Promise<ReturnType<typeof read>> => await read(await provider.call('LLM_0_1', 'respond', [req], ctx))
 
-beforeEach(() => { run = fixtureRun(); caller = 'site:https://one.eth'; build() })
+beforeEach(() => { run = fixtureRun(); caller = 'site:https://one.eth'; list = fallbackList('not-asked'); chosenEffort = undefined; chosenModel = undefined; efforts = []; build() })
 afterEach(async () => {
   await manager.endAll()
   run.remove()
@@ -114,6 +135,158 @@ describe('an answer', () => {
     expect(await provider.call('LLM_0_1', 'models', [], context())).toEqual(CLAUDE_MODELS)
     expect(CLAUDE_MODELS.every((model) => model.tools && model.images)).toBe(true)
     expect(provider).toMatchObject({ id: CLAUDE_CODE_ID, billing: 'subscription', codes: ['LLM_0_1'] })
+  })
+})
+
+describe('the models it lists', () => {
+  it('are the program\'s own when it listed them: each as an entry of `LLM_0_1` and nothing more', async () => {
+    list = detected()
+    const answer = await provider.call('LLM_0_1', 'models', [], context()) as Array<Record<string, unknown>>
+    expect(answer).toHaveLength(14)
+    expect(answer[0]).toEqual({ id: 'default', name: 'Default (recommended)', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true })
+    for (const model of answer) expect(Object.keys(model).sort()).toEqual(['contextTokens', 'id', 'images', 'name', 'outputTokens', 'tools'])
+    expect(JSON.stringify(answer)).not.toMatch(/Best for everyday|claude-opus-5-5|supportedEffortLevels/)
+  })
+
+  it('are the fallback list when the program did not list its own', async () => {
+    list = fallbackList('timeout')
+    expect(await provider.call('LLM_0_1', 'models', [], context())).toEqual(CLAUDE_MODELS)
+  })
+})
+
+describe('the model a request that names none runs with', () => {
+  const started = (): string | undefined => { const args = run.starts().at(-1)?.args ?? []; return args[args.indexOf('--model') + 1] }
+
+  it('is the program\'s own `default` when it listed one', async () => {
+    list = detected()
+    expect((await respond(unnamed([user('script:plain')]))).error).toBeUndefined()
+    expect(started()).toBe('default')
+    expect(ledger.entries().at(-1)).toMatchObject({ model: 'default', outcome: 'end' })
+  })
+
+  it('is the first model the program listed when it listed no `default`', async () => {
+    list = listFrom({ ok: true, models: parseModels(RECORDED_MODELS).filter((model) => model.id !== 'default') }, undefined)
+    expect((await respond(unnamed([user('script:plain')]))).error).toBeUndefined()
+    expect(started()).toBe('opus')
+  })
+
+  it('is `sonnet` when the program listed none, as it was before the program was asked', async () => {
+    list = fallbackList('no-answer')
+    expect((await respond(unnamed([user('script:plain')]))).error).toBeUndefined()
+    expect(started()).toBe('sonnet')
+  })
+
+  it('does not stop a request that names a model the program lists, and refuses one it does not list, before the program is started', async () => {
+    list = detected()
+    expect((await respond(request([user('script:plain')], { model: 'claude-opus-4-8' }))).error).toBeUndefined()
+    expect(started()).toBe('claude-opus-4-8')
+    const refused = await respond(request([user('script:plain')], { model: 'gpt-9' }))
+    expect(refused.error).toMatchObject({ platformCode: 'model-unavailable' })
+    expect(run.starts()).toHaveLength(1)
+    expect(ledger.entries().at(-1)).toMatchObject({ model: 'unlisted', outcome: 'model-unavailable' })
+  })
+
+  it('is looked up in the list as it is when the call is made, so a model the program lists now is answered', async () => {
+    expect((await respond(request([user('hi')], { model: 'claude-opus-4-8' }))).error).toMatchObject({ platformCode: 'model-unavailable' })
+    list = detected()
+    expect((await respond(request([user('script:plain')], { model: 'claude-opus-4-8' }))).error).toBeUndefined()
+  })
+})
+
+describe('the model a call runs with', () => {
+  const modelOf = (): string | undefined => { const args = run.starts().at(-1)?.args ?? []; return args[args.indexOf('--model') + 1] }
+
+  it('is the one the person chose when the request names none, and the one the request names when it does', async () => {
+    list = detected()
+    chosenModel = 'claude-opus-4-7'
+    expect((await respond(unnamed([user('script:plain')]))).error).toBeUndefined()
+    expect(modelOf()).toBe('claude-opus-4-7')
+    expect(ledger.entries().at(-1)?.model, 'the record names the model that ran').toBe('claude-opus-4-7')
+    await respond(request([user('script:plain')], { model: 'opus' }))
+    expect(modelOf(), 'a request that names a model still gets it').toBe('opus')
+  })
+
+  it('is the program\'s default when none is chosen or the one chosen is not on the list now, and that is no error', async () => {
+    list = detected()
+    expect((await respond(unnamed([user('script:plain')]))).error).toBeUndefined()
+    expect(modelOf()).toBe('default')
+    chosenModel = 'claude-withdrawn-1'
+    expect((await respond(unnamed([user('script:plain')]))).error).toBeUndefined()
+    expect(modelOf()).toBe('default')
+    expect(ledger.entries().at(-1)?.model).toBe('default')
+  })
+
+  it('is read again for each call, and the effort is judged on the model that runs', async () => {
+    list = detected()
+    chosenEffort = 'xhigh'
+    chosenModel = 'claude-opus-4-6'
+    await respond(unnamed([user('script:plain')]))
+    expect(modelOf()).toBe('claude-opus-4-6')
+    expect(run.starts().at(-1)?.args, 'a 4.6 model takes no xhigh').not.toContain('--effort')
+    chosenModel = 'claude-opus-4-8'
+    await respond(unnamed([user('script:plain')]))
+    expect(modelOf()).toBe('claude-opus-4-8')
+    expect(run.starts().at(-1)?.args).toContain('--effort')
+    expect(efforts).toEqual([[undefined, true], ['xhigh', false]])
+  })
+})
+
+describe('the effort a call runs with', () => {
+  const effortOf = (): string | undefined => { const args = run.starts().at(-1)?.args ?? []; return args.includes('--effort') ? args[args.indexOf('--effort') + 1] : undefined }
+
+  it('is passed as `--effort` when the person chose one and the model lists it', async () => {
+    list = detected()
+    chosenEffort = 'xhigh'
+    expect((await respond(request([user('script:plain')], { model: 'opus' }))).error).toBeUndefined()
+    expect(effortOf()).toBe('xhigh')
+    expect(efforts).toEqual([['xhigh', false]])
+  })
+
+  it('is none when the person chose none: no `--effort` is passed and the model\'s own applies', async () => {
+    list = detected()
+    await respond(request([user('script:plain')]))
+    expect(run.starts().at(-1)?.args).not.toContain('--effort')
+    expect(efforts).toEqual([[undefined, false]])
+  })
+
+  it('is never passed when the model does not list it: it is left out and the call says so', async () => {
+    list = detected()
+    chosenEffort = 'xhigh'
+    expect((await respond(request([user('script:plain')], { model: 'claude-opus-4-6' }))).error).toBeUndefined()
+    expect(run.starts().at(-1)?.args).not.toContain('--effort')
+    expect((await respond(request([user('script:plain')], { model: 'claude-haiku-4-5-20251001' }))).error, 'a model that takes no effort').toBeUndefined()
+    expect(run.starts().at(-1)?.args).not.toContain('--effort')
+    chosenEffort = 'turbo'
+    await respond(request([user('script:plain')], { model: 'opus' }))
+    expect(run.starts().at(-1)?.args).not.toContain('--effort')
+    expect(efforts).toEqual([[undefined, true], [undefined, true], [undefined, true]])
+  })
+
+  it('is never passed with the fallback list, whose models\' efforts are not known', async () => {
+    list = fallbackList('timeout')
+    chosenEffort = 'high'
+    await respond(request([user('script:plain')]))
+    expect(run.starts().at(-1)?.args).not.toContain('--effort')
+    expect(efforts).toEqual([[undefined, true]])
+  })
+
+  it('is read again for each call, and a conversation asked with another effort is answered by a new program, as it is for another model', async () => {
+    list = detected()
+    const first = [user('hello')]
+    chosenEffort = 'low'
+    await respond(request(first, { model: 'opus', conversationId: 'talk' }))
+    chosenEffort = 'low'
+    const second = [...first, assistant({ type: 'text', text: 'hi' }), user('and?')]
+    await respond(request(second, { model: 'opus', conversationId: 'talk' }))
+    expect(run.starts(), 'the same effort goes on in the same program').toHaveLength(1)
+    chosenEffort = 'high'
+    await respond(request([...second, assistant({ type: 'text', text: 'ok' }), user('again')], { model: 'opus', conversationId: 'talk' }))
+    expect(run.starts()).toHaveLength(2)
+    expect(run.starts().map((start) => start.args[start.args.indexOf('--effort') + 1])).toEqual(['low', 'high'])
+    chosenEffort = undefined
+    await respond(request([...second, assistant({ type: 'text', text: 'ok' }), user('again'), assistant({ type: 'text', text: 'hm' }), user('last')], { model: 'opus', conversationId: 'talk' }))
+    expect(run.starts()).toHaveLength(3)
+    expect(run.starts()[2]?.args).not.toContain('--effort')
   })
 })
 
@@ -387,8 +560,8 @@ describe('a conversation id', () => {
   /** The keys the manager was given for each call, from a manager that holds no session. */
   function keysOf (): Array<string | undefined> {
     const keys: Array<string | undefined> = []
-    const none: SessionManager = { ...manager, lease: async (_request, _model, key) => { keys.push(key); throw failureError('connection') } }
-    provider = createClaudeProvider({ manager: none, ledger, health, partiesOf: () => ({ caller }), now: Date.now })
+    const none: SessionManager = { ...manager, lease: async (_request, _model, _effort, key) => { keys.push(key); throw failureError('connection') } }
+    provider = createClaudeProvider({ manager: none, ledger, health, partiesOf: () => ({ caller }), now: Date.now, models: async () => list, heldModels: () => list })
     return keys
   }
   const ask = async (conversationId?: string): Promise<void> => {
@@ -465,5 +638,48 @@ describe('failures are kinds', () => {
   it('says nothing the program said in the error it throws', async () => {
     const answer = await respond(request([user('script:plan-limit')]))
     expect(JSON.stringify(answer.error)).not.toMatch(/resets at|Claude usage limit/)
+  })
+})
+
+describe('an answer whose program thinks for longer than the interval of the quiet', () => {
+  it('says so with a usage item before the thought is over, the answer and its usage are as they were, and the report is told once', async () => {
+    const answer = await respond(request([user('script:thinking-for:7')]))
+    expect(answer.error).toBeUndefined()
+    expect(answer.items.map((item) => item.type)).toEqual(['usage', 'reasoning', 'text', 'text', 'text', 'usage'])
+    expect(answer.items[0]).toEqual({ type: 'usage', usage: { inputTokens: 10, outputTokens: 1 } })
+    expect(answer.items[1]).toEqual({ type: 'reasoning', text: '' })
+    expect(answer.items.filter((item) => item.type === 'text').map((item) => item.text).join('')).toBe('Hello, world')
+    expect(answer.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
+    expect(answer.items.at(-1)).toEqual({ type: 'usage', usage: { inputTokens: 10, outputTokens: 4 } })
+    expect(keptAlive).toBe(1)
+    const [recorded] = ledger.entries()
+    expect(recorded).toMatchObject({ inputTokens: 10, outputTokens: 4, outcome: 'end' })
+  })
+
+  it('tells the report nothing for an answer whose program was not quiet', async () => {
+    const answer = await respond(request([user('script:thinking')]))
+    expect(answer.items.map((item) => item.type)).toEqual(['reasoning', 'text', 'text', 'text', 'usage'])
+    expect(keptAlive).toBe(0)
+  })
+})
+
+describe('an answer whose program retries a request of its own for longer than the interval of the quiet', () => {
+  it('says so with a usage item before the answer starts, the answer is as it was without the retries, and the report is told of each retry and once of the answer kept', async () => {
+    const answer = await respond(request([user('script:retry-for:7')]))
+    expect(answer.error).toBeUndefined()
+    expect(answer.items.map((item) => item.type)).toEqual(['usage', 'text', 'text', 'text', 'usage'])
+    expect(answer.items[0], 'nothing of the answer was counted yet').toEqual({ type: 'usage', usage: { inputTokens: 0, outputTokens: 0 } })
+    expect(answer.items.filter((item) => item.type === 'text').map((item) => item.text).join('')).toBe('Hello, world')
+    expect(answer.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
+    expect(retried).toEqual(['overloaded', 'rate_limit', 'overloaded', 'rate_limit', 'overloaded', 'rate_limit', 'overloaded'])
+    expect(keptAlive).toBe(1)
+    expect(ledger.entries()[0]).toMatchObject({ outcome: 'end' })
+  })
+
+  it('tells the report of the retries of an answer that was over before the interval, and of no answer kept', async () => {
+    const answer = await respond(request([user('script:retry-for:2')]))
+    expect(answer.items.map((item) => item.type)).toEqual(['text', 'text', 'text', 'usage'])
+    expect(retried).toEqual(['overloaded', 'rate_limit'])
+    expect(keptAlive).toBe(0)
   })
 })

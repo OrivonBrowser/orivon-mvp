@@ -59,6 +59,11 @@ describe('a tab\'s tooltip', () => {
     expect(tabTooltip(tab({ title: '' }))).toBe('example.com')
   })
 
+  it('names the host of a name the bar shows with no scheme', () => {
+    expect(tabTooltip(tab({ displayUrl: 'vitalik.eth/blog?x=1' }))).toBe('Example\nvitalik.eth')
+    expect(tabTooltip(tab({ displayUrl: 'vitalik.eth' }))).toBe('Example\nvitalik.eth')
+  })
+
   it('shows a whole address that has no host: a file or a shell page', () => {
     expect(tabTooltip(tab({ displayUrl: 'file:///tmp/a.html' }))).toBe('Example\nfile:///tmp/a.html')
     expect(tabTooltip(tab({ displayUrl: 'not an address' }))).toBe('Example\nnot an address')

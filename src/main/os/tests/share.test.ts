@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_SUBJECT, mailtoFor, shareAddressFor, subjectFrom } from '../share.js'
 
-const tab = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean } = {}): Parameters<typeof shareAddressFor>[0] => ({ isNewTab: false, isInternal: false, displayUrl, ...over })
+const tab = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean, url?: string } = {}): Parameters<typeof shareAddressFor>[0] => ({ isNewTab: false, isInternal: false, displayUrl, url: displayUrl, ...over })
 
 describe('shareAddressFor', () => {
   it('is the address the person sees, for a page that has one', () => {
@@ -11,6 +11,11 @@ describe('shareAddressFor', () => {
 
   it('is the protocol address, not the https URL that serves it', () => {
     expect(shareAddressFor(tab('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/'))).toBe('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/')
+  })
+
+  it('is the https address of a name the bar shows with no scheme, which is no address another program opens', () => {
+    expect(shareAddressFor(tab('vitalik.eth/blog', { url: 'https://vitalik.eth/blog' }))).toBe('https://vitalik.eth/blog')
+    expect(shareAddressFor(tab('vitalik.eth', { url: 'https://vitalik.eth/' }))).toBe('https://vitalik.eth/')
   })
 
   it('refuses the new-tab page, a shell page, and anything the address bar would not load', () => {
