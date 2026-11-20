@@ -1,10 +1,10 @@
-// How the page reader reaches a website, the one place the road of a read is chosen and its two halves are made to agree: the name is looked up and judged
+// How a read of a public page reaches a website, the one place the road of a read is chosen and its two halves are made to agree: the name is looked up and judged
 // (the fence), and then the request is made. While the name relay runs and the request does not leave by a tunnel both halves are the relay's: the lookup is the
 // relay's, kept for the pin, and the request is made to the address that was judged (`pinned-road.ts`). Otherwise the fence asks this computer's resolver and the
 // request is judged by the road of the proxy the session names (`proxy-road.ts`) and by the address the response came from (`connection-watch.ts`). Electron-free:
-// everything it reaches is handed in by `install-web-fetch.ts`.
+// everything it reaches is handed in by `../../standards/install-web-fetch.ts`.
 import type { FenceHost } from '../../../protocols/verifier-host/url-fence.js'
-import type { OwnFetch } from '../../route/own-requests.js'
+import type { OwnFetch } from '../own-requests.js'
 import { connectionChecked, type ConnectLedger } from './connection-watch.js'
 import type { PinnedRoad } from './pinned-road.js'
 import { readRoadOf, type ProxyResolver, type ReadRoad } from './proxy-road.js'

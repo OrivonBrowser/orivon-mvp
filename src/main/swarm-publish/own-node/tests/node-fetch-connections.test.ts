@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createConnectLedger } from '../../../standards/web-fetch/connection-watch.js'
-import type { ReadRoad } from '../../../standards/web-fetch/proxy-road.js'
+import { createConnectLedger } from '../../../route/public-read/connection-watch.js'
+import type { ReadRoad } from '../../../route/public-read/proxy-road.js'
 import { parseNodeAddress } from '../address.js'
 import { createNodeFetch, NodeRefused } from '../node-fetch.js'
 import type { NodeFetch, Roads } from '../node-fetch.js'
