@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
+import { noteEmbeddedPackage } from './licence-notices-plugin.js'
 import { CURATED_SET } from '../src/builtin-agent/build/curated-set.js'
 import { ESBUILD_LIBRARY } from '../src/builtin-agent/build/esbuild-module.js'
 
@@ -70,6 +71,8 @@ export function buildDataPlugin (root: string): Plugin {
     resolveId: (id) => id === BUILD_DATA_MODULE ? resolved : null,
     load (id) {
       if (id !== resolved) return null
+      // The curated files go in as text, not as modules, so the notices plugin cannot see their packages.
+      for (const each of CURATED_SET) noteEmbeddedPackage(resolve(root, 'node_modules', each.package))
       return `export const ESBUILD_WASM_GZ_BASE64 = ${JSON.stringify(esbuildWasmPacked(root))}\nexport const CURATED_SOURCES = ${JSON.stringify(curatedTexts(root))}\n`
     },
     transform (code, id) {

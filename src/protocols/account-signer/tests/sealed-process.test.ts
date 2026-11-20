@@ -1,5 +1,5 @@
-// The signer's entry as a real process, bundled whole by esbuild (the main build keeps the packages external and hoists
-// their requires, so it is not the same file), with only the parent port stubbed: what is left of the network doors
+// The signer's entry as a real process, bundled whole by esbuild (the main build puts the packages in chunks the entry
+// requires above its own code, so it is not the same file), with only the parent port stubbed: what is left of the network doors
 // before service.ts runs and once the process listens, and that it still signs. The unit tests of seal.ts cannot show
 // the second half, that nothing it needs was removed with the rest.
 import { fork } from 'node:child_process'

@@ -1,6 +1,6 @@
 // The account signer holds seeds, so nothing it loads may reach a network. This walks what its entry resolves to,
 // first inside src/ and then into the packages those files import, and fails on a network module, on `electron`, and
-// on a package outside the few that sign. The main build leaves packages external, so a scan of src/ alone would never
+// on a package outside the few that sign. The main build bundles the packages in, so a scan of src/ alone would never
 // see what node_modules pulls in.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
