@@ -1,6 +1,6 @@
 # `src/main/browsing/`: what the address bar and tab strip are made of
 
-**What lives here.** `omnibox.ts` (URL or search), `local-file-input.ts` (what names a file on this computer: a typed path or `file:` address, and the check a store keeps one under; `omnibox.ts` itself still refuses `file:`), `bookmarks.ts` (the bookmark store: the tree in memory and `bookmarks.json` on disk),
+**What lives here.** `omnibox.ts` (URL or search), `typed-address.ts` (what typed text opens: `omnibox.ts` read with the developer names, the names outside DNS and the ENS gateway rule), `load-target.ts` (what a link or redirect loads at), `local-file-input.ts` (what names a file on this computer: a typed path or `file:` address, and the check a store keeps one under; `omnibox.ts` itself still refuses `file:`), `bookmarks.ts` (the bookmark store: the tree in memory and `bookmarks.json` on disk),
 `bookmark-tree.ts` (the tree and every operation on it, pure), `bookmark-import.ts` (whole trees in and out in one
 operation), `bookmark-file.ts` (reading and writing the file, pure),
 `bookmarks-domain.ts` (what the Bookmarks page may ask, each field checked), `bookmarks-undo.ts` (what a delete in it can take back),
@@ -27,15 +27,15 @@ a path string.
 [`../integrations/builtins/scores.ts`](../integrations/builtins/scores.ts) (`ATTILA_ID` and `ATTILA_ADDRESS`, by which `mixed-score-client.ts` tells the provider Orivon ships and shows it by the name it publishes),
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts),
 [`../../protocols/verifier-host/`](../../protocols/verifier-host/) (`chain-params.ts` and `protocol.ts`, which light-client network a chain number is), [`../../wallet/eth/code-shape.ts`](../../wallet/eth/code-shape.ts) (the hash of a code's shape, for `contract-copy-read.ts`), [`../standards/builtin-providers/eth-net.ts`](../standards/builtin-providers/eth-net.ts) (the type of a proven read, which `contract-copy-read.ts` is handed),
-[`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (`canonicalCid`),
-[`../../protocols/resolution/dns-name.ts`](../../protocols/resolution/dns-name.ts) (`dnsName`, for `eth-gateway.ts`),
-[`../../broker/transport/token-bucket.ts`](../../broker/transport/token-bucket.ts) and `../../broker/errors.ts`
+`../../protocols/ipfs/names.ts` (`canonicalCid`),
+`../../protocols/resolution/dns-name.ts` (`dnsName`, for `eth-gateway.ts`),
+`../../broker/transport/token-bucket.ts` and `../../broker/errors.ts`
 (`page-score-lookup.ts`'s rate limit and its `limit` refusal),
-[`../verifier/name-evidence.ts`](../verifier/name-evidence.ts) (types),
-[`../route/verifier-name-guard.ts`](../route/verifier-name-guard.ts) (`favicon-fetch.ts` and `score-provider-client.ts` ask whether the session's proxy would carry a name the verifier serves before they fetch it), `node:crypto`,
+`../verifier/name-evidence.ts` (types),
+`../route/verifier-name-guard.ts` (`favicon-fetch.ts` and `score-provider-client.ts` ask whether the session's proxy would carry a name the verifier serves before they fetch it), `node:crypto`,
 `node:fs/promises`, `node:path`, `node:stream`.
 
-**What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts): `favicon.ts` has no
+**What it must never import.** `../shell/tabs.ts`: `favicon.ts` has no
 dependency on tab-collection state, which keeps it importable under plain vitest.
 
 **Owner stream.** `shell`. Maintenance only.

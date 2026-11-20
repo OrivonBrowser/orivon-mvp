@@ -1,6 +1,6 @@
 // Tied to Electron through the events of the `WebContents` it wires.
 import type { WebContents } from 'electron'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { loadTarget } from '../browsing/load-target.js'
 import { isNavigationHeld } from './navigation-hold.js'
 import { appTabFlagGained, partitionAfterFileBlock, partitionChanged } from './tab-partition.js'
 import { repartitionView } from './tab-parking.js'
@@ -49,8 +49,8 @@ export function repartitionBeforeCommit (wc: WebContents, id: string, record: Ta
     if (!event.isMainFrame || event.defaultPrevented || !shown() || (record.isDashboardTab && record.dashboardUrl === undefined && record.tunnelChoice === undefined && !redirect) || record.internalPage !== null) return
     if (isNavigationHeld(wc)) return
     // A link written the way the address bar shows an address (`ipfs://app.eth/`) loads at the URL
-    // that scheme is served at (`./served-address.ts`), and that URL is the one whose partition counts.
-    const url = BUILTIN_ADDRESSES.servedUrl(event.url) ?? event.url
+    // that scheme is served at (`../browsing/load-target.ts`, as `./served-address.ts` loads it), and that URL is the one whose partition counts.
+    const url = loadTarget(event.url).url
     const swap = partitionChanged(url, record.partition, record.tunnelChoice)
     const initiatorUrl = withReferrer ? topInitiatorUrl(event.initiator) : undefined
     // An app that runs where websites run, reached by a plain GET the page reported, needs a view built with the app-tab flag, and the first request must not commit in one built without it. Any other navigation (a form's POST, whose body a re-issue would drop; a redirect, whose method is not visible here) is let through and the view rebuilt at `did-navigate`.
