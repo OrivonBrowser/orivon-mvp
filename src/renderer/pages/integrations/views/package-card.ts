@@ -1,8 +1,9 @@
 // The capsule card of a package, which the shelf and the list of every package both draw: its field is its picture, or its mark on the package's tint, fading
-// into its name; under the name are the pairs of a type's glyph and a mark, one for each kind of integration the package holds, and below, Open GUI (only for
+// into its name, with the Web3 mark of the package's weakest integration beside the name; under the name are the pairs of a type's glyph and a mark, one for each kind of integration the package holds, and below, Open GUI (only for
 // a package that has a page), Info, and where the package comes from. A card is drawn with no picture; `watchPictures` asks for one when its card comes into view.
 import { h } from '../../shared/dom.js'
 import { badgeCheckIcon } from '../../shared/integration-icons.js'
+import { showMark } from '../../shared/integration-mark-view.js'
 import { playIcon } from '../../shared/icons.js'
 import type { ShelfCard } from '../package-model.js'
 import type { TypeFacts } from '../index-model.js'
@@ -30,6 +31,17 @@ export function verifiedMark (shown = false): HTMLElement {
   return h('span', { className: 'pwo-verified', title: 'The name is this site\'s own' }, badgeCheckIcon(), h('span', { className: shown ? 'pwo-verified-words' : 'visually-hidden', textContent: 'Verified name' }))
 }
 
+/**
+ * The slot that holds the Web3 mark of a package, the one every other row of the section wears (`showMark`), on the plate that keeps its ink readable over the dark cover a card
+ * and the Info page's hero are drawn on. `value` is what main sent, read again by the painter; the slot is hidden when there is no mark to draw. A card keeps its slot, so a
+ * verdict that lands is shown with `showMark` where the card stands.
+ */
+export function markSlot (value: unknown): HTMLElement {
+  const slot = h('span', { className: 'pwo-wm' })
+  showMark(slot, value)
+  return slot
+}
+
 function pairView (pair: ShelfCard['pairs'][number], types: ReadonlyMap<IntegrationType, TypeFacts>): HTMLElement {
   const glyph = types.get(pair.type)?.icon()
   glyph?.classList.add('pwo-pg')
@@ -45,14 +57,15 @@ export function pictureField (src: string | undefined): HTMLElement {
 
 export const pictureImage = (src: string): HTMLElement => h('img', { className: 'pwo-picture', src, alt: '', draggable: false })
 
-export function cardView (card: ShelfCard, ctx: PageContext, types: ReadonlyMap<IntegrationType, TypeFacts>, picture: string | undefined, key: CardKey): { readonly element: HTMLElement, readonly pic: HTMLElement } {
+export function cardView (card: ShelfCard, ctx: PageContext, types: ReadonlyMap<IntegrationType, TypeFacts>, picture: string | undefined, key: CardKey): { readonly element: HTMLElement, readonly pic: HTMLElement, readonly web3: HTMLElement } {
   const pic = pictureField(picture)
+  const web3 = markSlot(card.levelMark)
   const mark = h('div', { className: 'pwo-mk' }, markView(card.mark, 'pwo-mark'))
   const pairs = h('div', { className: 'pwo-pairs' }, ...card.pairs.map((pair) => pairView(pair, types)), card.morePairs === 0 ? null : h('span', { className: 'pwo-pairs-more', textContent: `+${String(card.morePairs)}` }))
   const art = h('div', { className: 'pwo-art' }, pic,
     h('span', { className: 'pwo-tag cond', textContent: card.countWords }), mark,
     h('div', { className: 'pwo-scrim' }),
-    h('div', { className: 'pwo-cover' }, h('h3', { className: 'pwo-cname', textContent: card.title }), pairs))
+    h('div', { className: 'pwo-cover' }, h('div', { className: 'pwo-cn1' }, h('h3', { className: 'pwo-cname', textContent: card.title }), web3), pairs))
   const gui = card.hasGui
     ? link('pwo-play', card.guiAddress, key(`${card.name}:gui`), playIcon(), 'Open GUI')
     : null
@@ -63,7 +76,7 @@ export function cardView (card: ShelfCard, ctx: PageContext, types: ReadonlyMap<
   const element = h('article', { className: 'pwo-cap' }, art, h('div', { className: 'pwo-bar' }, gui, info, h('span', { className: 'pwo-orig' }, card.origin, card.verified ? verifiedMark() : null)))
   element.style.setProperty('--tint', card.tint)
   element.dataset['package'] = card.name
-  return { element, pic }
+  return { element, pic, web3 }
 }
 
 /**

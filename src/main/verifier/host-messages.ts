@@ -16,7 +16,7 @@ import type { AnsweredBy, ContentIdentity, ContentRoot, NameRecord, PointerStep,
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
-import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
+import { MAX_ADDRESS_NAME, isShownScheme } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
 import { isContentPointer } from './content-pointer-check.js'
@@ -343,9 +343,9 @@ function isServedName (host: unknown): host is string {
   return served !== undefined && served.namespace.startsWith('.') && served.name === host
 }
 
-/** A top-level-domain name in the spelling `servedName` reads it as, and a scheme some built-in protocol serves, or none: the name loaded from a source with no scheme of its own. */
+/** A top-level-domain name in the spelling `servedName` reads it as, and what it is to be shown under: the scheme of the source its records were tried on (any word a scheme can be), `PLAIN_ORIGIN`, or none to forget it. */
 function isNameScheme (host: unknown, scheme: unknown): boolean {
-  return isServedName(host) && typeof scheme === 'string' && (scheme === '' || BUILTIN_ADDRESSES.servesScheme(scheme))
+  return isServedName(host) && typeof scheme === 'string' && (scheme === '' || isShownScheme(scheme))
 }
 
 /** A web server as the person is told it: a short host and port with nothing in it that cannot be shown. */

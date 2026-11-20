@@ -15,17 +15,24 @@ import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
 import { loadsFromSource } from './builtins/loading.js'
+import { codeOfStandardId } from './builtins/standards.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
+import { linkChoiceOf, linkOpeners } from './link-scheme-rows.js'
+import type { LinkChoice } from './link-scheme-rows.js'
+import { searchFactsOf } from './builtins/search.js'
+import type { SearchFacts } from './builtins/search.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseVia, UsesSource } from './uses-facts.js'
 
-/** What the page needs of a standard module to head a group: its title, the kind of node it defines, and the codes a node may answer under it. */
+/** What the page needs of a standard module to head a group: its title and words, the kind of node it defines, and the codes a node may answer under it. */
 export interface ModuleFacts {
   readonly code: string
   readonly title: string
+  /** What the code serves, in the module's own words: a group of network nodes says it under its title. */
+  readonly description?: string
   readonly kind: string
   /** The kind of network node the module defines; a module that names none reads as `other`. */
   readonly nodeKind?: NodeKind
@@ -61,6 +68,12 @@ export interface PageUse {
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
 export type PageFoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
 
+/** Who holds a grant of a standard that is off, as two counts: a holder is counted once however many of the standard's codes and groups it holds. */
+export interface StandardHolders {
+  readonly sites: number
+  readonly integrations: number
+}
+
 export interface PageRow {
   readonly id: string
   readonly key: string
@@ -88,6 +101,10 @@ export interface PageRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name; never set on an installed row. */
   readonly icon?: string
+  /** The code a standard's row defines (`ETH_NET_0_1`); set on the rows of the standard type only. */
+  readonly code?: string
+  /** The sites and integrations that hold a grant of a standard that is off, which the broker refuses. Set by the domain (`./standard-holders.ts`) on a standard row that is off and has holders, not by `pageList`. */
+  readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration (`found-rows.ts`). It has no grip and no page, and its switch and Forget act on the record of found domains, not on the registry. */
   readonly found?: { readonly carrier: PageFoundCarrier }
   /** The codes the row uses, each with who answers it for the row; absent for a row that uses none. */
@@ -96,6 +113,8 @@ export interface PageRow {
   readonly blockList?: PageBlockList
   /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
   readonly verified?: true
+  /** What a search engine's row is to the address bar: the mode it searches in, the id Settings keeps for it and the address it opens. Set on a row of the search type only. */
+  readonly search?: SearchFacts
   /** What the Web3 Score providers say of the integration, drawn as a Web3, Web2.5, Web2 or Web? mark; absent for a row that is no integration's code to judge. Set by the domain (`./integration-marks.ts`), not by `pageList`. */
   readonly mark?: IntegrationMark
 }
@@ -139,6 +158,12 @@ export interface ServingRow {
   readonly key: string
 }
 
+/** What a link scheme's links do, in the person's three words, and which rows can open them inside Orivon: none means the choice 'orivon' is unavailable. */
+export interface PageLinkChoice {
+  readonly current: LinkChoice
+  readonly openers: readonly ServingRow[]
+}
+
 export interface PageGroup {
   readonly type: IntegrationType
   readonly key: string
@@ -155,10 +180,16 @@ export interface PageGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
   /** The kind of node the group's code is, on every group of a network node and on no other: the page draws a heading where it changes. */
   readonly nodeKind?: NodeKind
+  /** What the group's code is called ('Ether price'), on a group of a network node whose module the browser holds: the page names the code by it. */
+  readonly title?: string
+  /** What the group's code serves, in its module's words, on the same groups as `title`. */
+  readonly serves?: string
   /** Set on a group of name resolvers whose names the internet's DNS answers (`.com`, every other name): a move above the engine row needs the person's confirmation (`move`). */
   readonly engineFirst?: true
   /** What the group's heading is followed by, for a scheme whose links never reach an app. Absent for any other group. */
   readonly note?: string
+  /** Set on the group of a link scheme, whose rows are the three choices the page offers (`LinkChoice`); absent on any other group. */
+  readonly linkChoice?: PageLinkChoice
 }
 
 /** What a link scheme's group says while a protocol serves that scheme as an address: the browser opens its links itself. */
@@ -234,6 +265,12 @@ export function siteOf (origin: string): string {
   }
 }
 
+/** The code a standard's row defines: the one its declaration names, or the one a built-in standard's id carries. */
+function standardCodeOf (entry: IntegrationEntry): string | undefined {
+  if (entry.type !== 'standard') return undefined
+  return entry.declaration?.type === 'standard' ? entry.declaration.code : codeOfStandardId(entry.id)
+}
+
 /** The module a code belongs to: the code without its profile. */
 function moduleCodeOf (key: string): string | undefined {
   const parsed = parseStandardCode(key)
@@ -246,6 +283,14 @@ function moduleCodeOf (key: string): string | undefined {
 function nodeKindOf (key: string, modules: readonly ModuleFacts[]): NodeKind {
   const code = moduleCodeOf(key)
   return modules.find((module) => module.code === code)?.nodeKind ?? 'other'
+}
+
+/** The title and the words of the module a code belongs to; none for a code no module of the browser defines (an installed code). */
+function moduleWordsOf (key: string, modules: readonly ModuleFacts[]): { readonly title?: string, readonly serves?: string } {
+  const code = moduleCodeOf(key)
+  const module = modules.find((each) => each.code === code)
+  if (module === undefined) return {}
+  return { title: module.title, ...(module.description === undefined || module.description === '' ? {} : { serves: module.description }) }
 }
 
 /**
@@ -313,9 +358,10 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     servedBy: servedBy.map(({ id, key: storedKey }) => ({ id, key: storedKey })),
     canGoBack,
     backWords: asks ? 'Ask each time' : 'Back to built-in',
-    ...(type === 'network-node' ? { nodeKind: nodeKindOf(key, modules) } : {}),
+    ...(type === 'network-node' ? { nodeKind: nodeKindOf(key, modules), ...moduleWordsOf(key, modules) } : {}),
     ...(type === 'name-resolution' && isEngineFirstNamespace(key) ? { engineFirst: true as const } : {}),
-    ...(type === 'link-scheme' && claimed.has(key) ? { note: CLAIMED_SCHEME_NOTE } : {})
+    ...(type === 'link-scheme' && claimed.has(key) ? { note: CLAIMED_SCHEME_NOTE } : {}),
+    ...(type === 'link-scheme' ? { linkChoice: { current: linkChoiceOf(entries, key), openers: linkOpeners(entries, key, revoked).map(({ id, key: storedKey }) => ({ id, key: storedKey })) } } : {})
   }
 }
 
@@ -340,6 +386,8 @@ export function pageList (
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
     const note = entry.note ?? accountKeyWords(entry.declaration)
+    const code = standardCodeOf(entry)
+    const search = searchFactsOf(entry)
     const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
       code: fact.code,
       optional: fact.optional,
@@ -366,6 +414,8 @@ export function pageList (
       ...(turnedOff === undefined ? {} : { turnedOff }),
       ...(note === undefined ? {} : { note }),
       ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}),
+      ...(code === undefined ? {} : { code }),
+      ...(search === undefined ? {} : { search }),
       ...(uses.length === 0 ? {} : { uses })
     }
   })

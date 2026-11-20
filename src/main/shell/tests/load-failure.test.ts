@@ -99,7 +99,7 @@ describe('the log line of a failed load', () => {
     const contents = new EventEmitter()
     watchLoadFailure(contents as unknown as WebContents, () => {})
 
-    contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://down.example/inbox?token=s3cret', true, 1, 1)
+    contents.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://down.example/inbox?token=s3cret', true, 1, 1)
 
     expect(warn.mock.calls).toEqual([['[orivon][load] ERR_NAME_NOT_RESOLVED (-105) for https://down.example']])
   })
@@ -109,7 +109,7 @@ describe('the log line of a failed load', () => {
     const contents = new EventEmitter()
     watchLoadFailure(contents as unknown as WebContents, () => {}, () => true)
 
-    contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://down.example/inbox', true, 1, 1)
+    contents.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://down.example/inbox', true, 1, 1)
 
     expect(warn.mock.calls).toEqual([['[orivon][load] ERR_NAME_NOT_RESOLVED (-105) for (private window)']])
   })
@@ -119,8 +119,8 @@ describe('the log line of a failed load', () => {
     const contents = new EventEmitter()
     watchLoadFailure(contents as unknown as WebContents, () => {})
 
-    contents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'https://a.example/', true, 1, 1)
-    contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://ad.example/', false, 1, 1)
+    contents.emit('did-fail-provisional-load', {}, -3, 'ERR_ABORTED', 'https://a.example/', true, 1, 1)
+    contents.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://ad.example/', false, 1, 1)
 
     expect(warn).not.toHaveBeenCalled()
   })

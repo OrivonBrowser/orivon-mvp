@@ -3,7 +3,7 @@
 **What lives here.** The AI agent in use is an entry of the side panel in every window. It is an installed agent, or the one that
 comes with the browser ([`../builtin-agent/`](../builtin-agent/)), which the entry treats alike. Choosing it from the picker, the
 toolbar button or the shortcut shows the agent's panel page, a page of the agent's own bundle, in a view in the agent's host
-session beside the page, under a frame the browser draws (the agent's name and site, a full view, Stop). The built-in agent's
+session beside the page, under a frame the browser draws (the agent's name and site, the mode it is in, a full view, Stop). The built-in agent's
 frame says it comes with Orivon where an installed agent's names its site. The agent's hidden
 host is never started twice: each window's panel is another view on the one host. The entry and the toolbar button are there in
 every window whether or not an agent is set up: with no agent in use, or with AI agents turned off, the entry shows a notice that
@@ -14,6 +14,9 @@ allowed from a normal window.
 |---|---|
 | `agent-page.ts` | Pure: which agent a window offers (`chosenAgent`), the state of the entry (`agentStateOf`: ready, off, unavailable, none) and the address of the panel page |
 | `agent-notices.ts` | Pure: the sentence and the link of each notice the entry shows |
+| `agent-modes.ts` | Starts the store of each agent's mode over the registry, forgets the entry of an agent that is removed, and reads each agent's mode for the report. No Electron import |
+| `mode-choice.ts` | Pure over the seat's functions: what the frame offers (`modesFrame`: the four modes in `MODE_WORDS`, the current one, the loosest marked) and what a choice does (`choose`): a value that is none of the four changes nothing, Auto for an agent the person has not said yes to is put to them first (one question at a time per agent, shared by the windows that pick it), and only the yes turns it on. No Electron import |
+| `auto-question.ts` | Pure: Auto's first question in the browser's words, Cancel first and answered by Escape, Turn on Auto guarded |
 | `agent-work.ts` | Pure over its dependencies: ends everything an agent is doing, for Stop and for the switch turned off, and remembers how it last ended; at a quit it answers the agents' calls `closed` and nothing more |
 | `agent-entry.ts` | The entry's id and title, which the chrome's state and the panel both name |
 | `agent-panel.ts` | One panel per window: starts the host, creates the panel view, hands it to the side panel as a guest, ends it |
@@ -41,12 +44,12 @@ end as they did.
 
 **Tied to Electron, in `agent-panel.ts` and `folder-exporter.ts`.** `agent-panel.ts` imports `session` from `electron` to give the panel
 view the host's session; `folder-exporter.ts` imports the app and the folder picker; `install-agent-panel.ts` is the shell installer
-that builds them. `agent-page.ts`, `agent-notices.ts`, `agent-work.ts`, `agent-entry.ts`, `folder-export.ts`,
+that builds them. `agent-page.ts`, `agent-notices.ts`, `agent-work.ts`, `agent-entry.ts`, `mode-choice.ts`, `auto-question.ts`, `folder-export.ts`,
 `folder-export-channel.ts` and `folder-export-disk.ts` import nothing from `electron` and run under plain vitest.
 
 **What it depends on.** [`../integration-host/`](../integration-host/) (the host pool, `createPanelView`, `hostPartition`),
 [`../integrations/`](../integrations/) (the registry rows, the agent switch), [`../side-panel/`](../side-panel/) (the guest
-slot), [`../diagnostics/agent-hook.ts`](../diagnostics/agent-hook.ts) (where it states the agent for the bug report),
+slot), [`../agent-floor/`](../agent-floor/) (the mode store through `seat.ts`, the words in `modes.ts`), [`../shell/question/`](../shell/question/) (Auto's question), [`../diagnostics/agent-hook.ts`](../diagnostics/agent-hook.ts) (where it states the agent for the bug report),
 [`../shell/`](../shell/) (the installer type, windows), [`../../loader/fetch/bundle.ts`](../../loader/fetch/bundle.ts) (the
 panel page's path inside the bundle), [`../../builtin-agent/workspace/`](../../builtin-agent/workspace/) (its path, size and count rules, which a save as a folder applies again; not the agent's loop or its model), [`../../broker/policy/picker-blocklist.ts`](../../broker/policy/picker-blocklist.ts) (the folders a save is refused). The router's `cancelCallsOf` reaches it as a function the installer passes in. `dataDeleted` is how the built-in agent's "Delete its data" ([`../builtin-agent/delete-data.ts`](../builtin-agent/delete-data.ts)) tells each window on the entry that what the agent kept is gone.
 
@@ -68,6 +71,11 @@ and the only way it reaches the agent is the BroadcastChannel both pages share.
 **The frame is the browser's.** The agent's page is drawn below a strip the side panel's own page draws, so a panel cannot
 pass for the browser's controls or hide Stop. Full view widens the same panel across the page area rather than opening
 a second surface, so the frame is never left behind.
+
+**The mode is chosen in the browser's frame, and decided in main.** The frame's page only names a mode: the side panel checks the name against the ones the shown frame offers
+(`../side-panel/panel-requests.ts`), `mode-choice.ts` checks it is one of the four, and main asks Auto's first question itself, over the window the person picked it in, so
+nothing the panel's page or the agent's says can skip it or word it. Every window's frame follows the seat's `onModeChange`, whichever window or press (the card that ends Plan
+mode) made the change. Cancel, Escape, a window with no tab to hang the question from and a failed save all leave the mode as it was, and the question is asked again next time.
 
 **Stop shows a notice, it does not close the panel.** The person who pressed Stop is looking at the panel; the notice says
 the agent was stopped and offers to start it again, fresh.

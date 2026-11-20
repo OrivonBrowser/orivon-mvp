@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { MAX_CONVERSATIONS, MAX_WORDED_STEPS, NO_TASKS, hasRoom, withTask } from '../bounds.js'
+import { MAX_CONVERSATIONS, MAX_WORDED_STEPS, NO_FAILURES, NO_TASKS, hasRoom, withTask } from '../bounds.js'
 import type { StoredConversation, StoredTask } from '../bounds.js'
 import { MAX_TASK_STEPS } from '../budget.js'
 import { LATE_NOTICE, NO_TASK_NOTICE, createAgentHost, droppedNotice, tasksDroppedNotice } from '../host-core.js'
@@ -39,9 +39,9 @@ describe('the hidden page of the built-in agent', () => {
     host = createAgentHost({ store, model: async () => granted ? model.handle : null, post: (message) => { posted.push(message) }, now: () => ++clock, newId: () => `id${String(++ids)}`, tools: () => [page.tool] })
   })
 
-  it('answers hello with its state and the conversations it keeps', async () => {
+  it('answers hello with its state, the mode it is in (Manual when the page gives none) and the conversations it keeps', async () => {
     await host.handle({ type: 'hello' })
-    expect(posted).toEqual([{ type: 'ready', busy: null }, { type: 'list', conversations: [], usage: { conversations: 0, bytes: 0, tasks: NO_TASKS } }])
+    expect(posted).toEqual([{ type: 'ready', busy: null }, { type: 'mode', mode: 'manual' }, { type: 'list', conversations: [], usage: { conversations: 0, bytes: 0, tasks: { ...NO_TASKS, failures: NO_FAILURES } } }])
   })
 
   it('keeps the message, asks the model once with the conversation, streams the answer and keeps it', async () => {
@@ -113,6 +113,31 @@ describe('the hidden page of the built-in agent', () => {
     expect(posted.find((message) => message.type === 'failed')).toMatchObject({ code: 'provider', message: expect.stringContaining('too long') })
     expect((await store.get('id1'))?.messages.at(-1)).toEqual({ role: 'assistant', text: 'Half', cut: true })
     expect(await taskOf()).toMatchObject({ state: 'failed', error: 'timeout' })
+  })
+
+  it('tells the budget being spent from every other limit, in the failed message and in the task it keeps', async () => {
+    const ended = async (error: Error): Promise<{ message: unknown, task: unknown }> => {
+      posted.length = 0
+      const sending = host.handle({ type: 'send', id: null, text: 'hello' })
+      await settled()
+      model.fail(error)
+      await sending
+      return { message: posted.find((each) => each.type === 'failed'), task: await taskOf() }
+    }
+    const spent = await ended(Object.assign(new Error('the daily budget for this is spent'), { code: 'limit', platformCode: 'budget' }))
+    expect(spent.message).toMatchObject({ code: 'provider', message: 'The budget your AI model may spend for the agent is used up.' })
+    expect(spent.task).toMatchObject({ state: 'failed', error: 'budget' })
+  })
+
+  it('says the browser held calls back, and not the budget, for a limit that is not the budget', async () => {
+    const sending = host.handle({ type: 'send', id: null, text: 'hello' })
+    await settled()
+    model.fail(Object.assign(new Error('too many calls'), { code: 'limit' }))
+    await sending
+    const failed = posted.find((message) => message.type === 'failed')
+    expect(failed).toMatchObject({ code: 'provider', message: expect.stringContaining('held back') })
+    expect(JSON.stringify(failed)).not.toContain('budget')
+    expect(await taskOf()).toMatchObject({ state: 'failed', error: 'limit' })
   })
 
   it('opens a conversation, and says it is gone when it is', async () => {

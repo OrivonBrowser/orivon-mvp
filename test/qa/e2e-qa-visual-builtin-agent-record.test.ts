@@ -118,7 +118,7 @@ for (const scheme of SCHEMES) {
         check('the task is shown in full under the box', await waitFor(async () => await report.locator('#report-agent-task-text').isVisible(), 30_000))
         await rest(report, 'included by you')
         await state(check, app, `builtin-agent-report-task-included-${scheme}`, {
-          expected: 'The same report with the box ticked: under it the task in full in a bordered block, from "--- AI agent task, included by you ---" through the state and tokens, what the person asked and the agent answered quoted with ">", each step as its tokens and its calls, to "--- end of the AI agent task ---". The open preview below holds the same text in "description", after the person\'s own words.',
+          expected: 'The same report with the box ticked: under it the task in full in a bordered block, from "--- AI agent task, included by you ---" through the state and tokens, the line "Requests by mode: Manual 3.", what the person asked and the agent answered quoted with ">", each step as its tokens and its calls, to "--- end of the AI agent task ---". The open preview below holds the same text in "description", after the person\'s own words.',
           action: 'Ticked the box for the agent\'s last task; the text is shown under it and the preview holds it in the description.',
           pointer: 'idle',
           ignore: [SETTINGS_TAB, await rectIn(app, report, '#report-size', 'orivon://report'), await rectIn(app, report, '#report-preview', 'orivon://report')]

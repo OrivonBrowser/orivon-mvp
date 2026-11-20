@@ -1,4 +1,6 @@
 // What the built-in agent keeps, and how much. Pure: the store and the pages both read these, and the tests drive them without a browser.
+import { BUDGET_REASON } from '../contracts/index.js'
+import type { ModeCounts } from './modes.js'
 
 /** Conversations kept; the oldest go first when a new one would pass it. */
 export const MAX_CONVERSATIONS = 40
@@ -20,6 +22,8 @@ export const MAX_OUTPUT_TOKENS = 32_000
 const MESSAGE_OVERHEAD_BYTES = 32
 const TASK_OVERHEAD_BYTES = 64
 const STEP_OVERHEAD_BYTES = 32
+/** The most a task's counts per mode take as JSON: four short names and a count each. */
+const MODES_BYTES = 128
 
 /** How a task stands: `running` and `paused` are open; every other state is how it ended. */
 export type TaskState = 'running' | 'paused' | 'done' | 'stopped' | 'step-limit' | 'token-limit' | 'failed'
@@ -47,6 +51,16 @@ export interface StoredPlanStep {
   readonly fn: string
 }
 
+/** The codes the browser gives a call it refuses or that fails (contracts/errors.ts), the only words a failed task keeps of why a call to the model ended it. */
+const ERROR_CODES = ['denied', 'revoked', 'unreachable', 'timeout', 'reset', 'closed', 'limit', 'invalid', 'notFound', 'exists', 'internal', 'unavailable'] as const
+/**
+ * How a call to the model ended a failed task: the browser's code for it, or `budget` for the `limit` that is the day's budget being spent
+ * (`BUDGET_REASON`), which every other `limit` is told apart from. Never a word a provider or a person wrote.
+ */
+export const FAILURE_ENDS = [...ERROR_CODES, BUDGET_REASON] as const
+export type FailureEnd = typeof FAILURE_ENDS[number]
+export const isFailureEnd = (value: unknown): value is FailureEnd => typeof value === 'string' && (FAILURE_ENDS as readonly string[]).includes(value)
+
 /** How a call stands in a task's record: `pending` until the tool has answered, `error` when it failed, `declined` when the person said no to it. */
 export const CALL_ENDS = ['pending', 'ok', 'error', 'declined'] as const
 export type CallEnd = typeof CALL_ENDS[number]
@@ -60,9 +74,13 @@ export interface StoredCall {
   readonly plan?: readonly StoredPlanStep[]
 }
 
-/** One entry of a task: a request to the model, the reasoning it gave and the tool calls it asked for (`thinking` is absent when it gave none), words the person added while the task ran, or a restore of the workspace. */
+/**
+ * One entry of a task: a request to the model, the reasoning it gave and the tool calls it asked for (`thinking` is absent when it gave none; `thoughtUnshared` is
+ * present when the model thought but its connection did not share the words, and never beside `thinking`), words the person added while the task ran, or a restore
+ * of the workspace.
+ */
 export type StoredStep =
-  | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number, readonly thinking?: string }
+  | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number, readonly thinking?: string, readonly thoughtUnshared?: true }
   | { readonly kind: 'steer', readonly text: string }
   /** The person put the agent's workspace back to an earlier checkpoint, and `text` says to which. */
   | { readonly kind: 'restore', readonly text: string }
@@ -80,9 +98,16 @@ export interface StoredTask {
   readonly compacted?: number
   /** The agent was closed, or the browser ended, while the task was open: it was never resumed. */
   readonly interrupted?: true
-  /** The code of the error that ended a failed task. */
-  readonly error?: string
+  /** How the call to the model that ended a failed task ended it: `limit` is every limit but the budget's, which is `budget`. */
+  readonly error?: FailureEnd
+  /** How many of its requests to the model ran in each mode the person had put the agent in (`modes.ts`): counts only, absent when it was not told. */
+  readonly modes?: ModeCounts
 }
+
+/** How many failed tasks each way of ending (`FAILURE_ENDS`) accounts for; a way no task ended is 0. */
+export type FailureCounts = Readonly<Record<FailureEnd, number>>
+
+export const NO_FAILURES: FailureCounts = Object.fromEntries(FAILURE_ENDS.map((end) => [end, 0])) as unknown as FailureCounts
 
 export interface TaskCounts {
   readonly done: number
@@ -95,6 +120,8 @@ export interface TaskCounts {
   /** Model steps and tokens, over every task kept. */
   readonly steps: number
   readonly tokens: number
+  /** The `failed` ones by how the call to the model ended each; absent where only the totals were read. */
+  readonly failures?: FailureCounts
 }
 
 export const NO_TASKS: TaskCounts = { done: 0, stopped: 0, paused: 0, stepLimit: 0, tokenLimit: 0, failed: 0, running: 0, steps: 0, tokens: 0 }
@@ -126,7 +153,7 @@ const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
 
 const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind !== 'model' ? 0 : bytesOf(step.thinking ?? '') + step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES + (call.plan ?? []).reduce((each, planned) => each + bytesOf(planned.code) + bytesOf(planned.fn), 0), 0))
-const taskBytes = (task: StoredTask): number => TASK_OVERHEAD_BYTES + bytesOf(task.error ?? '') + task.steps.reduce((sum, step) => sum + stepBytes(step), 0)
+const taskBytes = (task: StoredTask): number => TASK_OVERHEAD_BYTES + (task.modes === undefined ? 0 : MODES_BYTES) + bytesOf(task.error ?? '') + task.steps.reduce((sum, step) => sum + stepBytes(step), 0)
 
 export function conversationBytes (conversation: StoredConversation): number {
   return bytesOf(conversation.title) +
@@ -137,6 +164,7 @@ export function conversationBytes (conversation: StoredConversation): number {
 /** How the tasks of `all` stand and how much they did. Counts only: what a task was asked or answered is never in it. */
 export function countTasks (all: readonly StoredConversation[]): TaskCounts {
   const counts = { ...NO_TASKS }
+  const failures: Record<FailureEnd, number> = { ...NO_FAILURES }
   for (const task of all.flatMap((conversation) => conversation.tasks ?? [])) {
     switch (task.state) {
       case 'done': counts.done += 1; break
@@ -144,13 +172,13 @@ export function countTasks (all: readonly StoredConversation[]): TaskCounts {
       case 'paused': counts.paused += 1; break
       case 'step-limit': counts.stepLimit += 1; break
       case 'token-limit': counts.tokenLimit += 1; break
-      case 'failed': counts.failed += 1; break
+      case 'failed': counts.failed += 1; failures[isFailureEnd(task.error) ? task.error : 'unavailable'] += 1; break
       case 'running': counts.running += 1; break
     }
     counts.steps += task.steps.filter((step) => step.kind === 'model').length
     counts.tokens += task.tokens
   }
-  return counts
+  return { ...counts, failures }
 }
 
 /** A step without its words or its reasoning: the calls keep their names and how each ended. */

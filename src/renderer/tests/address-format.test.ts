@@ -34,6 +34,26 @@ describe('formatAddress', () => {
     expect(plain('https://vitalik.eth/')).toEqual(['*vitalik.eth'])
   })
 
+  it('draws a name with no scheme like a trimmed https address: the name strong, the path quiet', () => {
+    expect(plain('vitalik.eth')).toEqual(['*vitalik.eth'])
+    expect(plain('vitalik.eth/')).toEqual(['*vitalik.eth'])
+    expect(plain('vitalik.eth/blog/a?x=1#top')).toEqual(['*vitalik.eth', './blog/a?x=1#top'])
+    expect(plain('www.vitalik.eth/blog')).toEqual(['*vitalik.eth', './blog'])
+    expect(plain('sub.vitalik.eth/blog')).toEqual(['.sub.', '*vitalik.eth', './blog'])
+    expect(plain('vitalik.eth?x=1')).toEqual(['*vitalik.eth', '.?x=1'])
+  })
+
+  it('shows the literal text of a name with no scheme in full mode', () => {
+    expect(plain('www.vitalik.eth/', true)).toEqual(['.www.', '*vitalik.eth', './'])
+    expect(plain('vitalik.eth/blog', true)).toEqual(['*vitalik.eth', './blog'])
+  })
+
+  it('shows text that is not a bare name whole', () => {
+    expect(plain('some words.eth')).toEqual(['*some words.eth'])
+    expect(plain('localhost')).toEqual(['*localhost'])
+    expect(plain('name.eth:80/x')).toEqual(['*name.eth:80/x'])
+  })
+
   it('shows an address that has no scheme separator whole', () => {
     expect(plain('about:blank')).toEqual(['*about:blank'])
     expect(plain('view-source:https://example.com/')).toEqual(['*view-source:https://example.com/'])

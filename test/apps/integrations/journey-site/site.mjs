@@ -14,6 +14,9 @@ const SIBLINGS = fileURLToPath(new URL('../', import.meta.url))
 /** The namespace the resolver claims. */
 export const JOURNEY_NAMESPACE = '.fixturens'
 
+/** The code the node answers. */
+export const JOURNEY_NODE_CODE = 'ETH_NET_0_1_READONLY'
+
 function walk (directory) {
   return readdirSync(directory).flatMap((name) => {
     const path = join(directory, name)
@@ -51,7 +54,7 @@ export function journeySiteFiles ({ store, scoreAddress, names = {}, version = '
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
       integrations: [
-        { type: 'network-node', id: 'node', name: 'Journey node', codes: ['ETH_NET_0_1_READONLY'], entry: 'node.html' },
+        { type: 'network-node', id: 'node', name: 'Journey node', codes: [JOURNEY_NODE_CODE], entry: 'node.html' },
         { type: 'data-gathering', id: 'source', name: 'Journey source', records: ['arw'], entry: 'source.html' },
         { type: 'web3-score', id: 'score', name: 'Journey score', address: scoreAddress },
         { type: 'name-resolution', id: 'names', name: 'Journey names', namespaces: [JOURNEY_NAMESPACE], entry: 'names.html' }

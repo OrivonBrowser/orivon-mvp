@@ -1,6 +1,8 @@
 // The library's stream of events as the items and the final value of `LLM_0_1`. Structural over the few fields of an event it reads, so it
 // names no library type and a test drives it with plain objects. What goes wrong is raised as a `PiStreamFailure` for the provider to classify
 // with what the wire showed; this file never decides why a call failed, only that it did.
+import { createKeepAlive, keepingAlive } from './keep-alive.js'
+import type { KeepAlive, KeepOptions } from './keep-alive.js'
 import type { ModelFinal, ModelItem, ModelUsage, StopReason } from './model-types.js'
 
 /** The most text one item may carry (`llm-0-1.json`). */
@@ -47,6 +49,12 @@ export interface PiToolCall {
 /** One event of the library's stream: only the fields this file reads are named. */
 export interface PiEvent {
   readonly type: string
+  /** On the events of a block of the message: its place in the message's blocks. */
+  readonly contentIndex?: number
+  /** On a block's end: the words it holds. */
+  readonly content?: string
+  /** The message as far as it is written: the blocks, which a thinking block's end reads to see whether the library marked it redacted, and the count so far, which only some services give before the end. */
+  readonly partial?: { readonly content?: readonly PiBlock[], readonly usage?: PiUsage }
   readonly delta?: string
   readonly toolCall?: PiToolCall
   readonly reason?: string
@@ -99,14 +107,43 @@ function callItem (call: PiToolCall): ModelItem | undefined {
 /**
  * Reads the library's events and yields the items; returns the final value. A stream the person's signal ended is `cancelled` with what was
  * counted; a model that refused is `refused`; a call whose arguments are too long to carry ends the answer as `length` without it. Any other
- * failure, or a stream that ends without a stop, is a `PiStreamFailure`.
+ * failure, or a stream that ends without a stop, is a `PiStreamFailure`. A thinking block that ends with none of its words streamed, because the
+ * service sent it with no text or redacted it, is one reasoning item with no text, at its place: the model thought and its words are not shared. While
+ * the model sends a piece of thinking with no words, or a piece of a tool call that is an item only whole, nothing goes out for it: a usage item does now and
+ * then instead (`keep-alive.ts`), with the count the library gave so far, or none.
  */
-export async function * mapPiEvents (events: AsyncIterable<PiEvent>, signal: AbortSignal): AsyncGenerator<ModelItem, ModelFinal> {
+export function mapPiEvents (events: AsyncIterable<PiEvent>, signal: AbortSignal, keep: KeepOptions = {}): AsyncGenerator<ModelItem, ModelFinal> {
+  const alive = createKeepAlive(keep)
+  return keepingAlive(readEvents(events, signal, alive), alive)
+}
+
+/** The usage item for a model at work whose output is no item yet, if one is due. */
+function * quiet (alive: KeepAlive, event: PiEvent): Generator<ModelItem> {
+  const kept = alive.due(soFar(event))
+  if (kept !== undefined) yield kept
+}
+
+/** The count of the message so far, as far as the library gave it: none is the count of nothing. */
+const soFar = (event: PiEvent): ModelUsage => event.partial?.usage === undefined ? { inputTokens: 0, outputTokens: 0 } : usageOf(event.partial.usage)
+
+async function * readEvents (events: AsyncIterable<PiEvent>, signal: AbortSignal, alive: KeepAlive): AsyncGenerator<ModelItem, ModelFinal> {
   let calls = 0
+  /** The thinking blocks that are open, by their place in the message, each with whether any of its words has streamed. */
+  const thinking = new Map<number, boolean>()
   for await (const event of events) {
     if (event.type === 'text_delta' && event.delta !== undefined) yield * slices('text', event.delta)
-    else if (event.type === 'thinking_delta' && event.delta !== undefined) yield * slices('reasoning', event.delta)
-    else if (event.type === 'toolcall_end' && event.toolCall !== undefined) {
+    else if (event.type === 'thinking_start' && event.contentIndex !== undefined) thinking.set(event.contentIndex, false)
+    else if (event.type === 'thinking_delta' && event.delta !== undefined) {
+      if (event.delta !== '' && event.contentIndex !== undefined && thinking.has(event.contentIndex)) thinking.set(event.contentIndex, true)
+      yield * slices('reasoning', event.delta)
+      if (event.delta === '') yield * quiet(alive, event)
+    } else if (event.type === 'toolcall_delta') {
+      yield * quiet(alive, event)
+    } else if (event.type === 'thinking_end' && event.contentIndex !== undefined) {
+      const withheld = thinking.get(event.contentIndex) === false && (event.partial?.content?.[event.contentIndex]?.redacted === true || (event.content ?? '').trim() === '')
+      thinking.delete(event.contentIndex)
+      if (withheld) yield { type: 'reasoning', text: '' }
+    } else if (event.type === 'toolcall_end' && event.toolCall !== undefined) {
       const item = callItem(event.toolCall)
       if (item === undefined) return { stopReason: 'length', usage: { inputTokens: 0, outputTokens: 0 } }
       calls += 1

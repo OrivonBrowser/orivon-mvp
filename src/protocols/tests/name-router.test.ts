@@ -279,6 +279,31 @@ describe('the decision of a host', () => {
     expect(router.decisionOf('other.orv', undefined)).toBe('engine')
   })
 
+  it('is told to whoever listens for each decision a front records, until they stop', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    const heard: string[] = []
+    const stop = router.onRecorded((host, decision) => { heard.push(`${host} ${decision}`) })
+    router.record('id.orv', 'address', undefined)
+    router.record('id.orv', 'address', undefined)
+    router.record('other.orv', 'engine', undefined)
+    stop()
+    router.record('id.orv', 'content', undefined)
+    expect(heard).toEqual(['id.orv address', 'id.orv address', 'other.orv engine'])
+  })
+
+  it('is recorded whatever a listener does, and a listener that throws does not stop the next', () => {
+    const logged: string[] = []
+    const router = new NameRouter({ log: (message) => { logged.push(message) } })
+    router.setGroups([group('.orv', integration('a'))])
+    const heard: string[] = []
+    router.onRecorded(() => { throw new Error('listener bug') })
+    router.onRecorded((host) => { heard.push(host) })
+    router.record('id.orv', 'content', undefined)
+    expect(router.decisionOf('id.orv', undefined)).toBe('content')
+    expect(heard).toEqual(['id.orv'])
+    expect(logged).toHaveLength(1)
+  })
+
   it('expires after the time to live of the injected clock', () => {
     const { router, advance } = rig(group('.orv', integration('a')))
     router.record('id.orv', 'content', undefined)

@@ -199,6 +199,21 @@ describe('a stream the page opens with callStream', () => {
     await expect(stream.next()).resolves.toEqual({ done: true, value: undefined })
   })
 
+  it('rejects the read with the budget reason when the browser refused it for a spent budget, and with none for any other refusal', async () => {
+    const { bridge, port } = standing()
+    const budget = bridge.callStream(CODE, 'watchBlocks', [], undefined)
+    const spent = budget.next()
+    port.arrive({ type: 'step', id: 1, ok: false, code: 'limit', platformCode: 'budget' })
+    await expect(spent).rejects.toMatchObject({ name: 'OrivonError', code: 'limit', platformCode: 'budget' })
+
+    const rate = bridge.callStream(CODE, 'watchBlocks', [], undefined)
+    const held = rate.next()
+    port.arrive({ type: 'step', id: 2, ok: false, code: 'limit' })
+    const refused = await held.catch((caught: unknown) => caught)
+    expect(refused).toMatchObject({ code: 'limit' })
+    expect(refused).not.toHaveProperty('platformCode')
+  })
+
   it('takes one read at a time', async () => {
     const { bridge, port } = standing()
     const stream = bridge.callStream(CODE, 'watchBlocks', [], undefined)

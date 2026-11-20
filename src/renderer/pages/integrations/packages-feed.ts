@@ -12,6 +12,12 @@ export function isCard (value: unknown): value is PackageCard {
   return typeof card.name === 'string' && typeof card.title === 'string' && typeof card.builtIn === 'boolean' && Array.isArray(card.members) && typeof card.hasGui === 'boolean'
 }
 
+/** A card as the page lays it out: the Web3 mark it wears is left out, since a verdict that lands changes the mark and nothing else. */
+const withoutMark = (card: PackageCard): Omit<PackageCard, 'levelMark'> => {
+  const { levelMark: _mark, ...rest } = card
+  return rest
+}
+
 export const vettedIcons = (icons: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> =>
   Object.fromEntries(Object.entries(icons ?? {}).flatMap(([id, url]) => vettedIcon(url) === undefined ? [] : [[id, url]]))
 
@@ -22,10 +28,13 @@ export class PackagesFeed {
   icons: Readonly<Record<string, string>> = {}
   /** Whether the last answer was a list: false before the first, and after main said it cannot say. */
   available = false
+  /** Whether the last read that changed anything changed only the Web3 marks of the cards: a page that draws them shows the new marks where they stand. */
+  marksOnly = false
   private known = false
   private stale = true
   private reading: Promise<boolean> | undefined
   private signature = ''
+  private layout = ''
   private readonly cardSignatures = new Map<string, string>()
   /** The picture of each package asked for, by name: null when it has none, so it is asked for once. */
   private readonly pictures = new Map<string, string | null>()
@@ -86,9 +95,12 @@ export class PackagesFeed {
     const cards = list?.packages.filter(isCard) ?? []
     const icons = vettedIcons(list?.icons)
     const signature = JSON.stringify([listed, cards, icons])
+    const layout = JSON.stringify([listed, cards.map(withoutMark), icons])
     const changed = !this.known || signature !== this.signature
+    this.marksOnly = changed && this.known && layout === this.layout
     this.known = true
     this.signature = signature
+    this.layout = layout
     this.available = listed
     this.cards = cards
     this.icons = icons
@@ -96,9 +108,9 @@ export class PackagesFeed {
     return changed
   }
 
-  /** A package whose card changed may have a new picture: the one held is dropped, and asked for again when its card is next in view. */
+  /** A package whose card changed may have a new picture: the one held is dropped, and asked for again when its card is next in view. A new mark is no new picture. */
   private forgetChangedPictures (cards: readonly PackageCard[]): void {
-    const next = new Map(cards.map((card) => [card.name, JSON.stringify(card)]))
+    const next = new Map(cards.map((card) => [card.name, JSON.stringify(withoutMark(card))]))
     for (const [name, signature] of next) if (this.cardSignatures.has(name) && this.cardSignatures.get(name) !== signature) this.pictures.delete(name)
     for (const name of this.pictures.keys()) if (!next.has(name)) this.pictures.delete(name)
     this.cardSignatures.clear()

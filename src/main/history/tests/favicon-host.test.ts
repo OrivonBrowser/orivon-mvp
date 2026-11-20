@@ -14,6 +14,12 @@ describe('faviconHost', () => {
     expect(faviconHost('ipns://docs.eth/')).toBe('docs.eth')
   })
 
+  it('names the site of a name the bar shows with no scheme as its own https site', () => {
+    expect(faviconHost('vitalik.eth')).toBe('vitalik.eth')
+    expect(faviconHost('Vitalik.eth/blog/a?x=1#top')).toBe('vitalik.eth')
+    expect(faviconHost('vitalik.eth')).toBe(faviconHost('https://vitalik.eth/'))
+  })
+
   it('is null for a page history does not keep, and for what is not an address', () => {
     for (const address of ['orivon://settings/', 'file:///etc/passwd', 'about:blank', 'data:text/plain,hi', 'not a url', '']) {
       expect(faviconHost(address)).toBeNull()

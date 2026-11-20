@@ -120,7 +120,7 @@ describe('the loading-screen overlay', () => {
   describe('for a .eth name', () => {
     it('words the screen neutrally and shows the plain origin until a network is learned for the name', () => {
       const { handler } = rig()
-      expect(handler.show?.({ url: 'https://name.eth/docs/' })).toMatchObject({ title: 'Loading', address: 'https://name.eth/docs/' })
+      expect(handler.show?.({ url: 'https://name.eth/docs/' })).toMatchObject({ title: 'Loading', address: 'name.eth/docs/' })
     })
 
     it('words the screen for the learned network and shows the address under its scheme', () => {
@@ -690,7 +690,7 @@ describe('the loading-screen overlay', () => {
     it('shows a name of a namespace an installed integration brought the plain Loading, and follows its load', () => {
       routeDomains('sol')
       const { handler, send } = rig()
-      expect(showing(handler, { url: 'https://site.sol/' })).toMatchObject({ title: 'Loading', detail: '', address: 'https://site.sol/', busy: true })
+      expect(showing(handler, { url: 'https://site.sol/' })).toMatchObject({ title: 'Loading', detail: '', address: 'site.sol', busy: true })
       recordLoadProgress('site.sol', 'https://site.sol', 'direct', steps(12_000))
       expect(send).toHaveBeenCalledTimes(1)
     })

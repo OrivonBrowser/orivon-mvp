@@ -28,6 +28,7 @@ export class FakeNode {
   hidden = false
   tabIndex = 0
   type = ''
+  value = ''
   scrollLeft = 0
   scrollWidth = 0
   clientWidth = 0

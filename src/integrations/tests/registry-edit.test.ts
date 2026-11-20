@@ -405,7 +405,7 @@ describe('a built-in', () => {
     let entries = start
     type Step = (current: readonly IntegrationEntry[], ref: { id: string, key: string }, index: number) => readonly IntegrationEntry[]
     const steps: Step[] = [
-      (current, ref) => accepted(setState(current, ref, 'off')),
+      (current, ref) => orElse(setState(current, ref, 'off'), current),
       (current, ref) => orElse(replaceActive(current, ref), current),
       (current, ref) => orElse(remove(current, ref), current),
       (current, ref) => orElse(removeIntegration(current, ref.id), current),

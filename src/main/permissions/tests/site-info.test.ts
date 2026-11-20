@@ -179,10 +179,10 @@ describe('emptySiteInfo -- the heading of a page with no manifest', () => {
   afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined) })
 
   it('spells a name as the address bar does: with the scheme its content was last found under, and as its origin before that', () => {
-    expect(emptySiteInfo('https://page.eth')).toMatchObject({ origin: 'https://page.eth', displayOrigin: 'https://page.eth' })
+    expect(emptySiteInfo('https://page.eth')).toMatchObject({ origin: 'https://page.eth', displayOrigin: 'page.eth' })
     BUILTIN_ADDRESSES.learnSchemes((name) => name === 'page.eth' ? 'ipfs' : undefined)
     expect(emptySiteInfo('https://page.eth')).toMatchObject({ origin: 'https://page.eth', displayOrigin: 'ipfs://page.eth' })
-    expect(emptySiteInfo('https://other.eth')).toMatchObject({ displayOrigin: 'https://other.eth' })
+    expect(emptySiteInfo('https://other.eth')).toMatchObject({ displayOrigin: 'other.eth' })
   })
 
   it('leaves what is no website\'s origin as it is', () => {

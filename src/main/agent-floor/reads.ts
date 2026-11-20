@@ -1,10 +1,11 @@
 // The rule for what an AI agent reads: an address or reference the browser itself showed the agent in this run is read without a question, and
 // one the model composed asks the person, once, with the address in full. What the browser showed is every answer it gave the agent (the address a
 // page ended at, the links and references in its text, a name's records, a content id it returned) and, for the agent that comes with the browser,
-// the addresses in the person's own words. It lives in memory and ends with the run. No Electron: the question is handed in.
+// the addresses in the person's own words. It lives in memory and ends with the run. In Auto the person has chosen not to be asked about it. No Electron: the question is handed in.
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { keysIn, MAX_ANSWER_CHARS, type Named } from './address-keys.js'
+import { composedReadAsks, DEFAULT_AGENT_MODE, type AgentMode } from './modes.js'
 import { addressReadOf, type ReadKind, type ReadShapes } from './read-calls.js'
 import { createSeenRecord } from './seen-record.js'
 
@@ -39,13 +40,15 @@ export interface AgentReadsDeps {
   /** Whether `principal` is the agent that comes with the browser, whose conversation holds the person's own words. */
   readonly builtIn: (principal: Principal) => boolean
   readonly ask: (question: ComposedQuestion, signal: AbortSignal) => Promise<ReadAnswer>
+  /** The person's mode for `agent`, read at each read; left out, every agent is in Manual. */
+  readonly mode?: (agent: Principal) => AgentMode
 }
 
 /**
  * How the questions ended, by kind of read, for the report: counts above zero only, never an address. `malformed` counts the calls ended with no question
- * because the address could not be read as one (`read-calls.ts`).
+ * because the address could not be read as one (`read-calls.ts`). `went` is present only when Auto let a composed address go without the question.
  */
-export type ReadCounts = Readonly<Record<ReadOutcome, Readonly<Record<string, number>>>>
+export type ReadCounts = Readonly<Record<ReadOutcome, Readonly<Record<string, number>>>> & { readonly went?: Readonly<Record<string, number>> }
 
 export interface AgentReads {
   /** A call the agent sent: the request to its model carries the person's words, which the agent that comes with the browser keeps in its conversation. */
@@ -136,7 +139,7 @@ export function createAgentReads (deps: AgentReadsDeps): AgentReads {
 
   const closed = (): Error => fail('closed', 'the call is no longer wanted')
   const held = new Map<string, number>()
-  const note = (outcome: ReadOutcome, kind: ReadKind): void => { held.set(`${outcome}\n${kind}`, (held.get(`${outcome}\n${kind}`) ?? 0) + 1) }
+  const note = (outcome: ReadOutcome | 'went', kind: ReadKind): void => { held.set(`${outcome}\n${kind}`, (held.get(`${outcome}\n${kind}`) ?? 0) + 1) }
 
   /** Ends the questions of an agent when it is stopped: each read admitted since the last Stop listens to the one controller. */
   const stops = new Map<Principal, AbortController>()
@@ -148,6 +151,10 @@ export function createAgentReads (deps: AgentReadsDeps): AgentReads {
 
   async function admit (read: ComposedRead): Promise<boolean> {
     if (record.has(read.agent, read.key)) return true
+    if (!composedReadAsks(deps.mode?.(read.agent) ?? DEFAULT_AGENT_MODE)) {
+      note('went', read.kind)
+      return true
+    }
     const signal = AbortSignal.any([read.signal, stopOf(read.agent).signal])
     return await inTurn(read.agent, async () => {
       if (signal.aborted) throw closed()
@@ -197,11 +204,12 @@ export function createAgentReads (deps: AgentReadsDeps): AgentReads {
       stops.delete(agent)
     },
     counts () {
-      const of = (outcome: ReadOutcome): Record<string, number> => Object.fromEntries((['page', 'ipfs', 'swarm'] as const).flatMap((kind) => {
+      const of = (outcome: ReadOutcome | 'went'): Record<string, number> => Object.fromEntries((['page', 'ipfs', 'swarm'] as const).flatMap((kind) => {
         const count = held.get(`${outcome}\n${kind}`) ?? 0
         return count > 0 ? [[kind, count]] : []
       }))
-      return { accepted: of('accepted'), declined: of('declined'), closed: of('closed'), malformed: of('malformed') }
+      const went = of('went')
+      return { accepted: of('accepted'), declined: of('declined'), closed: of('closed'), malformed: of('malformed'), ...(Object.keys(went).length === 0 ? {} : { went }) }
     }
   }
 }

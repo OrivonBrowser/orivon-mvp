@@ -5,7 +5,7 @@ import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
-import { chosenRow } from './link-scheme-rows.js'
+import { chosenRow, linkChoiceOf } from './link-scheme-rows.js'
 
 /** What a question calls a program the system hands links to when the system could not be asked or gave no name to show. */
 export const AN_APP_ON_THIS_COMPUTER = 'an app on this computer'
@@ -71,6 +71,8 @@ export function schemeHolder (entries: readonly IntegrationEntry[], scheme: stri
   if (chosen?.origin !== undefined) return { kind: 'chosen', name: chosen.name, site: formatOriginForDisplay(chosen.origin) }
   const name = apps?.get(scheme)?.trim()
   if (name !== undefined && name !== '') return { kind: 'system', name }
+  // The person sent the links to the system's app: that is who opens them, whether or not the system could name its program.
+  if (linkChoiceOf(entries, scheme) === 'system') return { kind: 'system', name: AN_APP_ON_THIS_COMPUTER }
   return asksEachTime(entries, scheme) ? { kind: 'asks', name: ASKING_WORDS } : undefined
 }
 

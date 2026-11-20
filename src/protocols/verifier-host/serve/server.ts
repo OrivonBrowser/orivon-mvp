@@ -71,11 +71,15 @@ function endUnlessFollowed (loading: LoadProgress): void {
   }, REDIRECT_FOLLOWED_WITHIN_MS).unref()
 }
 
-/** What a page step says when its document was not sent whole: the answer it was given, or that the body was cut. */
-function unsentWord (status: number): string {
+/**
+ * What a page step says when its document was not sent whole: the answer it was given, or that the body was cut. `byProtocol` is true for a
+ * status a protocol's page chose (`GatheredFile.status`), whose 502 is the integration failing, not the verifier finding a file the tree does not name.
+ * A request that names the leaf it expects is the tree's, whatever the page chose.
+ */
+function unsentWord (status: number, byProtocol: boolean): string {
   if (status < 400) return 'Only part of it was sent'
   if (status === 416) return 'The range asked for is not in the file'
-  if (status === 502) return 'The file is not the one its tree names'
+  if (status === 502) return byProtocol ? 'The integration could not read this page' : 'The file is not the one its tree names'
   if (status === 503) return 'The verifier was too busy to send it'
   return `Answered ${String(status)}`
 }
@@ -308,7 +312,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     res.writeHead(400, { 'content-type': 'text/plain' }).end('the expected leaf is not a leaf')
     return
   }
-  const shown = registry.addresses.displayOrigin(`https://${host}`)
+  // Read when a page is sent: a load that found the name has no records forgets where it lived, and the page then says the bare name.
+  const shownNow = (): string => registry.addresses.displayOrigin(`https://${host}`)
   // Whatever this request set going stops when its client leaves.
   const left = new AbortController()
   res.once('close', () => { left.abort(new Error('the client went away')) })
@@ -320,6 +325,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   /** A file the page asked for after its document: counted on the load of that document. */
   let counted: FileHandle | undefined
   let failed = false
+  /** The status a protocol's page chose for the document, when it chose one. */
+  let protocolStatus: number | undefined
   /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
   let redirected = false
   const partition = partitionOf(req, host)
@@ -400,6 +407,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     }
     // A protocol's page may answer with a status of its own (a 404 page, a redirect): it is served whole, as the answer to this request alone, with no range and nothing to revalidate.
     const answered = file.status ?? 200
+    protocolStatus = file.status
     const plain = answered === 200
     const common: Record<string, string> = {
       'content-type': file.contentType ?? contentTypeFor(file.servedPath),
@@ -459,10 +467,10 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by)
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by)
     }
   } finally {
-    if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode))
+    if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode, res.statusCode === protocolStatus && expectedLeaf === undefined))
     page?.done()
     if (failed || res.statusCode >= 400) counted?.failed()
     else counted?.done()

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import type { PayHost } from '../../../broker/transport/pay-host.js'
+import type { PayGrant, PayHost } from '../../../broker/transport/pay-host.js'
 import type { PaymentRequest } from '../../../contracts/index.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createContentRules } from '../../site-settings/content-rules.js'
@@ -29,7 +29,7 @@ class FakeTab extends EventEmitter {
 }
 
 // The real pop-up blocker over a fake tab, wired through `installPay`: the input the browser saw is what the gate reads.
-function rig () {
+function rig (over: { integrations?: unknown, sheet?: PaymentSheet, grant?: () => Promise<PayGrant> } = {}) {
   const tab = new FakeTab()
   /** The origins the window's trust says an unprotected mount served. */
   const unprotectedOrigins = new Set<string>()
@@ -39,11 +39,11 @@ function rig () {
   const blocker = createPopupBlocker({ rules, interaction: new TabInteraction<FakeTab>(), blocks: new PopupBlocks<FakeTab>() })
   sitePopups.bind(blocker as never)
   sitePopups.watch(tab as never)
-  const ctx = { privateSession: false } as unknown as SubsystemContext
+  const ctx = { privateSession: false, ...(over.integrations === undefined ? {} : { integrations: over.integrations }) } as unknown as SubsystemContext
   const shell = { windows: { findTab: (sender: unknown) => sender === tab ? { window: { servedUnprotected: async (origin: string, id?: number) => { asked.push(id); return unprotectedOrigins.has(origin) } } } : null } }
-  const sheet = closingSheet()
+  const sheet = (over.sheet ?? closingSheet()) as ReturnType<typeof closingSheet>
   const requests = installPay(ctx, shell as never, vi.fn(async () => {}), sheet) as PayHost
-  const grant = vi.fn(async () => ({ signal: new AbortController().signal, release: vi.fn() }))
+  const grant = vi.fn(over.grant ?? (async () => ({ signal: new AbortController().signal, release: vi.fn() })))
   const begin = async () => await requests.begin({ origin: SITE, request: REQUEST, sender: tab, stillOn: () => true, grant, abandoned: new AbortController().signal })
   return { tab, begin, grant, unprotectedOrigins, asked, sheet }
 }
@@ -143,3 +143,49 @@ describe('installPay: the trust the window reads', () => {
     expect(sheet.show).toHaveBeenCalledWith(expect.objectContaining({ unprotected: true }))
   })
 })
+
+describe('installPay: the person\'s switch on the payments standard', () => {
+  /** A registry of integrations that tells its listeners when the test says it changed, and the sheet that is open until it is told to go. */
+  function switched () {
+    const listeners = new Set<() => void>()
+    const integrations = { onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } }
+    const state = { off: false }
+    const shown: Array<{ signal: AbortSignal }> = []
+    const sheet: PaymentSheet = {
+      show: async (call) => {
+        shown.push(call)
+        await new Promise<void>((resolve) => { call.signal.addEventListener('abort', () => { resolve() }, { once: true }) })
+        return { kind: 'closed' }
+      }
+    }
+    const grant = async (): Promise<PayGrant> => ({ signal: new AbortController().signal, release: vi.fn(), standardOff: () => state.off })
+    const world = rig({ integrations, sheet, grant })
+    const change = (): void => { for (const listener of Array.from(listeners)) listener() }
+    return { ...world, listeners, shown, state, change }
+  }
+
+  it('reads the switch at each change of the registry, and ends the open sheet when the standard went off', async () => {
+    const w = switched()
+    w.tab.input()
+    await w.begin()
+    await TICK()
+    expect(w.shown).toHaveLength(1)
+    expect(w.listeners.size).toBe(1)
+    w.change()
+    expect(w.shown[0]?.signal.aborted, 'a change that leaves the standard on ends nothing').toBe(false)
+    w.state.off = true
+    w.change()
+    expect(w.shown[0]?.signal.aborted).toBe(true)
+    await TICK()
+    expect(w.listeners.size, 'the watch ended with the sheet').toBe(0)
+  })
+
+  it('has no registry to watch before the integrations are up, and still shows the sheet', async () => {
+    const w = rig()
+    w.tab.input()
+    await expect(w.begin()).resolves.toMatchObject({ id: expect.stringMatching(/^pay_/) })
+    await TICK()
+    expect(w.sheet.show).toHaveBeenCalledTimes(1)
+  })
+})
+

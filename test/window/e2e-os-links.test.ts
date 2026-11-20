@@ -68,9 +68,9 @@ async function launched (options: { args?: string[], env?: Record<string, string
   return { app, chrome: findChrome(app) }
 }
 
-async function visit (chrome: Page, address: string): Promise<void> {
+async function visit (chrome: Page, address: string, shown = address): Promise<void> {
   await clickAddressBarRetrying(chrome, address)
-  expect((await waitForTab(chrome, { address })).ok).toBe(true)
+  expect((await waitForTab(chrome, { address: shown })).ok).toBe(true)
 }
 
 /** Runs Orivon to completion, for a launch that is meant to end at once. */
@@ -448,7 +448,8 @@ it('copies a web link another browser opens for a .eth page, with the path, quer
   try {
     await stubSystem(app)
     await stubNativeDialogs(app)
-    await visit(chrome, 'https://web-link-fixture.eth/docs/a%20b?q=1#top')
+    // The bar writes a name nothing is known for with no scheme, so what is copied as the link is the name's own https address.
+    await visit(chrome, 'https://web-link-fixture.eth/docs/a%20b?q=1#top', 'web-link-fixture.eth/docs/a%20b?q=1#top')
 
     await runCommand(chrome, 'share.copyWebLink')
     expect(await waitForToast(app, 'Web link copied')).toBe(true)
@@ -460,8 +461,8 @@ it('copies a web link another browser opens for a .eth page, with the path, quer
     await row.click()
     expect(await waitFor(async () => (await recorded(app)).clipboard.length === 2)).toBe(true)
 
-    // Copy link writes the address as shown, with the web link as its HTML form.
-    const shown = await chrome.locator('#address').inputValue()
+    // Copy link writes the address as shown, or the name's https address when the bar shows no scheme, with the web link as its HTML form.
+    const shown = 'https://web-link-fixture.eth/docs/a%20b?q=1#top'
     await runCommand(chrome, 'share.copyLink')
     expect(await waitForToast(app, 'Link copied')).toBe(true)
     expect(await waitFor(async () => (await recorded(app)).clipboard.length === 3)).toBe(true)

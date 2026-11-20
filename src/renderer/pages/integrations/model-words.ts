@@ -52,7 +52,7 @@ export function healthWords (row: Pick<ModelRowView, 'kind' | 'state' | 'words' 
 }
 
 /** The models a connection offers: the first few by name, and how many more. */
-export function modelsWords (models: ModelRowView['models']): string {
+export function modelsWords (models: ReadonlyArray<Pick<ModelRowView['models'][number], 'name'>>): string {
   if (models.length === 0) return 'No models listed'
   const names = models.slice(0, 3).map((model) => model.name)
   const more = models.length - names.length
@@ -87,6 +87,39 @@ export const ROW_BUTTONS = { up: 'Move up', down: 'Move down', remove: 'Remove',
 
 /** Said to a screen reader after a move. */
 export const movedWords = (name: string, place: number, total: number): string => `${name} is now ${place === 1 ? 'first' : `${String(place)} of ${String(total)}`}`
+
+export type EffortLevel = NonNullable<ModelRowView['choice']['effort']>
+
+/** What each level of reasoning effort is called, lowest first. */
+export const EFFORT_WORDS: Readonly<Record<EffortLevel, string>> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
+
+/** The words of the choice of a model and an effort that a connected row offers under its name. */
+export const CHOICE_WORDS = {
+  model: 'Model',
+  effort: 'Effort',
+  /** The first option of the model list, which stands for the connection's own default. */
+  modelDefault: 'Default',
+  /** The first option of the effort list: the model's own default applies. */
+  effortDefault: 'Model’s default',
+  /** The option that stands for a choice the connection no longer offers: it is shown, never chosen. */
+  modelGone: 'No longer offered',
+  effortGone: 'Not offered by this model',
+  modelStale: 'The model you chose is no longer offered, so calls use the default.',
+  effortStale: 'The effort you chose is not offered by the model that runs, so its own default is used.',
+  effortHelp: 'A higher effort thinks longer and uses more of the plan or key.',
+  detect: 'Detect again',
+  detected: 'Asked Claude Code for its models again.'
+} as const
+
+/** The name of the group a row's two selects are in, said to a screen reader. */
+export const choiceGroupWords = (name: string): string => `Model and effort for ${name}`
+
+/** The first option of the model list: "Default", and the model it stands for unless that model is itself named Default (the program’s own alias), which already says it. */
+export function defaultModelWords (defaultName: string): string {
+  const name = defaultName.trim()
+  if (name === '') return CHOICE_WORDS.modelDefault
+  return /^default\b/i.test(name) ? name : `${CHOICE_WORDS.modelDefault} (${name})`
+}
 
 export const FALLBACK_TITLE = 'When a plan’s limit is reached, ask a connection paid per request'
 export const FALLBACK_WORDS = 'This can cost money. A connection paid per request bills each call to your account at the service’s price, so Orivon does it only if you turn this on. Off, a call that a spent plan could not answer goes to a connection that costs nothing counted, or fails.'

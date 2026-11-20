@@ -32,9 +32,9 @@ export const accountWords = (label: string): string => `uses ${label}`
 /** What the switch of that account is called to a screen reader. */
 export const accountSwitchLabel = (name: string, label: string): string => `${name} uses ${label}: switch off`
 
-/** How many rows are on: the rows the person switched off in this popup stay listed and do not count. */
+/** How many rows are on: the rows the person switched off in this popup stay listed and do not count, nor do those of a standard switched off in Settings, which serve nothing. */
 export function usesOn (rows: readonly CodeUseRow[]): number {
-  return rows.filter((row) => row.on).length
+  return rows.filter((row) => row.on && row.standardOff !== true).length
 }
 
 /** The main page's row: how many things the site uses now, or that it uses none after the person switched them all off. */
@@ -52,7 +52,7 @@ export function bringsWords (integrations: number, widgets = 0): string {
 
 /** What the switch of a row is called to a screen reader. */
 export function switchLabel (row: CodeUseRow): string {
-  return useSwitchLabel({ words: row.words, tag: row.tag, once: row.duration === 'this-time' })
+  return useSwitchLabel({ words: row.words, tag: row.tag, once: row.duration === 'this-time', ...(row.standardOff === true ? { standardOff: true as const } : {}) })
 }
 
 /** What the Add to browser button of a row is called to a screen reader. */

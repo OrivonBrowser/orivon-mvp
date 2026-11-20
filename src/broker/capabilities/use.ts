@@ -14,12 +14,14 @@ import { originHash } from '../grants/origin-hash.js'
 import { parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
-import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetThrough, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization, UseBudgets } from '../use-contracts.js'
+import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetThrough, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, StandardRegistryView, StandardSwitch, UseAuthorization, UseBudgets } from '../use-contracts.js'
 
 export interface UseCapabilityOptions {
   readonly ledger: CodeGrantLedger
   /** Absent, every code is unknown and every call is `unavailable`. */
   readonly standards: StandardRegistryView | undefined
+  /** The person's switch on each standard. Absent, every standard is on. */
+  readonly standardSwitch?: StandardSwitch | undefined
   readonly now: () => number
   /** The broker's origin normalisation: ../index.ts's own `canonical`. */
   readonly canonical: (origin: string) => string
@@ -29,6 +31,9 @@ export interface UseCapabilityOptions {
 
 /** One uniform refusal: a denial that varied by reason would make the boundary a probe. */
 const denied = (): Error => fail('denied', 'this code is not granted to this caller')
+
+/** What a caller that holds a grant is told while the person has the standard of its code switched off: the grant waits, so the code is not available, which is not a denial. */
+export const STANDARD_OFF_WORDS = 'this standard is turned off in Settings > Integrations > Standards'
 
 /**
  * Groups of a code that only a site or an integration may hold, by the module's code. The browser's page reader names a caller in its question, keeps its
@@ -44,7 +49,7 @@ interface OpenCall {
   readonly controller: AbortController
 }
 
-export function createUseCapability ({ ledger, standards, now, canonical: canonicalOrigin, meter = new MeterLedger({ now }) }: UseCapabilityOptions): BrokerUseMethods {
+export function createUseCapability ({ ledger, standards, standardSwitch, now, canonical: canonicalOrigin, meter = new MeterLedger({ now }) }: UseCapabilityOptions): BrokerUseMethods {
   /** A site's canonical origin, or an extension's principal as it is: main builds one only from a running extension's own page, for `use.*` and for nothing else. */
   const canonical = (origin: string): string => parsePrincipal(origin)?.kind === 'extension' ? origin : canonicalOrigin(origin)
   /** Who holds a grant, given by an origin (a site) or by a principal (an integration or an extension). */
@@ -65,8 +70,24 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     }
   })
 
-  /** The groups of `code` `principal` may use: not browser-only, not held back from an extension, and (when the page narrowed) among `wanted`. */
-  function pageGroups (principal: Principal, code: string, wanted?: readonly string[]): readonly string[] {
+  /**
+   * Whether the person has switched off the standard that defines `code`. Every way a caller reaches a code (the question, the handle, a call, an integration's own call)
+   * reads the groups it may use through `pageGroups` or its refusal in `authorizeAs`, so this is the one place the switch is read. A code no module defines is not
+   * turned off, it is unknown. Never kept: the person's next switch counts at once, and the grants held for the standard are left as they are.
+   */
+  function turnedOff (code: string): boolean {
+    const moduleCode = standards?.lookup(code)?.code
+    return moduleCode !== undefined && standardSwitch !== undefined && !standardSwitch.isOn(moduleCode)
+  }
+
+  /** Tells the report that an ask was refused for the switch, by the code of the standard that defines `code`. */
+  const noteRefused = (code: string): void => {
+    const moduleCode = standards?.lookup(code)?.code
+    if (moduleCode !== undefined) standardSwitch?.refused?.(moduleCode)
+  }
+
+  /** The groups of `code` `principal` may hold: not browser-only, not held back from an extension, and (when the page narrowed) among `wanted`. A grant is recorded against these, whether or not the person's switch has the standard on, so one given while it is off waits for it. */
+  function groupsOf (principal: Principal, code: string, wanted?: readonly string[]): readonly string[] {
     if (standards === undefined || parseStandardCode(code) === null) return []
     const moduleCode = standards.lookup(code)?.code
     const kind = parsePrincipal(principal)?.kind
@@ -74,9 +95,16 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     return standards.groupsFor(code).filter((group) => !standards.isBrowserOnly(code, group) && !heldBack.includes(group) && (wanted === undefined || wanted.includes(group)))
   }
 
+  /** The groups of `code` `principal` may use now: `groupsOf`, and none while the person has the standard switched off. */
+  function pageGroups (principal: Principal, code: string, wanted?: readonly string[]): readonly string[] {
+    return turnedOff(code) ? [] : groupsOf(principal, code, wanted)
+  }
+
   /** After a Not now the whole visit is declined, so every row not granted in full is, known or unknown alike: the plan says nothing about what this browser supports. */
   function planCode (principal: Principal, code: string, wanted: readonly string[] | undefined, visitDeclined: boolean): PlanCode {
-    const declined = ledger.isDeclined(principal, code)
+    // A standard the person switched off is not asked about: the switch is the answer, so the code reads as declined and no question is put for it. A code no module defines is asked
+    // about, so a page can tell the two apart by whether its answer comes at once; accepted, because what the person has switched off is theirs to decide and not to hide.
+    const declined = ledger.isDeclined(principal, code) || turnedOff(code)
     const ids = standards === undefined ? [] : pageGroups(principal, code, wanted)
     const view = ids.length === 0 ? null : standards?.describe(code)
     if (view === null || view === undefined) return { code, known: false, groups: [], declined: declined || visitDeclined }
@@ -135,7 +163,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     for (const { code, groups: left, budgets: set, through } of answer.groups) {
       const offered = plan.codes.find((row) => row.code === code)
       if (offered === undefined) continue
-      const allowed = pageGroups(principal, code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
+      const allowed = groupsOf(principal, code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
       if (allowed.length === 0) continue
       // A number the person set away from the default is a change they made; the default is the browser's choice and counts for nothing, and
       // so does no limit in an answer, which is only what a question starts from for a holder the browser leaves uncapped.
@@ -355,11 +383,24 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
 
     authorizePrincipal: (principal, code, fn, args, chainRoot) => authorizeAs(integrationOnly(principal), code, fn, args, chainRoot),
 
-    checkResult: (code, fn, value) => standards?.checkResult(code, fn, value).ok === true
+    checkResult: (code, fn, value) => standards?.checkResult(code, fn, value).ok === true,
+
+    standardOff: (code) => turnedOff(code),
+
+    requireStandardOn (code) {
+      if (!turnedOff(code)) return
+      noteRefused(code)
+      throw fail('unavailable', STANDARD_OFF_WORDS)
+    }
   }
 
   function handleOf (principal: Principal, code: string, { provided, groups }: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null {
-    if (!provided || standards === undefined) return null
+    if (standards === undefined) return null
+    if (turnedOff(code)) {
+      noteRefused(code)
+      return null
+    }
+    if (!provided) return null
     const granted = pageGroups(principal, code, groups).filter((group) => ledger.has(principal, code, group))
     if (granted.length === 0) return null
     const functions = standards.functionsFor(code, granted)
@@ -373,6 +414,9 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     if (standards === undefined) throw fail('unavailable', 'this browser holds no standards')
     const spec = standards.lookup(code)?.functions
     const group = spec !== undefined && Object.hasOwn(spec, fn) ? spec[fn]?.group : undefined
+    // A caller that holds the grant is told why it waits; any other is denied as it always was. The switch is the person's choice and not a secret: a site can still tell an installed
+    // standard that is off from a code no module defines, because `planCode` reads the first as declined at once and asks about the second.
+    if (group !== undefined && ledger.has(principal, code, group)) methods.requireStandardOn(code)
     if (group === undefined || !pageGroups(principal, code).includes(group) || !standards.functionsFor(code, [group]).includes(fn) || !ledger.has(principal, code, group)) throw denied()
     const shape = standards.checkCall(code, fn, args)
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
@@ -390,7 +434,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       code,
       fn,
       deadlineAt: topLevel(principal, now(), spec?.[fn]?.deadlineMs ?? USE_LIMITS.maxCallMs).deadlineAt,
-      stillGranted: () => ledger.has(principal, code, group),
+      stillGranted: () => ledger.has(principal, code, group) && !turnedOff(code),
       signal: held.controller.signal,
       release () {
         if (released) return

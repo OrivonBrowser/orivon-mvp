@@ -80,8 +80,32 @@ describe('reversedHost', () => {
     expect(reversedHost('http://localhost:3000')).toBe('3000.localhost')
     expect(reversedHost('https://localhost')).toBe('443.localhost')
     expect(reversedHost('https://wiki')).toBe('443.wiki')
-    expect(reversedHost('http://[::1]:3000')).toBe('3000.00000000000000000000000000000001')
-    expect(reversedHost('https://[2001:db8::ff00:42:8329]')).toBe('443.20010db8000000000000ff0000428329')
+    expect(reversedHost('http://[::1]:3000')).toBe('3000.1')
+    expect(reversedHost('https://[2001:db8::ff00:42:8329]')).toBe('443.42540766411282592856904265327123268393')
+  })
+
+  it('writes an IPv6 address as one decimal label of its value, from zero to the largest address', () => {
+    expect(reversedHost('http://[::]:8080')).toBe('8080.0')
+    expect(reversedHost('https://[::1]')).toBe('443.1')
+    expect(reversedHost('http://[::ffff:7f00:1]')).toBe('80.281472812449793')
+    expect(reversedHost('http://[ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]:8443')).toBe('8443.340282366920938463463374607431768211455')
+    expect(reversedHost('https://[2001:db8:0:0:0:0:0:1]')).toBe(reversedHost('https://[2001:db8::1]'))
+  })
+
+  it('gives an IPv6 address a name no hostname, domain or IPv4 address spells', () => {
+    const pairs: Array<[string, string]> = [
+      ['https://[2001:db8::1]', 'https://20010db8000000000000000000000001'],
+      ['http://[2001:db8::1]:8443', 'http://20010db8000000000000000000000001:8443'],
+      ['https://[fe80::1]:8443', 'https://1.0.0.0.0.0.0.fe80:8443'],
+      ['http://[::1]:3000', 'http://1:3000'],
+      ['http://[::1]', 'http://00000000000000000000000000000001'],
+      ['http://[ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff]', 'http://340282366920938463463374607431768211455']
+    ]
+    for (const [address, other] of pairs) {
+      const name = reversedHost(address)
+      expect(name, address).toBeDefined()
+      expect(reversedHost(other), `${address} and ${other}`).not.toBe(name)
+    }
   })
 
   it('has a name for the host that fills the labels when no port goes in front', () => {
@@ -91,6 +115,22 @@ describe('reversedHost', () => {
   it('gives every port of one address a name of its own, and the two schemes\' own ports too', () => {
     const names = ['http://127.0.0.1:8080', 'http://127.0.0.1:8081', 'https://127.0.0.1', 'http://127.0.0.1'].map(reversedHost)
     expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('gives two origins of one host and one port number the same name when only the scheme differs, so the holder of the name refuses the other', () => {
+    const twins: Array<[string, string]> = [
+      ['http://example.com:8443', 'https://example.com:8443'],
+      ['http://127.0.0.1:44601', 'https://127.0.0.1:44601'],
+      ['https://127.0.0.1', 'http://127.0.0.1:443'],
+      ['http://127.0.0.1', 'https://127.0.0.1:80'],
+      ['https://localhost', 'http://localhost:443'],
+      ['http://example.com', 'https://example.com']
+    ]
+    for (const [first, second] of twins) {
+      expect(reversedHost(first), first).toBe(reversedHost(second))
+      expect(reversedHost(first), first).toBeDefined()
+      expect(holdsName(first, second), `${first} then ${second}`).toBe(false)
+    }
   })
 
   it('never spells a name that a website could reverse to, because a host does not end in a number', () => {

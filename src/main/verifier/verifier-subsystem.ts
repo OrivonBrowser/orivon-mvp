@@ -247,7 +247,7 @@ const { choiceOf, stampedChoiceOf } = createStampedChoice({
 /** The choice of the site at `origin`, as a request to the host carries it; none before the store exists. */
 const choiceFieldsOf = (origin: string): HostLoadChoice => choices === undefined ? {} : hostFieldsOf(choiceOf(origin))
 
-function verifierStore (): VerifierStore {
+export function verifierStore (): VerifierStore {
   store ??= new VerifierStore(join(app.getPath('userData'), 'verifier'))
   return store
 }

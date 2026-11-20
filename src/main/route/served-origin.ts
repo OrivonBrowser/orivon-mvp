@@ -2,9 +2,7 @@
 // and how a person reads it. Pure over the protocol registry, so a scheme added there is covered without a change here.
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 
-const HOST_PART = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/u
-
-/** The origin as a person reads it (`ipfs://name`), or undefined when Orivon does not serve `url`. */
+/** The origin as a person reads it (`ipfs://name`, or the bare name of one nothing was learned for), or undefined when Orivon does not serve `url`. */
 export function servedOrigin (url: string): string | undefined {
   const target = BUILTIN_ADDRESSES.servedUrl(url) ?? url
   let parsed: URL
@@ -14,5 +12,5 @@ export function servedOrigin (url: string): string | undefined {
     return undefined
   }
   if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !BUILTIN_ADDRESSES.onIntegrationPath(parsed.hostname)) return undefined
-  return HOST_PART.exec(BUILTIN_ADDRESSES.displayUrl(target))?.[0]
+  return BUILTIN_ADDRESSES.shownSite(target)
 }

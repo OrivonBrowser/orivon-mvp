@@ -9,12 +9,16 @@ import { failureError, failureKindOf } from '../model-providers/failure-kinds.js
 import type { FailureKind } from '../model-providers/failure-kinds.js'
 import type { ModelHealth } from '../model-providers/model-health.js'
 import { DEFAULT_OUTPUT_TOKENS } from '../model-providers/model-types.js'
-import type { ModelEntry, ModelFinal, ModelItem, ModelRequest, ModelUsage } from '../model-providers/model-types.js'
+import type { ModelFinal, ModelItem, ModelRequest, ModelUsage } from '../model-providers/model-types.js'
 import { capabilityProblem, itemProblem, requestProblem } from '../model-providers/request-rules.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
 import { claudeFailureKind } from './cli-events.js'
+import type { RetryError } from './cli-events.js'
 import { readSegment } from './claude-segment.js'
-import { CLAUDE_API_ORIGIN, CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, CLAUDE_MODELS, MAX_INSTRUCTIONS_CHARS } from './limits.js'
+import { CLAUDE_API_ORIGIN, CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, MAX_INSTRUCTIONS_CHARS } from './limits.js'
+import type { EffortLevel } from './limits.js'
+import { effortFor, runsFrom } from './model-list.js'
+import type { ClaudeModelList } from './model-list.js'
 import type { Lease, SessionManager } from './session-manager.js'
 
 export const MODEL_CODE = 'LLM_0_1'
@@ -25,12 +29,23 @@ export interface ClaudeProviderDeps {
   readonly health: ModelHealth
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
   readonly now: () => number
+  /** The program's models now: the ones it listed, or the fallback list. It may ask the program, and never throws. */
+  readonly models: () => Promise<ClaudeModelList>
+  /** The list last made, without asking the program: what a call that ends before its model is looked up is recorded by. */
+  readonly heldModels: () => ClaudeModelList
+  /** The model the person chose for this connection, read for each call: what a request that names none runs while the list still holds it. A request that names a model runs that one. */
+  readonly model?: () => string | undefined
+  /** The reasoning effort the person chose for this connection, read for each call. A call runs at it only when its model lists it. */
+  readonly effort?: () => string | undefined
+  /** Told what effort a call ran with (none when it passed no `--effort`), and whether a chosen effort was left out because the model does not list it. */
+  readonly onEffort?: (ran: EffortLevel | undefined, dropped: boolean) => void
   /** Told how every failed call ended, for the count a report states. */
   readonly onFailure?: (kind: FailureKind) => void
+  /** Told once for each answer that was kept going by usage items sent while the program worked and nothing else came (`../model-providers/keep-alive.ts`). */
+  readonly onKeptAlive?: () => void
+  /** Told for each retry of a request the program reports it made by itself, with the fixed word for why. */
+  readonly onApiRetry?: (error: RetryError) => void
 }
-
-/** The model the program is offered that the request names, or the first when the request names none. */
-const listedFor = (request: ModelRequest): ModelEntry | undefined => CLAUDE_MODELS.find((each) => each.id === (request.model ?? CLAUDE_MODELS[0]?.id))
 
 export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
   const keyOf = createConversationKeys()
@@ -41,8 +56,9 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
     let timedOut = false
     let outcome: LedgerOutcome = 'cancelled'
     let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 }
-    // The call record names a model only by an alias the program is offered: the one the caller asked for is a string the caller chose.
-    const model = listedFor(request)?.id ?? (request.model === undefined ? NO_MODEL : UNLISTED_MODEL)
+    // The call record names a model only by an id the program is offered: the one the caller asked for is a string the caller chose.
+    const unlisted = request.model === undefined ? NO_MODEL : UNLISTED_MODEL
+    let model = runsFrom(deps.heldModels(), request.model, deps.model?.())?.entry.id ?? unlisted
     let lease: Lease | undefined
     let readToEnd = false
     let waited = false
@@ -62,16 +78,21 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
         outcome = 'invalid'
         throw fail('invalid', refused)
       }
-      const entry = listedFor(request)
-      if (entry === undefined) throw failureError('model-unavailable')
+      const chosen = runsFrom(await deps.models(), request.model, deps.model?.())
+      model = chosen?.entry.id ?? unlisted
+      if (chosen === undefined) throw failureError('model-unavailable')
+      const entry = chosen.entry
       const unfit = capabilityProblem(request, entry)
       if (unfit !== undefined) {
         outcome = 'invalid'
         throw fail('invalid', unfit)
       }
+      const wanted = deps.effort?.()
+      const effort = effortFor(chosen, wanted)
+      deps.onEffort?.(effort, wanted !== undefined && effort === undefined)
       const caller = deps.partiesOf(context)?.caller ?? 'unknown'
-      lease = await deps.manager.lease(request, entry.id, request.conversationId === undefined ? undefined : keyOf(caller, request.conversationId))
-      const reading = readSegment(lease.session, controller.signal, request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)
+      lease = await deps.manager.lease(request, entry.id, effort, request.conversationId === undefined ? undefined : keyOf(caller, request.conversationId))
+      const reading = readSegment(lease.session, controller.signal, request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS, { ...(deps.onKeptAlive === undefined ? {} : { onKept: deps.onKeptAlive }), ...(deps.onApiRetry === undefined ? {} : { onRetry: deps.onApiRetry }) })
       for (;;) {
         const step = await reading.next()
         if (step.done === true) {
@@ -115,7 +136,7 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
     billing: 'subscription',
     meterOverhead: CLAUDE_METER_OVERHEAD,
     async call (_code, fn, args, context) {
-      if (fn === 'models') return CLAUDE_MODELS.map((model) => ({ ...model }))
+      if (fn === 'models') return (await deps.models()).models.map(({ entry }) => ({ ...entry }))
       if (fn === 'respond') return respond(args[0] as ModelRequest, context)
       throw fail('invalid', `${fn} is not a function of this provider`)
     }

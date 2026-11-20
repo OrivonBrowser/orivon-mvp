@@ -2,7 +2,8 @@
 // person is decided by the section of its group and its effect (src/standards/floors.ts), never by anything the agent says; the plan the agent
 // declares only tells the person what it intends. A call that needs the person goes through only on the person's press: no model, provider or
 // setting answers for them. A no reaches the agent as `denied`, the same whichever question it was, so it learns no more than that the person
-// did not allow it. No Electron: the questions are handed in.
+// did not allow it. The person's mode for the agent (modes.ts) decides which of these questions are asked: Manual asks them all, and the others
+// answer some themselves, which is counted. No Electron: the questions are handed in.
 import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { Section } from '../../standards/floors.js'
@@ -10,19 +11,28 @@ import { callViewOf, type CallView } from '../../standards/call-view.js'
 import type { ConfirmSpec } from '../shell/confirm-sheet/confirm-spec.js'
 import { agentConfirmSpec, type FactsDecoder } from './agent-confirm.js'
 import type { AgentCounts, AskOutcome } from './counts.js'
+import { callVerdict, DEFAULT_AGENT_MODE, planCardShown, type AgentMode, type CallVerdict, type PlanExit } from './modes.js'
 import type { CardStep, PlanCard } from './plan-card.js'
 import { createAgentPlans, readPlan, type AgentPlans, type PlanStep, type PlanView } from './plan.js'
 
 /** Calls of one agent waiting for the person's answers at once; past it a call is refused `limit`. */
 export const MAX_WAITING = 4
 
-export type PlanAnswer = 'go' | 'not-now' | 'closed'
+/** `go-edits` is the third press of the card that ends Plan mode, Go ahead and edit automatically. */
+export type PlanAnswer = 'go' | 'go-edits' | 'not-now' | 'closed'
 export type CallAnswer = 'confirm' | 'reject' | 'closed'
 
 /** The two questions the person answers; the shell supplies them. */
 export interface AgentAsks {
   planCard (card: PlanCard, signal: AbortSignal): Promise<PlanAnswer>
   confirm (spec: ConfirmSpec, signal: AbortSignal): Promise<CallAnswer>
+}
+
+/** The person's mode for each agent, and the one change the gate makes to it: the press on the card that ends Plan mode. */
+export interface AgentModes {
+  readonly modeOf: (principal: Principal) => AgentMode
+  /** Whether the mode was changed and saved. */
+  readonly switchTo: (principal: Principal, mode: PlanExit) => boolean
 }
 
 export interface AgentCall {
@@ -43,6 +53,8 @@ export interface AgentGateDeps {
   readonly now: () => number
   readonly decode: FactsDecoder
   readonly counts?: AgentCounts
+  /** The modes, read at each call. Left out, every agent is in Manual. */
+  readonly modes?: AgentModes
 }
 
 export interface AgentGate {
@@ -102,6 +114,9 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
     deps.counts?.note(kind, outcome, sections)
   }
 
+  const modeOf = (principal: Principal): AgentMode => deps.modes?.modeOf(principal) ?? DEFAULT_AGENT_MODE
+  const verdictOf = (mode: AgentMode, call: CallView): CallVerdict => callVerdict(mode, call.floor, call.effect)
+
   /** Asks the person; a question that could not be asked is no answer, so nothing goes through, and the agent hears the same refusal as for a no. */
   async function ask<T extends string> (signal: AbortSignal, run: (asks: AgentAsks) => Promise<T>): Promise<T | 'closed'> {
     const asks = deps.asks()
@@ -113,14 +128,27 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
     }
   }
 
-  const cardStep = (call: CallView, step: PlanStep, added?: true): CardStep => ({ words: call.groupWords, fn: step.fn, why: step.why, asks: call.floor !== 'free', ...(added === undefined ? {} : { added }) })
+  /**
+   * A step as the card says it: whether it asks each time in the mode the card is for. The card that ends Plan mode says it as Manual does, since that is
+   * what Go ahead leaves, and marks the steps that Edit automatically lets go.
+   */
+  function cardStep (mode: AgentMode, call: CallView, step: PlanStep, added?: true): CardStep {
+    const asks = verdictOf(mode === 'plan' ? 'manual' : mode, call) === 'ask'
+    const stays = mode === 'plan' && call.floor !== 'free' && verdictOf('edits', call) === 'go'
+    return { words: call.groupWords, fn: step.fn, why: step.why, asks, ...(stays ? { stays } : {}), ...(added === undefined ? {} : { added }) }
+  }
 
   /** The accepted steps as the card says them; a step whose function is no longer known is left out, since nothing could be asked about it. */
-  function cardSteps (steps: readonly PlanStep[]): CardStep[] {
+  function cardSteps (mode: AgentMode, steps: readonly PlanStep[]): CardStep[] {
     return steps.flatMap((step) => {
       const call = callViewOf(deps.view, step.code, step.fn)
-      return call === null ? [] : [cardStep(call, step)]
+      return call === null ? [] : [cardStep(mode, call, step)]
     })
+  }
+
+  /** The person's press on the card that ends Plan mode moves the agent to the mode it names, and the plan is accepted only if that was saved. */
+  function leavePlanning (principal: Principal, answer: PlanAnswer): boolean {
+    return deps.modes?.switchTo(principal, answer === 'go-edits' ? 'edits' : 'manual') === true
   }
 
   /** An answer that is not a press ends the call: `closed` when the question was closed or the call is no longer wanted, else `denied`, which is all a no says. */
@@ -129,6 +157,16 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
 
   function ended (signal: AbortSignal): void {
     if (signal.aborted) throw closed()
+  }
+
+  /** Whether the person's mode answers the call itself: returns when it lets the call go, throws `denied` when it refuses it, and is false when the call asks. Each is counted. */
+  function settled (principal: Principal, view: CallView): boolean {
+    const mode = modeOf(principal)
+    const verdict = verdictOf(mode, view)
+    if (verdict === 'ask') return false
+    deps.counts?.answered(mode, verdict === 'go' ? 'went' : 'refused', [view.section])
+    if (verdict === 'refuse') throw denied()
+    return true
   }
 
   return {
@@ -144,20 +182,28 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
       if (state.declaring) throw fail('limit', 'a plan is waiting for the person')
       // A plan the agent declares takes the place of the one before it, whatever the person answers to the new one.
       plans.end(principal)
+      const mode = modeOf(principal)
       const views = read.steps.map((step) => ({ step, call: callViewOf(deps.view, step.code, step.fn) }))
       const asking = views.filter((entry) => entry.call !== null && entry.call.floor !== 'free')
-      if (asking.length === 0) {
-        plans.accept(principal, read.steps)
+      const sections = asking.map((entry) => (entry.call as CallView).section)
+      const verdicts = views.flatMap((entry) => entry.call === null ? [] : [verdictOf(mode, entry.call)])
+      if (!planCardShown(mode, verdicts)) {
+        // What Manual would have put to the person is answered by the mode. Such a plan is not kept as accepted: it covers nothing if the person later asks again.
+        if (asking.length === 0) plans.accept(principal, read.steps)
+        else deps.counts?.answered(mode, 'went', sections)
         return
       }
-      const sections = asking.map((entry) => (entry.call as CallView).section)
       state.declaring = true
       try {
         await inTurn(state, callerSignal, async (signal) => {
           ended(signal)
-          const card: PlanCard = { agent, steps: views.flatMap((entry) => entry.call === null ? [] : [cardStep(entry.call, entry.step)]), changed: false }
+          const card: PlanCard = { agent, steps: views.flatMap((entry) => entry.call === null ? [] : [cardStep(mode, entry.call, entry.step)]), changed: false, ...(mode === 'manual' ? {} : { mode }) }
           const answer = await ask(signal, async (asks) => await asks.planCard(card, signal))
-          if (answer === 'go' && !signal.aborted) {
+          if ((answer === 'go' || answer === 'go-edits') && !signal.aborted) {
+            if (mode === 'plan' && !leavePlanning(principal, answer)) {
+              note('plan', 'closed', sections)
+              throw denied()
+            }
             plans.accept(principal, read.steps)
             note('plan', 'accepted', sections)
             return
@@ -176,16 +222,20 @@ export function createAgentGate (deps: AgentGateDeps): AgentGate {
       const view = callViewOf(deps.view, call.code, call.fn)
       if (view === null) throw denied()
       if (view.floor === 'free') return
+      // A mode that answers by itself does so at once, with no place in the line. A call that asks is decided again at its turn, when the person may have changed the mode.
+      if (settled(call.principal, view)) return
       const state = held(call.principal)
       await inTurn(state, call.signal, async (signal) => {
         ended(signal)
+        if (settled(call.principal, view)) return
         let step = plans.covers(call.principal, view.moduleCode, view.fn)
         if (step === undefined) {
           const accepted = plans.accepted(call.principal)
           const added: PlanStep = { code: view.moduleCode, fn: view.fn, why: '' }
-          const card: PlanCard = { agent, steps: [...cardSteps(accepted), cardStep(view, added, true)], changed: true }
+          const mode = modeOf(call.principal)
+          const card: PlanCard = { agent, steps: [...cardSteps(mode, accepted), cardStep(mode, view, added, true)], changed: true, ...(mode === 'manual' ? {} : { mode }) }
           const answer = await ask(signal, async (asks) => await asks.planCard(card, signal))
-          if (answer !== 'go' || signal.aborted) {
+          if ((answer !== 'go' && answer !== 'go-edits') || signal.aborted) {
             note('plan', outcomeOf(answer, signal), [view.section])
             throw refusalOf(answer, signal)
           }

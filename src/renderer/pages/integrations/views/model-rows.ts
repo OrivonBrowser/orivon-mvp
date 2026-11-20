@@ -6,8 +6,10 @@ import { chevronDownIcon } from '../../shared/icons.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { ROW_BUTTONS } from '../model-words.js'
 import type { RowAction, RowModel } from '../models-model.js'
+import { modelChoice } from './model-choice.js'
+import type { ChoiceHandlers } from './model-choice.js'
 
-export interface RowHandlers {
+export interface RowHandlers extends ChoiceHandlers {
   /** Whether the question before Remove is open on this row. */
   confirming: (id: string) => boolean
   /** Whether a request for this row is under way: its buttons wait. */
@@ -69,6 +71,7 @@ export function modelRow (model: RowModel, handlers: RowHandlers): HTMLElement {
     h('div', { className: 'model-state' },
       h('span', { className: 'row-health model-health' }, h('span', { className: `dot ${DOT[model.health.tone]}` }), h('span', { textContent: model.health.words })),
       h('div', { className: 'model-actions' }, ...model.actions.filter((each) => !(asking && each.action === 'remove')).map((each) => actionButton(model, each.label, each.action, handlers)))),
+    modelChoice(model, handlers),
     asking ? question(model, handlers) : null)
   item.dataset['model'] = model.id
   return item

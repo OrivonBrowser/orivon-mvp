@@ -10,9 +10,11 @@ import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLookups, revertData } from './lookup-following.js'
 import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
-import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, readLogs, rangeTooLarge } from './log-reads.js'
+import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, TOO_SLOW, WHOLE_RETRY_MS, namedBlocks, readLogs, rangeTooLarge } from './log-reads.js'
+import type { LogReadDeps } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import { displayEndpoint } from './light-client/endpoint-mask.js'
+import { ASK_LOGS_METHOD } from './light-client/server-ask.js'
 import { serverTroublesOf } from './light-client/server-troubles.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
@@ -190,6 +192,38 @@ async function followedCall (params: readonly unknown[], source: EthSource, canc
 /** The pieces of a log query are made from timings of this clock; a test stands its own in. */
 const monotonicNow = (): number => performance.now()
 
+/** When each source may be asked for a whole range again, on the clock of the pieces, after a request for one failed. */
+const askedAgainAt = new WeakMap<EthSource, number>()
+
+/**
+ * What asks the execution servers once for a whole range, for `readLogs`, or nothing while the last such request of this source was one they cannot answer: a server that caps ranges
+ * would fail it for each range a page asks. The request is the light client's, through its own failover, and is waited on until `waitMs` or the call is cancelled. A wait that
+ * ran out is `TOO_SLOW`: it says nothing of what the servers can answer, so it is not remembered and the pieces, six requests to the same paced server, are not asked in its place.
+ */
+function wholeRange (source: EthSource, cancelled: AbortSignal | undefined, now: () => number): LogReadDeps['whole'] {
+  if ((askedAgainAt.get(source) ?? Number.NEGATIVE_INFINITY) > now()) return undefined
+  return async (filter, from, to, waitMs) => {
+    const timeout = AbortSignal.timeout(waitMs)
+    let why: string
+    try {
+      const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
+      const blocks = namedBlocks(await source.provider.request({ method: ASK_LOGS_METHOD, params: [filter], signal }), from, to)
+      if (blocks !== undefined) return blocks
+      why = 'the list is not one of logs of the range'
+    } catch (error) {
+      if (cancelled?.aborted === true) return undefined
+      if (timeout.aborted) {
+        console.error('[verifier] no list of logs for a whole range came from the execution servers before the call\'s time ended')
+        return TOO_SLOW
+      }
+      why = error instanceof Error ? error.message : String(error)
+    }
+    askedAgainAt.set(source, now() + WHOLE_RETRY_MS)
+    console.error(`[verifier] the execution servers gave no usable list of logs for a whole range (${loggedReason(why)}); its pieces are asked of the light client alone for ${String(WHOLE_RETRY_MS / 1000)} s`)
+    return undefined
+  }
+}
+
 /**
  * The logs of a range wide enough to be asked in pieces (`log-reads.ts`), or the reply that says why they cannot be. Only a light client's answers are checked, so a
  * test endpoint's is a single request as ever. Block numbers past what a number holds are asked whole: no chain has them.
@@ -197,14 +231,16 @@ const monotonicNow = (): number => performance.now()
 async function pieceWiseLogs (filter: Record<string, unknown>, span: { readonly from: bigint, readonly to: bigint }, source: EthSource, by: EthAnsweredBy, startedAt: number, deadlineMs: number, cancelled: AbortSignal | undefined, now: () => number): Promise<EthRpcReply | undefined> {
   if (source.by !== 'helios' || span.to - span.from + 1n <= BigInt(FIRST_PIECE_BLOCKS) || span.to > BigInt(Number.MAX_SAFE_INTEGER)) return undefined
   const budget = { nodes: 1 }
+  const whole = wholeRange(source, cancelled, now)
   const read = await readLogs(filter, Number(span.from), Number(span.to), startedAt, Math.max(0, deadlineMs - REPLY_MARGIN_MS), {
     request: async (piece) => await source.provider.request({ method: 'eth_getLogs', params: [piece] }),
     ready: async () => { await source.provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }) },
     convert: (log) => toJson(log, budget, 1),
     now,
-    ...(cancelled !== undefined && { cancelled })
+    ...(cancelled !== undefined && { cancelled }),
+    ...(whole !== undefined && { whole })
   })
-  return read.ok ? { ok: true, result: read.logs, answeredBy: { ...by, pieces: read.pieces } } : refused(read.reason)
+  return read.ok ? { ok: true, result: read.logs, answeredBy: { ...by, ...(read.pieces > 1 && { pieces: read.pieces }) } } : refused(read.reason)
 }
 
 /**

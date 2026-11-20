@@ -11,6 +11,7 @@ import { limitHasRow } from './use-groups.js'
 export const budgetsSection: EntrySection = {
   id: 'budgets',
   title: 'Daily limits',
+  column: 'main',
   order: 55,
   render: (_rows, ctx, entry) => {
     const rows = (entry.budgets ?? []).filter((limit) => !limitHasRow(entry, limit))

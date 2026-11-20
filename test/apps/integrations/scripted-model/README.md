@@ -65,7 +65,7 @@ A spec reaches `setMode`, `queueScripts`, `nodeState` and `resetNodeState` with 
 
 **What a page records.** `nodeState()` is `{ name, started, cancelled, left, requests }`: the functions it was asked (`models`, `respond`),
 those the browser withdrew, those whose stream it was given back, and for each request that passed the checks above its model, its number of
-messages, the first 200 characters of its last message (`last`) and the first 4,000 (`lastFull`), the first 20,000 characters of the text of every message, one per line (`allText`), the names of its tools, its images, the characters of its instructions (`instructions`) and the first 8,000 of them (`instructionsFull`), and its
+messages, the first 200 characters of its last message (`last`) and the first 4,000 (`lastFull`), the first 20,000 characters of the text of every message, one per line (`allText`), the names of its tools and the last 400 characters of each tool's description (`toolEnds`, by name), its images, the characters of its instructions (`instructions`) and the first 8,000 of them (`instructionsFull`), and its
 `conversationId`.
 
 **What it depends on.** Nothing at runtime beyond the page's own files.

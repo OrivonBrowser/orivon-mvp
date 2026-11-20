@@ -12,6 +12,8 @@ import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
 const ETH_ADDRESS = 'https://address-copy-fixture.eth/docs/a%20b?q=1&r=2#top'
+/** How the bar writes the name while no source is known for it: with no scheme. */
+const ETH_SHOWN = ETH_ADDRESS.replace(/^https:\/\//, '')
 const ETH_LINK = 'https://address-copy-fixture.eth.limo/docs/a%20b?q=1&amp;r=2#top'
 
 let http: FixtureServer
@@ -52,9 +54,9 @@ const written = async (app: App): Promise<Written[]> =>
 const writtenCount = async (app: App): Promise<number> =>
   await app.evaluate(() => (globalThis as unknown as { __written: unknown[] }).__written.length)
 
-async function visit (chrome: Page, address: string): Promise<void> {
+async function visit (chrome: Page, address: string, shown = address): Promise<void> {
   await clickAddressBarRetrying(chrome, address)
-  expect((await waitForTab(chrome, { address })).ok).toBe(true)
+  expect((await waitForTab(chrome, { address: shown })).ok).toBe(true)
 }
 
 const inputValue = async (chrome: Page): Promise<string> => await chrome.locator('#address').inputValue()
@@ -94,7 +96,7 @@ it('writes a .eth address as its own text and as a link to its eth.limo form, fr
   const { app, chrome } = await launchShell()
   try {
     await recordClipboard(app)
-    await visit(chrome, ETH_ADDRESS)
+    await visit(chrome, ETH_ADDRESS, ETH_SHOWN)
     const shown = await inputValue(chrome)
     expect(shown).toContain('address-copy-fixture.eth')
     const clip = { call: 'write', formats: { 'text/plain': shown, 'text/html': `<a href="${ETH_LINK}">${shown.replace(/&/g, '&amp;')}</a>` } }
@@ -123,7 +125,7 @@ it('leaves a copy of part of the address to the browser, and writes an ordinary 
   const { app, chrome } = await launchShell()
   try {
     await recordClipboard(app)
-    await visit(chrome, ETH_ADDRESS)
+    await visit(chrome, ETH_ADDRESS, ETH_SHOWN)
     expect(await copyEventPrevented(chrome, [0, 8])).toBe(false)
     expect(await copyEventPrevented(chrome, [3, (await inputValue(chrome)).length])).toBe(false)
     await delay(ABSENCE_SETTLE_MS)
@@ -146,7 +148,7 @@ it('leaves a copy of part of the address to the browser, and writes an ordinary 
 it.skipIf(process.platform === 'linux')('puts both formats on the real clipboard of this system when the whole address is copied', async () => {
   const { app, chrome } = await launchShell()
   try {
-    await visit(chrome, ETH_ADDRESS)
+    await visit(chrome, ETH_ADDRESS, ETH_SHOWN)
     const shown = await inputValue(chrome)
     await chrome.click('#address')
     await chrome.keyboard.press('ControlOrMeta+C')

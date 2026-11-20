@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_PLAN_LIMITS } from '../../../contracts/index.js'
 import { normaliseSpec } from '../../shell/question/question-spec.js'
-import { CHANGED_TITLE_END, GO_AHEAD, NOT_NOW, PLAN_TITLE_END, planCardSpec, type CardStep, type PlanCard } from '../plan-card.js'
+import { CHANGED_TITLE_END, GO_AHEAD, GO_AHEAD_EDITS, NOT_NOW, PLAN_TITLE_END, planCardSpec, type CardStep, type PlanCard } from '../plan-card.js'
 
 const step = (patch: Partial<CardStep> = {}): CardStep => ({ words: 'Keep files on this computer through IPFS', fn: 'add', why: 'Keep the note', asks: true, ...patch })
 const card = (patch: Partial<PlanCard> = {}): PlanCard => ({ agent: 'Helper', steps: [step()], changed: false, ...patch })
@@ -94,5 +94,64 @@ describe('planCardSpec', () => {
       const spec = planCardSpec(given)
       expect(normaliseSpec(spec)).toMatchObject({ detail: spec.detail, title: spec.title, buttons: ['Not now', 'Go ahead'], cancelId: NOT_NOW, guarded: [GO_AHEAD] })
     }
+  })
+})
+
+describe('the card in each mode', () => {
+  const MANUAL_MESSAGE = 'These are the steps it plans. You are asked again before each step that changes something. The agent\'s reasons below are its own words, not the browser\'s.'
+
+  it('is the card as it always was in Manual, and with no mode given', () => {
+    for (const given of [card(), card({ mode: 'manual' })]) {
+      const spec = planCardSpec(given)
+      expect(spec.message).toBe(MANUAL_MESSAGE)
+      expect(spec.buttons).toEqual(['Not now', 'Go ahead'])
+      expect(spec.guarded).toEqual([GO_AHEAD])
+    }
+  })
+
+  it('words the asking for Edit automatically, which asks only the steps marked, and keeps its two buttons', () => {
+    const spec = planCardSpec(card({ mode: 'edits', steps: [step({ asks: false }), step({ fn: 'pin' })] }))
+    expect(spec.message).toBe('These are the steps it plans. You are asked again before each step marked as asking you each time. The others go ahead without asking, because you chose Edit automatically. The agent\'s reasons below are its own words, not the browser\'s.')
+    expect(spec.detail).toContain('(add)\n')
+    expect(spec.detail).toContain('(pin), asks you each time')
+    expect(spec.buttons).toEqual(['Not now', 'Go ahead'])
+  })
+
+  it('ends Plan mode with three presses, the way out first and Escape answering it, and guards both that agree', () => {
+    const spec = planCardSpec(card({ mode: 'plan' }))
+    expect(spec.buttons).toEqual(['Keep planning', 'Go ahead, ask each change', 'Go ahead, edit automatically'])
+    expect([NOT_NOW, GO_AHEAD, GO_AHEAD_EDITS]).toEqual([0, 1, 2])
+    expect(spec.cancelId).toBe(NOT_NOW)
+    expect(spec.focus).toBe(NOT_NOW)
+    expect(spec.guarded).toEqual([GO_AHEAD, GO_AHEAD_EDITS])
+    expect(spec.title).toBe(`Helper ${PLAN_TITLE_END}`)
+  })
+
+  it('says in the Plan card that nothing it changes has happened, what each Go ahead leaves, and that the reasons are the agent\'s words', () => {
+    const spec = planCardSpec(card({ mode: 'plan' }))
+    expect(spec.message).toMatch(/Until you answer, the browser refuses every call that would change something/)
+    expect(spec.message).toMatch(/Go ahead, ask each change lets it start and asks you before each step that changes something/)
+    expect(spec.message).toMatch(/Go ahead, edit automatically also lets the steps that stay on this computer go without asking/)
+    expect(spec.message).toMatch(/its own words, not the browser's/)
+  })
+
+  it('marks a step that stays on this computer, and the steps that ask still say so', () => {
+    const spec = planCardSpec(card({ mode: 'plan', steps: [step({ stays: true }), step({ fn: 'pin' }), step({ words: 'Read files', fn: 'get', why: '', asks: false })] }))
+    expect(spec.detail).toContain('(add), asks you each time, stays on this computer')
+    expect(spec.detail).toContain('(pin), asks you each time\n')
+    expect(spec.facts?.[1]).toBe('Steps: 3, and 2 of them ask you each time')
+  })
+
+  it('keeps the card of a call outside the plan the same, two buttons, whatever the mode', () => {
+    for (const mode of ['manual', 'edits', 'auto'] as const) {
+      const spec = planCardSpec(card({ changed: true, mode, steps: [step({ fn: 'pin', added: true, why: '' })] }))
+      expect(spec.buttons).toEqual(['Not now', 'Go ahead'])
+      expect(spec.message).toMatch(/^This call is not in the plan you accepted/)
+    }
+  })
+
+  it('survives the cleaning every question passes through, three buttons whole', () => {
+    const spec = planCardSpec(card({ mode: 'plan' }))
+    expect(normaliseSpec(spec)).toMatchObject({ buttons: spec.buttons, cancelId: NOT_NOW, guarded: [GO_AHEAD, GO_AHEAD_EDITS], message: spec.message })
   })
 })

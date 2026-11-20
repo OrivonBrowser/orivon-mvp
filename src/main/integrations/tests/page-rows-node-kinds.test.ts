@@ -9,7 +9,7 @@ const MODULES: readonly ModuleFacts[] = [
   { code: 'IPFS_0_1', title: 'IPFS', kind: 'network-node', nodeKind: 'network' },
   { code: 'LLM_0_1', title: 'Language model', kind: 'network-node', nodeKind: 'other' },
   { code: 'ETH_NET_0_1', title: 'Ethereum network', kind: 'network-node', nodeKind: 'chain', profiles: { READONLY: ['read'] } },
-  { code: 'BTC_PRICE_0_1', title: 'Bitcoin price', kind: 'network-node', nodeKind: 'price' },
+  { code: 'BTC_PRICE_0_1', title: 'Bitcoin price', description: 'The price of bitcoin in a fiat currency.', kind: 'network-node', nodeKind: 'price' },
   { code: 'UNSAID_0_1', title: 'Says nothing', kind: 'network-node' },
   { code: 'NAMES_0_1', title: 'Names', kind: 'name-resolution' }
 ]
@@ -73,5 +73,30 @@ describe('the groups of network nodes, under the kind of their code', () => {
     const list = pageList(rows, MODULES)
     expect(list.rows.map((row) => row.key)).toEqual(['LLM_0_1', 'BTC_PRICE_0_1', 'IPFS_0_1'])
     expect(nodeGroups(list).slice(0, 3).map(([key]) => key)).toEqual(['BTC_PRICE_0_1', 'IPFS_0_1', 'ETH_NET_0_1'])
+  })
+})
+
+describe('what the group of a network node says of its code', () => {
+  const group = (list: ReturnType<typeof pageList>, key: string) => list.groups.find((each) => each.type === 'network-node' && each.key === key)
+
+  it('names the code by its module\'s title and says what it serves in the module\'s words', () => {
+    expect(group(pageList(ENTRIES, MODULES), 'BTC_PRICE_0_1')).toMatchObject({ title: 'Bitcoin price', serves: 'The price of bitcoin in a fiat currency.' })
+  })
+
+  it('names a code with a profile by its module, which serves the same', () => {
+    expect(group(pageList(ENTRIES, [{ code: 'ETH_NET_0_1', title: 'Ethereum network', description: 'Read the chain.', kind: 'network-node', nodeKind: 'chain', profiles: { READONLY: ['read'] } }]), 'ETH_NET_0_1_READONLY'))
+      .toMatchObject({ title: 'Ethereum network', serves: 'Read the chain.' })
+  })
+
+  it('says no words of a module that has none, and no title or words of a code no module of the browser holds', () => {
+    const list = pageList(ENTRIES, MODULES)
+    expect(group(list, 'IPFS_0_1')).toMatchObject({ title: 'IPFS' })
+    expect(group(list, 'IPFS_0_1')).not.toHaveProperty('serves')
+    expect(group(list, 'MYCOIN_0_1@x.eth')).not.toHaveProperty('title')
+    expect(group(list, 'MYCOIN_0_1@x.eth')).not.toHaveProperty('serves')
+  })
+
+  it('says them on no group of another type', () => {
+    expect(pageList(ENTRIES, MODULES).groups.filter((each) => each.type !== 'network-node').every((each) => !('title' in each) && !('serves' in each))).toBe(true)
   })
 })

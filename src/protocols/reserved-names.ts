@@ -64,7 +64,7 @@ export const NEVER_EXTERNAL_SCHEMES: readonly string[] = [
   'ms-msdt', 'search-ms'
 ]
 
-/** The link schemes the browser reads with a grammar of its own (`ROUTED_SCHEMES` in `src/main/integrations/builtins/link-schemes.ts`, held to this list by a unit test): none is hierarchical, so none can serve pages. */
+/** The link schemes the browser reads with a grammar of its own (each is one of `ROUTED_SCHEMES` in `src/main/integrations/builtins/link-schemes.ts`, which also holds `mailto`): none is hierarchical, so none can serve pages. */
 export const OWN_GRAMMAR_SCHEMES: readonly string[] = ['magnet', 'bitcoin', 'nostr']
 
 /**

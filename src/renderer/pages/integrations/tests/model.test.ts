@@ -400,6 +400,8 @@ describe('the words', () => {
     expect(refusalWords('built-in')).toContain('never removed')
     expect(refusalWords('not-switchable')).toBe('A payment is never available in a private window.')
     expect(refusalWords('not-saved')).toBe('That change could not be saved.')
+    expect(refusalWords('last-web3-engine')).toBe('Turn on another Web3 engine first: the address bar always searches with one.')
+    expect(refusalWords('last-web2-engine')).toBe('Turn on another Web2 engine first: the address bar always searches with one.')
     const noRoom = refusalWords('no-room')
     expect(noRoom).not.toBe(refusalWords('not-saved'))
     for (const part of ['Nothing was removed', 'no room left to keep safe the copies beside this one', 'not in the list may make room', 'move index.json out of the libraries folder of the profile and start it again']) expect(noRoom).toContain(part)

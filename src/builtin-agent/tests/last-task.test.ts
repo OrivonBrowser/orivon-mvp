@@ -30,6 +30,15 @@ describe('the most recent task, as the person may include it', () => {
     })
   })
 
+  it('states how many requests ran in each mode, as counts and nothing else, and none for a task that was told no mode', () => {
+    const found = lastTaskOf([conversation({ tasks: [task({ modes: { manual: 1, plan: 2 } })] })])
+    expect(found?.modes).toEqual({ manual: 1, plan: 2 })
+    expect(lastTaskOf([conversation()])).not.toHaveProperty('modes')
+    const hostile = lastTaskOf([conversation({ tasks: [task({ modes: { plan: 3, evil: 'what the person asked', edits: 0 } as never })] })])
+    expect(hostile?.modes).toEqual({ plan: 3 })
+    expect(JSON.stringify(hostile)).not.toContain('what the person asked')
+  })
+
   it('keeps a call the person said no to as declined, and a call that failed as failed', () => {
     const found = lastTaskOf([conversation({ tasks: [task({ steps: [model(10, ['plan', 'declined', 'the person did not allow it'], ['NAMES_0_2__setRecord', 'declined', 'refused: the person did not allow it'], ['IPFS_0_2__get', 'error', 'failed: took too long']), model(5)] })] })])
     expect(found?.steps[0]?.calls).toEqual([{ label: 'plan', outcome: 'declined' }, { label: 'NAMES_0_2 setRecord', outcome: 'declined' }, { label: 'IPFS_0_2 get', outcome: 'error' }])
@@ -127,6 +136,22 @@ describe('what the hidden page leaves in cookies', () => {
     const long = '日'.repeat(8000)
     const found = lastTaskOf([conversation({ messages: [{ role: 'user', text: long }, { role: 'assistant', text: long }] })])
     for (const value of lastTaskValues(found)) expect(value.length).toBeLessThanOrEqual(3000)
+    expect(parseLastTask(lastTaskValues(found))).toEqual(found)
+  })
+
+  it('carries the counts per mode through the cookies, and reads back no more of them than the four modes with whole numbers', () => {
+    const found = lastTaskOf([conversation({ tasks: [task({ modes: { manual: 4, edits: 1, plan: 2, auto: 7 } })] })])
+    expect(parseLastTask(lastTaskValues(found))?.modes).toEqual({ manual: 4, edits: 1, plan: 2, auto: 7 })
+    const json = (value: unknown): string[] => [Buffer.from(JSON.stringify(value)).toString('base64url')]
+    const base = { state: 'done', message: 'm', answer: null, tokens: 5, steps: [] }
+    expect(parseLastTask(json({ ...base, modes: { plan: 2, mine: 9, auto: -1, edits: 1.5, manual: '3' } }))?.modes).toEqual({ plan: 2 })
+    for (const modes of [null, 'plan', 3, [1], {}]) expect(parseLastTask(json({ ...base, modes }))).not.toHaveProperty('modes')
+    expect(parseLastTask(json(base))).not.toHaveProperty('modes')
+  })
+
+  it('fits the bound with the counts of the largest numbers a task can have', () => {
+    const found = lastTaskOf([conversation({ tasks: [task({ modes: { manual: 999_999, edits: 999_999, plan: 999_999, auto: 999_999 } })] })])
+    expect(bytes(JSON.stringify(found))).toBeLessThanOrEqual(MAX_INCLUDED_TASK_BYTES)
     expect(parseLastTask(lastTaskValues(found))).toEqual(found)
   })
 

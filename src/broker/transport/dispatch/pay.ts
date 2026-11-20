@@ -28,7 +28,7 @@ const PAY_FUNCTION = 'request'
 export async function acquirePayGrant (broker: Broker, origin: string, ctx: UseCtx | undefined, frame: object | null, caller: CodeGrantCaller, abandoned: AbortSignal): Promise<PayGrant> {
   await askForCodes(broker, origin, { codes: [PAY_CODE], groups: [PAY_GROUP] }, ctx, frame, caller, abandoned)
   const authorization = broker.use.authorize(origin, PAY_CODE, PAY_FUNCTION, [])
-  return { signal: authorization.signal, release: authorization.release }
+  return { signal: authorization.signal, release: authorization.release, standardOff: () => broker.use.standardOff(PAY_CODE) }
 }
 
 export async function dispatchPay (

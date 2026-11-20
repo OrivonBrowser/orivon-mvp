@@ -5,6 +5,8 @@ import type { AgentTool, StreamFn } from '@earendil-works/pi-agent-core'
 
 export interface Script {
   readonly text?: readonly string[]
+  /** A thinking block the step opens with: its words, or '' for the block with none that stands for a thought whose words were not shared. */
+  readonly thought?: string
   readonly calls?: ReadonlyArray<{ readonly id: string, readonly name: string, readonly args?: Record<string, unknown> }>
   readonly usage?: { readonly input: number, readonly output: number }
   /** The step waits for this before it ends; it ends at once when the loop aborts. */
@@ -52,15 +54,21 @@ export function scripted (scripts: readonly Script[] | ((index: number) => Scrip
       }
       if (options?.signal?.aborted === true) { finish('aborted', 'cancelled', false); return }
       events.push({ type: 'start', partial: message })
+      if (script.thought !== undefined) {
+        message.content.push({ type: 'thinking', thinking: script.thought })
+        events.push({ type: 'thinking_start', contentIndex: 0, partial: message })
+        events.push({ type: 'thinking_end', contentIndex: 0, content: script.thought, partial: message })
+      }
       if (script.text !== undefined && script.text.length > 0) {
         message.content.push({ type: 'text', text: '' })
-        events.push({ type: 'text_start', contentIndex: 0, partial: message })
+        const at = message.content.length - 1
+        events.push({ type: 'text_start', contentIndex: at, partial: message })
         for (const piece of script.text) {
-          const block = message.content[0]
+          const block = message.content[at]
           if (block?.type === 'text') block.text += piece
-          events.push({ type: 'text_delta', contentIndex: 0, delta: piece, partial: message })
+          events.push({ type: 'text_delta', contentIndex: at, delta: piece, partial: message })
         }
-        events.push({ type: 'text_end', contentIndex: 0, content: script.text.join(''), partial: message })
+        events.push({ type: 'text_end', contentIndex: at, content: script.text.join(''), partial: message })
       }
       for (const call of script.calls ?? []) {
         const toolCall = { type: 'toolCall' as const, id: call.id, name: call.name, arguments: (call.args ?? {}) as Record<string, never> }

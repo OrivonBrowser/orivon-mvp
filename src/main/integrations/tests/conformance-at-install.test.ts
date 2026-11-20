@@ -40,7 +40,10 @@ function filesOf (files: Record<string, Uint8Array>): ConformanceDeps['files'] {
 }
 
 const hexOf = (bytes: number[]): string => bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('')
-const runner = createDecoderRunner({ host: { request: async (job) => await runDecode(job) } })
+// The checks here are of what install does with a decoder's answers, not of the decode's own bounds (run-decode.test.ts), so the worker gets
+// a start and a deadline a loaded machine cannot outlast: the browser's own 1 s and 250 ms can run out there and leave a good decoder's vectors unchecked.
+const LOADED_MACHINE_MS = 30_000
+const runner = createDecoderRunner({ host: { request: async (job) => await runDecode(job, LOADED_MACHINE_MS, LOADED_MACHINE_MS) } })
 const registry = createStandardRegistry([])
 
 function depsOver (files: Record<string, Uint8Array>, over: Partial<ConformanceDeps> = {}): ConformanceDeps {

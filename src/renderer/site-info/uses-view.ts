@@ -81,7 +81,9 @@ function renderUseRow (row: CodeUseRow, index: number, callbacks: Pick<UsesPageC
     provider: row.provider,
     on: row.on,
     once: row.duration === 'this-time',
-    risk: row.risk
+    risk: row.risk,
+    // A grant of a standard switched off in Settings is drawn as a row that serves nothing, with the reason under it; its switch still takes the grant back.
+    ...(row.standardOff === true ? { standardOff: true as const } : {})
   }, toggle, renderBudget(row, callbacks.onBudget, state))
 }
 

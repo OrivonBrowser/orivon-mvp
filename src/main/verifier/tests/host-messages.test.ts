@@ -6,9 +6,8 @@ import { clampServedFrom } from '../../../protocols/verifier-host/provenance-lim
 
 describe('isFromHost name-scheme', () => {
   it.each([
-    ['swarm.eth', 'bzz'],
-    ['sub.name.eth', 'ipfs'],
-    ['server.eth', '']
+    ['swarm.eth', 'bzz'], ['sub.name.eth', 'ipfs'], ['record.eth', 'web3'],
+    ['another.eth', 'yggdrasil'], ['server.eth', 'https'], ['forgotten.eth', '']
   ])('accepts %s under %s', (host, scheme) => {
     expect(isFromHost({ type: 'name-scheme', host, scheme })).toBe(true)
   })
@@ -18,7 +17,9 @@ describe('isFromHost name-scheme', () => {
     ['an address host', { host: 'bafy.bzz.orivon', scheme: 'bzz' }],
     ['a name spelled in capitals', { host: 'Swarm.eth', scheme: 'bzz' }],
     ['a trailing dot', { host: 'swarm.eth.', scheme: 'bzz' }],
-    ['a scheme no protocol serves', { host: 'swarm.eth', scheme: 'gopher' }],
+    ['a scheme the browser keeps', { host: 'swarm.eth', scheme: 'gopher' }],
+    ['a scheme the shell opens its own pages by', { host: 'swarm.eth', scheme: 'orivon' }],
+    ['a word that could not be a scheme', { host: 'swarm.eth', scheme: 'Not A Scheme' }],
     ['a scheme with its separator', { host: 'swarm.eth', scheme: 'bzz://' }],
     ['no scheme', { host: 'swarm.eth' }],
     ['an empty scheme for an address host', { host: 'bafy.bzz.orivon', scheme: '' }],

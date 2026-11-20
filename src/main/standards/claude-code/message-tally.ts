@@ -52,6 +52,19 @@ export class MessageTally {
     return tokens
   }
 
+  /** What the answer is sure to have used so far, never more than it turns out to have used: each message's input, and its output as its last snapshot or its end gave it, with no bytes of it counted. */
+  known (): ModelUsage {
+    let input = 0
+    let output = 0
+    let cached = 0
+    for (const usage of this.usageOf.values()) {
+      input += usage.input
+      output += usage.output
+      cached += usage.cached
+    }
+    return { inputTokens: whole(input), outputTokens: whole(output), ...(cached > 0 ? { cachedInputTokens: whole(cached) } : {}) }
+  }
+
   /**
    * What the answer used: the final count of each message that ended, and for each other message the input it read and an output no lower than its snapshot
    * and its bytes seen. `floor` is the bytes of the output of `current` that something else saw (the calls it made), counted when it is higher.

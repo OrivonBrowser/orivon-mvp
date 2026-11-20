@@ -10,6 +10,11 @@ export interface PayGrant {
   readonly signal: AbortSignal
   /** Frees the broker's in-flight slot; safe to call twice. */
   release (): void
+  /**
+   * Whether the person has the standard of the payments switched off, read when asked. The right stays held while it is off and serves again when it is on, so
+   * this is a state the payment is told of and not an end of `signal`. Absent for a payment that rests on no right of a site (a link, the wallet's own send).
+   */
+  readonly standardOff?: () => boolean
 }
 
 export interface PayBegin {
