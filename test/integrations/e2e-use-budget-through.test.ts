@@ -7,7 +7,7 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-through.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, answeringWith, noNativeDialogs, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { openSite } from './code-support.js'
 import { RELAY_CODE, callCode, launchMeter, relayEntry, setRelayLimit } from './meter-support.js'
@@ -49,7 +49,7 @@ it('[app:use-budget-asked-through-integration] the question of a code an integra
   expect(await asked.outcome).toMatchObject({ handles: [{ code: RELAY_CODE }] })
 
   expect(await callCode(limited.site, limited.view, RELAY_CODE, 'relay', [ASK])).toEqual(ANSWERED)
-  expect(await callCode(limited.site, limited.view, RELAY_CODE, 'relay', [ASK]), 'sixty thousand is past the fifty the person set, though under half of the relay\'s day').toEqual(REFUSED)
+  expect(await answeringWith(run.app, 'Keep the limit', callCode(limited.site, limited.view, RELAY_CODE, 'relay', [ASK])), 'sixty thousand is past the fifty the person set, though under half of the relay\'s day: the person keeps the figure when asked').toEqual(REFUSED)
 
   const untouched = await openSite(run.app, run.chrome, 'through-untouched')
   const second = askUseTracked(untouched.site, untouched.view, [RELAY_CODE])
@@ -60,7 +60,7 @@ it('[app:use-budget-asked-through-integration] the question of a code an integra
   expect(await second.outcome).toMatchObject({ handles: [{ code: RELAY_CODE }] })
   expect(await callCode(untouched.site, untouched.view, RELAY_CODE, 'relay', [ASK])).toEqual(ANSWERED)
   expect(await callCode(untouched.site, untouched.view, RELAY_CODE, 'relay', [ASK]), 'under the hundred thousand it started from').toEqual(ANSWERED)
-  expect(await callCode(untouched.site, untouched.view, RELAY_CODE, 'relay', [ASK]), 'and refused once it has used them').toEqual(REFUSED)
+  expect(await answeringWith(run.app, 'Keep the limit', callCode(untouched.site, untouched.view, RELAY_CODE, 'relay', [ASK])), 'and refused once it has used them, the person keeping the figure when asked').toEqual(REFUSED)
   expect(await noNativeDialogs(run.app)).toEqual([])
   await limited.site.close()
   await untouched.site.close()

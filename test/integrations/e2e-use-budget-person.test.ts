@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, questionGone, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, answeringWith, noNativeDialogs, questionGone, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
@@ -71,7 +71,7 @@ it('[app:use-budget-asked-in-question] the question for a metered group says the
 
   expect(await callMeter(site, view, 'spend', [SIXTY])).toMatchObject({ ok: true })
   expect(await callMeter(site, view, 'spend', [SIXTY]), 'sixty is under the hundred the person set, so this one is answered although it takes the day past it').toMatchObject({ ok: true })
-  expect(await callMeter(site, view, 'spend', [SIXTY]), 'the budget the person set, not the default, is what was spent').toEqual(BUDGET_SPENT)
+  expect(await answeringWith(run.app, 'Keep the limit', callMeter(site, view, 'spend', [SIXTY])), 'the budget the person set, not the default, is what was spent: the site is asked, and the person keeps it').toEqual(BUDGET_SPENT)
   expect((await run.state()).asked, 'the provider was asked for the two answered calls and for no refused one').toEqual(['spend', 'spend'])
   expect(await noNativeDialogs(run.app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
@@ -81,7 +81,7 @@ it('[app:use-budget-held-in-settings] the Web3sites section shows the day\'s use
   const { site, view } = await run.consumer('meter-raiser', 100)
   expect(await callMeter(site, view, 'spend', [SIXTY])).toMatchObject({ ok: true })
   expect(await callMeter(site, view, 'spend', [SIXTY])).toMatchObject({ ok: true })
-  expect(await callMeter(site, view, 'spend', [SIXTY])).toEqual(BUDGET_SPENT)
+  expect(await answeringWith(run.app, 'Keep the limit', callMeter(site, view, 'spend', [SIXTY])), 'the person keeps the limit when asked').toEqual(BUDGET_SPENT)
 
   const settings = await openSettings(run.app, run.chrome, '/apps')
   const row = await openWeb3site(settings, 'Behaviour meter-raiser')
