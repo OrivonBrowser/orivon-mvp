@@ -64,11 +64,11 @@ describe('a grant that says no limit', () => {
     expect(built.use.budgets.holdings(AGENT)).toMatchObject([{ code: CODE, group: 'spend', budget: NO_DAILY_LIMIT, used: 5 * DEFAULT_DAILY_BUDGET, refused: 0 }])
   })
 
-  it('is stated by the report as no limit, with the day\'s use beside it', () => {
+  it('is stated by the report as no limit, with the day\'s use beside it and that the person set it', () => {
     const built = build()
     grantAgent(built, { spend: NO_DAILY_LIMIT })
     spend(built.use, 1234)
-    expect(built.use.budgets.readings()).toEqual([{ kind: 'integration', code: CODE, group: 'spend', used: 1234, budget: NO_DAILY_LIMIT, refused: 0 }])
+    expect(built.use.budgets.readings()).toEqual([{ kind: 'integration', code: CODE, group: 'spend', used: 1234, budget: NO_DAILY_LIMIT, refused: 0, figure: 'set' }])
   })
 
   it('still caps a site that reaches the holder at half of the default when the site has no figure, and counts what it spends', () => {
@@ -81,11 +81,13 @@ describe('a grant that says no limit', () => {
     expect(() => built.use.budgets.open(AGENT, CODE, 'spend')).not.toThrow()
   })
 
-  it('is not the default of a holder that was given none, which is still refused at the default', () => {
+  it('is what an integration that was given no figure has, and is never refused at the default a site is', () => {
     const built = build()
     grantAgent(built)
     spend(built.use, DEFAULT_DAILY_BUDGET)
-    expect(refusal(() => built.use.budgets.open(AGENT, CODE, 'spend'))).toMatchObject({ code: 'limit', platformCode: BUDGET_REASON })
+    spend(built.use, DEFAULT_DAILY_BUDGET)
+    expect(() => built.use.budgets.open(AGENT, CODE, 'spend')).not.toThrow()
+    expect(built.use.granted(AGENT)[0]).not.toHaveProperty('dailyBudget')
   })
 
   it('stays when the group is granted again without a budget', () => {
@@ -145,11 +147,14 @@ describe('setting, clearing and setting again', () => {
     expect(built.use.granted(AGENT)[0]?.dailyBudget).toBe(500)
   })
 
-  it('takes a wrong setting in an answer for the default, never for no limit', () => {
+  it('takes a wrong setting in an answer for the default of the holder\'s kind: no figure for an integration, the browser\'s number for a site', () => {
     for (const wrong of ['unlimited', null, Number.POSITIVE_INFINITY, 0]) {
       const built = build()
       grantAgent(built, { spend: wrong as never })
-      expect(built.use.granted(AGENT)[0]?.dailyBudget, String(wrong)).toBe(DEFAULT_DAILY_BUDGET)
+      expect(built.use.granted(AGENT)[0], String(wrong)).not.toHaveProperty('dailyBudget')
+      expect(built.use.budgets.holdings(AGENT)[0]?.budget, String(wrong)).toBe(NO_DAILY_LIMIT)
+      built.use.grant(SITE, built.use.plan(SITE, [CODE]), allow({ spend: wrong as never }))
+      expect(built.use.granted(SITE)[0]?.dailyBudget, String(wrong)).toBe(DEFAULT_DAILY_BUDGET)
     }
   })
 })

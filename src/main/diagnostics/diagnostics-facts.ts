@@ -22,6 +22,7 @@ import type { LogReads, OwnServers } from './light-client-facts.js'
 import { nameChangesStated, nameJudgementsStated } from './name-change-hook.js'
 import type { NameChanges, NameJudgements } from './name-change-hook.js'
 import { nameLookupsStated } from './name-lookup-hook.js'
+import { siteLimitStated, type SiteLimitCounts } from './site-limit-hook.js'
 import { nameRouterStated } from './name-router-hook.js'
 import type { NameRouterReading } from './name-router-hook.js'
 import type { NameLookups } from './name-lookup-hook.js'
@@ -293,6 +294,8 @@ export interface DiagnosticsFacts {
     readonly appSockets: readonly AppSocketReading[]
     readonly metered: readonly MeteredReading[]
     readonly budgetChanges: readonly BudgetChangeReading[]
+    /** What became of the question a site's spent daily limit puts to the person: counts for each fixed ending, never a site, a code or a number. */
+    readonly siteLimits: SiteLimitCounts
     readonly aiAgent: AgentReading
     readonly settings: Readonly<Record<string, string | boolean | number>>
     /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
@@ -422,7 +425,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), walletSends: sendsStated(facts.browser.walletSends) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), walletSends: sendsStated(facts.browser.walletSends) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(modelReadingStated),

@@ -160,11 +160,19 @@ export async function openLimitPage (run: ModelRun): Promise<Page> {
   return page
 }
 
-/** Sets the day's limit of tokens on the entry, or takes it off with an empty box. */
+/** Sets the day's limit of tokens on the entry, or takes it off with an empty box. The page draws the row again when what it shows changes, which drops a number typed in the one it replaces, so a number that does not enable Set is typed again. */
 export async function setDailyLimit (page: Page, text: string): Promise<void> {
   const row = page.locator(LIMIT_ROW)
-  await row.locator('.budget-input').fill(text)
   const set = row.getByRole('button', { name: /^Set the daily limit/ })
-  await waitFor(async () => await set.isEnabled())
-  await set.click()
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await row.locator('.budget-input').fill(text)
+    if (!(await waitFor(async () => await set.isEnabled(), 2_500))) continue
+    try {
+      await set.click({ timeout: 5_000 })
+      return
+    } catch {
+      // The row was drawn again under the pointer: type the number into the new one.
+    }
+  }
+  throw new Error(`the daily limit ${JSON.stringify(text)} could not be set: Set stayed off`)
 }

@@ -14,6 +14,7 @@ import { CLAUDE_CODE_ID } from '../../src/main/standards/claude-code/limits.js'
 import { selfSigned } from '../support/self-signed.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { answeringWith } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
@@ -180,7 +181,7 @@ it('[app:llm-0-1-site-budget-spent-reaches-it-as-limit] a site whose daily budge
     fixture.forget()
     expect(textOf(await siteRespond(poor.site, poor.view, asking('script:plain', SHARED)))).toBe('Hello, world')
     const before = posts() + started()
-    const refused = await siteRespond(poor.site, poor.view, asking('script:plain', SHARED))
+    const refused = await answeringWith(run.app, 'Keep the limit', siteRespond(poor.site, poor.view, asking('script:plain', SHARED)))
     expect(refused).toEqual({ ...nothing, error: { code: 'limit', message: 'the daily budget for this is spent' } })
     expect(JSON.stringify(refused.error)).not.toMatch(FORBIDDEN_WORDS)
     expect(posts() + started(), 'a refused call reaches no connection').toBe(before)

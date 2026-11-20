@@ -103,7 +103,7 @@ describe('what the built-in agent tells the model and the person', () => {
 
   it('says in words why a model did not answer', () => {
     expect(describeFailure('denied')).toContain('not allowed')
-    expect(describeFailure('budget')).toBe('The budget your AI model may spend for the agent is used up.')
+    expect(describeFailure('budget')).toBe('The daily limit you set for the agent\'s use of your AI model is used up. You can change it in the agent\'s entry under Integrations, on orivon://integrations.')
     expect(describeFailure('timeout')).toContain('too long')
     expect(describeFailure('invalid')).toContain('not in a form the browser accepts')
     expect(describeFailure('anything')).toContain('did not answer')

@@ -4,6 +4,7 @@
 // it is sent and decides nothing. A change comes in as a request from one of those two pages and is checked here before the broker is asked.
 // A site's panel also lists what the site used through each integration that spends a metered group for it, against the figure it is held
 // to, and takes a change of that figure; those lines are made and checked here the same way.
+import { parsePrincipal } from '../../broker/policy/principal.js'
 import { isGroupId, parseStandardCode } from '../../broker/policy/standard-code.js'
 import { isDailyBudget, MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, NO_DAILY_LIMIT } from '../../broker/grants/code-grant-storage.js'
 import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
@@ -39,7 +40,7 @@ export interface BudgetRow {
 
 /**
  * The rows of `holdings`, titled by `titleOf` (the module's title, or undefined for a module this browser no longer describes). `mayBeUnlimited`
- * is whether the holder is one the browser leaves uncapped: its rows say what an empty box means, and it can be cleared.
+ * is whether the holder is one the browser leaves uncapped (an integration): its rows say what an empty box means, and it can be cleared.
  */
 export function budgetRowsOf (holdings: readonly BudgetHolding[], titleOf: (code: string) => string | undefined, mayBeUnlimited = false): readonly BudgetRow[] {
   return holdings.map(({ code, group, unit, budget, used, refused }): BudgetRow => {
@@ -89,12 +90,14 @@ export interface BudgetSettings {
   readonly set: (holder: string, change: BudgetChange) => boolean
 }
 
+/** Whether the browser leaves a holder's daily limit off until the person sets one: an integration's, never a site's or an extension's. */
+const mayBeUnlimited = (holder: string): boolean => parsePrincipal(holder)?.kind === 'integration'
+
 /**
  * The settings over the broker's budgets. The broker is read at each call, because it is published after the pages start; until it is, a
- * holder has no rows and nothing is changed. `mayBeUnlimited` says which holders the browser leaves uncapped (the AI agent that comes with
- * it): their rows offer an empty box, and only they take a change to no limit.
+ * holder has no rows and nothing is changed. The rows of an integration offer an empty box, and only an integration takes a change to no limit.
  */
-export function budgetSettings (broker: () => { readonly use: Pick<BrokerUseMethods, 'budgets'> } | undefined, titleOf: (code: string) => string | undefined, mayBeUnlimited: (holder: string) => boolean = () => false): BudgetSettings {
+export function budgetSettings (broker: () => { readonly use: Pick<BrokerUseMethods, 'budgets'> } | undefined, titleOf: (code: string) => string | undefined): BudgetSettings {
   return {
     rowsFor: (holder) => {
       try {

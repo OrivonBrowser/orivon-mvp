@@ -14,7 +14,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -306,6 +306,14 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameLookups: wider } })
     expect(Object.keys(report.browser.nameLookups)).toEqual(['answered', 'refusedOffchain', 'failed'])
     expect(JSON.stringify(report.browser.nameLookups)).not.toMatch(/site\.eth|gateway/)
+  })
+
+  it('states what became of the question a site\'s spent daily limit raises as one count for each ending, and nothing else', () => {
+    expect(diagnostics.browser.siteLimits).toEqual({ shown: 4, kept: 1, raised: 2, settings: 1, closed: 1, notApplied: 0, wentOn: 3 })
+    const wider = { ...FACTS.browser.siteLimits, site: 'https://private.example', budget: 200_000 }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, siteLimits: wider } })
+    expect(Object.keys(report.browser.siteLimits)).toEqual(['shown', 'kept', 'raised', 'settings', 'closed', 'notApplied', 'wentOn'])
+    expect(JSON.stringify(report.browser.siteLimits)).not.toMatch(/private|200000/)
   })
 
   it('states how the wallet\'s send form did as one count for each ending, and nothing else', () => {
@@ -689,6 +697,16 @@ describe('meteredReadings', () => {
       { kind: 'site-through-integration', code: 'METER_0_1', group: 'spend', used: 30, budget: 100, refused: 0, figure: 'unasked' }
     ])
     expect(JSON.stringify(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, metered: listed } }).browser.metered)).not.toMatch(/private|integration:/)
+  })
+
+  it('states, for each holder, whether the person set its figure or it is the default of its kind, a number or no limit either way', () => {
+    const listed = meteredReadings([
+      { ...reading, kind: 'integration' as const, used: 9, budget: NO_DAILY_LIMIT, figure: 'unasked' as const },
+      { ...reading, kind: 'integration' as const, used: 8, budget: 50_000, figure: 'set' as const },
+      { ...reading, kind: 'site' as const, used: 7, budget: 200_000, figure: 'unasked' as const }
+    ])
+    expect(listed.map(({ kind, budget, figure }) => [kind, budget, figure])).toEqual([['integration', 'no limit', 'unasked'], ['integration', 50_000, 'set'], ['site', 200_000, 'unasked']])
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, metered: listed } }).browser.metered).toEqual(listed)
   })
 
   it('leaves the figure out of a reading that has none, so a holder\'s own reading keeps its six fields', () => {

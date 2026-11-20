@@ -1,32 +1,44 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
-import { DEFAULT_BUDGET_BY_HOLDER, budgetAmount, budgetOf, budgetWords, fitName, refusedWords, throughNote, throughWords, unaskedBudget, useWords } from '../daily-budget.js'
+import { DEFAULT_BUDGET_BY_HOLDER, askedBudget, budgetAmount, budgetOf, budgetWords, fitName, refusedWords, throughNote, throughWords, useWords } from '../daily-budget.js'
 
 describe('the budget a question starts from', () => {
-  it('is the browser\'s default for every kind of holder but the one that comes with the browser, which has no limit unless the person sets one', () => {
-    expect(DEFAULT_BUDGET_BY_HOLDER).toEqual({ site: DEFAULT_DAILY_BUDGET, integration: DEFAULT_DAILY_BUDGET, extension: DEFAULT_DAILY_BUDGET, 'ai-agent': 200_000, 'builtin-agent': NO_DAILY_LIMIT })
+  it('is the default of the holder\'s kind: the browser\'s number for a site and an extension, and no limit for an integration', () => {
+    expect(DEFAULT_BUDGET_BY_HOLDER).toEqual({ site: DEFAULT_DAILY_BUDGET, integration: NO_DAILY_LIMIT, extension: DEFAULT_DAILY_BUDGET })
   })
 
-  it('leaves an agent a site offers at the default, as any integration is', () => {
-    expect(budgetAmount('tokens', 'ai-agent')).toEqual({ value: 200_000, min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: 'tokens a day' })
+  it('starts an integration\'s box empty, with words that say an empty box is no limit', () => {
+    expect(budgetAmount('tokens', 'integration')).toEqual({ value: null, min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: 'tokens a day (empty means no limit)', emptyWords: 'No limit' })
   })
 
-  it('starts the built-in agent\'s box empty, with words that say an empty box is no limit', () => {
-    expect(budgetAmount('tokens', 'builtin-agent')).toEqual({ value: null, min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: 'tokens a day (empty means no limit)', emptyWords: 'No limit' })
-  })
-
-  it('names no number for a holder at the default, and no limit for the one the browser leaves uncapped, when its question carried none', () => {
-    expect(unaskedBudget('site')).toBeUndefined()
-    expect(unaskedBudget('integration')).toBeUndefined()
-    expect(unaskedBudget('extension')).toBeUndefined()
-    expect(unaskedBudget('ai-agent')).toBeUndefined()
-    expect(unaskedBudget('builtin-agent')).toBe(NO_DAILY_LIMIT)
+  it('starts a site\'s and an extension\'s box at the default, which an empty box is not an answer to', () => {
+    expect(budgetAmount('tokens', 'site')).toEqual({ value: 200_000, min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: 'tokens a day' })
+    expect(budgetAmount('tokens', 'extension')).toEqual({ value: 200_000, min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: 'tokens a day' })
   })
 
   it('is the row\'s number, between the floor and the ceiling every budget has, in the meter\'s unit', () => {
     expect(budgetAmount('tokens', 'site')).toEqual({ value: 200_000, min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: 'tokens a day' })
     expect(MIN_DAILY_BUDGET).toBeGreaterThan(0)
     expect(MAX_DAILY_BUDGET).toBe(1_000_000_000)
+  })
+})
+
+describe('askedBudget', () => {
+  it('records nothing for an integration\'s empty box, so it keeps reading as the default and the person is not taken to have chosen it', () => {
+    expect(askedBudget('integration', { r0: null }, 'r0', true)).toBeUndefined()
+  })
+
+  it('records a number the person typed, for any holder', () => {
+    expect(askedBudget('integration', { r0: 50_000 }, 'r0', true)).toBe(50_000)
+    expect(askedBudget('site', { r0: 50_000 }, 'r0')).toBe(50_000)
+    expect(askedBudget('extension', { r0: 1 }, 'r0')).toBe(1)
+  })
+
+  it('records nothing for a row that was asked no number, and refuses what is no budget as `budgetOf` does', () => {
+    expect(askedBudget('integration', undefined, 'r0', true)).toBeUndefined()
+    expect(askedBudget('site', {}, 'r0')).toBeUndefined()
+    expect(() => askedBudget('site', { r0: null }, 'r0')).toThrow(expect.objectContaining({ code: 'closed' }))
+    expect(() => askedBudget('integration', { r0: 0 }, 'r0', true)).toThrow(expect.objectContaining({ code: 'closed' }))
   })
 })
 

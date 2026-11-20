@@ -1,7 +1,7 @@
 // What the standards router and the providers it asks are made of: the context a provider is handed, what a provider is, who may answer a code, the
 // doors into the router and its options. Types only, so a provider imports them without the router.
 import type { Principal } from '../../broker/policy/principal.js'
-import type { RoutedStream, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
+import type { RoutedStream, SpentBudget, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { CallContext, CallingPage, CallLane } from '../../standards/call-context.js'
@@ -142,6 +142,22 @@ export interface StandardRouter extends StreamingUseRouter {
   readonly forBroker: StreamingUseRouter
 }
 
+/**
+ * A site's metered call that was refused for a figure the site has spent, put to the person. Main's alone: the router never hands it to a provider.
+ * `sender` is the web contents of the tab the chain began in, which the question is drawn over; `signal` fires when the call no longer waits (its asker
+ * left, or its own deadline came), and the question is then no longer owed an answer for this call.
+ */
+export interface SpentSiteAsk {
+  readonly spent: SpentBudget
+  /** The principal that was called: the site itself for its own figure, or the integration the figure is held through. */
+  readonly caller: Principal
+  readonly sender: number
+  readonly signal: AbortSignal
+}
+
+/** Resolves true when the person raised the figure, so the call goes on as if never refused; false for every other end, and the call is refused as it was. Never rejects. */
+export type AskSpentSite = (ask: SpentSiteAsk) => Promise<boolean>
+
 export interface StandardRouterOptions {
   readonly registry: StandardRegistryView
   readonly providers: ProviderTable
@@ -151,6 +167,8 @@ export interface StandardRouterOptions {
   readonly outcomes?: (() => ProviderOutcomes | undefined) | undefined
   /** The daily budgets of metered groups, read at each call because the broker that holds them starts after the router. */
   readonly budgets?: (() => UseBudgets | undefined) | undefined
+  /** Where a site's refused metered call is put to the person, read at each call because what draws the question starts after the router; absent, such a call is refused at once. */
+  readonly askSpent?: (() => AskSpentSite | undefined) | undefined
   /** Whether a call may go on to a provider paid for request by request after one paid for by a plan could not answer; absent, it may not. */
   readonly fallbackToPerRequest?: (() => boolean) | undefined
 }

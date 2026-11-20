@@ -5,7 +5,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { meteredModuleJson, moduleJson } from '../../../standards/tests/module-fixture.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
-import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET } from '../../grants/code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, NO_DAILY_LIMIT } from '../../grants/code-grant-storage.js'
 import { MeterLedger } from '../../grants/meter-ledger.js'
 import { extensionPrincipal, integrationPrincipal } from '../../policy/principal.js'
 import type { CodeGrantAnswer } from '../../use-contracts.js'
@@ -55,7 +55,7 @@ describe('budgets.holdings', () => {
     expect(use.budgets.holdings(SITE)).toEqual([])
     expect(use.budgets.holdings(OTHER)).toEqual([])
     use.grantPrincipal(ASSISTANT, use.plan(SITE, [CODE]), allow(CODE, ['spend']), { askedAtInstall: true })
-    expect(use.budgets.holdings(ASSISTANT)).toMatchObject([{ code: CODE, group: 'spend', budget: DEFAULT_DAILY_BUDGET, used: 0, refused: 0 }])
+    expect(use.budgets.holdings(ASSISTANT)).toMatchObject([{ code: CODE, group: 'spend', budget: NO_DAILY_LIMIT, used: 0, refused: 0 }])
     expect(use.budgets.holdings(EXTENSION)).toEqual([])
   })
 })
@@ -104,7 +104,7 @@ describe('budgets.changes', () => {
     const { use } = build()
     expect(counts(use)).toEqual({ site: 0, integration: 0, extension: 0 })
     use.grant(SITE, use.plan(SITE, [CODE]), allow(CODE, ['spend']))
-    use.grantPrincipal(ASSISTANT, use.plan(SITE, [CODE]), allow(CODE, ['spend'], { spend: DEFAULT_DAILY_BUDGET }), { askedAtInstall: true })
+    use.grantPrincipal(ASSISTANT, use.plan(SITE, [CODE]), allow(CODE, ['spend']), { askedAtInstall: true })
     expect(counts(use)).toEqual({ site: 0, integration: 0, extension: 0 })
     use.budgets.change(SITE, CODE, 'spend', 1000)
     use.budgets.change(OTHER, CODE, 'spend', 1000)
@@ -119,5 +119,13 @@ describe('budgets.changes', () => {
     use.grantPrincipal(ASSISTANT, use.plan(SITE, [CODE]), allow(CODE, ['spend'], { spend: 7000 }), { askedAtInstall: true })
     expect(counts(use)).toEqual({ site: 1, integration: 1, extension: 0 })
     expect(JSON.stringify(use.budgets.changes())).not.toContain('bisq')
+  })
+
+  it('counts the default number of a site as nothing the person set, and the same number for an integration as a choice, since an integration has no limit by default', () => {
+    const { use } = build()
+    use.grant(SITE, use.plan(SITE, [CODE]), allow(CODE, ['spend'], { spend: DEFAULT_DAILY_BUDGET }))
+    expect(counts(use)).toEqual({ site: 0, integration: 0, extension: 0 })
+    use.grantPrincipal(ASSISTANT, use.plan(SITE, [CODE]), allow(CODE, ['spend'], { spend: DEFAULT_DAILY_BUDGET }), { askedAtInstall: true })
+    expect(counts(use)).toEqual({ site: 0, integration: 1, extension: 0 })
   })
 })
