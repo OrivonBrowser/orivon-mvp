@@ -50,7 +50,7 @@ describe('the code-grant question: the answer to a row that covers several codes
   })
 
   it('tells the wallet every code and group a row stands for, so a merged row never hides one behind another', async () => {
-    const offer = vi.fn(async () => undefined)
+    const offer = vi.fn(async (..._asked: unknown[]) => undefined)
     const wallet = { marksUnknown: () => false, offer } as unknown as WalletConnect
     askQuestion.mockResolvedValueOnce(pressed(2, ['r0']))
     await createCodeGrantPrompt({ factsOf, wallet })(ORIGIN, planOf(entry('ETH_NET_0_1_READONLY', ['read', 2]), entry('ETH_NET_0_1', ['read', 2])), caller, signal())

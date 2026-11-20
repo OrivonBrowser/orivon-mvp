@@ -198,7 +198,7 @@ function foldSame (items: readonly BuiltRow[]): BuiltRow[] {
     folded[at] = {
       ...held,
       row: { ...held.row, also: [...held.row.also ?? [], same.pair] },
-      choice: { ...held.choice, risk: riskier.choice.risk, tag: `${codes[0] ?? ''} +${String(codes.length - 1)}`, detail: `Covers ${codes.join(', ')}\n${held.same.rest}` },
+      choice: { ...held.choice, ...(riskier.choice.risk === undefined ? {} : { risk: riskier.choice.risk }), tag: `${codes[0] ?? ''} +${String(codes.length - 1)}`, detail: `Covers ${codes.join(', ')}\n${held.same.rest}` },
       softened: riskier.softened,
       base: riskier.base,
       parts
