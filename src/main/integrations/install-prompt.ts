@@ -23,6 +23,7 @@ import type { PlannedGrant } from './install-plan.js'
 import { onlyReads } from './planned-uses.js'
 import type { PlannedGroup, PlannedUse } from './planned-uses.js'
 import { CHANNEL_WORDS } from './reach-tables.js'
+import { UNPACKED_SOURCE_FACT, unpackedOriginLine, unpackedPlaceOf } from './unpacked-words.js'
 
 /** The buttons, by index. */
 export const CANCEL = 0
@@ -68,9 +69,18 @@ export function startsOffNote (list: readonly PromptItem[], rows: readonly Promp
   return off ? ` ${READS_START_ON_WORDS}` : ''
 }
 
+/** Where the files come from when no site offers them: a folder on this computer, which the question names in place of the site. */
+export interface PromptSource {
+  readonly kind: 'unpacked'
+  /** The folder's path. */
+  readonly folder: string
+}
+
 export interface PromptModel {
   /** The offering site's canonical origin. */
   readonly origin: string
+  /** Set for files that no site offers (a folder loaded for testing): the question names the folder, and its first line says where the files are from. */
+  readonly source?: PromptSource
   readonly score: SofteningAnswer
   readonly items: readonly PromptItem[]
   /** An AI agent is among the items and the person has AI agents switched off: adding it turns them on, and the question says so. */
@@ -252,6 +262,7 @@ const connectionFact = (list: readonly PromptItem[]): string | undefined => {
 /** The question for `list`, which has to fit (`fits`). With several integrations, each row begins its detail with the name of the one it belongs to. */
 export function describeInstall (model: PromptModel, list: readonly PromptItem[] = model.items): PromptContent {
   const display = formatOriginForDisplay(model.origin)
+  const place = model.source === undefined ? display : unpackedPlaceOf(model.source.folder)
   const softening = softeningOf(model.score)
   const built = list.flatMap((item, index) => [
     ...item.grants.map((grant) => grantRow(item, index, grant, softening)),
@@ -262,6 +273,7 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
   const connection = connectionFact(list)
   // The panel keeps the first MAX_FACTS: what a person decides on comes before the line that says nothing is used.
   const facts = [
+    ...(model.source === undefined ? [] : [UNPACKED_SOURCE_FACT]),
     ...warningFacts(model.score.warnings ?? []),
     scoreFact(model.score),
     ...(checked === undefined ? [] : [checked]),
@@ -279,9 +291,9 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
     rows: built.map((entry) => entry.row),
     question: {
       kind: 'consent',
-      origin: display,
-      title: single === undefined ? `Add ${String(list.length)} integrations from ${display} to your browser?` : `Add ${single.name} to your browser?`,
-      message: `${single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${display} will be used by your browser for every site.`}${model.turnsAgentsOn === true ? ` AI agents are off in your browser, and adding ${single === undefined ? 'an AI agent' : single.name} turns them on.` : ''}${startsOffNote(list, built.map((entry) => entry.row), choices)}`,
+      origin: model.source === undefined ? display : unpackedOriginLine(model.source.folder),
+      title: single === undefined ? `Add ${String(list.length)} integrations from ${place} to your browser?` : model.source === undefined ? `Add ${single.name} to your browser?` : `Add "${single.name}" from ${place} to your browser?`,
+      message: `${single === undefined ? 'These will be used by your browser for every site.' : `${single.name} from ${place} will be used by your browser for every site.`}${model.turnsAgentsOn === true ? ` AI agents are off in your browser, and adding ${single === undefined ? 'an AI agent' : single.name} turns them on.` : ''}${startsOffNote(list, built.map((entry) => entry.row), choices)}`,
       choices,
       facts,
       ...(single?.icon === undefined ? {} : { icon: single.icon }),

@@ -26,7 +26,8 @@ describe('placeFor', () => {
     ['/type/link-scheme', { view: 'type', type: 'link-scheme' }],
     ['/health', { view: 'health' }],
     ['/loading', { view: 'loading' }],
-    ['/models', { view: 'models' }]
+    ['/models', { view: 'models' }],
+    ['/unpacked', { view: 'unpacked' }]
   ])('reads %s', (path, place) => {
     expect(placeFor(`${IN}${path}`)).toEqual({ place, canonical: null })
   })
@@ -85,7 +86,7 @@ describe('placeFor', () => {
 
 describe('pathFor', () => {
   it('is the inverse of placeFor', () => {
-    for (const path of ['', '/type/dashboard', '/type/library', '/type/web3-score', '/type/extension', '/type/extension/shortcuts', '/health', '/loading', `/entry/${encodeURIComponent('https://a.example#b')}`]) {
+    for (const path of ['', '/type/dashboard', '/type/library', '/type/web3-score', '/type/extension', '/type/extension/shortcuts', '/health', '/loading', '/unpacked', `/entry/${encodeURIComponent('https://a.example#b')}`]) {
       expect(pathFor(placeFor(`${IN}${path}`).place)).toBe(`${IN}${path}`)
     }
     const url = new URL(`${IN}/type/extension/details?id=a%20b%26c`, 'orivon://settings')

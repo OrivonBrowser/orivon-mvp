@@ -18,14 +18,24 @@ export type StreamShapeCheck =
   | { readonly ok: false, readonly reason: string, readonly tooBig?: true }
 
 class Refusal extends Error {
-  constructor (message: string, readonly tooBig = false) { super(message) }
+  readonly tooBig: boolean
+  constructor (message: string, tooBig = false) {
+    super(message)
+    this.tooBig = tooBig
+  }
 }
 
 /** Counts bytes against `budget` as a value is read; throws a Refusal past it. `bound` names what the budget bounds. */
 class Meter {
   used = 0
   readonly #buffers = new Set<ArrayBufferLike>()
-  constructor (private readonly budget: number, private readonly bound = 'one call may carry') {}
+  private readonly budget: number
+  private readonly bound: string
+  constructor (budget: number, bound = 'one call may carry') {
+    this.budget = budget
+    this.bound = bound
+  }
+
   add (bytes: number, path: string): void {
     this.used += bytes
     if (this.used > this.budget) throw new Refusal(`${path}: past the ${this.budget} bytes ${this.bound}`, true)

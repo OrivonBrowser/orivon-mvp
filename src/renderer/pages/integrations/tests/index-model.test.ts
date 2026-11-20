@@ -25,7 +25,7 @@ describe('indexGroups', () => {
     const groups = indexGroups(INDEX, SNAPSHOT)
     expect(groups.map((group) => group.length)).toEqual([items.length - 1, 1])
     expect(groups[1]?.[0]?.id).toBe('health')
-    expect(groups[0]?.at(-1)?.id).toBe('library')
+    expect(groups[0]?.at(-1)?.id).toBe('unpacked')
   })
 
   it('leaves out a group with no row, however many separators stand together', () => {
@@ -48,6 +48,14 @@ describe('indexGroups', () => {
     expect(byId('loading')?.count).toBeNull()
     expect(byId('library')?.count).toBeNull()
     expect(byId('health')?.count).toBeNull()
+  })
+
+  it('counts the folders of Unpacked only while its switch is on', () => {
+    const count = (snapshot: Snapshot) => indexGroups(INDEX, snapshot).flat().find((link) => link.id === 'unpacked')?.count
+    expect(count({ ...SNAPSHOT, unpacked: { on: true, count: 2 } })).toBe(2)
+    expect(count({ ...SNAPSHOT, unpacked: { on: true, count: 0 } })).toBe(0)
+    expect(count({ ...SNAPSHOT, unpacked: { on: false, count: 2 } })).toBeNull()
+    expect(count(SNAPSHOT)).toBeNull()
   })
 
   it('lights the dot of Health when something needs the person, and of no other row', () => {

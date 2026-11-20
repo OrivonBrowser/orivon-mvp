@@ -37,6 +37,8 @@ export interface DetailFactsSources {
   readonly updateHeldBack?: DetailFacts['updateHeldBack']
   /** Whether a record this version cannot read holds the files of a site. */
   readonly keptFiles?: DetailFacts['keptFiles']
+  /** The folder an unpacked origin is served from, read at each ask, since the install starts after the pages. */
+  readonly folderName?: DetailFacts['folderName']
 }
 
 /** The provider that answers for a row: a built-in's is bound at start, an installed one is told apart by its row's id. */
@@ -83,6 +85,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices }),
     ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged }),
     ...(sources.updateHeldBack === undefined ? {} : { updateHeldBack: sources.updateHeldBack }),
-    ...(sources.keptFiles === undefined ? {} : { keptFiles: sources.keptFiles })
+    ...(sources.keptFiles === undefined ? {} : { keptFiles: sources.keptFiles }),
+    ...(sources.folderName === undefined ? {} : { folderName: sources.folderName })
   }
 }

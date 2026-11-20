@@ -14,9 +14,8 @@ presses records the file (`../local-files/`) and grants all it declares (`ADR-00
 `app-updates.ts` is what happens to an installed app whose name moved (`ADR-0056`): it judges an
 `update-available` verified or not (`../../trust/app-update-trust.ts`), asks through `../consent/`,
 applies the offered root on Yes or a confirmed Trust & Force, and reloads every tab on the origin. From the yes, every open tab of the origin is covered at once
-(`update-cover.ts`, over `../app-setup/tab-screens.ts`) with "Updating <app>" and both versions; an install reloads each tab from the network and takes the
-cover away when the new page is ready, and anything else takes it away at once, with the old version untouched.
-`update-watch.ts` looks again at each origin it is given: every 5 minutes at each origin with an open app tab, and, for the integrations a site offered, every 30 minutes at each origin one was added from whether or not a tab is open (`../integrations/integration-updates.ts`), leaving out an origin the person routed through a tunnel; and
+(`update-cover.ts`, over `../app-setup/tab-screens.ts`) with "Updating <app>" and both versions, until the new page is ready or the update fails (Design notes).
+`update-watch.ts` looks again at each origin it is given: every 5 minutes at each origin with an open app tab, and, for the integrations a site offered, every 30 minutes at each origin one was added from whether or not a tab is open (`../integrations/integration-updates.ts`), leaving out what `watch-paused.ts` names (a tunnel-routed origin, an unpacked folder); and
 `dialog-caller.ts` is how a question finds the tab that raised it.
 
 `integration-install-subsystem.ts` builds the install of a site's integrations (`../integrations/`): the store of the bundles they run from, the decoder
@@ -31,7 +30,7 @@ others -- `granted-origin-csp.ts` included -- must not. `update-cover.ts` import
 `policy/origin.ts`, `policy/update.ts`, `policy/manifest-patterns.ts`, `grants/origin-hash.ts`,
 `transport/token-bucket.ts`), [`../../loader/`](../../loader/) (`index.ts` type,
 `manifest/manifest.ts`, `electron/serve.ts`'s `liveCspHeaderFor` and
-`isOriginServedFromCacheSync`), [`../app-setup/`](../app-setup/) (`TabScreens`, a type; the screens `update-cover.ts` is given), [`../integrations/`](../integrations/) (the install and removal of a site's integrations, which `integration-install-subsystem.ts` wires), [`../verifier/`](../verifier/) (`forgetCodeFiles`, the subsystem file only), [`../diagnostics/problem-hook.ts`](../diagnostics/problem-hook.ts) (`first-visit.ts` notes an app it could not set up), [`../../trust/ddoc.ts`](../../trust/ddoc.ts) (`ddocVerdict`), [`../browsing/shown-name.ts`](../browsing/shown-name.ts) (`shownAt`, the name an offer is shown at), [`../consent/`](../consent/) (`install-consent*`,
+`isOriginServedFromCacheSync`), [`../app-setup/`](../app-setup/) (`TabScreens`, a type; the screens `update-cover.ts` is given), [`../integrations/`](../integrations/) (the install and removal of a site's integrations, which `integration-install-subsystem.ts` wires), [`../verifier/`](../verifier/) (`forgetCodeFiles`, the subsystem file only), [`../unpacked/`](../unpacked/) (the subsystem file only), [`../diagnostics/problem-hook.ts`](../diagnostics/problem-hook.ts) (`first-visit.ts` notes an app it could not set up), [`../../trust/ddoc.ts`](../../trust/ddoc.ts) (`ddocVerdict`), [`../browsing/shown-name.ts`](../browsing/shown-name.ts) (`shownAt`, the name an offer is shown at), [`../consent/`](../consent/) (`install-consent*`,
 `update-outcomes*`), [`../dev/`](../dev/) (`dev-mode.ts`, `eth-resolver.ts`'s name pattern, `score-levels.ts`),
 [`../extensions/extensions-subsystem.ts`](../extensions/extensions-subsystem.ts)'s `ExtensionsApi` type (`site-extensions.ts` turns it into what the integrations' install is handed), [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
 `extensionNamesForOrigin` (the extensions disclosure, `docs/planning/extensions-exploration.md`, wired into

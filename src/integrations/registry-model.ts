@@ -4,6 +4,7 @@
 import type { Integration, IntegrationType, IntegrationWidget, StandardCode } from '../contracts/index.js'
 import type { LibraryRef } from '../libraries/library-ref.js'
 import type { Principal } from '../broker/policy/principal.js'
+import { isUnpackedOrigin } from './unpacked-origin.js'
 
 export const ENTRY_STATES = ['on', 'off', 'ask', 'idle'] as const
 export type EntryState = typeof ENTRY_STATES[number]
@@ -212,9 +213,9 @@ export function defaultFor (entries: readonly IntegrationEntry[], type: Integrat
   return entriesOf(entries, type, key).find((entry) => entry.isDefault === true && entry.state === 'on')
 }
 
-/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, and an installed row does not; a payment never does). */
+/** Whether a private window runs the row: the person's answer, else the default (a built-in does, apart from an Account, and an installed row does not; a payment and a folder loaded for testing never do). */
 export function allowedInPrivateWindows (entry: IntegrationEntry): boolean {
-  if (entry.type === 'payment') return false
+  if (entry.type === 'payment' || (entry.origin !== undefined && isUnpackedOrigin(entry.origin))) return false
   return entry.privateWindows ?? (entry.builtIn && entry.type !== 'account' && entry.type !== 'ai-agent')
 }
 

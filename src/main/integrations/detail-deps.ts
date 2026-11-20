@@ -13,6 +13,7 @@ import { detailFactsOf } from './detail-facts.js'
 import type { IntegrationsDomainDeps } from './integrations-domain.js'
 import { needsKeptFiles } from './kept-files.js'
 import { defaultHealth } from './page-rows.js'
+import { unpackedFolderName } from './unpacked-deps.js'
 
 export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps, 'detail'> {
   const standards = ctx.standards
@@ -27,6 +28,7 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       keyChanged: (principal) => accountKeyPinsOf(ctx).changed(principal),
       updateHeldBack: (origin) => ctx.integrationInstall?.updates?.heldBack(origin),
       keptFiles: (origin, declaration) => ctx.integrations !== undefined && needsKeptFiles(ctx.integrations.keptHoldOf(origin), declaration),
+      folderName: unpackedFolderName(ctx),
       skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
       // Health is published after the pages start, so it is read at each ask.
       serves: (entry) => ctx.integrationHealth?.serves(entry) ?? true,

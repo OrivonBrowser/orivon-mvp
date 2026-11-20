@@ -21,7 +21,13 @@ class Refused extends Error {}
 
 class Reader {
   position: number
-  constructor (readonly bytes: Uint8Array, start: number, readonly end: number) { this.position = start }
+  readonly bytes: Uint8Array
+  readonly end: number
+  constructor (bytes: Uint8Array, start: number, end: number) {
+    this.bytes = bytes
+    this.end = end
+    this.position = start
+  }
 
   byte (): number {
     if (this.position >= this.end) throw new Refused('the module ends inside a section')
