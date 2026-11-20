@@ -73,6 +73,7 @@ vi.mock('electron', () => ({
 }))
 
 const { TabManager } = await import('../tabs.js')
+const { WebContentsView } = await import('electron')
 const { noteDocumentRequest } = await import('../page-referrer-policy.js')
 const { READ_TIMEOUT_MS, SESSION_STORAGE_CARRY_FLAG, SESSION_STORAGE_READ_CHANNEL, takeHeldStorage, takeStorageReport } = await import('../session-storage-handoff.js')
 
@@ -237,6 +238,18 @@ describe('a swap after the page committed carries its sessionStorage to the view
     await Promise.resolve()
     expect(createdViews).toHaveLength(1)
     expect(manager.activeWebContents()).toBe(site.webContents)
+  })
+
+  it('logs a swap that fails once the page has answered, leaves the tab on the view it had, and rejects nothing', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { manager, site, page } = letIn()
+    site.webContents.emit('did-navigate', {}, page)
+    vi.mocked(WebContentsView).mockImplementationOnce(function () { throw new Error('no view') })
+    answer(site, [['challenge', 'one']])
+    await vi.waitFor(() => { expect(logged).toHaveBeenCalledWith(expect.stringContaining('failed'), expect.any(Error)) })
+    expect(manager.activeWebContents()).toBe(site.webContents)
+    expect(createdViews).toHaveLength(1)
+    logged.mockRestore()
   })
 
   it('makes no swap when the view was closed while the page was being asked', async () => {

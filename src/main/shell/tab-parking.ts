@@ -153,7 +153,7 @@ export function repartitionView (
     // Still where the move began: another swap, a page that went on, a closed view or tab make it moot.
     if (record.view !== oldView || oldView.webContents.isDestroyed() || oldView.webContents.getURL() !== shownAt || host.isClosing()) return
     swapView(id, record, target, nextPartition, step, referrer, snapshot)
-  })
+  }).catch((error: unknown) => { console.error('[shell] a view swap that waited for the page\'s sessionStorage failed:', error) })
 }
 
 function swapView (
