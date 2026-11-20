@@ -175,8 +175,6 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
   })
 }
 
-// Rows are listed broadest first (`RISK_ORDER`), so the list's scroll never hides the row that matters most; among equals the page's order stands.
-
 interface BuiltRow extends RowItem {
   /** The codes the row stands for, with what the registry says of each, the first being the row's own. */
   readonly parts: ReadonlyArray<{ readonly entry: PlanCode, readonly facts: CodeFacts | undefined }>
@@ -227,6 +225,7 @@ function builtRows (plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningF
  * A row of a metered group carries the daily budget `holder` starts from, for the person to change, when `holder` is given; without it the row asks no number.
  */
 export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts, holder?: BudgetHolder): CodeGrantContent {
+  // Broadest first, so the list's scroll never hides the row that matters most; among equals the page's order stands.
   const built = builtRows(plan, factsOf, softening, holder).sort((a, b) => RISK_ORDER[b.base] - RISK_ORDER[a.base])
   const parts = built.flatMap((item) => item.parts)
   const asked = new Set(parts.map((part) => part.entry.code))
