@@ -28,7 +28,7 @@ const OG_NAMES: PreinstalledSite = {
   address: 'example-names.eth',
   folder: 'example-names',
   ids: ['example-names'],
-  bundleHash: 'sha256:a19cfd4bf627709d01b2efeea9d67674bfb4ce4f73137160d6f037f0597391f4',
+  bundleHash: 'sha256:b566e1c1de8cdf18a4bfe9bb36d8dbe0218fa3d694a1ec51b9b0106a8c0fd0db',
   publisher: { kind: 'ens', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
 }
 
