@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CHIPS, MAX_PAIRS, guiAddressOf, infoPathOf, markOf, originWords, pairsOf, providersOf, providesOf, shelfCardOf, shortTitle, tintOf } from '../package-model.js'
+import { MAX_CHIPS, MAX_PAIRS, guiAddressOf, infoPathOf, isUnpackedCard, markOf, originWords, pairsOf, providersOf, providesOf, shelfCardOf, shortTitle, tintOf } from '../package-model.js'
 import type { IntegrationRow, IntegrationType, PackageCard, PackageMember } from '../types.js'
 
 const member = (type: IntegrationType, name: string, extra: Partial<PackageMember> = {}): PackageMember => ({ type, name, ...extra })
@@ -81,6 +81,14 @@ describe('the words and links of a card', () => {
     expect(originWords({ builtIn: true })).toBe('Built in')
     expect(originWords({ builtIn: false, site: 'prices.example', origin: 'https://prices.example' })).toBe('From prices.example')
     expect(originWords({ builtIn: false, origin: 'https://prices.example' })).toBe('From https://prices.example')
+  })
+
+  it('names a folder loaded for testing by its folder, with no "From", for no site offers it', () => {
+    const origin = 'https://my-names-abababababab.unpacked.invalid'
+    expect(isUnpackedCard({ origin })).toBe(true)
+    expect(originWords({ builtIn: false, site: 'Unpacked · my-names', origin })).toBe('Unpacked · my-names')
+    expect(originWords({ builtIn: false, origin })).toBe('Unpacked')
+    expect(isUnpackedCard({ origin: 'https://prices.example' })).toBe(false)
   })
 
   it('has Open GUI only for a package that has a page, and the addresses the page serves', () => {

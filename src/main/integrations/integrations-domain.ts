@@ -146,7 +146,7 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
   const kept = keptCommands(service, deps)
-  const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }) })
+  const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }), ...(deps.detail?.folderName === undefined ? {} : { folderName: deps.detail.folderName }) })
   const found = foundCommands(service, deps.found ?? (() => undefined))
   const linkChoices = linkChoiceCommands(service, (row) => deps.revocationOf?.(row) !== undefined, deps.linkChosen)
   const unpacked = unpackedCommands(service, deps)

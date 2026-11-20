@@ -10,7 +10,7 @@ import type { TypeFacts } from '../index-model.js'
 import { vettedIcon } from '../../shared/service-icon.js'
 import { groupsOf, grantsOf, integrationCountWords, levelWords, linesOf, MAX_DETAILED, NOT_INSTALLED, orvintLinkOf, plainLink, providedOf, UNAVAILABLE_WORDS } from '../package-info-model.js'
 import type { InfoGroup, InfoMember } from '../package-info-model.js'
-import { guiAddressOf, markOf, originWords, tintOf } from '../package-model.js'
+import { guiAddressOf, isUnpackedCard, markOf, originWords, tintOf } from '../package-model.js'
 import { isCard, vettedIcons } from '../packages-feed.js'
 import type { EntryDetail, IndexItem, IntegrationType, LevelFact, PackageAnswer, PackageDetail, PageContext, PageView, Reply, Snapshot } from '../types.js'
 import { markView } from './mark-view.js'
@@ -74,7 +74,7 @@ async function read (name: string, ctx: PageContext): Promise<Outcome> {
 function originView (detail: PackageDetail): HTMLElement {
   const origin = h('span', { className: 'pwo-origin' })
   const site = detail.builtIn ? undefined : plainLink(detail.origin)
-  if (detail.builtIn || (site === undefined && detail.site === undefined && detail.origin === undefined)) origin.append(originWords(detail))
+  if (detail.builtIn || isUnpackedCard(detail) || (site === undefined && detail.site === undefined && detail.origin === undefined)) origin.append(originWords(detail))
   else origin.append('From ', site === undefined ? detail.site ?? detail.origin ?? '' : h('a', { className: 'origin-link', href: site.href, textContent: detail.site ?? site.host }))
   if (detail.verified) origin.append(' ', verifiedMark(true))
   return origin
@@ -165,7 +165,7 @@ function sideCard (detail: PackageDetail, entries: ReadonlyMap<string, EntryDeta
     h('h3', { className: 'pwo-sh cond', textContent: WORDS.details }),
     h('dl', { className: 'pwo-dl' },
       term('Package name', h('span', { className: 'mono', textContent: detail.name })),
-      term('Source', detail.builtIn ? 'Built in' : detail.origin ?? detail.site ?? 'a site'),
+      term('Source', detail.builtIn || isUnpackedCard(detail) ? originWords(detail) : detail.origin ?? detail.site ?? 'a site'),
       homepage === undefined ? null : term('Homepage', h('a', { className: 'origin-link', href: homepage.href, textContent: homepage.host })),
       ...provided,
       detail.hasGui ? term('Link to it', h('span', { className: 'mono', textContent: orvintLinkOf(detail.name) })) : null)))
