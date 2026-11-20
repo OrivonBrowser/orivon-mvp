@@ -36,7 +36,8 @@ describe('describeCodeGrant rows', () => {
   })
 
   describe('the order of the rows', () => {
-    const lows = Array.from({ length: 8 }, (_, index) => code(`WEB3_SCORE_0_${String(index + 1)}`, [group('read', 2), group('stats', 2)]))
+    // Each code words its groups differently: rows that say the same thing are one, and this test is about a list long enough to need its order.
+    const lows = Array.from({ length: 8 }, (_, index) => code(`WEB3_SCORE_0_${String(index + 1)}`, [group('read', 2, { words: `read ${String(index)}` }), group('stats', 2, { words: `stats ${String(index)}` })]))
     const everyCode: FactsOf = () => NET
     const drawn = (p: CodeGrantPlan, facts = plain) => describeCodeGrant('bisq.eth', p, everyCode, facts)
     const asked = (...codes: PlanCode[]): string[] => drawn(plan(...codes)).choices.map((choice) => choice.message)
