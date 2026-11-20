@@ -160,6 +160,8 @@ export interface Snapshot {
   readonly icons?: Readonly<Record<string, string>>
   /** The files set aside in the profile folder, by this run or an earlier start; absent when there are none. */
   readonly setAside?: readonly SetAsideInfo[]
+  /** Whether integrations may be loaded from a folder, and how many are; absent when this build has no switch. */
+  readonly unpacked?: { readonly on: boolean, readonly count: number }
 }
 
 /** A file that "Start with a new list" set aside, and the copy beside it. */

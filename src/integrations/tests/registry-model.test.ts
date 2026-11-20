@@ -8,6 +8,7 @@ import {
   agentInUse, findEntry, groupOf, isWidgetKey, keysOf, providersFor, runsHost, scopeOfKey, widgetKey
 } from '../registry-model.js'
 import type { GroupKind, IntegrationEntry } from '../registry-model.js'
+import { slugOf, unpackedOrigin } from '../unpacked-origin.js'
 import { accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
 
 const SHA = 'b'.repeat(64)
@@ -173,6 +174,13 @@ describe('Allow in private windows', () => {
 
   it('is never on for a payment, whatever the row says', () => {
     const [row] = seeded(builtIn('direct', 'payment', 'payment'))
+    expect(allowedInPrivateWindows(row!)).toBe(false)
+    expect(allowedInPrivateWindows({ ...row!, privateWindows: true })).toBe(false)
+  })
+
+  it('is never on for an integration loaded from a folder, whatever the row says', () => {
+    const origin = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+    const [row] = seeded(installed(nodeDeclaration('mine', ['ETH_NET_0_1_READONLY']), 'ETH_NET_0_1_READONLY', { origin }))
     expect(allowedInPrivateWindows(row!)).toBe(false)
     expect(allowedInPrivateWindows({ ...row!, privateWindows: true })).toBe(false)
   })

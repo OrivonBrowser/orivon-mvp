@@ -47,6 +47,16 @@
   .scores-header-text { min-width: 0; }
   .scores-header-title { color: var(--wink-strong); font-size: 14px; font-weight: 600; }
   .scores-header-detail { margin: 2px 0 0; color: var(--wink-dim); font-size: 13px; max-width: 560px; }
+  /* The Unpacked view: the switch above is the Scores header's, then the Add folder button, then a card for each folder. */
+  .unpacked-bar { margin-top: 14px; }
+  .unpacked-empty, .unpacked-unavailable { margin: 18px 0 0; max-width: 560px; color: var(--wink-dim); font-size: 14px; }
+  .unpacked-cards { list-style: none; display: grid; gap: 10px; margin: 14px 0 0; padding: 0; }
+  .unpacked-card { display: grid; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
+  .unpacked-name { margin: 0; color: var(--wink-strong); font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  .unpacked-line { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+  .unpacked-ids { list-style: none; display: grid; gap: 2px; margin: 0; padding: 0; }
+  .unpacked-ids code { font-size: 12.5px; overflow-wrap: anywhere; }
+  .unpacked-detail, .unpacked-last { margin: 0; overflow-wrap: anywhere; }
   /* The Payments list's rules: a card for each payment type, a line for each rule, with the chips of 'Only these facilitators' under its line. */
   .rules-intro { max-width: 640px; margin: 0 0 10px; }
   .rule-cards { display: grid; gap: 12px; }

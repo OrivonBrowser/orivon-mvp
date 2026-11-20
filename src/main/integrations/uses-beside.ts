@@ -17,10 +17,10 @@ function nodesBeside (items: readonly PlanItem[], module: StandardModule): reado
  * `items` with the uses of the ones that use a code of `modules` read against it, and the standards that read them. Items that use no such
  * code, and the standards when there is no such module, are returned as they were.
  */
-export function usesBesideStandards (standards: StandardsRead, items: readonly PlanItem[], modules: ReadonlyMap<string, StandardModule>): { readonly items: readonly PlanItem[], readonly standards: StandardsRead } {
+export function usesBesideStandards (standards: StandardsRead, items: readonly PlanItem[], modules: ReadonlyMap<string, StandardModule>, origin: string): { readonly items: readonly PlanItem[], readonly standards: StandardsRead } {
   const site = [...modules.values()].filter((module) => standards.view.lookup(module.code) === null)
   if (site.length === 0) return { items, standards }
-  const view = withSiteStandards(standards.view, site)
+  const view = withSiteStandards(standards.view, site, origin)
   const read: StandardsRead = { ...standards, view }
   const defined = new Map(site.map((module) => [module.code, module]))
   const placed = items.map((item): PlanItem => {

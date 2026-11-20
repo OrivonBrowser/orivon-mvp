@@ -9,7 +9,7 @@ that the row is an added copy like any other: it follows the site's name to new 
 | File | Job |
 |---|---|
 | `sites.ts` | `PreinstalledSite` (address, folder, ids, bundle hash, the publisher the build read) and `PREINSTALLED_SITES`, the list this build carries |
-| `snapshot.ts` | The build's checks (the files hash to the list's bundle hash, every listed id is declared) and the snapshot served to the loader as the site would serve it |
+| `snapshot.ts` | The build's checks (the files hash to the list's bundle hash, every listed id is declared) and the snapshot the browser carries, decoded for [`../shipped-bundle/`](../shipped-bundle/)'s `filesFetch` to serve to the loader as the site would serve it |
 | `embedded.ts` | The one place the build leaves the snapshots (`embedPayload` in `scripts/embed-bundle-plugin.ts`) |
 | `listed.ts` | Which sites a run adds: the compiled list, or in a test build the list a spec hands through `ORIVON_TEST_PREINSTALLED_SITES` |
 | `as-drawn.ts` | The answer pressing Add gives the install question, and a refusal to anything else |
@@ -21,7 +21,7 @@ that the row is an added copy like any other: it follows the site's name to new 
 `../install/integration-install-subsystem.ts`, which is tied to Electron.
 
 **What it depends on.** [`../integrations/`](../integrations/) (the install runner, the bundle store, the grant and registry stores, the owed
-list), [`../diagnostics/`](../diagnostics/) (`noteProblem`), [`../../loader/`](../../loader/), [`../../broker/policy/`](../../broker/policy/).
+list), [`../shipped-bundle/`](../shipped-bundle/) (the files served as the site, and the hash of the files its manifest lists), [`../diagnostics/`](../diagnostics/) (`noteProblem`), [`../../loader/`](../../loader/), [`../../broker/policy/`](../../broker/policy/).
 
 **What it must never import.** The renderer, the preload, IPC or the install test hook. Nothing outside this folder but the subsystem file named
 above may import it: the snapshot source and the answered-as-drawn path are handed to the runner here and are never a field of an install

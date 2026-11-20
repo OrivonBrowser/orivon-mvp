@@ -40,6 +40,8 @@ import { defaultHealth, pageList, withBlockLists, withVerified } from './page-ro
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
+import { unpackedCommands } from './unpacked-commands.js'
+import type { UnpackedCommandDeps } from './unpacked-commands.js'
 import type { UsesBrowser, UsesSource } from './uses-facts.js'
 
 /**
@@ -52,7 +54,7 @@ export type DomainReply =
   | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string }
   | { readonly ok: false, readonly reason: DomainRefusal, readonly detail?: string }
 
-export interface IntegrationsDomainDeps extends KeptCommandDeps {
+export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommandDeps {
   readonly service: IntegrationsService
   /** The standard modules the browser ships, to head a group with the title of its code. */
   readonly modules: readonly ModuleFacts[]
@@ -133,6 +135,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const { service } = deps
   const kept = keptCommands(service, deps)
   const found = foundCommands(service, deps.found ?? (() => undefined))
+  const unpacked = unpackedCommands(service, deps)
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
 
@@ -204,7 +207,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'list': {
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
-          const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id))
+          const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id)))
           const marked = deps.marks === undefined ? listed : withMarks(listed, entries, deps.marks)
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
@@ -483,7 +486,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return found.handle(request) ?? await kept.handle(request)
+          return found.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
       }
     }
   }

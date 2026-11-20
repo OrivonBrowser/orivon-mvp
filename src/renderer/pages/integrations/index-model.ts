@@ -30,7 +30,7 @@ export function indexGroups (items: ReadonlyArray<IndexItem | 'separator'>, snap
 /** Whether `item` is the row `place` is under: a type's row stands for every place under its list. */
 function standsFor (item: IndexItem, place: Place): boolean {
   if (place.view === 'type') return item.place.view === 'type' && item.place.type === place.type
-  return (place.view === 'health' || place.view === 'loading') && item.place.view === place.view
+  return (place.view === 'health' || place.view === 'loading' || place.view === 'unpacked') && item.place.view === place.view
 }
 
 /**

@@ -5,7 +5,8 @@ import { ORIGIN } from '../../../loader/tests/test-helpers.js'
 import { bundlesNamedBy, createIntegrationBundles } from '../../integrations/integration-bundles.js'
 import { createRig, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
-import { SNAPSHOT_RESOLVER, assembleSnapshot, checkSnapshot, snapshotFetch, snapshotFiles } from '../snapshot.js'
+import { FILES_RESOLVER, filesFetch } from '../../shipped-bundle/files-fetch.js'
+import { assembleSnapshot, checkSnapshot, snapshotFiles } from '../snapshot.js'
 import { filesServedBy, listedFrom } from './site-fixture.js'
 
 const rigs: Rig[] = []
@@ -60,23 +61,14 @@ describe('the files a build carries for a pre-installed site', () => {
 })
 
 describe('the site served from its snapshot', () => {
-  it('answers the files it holds and finds nothing else, and answers for no other origin', async () => {
-    const { snapshot } = await listedFrom(rig(), ['trade'])
-    const fetch = snapshotFetch(ORIGIN, snapshotFiles(snapshot!))
-    const signal = new AbortController().signal
-    expect((await fetch(`${ORIGIN}/trade.json`, [], signal)).status).toBe(200)
-    expect((await fetch(`${ORIGIN}/missing.html`, [], signal)).status).toBe(404)
-    await expect(fetch('https://other.example/trade.json', [], signal)).rejects.toThrow(/cannot answer for/)
-  })
-
   it('is read, fetched, verified and staged by the loader\'s own path to the hash the list records', async () => {
     const made = rig()
     const { site, snapshot } = await listedFrom(made, ['trade'])
-    const fetch = snapshotFetch(ORIGIN, snapshotFiles(snapshot!))
-    const read = await fetchManifestAtRoot(fetch, SNAPSHOT_RESOLVER, ORIGIN, undefined)
+    const fetch = filesFetch(ORIGIN, snapshotFiles(snapshot!))
+    const read = await fetchManifestAtRoot(fetch, FILES_RESOLVER, ORIGIN, undefined)
     expect(read.kind).toBe('app')
     if (read.kind !== 'app') return
-    const bundles = createIntegrationBundles({ userData: made.userData, fetch, resolve: SNAPSHOT_RESOLVER, now: () => 5, named: () => bundlesNamedBy(made.integrations.grants) })
+    const bundles = createIntegrationBundles({ userData: made.userData, fetch, resolve: FILES_RESOLVER, now: () => 5, named: () => bundlesNamedBy(made.integrations.grants) })
     const staged = await bundles.stage({ kind: 'app', canonicalOrigin: ORIGIN, manifest: read.manifest, bytes: read.bytes, content: undefined }, `${ORIGIN}/`)
     expect(staged.ok).toBe(true)
     if (!staged.ok) return

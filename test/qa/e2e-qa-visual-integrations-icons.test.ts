@@ -22,8 +22,8 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/** The rows of the index: Network nodes to Libraries, then Health. */
-const ROWS = 20
+/** The rows of the index: Network nodes to Unpacked, then Health. */
+const ROWS = 21
 
 /** Tall enough for most rows of the index to stand in the pane at once; the second state scrolls to the rest. */
 const TALL = { width: 1280, height: 900 }
@@ -73,7 +73,7 @@ for (const scheme of SCHEMES) {
         })
         await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, document.querySelector('.content')?.scrollHeight ?? 0) })
         await state(check, app, `integrations-icons-end-${scheme}`, {
-          expected: 'orivon://settings/integrations is open on its index in a 1280 by 900 window, scrolled to its foot. The Settings sidebar is as in the state before: its one line "Integrations" highlighted, with the network glyph and a small orange dot at its right end. The first list ends with the rows from Loading (a numbered list) down to Libraries (four books on a shelf), among them Extensions (a puzzle piece, not the network glyph of the sidebar line) and Address lists (a book with a person), each with its outline glyph, its label, its count where it has one and a thin chevron pointing right at the right end. Below that list a second, separate bordered list holds one row, Health, with a pulse line glyph, an orange dot after its name and a chevron. All glyphs have one size, one stroke weight and the dim ink colour of the page, readable on this theme. The rows are all of one height, no row is lit as if the pointer were on it and nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations is open on its index in a 1280 by 900 window, scrolled to its foot. The Settings sidebar is as in the state before: its one line "Integrations" highlighted, with the network glyph and a small orange dot at its right end. The first list ends with the rows from Search (a magnifier) down to Libraries (four books on a shelf) and Unpacked (an outline folder, with no count), among them Extensions (a puzzle piece, not the network glyph of the sidebar line) and Address lists (a book with a person), each with its outline glyph, its label, its count where it has one and a thin chevron pointing right at the right end. Below that list a second, separate bordered list holds one row, Health, with a pulse line glyph, an orange dot after its name and a chevron. All glyphs have one size, one stroke weight and the dim ink colour of the page, readable on this theme. The rows are all of one height, no row is lit as if the pointer were on it and nothing overlaps or is cut.',
           action: 'Scrolled the index of orivon://settings/integrations to its foot.'
         })
       })
