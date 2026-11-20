@@ -99,3 +99,34 @@ export function componentNodeFilesAt (host, { wrong = false } = {}) {
   const manifest = JSON.parse(files['.well-known/orivon.json'])
   return { ...files, [COMPONENT_NODE_STANDARD]: bytes, '.well-known/orivon.json': JSON.stringify({ ...manifest, standards: [code] }) }
 }
+
+/**
+ * The same standard answered by a page of the site instead of the component, for a folder at `host`: a component is built for the one code of its own site, so it cannot answer the
+ * code a folder defines for its own name, while a page names whatever code it is written for. The manifest is the standard and the network node, with no entry page of its own.
+ * @param {string} host
+ * @returns {Record<string, string | Uint8Array>} path -> content
+ */
+export function calculatorPageFilesAt (host) {
+  const code = `CALC_0_1@${host}`
+  const standard = JSON.parse(new TextDecoder().decode(componentNodeStandard()))
+  standard.code = code
+  const standardBytes = new TextEncoder().encode(JSON.stringify(standard, null, 2))
+  const files = {
+    [COMPONENT_NODE_STANDARD]: standardBytes,
+    'calc.html': '<!doctype html><meta charset="utf-8"><title>Calculator node</title><script src="/calc.js"></script>',
+    'calc.js': `window.orivonIntegration.provide(${JSON.stringify(code)}, {
+  add: (_context, left, right) => left + right,
+  multiply: (_context, left, right) => left * right,
+  divide: (_context, dividend, divisor) => {
+    if (divisor === 0) throw Object.assign(new Error('the divisor is zero'), { code: 'invalid' })
+    return dividend / divisor
+  }
+})`
+  }
+  const integrations = [
+    { type: 'standard', id: 'calc-net-standard', name: 'Calculator node standard', code, module: COMPONENT_NODE_STANDARD, hash: sha256(standardBytes) },
+    { type: 'network-node', id: 'calc-net', name: 'Calculator node', codes: [code], entry: 'calc.html' }
+  ]
+  const manifest = { orivonApiVersion: 0, id: 'calc.page.node.example', name: 'Calculator page node', version: '1.0.0', entry: 'calc.html', assets: Object.keys(files), capabilities: {}, standards: [code], integrations }
+  return { ...files, '.well-known/orivon.json': JSON.stringify(manifest) }
+}

@@ -8,7 +8,7 @@ import { expect } from 'vitest'
 import { slugOf, unpackedOrigin } from '../../src/integrations/unpacked-origin.js'
 import { listedFiles } from '../../src/main/shipped-bundle/listed-files.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
-import { componentNodeFilesAt } from '../apps/integrations/component-node/site.mjs'
+import { calculatorPageFilesAt } from '../apps/integrations/component-node/site.mjs'
 import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { systemTempFolder } from './qa-helpers.js'
@@ -44,13 +44,13 @@ export const calcCodeAt = (host: string): string => `CALC_0_1@${host}`
 
 /**
  * The files of a name resolver that uses a code its own folder defines. With `withCalculator` the folder also holds the standard that defines the code and the node that answers
- * it (the calculator of test/apps/integrations/component-node/), so the resolver has a provider; without it the resolver alone is what the folder declares, and it reads as needing one.
+ * it (a page node, calculatorPageFilesAt of test/apps/integrations/component-node/), so the resolver has a provider; without it the resolver alone is what the folder declares, and it reads as needing one.
  */
 export function resolverFolderFiles (host: string, withCalculator: boolean): Files {
   const code = calcCodeAt(host)
   const resolver = fixturensResolverFiles({ title: CALC_RESOLVER, uses: [{ code, why: 'To work out a price for a name.' }] })
   if (!withCalculator) return resolver
-  const calculator = componentNodeFilesAt(host)
+  const calculator = calculatorPageFilesAt(host)
   const own = JSON.parse(resolver['.well-known/orivon.json'] ?? '{}') as { assets: string[], integrations: unknown[] }
   const beside = JSON.parse(calculator['.well-known/orivon.json'] as string) as { assets: string[], standards: string[], integrations: unknown[] }
   const manifest = { ...own, assets: [...new Set([...own.assets, ...beside.assets])], standards: beside.standards, integrations: [...own.integrations, ...beside.integrations] }
