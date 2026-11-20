@@ -76,10 +76,19 @@ for (const scheme of SCHEMES) {
         check('each merged row opens its detail with every code it covers', details.slice(-2).every((line) => line.startsWith('Covers IPFS_0_1, IPFS_0_2, IPFS_0_3\nAnswered by Orivon IPFS node')), JSON.stringify(details))
         check('every switch starts off', (await readSwitches(panel)).every((row) => !row.on), JSON.stringify(await readSwitches(panel)))
         const fit = await panelFits(panel)
-        check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
+        check('the card sits inside its view', fit.fits, fit.detail)
         await state(check, app, `first-visit-merged-code-rows-${scheme}`, {
-          expected: 'A question panel floats under the address pill, its header naming "https://bisq.eth" with a small green shield "L4 · Attila" at the right end. Under the bold "This Web3site wants to:" there are three rows, each with a round icon, its words and a rounded risk chip at the right end: a permission row, then "Read files from IPFS" (a Low chip) and "Keep files on this computer through IPFS" (a Medium chip), each with a switch that is off. Each of the two code rows shows the small monospace tag "IPFS_0_1 +2" and, in the dim lines under its words, "Covers IPFS_0_1, IPFS_0_2, IPFS_0_3", then "Answered by Orivon IPFS node (this computer) · Integration L2 · Orivon" and what it learns. The two rows are each drawn once, though three versions are declared. The buttons read Grant all and Close. Nothing is cut at an edge.',
+          expected: 'A question panel floats under the address pill, its header naming "https://bisq.eth" with a small green shield "L4 \u00b7 Attila" at the right end. Under the bold "This Web3site wants to:" is a list of rows that scrolls (a thin scrollbar at its right edge). Each row has a round icon, its words and a rounded risk chip at the right end of the row, with a switch that is off. The first is the permission row "Store files in a private folder for this site on this device" (a Low chip). The second is "Read files from IPFS" (a Low chip) with, in small monospace under its words, the tag "IPFS_0_1 +2" and, in dim lines, "Covers IPFS_0_1, IPFS_0_2, IPFS_0_3", then "Answered by Orivon IPFS node (this computer) \u00b7 Integration L2 \u00b7 Orivon" and "What it learns: the content ids and paths the site asks for". The third row, "Keep files on this computer through IPFS", begins below and is cut by the list\'s own edge. Under the list, grey text says the permissions were asked for together and says what the site claims to be. The buttons read Close and Grant all. Nothing else is cut or overlapped.',
           action: 'Asked the panel the question a first visit draws for a site that declares three versions of one standard, through the test hook.',
+          ignore: [FIXTURE_ADDRESS]
+        })
+        await panel.locator('.q-choice-list').evaluate((list) => { list.scrollTop = list.scrollHeight })
+        const bottom = await panel.evaluate(() => { const list = document.querySelector('.q-choice-list') as HTMLElement; return list.scrollTop + list.clientHeight >= list.scrollHeight - 1 })
+        check('scrolling the rows to the end shows the last row, and the buttons stay in view', bottom && (await panelFits(panel)).fits)
+        await state(check, app, `first-visit-merged-code-rows-scrolled-${scheme}`, {
+          expected: 'The same panel with its list of rows scrolled to the end. The rows now in view are the end of "Read files from IPFS" and then "Keep files on this computer through IPFS" (a storage icon, a Medium chip, a switch that is off) with the tag "IPFS_0_1 +2", the dim line "Covers IPFS_0_1, IPFS_0_2, IPFS_0_3", then "Answered by Orivon IPFS node (this computer) \u00b7 Integration L2 \u00b7 Orivon" and "What it learns: the files the site adds". The header, the grey text under the list and the buttons Close and Grant all are where they were. Nothing is cut or overlapped.',
+          action: 'Scrolled the rows of the same question to the end.',
+          pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })
         await answerQuestion(app, 'Close')
