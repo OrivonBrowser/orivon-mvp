@@ -155,6 +155,8 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
     "secrets": {},                                    // ADR-0033; presence alone is the ask
     "trust": { "score": true },                       // ADR-0058; what the Web3 Score providers the person has on say
                                                        // about other sites
+    "fetch": {},                                      // orivon.fetch; presence alone is the ask: read any address the
+                                                       // way a tab loads it
     "devices": {                                      // ADR-0068; USB HID devices, used through navigator.hid
       "hid": [{ "vendorId": 11415 }]                  // each filter needs a vendorId (0..65535); 16 filters at most
     },
@@ -378,6 +380,12 @@ orivon.trust.websiteScore(address)   // => Promise<{ provider: string | null, le
 orivon.trust.mark(of)                // => Promise<{ graded, level?, provider?, providerMarks?, warned? }>
                                       //   what an <orivon-mark of> element would draw for `of`, in the
                                       //   one shape every provider answers in; needs the `trust.score` grant
+
+// --- fetch: any address, read the way a tab loads it ---
+orivon.fetch(input, init?)           // => Promise<Response & { url, redirected, checked }>
+                                      //   a bare domain, an https:/http: address or an address on a scheme the
+                                      //   browser serves, read through the browser's own pipeline with no cookies
+                                      //   and no CORS check; needs the `fetch` grant (see `orivon.fetch` below)
 
 // --- web: other sites' documents ---
 orivon.web.openContext(origin)       // => Promise<WebContext>  an empty, never-displayed document AS that
@@ -960,31 +968,142 @@ interface SecureConnectOptions {
 }
 ```
 
-### Secure connect, and why routed `fetch` needs no capability of its own
+### Secure connect, routed `fetch`, and `orivon.fetch`
 
-`net.connectSecure` above is the whole of ADR-0017's capability surface. The other two parts
-of that decision (the page's own `fetch()` reaching a granted host, and an app being able to
-set headers a page normally cannot) are **compatibility-layer work, not a new capability**,
-confirmed rather than assumed:
+`net.connectSecure` above is the whole of ADR-0017's capability surface. The other two parts of
+that decision, the page's own `fetch()` reaching a granted host and an app setting headers a page
+normally cannot, are **compatibility-layer work, not a new capability**:
 
-- The FreeTube reconnaissance (`orivon-ports`'s `docs/freetube-recon.md`) found that app's entire
-  network layer is 32 ordinary `fetch(` call sites, made to work only because its Electron
-  main process rewrites outgoing headers (`Origin`, `Referer`) before they leave the process.
-  That rewriting has to happen somewhere trusted; it does not need a new grantable capability
-  to do it, because the trust boundary it needs already exists at `net.connectSecure`, where an
-  HTTP/1.1 client built over that byte-oriented socket can set any header on the request it
-  constructs, the same way `orivon-node-shim`'s `http`/`https` modules will (Phase 3.3,
-  `.claude/unattended-build-queue.md`).
-- Routing the page's global `fetch` to that HTTP client for granted hosts, and reconstructing
-  a `Response` from what comes back, is `orivon-node-shim`/the compatibility layer's job
-  (Phase 3.4), the same "bytes and streams underneath, familiar shapes one layer up" split
-  ADR-0008 already draws for `net` and `fs`. Nothing about *routing* `fetch` or *choosing a
-  header* needs the broker to know what HTTP is; it only needs to hand back a plaintext
-  duplex for a hostname it has already verified, which `connectSecure` already does.
+- An app that makes ordinary `fetch(` calls to a host it holds an `https.connect` grant for needs
+  something trusted to rewrite the headers a page may not set (`Origin`, `Referer`). That needs no
+  grantable capability of its own, because the trust boundary it needs already exists at
+  `net.connectSecure`: an HTTP/1.1 client built over that byte-oriented socket can set any header
+  on the request it constructs, as `orivon-node-shim`'s `http` and `https` modules do.
+- Routing the page's global `fetch` to that client for granted hosts, and rebuilding a `Response`
+  from what comes back, is the compatibility layer's job, the same "bytes and streams underneath,
+  familiar shapes one layer up" split ADR-0008 draws for `net` and `fs`. The broker needs no
+  knowledge of HTTP: it hands back a plaintext duplex for a hostname it has already verified.
 
-**So: no `orivon.*` entry point for `fetch` or for HTTP headers, and none is missing.** This
-is a confirmed finding for Phase 1, not an oversight; see this repository's build queue,
-Phase 3 items 3.3-3.4, for where the HTTP client and the `fetch` routing are actually built.
+So an app's own `fetch()` to a granted host has no `orivon.*` entry point and needs no capability
+beyond `https.connect`, and neither do HTTP headers. **Reading an address the way a tab loads it**
+is a different request: the address is not a host the app was granted, it may be a bare domain or
+a name on a scheme only the browser serves, and the answer comes from the browser's own pipeline.
+That is [`orivon.fetch`](#orivonfetch), below, with a capability of its own.
+
+### `orivon.fetch`
+
+```ts
+orivon.fetch(input, init?)   // => Promise<Response & { url, redirected, checked }>
+```
+
+`orivon.fetch` reads one address the way a tab of the calling page would load it, and answers a
+web `Response`. A page's own `fetch()` cannot do this: it is checked against the other site's CORS
+rules, and it reaches only what the page's origin is allowed to reach. The member needs the `fetch`
+grant (below); it is not the routed `fetch` of the section above, which reaches hosts an
+`https.connect` grant names.
+
+**The input.** A string of at most 2,048 characters, one of:
+
+- a bare domain: `vitalik.eth`, `example.com`;
+- an `https:` or `http:` address on a name;
+- an address on a scheme an installed integration serves, such as `ipfs://`, `bzz://` or `web3://`:
+  which schemes exist is decided by the integrations the person has, never by a list here.
+
+A scheme written asks that protocol. A domain with no scheme is decided as the address bar decides
+it, by the person's Name resolution priority: an integration the person placed above the built-in
+engine reads the name, and one placed below it does not. Text the address bar would search for is
+`invalid`; the read never searches. `init` takes `method` (`'GET'`, the default, or `'HEAD'`),
+`signal`, and `headers`, which may hold one key, `range`: a single byte range (`bytes=0-99`,
+`bytes=100-`, `bytes=-500`). Any other key is `invalid`.
+
+**One pipeline.** `orivon.fetch` has no resolution, scheme, routing or verification logic of its
+own. Each step calls the function a tab calls for the same step, never a copy of it:
+
+| Step | The same function a tab calls |
+|---|---|
+| Typed text to an address | the address bar's parser, the gateway rule included; text it would search for is `invalid` |
+| A redirect's address to the one loaded | the loader a link or a redirect goes through, with the address bar's gateway rule |
+| The session, and with it the route, the tunnel or proxy, the resolvers and every session hook | the tab's session lookup, with the calling tab's own tunnel choice |
+| The verifier's cache partition | the partition stamp a subresource of the calling page gets, so a page that reads its own name reads from its own partition |
+| What the name decision gate, the address fence, the certificate check and the verifier's name guard refuse | nothing new: the request runs in that session, so each applies |
+| The address shown | the one the address bar shows for an address on that scheme |
+
+A later change to how a tab loads therefore reaches this member with no edit to it, and a test
+holds the two to the same answers.
+
+**What a read carries.** No cookies, sent or stored; no credentials; no referrer; no origin of the
+page; and no header but `range`, when the page gave one. The HTTP cache is not used. No CORS check
+is made: a site that forbids other sites to read it is read all the same. The request never asks
+the person and never shows a sheet; the grant is the decision.
+
+**What it never reaches.** This computer, and the person's local network, whether named by a
+literal in any spelling or by a name that resolves there. A written `localhost`, a literal that is
+not public, credentials in the address and, for a name the built-in engine decides, a port other
+than the scheme's default are `invalid`. A name that resolves to nothing and one that resolves inside both end `unavailable` with no
+`platformCode`, as does a connection that ends at an inside address, so a page cannot map a
+network by what is refused. What a page can still learn is which names the person's resolvers
+answer; the grant's question says so.
+
+**The `Response`.** A web `Response`, with these meanings:
+
+- `status`, `statusText` and `headers` are as answered, except that `set-cookie`, `set-cookie2`
+  and every `x-orivon-*` header are removed.
+- `body` is a stream the page reads at its own pace, and the browser sends no more than the page
+  has taken. It is `null` for a HEAD read and for status 204, 205 and 304. `type` is `'default'`.
+- `url` is the final address in page terms: `ipfs://<cid>/p`, `https://vitalik.eth/x`, an
+  integration's `fixproto://hello/`. `redirected` is true only when the read followed a redirect
+  the server or the scheme's integration made; a scheme endpoint's canonicalising redirect does not
+  count.
+- `checked` is true only when Orivon checked the bytes against the content address the name or the
+  scheme named. An integration's own scheme and a Web2 site are never checked: `false` says nothing
+  was checked, never that a check failed, and a failed check is never answered as a `Response`.
+- A path the content does not hold, under a name or a content address whose content was found, is
+  an answer: status 404, `checked` true, no body. It is not a rejection. A Web2 server's own 404 is
+  answered as the server sent it, body included, with `checked` false.
+- `clone()` keeps `status`, `statusText`, `headers` and the body, and loses `url`, `redirected` and
+  `checked`: they belong to the original object alone.
+
+**Errors.** The closed set of `errors.ts`. Each call rejects with one of these and nothing else.
+
+| Code | When |
+|---|---|
+| `denied` | No live `fetch` grant. Asks nothing and carries no `platformCode`. |
+| `invalid` | `input` is not a string or is longer than 2,048 characters; text the address bar would search; a value that is not an address; `file:`, `data:`, `blob:`, `javascript:`, `about:` or one of the shell's own schemes; credentials in the address; a written `localhost` or a literal that is not public; a port other than the scheme's default on a name the built-in engine decides; a bad `init` (method, key, `range`, `signal`); a name the verifier called not a valid name. |
+| `unavailable` | A scheme-shaped input no installed integration serves (installing one may make it work); a page the verifier answered in place of the content, with `platformCode` the kind of page (`not-synced`, `unavailable`, `unverifiable`, `unsupported`, a `held` kind, `no-integration`, `opens-only`, or `not-found` for a name with no content to read); a name that resolves to nothing or to an inside address, and every refusal of the fences above, with no `platformCode`; more than 20 redirects; a redirect to a scheme no installed integration serves; a call from a routed app (one the person sent through its own proxy or tunnel). |
+| `unreachable` | The connection, the TLS handshake or the name lookup failed for a public address. `platformCode` is the network error. |
+| `reset` | The peer reset the connection after the head arrived. |
+| `timeout` | No head within `LIMITS.fetchHeadMs`, or a body that sent nothing for `LIMITS.fetchBodyIdleMs`. |
+| `closed` | `signal` aborted, before the head or in the middle of the body, whose stream then errors with it. The closed set has no `AbortError`. |
+| `limit` | More than `LIMITS.concurrentFetches` reads of the origin hold an open head or body, or the control channel refused for rate. |
+| `revoked` | The grant was withdrawn while a body was open; the stream errors with it. |
+
+**Limits** (`limits.ts`, each *provisional*): `concurrentFetches` 16, the reads of one origin with
+an open head or body; `fetchHeadMs` 90 seconds, which covers the 30 seconds the browser may hold a
+name for its decision and then a read through a verifier; `fetchBodyIdleMs` 300 seconds of a body
+sending nothing. A run of real pages would settle the first, a cold light-client name measured
+against the real networks the second, a long download behind a slow tunnel the third.
+
+**The grant.** Declared in `capabilities` as `"fetch": {}`: presence alone is the ask, and
+`FetchCapability` has no field so one can be added later without changing its type. The kind is
+`fetch`, with no patterns, because it reads any address. Its risk is 5 (medium, the risk of the
+web read standard code's read), below broad, so a held grant does not ask again before a server's
+files load. It is asked like any other kind: on visit, under the app's `consentGranularity`, or by
+`orivon.app.requestGrant('fetch')`. The settings row says "Read sites and addresses"; the question
+says "Read any public site or Web3 address through your browser", does not warn, and explains that
+reads leave from the person's connection with no cookies or logins, ignore the limits sites set on
+being read by other sites, never reach this computer or the local network, and let the site tell
+which names the person's resolvers answer. The call checks what was granted, not what the manifest
+declares.
+
+**What this build leaves out.** A call from a routed app answers `unavailable`, since a read made
+for it through a tab's session would leave outside the route the person gave that app.
+Workers and the child host have no `fetch` member. Methods other than GET and HEAD, and request
+headers other than `range`, are not offered. The person's choice to load a held name anyway is
+never applied to a read: the name answers `unavailable` with the kind `held`. A name under a domain
+found for a proxy answers `unavailable` off that proxy. A port other than 80 for `http:` and 443 for
+`https:` is refused on a name the built-in engine decides; on a name an integration answers, the
+integration's front and the verifier decide what is accepted. These bound this build; a later build
+may lift each, and none changes a type here.
 
 ### Two kinds of identity
 

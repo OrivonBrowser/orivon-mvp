@@ -25,6 +25,7 @@ const KINDS: Record<CapabilityKind, true> = {
   'clipboard.read': true,
   secrets: true,
   'trust.score': true,
+  fetch: true,
   'devices.hid': true
 }
 const ALL_KINDS = Object.keys(KINDS) as CapabilityKind[]
@@ -51,10 +52,15 @@ describe('capabilityRisk', () => {
     expect(BROAD_RISK).toBe(8)
   })
 
-  it('keeps media, the clipboard, the trust score and the app\'s own folder below the broad risk', () => {
-    for (const kind of ['fs', 'trust.score', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read'] as const) {
+  it('keeps media, the clipboard, the trust score, reading addresses and the app\'s own folder below the broad risk', () => {
+    for (const kind of ['fs', 'trust.score', 'fetch', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read'] as const) {
       expect(capabilityRisk(kind, []), kind).toBeLessThan(BROAD_RISK)
     }
+  })
+
+  it('rates reading any address at the risk of the web read standard code, whatever the grant names', () => {
+    expect(capabilityRisk('fetch', [])).toBe(5)
+    expect(capabilityRisk('fetch', ['*'])).toBe(5)
   })
 
   it('raises a connect grant with the breadth of what it names', () => {

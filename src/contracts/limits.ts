@@ -165,7 +165,33 @@ export const LIMITS = {
    */
   secretBytes: 64 * 1024,
   /** The most `capabilities.devices.hid` filters one manifest may declare (ADR-0068). */
-  hidFilters: 16
+  hidFilters: 16,
+  /**
+   * `orivon.fetch` reads of one origin that hold an open head or an open body
+   * at once; past it a call rejects `'limit'`. A read counts from the call
+   * until its body ends, errors or is cancelled (a read with no body, until
+   * its head). PROVISIONAL: AI-chosen, awaiting owner confirmation. Sized above
+   * what a page that lists a few dozen items fetches in parallel and well
+   * below `inFlightOperations`; a run of real pages, which opens how many at
+   * once, would settle it.
+   */
+  concurrentFetches: 16,
+  /**
+   * How long an `orivon.fetch` read waits for its head before it rejects
+   * `'timeout'`, in milliseconds. It covers the 30 s the browser may hold a
+   * name while it decides how to load it, and then a read through a verifier.
+   * PROVISIONAL: AI-chosen, awaiting owner confirmation. Measuring a cold
+   * light-client name against real networks would settle it.
+   */
+  fetchHeadMs: 90_000,
+  /**
+   * How long the body of an `orivon.fetch` read may send nothing before it
+   * errors `'timeout'`, in milliseconds. A body that keeps sending never times
+   * out, however large. PROVISIONAL: AI-chosen, awaiting owner confirmation,
+   * and the number a routed read already waits on an idle connection; a run of
+   * real streams (a long download behind a slow tunnel) would settle it.
+   */
+  fetchBodyIdleMs: 300_000
 } as const
 
 export type Limits = typeof LIMITS
