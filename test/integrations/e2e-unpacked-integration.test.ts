@@ -6,16 +6,16 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-integration.test.ts
 import { afterAll, expect, it } from 'vitest'
-import type { ElectronApplication, Locator, Page } from 'playwright'
+import type { Locator, Page } from 'playwright'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { openPlace, pressArmed, rowNamed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { launchShell } from '../support/qa-helpers.js'
-import { answerQuestion, nativeDialogsAsked, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, nativeDialogsAsked, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { addButton, bundleHashOf, cardButton, cardOf, headerSwitch, nodeFiles, openUnpacked, providerIdOf, readCard, siteFolder, turnSwitch, unpackedCount, writtenFolders } from '../support/unpacked-support.js'
+import { addButton, bundleHashOf, cardButton, cardOf, headerSwitch, nodeFiles, openQuestion, openUnpacked, providerIdOf, readCard, showsBundle, siteFolder, turnSwitch, unpackedCount, writtenFolders } from '../support/unpacked-support.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -25,21 +25,6 @@ const TEST_TIMEOUT_MS = 360_000
 const SOURCE_FACT = 'Source: a folder on this computer, loaded for testing. No site publishes it.'
 const NO_MANIFEST = 'Orivon cannot load this folder: the files hold no /.well-known/orivon.json.'
 const BLURB = 'Load a folder on this computer as an integration, through the normal install. For developers: what runs is the copy taken when the folder is loaded, never the live folder.'
-
-/** The question an add or a reload opened, drawn and past its guard; when none opens, the words the page shows say why. */
-async function openQuestion (app: ElectronApplication, page: Page): Promise<Page> {
-  let panel: Page
-  try {
-    panel = await waitQuestion(app, 90_000)
-  } catch (error) {
-    throw new Error(`no question opened; the page says ${JSON.stringify(await page.locator('.integrations-body .banner').allTextContents())} and its cards ${JSON.stringify(await page.locator('.unpacked-card').allTextContents())}`, { cause: error })
-  }
-  await panel.waitForSelector('.q:not(.arming)')
-  return panel
-}
-
-/** Waits until `card` says the bundle `hash`: the answer to a reload that moved the files. */
-const showsBundle = async (card: Locator, hash: string): Promise<boolean> => await waitFor(async () => (await card.locator('.unpacked-bundle').textContent().catch(() => null)) === `Bundle ${hash}`, 60_000)
 
 it('loads a folder through the install, reloads it through the update path, and removes it with the switch off hiding it all', async () => {
   const first = nodeFiles()
