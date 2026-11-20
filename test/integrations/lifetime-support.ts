@@ -23,8 +23,8 @@ export const PROBE = integrationPrincipal(PROBE_ORIGIN, 'probe') ?? ''
 export const ETH = 'ETH_NET_0_1'
 
 /** The node's site with `background` set on its declaration: the manifest of the shared fixture, read and written back. A node of Ethereum cannot be served from a `.eth` name, which is read through a node, so each site is reached by the address of its own content; `version` tells two copies of the node apart. */
-export function nodeSiteFiles (background: boolean, version = '1.0.0'): Record<string, string> {
-  const files = ethNodePageSiteFiles({ uses: [], version })
+export function nodeSiteFiles (background: boolean, version = '1.0.0', appId?: string): Record<string, string> {
+  const files = ethNodePageSiteFiles({ uses: [], version, ...(appId === undefined ? {} : { appId }) })
   const manifest = JSON.parse(files['.well-known/orivon.json'] as string) as { integrations: Array<Record<string, unknown>> }
   manifest.integrations = manifest.integrations.map((declaration) => background ? { ...declaration, background: true } : declaration)
   return { ...files, '.well-known/orivon.json': JSON.stringify(manifest) }
@@ -67,7 +67,7 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
   const sites: Record<string, Record<string, string>> = { node: await withDeclaredTree(nodeSiteFiles(options.nodeBackground)) }
   const second = options.secondNode === true
   if (probe) sites['probe'] = await withDeclaredTree(sealProbeSiteFiles())
-  if (second) sites['second'] = await withDeclaredTree(nodeSiteFiles(false, '1.0.1'))
+  if (second) sites['second'] = await withDeclaredTree(nodeSiteFiles(false, '1.0.1', 'second.node.example'))
   const rig = await startRig(sites, {})
   const nodeOrigin = `https://${rig.gateway.roots['node']!}.ipfs.orivon`
   const secondOrigin = second ? `https://${rig.gateway.roots['second']!}.ipfs.orivon` : ''

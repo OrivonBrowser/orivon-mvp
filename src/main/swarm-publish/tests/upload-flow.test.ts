@@ -60,10 +60,10 @@ describe('uploading a kept folder', () => {
 })
 
 describe('with no storage to pay for it', () => {
-  it('answers unavailable in words that send the person to Settings, Swarm storage, with no scan, no sheet of consent and nothing sent', async () => {
+  it('answers unavailable in words that send the person to the Swarm package in Integrations, with no scan, no sheet of consent and nothing sent', async () => {
     const k = kit()
     k.node.stampsNow = []
-    await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('Settings, Swarm storage') as string })
+    await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('Swarm package') as string })
     expect(k.checked).toHaveLength(0)
     expect(k.node.uploads).toHaveLength(0)
     expect(k.asked.filter((spec) => spec.kind === 'consent')).toHaveLength(0)
@@ -78,7 +78,7 @@ describe('with no storage to pay for it', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     const notices = k.asked.filter((spec) => spec.kind === 'notice')
     expect(notices).toHaveLength(1)
-    expect(notices[0]?.message).toContain('Settings, Swarm storage')
+    expect(notices[0]?.message).toContain('Swarm package')
     k.clock.now += 11 * 60_000
     await expect(k.publisher.upload(call(), CID)).rejects.toBeDefined()
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -103,7 +103,7 @@ describe('with no storage to pay for it', () => {
     const k = kit()
     k.node.stampsNow = [stamp({ depth: 17 })]
     k.tree = { '': [{ name: 'index.html', kind: 'file', size: 100 }, { name: 'big', kind: 'folder', size: 0 }], big: Array.from({ length: 5 }, (_, at) => ({ name: `b${String(at)}.bin`, kind: 'file' as const, size: 4_000_000 })) }
-    await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('Settings, Swarm storage') as string })
+    await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('Swarm package') as string })
     expect(k.node.uploads).toHaveLength(0)
     expect(k.checked).toHaveLength(0)
   })

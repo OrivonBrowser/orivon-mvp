@@ -335,7 +335,7 @@ Every `sendRawTransaction` the node makes passes [`node-broadcast-gate.ts`](node
 only the approval and the creation of a purchase the person confirmed, signed by the node's own wallet, while that purchase's window is open
 ([`../../protocols/swarm-node/README.md`](../../protocols/swarm-node/README.md)); [`swarm-storage.ts`](swarm-storage.ts) is the purchase
 (the wallet read by [`swarm-storage-chain.ts`](swarm-storage-chain.ts), the node's quote, the question, the gate's window, the node's
-purchase and the batch it follows), and [`swarm-storage-domain.ts`](swarm-storage-domain.ts) is what Settings asks of it, with the
+purchase and the batch it follows), and the Swarm package's `swarm-storage-domain.ts` is what its page asks of it, with the
 question drawn by the browser.
 With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the

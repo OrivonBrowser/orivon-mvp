@@ -1,0 +1,147 @@
+// What the load order's rows say, with no DOM: the rows as the page holds them, the note, the line of what a row serves, its origin,
+// which loader answers first and the count over the list. `load-order-view.ts` draws them; Settings reads `loadOrderSummary` for
+// its one line. Pure.
+import type { IntegrationMark } from '../../../trust/integration-mark.js'
+import { BUILTIN_ROW_IDS, loadSlotsOf, rowWordsOf } from '../../../protocols/resolution/load-order.js'
+import type { LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
+import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
+
+/** How a row's health reads: the words and the tone of the dot before them. */
+export interface LoadHealth {
+  readonly words: string
+  readonly tone: 'ok' | 'warn' | 'danger' | 'idle'
+}
+
+/**
+ * One row of the table, as the registry holds it: the row, its mode and the words a source it does not know is drawn with.
+ * The row of a record type no source gathers yet is Off, whatever mode it is asked for, and is drawn without one.
+ */
+export interface LoadOrderRow extends LoadRow {
+  /** How a surface names the row. */
+  readonly name: string
+  /** The record type an installed row gathers, drawn as its badge. */
+  readonly kind?: string
+  /** The site that brought an installed row. */
+  readonly site?: string
+  /** The server an installed row asks for its records, when its declaration names one. */
+  readonly endpoint?: string
+  /** Whether the row is a source Orivon ships. */
+  readonly builtIn: boolean
+  /** The record type whose place this row holds, when no source gathers it yet. */
+  readonly gap?: string
+  /** What the Web3 Score providers say of the integration the row is, as the mark it wears; none for the place of a record type no source gathers. */
+  readonly mark?: IntegrationMark
+  /** The id of the bundled mark a built-in row, or the place of a record type, shows beside its name. */
+  readonly icon?: string
+  /** The `data:` URL of the icon main vetted for an installed row. */
+  readonly iconUrl?: string
+  /** How the registry says the row is doing; none for the place of a record type no source gathers. */
+  readonly health?: LoadHealth
+}
+
+/** What a row of the registry has that the table reads, with the words it is named by. */
+export type LoadOrderSource = TableSource & { readonly name: string, readonly site?: string, readonly endpoint?: string, readonly mark?: IntegrationMark, readonly icon?: string, readonly iconUrl?: string }
+
+/** The rows of the table from what the Integrations page holds of the registry; `healthOf` words each source's health. */
+export function loadOrderRowsOf<T extends LoadOrderSource> (sources: readonly T[], healthOf?: (source: T) => LoadHealth): LoadOrderRow[] {
+  return loadSlotsOf(sources).map(({ row, source, gap }) => ({
+    ...row,
+    name: source.name,
+    builtIn: source.builtIn && gap === undefined,
+    ...(gap !== undefined ? { gap } : source.builtIn ? {} : { kind: source.key }),
+    ...(source.site === undefined ? {} : { site: source.site }),
+    ...(source.endpoint === undefined ? {} : { endpoint: source.endpoint }),
+    ...(source.mark === undefined ? {} : { mark: source.mark }),
+    ...(source.icon === undefined ? {} : { icon: source.icon }),
+    ...(source.iconUrl === undefined ? {} : { iconUrl: source.iconUrl }),
+    ...(gap !== undefined || healthOf === undefined ? {} : { health: healthOf(source) })
+  }))
+}
+
+/** What each built-in row says about itself beside its source; the badge and the source come from ROW_WORDS. */
+const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
+  owner: "The record the name's owner set as its content, loaded through the rows of its type below",
+  'ipfs-node': ipfsNodeNote(true),
+  'swarm-node': 'Verified. Runs on this computer',
+  ethfs: 'Verified. Read through the Ethereum node you use, which sees which file you open',
+  web3: 'Not checked. Read by the integration that serves web3:// addresses, through the Ethereum node you use, which sees which contract you open',
+  'ipfs-gateways': 'Verified. The gateways see which sites you open',
+  https: 'Checked file by file when the name has a DDOC record; otherwise the server is trusted and the page is marked Web2',
+  http: 'Anyone on the network can change what it sends'
+}
+const SWARM_OFF_NOTE = 'The Swarm node is switched off below, so this row loads nothing'
+
+/**
+ * What the table says of a row that comes from an installed source: it was brought by a site, and the site's own words name it. A row that asks a
+ * server for IPFS or Swarm content says so, since every block it gets is checked and the server learns which content is opened.
+ */
+export function installedNote (row: LoadOrderRow): string {
+  const brought = row.site === undefined ? 'An integration you added' : `Brought by ${row.site}`
+  const server = row.endpoint !== undefined && URL.canParse(row.endpoint) ? new URL(row.endpoint).host : undefined
+  return server !== undefined && (row.kind === 'ipfs' || row.kind === 'bzz') ? `Verified. ${brought}; ${server} sees which content you open` : brought
+}
+
+/** What the IPFS node's row says about who learns what it fetches: its peers always, the two lookup services while the setting below asks them. */
+export function ipfsNodeNote (lookupOn: boolean): string {
+  return lookupOn
+    ? 'Verified. Runs on this computer; the IPFS peers and the lookup services delegated-ipfs.dev and cid.contact see which content you open'
+    : 'Verified. Runs on this computer; the IPFS peers it asks see which content you open'
+}
+
+/** The two settings a note depends on, which the page follows from main. */
+export interface NoteSettings {
+  readonly swarmOff: boolean
+  readonly lookupOn: boolean
+}
+
+/** The note under a row: a built-in's own words (the Swarm node's and the IPFS node's follow their settings), or what an installed row's site says. */
+export function noteOf (row: LoadOrderRow, settings: NoteSettings): string {
+  if (row.id === 'swarm-node') return settings.swarmOff ? SWARM_OFF_NOTE : NOTES['swarm-node']
+  if (row.id === 'ipfs-node') return ipfsNodeNote(settings.lookupOn)
+  return rowWordsOf(row.id) === undefined ? installedNote(row) : NOTES[row.id as typeof BUILTIN_ROW_IDS[number]]
+}
+
+/** The name of a row's source as the ladder and the path call it: a built-in's own words, else the name the registry gave it. */
+export const sourceNameOf = (row: Pick<LoadOrderRow, 'id' | 'name'>): string => rowWordsOf(row.id)?.source ?? row.name
+
+/** The badge a row carries: the record type it loads. None for the owner's default, which loads no type of its own. */
+export function badgeOf (row: Pick<LoadOrderRow, 'id' | 'kind'>): string | null {
+  return row.id === 'owner' ? null : rowWordsOf(row.id)?.badge ?? recordTypeName(row.kind ?? '')
+}
+
+/** What a row serves, as the line under its name reads: "Serves" then the badge and `text`, or `text` alone. */
+export function servesOf (row: Pick<LoadOrderRow, 'id' | 'kind'>): { readonly badge: string | null, readonly text: string } {
+  const badge = badgeOf(row)
+  return badge === null || badge === '' ? { badge: null, text: "the owner's default record" } : { badge, text: 'records' }
+}
+
+/** Where a row came from: Orivon for a built-in, else the site that brought it. */
+export const originOf = (row: Pick<LoadOrderRow, 'builtIn' | 'site'>): string => row.builtIn ? 'Built in' : row.site ?? 'Added by you'
+
+/** A loader fetches a site's files: any row but the owner's default (a choice of record, which loads nothing) and the place of a record type no source gathers. */
+export const isLoader = (row: Pick<LoadOrderRow, 'id' | 'gap'>): boolean => row.gap === undefined && row.id !== 'owner'
+
+/** The id of the loader asked first: the first that is On, or asks first. */
+export const leadOf = (rows: readonly Pick<LoadOrderRow, 'id' | 'gap' | 'mode'>[]): string | undefined => rows.find((row) => isLoader(row) && row.mode !== 'off')?.id
+
+/** The count over the list: how many loaders are in use, of all, "in order". */
+export function loaderCount (rows: readonly Pick<LoadOrderRow, 'id' | 'gap' | 'mode'>[]): string {
+  const loaders = rows.filter(isLoader)
+  return `${String(loaders.filter((row) => row.mode !== 'off').length)} of ${String(loaders.length)} on, in order`
+}
+
+/** The rows a surface summarises: Settings reads these from main, the Loading view from the registry. */
+export interface SummaryRow extends LoadRow {
+  readonly name: string
+}
+
+/** The sources in use, in the person's order, as one line: a row that is Off is left out and one set to Ask says it asks first. */
+export function loadOrderSummary (rows: readonly SummaryRow[]): string {
+  return rows
+    .filter((row) => row.mode !== 'off')
+    .map((row) => row.mode === 'ask' ? `${row.name} (asks first)` : row.name)
+    .join(', then ')
+}
+
+/** Whether the node Orivon runs is in use: its row is not Off, whether On or Ask. */
+export const ipfsNodeInUse = (rows: readonly LoadRow[]): boolean => rows.find((row) => row.id === 'ipfs-node')?.mode !== 'off'

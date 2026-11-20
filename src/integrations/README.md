@@ -1,24 +1,24 @@
 # `src/integrations/`: the registry of integrations and what a person accepted for each
 
 **What lives here.** The registry of one profile as plain data and the changes made to it
-(`registry-model.ts`, `registry-edit.ts` with `registry-commit.ts`, the one place an edit's result is renumbered and settled, `engine-order.ts`, where the engine row of a group of name resolvers stands and which moves above it need the person's yes, and `registry-identity.ts`, who a new row is: the fields it takes from its description), what an integration reports about itself (`health.ts`), the record of
+(`registry-model.ts`; `registry-edit.ts` with `registry-commit.ts`, where an edit's result is renumbered and settled; `engine-order.ts`, where the engine row of a group of name resolvers stands and which moves above it need the person's yes; `registry-identity.ts`, the fields a new row takes from its description), what an integration reports about itself (`health.ts`), the record of
 what a person accepted when an integration was installed or updated (`grant-record.ts`) and the check that no
-integration needs one that needs it (`dependency-graph.ts`), which rows serve a code, by the router's rule (`serving.ts`), which of the uses of a row it needs answered, with the uses of a family as alternatives (`needed-uses.ts`), and the catalogue feed: its format, how an untrusted file
+integration needs one that needs it (`dependency-graph.ts`), which rows serve a code, by the router's rule (`serving.ts`), which uses of a row it needs answered, a family's uses being alternatives (`needed-uses.ts`), and the catalogue feed: its format, how an untrusted file
 is read, and how a need is matched and ranked (`catalogue-feed.ts`). The kill switch is here as data: the format and parsing of the
 revocation list and what it names (`revocations.ts`), the rows it turns off (`revoked-rows.ts`), and the namespaces and
-codes no integration may claim, and the names the internet's DNS answers, which a resolver's row waits below the engine row for (`reserved.ts`), the address schemes the active, working rows of `protocol` integrations claim by the router's rule (`claimed-schemes.ts`: one active row per scheme, not revoked, no scheme the browser or the internet keeps, and nothing that says whether a row is built in) and the origin names the browser keeps for the integrations it carries itself, which no site's bundle can be installed at (`reserved-origin.ts`). The schemes a site serves for the pages it opens, while it is open, are `protocol-scopes.ts`: one scope for each scheme, the tabs in it, its token and the claim it holds. The messages a hosted integration and the browser exchange over a host's channel, and
+codes no integration may claim, and the names the internet's DNS answers, which a resolver's row waits below the engine row for (`reserved.ts`), the address schemes the active, working rows of `protocol` integrations claim by the router's rule (`claimed-schemes.ts`: one active row per scheme, not revoked, no scheme the browser or the internet keeps, and nothing that says whether a row is built in) and the origin names the browser keeps for its own integrations, which no site's bundle installs at (`reserved-origin.ts`). The schemes a site serves for the pages it opens, while it is open, are `protocol-scopes.ts`: one scope for each scheme, the tabs in it, its token and the claim it holds. The messages a hosted integration and the browser exchange over a host's channel, with
 the checks on each, are `host-protocol.ts`. How long a hosted integration's host lives is `lifetime.ts` (its states, the ten idle
-minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. Keeping a component's background instance running, with the wait between its restarts, is `background-run.ts`. The design is in
-[`integrations.md`](../../docs/architecture/integrations.md), sections Registry and The kill switch.
-A site's publisher is `publisher.ts`: what stands for it (an account and a key, a fixed address, or one that cannot be observed), how a read of it is compared with the one recorded when an integration was added, and why an integration was stopped.
+minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. Keeping a component's background instance running, and the wait between restarts, is `background-run.ts`. Design:
+[`integrations.md`](../../docs/architecture/integrations.md), sections Registry, The kill switch and Packages.
+A site's publisher is `publisher.ts`: what stands for it (an account and a key, a fixed address, or none that can be observed), how a read of it is compared with the one recorded at install, and why an integration was stopped. The name of the package an origin offers, who holds it and its verified mark are `package-name.ts`.
 
-**What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/library-ref.ts`](../libraries/library-ref.ts) (the type that names a shared library), [`src/broker/policy/`](../broker/policy/) (principals,
-origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report type),
-[`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains and the reserved address schemes),
-[`src/protocols/builtin.ts`](../protocols/builtin.ts) (the schemes of the built-in protocols, which `isReservedScheme` reads from their descriptors),
-[`src/protocols/protocol.ts`](../protocols/protocol.ts) and [`src/protocols/scheme-claims.ts`](../protocols/scheme-claims.ts) (the address suffix and scheme shape, and the claim a scope holds, as types and constants),
+**What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/library-ref.ts`](../libraries/library-ref.ts) (a shared library's name), [`src/broker/policy/`](../broker/policy/) (principals,
+origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report),
+[`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains, the reserved address schemes),
+[`src/protocols/builtin.ts`](../protocols/builtin.ts) (the built-in protocols' schemes, which `isReservedScheme` reads from their descriptors),
+[`src/protocols/protocol.ts`](../protocols/protocol.ts) and [`src/protocols/scheme-claims.ts`](../protocols/scheme-claims.ts) (the address suffix, the scheme shape and the claim a scope holds),
 [`src/protocols/iso-3166-codes.ts`](../protocols/iso-3166-codes.ts) (the two-letter labels ISO 3166-1 holds),
-[`src/protocols/resolution/progress.ts`](../protocols/resolution/progress.ts) (`lineOf` and `fractionOf`, the cleaning rule for a progress line, and its limits), the type rules of
+[`src/protocols/resolution/progress.ts`](../protocols/resolution/progress.ts) (`lineOf` and `fractionOf`: the cleaning rule for a progress line, and its limits), the type rules of
 [`src/standards/type-spec.ts`](../standards/type-spec.ts) (`host-protocol.ts`: what a function name may be) and the `tldts`
 package (which top-level domains the public suffix list holds). Nothing else.
 
@@ -75,8 +75,8 @@ installed row.
 
 **Allow in private windows is one answer per integration.** `setPrivateWindows` sets it on every row of an
 integration. Until the person answers the field is unset and `allowedInPrivateWindows` gives the default: off for an
-installed row and for an Account, on for any other built-in. A payment is never allowed in a private window: the
-answer is refused as 'not-switchable' and the predicate stays false.
+installed row, an Account and the row that sends links to the system's app, on for any other built-in. A payment is never
+allowed: the answer is refused as 'not-switchable'.
 
 **A cycle is a use that can close a chain.** `findCycle` follows every use, one that the integration can do without
 included, to every node whose provided code serves it by the standard-code rules, because the person's order, not

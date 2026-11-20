@@ -90,9 +90,9 @@ it('[app:integration-engine-row] every group of name resolvers shows Orivon, the
 
 it('[app:integration-engine-move-confirmation] a resolver for .com or for every other name lands below Orivon and moves above it only after a confirmation that says it will answer those names in place of the built-in engine; one for a name the internet does not use lands above Orivon and moves freely', async () => {
   await runPhase('engine-row-confirmation', async (check) => {
-    const com = await withDeclaredTree(fixturensResolverFiles({ title: 'Com names', namespaces: ['.com'] }))
-    const star = await withDeclaredTree(fixturensResolverFiles({ title: 'Star names', namespaces: ['*'] }))
-    const own = await withDeclaredTree(fixturensResolverFiles({ title: 'Own names' }))
+    const com = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.com.example', title: 'Com names', namespaces: ['.com'] }))
+    const star = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.star.example', title: 'Star names', namespaces: ['*'] }))
+    const own = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.own.example', title: 'Own names' }))
     const rig = await startRig({ com, star, own }, {})
     try {
       const app = await launchPhase(rig, { names: { 'fixturens-com.eth': 'com', 'fixturens-star.eth': 'star', 'fixturens-own.eth': 'own' } })

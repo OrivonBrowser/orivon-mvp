@@ -18,7 +18,8 @@ function walk (directory) {
 }
 
 /**
- * @param {{ contracts?: unknown[], version?: string, uses?: Array<{ code: string, why: string, optional?: boolean }>, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], accounts?: Record<string, Record<string, string>>, title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean, acceptsAnyChange?: boolean }} [options]
+ * @param {{ appId?: string, contracts?: unknown[], version?: string, uses?: Array<{ code: string, why: string, optional?: boolean }>, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], accounts?: Record<string, Record<string, string>>, title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean, acceptsAnyChange?: boolean }} [options]
+ *   `appId`: the package name the manifest declares, `fixturens.resolver.example` unless a spec adds two copies of the site to one browser, which then differ in it (the first to add a package name holds it);
  *   `names`: the table, by full name (`site.fixturens`); `namespaces`: what the declaration claims, `.fixturens` unless a spec says otherwise;
  *   `accounts`: what `NAMES_PAY_0_1` answers, by full name and then coin type (`{ 'shop.fixturens': { 60: '0xabc...' } }`), written as given;
  *   `title`: what the integration is called on the Integrations page, so two copies of the site installed from two addresses can be told apart;
@@ -32,7 +33,7 @@ function walk (directory) {
  *   `uses`: the codes the resolver declares it may ask for, which make it a resolver that reaches other codes (a tunnel does not carry such a resolver)
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], accounts, title = 'Fixture names', codes, claim, delayMs, hold, serial, acceptsAnyChange, contracts, uses = undefined } = {}) {
+export function fixturensResolverFiles ({ appId = 'fixturens.resolver.example', version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], accounts, title = 'Fixture names', codes, claim, delayMs, hold, serial, acceptsAnyChange, contracts, uses = undefined } = {}) {
   const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
   const assets = [...Object.keys(files), 'records.js'].filter((path) => path !== 'index.html')
   return {
@@ -49,7 +50,7 @@ export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespa
     ].join('\n'),
     '.well-known/orivon.json': JSON.stringify({
       orivonApiVersion: 0,
-      id: 'fixturens.resolver.example',
+      id: appId,
       name: 'Fixture names',
       version,
       entry: 'index.html',

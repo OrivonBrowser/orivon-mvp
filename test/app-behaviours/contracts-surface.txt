@@ -294,6 +294,7 @@ export type {
   GrantId,
   CapabilityKind,
   ConsentGranularity,
+  PackageInfo,
   Pattern
 } from './manifest.js'
 export type { EmbedCapability } from './embed.js'
@@ -327,7 +328,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export { INTEGRATION_TYPES, INTEGRATION_LIMITS } from './integrations.js'
+export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS } from './integrations.js'
 export type {
   AccountAlgorithm,
   AccountKey,
@@ -517,6 +518,14 @@ export const INTEGRATION_LIMITS = {
   nameLength: 60,
   standards: 16,
   widgets: 8
+} as const
+export const PACKAGE_LIMITS = {
+  nameLength: 120,
+  nameMinLabels: 2,
+  nameMaxLabels: 8,
+  summaryLength: 120,
+  descriptionLength: 4000,
+  pictureBytes: 524288
 } as const
 export type IntegrationHosting = 'page' | 'component' | 'data'
 export interface IntegrationUse {
@@ -850,8 +859,16 @@ export interface Manifest {
   readonly domain?: string
   readonly support?: { readonly issues: string }
   readonly integrations?: readonly Integration[]
+  readonly package?: PackageInfo
   readonly standards?: readonly StandardCode[]
   readonly widgets?: readonly IntegrationWidget[]
+}
+export interface PackageInfo {
+  readonly summary?: string
+  readonly description?: string
+  readonly picture?: string
+  readonly gui?: string
+  readonly homepage?: string
 }
 export interface Capabilities {
   readonly net?: NetCapability

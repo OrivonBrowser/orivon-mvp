@@ -23,6 +23,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { openSettings } from '../support/web3sites-kept-support.js'
+import { openPackagePage } from '../support/package-gui-support.js'
 import { grantCode, openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer, StepOutcome } from './code-support.js'
 import { registerBareSite } from './use-support.js'
@@ -240,7 +241,7 @@ it('[app:swarm-code-publish-needs-storage] answers unavailable and sends nothing
     const panel = await waitQuestion(app)
     const said = await readQuestion(panel)
     expect(said.title).toBe('Publishing to Swarm is not ready')
-    expect(said.message).toMatch(/No Swarm storage has been bought yet\. Open Settings, Swarm storage/)
+    expect(said.message).toMatch(/No Swarm storage has been bought yet\. Open the Swarm package in Integrations/)
     await answerQuestion(app, 'OK')
     expect(await none).toEqual({ ok: false, code: 'unavailable' })
     expect(await callOnce(site, view, 'feedCreate', ['no-storage'])).toEqual({ ok: false, code: 'unavailable' })
@@ -273,7 +274,7 @@ it('[app:swarm-code-upload-outlives-the-call] keeps an upload going while the no
   expect(await waitFor(() => node.posts('/bzz').length === settled + 2, 15_000)).toBe(true)
   expect(await questionGone(app)).toBe(true)
   expect((await app.evaluate(() => globalThis.__orivonDevSwarmPublisher?.jobs.view()))?.[0]).toMatchObject({ phase: 'sending', files: 2 })
-  const settings = await openSettings(app, chrome, '/swarm-storage')
+  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
   await settings.waitForSelector('#storage-uploads li')
   expect(await settings.locator('#storage-uploads li').first().textContent()).toMatch(/Uploading/)
 

@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
 import { groupLabelFor, NAV_ICON } from '../settings/nav.js'
-import { databaseIcon, pinIcon } from '../shared/icons.js'
 import { sectionsFor } from '../settings/sections/index.js'
 import { addresses } from '../settings/sections/addresses.js'
 import { privacySiteDataRows } from '../settings/sections/privacy-site-data.js'
@@ -119,13 +118,12 @@ describe('the sections a feature fills', () => {
     }
   })
 
-  it('draws an icon for every entry of the rail, Swarm storage and the pinning service among them', () => {
+  it('draws an icon for every entry of the rail, and lists neither Swarm storage nor the pinning service, which are the pages of their packages', () => {
     const state = new SettingsState({ request: async () => undefined, onEvent: () => () => {} } as unknown as OrivonInternal)
     const listed = sectionsFor(state).map((section) => section.id)
-    expect(listed).toEqual(expect.arrayContaining(['swarm-storage', 'pinning']))
+    expect(listed).not.toContain('swarm-storage')
+    expect(listed).not.toContain('pinning')
     expect(listed.filter((id) => typeof NAV_ICON[id] !== 'function')).toEqual([])
-    expect(NAV_ICON['swarm-storage']).toBe(databaseIcon)
-    expect(NAV_ICON['pinning']).toBe(pinIcon)
   })
 
   it('has the two site-data rows and the two local-file rows for the Privacy section', () => {

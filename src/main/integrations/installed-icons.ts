@@ -1,7 +1,7 @@
 // The icons the Integrations page and the install question draw beside an installed integration's name. Each is read from
 // the site's files, vetted (`icon-vetting.ts`) and handed on as a `data:` URL, so the renderer is never given a path, an
 // address or a file. An icon that fails, or would stand in for a built-in, is left out and the letter tile is drawn.
-import { INTEGRATION_LIMITS } from '../../contracts/index.js'
+import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { MARK_IDS } from './builtins/marks.js'
@@ -12,9 +12,21 @@ import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js
 /** How many files' verdicts are kept: the page asks again at every change of the registry. */
 const KEPT = 64
 
+/** The picture a package names: the path in the files its origin pinned, and the name it is drawn beside. */
+export interface PackagePicture {
+  readonly origin: string
+  readonly title: string
+  readonly path: string
+}
+
 export interface InstalledIcons {
   /** The URL to draw beside each installed integration of `entries` that names a good icon, by id. The files read are the ones pinned for the offering site. */
   readonly urlsFor: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
+  /**
+   * The URL to draw on the card of each package whose manifest names a picture, by the origin that offers it. The file is read from the files pinned for the origin and vetted
+   * as an icon is, with the larger size a picture may have, and refused beside the name of a built-in as an icon is: `title` is the name the package shows.
+   */
+  readonly picturesFor: (pictures: readonly PackagePicture[], entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
   /** The URL to draw beside `declaration` in the question that offers it, from the files just fetched; undefined when it names none or the file fails. */
   readonly fromFetched: (bundle: FetchedBundle, declaration: Integration, entries: readonly IntegrationEntry[]) => Promise<string | undefined>
 }
@@ -23,13 +35,13 @@ export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedH
   const verdicts = new Map<string, Promise<IconVerdict | undefined>>()
 
   /** Reads and vets once for each file of each pinned tree. A file that could not be read is asked again next time. */
-  const pinned = async (origin: string, path: string): Promise<IconVerdict | undefined> => {
+  const pinned = async (origin: string, path: string, maxBytes: number = INTEGRATION_LIMITS.iconBytes): Promise<IconVerdict | undefined> => {
     const tree = await bundles.pinnedHash(origin)
     if (tree === undefined) return undefined
-    const key = `${origin}\n${tree}\n${path}`
+    const key = `${origin}\n${tree}\n${path}\n${String(maxBytes)}`
     const known = verdicts.get(key)
     if (known !== undefined) return await known
-    const reading = bundles.readFile(origin, path, INTEGRATION_LIMITS.iconBytes).then((bytes) => bytes === undefined ? undefined : vetIcon(bytes)).catch(() => undefined)
+    const reading = bundles.readFile(origin, path, maxBytes).then((bytes) => bytes === undefined ? undefined : vetIcon(bytes, maxBytes)).catch(() => undefined)
     verdicts.set(key, reading)
     if (verdicts.size > KEPT) verdicts.delete(verdicts.keys().next().value as string)
     const verdict = await reading
@@ -51,6 +63,12 @@ export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedH
       const builtIns = namesOf(entries)
       const urls = await Promise.all([...wanted].map(async ([id, { origin, path, name }]) => [id, drawn(await pinned(origin, path), name, builtIns)] as const))
       return new Map(urls.flatMap(([id, url]) => url === undefined ? [] : [[id, url] as const]))
+    },
+    picturesFor: async (pictures, entries) => {
+      if (pictures.length === 0) return new Map()
+      const builtIns = namesOf(entries)
+      const urls = await Promise.all(pictures.map(async ({ origin, title, path }) => [origin, drawn(await pinned(origin, path, PACKAGE_LIMITS.pictureBytes), title, builtIns)] as const))
+      return new Map(urls.flatMap(([origin, url]) => url === undefined ? [] : [[origin, url] as const]))
     },
     fromFetched: async (bundle, declaration, entries) => {
       if (declaration.icon === undefined) return undefined

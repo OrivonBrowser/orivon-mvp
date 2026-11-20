@@ -57,8 +57,8 @@ async function startInstall (app: ElectronApplication, url: string): Promise<voi
 it('[app:integration-install-asks-once] [app:name-resolver-declared-contracts-checked-at-install] a name resolver\'s declared contracts are listed in the install question, and a declaration that claims a function the wallet reads itself, or a contract another resolver declared, is refused with nothing asked', async () => {
   await runPhase('name-contracts-install', async (check) => {
     const honest = await withDeclaredTree(fixturensResolverFiles({ contracts: [contractOf('.fixturens', [CLAIM])] }))
-    const forged = await withDeclaredTree(fixturensResolverFiles({ namespaces: ['.forgedns'], title: 'Forged names', contracts: [contractOf('.forgedns', [CLAIM, TRANSFER], '22')] }))
-    const copy = await withDeclaredTree(fixturensResolverFiles({ namespaces: ['.copycat'], title: 'Copy names', contracts: [contractOf('.copycat', [CLAIM])] }))
+    const forged = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.forged.example', namespaces: ['.forgedns'], title: 'Forged names', contracts: [contractOf('.forgedns', [CLAIM, TRANSFER], '22')] }))
+    const copy = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.copy.example', namespaces: ['.copycat'], title: 'Copy names', contracts: [contractOf('.copycat', [CLAIM])] }))
     const rig = await startRig({ resolver: honest, forged, copy }, {})
     try {
       const app = await launchPhase(rig, { names: { [SITE]: 'resolver', [FORGED_SITE]: 'forged', [COPY_SITE]: 'copy' } })

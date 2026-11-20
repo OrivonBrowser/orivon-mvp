@@ -267,6 +267,12 @@ describe('pageList', () => {
     expect(rows[1]).not.toHaveProperty('icon')
   })
 
+  it('sends what a search row is to the address bar, on a row of the search type alone', () => {
+    const rows = pageList(seeded(builtIn('search-web3-explore', 'search', 'search'), builtIn('plain', 'network-node', 'IPFS_0_1')), MODULES).rows
+    expect(rows.find((row) => row.type === 'search')?.search).toMatchObject({ mode: 'web3', engine: 'explore' })
+    expect(rows.find((row) => row.type === 'network-node')).not.toHaveProperty('search')
+  })
+
   it('does not send a mark an installed row somehow holds', () => {
     const smuggled = seeded(installed(cryptoDeclaration('coin'), 'XMR_0_1')).map((entry) => ({ ...entry, icon: 'helios' }))
     expect(smuggled).toHaveLength(1)

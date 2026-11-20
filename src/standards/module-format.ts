@@ -15,6 +15,13 @@ export const MODULE_KINDS = [
 ] as const
 export type ModuleKind = typeof MODULE_KINDS[number]
 
+/**
+ * What a network node is, for the page that lists them: a price feed, the node of a network the person reaches through
+ * their own computer (IPFS, Swarm), the node of a chain, or anything else.
+ */
+export const NODE_KINDS = ['price', 'network', 'chain', 'other'] as const
+export type NodeKind = typeof NODE_KINDS[number]
+
 /** What a function may do beyond computing: nothing, touch local state, reach a network, or reach an Account. */
 export const FUNCTION_EFFECTS = ['none', 'local', 'network', 'account'] as const
 export type FunctionEffect = typeof FUNCTION_EFFECTS[number]
@@ -174,6 +181,8 @@ export interface StandardModule {
   /** The code the module defines, with no profile. */
   readonly code: string
   readonly kind: ModuleKind
+  /** Only a module of kind `network-node` has one; `nodeKindOf` reads it, and a module that leaves it out is `other`. */
+  readonly nodeKind?: NodeKind
   readonly title: string
   /** The status line while a call is out ("Asking your Bitcoin node"). */
   readonly waitWords: string
@@ -193,4 +202,9 @@ export interface StandardModule {
     readonly text: string
     readonly vectors: readonly BehaviourVector[]
   }
+}
+
+/** Which kind of node `module` defines: the one it names, `other` when it names none. */
+export function nodeKindOf (module: StandardModule): NodeKind {
+  return module.nodeKind ?? 'other'
 }

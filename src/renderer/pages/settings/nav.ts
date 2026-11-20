@@ -3,7 +3,7 @@
 // sections/index.ts's ordering, so a new section only has to be added to one
 // list of icons and one map of groups, not worked into the drawing code.
 import { h } from '../shared/dom.js'
-import { accessibilityIcon, appearanceIcon, appsIcon, bugIcon, compassIcon, databaseIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, pinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
+import { accessibilityIcon, appearanceIcon, appsIcon, bugIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
 import { networkTreeIcon } from '../shared/integration-icons.js'
 import type { Section } from './model.js'
 
@@ -25,8 +25,6 @@ export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
   apps: appsIcon,
   integrations: networkTreeIcon,
   web3: webIcon,
-  'swarm-storage': databaseIcon,
-  pinning: pinIcon,
   performance: gaugeIcon,
   shortcuts: keyboardIcon,
   developer: developerIcon,

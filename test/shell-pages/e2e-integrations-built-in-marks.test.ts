@@ -7,7 +7,7 @@ import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { openIntegrations, settingsPage } from '../support/integrations-page-support.js'
+import { chooseCode, openIntegrations, settingsPage } from '../support/integrations-page-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -22,6 +22,18 @@ async function tilesOf (page: Page): Promise<Tile[]> {
   }))
 }
 
+/** The rows of every code of the Nodes page, which draws one code's providers at a time: each is chosen in turn and waited for until its rows have their image. */
+async function nodeTiles (page: Page): Promise<Tile[]> {
+  await page.waitForSelector('.code-line')
+  const tiles: Tile[] = []
+  for (const code of await page.locator('.code-line .code-key').allTextContents()) {
+    await chooseCode(page, code)
+    expect(await waitFor(async () => (await tilesOf(page)).every((tile) => tile.tag === 'img' && tile.loaded), 15_000)).toBe(true)
+    tiles.push(...await tilesOf(page))
+  }
+  return tiles
+}
+
 /** Waits until every row of the place has its image and returns the rows. */
 async function markedRows (page: Page): Promise<Tile[]> {
   await page.waitForSelector('.irow .row-tile')
@@ -29,10 +41,10 @@ async function markedRows (page: Page): Promise<Tile[]> {
   return await tilesOf(page)
 }
 
-/** What a row of the load order draws ahead of its name: the image, once it has loaded, or nothing. */
+/** What a row of the load order draws in the tile before its name: the image, once it has loaded, or nothing. */
 async function loadOrderMarks (page: Page): Promise<Array<{ readonly name: string, readonly loaded: boolean }>> {
   return await page.locator('.lo-row, .lo-empty').evaluateAll((rows) => rows.map((row) => {
-    const mark = row.querySelector('.lo-source > img.lo-mark')
+    const mark = row.querySelector('.lo-tile > img.lo-mark')
     return { name: row.querySelector('.lo-source-name')?.textContent?.trim() ?? '', loaded: mark instanceof HTMLImageElement && mark.complete && mark.naturalWidth > 0 }
   }))
 }
@@ -44,7 +56,7 @@ it('draws the real mark beside every search engine and every network node of a n
     expect(engines.map((tile) => tile.name)).toEqual(expect.arrayContaining(['Google', 'Bing', 'Ecosia']))
     expect(engines.filter((tile) => tile.tag !== 'img').map((tile) => tile.name)).toEqual([])
 
-    const nodes = await markedRows(await openIntegrations(app, chrome, '/type/network-node'))
+    const nodes = await nodeTiles(await openIntegrations(app, chrome, '/type/network-node'))
     expect(nodes.map((tile) => tile.name)).toEqual(expect.arrayContaining(['Gnosis Chain light client']))
     expect(nodes.filter((tile) => tile.tag !== 'img').map((tile) => tile.name)).toEqual([])
   } finally {

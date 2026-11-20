@@ -7,11 +7,11 @@ manifest's `protocols` (`magnet:`), or that an installed integration declares, g
 | File | Job |
 |---|---|
 | `app-directory.ts` | Which apps may take a scheme: one loaded this session that holds a grant and lists the scheme, or one installed as an integration that declares it, which needs no grant for that scheme |
-| `scheme-choices.ts` | The app chosen for each scheme, read and written as the active row of the scheme in the registry of integrations (memory only in a private session); `choicesOf` names the schemes an origin holds by a choice the browser remembers, not those an installed integration of it takes, which is what the site's Delete forgets |
+| `scheme-choices.ts` | The app chosen for each scheme, read and written as the active row of the scheme in the registry of integrations (memory only in a private session, where a later choice in its registry ends the app remembered for the scheme); `choicesOf` names the schemes an origin holds by a choice the browser remembers, not those an installed integration of it takes, which is what the site's Delete forgets |
 | `migrate-scheme-choices.ts` | Moves the `scheme-handlers.json` an earlier version kept into the registry once, leaving it as `scheme-handlers.json.bak`; `openSchemeChoices` picks the registry or memory for this run |
 | `open-url-queue.ts` | The links not yet taken by an app's page: held up to 16 and two minutes, handed to the page that waits |
 | `builtin-handlers.ts` | The table from a built-in row's id to the handler that opens a link, and `activeBuiltinHandler`: the handler of the scheme's active row, when that row is a built-in with one |
-| `scheme-routing.ts` | What the external-link gate calls (`LinkRouting`) and what the control channel reaches (`SchemeHost`): choose, remember, queue, `requestSchemeHandler`, `isSchemeHandler`, and the hand-over to a built-in that holds the scheme |
+| `scheme-routing.ts` | What the external-link gate calls (`LinkRouting`) and what the control channel reaches (`SchemeHost`): choose, remember, queue, `requestSchemeHandler`, `isSchemeHandler`, the hand-over to a built-in that holds the scheme, and `handsToSystem`: whether the scheme's choice is to go straight to the system's app (the gate reads it, and asks for the person's press first) |
 | `show-app.ts` | Shows the tab already on the app, else opens one in the window the link came from |
 | `grant-watch.ts` | Ending an app's last grant forgets the schemes it was the default for |
 | `install-scheme-routing.ts` | Wires all of the above to the running shell and publishes `ctx.schemeHost` |
@@ -23,6 +23,8 @@ manifest's `protocols` (`magnet:`), or that an installed integration declares, g
 [`../integrations/builtins/link-schemes.ts`](../integrations/builtins/link-schemes.ts) for the id of the built-in row that has a handler.
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).
+
+[`DESIGN.md`](DESIGN.md) holds why a link set to the system's app still needs a press.
 
 **Owner stream.** `shell`.
 

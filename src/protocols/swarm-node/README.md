@@ -156,7 +156,7 @@ The window is six minutes from the person's yes (the node's own bound on a whole
 last 64 broadcasts that passed are remembered so that one sent again is refused. A refusal is answered `denied`, which main
 turns into a JSON-RPC error that is never `-32000`; the report counts each refusal by its reason and nothing else of it.
 
-**Storage: the wallet, a price and a purchase.** They are a section of Settings and not part of the node's card in Available networks, because the card is a popup a few lines tall and a purchase needs a price, a question and a list of batches. The node's wallet address is read from the keystore, never from the node, and
+**Storage: the wallet, a price and a purchase.** They are a section of the Swarm page, not of the node's card in Available networks, because the card is a popup a few lines tall and a purchase needs a price, a question and a list of batches. The node's wallet address is read from the keystore, never from the node, and
 its xDAI and xBZZ by the browser's own Gnosis light client ([`../../main/verifier/swarm-storage-chain.ts`](../../main/verifier/swarm-storage-chain.ts)).
 [`storage-plan.ts`](storage-plan.ts) holds what is shown: four sizes (a small site, a site with images, a site with video and a large collection, as batch depths 17, 18, 20
 and 22) with the room a batch of that depth really gives (a batch fills unevenly across its buckets, so the figure is the amount at which
@@ -195,7 +195,7 @@ name the credit and say nothing is lost, and *failed* only when the node says no
 upload's own `Swarm-Chunk-Retrieval-Timeout`) or the ceiling of fifteen minutes (`MAX_UPLOAD_SECONDS`, the longest the browser holds the request open) is reached. Both figures are provisional until a real upload with a
 funded wallet settles them; a node route that reports chunks sent would replace the model. [`upload-plan.ts`](upload-plan.ts) counts the
 chunks a folder stamps (each file's tree, and a manifest node per file and folder, sized to over-count) and picks the batch: usable,
-with the room, and the longest-lasting of those; with none, it says why in words that send the person to Settings, Swarm storage.
+with the room, and the longest-lasting of those; with none, it says why in words that send the person to the Swarm package page.
 
 **A feed is signed in the browser, and the node is handed a finished chunk.** [`../swarm/feed-update.ts`](../swarm/feed-update.ts)
 builds one update of a feed as [`../swarm/feed.ts`](../swarm/feed.ts) reads it: the id is `keccak256(topic, index)` with the index as

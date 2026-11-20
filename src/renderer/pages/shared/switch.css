@@ -1,0 +1,30 @@
+/* The on/off button of grant-rows.ts's `createSwitch`, drawn the same in the site-info popup, the networks popup and an integration's page. It is
+   written on `button.switch` so Settings' own label switch (controls.css) keeps its rules; the button carries its own reset, because only the popup
+   has a global one. */
+button.switch {
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--wborder);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+button.switch.on { background: var(--waccent); }
+button.switch:disabled { opacity: 0.5; cursor: not-allowed; }
+button.switch:focus-visible { outline: 2px solid var(--waccent); outline-offset: 2px; }
+.switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  transition: left 0.15s;
+}
+button.switch.on .switch-thumb { left: 16px; }
+@media (prefers-reduced-motion: reduce) { button.switch, .switch-thumb { transition: none; } }

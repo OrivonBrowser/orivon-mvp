@@ -1,8 +1,10 @@
 // The names other browsers use for pages Orivon has too (`about:version`,
 // `chrome://gpu`, `chrome://downloads`), so typing one lands on the page of the
-// same purpose. Pure: no Electron, no Node. Only the address bar calls it; a
-// link, a popup or an external open never does, and `about:` stays refused for
-// everything this does not claim.
+// same purpose, and a typed `orvint://GUI/<package.name>`. Pure: no Electron,
+// no Node. Only the address bar calls it; a link, a popup or an external open
+// never does (a web page's own `orvint:` link is `../sessions/gui-links.ts`),
+// and `about:` stays refused for everything this does not claim.
+import { parseOrvintLink } from '../../protocols/links/orvint.js'
 import { isInternalPageId, movedAddress } from './internal-pages.js'
 import type { InternalPageId } from './internal-pages.js'
 
@@ -21,10 +23,12 @@ const RENAMED: Readonly<Record<string, InternalAlias>> = {
 
 const PATH = /^(\/[a-z0-9_-]+)*\/?$/
 
-/** Reads `about:<name>` and `chrome://<name>[/path]`, in any capitals. Null for anything else: a query or
- * fragment, `about:blank`, a name Orivon has no page for, and the private window's page, which is reached
+/** Reads `about:<name>` and `chrome://<name>[/path]`, in any capitals, and `orvint://GUI/<package.name>` as the GUI page of the package. Null for anything else: a query or
+ * fragment, `about:blank`, a name Orivon has no page for, any other `orvint` address, and the private window's page, which is reached
  * by opening a private window, not by an address. */
 export function aliasToInternal (input: string): InternalAlias | null {
+  const gui = parseOrvintLink(input.trim())
+  if (gui.ok) return movedAddress('integrations', `/GUI/${gui.value.name}`)
   const text = input.trim().toLowerCase()
   let name: string
   let path: string

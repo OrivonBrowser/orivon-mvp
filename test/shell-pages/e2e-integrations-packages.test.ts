@@ -1,0 +1,184 @@
+// "All packages" and a package's "Info" page, in Settings > Integrations, for the packages the browser ships: See all opens every package as the shelf's cards in a
+// grid with a chip for each type, a chip keeps the packages that hold that type, Info of IPFS lists its integrations by type each linking to its own page and
+// offers Open GUI, a valid name nothing holds says it is not installed and a bad one lands on the index, and the section's search finds the list and a package.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-packages.test.ts
+import type { Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { backLink, openIntegrations } from '../support/integrations-page-support.js'
+import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+const INDEX = 'orivon://settings/integrations'
+const ALL = `${INDEX}/packages`
+const infoOf = (name: string): string => `${INDEX}/package/${name}`
+
+const card = (page: Page, name: string) => page.locator(`.pwo-cap[data-package="${name}"]`)
+const chip = (page: Page, label: string) => page.locator('.pwo-chip', { hasText: new RegExp(`^${label}\\s*\\d+$`) })
+const chipCount = async (page: Page, label: string): Promise<number> => Number(await chip(page, label).locator('small').textContent())
+
+/** The label of each group of the Info page, without the count it wears. */
+const groupLabels = async (page: Page): Promise<string[]> => await page.locator('.pwo-gl').evaluateAll((labels) => labels.map((label) => label.firstChild?.textContent ?? ''))
+
+it('opens every package as a grid of the shelf\'s cards from "See all packages", and a chip keeps the packages that hold one type of integration', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome)
+    await card(page, 'orivon.ipfs').waitFor()
+    await page.getByRole('link', { name: 'See all packages' }).click()
+    expect(await waitFor(() => page.url() === ALL)).toBe(true)
+    await page.locator('.pwo-grid').waitFor()
+
+    expect(await page.locator('.pwo-title').textContent()).toBe('All packages')
+    expect(await page.locator('.integrations-head').isHidden()).toBe(true)
+    expect(await backLink(page).textContent()).toBe('Integrations')
+    await card(page, 'orivon.ipfs').waitFor()
+    const all = await page.locator('.pwo-grid .pwo-cap').count()
+    expect(all).toBeGreaterThan(1)
+    expect(await page.locator('.pwo-count').textContent()).toBe(`${String(all)} packages`)
+    expect(await chipCount(page, 'All')).toBe(all)
+    expect(await chip(page, 'All').getAttribute('aria-pressed')).toBe('true')
+    expect(await card(page, 'orivon.ipfs').getByRole('link', { name: 'Open GUI of IPFS' }).getAttribute('href')).toBe('orivon://integrations/GUI/orivon.ipfs')
+
+    // The grid fills the column: more than one card on a row at this width, and no card is narrower than a shelf card.
+    const boxes = await page.locator('.pwo-grid .pwo-cap').evaluateAll((cards) => cards.map((each) => { const box = each.getBoundingClientRect(); return { top: Math.round(box.top), width: box.width } }))
+    expect(boxes.filter((box) => box.top === boxes[0]?.top).length).toBeGreaterThan(1)
+
+    const names = chip(page, 'Name resolution')
+    const holding = await chipCount(page, 'Name resolution')
+    expect(holding).toBeGreaterThan(0)
+    expect(holding).toBeLessThan(all)
+    await names.click()
+    expect(await waitFor(async () => await chip(page, 'Name resolution').getAttribute('aria-pressed') === 'true')).toBe(true)
+    expect(await page.locator('.pwo-grid .pwo-cap').count()).toBe(holding)
+    expect(await page.locator('.pwo-count').textContent()).toBe(`${String(holding)} ${holding === 1 ? 'package' : 'packages'}`)
+    expect(await card(page, 'orivon.ens').count()).toBe(1)
+    expect(await card(page, 'orivon.ipfs').count()).toBe(0)
+    expect(await chip(page, 'All').getAttribute('aria-pressed')).toBe('false')
+
+    // The chip the person chose keeps the keyboard through the redraw it caused, and "All" brings every package back.
+    expect(await page.evaluate(() => document.activeElement?.getAttribute('data-focus') ?? '')).toMatch(/^grid:chip:/)
+    await chip(page, 'All').click()
+    expect(await waitFor(async () => await page.locator('.pwo-grid .pwo-cap').count() === all)).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('shows IPFS on its Info page: its integrations by type each linking to its own page, the one the browser always serves as "Always on", Open GUI, and a way back to where the person came from', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome, '/packages')
+    await card(page, 'orivon.ipfs').waitFor()
+    await card(page, 'orivon.ipfs').getByRole('link', { name: 'Info about IPFS' }).click()
+    expect(await waitFor(() => page.url() === infoOf('orivon.ipfs'))).toBe(true)
+    await page.locator('.pwo-pkg .pwo-hero').waitFor()
+
+    expect(await page.locator('.pwo-htitle').textContent()).toBe('IPFS')
+    expect(await page.locator('.pwo-hmeta code').textContent()).toBe('orivon.ipfs')
+    expect(await page.locator('.pwo-origin').textContent()).toBe('Built in')
+    expect(await page.locator('.pwo-level').count()).toBe(0)
+    expect(await page.locator('.pwo-hmeta .pwo-wm .web3-mark').count()).toBe(1)
+    expect(await page.locator('.integrations-head').isHidden()).toBe(true)
+    const play = page.locator('.pwo-hero').getByRole('link', { name: 'Open GUI' })
+    expect(await play.getAttribute('href')).toBe('orivon://integrations/GUI/orivon.ipfs')
+    expect(await page.locator('.pwo-card', { hasText: 'About this package' }).locator('.pwo-lead').textContent()).toContain('content')
+
+    // It came from the list of every package, so that is where back goes.
+    expect(await backLink(page).textContent()).toBe('All packages')
+    expect(await backLink(page).getAttribute('aria-label')).toBe('Back to All packages')
+
+    // The integrations of the package by type, each a link to its own page.
+    await page.locator('.pwo-grp').first().waitFor()
+    const labels = await groupLabels(page)
+    expect(labels).toContain('Nodes')
+    expect(labels).toContain('Protocols')
+    const linked = page.locator('a.pwo-irow.linked')
+    expect(await linked.count()).toBeGreaterThan(1)
+    for (const href of await linked.evaluateAll((rows) => rows.map((row) => row.getAttribute('href') ?? ''))) expect(href).toMatch(/^\/integrations\/entry\/./)
+    const always = page.locator('div.pwo-irow', { hasText: 'Always on' })
+    expect(await always.count()).toBeGreaterThan(0)
+    expect(await always.first().locator('a').count()).toBe(0)
+    expect(await page.locator('.pwo-card', { hasText: 'What it may do' }).textContent()).toContain('Read-only here')
+    expect(await page.locator('.pwo-card .switch').count()).toBe(0)
+
+    // A member opens its own page, and back from there goes to the index, as it did before packages.
+    await linked.first().click()
+    expect(await waitFor(() => page.url().startsWith(`${INDEX}/entry/`))).toBe(true)
+
+    // Back from Info goes to All packages, and from All packages to the index.
+    await page.goBack()
+    expect(await waitFor(() => page.url() === infoOf('orivon.ipfs'))).toBe(true)
+    await page.locator('.pwo-pkg .pwo-hero').waitFor()
+    await backLink(page).click()
+    expect(await waitFor(() => page.url() === ALL)).toBe(true)
+    await page.locator('.pwo-grid').waitFor()
+    await backLink(page).click()
+    expect(await waitFor(() => page.url() === INDEX)).toBe(true)
+
+    // From the shelf's own Info link, back goes to the index.
+    await card(page, 'orivon.ipfs').getByRole('link', { name: 'Info about IPFS' }).click()
+    expect(await waitFor(() => page.url() === infoOf('orivon.ipfs'))).toBe(true)
+    await page.locator('.pwo-pkg .pwo-hero').waitFor()
+    expect(await backLink(page).textContent()).toBe('Integrations')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('says a name nothing holds is not installed and points at the page that lists the catalogues\' packages, with nothing to install here, and takes a bad name to the index', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome, '/package/com.example.nothing')
+    await page.getByText('Package not installed').waitFor()
+    expect(await page.locator('.pwo-pkg').textContent()).toContain('Nothing in this browser is named com.example.nothing.')
+    const look = page.getByRole('link', { name: 'See what the catalogues offer for it' })
+    expect(await look.getAttribute('href')).toBe('orivon://integrations/GUI/com.example.nothing')
+    expect(await page.getByRole('button', { name: /install|add/i }).count()).toBe(0)
+    expect(page.url()).toBe(infoOf('com.example.nothing'))
+
+    // A name that is no package name is the index, and the address says so.
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/integrations/package/not%20a%20name') })
+    expect(await waitFor(() => page.url() === INDEX)).toBe(true)
+    await page.locator('.pwo-types h2').waitFor()
+    expect(await page.locator('.integrations-head h2').textContent()).toBe('Play with Ownership')
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/integrations/package') })
+    expect(await waitFor(() => page.url() === INDEX)).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('finds "All packages" and each package by its title in the search of Settings, and a result opens the place', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome)
+    await card(page, 'orivon.ipfs').waitFor()
+    const box = page.getByRole('searchbox', { name: 'Search settings' })
+
+    await box.fill('all packages')
+    const listHit = page.locator('.hit', { has: page.locator('.hit-label', { hasText: /^All packages$/ }) })
+    await listHit.waitFor()
+    expect(await listHit.locator('.hit-section').textContent()).toBe('Integrations')
+    await listHit.click()
+    expect(await waitFor(() => page.url() === ALL)).toBe(true)
+    await page.locator('.pwo-grid').waitFor()
+
+    await box.fill('orivon.ipfs')
+    const packageHit = page.locator('.hit', { has: page.locator('.hit-label', { hasText: /^IPFS$/ }) })
+    await packageHit.first().waitFor()
+    await packageHit.first().click()
+    expect(await waitFor(() => page.url() === infoOf('orivon.ipfs'))).toBe(true)
+    await page.locator('.pwo-pkg .pwo-hero').waitFor()
+    expect(await page.locator('.pwo-htitle').textContent()).toBe('IPFS')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

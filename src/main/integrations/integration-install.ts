@@ -9,6 +9,7 @@ import { createInstallRunner } from './install-runner.js'
 import type { InstallRunDeps, InstallRunner } from './install-runner.js'
 import { createIntegrationUpdates } from './integration-updates.js'
 import type { IntegrationUpdates, UpdateExtras } from './integration-updates.js'
+import type { PackageNames } from './package-names.js'
 import { releaseIfLast, releaseWithoutTurn, removeIntegration } from './remove-integration.js'
 import type { Release, RemoveDeps, RemoveResult } from './remove-integration.js'
 import { createTurns } from './turns.js'
@@ -48,6 +49,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly updates?: IntegrationUpdates
   /** The vetted icons of the installed integrations, read from the files pinned for their sites. */
   readonly icons: InstalledIcons
+  /** Which site holds which package name on this profile: what an install keeps and the shelf of packages reads. */
+  readonly packageNames: PackageNames
 }
 
 /**
@@ -84,6 +87,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
   return {
     install,
     icons,
+    packageNames: deps.packageNames,
     ...(updates === undefined ? {} : { updates }),
     ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),
     remove: async (id, known) => {

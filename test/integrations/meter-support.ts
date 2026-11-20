@@ -143,7 +143,7 @@ export async function providerWhen (run: MeterRun, ready: (state: MeterState) =>
   return seen
 }
 
-const RELAY_ROW = '#section-budgets li.budget'
+const RELAY_ROW = '#section-uses li.budget'
 
 /** The relay's entry in Integrations, loaded afresh so that it draws the day's use as it stands. */
 export async function relayEntry (run: MeterRun): Promise<Page> {

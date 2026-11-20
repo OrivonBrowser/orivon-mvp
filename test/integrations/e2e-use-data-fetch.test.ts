@@ -12,6 +12,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
+import { loadRowMode, setLoadRowMode } from '../support/load-order-support.js'
 import { activeTabId } from '../support/web3site-data-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { startArwStore } from '../support/arw-store-fixture.js'
@@ -132,8 +133,8 @@ it('[app:data-gathering-fetch-from-page] a page fetches the file of a record by 
       const pageTab = await activeTabId(chrome)
       const loading = await openIntegrations(app, chrome, '/loading')
       const loadingTab = await activeTabId(chrome)
-      await loading.locator(`.load-order .lo-row[data-id="${SOURCE_ORIGIN}#arw-source"] .segmented button`, { hasText: /^Off$/ }).click()
-      check('the honest source is Off in Loading', await waitFor(async () => (await loading.locator(`.load-order .lo-row[data-id="${SOURCE_ORIGIN}#arw-source"] .segmented [aria-pressed="true"]`).textContent()) === 'Off'))
+      await setLoadRowMode(loading, `${SOURCE_ORIGIN}#arw-source`, 'off')
+      check('the honest source is Off in Loading', await waitFor(async () => (await loadRowMode(loading, `${SOURCE_ORIGIN}#arw-source`)) === 'off'))
       await chrome.evaluate((id: string) => { (window as unknown as { orivonShell: { closeTab: (id: string) => void } }).orivonShell.closeTab(id) }, loadingTab)
       check('the page\'s own tab is in front again', await waitFor(async () => (await activeTabId(chrome)) === pageTab))
       const lied = await runCode(opened.site, opened.view, CODE, [{ fn: 'fetch', args: ['arw', LIAR_ID, '/doc.txt'] }])

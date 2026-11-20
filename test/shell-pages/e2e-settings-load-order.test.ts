@@ -1,16 +1,16 @@
-// Integrations > Loading (Load sites from, in this order), in the running shell: the rows in the default order with their
-// modes, a drag by the grip that saves the new order to the settings file at once, Alt+Up / Alt+Down on a grip, Escape in
-// the middle of a drag, a settings push that arrives during a drag, the second press an HTTP row asks for, the link that
-// restores the order, the address the rest of the browser points people at, and Settings > Web3 showing the order as a
-// line that leads here.
+// Integrations > Loading (the ladder of loaders, "First that answers"), in the running shell: the rows in the default order with their
+// modes, the loader that answers first and the PATH strip, a drag by the number that saves the new order to the settings file at once,
+// the arrows, Alt+Up / Alt+Down on a number, Escape in the middle of a drag, a settings push that arrives during a drag, the second
+// press an HTTP row asks for, the link that restores the order, the address the rest of the browser points people at, and Settings >
+// Web3 showing the order as a line that leads here.
 // RUN THIS WITH:
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-settings-load-order.test.ts
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { backLink, openIntegrations } from '../support/integrations-page-support.js'
-import { savedLoadOrder } from '../support/load-order-support.js'
+import { loadRowModes, savedLoadOrder, setLoadRowMode, showRows } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { BUILTIN_ROW_IDS, DEFAULT_LOAD_ORDER, LOAD_ORDER_PLACE, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
@@ -25,7 +25,7 @@ const savedOrder = savedLoadOrder
 
 const idsOf = async (page: Page): Promise<string[]> => await page.locator(ROWS).evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id'] ?? ''))
 
-const modesOf = async (page: Page): Promise<string[]> => await page.locator(ROWS).evaluateAll((rows) => rows.map((row) => `${(row as HTMLElement).dataset['id'] ?? ''}:${row.querySelector('.segmented [aria-pressed="true"]')?.textContent?.toLowerCase() ?? ''}`))
+const modesOf = loadRowModes
 
 async function openTable (): Promise<{ app: ElectronApplication, chrome: Page, page: Page }> {
   const { app, chrome } = await launchShell()
@@ -38,6 +38,7 @@ async function openTable (): Promise<{ app: ElectronApplication, chrome: Page, p
 
 /** Presses on the grip of `id`, moves past the drag threshold and on to the upper edge of `onto`, and returns before the release. */
 async function dragBefore (page: Page, id: string, onto: string): Promise<void> {
+  if (!await showRows(page, [id, onto])) throw new Error(`${id} and ${onto} do not stand in the window together`)
   const grip = await page.locator(`${ROWS}[data-id="${id}"] .drag-grip`).boundingBox()
   const target = await page.locator(`${ROWS}[data-id="${onto}"]`).boundingBox()
   if (grip === null || target === null) throw new Error('the table is not drawn')
@@ -52,8 +53,14 @@ it('lists the eight rows in the default order, each with its mode, the HTTP row 
   try {
     expect(await idsOf(page)).toEqual(DEFAULT_IDS)
     expect(await modesOf(page)).toEqual(DEFAULT_LOAD_ORDER.map((row) => `${row.id}:${row.mode}`))
-    expect(await page.locator(`${ROWS}[data-id="owner"] .segmented button`).allTextContents()).toEqual(['On', 'Off'])
-    expect(await page.locator(`${ROWS}[data-id="https"] .segmented button`).allTextContents()).toEqual(['On', 'Ask', 'Off'])
+    // The owner's default turns on or off; every other row can also ask first.
+    expect(await page.locator(`${ROWS}[data-id="owner"] .lo-switch`).count()).toBe(1)
+    expect(await page.locator(`${ROWS}[data-id="owner"] .lo-ask`).count()).toBe(0)
+    expect(await page.locator(`${ROWS}[data-id="https"] .lo-ask`).count()).toBe(1)
+    // The first loader that is on answers first, and the count and the path say the same.
+    expect(await page.locator(`${ROWS}.lead`).evaluateAll((rows) => rows.map((row) => (row as HTMLElement).dataset['id']))).toEqual(['ipfs-node'])
+    expect(await page.locator(`${TABLE} .lo-count`).textContent()).toBe('6 of 7 on, in order')
+    expect(await page.locator('.loading-rule .path-strip').getAttribute('aria-label')).toBe("Path of a request: You open a name, loaded by Orivon's IPFS node.")
     expect(await page.locator(`${ROWS}[data-id="owner"] .lo-badge`).count()).toBe(0)
     expect(await page.locator(`${ROWS}[data-id="http"] .badge.danger`).textContent()).toBe('Unprotected')
     expect(await page.locator(`${ROWS}[data-id="http"]`).evaluate((row) => row.classList.contains('off'))).toBe(true)
@@ -89,7 +96,7 @@ it('moves a row by a pointer drag of its grip and saves the new order at once, t
   const { app, page } = await openTable()
   try {
     // A mode alone is not a change of order: the link stays hidden until a row has moved.
-    await page.locator(`${ROWS}[data-id="ipfs-node"] .segmented button`, { hasText: 'Ask' }).click()
+    await setLoadRowMode(page, 'ipfs-node', 'ask')
     expect(await waitFor(async () => (await savedOrder(app))?.includes('ipfs-node:ask') === true)).toBe(true)
     expect(await page.locator(`${TABLE} .lo-restore`).isVisible()).toBe(false)
     await dragBefore(page, 'https', 'swarm-node')
@@ -116,7 +123,37 @@ it('moves a row by a pointer drag of its grip and saves the new order at once, t
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its grip and says where it went', async () => {
+it('moves a row one place with its arrows, disables the arrow that has nowhere to go, and says where it went', async () => {
+  const { app, page } = await openTable()
+  try {
+    const up = (id: string): Locator => page.locator(`${ROWS}[data-id="${id}"] .lo-move.up`)
+    const down = (id: string): Locator => page.locator(`${ROWS}[data-id="${id}"] .lo-move.down`)
+    expect(await up('owner').isDisabled()).toBe(true)
+    expect(await up('ipfs-node').isDisabled()).toBe(false)
+    expect(await down('https').isDisabled()).toBe(false)
+    expect(await down('http').isDisabled()).toBe(true)
+    await up('ipfs-gateways').click()
+    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'ethfs', 'web3', 'https', 'http']
+    expect(await waitFor(async () => (await idsOf(page)).join() === afterUp.join())).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ethfs:on web3:on') === true)).toBe(true)
+    // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
+    expect(await waitFor(async () => (await page.locator(`${TABLE} > [role="status"]`).textContent()) === "IPFS Public gateways moved to 4 of 10")).toBe(true)
+    // The arrow that was pressed keeps the keyboard, though the row moved.
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways up')
+    await down('ipfs-gateways').click()
+    expect(await waitFor(async () => (await idsOf(page)).join() === DEFAULT_IDS.join())).toBe(true)
+    // An arrow with nowhere to go is switched off: a step that reaches the top hands the keyboard to the arrow beside it.
+    await up('ipfs-node').click()
+    expect(await waitFor(async () => (await idsOf(page)).join() === ['ipfs-node', 'owner', ...DEFAULT_IDS.slice(2)].join())).toBe(true)
+    expect(await up('ipfs-node').isDisabled()).toBe(true)
+    expect(await waitFor(async () => await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '') === await down('ipfs-node').getAttribute('aria-label'))).toBe(true)
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its number and says where it went', async () => {
   const { app, page } = await openTable()
   try {
     const grip = page.locator(`${ROWS}[data-id="ipfs-gateways"] .drag-grip`)
@@ -148,7 +185,7 @@ it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its grip
 it('leaves the order alone when Escape ends a drag', async () => {
   const { app, page } = await openTable()
   try {
-    await dragBefore(page, 'http', 'owner')
+    await dragBefore(page, 'https', 'swarm-node')
     expect(await page.evaluate(() => document.body.classList.contains('dragging'))).toBe(true)
     await page.keyboard.press('Escape')
     await page.mouse.up()
@@ -183,29 +220,33 @@ it('keeps a drag going when a settings push arrives, and draws the push once the
 it('changes a row\'s mode at once, and asks for a second press before the HTTP row loads anything', async () => {
   const { app, page } = await openTable()
   try {
-    await page.locator(`${ROWS}[data-id="ipfs-node"] .segmented button`, { hasText: 'Ask' }).click()
+    await setLoadRowMode(page, 'ipfs-node', 'ask')
     expect(await waitFor(async () => (await savedOrder(app))?.includes('ipfs-node:ask') === true)).toBe(true)
     expect(await waitFor(async () => (await modesOf(page)).includes('ipfs-node:ask'))).toBe(true)
+    // Ask first is a toggle: pressed again, the row is On.
+    await page.locator(`${ROWS}[data-id="ipfs-node"] .lo-ask`).click()
+    expect(await waitFor(async () => (await savedOrder(app))?.includes('ipfs-node:on') === true)).toBe(true)
 
-    const on = page.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^On$/ })
-    await on.click()
-    expect(await page.locator(`${ROWS}[data-id="http"] .segmented button.armed`).count()).toBe(1)
+    const http = page.locator(`${ROWS}[data-id="http"] .lo-switch`)
+    await http.click()
+    expect(await page.locator(`${ROWS}[data-id="http"] .lo-switch.armed`).count()).toBe(1)
     await page.keyboard.press('Escape')
-    expect(await page.locator(`${ROWS}[data-id="http"] .segmented button.armed`).count()).toBe(0)
+    expect(await page.locator(`${ROWS}[data-id="http"] .lo-switch.armed`).count()).toBe(0)
     expect(await page.locator(`${TABLE} .lo-restore`).isVisible()).toBe(false)
-    await on.click()
-    const armed = page.locator(`${ROWS}[data-id="http"] .segmented button.armed`)
+    await http.click()
+    const armed = page.locator(`${ROWS}[data-id="http"] .lo-armed`)
     expect(await armed.textContent()).toBe('Press again')
+    expect(await armed.isVisible()).toBe(true)
     expect((await savedOrder(app))?.includes('http:off')).toBe(true)
     expect(await page.locator(`${TABLE} .lo-warning`).isVisible()).toBe(false)
-    await armed.click()
+    await http.click()
     expect(await waitFor(async () => (await savedOrder(app))?.includes('http:on') === true)).toBe(true)
     expect(await waitFor(async () => await page.locator(`${TABLE} .lo-warning`).isVisible())).toBe(true)
     expect(await page.locator(`${TABLE} .lo-warning`).textContent()).toContain('marked Unprotected')
     expect(await page.locator(`${ROWS}[data-id="http"]`).evaluate((row) => row.classList.contains('unprotected'))).toBe(true)
 
     // Turning it off needs no second press.
-    await page.locator(`${ROWS}[data-id="http"] .segmented button`, { hasText: /^Off$/ }).click()
+    await http.click()
     expect(await waitFor(async () => (await savedOrder(app))?.includes('http:off') === true)).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
@@ -242,7 +283,7 @@ it('shows the order in Settings > Web3 as one line that follows the table, and l
     expect(await waitFor(() => settings.url() === LOAD_ORDER_PLACE.url)).toBe(true)
     expect(app.windows().filter((w) => w.url().startsWith('orivon://settings')).length).toBe(1)
     await settings.waitForSelector(ROWS)
-    await settings.locator(`${ROWS}[data-id="owner"] .segmented button`, { hasText: /^Off$/ }).click()
+    await setLoadRowMode(settings, 'owner', 'off')
     expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:off') === true)).toBe(true)
     await settings.evaluate(() => { history.back() })
     await settings.waitForSelector('#row-web3-load-order .value')
@@ -253,7 +294,7 @@ it('shows the order in Settings > Web3 as one line that follows the table, and l
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('puts a row\'s note under its source name in a narrow window, with no sideways scroll', async () => {
+it('puts a row\'s note under its source name and its controls under the note in a narrow window, with no sideways scroll', async () => {
   const { app, page } = await openTable()
   try {
     await app.evaluate(({ BaseWindow }) => { for (const w of BaseWindow.getAllWindows()) w.setContentSize(600, 800) })
@@ -261,11 +302,12 @@ it('puts a row\'s note under its source name in a narrow window, with no sideway
     const rows = await page.locator(`${ROWS}[data-id="ipfs-node"]`).evaluate((row) => {
       const source = row.querySelector('.lo-source')?.getBoundingClientRect()
       const note = row.querySelector('.lo-note')?.getBoundingClientRect()
-      const seg = row.querySelector('.segmented')?.getBoundingClientRect()
-      return { sourceBottom: source?.bottom ?? 0, noteTop: note?.top ?? 0, segRight: seg?.right ?? 0, listRight: row.getBoundingClientRect().right, scrollsSideways: document.documentElement.scrollWidth > window.innerWidth }
+      const controls = row.querySelector('.lo-controls')?.getBoundingClientRect()
+      return { sourceBottom: source?.bottom ?? 0, noteTop: note?.top ?? 0, noteBottom: note?.bottom ?? 0, controlsTop: controls?.top ?? 0, controlsRight: controls?.right ?? 0, listRight: row.getBoundingClientRect().right, scrollsSideways: document.documentElement.scrollWidth > window.innerWidth }
     })
     expect(rows.noteTop).toBeGreaterThanOrEqual(rows.sourceBottom - 1)
-    expect(rows.segRight).toBeLessThanOrEqual(rows.listRight)
+    expect(rows.controlsTop).toBeGreaterThanOrEqual(rows.noteBottom - 1)
+    expect(rows.controlsRight).toBeLessThanOrEqual(rows.listRight)
     expect(rows.scrollsSideways).toBe(false)
   } finally {
     await closeElectron(app)

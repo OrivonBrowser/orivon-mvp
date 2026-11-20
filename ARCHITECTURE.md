@@ -76,6 +76,8 @@ Electron and no I/O, portable anywhere. [`src/main/`](src/main/), [`src/preload/
 **entirely**. The rest sits between: the decisions in a directory are portable, and the files that
 import Electron are the plumbing around them.
 
+[`src/packages/`](src/packages/) holds the code of the packages that come with the browser (IPFS, Swarm), one folder each: its `main/` is tied to Electron, its `renderer/` is durable DOM code over the bridge. It is not core: core reaches each package through two doors, and a package never imports another ([`src/packages/README.md`](src/packages/README.md)).
+
 [`spike/`](spike/) is week-0 evidence, historical and not live code.
 
 ## How a URL becomes an app

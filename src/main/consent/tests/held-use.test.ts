@@ -25,12 +25,13 @@ const TAB = 7
 const providers = { hasProvider: () => true, call: async () => 1 }
 const tick = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
 
-function rig (options: { plain?: boolean } = {}) {
+function rig (options: { plain?: boolean, off?: Set<string> } = {}) {
   const module = moduleJson()
   module.groups.broadcast.risk = 9
   const registry = createStandardRegistry([module as StandardModule])
   const ledger = new CodeGrantLedger({ now: () => 5 })
-  const real = createUseCapability({ ledger, standards: registry, now: Date.now, canonical: (origin) => origin })
+  const off = options.off ?? new Set<string>()
+  const real = createUseCapability({ ledger, standards: registry, standardSwitch: { isOn: (moduleCode) => !off.has(moduleCode) }, now: Date.now, canonical: (origin) => origin })
   const broker = stubBroker([], { use: real })
   const transport = fakeTransport(fakePortPair().pair)
   const choices = new LoadChoicesStore(null)
@@ -43,7 +44,7 @@ function rig (options: { plain?: boolean } = {}) {
     heldKinds: [heldCodeGrants({ use: real, view: registry, iconOf: () => 'code-network', onRevoked: (origin, code, group) => { revoked.push([origin, code, group]) } })]
   })
   const plain = { on: options.plain ?? true }
-  const heldUse = createHeldUse({ inTab: (_origin, caller) => caller as DialogCaller, onPlainHttp: (_origin, tab) => plain.on && tab === TAB, source: () => source })
+  const heldUse = createHeldUse({ inTab: (_origin, caller) => caller as DialogCaller, onPlainHttp: (_origin, tab) => plain.on && tab === TAB, source: () => source, off: (code) => off.has(registry.lookup(code)?.code ?? '') })
   const ctx = { requestGrant: undefined, heldUse, standards: { useRouter: providers } }
   const give = (under?: 'checked' | 'unchecked-https' | 'unchecked-http', groups = ['read', 'broadcast']): void => {
     real.grant(APP, real.plan(APP, [NET]), { decision: 'remembered', groups: [{ code: NET, groups }] }, under === undefined ? {} : { givenUnder: under })
@@ -55,7 +56,7 @@ function rig (options: { plain?: boolean } = {}) {
   const request = async (event = page(), groups?: string[]): Promise<unknown> =>
     await handleControlRequest(broker, event, envelope('use.request', { codes: [NET], ...(groups === undefined ? {} : { groups }) }), transport, undefined, ctx)
   const row = () => real.granted(APP).find((grant) => grant.group === 'broadcast')
-  return { real, choices, revoked, plain, source, give, page, request, row }
+  return { real, choices, revoked, plain, source, give, page, request, row, off }
 }
 
 const answer = (load: boolean, dropped: string[] = []): UncheckedSourceAnswer => ({ load, kept: load && !dropped.includes(KEY) ? [KEY] : [], dropped: load ? dropped : [] })
@@ -112,6 +113,20 @@ describe('a page that came over plain HTTP uses a broad group given while the fi
     expect(response).toMatchObject({ ok: true, result: [{ code: NET, functions: ['getBlockHeight', 'getUTXOs'] }] })
     expect(w.row()).toBeUndefined()
     expect(w.real.plan(APP, [NET]).codes[0]?.declined, 'the code keeps a group, so it is asked about as it was').toBe(false)
+  })
+
+  it('is asked nothing about a code whose standard the person switched off, gets no handle, and is asked as before once it is on', async () => {
+    const w = rig()
+    w.give('checked')
+    w.off.add(NET)
+    askAbout.mockResolvedValue(answer(true))
+    expect(await w.request()).toEqual({ id: 'req-1', ok: true, result: [null] })
+    expect(askAbout, 'the switch is the answer: no question for a grant that serves nothing').not.toHaveBeenCalled()
+    expect(w.row(), 'the grant is left as it was').toMatchObject({ givenUnder: 'checked' })
+
+    w.off.delete(NET)
+    expect(await w.request()).toEqual({ id: 'req-1', ok: true, result: [handle] })
+    expect(askAbout).toHaveBeenCalledTimes(1)
   })
 
   it('is not asked about a group given under plain HTTP, but is about one given under https or with no record', async () => {

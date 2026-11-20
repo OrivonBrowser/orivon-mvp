@@ -2,7 +2,7 @@
 // person's pinning service holds of it. Durable: the list of what the site published and the service come in, so a test hands it fakes. A site that
 // published nothing, or whose folders cannot be listed without starting the node, has no such block.
 
-import type { PinReading } from '../pinning/pinning-service.js'
+import type { PinReading } from '../announce/pin-port.js'
 import { shortCid } from '../preview/preview-rules.js'
 import type { PublishedFolder, PublishedStatus } from './web3site-data-domain.js'
 

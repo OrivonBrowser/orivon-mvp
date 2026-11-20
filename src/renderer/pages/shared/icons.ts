@@ -3,7 +3,7 @@
 // Built on the shared primitives (./svg-primitives.js, also used by the
 // chrome's own icons.ts) so every hand-drawn icon in Orivon is assembled the
 // same way (code-guidelines.md Rule 3) -- drawn for these pages, except
-// gripIcon, hand-ported from lucide, and never an icon font.
+// gripIcon and gearIcon, hand-ported from lucide, and never an icon font.
 import { circle, line, path, rect, svg } from './svg-primitives.js'
 
 /** A 24x24 outline icon, sized by CSS (`.icon`) rather than an attribute, so a
@@ -27,19 +27,14 @@ function polygon (sides: number, radius: number, startAngle: number): string {
   return `${points.join(' ')} Z`
 }
 
-/** Settings' own mark: a ring with the sidebar's title beside it, and the
- * "Appearance" row's own icon shares no shape with it (rays vs. a split circle),
- * so the two are never mistaken for one another next to each other. */
+/** Settings' own mark, a toothed cog: lucide's `settings` (ISC licence, https://lucide.dev), its path hand-ported onto this file's attributes. The
+ * "Appearance" row's own icon shares no shape with it (a split circle), so the two are never mistaken for one another next to each other. */
 export function gearIcon (): SVGSVGElement {
   return icon((el) => {
-    el.append(circle(12, 12, 3))
-    for (let tooth = 0; tooth < 8; tooth += 1) {
-      const angle = (tooth * Math.PI) / 4
-      el.append(line(
-        Number((12 + Math.cos(angle) * 6.5).toFixed(2)), Number((12 + Math.sin(angle) * 6.5).toFixed(2)),
-        Number((12 + Math.cos(angle) * 9.5).toFixed(2)), Number((12 + Math.sin(angle) * 9.5).toFixed(2))
-      ))
-    }
+    el.append(
+      path('M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z', '2'),
+      circle(12, 12, 3)
+    )
   })
 }
 

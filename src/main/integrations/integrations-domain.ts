@@ -31,11 +31,18 @@ import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
 import { keptCommands } from './kept-commands.js'
+import { packageCommands } from './package-commands.js'
+import type { PackageCommandDeps } from './package-commands.js'
 import type { KeptCommandDeps } from './kept-commands.js'
-import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
+import { activateLinkRow, forgetHandler } from './link-scheme-rows.js'
+import { linkChoiceCommands } from './link-choice-commands.js'
+import type { LinkChoiceDeps } from './link-choice-commands.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { withMarks } from './integration-marks.js'
 import type { MarkFacts } from './integration-marks.js'
+import { withStandardHolders } from './standard-holders.js'
+import type { HoldersFacts } from './standard-holders.js'
+import { standardIsOn } from '../standards/standard-switch.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
@@ -54,7 +61,7 @@ export type DomainReply =
   | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string }
   | { readonly ok: false, readonly reason: DomainRefusal, readonly detail?: string }
 
-export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommandDeps {
+export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommandDeps, PackageCommandDeps, LinkChoiceDeps {
   readonly service: IntegrationsService
   /** The standard modules the browser ships, to head a group with the title of its code. */
   readonly modules: readonly ModuleFacts[]
@@ -122,6 +129,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommand
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
   /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
   readonly marks?: MarkFacts
+  /** Who holds a code grant now, so a standard that is off says how many holders it stopped. Read only while a standard is off. Without it no row says so. */
+  readonly standardHolders?: HoldersFacts
   /** The record of the domains found for a proxy or a tunnel integration, which Name resolution lists. Read at each ask: it exists once the browser is ready. Without it the page lists none. */
   readonly found?: () => FoundRecord | undefined
 }
@@ -134,7 +143,9 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
   const kept = keptCommands(service, deps)
+  const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }), ...(deps.detail?.folderName === undefined ? {} : { folderName: deps.detail.folderName }) })
   const found = foundCommands(service, deps.found ?? (() => undefined))
+  const linkChoices = linkChoiceCommands(service, (row) => deps.revocationOf?.(row) !== undefined, deps.linkChosen)
   const unpacked = unpackedCommands(service, deps)
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
@@ -171,15 +182,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     const row = findEntry(service.entries(), ref)
     if (row === undefined) return reply('unknown-entry')
     if (turnedOff(row)) return TURNED_OFF
-    if (groupOf(row.type, row.key) === 'exclusive') {
-      return change((entries) => {
-        const replaced = replaceActive(entries, ref)
-        if (!replaced.ok || row.type !== 'link-scheme') return replaced
-        // The rows the browser made to remember a choice go once another app is the active one.
-        const swept = sweepIdleChoices(replaced.entries, row.key)
-        return swept.ok ? { ...replaced, entries: swept.entries } : swept
-      })
-    }
+    // The rows the browser made to remember a choice of link scheme go once another app is the active one.
+    if (groupOf(row.type, row.key) === 'exclusive') return change((entries) => row.type === 'link-scheme' ? activateLinkRow(entries, ref) : replaceActive(entries, ref))
     if (DEFAULTED_TYPES.has(row.type)) return change((entries) => makeDefault(entries, ref))
     return reply('no-default')
   }
@@ -208,7 +212,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id)))
-          const marked = deps.marks === undefined ? listed : withMarks(listed, entries, deps.marks)
+          const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
+          const marked = deps.marks === undefined ? held : withMarks(held, entries, deps.marks)
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)
@@ -486,7 +491,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return found.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
+          return await packaged.handle(request) ?? found.handle(request) ?? linkChoices.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
       }
     }
   }

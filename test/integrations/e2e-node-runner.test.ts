@@ -148,7 +148,8 @@ it('offers a component node that runs in the background a sheet with its status 
     await entry.locator('#section-runner').getByRole('button', { name: 'Open node runner' }).click()
     expect(await waitFor(() => sheetOf(run.app) !== undefined, 20_000)).toBe(true)
     const sheet = sheetOf(run.app)!
-    expect(await sheet.locator('.runner-title').textContent()).toBe('Echo node · Node runner')
+    // The sheet is drawn empty and filled when main sends what it shows: the title, status and message come together.
+    expect(await waitFor(async () => (await sheet.locator('.runner-title').textContent()) === 'Echo node · Node runner')).toBe(true)
     expect(await sheet.locator('.runner-message').textContent()).toBe('This node runs as a component and has no page of its own')
     expect(((await sheet.locator('.runner-status').textContent()) ?? '').length).toBeGreaterThan(0)
     expect((await hostsOf(run.app)).filter((each) => each.url.includes('runner'))).toEqual([])

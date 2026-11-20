@@ -3,6 +3,7 @@
 // built-in nodes that can be restarted.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { SofteningLookup } from '../consent/score-softening.js'
+import { codeIconOf } from '../consent/code-grant-facts.js'
 import { budgetSettings } from '../standards/budget-rows.js'
 import { BUILTIN_ROW_PROVIDERS } from '../standards/builtin-providers/builtin-connection.js'
 import { NETWORK_NODE_PROVIDERS } from '../network-nodes/builtins.js'
@@ -37,6 +38,8 @@ export interface DetailFactsSources {
   readonly updateHeldBack?: DetailFacts['updateHeldBack']
   /** Whether a record this version cannot read holds the files of a site. */
   readonly keptFiles?: DetailFacts['keptFiles']
+  /** Whether the person switched off the standard that defines a code; read at each ask. */
+  readonly standardOff?: DetailFacts['standardOff']
   /** The folder an unpacked origin is served from, read at each ask, since the install starts after the pages. */
   readonly folderName?: DetailFacts['folderName']
 }
@@ -58,6 +61,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
   const { standards, broker, softeningFor } = sources
   return {
     titleOf: (code) => standards.view.describe(code)?.title,
+    iconOf: (code) => codeIconOf(standards.view, code),
     healthOf: sources.healthOf,
     connectionOf: async (entry) => {
       const asked = await within(standards.connectionLevels.refresh(providerIdOf(entry), RATING_WAIT_MS), RATING_WAIT_MS + 500)
@@ -86,6 +90,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged }),
     ...(sources.updateHeldBack === undefined ? {} : { updateHeldBack: sources.updateHeldBack }),
     ...(sources.keptFiles === undefined ? {} : { keptFiles: sources.keptFiles }),
+    ...(sources.standardOff === undefined ? {} : { standardOff: sources.standardOff }),
     ...(sources.folderName === undefined ? {} : { folderName: sources.folderName })
   }
 }

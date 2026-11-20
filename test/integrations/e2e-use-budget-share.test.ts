@@ -61,7 +61,7 @@ it('[app:use-budget-integration-share-per-site] with a limit the person set, a s
 
   const page = await relayEntry(run)
   expect(await relayUse(page), 'the integration\'s page shows its total').toBe('240,000 of 200,000 tokens used today')
-  expect(await page.locator('#section-budgets').textContent(), 'and names no site that spent it').not.toMatch(/share-(first|second|third)|127\.0\.0\.1/)
+  expect(await page.locator('#section-uses').textContent(), 'and names no site that spent it').not.toMatch(/share-(first|second|third)|127\.0\.0\.1/)
   for (const who of [first, second, third]) expect(unhandled(who.view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -86,6 +86,6 @@ it('[app:use-budget-integration-with-no-limit-holds-a-site-to-its-share] with no
 
   const page = await relayEntry(run)
   expect(await relayUse(page), 'the integration\'s page shows its total with no limit').toBe('660,000 tokens used today (no limit)')
-  expect(await page.locator('#section-budgets').textContent(), 'and names no site that spent it').not.toMatch(/nolimit-(first|second)|127\.0\.0\.1/)
+  expect(await page.locator('#section-uses').textContent(), 'and names no site that spent it').not.toMatch(/nolimit-(first|second)|127\.0\.0\.1/)
   for (const who of [first, second]) expect(unhandled(who.view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

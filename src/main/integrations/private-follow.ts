@@ -1,10 +1,11 @@
 // A private session's integrations are copies of the opening profile's, taken once. This keeps them from outliving what the person does
 // to the originals in the meantime, in one direction only: a copy ends when its source row is removed, switched off or no longer allowed
-// in private windows, and its USB grant ends when the source's does. That edit is made in memory, so everything that reacts to the
-// person's own switch reacts to it (the devices are forgotten, the open panel closes, the host leaves). Nothing is ever given back: a
-// source that was switched on again, or granted more, changes no copy. The source is read with `readInstalledFileIfPresent` and
-// `readStoredGrantsIfPresent`; a file that is missing or cannot be read says nothing, because the window that opened a private one
-// may have closed and taken its folder with it.
+// in private windows, and its USB grant ends when the source's does. A built-in standard's row follows the same way: the switch the person
+// turns off in the profile is turned off here, because a standard that is off is served to no one and a window that kept it on would still
+// serve it. That edit is made in memory, so everything that reacts to the person's own switch reacts to it (the devices are forgotten, the
+// open panel closes, the host leaves). Nothing is ever given back: a source that was switched on again, or granted more, changes no copy.
+// The source is read with `readInstalledFileIfPresent`, `readStoredGrantsIfPresent` and `readBuiltInChoicesIfPresent`; a file that is
+// missing or cannot be read says nothing, because the window that opened a private one may have closed and taken its folder with it.
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
@@ -14,8 +15,9 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { HID_GRANT_ID } from '../../standards/risk-table.js'
 import { readStoredGrantsIfPresent } from './grant-store.js'
 import type { IntegrationsService } from './integrations-service.js'
-import { readInstalledFileIfPresent } from './registry-store.js'
-import { GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
+import { readBuiltInChoicesIfPresent, readInstalledFileIfPresent } from './registry-store.js'
+import type { BuiltInChoice } from './entry-codec.js'
+import { BUILTINS_FILE, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
 
 /** Where a private session's folder says which folder its integrations were copied from. */
@@ -69,9 +71,16 @@ export function followProfile (options: PrivateFollowOptions): PrivateFollow | u
   const switchOff = (rows: readonly IntegrationEntry[]): void => {
     for (const row of rows) {
       if (row.state === 'off') continue
-      const result = integrations.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off'))
+      // A copy ends with its source even when it is the last search engine on in its mode here: the rule that one stays on is the person's, and this edit is not.
+      const result = integrations.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off', { enforced: true }))
       if (!result.ok) log(`[private] ${row.id} could not be switched off here when its source was: ${result.reason}`)
     }
+  }
+
+  /** A built-in standard row the profile has off is switched off here too; one that is on there, or that the profile has no choice for, changes nothing. */
+  const followStandards = (choices: readonly BuiltInChoice[]): void => {
+    const off = new Set(choices.filter((choice) => choice.state === 'off').map((choice) => `${choice.id}\n${choice.key}`))
+    switchOff(integrations.entries().filter((row) => row.builtIn && row.type === 'standard' && off.has(`${row.id}\n${row.key}`)))
   }
 
   const endUsb = (principal: string): void => {
@@ -87,11 +96,14 @@ export function followProfile (options: PrivateFollowOptions): PrivateFollow | u
   return {
     check () {
       try {
-        const stamp = `${stampOf(join(from, INTEGRATIONS_DIR, INSTALLED_FILE))}|${stampOf(join(from, INTEGRATIONS_DIR, GRANTS_FILE))}`
+        const stamp = `${stampOf(join(from, INTEGRATIONS_DIR, INSTALLED_FILE))}|${stampOf(join(from, INTEGRATIONS_DIR, GRANTS_FILE))}|${stampOf(join(from, INTEGRATIONS_DIR, BUILTINS_FILE))}`
         if (stamp === seen) return
         const source = readInstalledFileIfPresent(from)
-        if (source === undefined) return
+        const choices = readBuiltInChoicesIfPresent(from)
+        if (source === undefined && choices === undefined) return
         seen = stamp
+        if (choices !== undefined) followStandards(choices)
+        if (source === undefined) return
         const records = readStoredGrantsIfPresent(from)
         const copies = integrations.entries().filter((entry) => !entry.builtIn && entry.principal !== undefined)
         for (const principal of new Set(copies.map((entry) => entry.principal as string))) {

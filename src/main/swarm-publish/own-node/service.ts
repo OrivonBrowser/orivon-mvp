@@ -1,4 +1,4 @@
-// The node the person named, from both sides: what Settings may do with it (name it, choose it, forget it) and what the publisher asks of it (a
+// The node the person named, from both sides: what the Swarm package page may do with it (name it, choose it, forget it) and what the publisher asks of it (a
 // handle: its API, whether it is ready, how it is shown). An address is kept only after the node answered as a Bee node, its token only in the
 // credential vault, and which node publishes is the person's alone: naming a node does not choose it.
 
@@ -42,7 +42,7 @@ export interface OwnNodeDeps {
   readonly placed: (place: OwnNodePlace | undefined) => void
 }
 
-/** What Settings is shown. Nothing a node answered is in it, and the token never is. */
+/** What the Swarm package page is shown. Nothing a node answered is in it, and the token never is. */
 export interface OwnNodeView {
   readonly chosen: NodeKind
   readonly named: boolean

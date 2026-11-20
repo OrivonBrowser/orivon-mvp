@@ -201,12 +201,13 @@ async function addResolver (app: ElectronApplication, site: string, count: numbe
 
 it('[app:names-pay-to-ends-at-a-stopped-first-resolver] when Orivon turns off the first resolver of an ending, a site\'s payTo ends unavailable and the second resolver is never asked, while a name lookup still reaches the second; a first resolver the person turned off is skipped', async () => {
   await runPhase('names-pay-to-first-resolver', async (check) => {
-    const resolverFiles = async (title: string, account: string) => await withDeclaredTree(fixturensResolverFiles({
+    const resolverFiles = async (title: string, appId: string, account: string) => await withDeclaredTree(fixturensResolverFiles({
+      appId,
       title,
       codes: ['NAMES_0_1', 'NAMES_PAY_0_1'],
       accounts: { 'shop.fixturens': { 60: account } }
     }))
-    const rig = await startRig({ first: await resolverFiles('First names', LOWER), second: await resolverFiles('Second names', SECOND_LOWER) }, {})
+    const rig = await startRig({ first: await resolverFiles('First names', 'fixturens.first.example', LOWER), second: await resolverFiles('Second names', 'fixturens.second.example', SECOND_LOWER) }, {})
     const site = await startAppServer()
     const list = await serveList(listAt(Date.now()))
     const names = { [FIRST_SITE]: 'first', [SECOND_SITE]: 'second' }

@@ -5,7 +5,7 @@
 import { h } from '../../shared/dom.js'
 import type { IntegrationRow, PageContext, TypeView } from '../types.js'
 import { command } from './command.js'
-import { typeListView } from './type-list.js'
+import { putFirst, typeListView } from './type-list.js'
 
 const NAME = 'dashboard-choice'
 
@@ -84,7 +84,7 @@ export const dashboardView: TypeView = {
   render: (root, info, ctx, place) => {
     typeListView.render(root, info, ctx, place)
     const choice = dashboardChoice(ctx)
-    if (choice !== null) root.querySelector('.type-blurb')?.after(choice)
+    if (choice !== null) putFirst(root, choice)
   },
   leave: () => {
     pending.pick = null

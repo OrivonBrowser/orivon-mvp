@@ -1,0 +1,163 @@
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import { PACKAGE_NAMES_FILE, createPackageNames, holderOfName, liveOriginsOf, nameOfOrigin } from '../package-names.js'
+import type { PackageRecord } from '../package-names.js'
+import { installed, nodeDeclaration, seeded } from './support.js'
+
+const folders: string[] = []
+const folder = (): string => { const made = mkdtempSync(join(tmpdir(), 'orivon-package-names-')); folders.push(made); return made }
+const noted: NewProblem[] = []
+setProblemNoter((problem) => { noted.push(problem); return 'note' })
+afterEach(() => {
+  noted.length = 0
+  for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true })
+})
+const fileOf = (userData: string): string => join(userData, 'integrations', PACKAGE_NAMES_FILE)
+
+const PRICES: PackageRecord = { origin: 'https://prices.example', name: 'com.example.prices', title: 'Prices' }
+const LIVE = (): boolean => true
+
+describe('the names of the packages a profile holds', () => {
+  it('keeps the name an origin offers and reads it again at the next start, with the description the manifest gave', () => {
+    const userData = folder()
+    const info = { summary: 'Coin prices', description: 'Reads feeds.\nSends nothing else.', homepage: 'https://example.com/prices' }
+    expect(createPackageNames({ userData, log: () => {} }).keep({ ...PRICES, info }, LIVE)).toBeDefined()
+    const again = createPackageNames({ userData, log: () => {} })
+    expect(again.usable()).toBe(true)
+    expect(again.list()).toEqual([{ ...PRICES, info }])
+    expect(again.of('https://prices.example')?.name).toBe('com.example.prices')
+    expect(again.of('https://other.example')).toBeUndefined()
+  })
+
+  it('holds a name in memory only when it has no folder to write to', () => {
+    const names = createPackageNames({ userData: undefined })
+    expect(names.keep(PRICES, LIVE)).toBeDefined()
+    expect(names.list()).toEqual([PRICES])
+  })
+
+  it('replaces the name an origin had with the one it offers now, so an origin holds one name', () => {
+    const names = createPackageNames({ userData: undefined })
+    names.keep(PRICES, LIVE)
+    names.keep({ ...PRICES, name: 'com.example.quotes', title: 'Quotes' }, LIVE)
+    expect(names.list()).toEqual([{ ...PRICES, name: 'com.example.quotes', title: 'Quotes' }])
+  })
+
+  it('drops the records of origins that hold nothing any more when it keeps another, so a removed package frees its name', () => {
+    const names = createPackageNames({ userData: undefined })
+    names.keep(PRICES, LIVE)
+    names.keep({ origin: 'https://b.example', name: 'com.b.tool', title: 'B' }, (origin) => origin === 'https://b.example')
+    expect(names.list().map((record) => record.name)).toEqual(['com.b.tool'])
+  })
+
+  it('puts the record back as it was when the keep is taken back', () => {
+    const userData = folder()
+    const names = createPackageNames({ userData, log: () => {} })
+    names.keep(PRICES, LIVE)
+    const undo = names.keep({ ...PRICES, name: 'com.example.quotes' }, LIVE)
+    undo?.()
+    expect(names.list()).toEqual([PRICES])
+    expect(createPackageNames({ userData, log: () => {} }).list()).toEqual([PRICES])
+    const first = createPackageNames({ userData: folder(), log: () => {} })
+    first.keep(PRICES, LIVE)?.()
+    expect(first.list()).toEqual([])
+  })
+
+  it('refuses a name no package may have, and never writes the browser\'s own prefix', () => {
+    const names = createPackageNames({ userData: undefined })
+    expect(names.keep({ ...PRICES, name: 'orivon.ipfs' }, LIVE)).toBeUndefined()
+    expect(names.keep({ ...PRICES, name: 'Prices' }, LIVE)).toBeUndefined()
+    expect(names.keep({ ...PRICES, origin: 'not an origin' }, LIVE)).toBeUndefined()
+    expect(names.list()).toEqual([])
+  })
+
+  it('says it could not keep a record when the folder cannot be written, and keeps the list as it was', () => {
+    const userData = folder()
+    writeFileSync(join(userData, 'integrations'), 'a file where the folder goes')
+    const names = createPackageNames({ userData, log: () => {} })
+    expect(names.keep(PRICES, LIVE)).toBeUndefined()
+    expect(names.list()).toEqual([])
+  })
+
+  it('writes nothing in a private session, which adds no package', () => {
+    const userData = folder()
+    const names = createPackageNames({ userData, writable: false, log: () => {} })
+    expect(names.keep(PRICES, LIVE)).toBeUndefined()
+    expect(() => readFileSync(fileOf(userData))).toThrow()
+  })
+
+  it('is empty and usable with no file', () => {
+    const names = createPackageNames({ userData: folder(), log: () => {} })
+    expect(names.usable()).toBe(true)
+    expect(names.list()).toEqual([])
+  })
+
+  it('starts over bytes that are not JSON once their copy is kept, and tells the report', () => {
+    const userData = folder()
+    mkdirSync(join(userData, 'integrations'))
+    writeFileSync(fileOf(userData), '{not json')
+    const names = createPackageNames({ userData, log: () => {} })
+    expect(names.usable()).toBe(true)
+    expect(names.keep(PRICES, LIVE)).toBeDefined()
+    expect(noted.map((note) => note.area)).toContain('package-names')
+  })
+
+  it('is not usable over a file of a version it does not read, and writes nothing over it', () => {
+    const userData = folder()
+    mkdirSync(join(userData, 'integrations'))
+    const newer = JSON.stringify({ version: 2, packages: [] })
+    writeFileSync(fileOf(userData), newer)
+    const names = createPackageNames({ userData, log: () => {} })
+    expect(names.usable()).toBe(false)
+    expect(names.keep(PRICES, LIVE)).toBeUndefined()
+    expect(readFileSync(fileOf(userData), 'utf8')).toBe(newer)
+    expect(noted.map((note) => note.area)).toContain('package-names')
+  })
+
+  it('is not usable when an entry of its own version cannot be read, since the name it held would be forgotten', () => {
+    const userData = folder()
+    mkdirSync(join(userData, 'integrations'))
+    writeFileSync(fileOf(userData), JSON.stringify({ version: 1, packages: [PRICES, { origin: 'https://b.example', name: 'B B' }] }))
+    const names = createPackageNames({ userData, log: () => {} })
+    expect(names.usable()).toBe(false)
+    expect(names.keep(PRICES, LIVE)).toBeUndefined()
+  })
+})
+
+describe('who holds a package name', () => {
+  const rows = seeded(
+    installed(nodeDeclaration('prices', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', 'https://prices.example'),
+    installed(nodeDeclaration('tool', ['ETH_PRICE_0_1']), 'ETH_PRICE_0_1', 'https://b.example')
+  )
+  const live = liveOriginsOf({ entries: () => rows, holdsUnreadable: () => false })
+
+  it('is the origin that offers the name now: a name recorded for an origin that holds nothing is free', () => {
+    const names = createPackageNames({ userData: undefined })
+    names.keep(PRICES, LIVE)
+    names.keep({ origin: 'https://gone.example', name: 'com.gone.tool', title: 'Gone' }, LIVE)
+    expect(holderOfName(names, live, 'com.example.prices')).toBe('https://prices.example')
+    expect(holderOfName(names, live, 'com.gone.tool')).toBeUndefined()
+  })
+
+  it('names an installed origin that has no record by its reversed host, so a profile from before names holds those too', () => {
+    const names = createPackageNames({ userData: undefined })
+    expect(nameOfOrigin(names, 'https://b.example')).toBe('example.b')
+    expect(holderOfName(names, live, 'example.b')).toBe('https://b.example')
+    expect(holderOfName(names, live, 'example.c')).toBeUndefined()
+  })
+
+  it('counts an origin as holding something while a row this build cannot read may be its', () => {
+    const unreadable = liveOriginsOf({ entries: () => [], holdsUnreadable: (origin) => origin === 'https://kept.example' })
+    expect(unreadable.has('https://kept.example')).toBe(true)
+    expect(unreadable.has('https://other.example')).toBe(false)
+  })
+
+  it('counts the origin a carried extension came from', () => {
+    const carried = liveOriginsOf({ entries: () => [{ id: 'chrome-extension://abc', type: 'extension', key: 'extension', builtIn: false, name: 'X', scope: 'browser', state: 'on', order: 0, installedAt: 0, carrier: { origin: 'https://carrier.example', hash: 'sha256:' + 'a'.repeat(64) } }], holdsUnreadable: () => false })
+    expect(carried.has('https://carrier.example')).toBe(true)
+    expect(carried.list()).toEqual(['https://carrier.example'])
+  })
+})

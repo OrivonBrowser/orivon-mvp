@@ -2,7 +2,7 @@ import type { SiteInfo } from '../../main/permissions/site-info.js'
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import { wireRadioKeys } from './radios.js'
 import { backIcon } from './icons.js'
-import { createSwitch } from './switch.js'
+import { createSwitch } from '../pages/shared/grant-rows.js'
 import { CROSS_CHECK_HELP, CROSS_CHECK_LABEL, hasSecondSource, introText, LOAD_FROM_TITLE, loadFromRadios, nameWithoutScheme, NO_SECOND_SOURCE, ORDER_LINK } from './loading-model.js'
 import type { RadioModel } from './loading-model.js'
 

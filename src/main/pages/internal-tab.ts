@@ -3,7 +3,7 @@
 // in the internal session; a website it points at opens in an ordinary tab.
 import type { WebContentsView } from 'electron'
 import { sanitizeDirectUrl } from '../browsing/omnibox.js'
-import { internalUrl, isInternalPageId, parseInternalUrl } from './internal-pages.js'
+import { internalUrl, pageAt, parseInternalUrl } from './internal-pages.js'
 import type { InternalPageId } from './internal-pages.js'
 
 /** `openTab` opens a URL in an ordinary tab of the same window. */
@@ -27,7 +27,8 @@ export function guardInternalView (view: WebContentsView, page: InternalPageId, 
       return
     }
     // A name that moved into this page (`orivon://extensions/...`) is not served as itself: go to the place it names.
-    if (!isInternalPageId(new URL(event.url.trim()).hostname.toLowerCase())) {
+    const shown = new URL(event.url.trim())
+    if (pageAt(shown.hostname.toLowerCase(), shown.pathname) === undefined) {
       event.preventDefault()
       void webContents.loadURL(internalUrl(address.page, address.path))
     }
