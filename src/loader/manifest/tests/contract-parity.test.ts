@@ -37,10 +37,10 @@ type Full<T> = Required<T>
 type FullManifest = Omit<Full<Manifest>, 'capabilities' | 'widgets'> & {
   readonly widgets: ReadonlyArray<Full<IntegrationWidget>>
   // The per-type members of an integration are covered by manifest/tests/integrations.test.ts, one
-  // sample of each type. 'clipboard' (ADR-0032) has no app door and 'secrets' (ADR-0033) and 'fetch'
-  // have no fields, so a kitchen-sink manifest naming them would fail the round-trip
-  // or prove nothing; the loader does not accept 'fetch' until the implementation of orivon.fetch.
-  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'fetch' | 'trust' | 'devices'> & {
+  // sample of each type. 'clipboard' (ADR-0032) has no app door and 'secrets' (ADR-0033) has no
+  // fields, so a kitchen-sink manifest naming them would fail the round-trip
+  // or prove nothing.
+  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices'> & {
     readonly devices: Omit<Full<DevicesCapability>, 'hid'> & { readonly hid: ReadonlyArray<Full<HidDeviceFilter>> }
     readonly media: Full<MediaCapability>
     readonly trust: Full<TrustCapability>
@@ -88,6 +88,7 @@ const KITCHEN_SINK: FullManifest = {
     web: { contexts: ['https://kitchen-sink.example'], embed: { origins: ['*'] } },
     media: { camera: true, microphone: true, screen: true },
     trust: { score: true },
+    fetch: {},
     devices: { hid: [{ vendorId: 0x2c97, productId: 0x4011, usagePage: 0xffa0, usage: 1 }] }
   }
 }

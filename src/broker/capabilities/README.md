@@ -2,7 +2,9 @@
 
 **What lives here.** The entry points `createBroker` ([`../index.ts`](../index.ts)) returns, one
 file per capability (`net`, `fs`, `user-selected`, `id`, `secrets`, `web`, `embed` for
-`web.embed`'s broker half, `ADR-0039`, and `trust`, which is only `trust.score`'s grant check, `ADR-0058`), plus the helpers they share.
+`web.embed`'s broker half, `ADR-0039`, `trust`, which is only `trust.score`'s grant check, `ADR-0058`, and `fetch`, which is
+`orivon.fetch`'s grant check, the count of reads one origin has open and the handle that ends an open body when its grant is
+withdrawn), plus the helpers they share.
 [`use.ts`](use.ts) is `orivon.use`'s broker half: the plan, the grants and the call checks of standard codes, over
 `CodeGrantLedger` and the standards registry's read view ([`../use-contracts.ts`](../use-contracts.ts)). It offers the `read` group of `WEB_FETCH_0_1` to a site or an integration and holds it back from every other holder (`SITE_OR_INTEGRATION_GROUPS`): an extension's plan reads the code as unknown and its answer grants nothing, because the page reader names, keeps and routes only those two. The broker keys an ordinary website by its origin as it does a Web3site and does not tell them apart; the question the person is asked does (`../../main/consent/website-warning.ts`).
 [`listener-registry.ts`](listener-registry.ts) is one of them: which ports each origin holds a

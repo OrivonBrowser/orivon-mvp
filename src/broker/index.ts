@@ -42,6 +42,7 @@ import { createWebCapability } from './capabilities/web.js'
 import { createEmbedCapability } from './capabilities/embed.js'
 import { createSecretsCapability } from './capabilities/secrets.js'
 import { createTrustCapability } from './capabilities/trust.js'
+import { createFetchCapability } from './capabilities/fetch.js'
 import { createUseCapability } from './capabilities/use.js'
 import { MeterLedger } from './grants/meter-ledger.js'
 import { createFsCapability } from './capabilities/fs.js'
@@ -49,6 +50,7 @@ import { createPickGuardCheck, createUserSelectedCapability } from './capabiliti
 import { createDeclinedConsentEntryPoints } from './capabilities/declined-consent.js'
 import { PickedPathLedger } from './grants/picked-path-ledger.js'
 import type { PickedPath } from './grants/picked-path-ledger.js'
+import { LIMITS } from '../contracts/index.js'
 import type {
   CapabilityKind,
   Grant,
@@ -139,6 +141,8 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // under a distinct derivation path (./policy/secret-seal.ts).
   const secrets = createSecretsCapability({ deps, ledger, canonical })
   const trust = createTrustCapability({ ledger, canonical })
+  // orivon.fetch's grant check, the count of reads open at once and the handle that ends a body (./capabilities/fetch.ts).
+  const fetch = createFetchCapability({ handleTable, ledger, canonical, limits: LIMITS })
   const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, now: deps.now, canonical, meter })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
@@ -377,6 +381,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     embed,
     secrets,
     trust,
+    fetch,
     use,
     fs,
     registerApp,
