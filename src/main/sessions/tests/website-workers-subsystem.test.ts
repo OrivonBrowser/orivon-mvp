@@ -68,15 +68,16 @@ const ctx = (privateSession = false): ReturnType<typeof createSubsystemContext> 
 interface FakePage { url: string, ownDocument: boolean, isDestroyed: () => boolean, getURL: () => string, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
 function pageAt (url: string, ownDocument = false): FakePage {
   const listeners = new Map<string, Set<() => void>>()
-  return {
+  const page: FakePage = {
     url,
     ownDocument,
     isDestroyed: () => false,
-    getURL: () => url,
+    getURL: () => page.url,
     on: (event, listener) => { listeners.set(event, (listeners.get(event) ?? new Set()).add(listener)) },
     removeListener: (event, listener) => { listeners.get(event)?.delete(listener) },
     emit: (event) => { for (const listener of [...(listeners.get(event) ?? [])]) listener() }
   }
+  return page
 }
 
 afterEach(() => {
@@ -167,6 +168,25 @@ describe('the website workers subsystem', () => {
     await vi.waitFor(() => { expect(seen.events).toEqual(['host-knows']) })
     expect(workerAnswersTrusted(APP, nextTick())).toBe(false)
     sentIn.ownDocument = true
+    sentIn.emit('did-navigate')
+    await vi.waitFor(() => { expect(workerAnswersTrusted(APP, nextTick())).toBe(true) })
+    expect(seen.reloads).toEqual([])
+    expect(seen.events).toEqual(['host-knows', `forget:${APP}`])
+  })
+
+  it('stops waiting for the page a first visit sent in once that page has left the origin, as a tab does when it takes the app\'s own view and keeps the old one blank', async () => {
+    await websiteWorkersSubsystem.afterReady?.(ctx(true))
+    await seen.preparer?.({}, APP, 'pin')
+    seen.events.length = 0
+    const sentIn = pageAt(`${APP}/`)
+    seen.entering.add(sentIn)
+    seen.pages = [sentIn]
+    seen.settle?.(APP)
+    await vi.waitFor(() => { expect(seen.events).toEqual(['host-knows']) })
+    // The wait on the page starts once the host's answer has been taken: it records the address the page shows then.
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+    expect(workerAnswersTrusted(APP, nextTick())).toBe(false)
+    sentIn.url = 'about:blank'
     sentIn.emit('did-navigate')
     await vi.waitFor(() => { expect(workerAnswersTrusted(APP, nextTick())).toBe(true) })
     expect(seen.reloads).toEqual([])
