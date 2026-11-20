@@ -12,6 +12,8 @@ export type UnpackedState =
 export interface UnpackedLast {
   readonly kind: 'loaded' | 'unchanged' | 'cancelled' | 'refused'
   readonly words: string
+  /** What a reload added, updated and removed, when it did any: the sentence under the count. */
+  readonly changes?: string
   readonly detail?: string
   /** The id of the note a refused try left for a report. */
   readonly problem?: string
@@ -66,8 +68,12 @@ export function titleOf (folder: UnpackedFolder): string {
 /** The detail a refused state carries under its words. */
 export const detailOf = (folder: UnpackedFolder): string | undefined => folder.state.kind === 'refused' ? folder.state.detail : undefined
 
-/** The words of the last press, shown under a folder that is as loaded: the files were as loaded, or the person kept what ran. When the folder changed, is gone or was refused, the state is the one line said of its files, and the last press never contradicts it. */
-export const lastWords = (folder: UnpackedFolder): string | undefined => folder.state.kind === 'loaded' && (folder.lastOutcome?.kind === 'unchanged' || folder.lastOutcome?.kind === 'cancelled') ? folder.lastOutcome.words : undefined
+/** The words of the last press, shown under a folder that is as loaded: the files were as loaded, the person kept what ran, or a reload added, updated or removed entries. When the folder changed, is gone or was refused, the state is the one line said of its files, and the last press never contradicts it. */
+export function lastWords (folder: UnpackedFolder): string | undefined {
+  const last = folder.lastOutcome
+  if (folder.state.kind !== 'loaded' || last === undefined) return undefined
+  return last.kind === 'unchanged' || last.kind === 'cancelled' ? last.words : last.kind === 'loaded' ? last.changes : undefined
+}
 
 /** Whether a report can be opened for the folder: its last try was refused and a note was made of it. */
 export const canReport = (folder: UnpackedFolder): boolean => folder.lastOutcome?.problem !== undefined

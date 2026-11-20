@@ -26,6 +26,9 @@ export type InstallAddress =
 
 const notASite = (): InstallAddress => ({ ok: false, words: 'That is not the address of a site. Type a name such as bisq.eth, or an https address.' })
 
+/** An address of content or of anything else that is no website: its scheme names no publisher, so it can offer no integration. */
+const noPublisher = (protocol: string): InstallAddress => ({ ok: false, words: `${protocol}// addresses cannot name a publisher, so no integration can be added from one. Type a name such as bisq.eth, or an https address.` })
+
 /**
  * The address a person typed, as the origin of the site it names with a slash after it: `bisq.eth` and `https://bisq.eth/page`
  * are the same site. Only http and https name a site that can offer integrations, and an address that carries a user name or
@@ -43,7 +46,8 @@ export function installAddress (typed: unknown): InstallAddress {
   } catch {
     return notASite()
   }
-  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.username !== '' || parsed.password !== '') return notASite()
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return schemed ? noPublisher(parsed.protocol) : notASite()
+  if (parsed.username !== '' || parsed.password !== '') return notASite()
   const origin = originFromUrl(parsed.href)
   return origin === null ? notASite() : { ok: true, address: `${origin}/` }
 }
