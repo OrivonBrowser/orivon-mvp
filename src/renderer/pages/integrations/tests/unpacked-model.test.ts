@@ -19,6 +19,13 @@ describe('readUnpackedList', () => {
     expect(readUnpackedList({ on: false, folders: [] })).toEqual({ on: false, folders: [] })
   })
 
+  it('reads the folder of a refused first add, which has no files hashed and no declaration', () => {
+    const { bundleHash: _hash, ...unhashed } = FOLDER
+    const refused = { ...unhashed, declarations: [], state: { kind: 'refused', words: 'Orivon cannot load this folder: the files hold no /.well-known/orivon.json.' } }
+    expect(readUnpackedList({ on: true, folders: [refused] })).toEqual({ on: true, folders: [refused] })
+    expect(readUnpackedList({ on: true, folders: [{ ...refused, bundleHash: 3 }] })).toBeUndefined()
+  })
+
   it.each([
     [undefined],
     [null],
@@ -53,12 +60,20 @@ describe('what a card says of its state', () => {
 })
 
 describe('the last try of a folder', () => {
-  it('has words of its own only when it changed nothing: the files were as loaded, or the person kept what ran', () => {
+  it('has words of its own only when it changed nothing and the folder is as loaded: the files were as loaded, or the person kept what ran', () => {
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'unchanged', words: 'Nothing changed since the last load.' } })).toBe('Nothing changed since the last load.')
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'cancelled', words: 'You kept what ran.' } })).toBe('You kept what ran.')
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'loaded', words: 'Loaded.' } })).toBeUndefined()
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'refused', words: 'No.' } })).toBeUndefined()
     expect(lastWords(FOLDER)).toBeUndefined()
+  })
+
+  it('leaves the line to the folder\'s state when the folder changed, is gone or was refused, so one card never says both', () => {
+    const unchanged = { kind: 'unchanged', words: 'Nothing changed since the last load' } as const
+    for (const state of [{ kind: 'changed' }, { kind: 'not-found' }, { kind: 'refused', words: 'No.' }] as const) {
+      expect(lastWords({ ...FOLDER, state, lastOutcome: unchanged }), state.kind).toBeUndefined()
+      expect(lastWords({ ...FOLDER, state, lastOutcome: { kind: 'cancelled', words: 'You kept what ran.' } }), state.kind).toBeUndefined()
+    }
   })
 
   it('can be reported once a refused try left a note, and not before', () => {

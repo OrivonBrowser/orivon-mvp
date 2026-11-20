@@ -134,6 +134,24 @@ describe('the commands of the Unpacked view while the setting is on', () => {
     expect(answer.folders[0]).not.toHaveProperty('lastOutcome')
   })
 
+  it('list a folder whose first add was refused with no hash and no declaration', async () => {
+    const { ask, runner } = rig({ on: true })
+    const { bundleHash: _hash, ...unhashed } = card()
+    runner.list.mockResolvedValue([{ ...unhashed, integrations: [], state: { kind: 'refused', words: 'Orivon cannot load this folder: it is empty.' } }])
+    runner.lastOutcome.mockReturnValue({ kind: 'refused', words: 'Orivon cannot load this folder: it is empty.', at: 1, problem: 'note-2' })
+    const answer = await ask({ type: 'unpacked.list' }) as { folders: Record<string, unknown>[] }
+    expect(answer.folders).toEqual([{
+      origin: ORIGIN,
+      path: FOLDER,
+      basename: 'names',
+      host: 'names-0a1b2c3d.unpacked.invalid',
+      declarations: [],
+      state: { kind: 'refused', words: 'Orivon cannot load this folder: it is empty.' },
+      lastOutcome: expect.objectContaining({ problem: 'note-2' })
+    }])
+    expect(answer.folders[0]).not.toHaveProperty('bundleHash')
+  })
+
   it('add the folder the picker chose, over the tab that asked, and answer what the install came to', async () => {
     const { ask, runner, host } = rig({ on: true })
     expect(await ask({ type: 'unpacked.add' })).toEqual({ kind: 'loaded', origin: ORIGIN, ids: [`${ORIGIN}#names`], bundleHash: HASH, words: 'Loaded 1 integration.' })
@@ -246,6 +264,15 @@ describe('the log "Copy log" copies', () => {
     expect(copy).toContain('  Provider id: none')
     expect(copy).not.toContain('Last try')
     expect(copy).not.toContain('Report')
+  })
+
+  it('has no Bundle line for a folder that could not be hashed', async () => {
+    const { ask, runner } = rig({ on: true })
+    const { bundleHash: _hash, ...unhashed } = card()
+    runner.list.mockResolvedValue([{ ...unhashed, integrations: [] }])
+    runner.lastOutcome.mockReturnValue(undefined)
+    const { copy } = await ask({ type: 'unpacked.log', origin: ORIGIN }) as { copy: string }
+    expect(copy).toBe(['Unpacked integration', `Folder: ${FOLDER}`, `Origin: ${ORIGIN}`, ''].join('\n'))
   })
 
   it('answers wrong-state for a folder that went from the list while the log was read', async () => {

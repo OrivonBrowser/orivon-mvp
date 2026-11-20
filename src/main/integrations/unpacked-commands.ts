@@ -88,7 +88,7 @@ export function unpackedCommands (service: Pick<IntegrationsService, 'entries'>,
       path: card.path,
       basename: card.name,
       host: new URL(card.origin).hostname,
-      bundleHash: card.bundleHash,
+      ...(card.bundleHash === undefined ? {} : { bundleHash: card.bundleHash }),
       declarations: card.integrations.map((each) => ({ id: each.declarationId, providerId: each.providerId })),
       state: card.state,
       ...(last === undefined ? {} : { lastOutcome: last })

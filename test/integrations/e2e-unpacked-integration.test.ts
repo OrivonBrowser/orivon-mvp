@@ -1,8 +1,8 @@
 // An integration loaded from a folder on this computer, through the real shell: the Developer switch turns the Unpacked view on, adding a folder asks the install question
 // with the folder's words and runs the standard's tests through the node, the card shows the bundle hash and provider id the SDK prints, the row wears `Unpacked` and the folder, Reload
 // moves a code-only change with no question and asks the update question when a declaration widens, a folder with nothing to load says why, Copy log puts what a developer needs on the
-// clipboard, Remove undoes the install and the switch off hides it all. The folder is a copy of the page-hosted node's site of test/apps/integrations/eth-node-page/, made fresh in a
-// temporary directory.
+// clipboard, Remove undoes the install and the switch off hides it all. A folder whose first add is refused has a card that says why, with Copy log and Remove, and a Report this problem
+// that opens the report page at the refusal. The folder is a copy of the page-hosted node's site of test/apps/integrations/eth-node-page/, made fresh in a temporary directory.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-integration.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -23,6 +23,7 @@ afterAll(async () => {
 
 const TEST_TIMEOUT_MS = 360_000
 const SOURCE_FACT = 'Source: a folder on this computer, loaded for testing. No site publishes it.'
+const NO_MANIFEST = 'Orivon cannot load this folder: the files hold no /.well-known/orivon.json.'
 const BLURB = 'Load a folder on this computer as an integration, through the normal install. For developers: what runs is the copy taken when the folder is loaded, never the live folder.'
 
 /** The question an add or a reload opened, drawn and past its guard; when none opens, the words the page shows say why. */
@@ -151,8 +152,23 @@ it('loads a folder through the install, reloads it through the update path, and 
       await stubNativeDialogs(app, { open: [empty.path] })
       await addButton(page).click()
       const refusal = page.locator('.integrations-body .banner.error[role="alert"]:not(.blocked)')
-      check('(refusal) the view says why nothing was loaded', await waitFor(async () => (await refusal.textContent().catch(() => null)) === 'Orivon cannot load this folder: the files hold no /.well-known/orivon.json.'))
-      check('(refusal) no question was asked and no card was drawn for the folder', await questionGone(app) && await cardOf(page, 'empty-site').count() === 0 && writtenFolders(userData).length === 1)
+      check('(refusal) the view says why nothing was loaded', await waitFor(async () => (await refusal.textContent().catch(() => null)) === NO_MANIFEST))
+      // A refused first add is a problem a person meets, so it has a card to read it on and to report it from, though nothing was loaded and nothing is written down.
+      const refused = cardOf(page, 'empty-site')
+      check('(refusal) no question was asked, and the folder has a card', await questionGone(app) && await waitFor(async () => await refused.count() === 1, 60_000))
+      const refusedFacts = await readCard(refused)
+      check(`(refusal) the card says why, with no bundle line and no provider id (${JSON.stringify(refusedFacts)})`, refusedFacts.state === NO_MANIFEST && refusedFacts.bundle === '' && refusedFacts.ids.length === 0 && refusedFacts.path === `Unpacked \u00b7 ${empty.path}`)
+      check(`(refusal) its buttons are Reload, Remove, Show folder, Copy log and Report this problem (${JSON.stringify(refusedFacts.buttons)})`, JSON.stringify(refusedFacts.buttons) === JSON.stringify(['Reload', 'Remove', 'Show folder', 'Copy log', 'Report this problem']))
+      check('(refusal) nothing is written down for it, and the loaded folder keeps its card', writtenFolders(userData).length === 1 && await card.count() === 1)
+      await cardButton(refused, 'Copy log').click()
+      check('(refusal) its Copy log says Copied', await waitFor(async () => (await cardButton(refused, 'Cop').first().textContent()) === 'Copied'))
+      const refusedLog = (await app.evaluate(({ clipboard }) => clipboard.readText())).split('\n')
+      check(`(refusal) its log names the folder and the refusal, has no bundle and points at the report (${JSON.stringify(refusedLog)})`, refusedLog.includes(`Folder: ${empty.path}`) && refusedLog.includes(`  ${NO_MANIFEST}`) && !refusedLog.some((line) => line.startsWith('Bundle:')) && refusedLog.some((line) => /^Report: \/problem\/[0-9a-f]{16}$/.test(line)))
+      const forget = refused.locator('[data-action="remove"]')
+      await forget.click()
+      await pressArmed(forget)
+      check('(refusal) Remove forgets it, and the loaded folder stays', await waitFor(async () => await refused.count() === 0 && await card.count() === 1, 60_000))
+      check('(refusal) the profile still holds the loaded folder alone', writtenFolders(userData).length === 1 && readInstalledEntries(userData).some((entry) => entry.origin === folder.origin))
       nativeAsked.push(...await noNativeDialogs(app))
 
       // (k) Copy log.
@@ -188,6 +204,35 @@ it('loads a folder through the install, reloads it through the update path, and 
   } finally {
     await closeElectron(app)
     folder.dispose()
+    empty.dispose()
+  }
+}, TEST_TIMEOUT_MS)
+
+it('reports a folder whose first add was refused: Report this problem opens the report page at that refusal, in words that name no path', async () => {
+  const empty = siteFolder('empty-site', { 'index.html': '<!doctype html><title>No manifest</title>' })
+  const { app, chrome } = await launchShell()
+  try {
+    await runPhase('unpacked integrations report', async (check) => {
+      await stubNativeDialogs(app, { open: [empty.path] })
+      await turnSwitch(app, chrome, true)
+      const page = await openUnpacked(app, chrome)
+      check('the view offers Add folder', await waitFor(async () => await addButton(page).isVisible()))
+      await addButton(page).click()
+      const refused = cardOf(page, 'empty-site')
+      check('the refused folder has a card that says why', await waitFor(async () => (await readCard(refused)).state === NO_MANIFEST, 60_000))
+      await cardButton(refused, 'Report this problem').click()
+      check('the report page opens at a noted problem', await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://report/problem/') && !window.isClosed()), 15_000))
+      const report = app.windows().find((window) => window.url().startsWith('orivon://report/problem/') && !window.isClosed()) as Page
+      await report.waitForSelector('#report-what')
+      const noted = /^orivon:\/\/report\/problem\/([0-9a-f]{16})\/?$/.exec(report.url())?.[1]
+      check(`the address names the note (${report.url()})`, noted !== undefined)
+      check('the chosen problem is that note', await waitFor(async () => (await report.inputValue('#report-crash')) === noted, 10_000))
+      const label = await report.locator('#report-crash option:checked').textContent() ?? ''
+      check(`the report says what was not loaded and why, and names no path (${label})`, label.includes(`An unpacked integration was not loaded: ${NO_MANIFEST}`) && !label.includes(empty.path))
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    })
+  } finally {
+    await closeElectron(app)
     empty.dispose()
   }
 }, TEST_TIMEOUT_MS)

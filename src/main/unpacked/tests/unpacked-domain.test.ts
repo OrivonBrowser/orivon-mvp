@@ -30,9 +30,11 @@ function started (over: { privateSession?: boolean } = {}) {
     pickFolder: async () => rig.folder,
     questionCaller: () => undefined
   }
-  const domain = integrationsDomain({ service: rig.made.integrations, modules: [], unpacked: host })
+  const showFile = vi.fn()
+  const openReport = vi.fn()
+  const domain = integrationsDomain({ service: rig.made.integrations, modules: [], unpacked: host, showFile, openReport })
   const ask = async (command: object): Promise<unknown> => await domain.handle(command, caller)
-  return { rig, ask, list: async () => await ask({ type: 'list' }) as PageList }
+  return { rig, ask, showFile, openReport, list: async () => await ask({ type: 'list' }) as PageList }
 }
 
 describe('the Integrations page over a real runner of folders', () => {
@@ -71,6 +73,52 @@ describe('the Integrations page over a real runner of folders', () => {
     expect((await ask({ type: 'unpacked.list' }) as { folders: unknown[] }).folders).toEqual([])
     expect((await list()).unpacked).toEqual({ on: true, count: 0 })
     expect(rig.made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+  })
+
+  it('answers for a folder whose first add was refused as for any other: it is listed with why, and Reload, Show folder, Copy log, Report and Remove name it', async () => {
+    const { rig, ask, list, showFile, openReport } = started()
+    setProblemNoter(() => 'note-1')
+    await ask({ type: 'unpacked.setOn', on: true })
+    rig.put({ 'index.html': '<!doctype html>' })
+    const NO_MANIFEST = 'Orivon cannot load this folder: the files hold no /.well-known/orivon.json.'
+    expect(await ask({ type: 'unpacked.add' })).toEqual({ kind: 'refused', origin: rig.origin, words: NO_MANIFEST })
+
+    const answered = await ask({ type: 'unpacked.list' }) as { folders: Record<string, unknown>[] }
+    expect(answered.folders).toEqual([{
+      origin: rig.origin,
+      path: rig.folder,
+      basename: nameOf(rig.folder),
+      host: new URL(rig.origin).hostname,
+      declarations: [],
+      state: { kind: 'refused', words: NO_MANIFEST },
+      lastOutcome: expect.objectContaining({ kind: 'refused', words: NO_MANIFEST, problem: 'note-1' })
+    }])
+    expect(answered.folders[0]).not.toHaveProperty('bundleHash')
+    expect((await list()).unpacked).toEqual({ on: true, count: 1 })
+
+    expect(await ask({ type: 'unpacked.showFolder', origin: rig.origin })).toEqual({ ok: true })
+    expect(showFile).toHaveBeenCalledWith(rig.folder)
+    expect(await ask({ type: 'unpacked.report', origin: rig.origin })).toEqual({ ok: true })
+    expect(openReport).toHaveBeenCalledWith('/problem/note-1', caller)
+    const log = (await ask({ type: 'unpacked.log', origin: rig.origin }) as { ok: true, copy: string }).copy.split('\n')
+    expect(log).toEqual(expect.arrayContaining([`Folder: ${rig.folder}`, `Origin: ${rig.origin}`, `  ${NO_MANIFEST}`, 'Report: /problem/note-1']))
+    expect(log.some((line) => line.startsWith('Bundle:'))).toBe(false)
+
+    expect(await ask({ type: 'unpacked.reload', origin: rig.origin })).toEqual({ kind: 'refused', origin: rig.origin, words: NO_MANIFEST })
+    rig.put(calculatorFolder(new URL(rig.origin).hostname))
+    expect(await ask({ type: 'unpacked.reload', origin: rig.origin })).toMatchObject({ kind: 'loaded', origin: rig.origin })
+    expect((await ask({ type: 'unpacked.list' }) as { folders: { state: unknown }[] }).folders.map((folder) => folder.state)).toEqual([{ kind: 'loaded', count: 2 }])
+  })
+
+  it('removes a folder whose first add was refused, which leaves no card and no count', async () => {
+    const { rig, ask, list } = started()
+    await ask({ type: 'unpacked.setOn', on: true })
+    rig.put({ 'index.html': '<!doctype html>' })
+    await ask({ type: 'unpacked.add' })
+    expect(await ask({ type: 'unpacked.remove', origin: rig.origin })).toEqual({ ok: true })
+    expect((await ask({ type: 'unpacked.list' }) as { folders: unknown[] }).folders).toEqual([])
+    expect((await list()).unpacked).toEqual({ on: true, count: 0 })
+    expect(await ask({ type: 'unpacked.reload', origin: rig.origin })).toEqual({ ok: false, reason: 'wrong-state' })
   })
 
   it('holds no folder in a private window, whatever the switch says: every command says so', async () => {

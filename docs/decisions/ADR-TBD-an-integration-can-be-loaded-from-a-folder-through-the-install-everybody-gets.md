@@ -27,10 +27,11 @@ for a pre-installed site, because a folder has none.
 - An integration loaded from a folder has the identity of any pinned install, `integration:<bundle hash>#<declaration id>`,
   with no provider rating it and no verified publisher. It never runs in a private window and the update watch never asks
   the network about it.
-- The origin is refused on every route but this install: the plan refuses an unpacked origin unless the unpacked runner
-  asked for it, so no page, message or address can name it.
-- The folders are written down in `integrations/unpacked.json` in the profile and the rows and records persist as an https
-  site's do. Nothing is read from a folder until the person adds or reloads it.
+- The install is the one route that accepts the origin: the plan refuses an unpacked origin unless the deps the unpacked
+  runner makes say a folder is being installed, and nothing a request carries can set that.
+- The folders loaded are written down in `integrations/unpacked.json` in the profile and the rows and records persist as an
+  https site's do. A folder whose first add was refused is kept for the run only, so it has a card that says why and a
+  Reload that tries again, and a relaunch forgets it. Nothing is read from a folder until the person adds or reloads it.
 - With the switch off every `unpacked.*` command answers that the feature is off, and a profile that never turned it on
   holds no file, origin or row.
 
@@ -84,12 +85,16 @@ one the developer kit prints for the same files.
   line in the Integrations index (the index's pixel baselines move), and a Developer row.
 - A folder's integration holds a grant like an installed one, from the install's question, and carries no rating, so a
   folder cannot lend a site a level it did not earn.
-- The unpacked origin is the one https origin the browser serves from memory with no resolver and no certificate; every other
-  route refuses it, and a test pins that no file a request travels through into the install can ask for a folder to be loaded.
+- The unpacked origin is the one https origin the browser serves from memory, to the install alone, with no resolver and no
+  certificate. Three tests pin that the install is the one route that accepts it: `install-plan-unpacked.test.ts` (the plan
+  refuses the name at any depth, and for a single declaration, unless the plan's own deps carry the flag),
+  `origin-refused-outside-runner.test.ts` (the install runner, handed a folder's real files with every dep of the folder's
+  runner but the flag, refuses, and asks, pins and writes nothing) and `no-reach.test.ts` (no file a request travels through
+  into the install names the folder's runner or sets the flag). A tab's navigation to the name is not part of what they pin.
 - A folder that changes or goes missing is shown on its card (changed since the last load, not found), and what runs stays
   the pinned copy until Reload.
 - A refused try is kept per folder with its reason and detail and reaches `orivon://report`, so a developer's problem can be
-  read without a debugger.
+  read without a debugger, including the refusal of a folder that never loaded.
 - The developer kit hashes the files the manifest lists, as the install pins them; a folder holding more files than the
   manifest lists has the same hash as without them.
 

@@ -32,6 +32,13 @@ const start = (...args: Parameters<typeof unpackedRig>): UnpackedRig => {
 const score = (): Record<string, string> => scoreSiteFiles({ scoreAddress: SCORE_BASE, feedUrl: 'ipfs://bafy', declare: ['score'] })
 const rowsOf = (rig: UnpackedRig) => rig.made.integrations.entries().filter((entry) => !entry.builtIn)
 const storeFile = (rig: UnpackedRig): string => join(rig.made.userData, 'integrations', 'unpacked.json')
+const FAILED_TESTS = 'add answered 42, expected 43; multiply answered 42, expected 43'
+
+/** A calculator folder whose component answers wrongly, added: the install runs its tests and refuses it. */
+async function refusedCalculator (rig: UnpackedRig) {
+  rig.put(calculatorFolder(new URL(rig.origin).hostname, true))
+  return await rig.unpacked.add(rig.folder, undefined)
+}
 
 describe('a folder added as an integration', () => {
   it('is installed through the install question, which names the folder in place of a site and says nobody publishes it', async () => {
@@ -97,11 +104,6 @@ describe('a folder added as an integration', () => {
 })
 
 describe('a folder whose files fail the install\'s checks', () => {
-  async function refusedCalculator (rig: UnpackedRig) {
-    rig.put(calculatorFolder(new URL(rig.origin).hostname, true))
-    return await rig.unpacked.add(rig.folder, undefined)
-  }
-
   it('is refused with the words the install gives, and the failed tests with their reasons as the detail', async () => {
     const rig = start({ nodes: nodesAnswering(arithmetic) })
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
@@ -125,12 +127,11 @@ describe('a folder whose files fail the install\'s checks', () => {
     expect(problems[0]?.detail).toContain('add answered 42, expected 43; multiply answered 42, expected 43')
   })
 
-  it('is remembered with its detail and time, and a folder that never loaded has no card to show it on', async () => {
+  it('is remembered with its detail, its time and the note made for the report', async () => {
     const rig = start({ nodes: nodesAnswering(arithmetic) })
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     await refusedCalculator(rig)
-    expect(rig.unpacked.lastOutcome(rig.origin)).toMatchObject({ kind: 'refused', detail: 'add answered 42, expected 43; multiply answered 42, expected 43', at: 1234 })
-    expect(await rig.unpacked.list()).toEqual([])
+    expect(rig.unpacked.lastOutcome(rig.origin)).toMatchObject({ kind: 'refused', detail: FAILED_TESTS, at: 1234, problem: 'note', bundleHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/) })
   })
 
   it('loads once the files are right, as the same folder under the same origin', async () => {
@@ -142,6 +143,86 @@ describe('a folder whose files fail the install\'s checks', () => {
     expect(result).toMatchObject({ outcome: 'loaded', origin: rig.origin, ids: [`${rig.origin}#calc-net-standard`, `${rig.origin}#calc-net`] })
     expect(await rig.made.bundles.pinnedHash(rig.origin)).toBe(result.outcome === 'loaded' ? result.bundleHash : undefined)
     expect(rig.made.asked[0]?.facts).toContain('Checked: 3 tests passed')
+  })
+})
+
+describe('a folder whose first add was refused', () => {
+  const NO_MANIFEST = 'Orivon cannot load this folder: the files hold no /.well-known/orivon.json.'
+
+  it('has a card that says why, with no integration and the hash of the files tried, and nothing is written down', async () => {
+    const rig = start({ nodes: nodesAnswering(arithmetic) })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await refusedCalculator(rig)
+    expect(await rig.unpacked.list()).toEqual([{
+      origin: rig.origin,
+      path: rig.folder,
+      name: nameOf(rig.folder),
+      bundleHash: rig.unpacked.lastOutcome(rig.origin)?.bundleHash,
+      addedAt: 1234,
+      integrations: [],
+      state: { kind: 'refused', words: expect.stringContaining('did not pass the tests'), detail: FAILED_TESTS }
+    }])
+    expect(rig.unpacked.folders()).toEqual([{ origin: rig.origin, path: rig.folder }])
+    expect(existsSync(storeFile(rig))).toBe(false)
+    expect(rowsOf(rig)).toEqual([])
+  })
+
+  it('has a card with no hash when the files could not be hashed at all, and its last try carries the note', async () => {
+    const rig = start()
+    rig.put({ 'index.html': '<!doctype html>' })
+    await rig.unpacked.add(rig.folder, undefined)
+    const [card, ...others] = await rig.unpacked.list()
+    expect(others).toEqual([])
+    expect(card).toMatchObject({ origin: rig.origin, path: rig.folder, integrations: [], state: { kind: 'refused', words: NO_MANIFEST } })
+    expect(card).not.toHaveProperty('bundleHash')
+    expect(rig.unpacked.lastOutcome(rig.origin)).toMatchObject({ kind: 'refused', words: NO_MANIFEST, problem: 'note' })
+  })
+
+  it('has no card when the folder cannot be resolved at all, as there is nothing to name it by', async () => {
+    const rig = start()
+    expect(await rig.unpacked.add(join(rig.folder, 'not-there'), undefined)).toMatchObject({ outcome: 'refused', origin: undefined })
+    expect(await rig.unpacked.list()).toEqual([])
+    expect(rig.unpacked.folders()).toEqual([])
+  })
+
+  it('has no card for a reload of an origin that was never tried', async () => {
+    const rig = start()
+    expect(await rig.unpacked.reload(rig.origin, undefined)).toMatchObject({ outcome: 'refused', words: 'That folder is not in the list.' })
+    expect(await rig.unpacked.list()).toEqual([])
+  })
+
+  it('is tried again by Reload from the path it kept, and written down only once it loads', async () => {
+    const rig = start({ nodes: nodesAnswering(arithmetic) })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await refusedCalculator(rig)
+    expect(await rig.unpacked.reload(rig.origin, undefined)).toMatchObject({ outcome: 'refused', detail: FAILED_TESTS })
+    expect(existsSync(storeFile(rig))).toBe(false)
+    rig.put(calculatorFolder(new URL(rig.origin).hostname))
+    expect(await rig.unpacked.reload(rig.origin, undefined)).toMatchObject({ outcome: 'loaded', origin: rig.origin })
+    const cards = await rig.unpacked.list()
+    expect(cards.map((card) => [card.origin, card.state])).toEqual([[rig.origin, { kind: 'loaded', count: 2 }]])
+    expect(JSON.parse(readFileSync(storeFile(rig), 'utf8')).folders).toHaveLength(1)
+    expect(rig.unpacked.folders()).toEqual([{ origin: rig.origin, path: rig.folder }])
+  })
+
+  it('is forgotten by Remove, with its last try, and Remove writes no file for it', async () => {
+    const rig = start({ nodes: nodesAnswering(arithmetic) })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await refusedCalculator(rig)
+    expect(await rig.unpacked.remove(rig.origin, undefined)).toEqual({ ok: true })
+    expect(await rig.unpacked.list()).toEqual([])
+    expect(rig.unpacked.folders()).toEqual([])
+    expect(rig.unpacked.lastOutcome(rig.origin)).toBeUndefined()
+    expect(existsSync(storeFile(rig))).toBe(false)
+  })
+
+  it('keeps one card when it is refused again, with the words of the latest try', async () => {
+    const rig = start({ nodes: nodesAnswering(arithmetic) })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await refusedCalculator(rig)
+    rig.put({ 'index.html': '<!doctype html>' })
+    await rig.unpacked.add(rig.folder, undefined)
+    expect((await rig.unpacked.list()).map((card) => card.state)).toEqual([{ kind: 'refused', words: NO_MANIFEST }])
   })
 })
 

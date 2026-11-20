@@ -1,7 +1,8 @@
 // Loads integrations from a folder on this computer through the install everybody else gets. The folder is read into memory once and served to the install
 // runner at an origin no site can hold (`unpacked-runner.ts`), so what runs is the copy pinned at that moment and never the live folder; adding a folder, reloading it
 // and removing it are the install, the update path and the removal, each asked the normal question. This file holds what only a folder needs: the record of which folders
-// were loaded, the outcome of the last try for each, and a report note when a try is refused.
+// were loaded, the outcome of the last try for each, and a report note when a try is refused. A folder whose first add was refused is kept for the run only (never in the store), so it
+// has a card that says why and a Reload that tries again.
 import type { RemoveRefusal, RemoveResult } from '../integrations/remove-integration.js'
 import type { RunRefusal } from '../integrations/run-refusals.js'
 import type { DialogCaller } from '../consent/request-grant.js'
@@ -66,7 +67,7 @@ export type FolderState =
   /** The folder holds other files than the ones pinned: a Reload moves them. */
   | { readonly kind: 'changed' }
   | { readonly kind: 'not-found' }
-  /** The folder cannot be read now, or its last load was refused and it has not changed since. */
+  /** The folder cannot be read now, its last load was refused and it has not changed since, or it was never loaded and its first add was refused. */
   | { readonly kind: 'refused', readonly words: string, readonly detail?: string }
 
 /** One folder as the Unpacked page draws it. */
@@ -74,8 +75,8 @@ export interface FolderCard {
   readonly origin: string
   readonly path: string
   readonly name: string
-  /** The hash of the files loaded, which the SDK prints for the same files. */
-  readonly bundleHash: string
+  /** The hash of the files loaded, which the SDK prints for the same files; absent for a folder whose files could not be hashed. */
+  readonly bundleHash?: string
   readonly addedAt: number
   /** One for each declaration the folder loaded, with the id a Web3 Score provider files its verdict under. */
   readonly integrations: readonly { readonly declarationId: string, readonly name: string, readonly providerId: string | undefined }[]
@@ -89,9 +90,9 @@ export interface UnpackedInstall {
   readonly reload: (origin: string, caller: DialogCaller | undefined, signal?: AbortSignal) => Promise<FolderOutcome>
   /** Removes every integration loaded from the folder with the removal everyone gets, then forgets the folder. */
   readonly remove: (origin: string, caller?: DialogCaller, signal?: AbortSignal) => Promise<RemoveFolderResult>
-  /** The folders loaded, with the state each is in now: the folder is read and hashed again. */
+  /** The folders loaded, with the state each is in now (the folder is read and hashed again), then the ones whose first add was refused. */
   readonly list: () => Promise<readonly FolderCard[]>
-  /** The folders written down, with no folder read: what a row's site and a count need at every look at the list. */
+  /** The folders the list draws a card for, with no folder read: the ones written down and the ones whose first add was refused. What a row's site and a count need at every look at the list. */
   readonly folders: () => readonly { readonly origin: string, readonly path: string }[]
   readonly lastOutcome: (origin: string) => LastOutcome | undefined
 }
@@ -99,6 +100,9 @@ export interface UnpackedInstall {
 type Read = Extract<FolderRead, { readonly ok: true }>
 
 const AREA = 'integration'
+
+/** What the card of a folder whose first add was refused says when no words of the try were kept. */
+const NOT_LOADED = 'This folder was not loaded.'
 
 /** What a report says of a folder that was not loaded: the words are the install's own, and the folder's path stays in the detail, which only the log line carries. */
 function noteRefused (path: string, code: string, words: string, detail: string | undefined): string | undefined {
@@ -108,6 +112,8 @@ function noteRefused (path: string, code: string, words: string, detail: string 
 export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInstall {
   const store: UnpackedStore = createUnpackedStore({ userData: deps.privateSession ? undefined : deps.userData })
   const outcomes = new Map<string, LastOutcome>()
+  /** The folders whose first add was refused, by origin, with the path to try again: in memory only, and never a row of the store, which holds what was loaded. */
+  const tried = new Map<string, string>()
   const { install } = deps
   const rowsOf = (origin: string) => installedOf(install.integrations.entries(), origin)
 
@@ -122,7 +128,7 @@ export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInsta
     return { outcome: 'refused', origin, words, ...(detail === undefined ? {} : { detail }) }
   }
 
-  const unread = (path: string, read: Extract<FolderRead, { readonly ok: false }>, origin?: string): FolderOutcome => refuse(path, origin, 'folder', `Orivon cannot load this folder: ${read.reason}.`, undefined)
+  const unread = (path: string, read: Extract<FolderRead, { readonly ok: false }>, origin?: string): FolderOutcome => refuse(path, origin ?? read.origin, 'folder', `Orivon cannot load this folder: ${read.reason}.`, undefined)
 
   /** Writes the folder down once it is loaded, keeping the day it was first added. */
   function loaded (read: Read, ids: readonly string[]): FolderOutcome {
@@ -177,12 +183,34 @@ export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInsta
     }
   }
 
-  /** The folder, loaded fresh when nothing is installed from it and reloaded when something is. */
-  async function load (path: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined, origin?: string): Promise<FolderOutcome> {
-    const read = await readFolder(path)
+  async function loadFrom (read: FolderRead, path: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined, origin?: string): Promise<FolderOutcome> {
     if (!read.ok) return unread(path, read, origin)
     if (origin !== undefined && read.origin !== origin) return refuse(path, origin, 'moved', 'This folder is not where it was loaded from: its place leads somewhere else now. Remove it and add the folder again.', undefined)
     return rowsOf(read.origin).length > 0 ? await reloadFrom(read, caller, signal) : await installFrom(read, caller, signal)
+  }
+
+  /** The folder, loaded fresh when nothing is installed from it and reloaded when something is. A folder never loaded whose try is refused is kept to try again, and let go by any other outcome. */
+  async function load (path: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined, origin?: string): Promise<FolderOutcome> {
+    const read = await readFolder(path)
+    const outcome = await loadFrom(read, path, caller, signal, origin)
+    if (read.origin === undefined) return outcome
+    if (outcome.outcome === 'refused' && outcome.origin === read.origin && store.get(read.origin) === undefined) tried.set(read.origin, read.path ?? path)
+    else tried.delete(read.origin)
+    return outcome
+  }
+
+  /** The card of a folder whose first add was refused: nothing loaded from it, so the card is the refusal itself. */
+  function triedCard (origin: string, path: string): FolderCard {
+    const last = outcomes.get(origin)
+    return {
+      origin,
+      path,
+      name: folderNameOf(path),
+      ...(last?.bundleHash === undefined ? {} : { bundleHash: last.bundleHash }),
+      addedAt: last?.at ?? install.now(),
+      integrations: [],
+      state: { kind: 'refused', words: last?.words ?? NOT_LOADED, ...(last?.detail === undefined ? {} : { detail: last.detail }) }
+    }
   }
 
   async function cardOf (path: string, origin: string, bundleHash: string, addedAt: number): Promise<FolderCard> {
@@ -201,14 +229,16 @@ export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInsta
     const last = outcomes.get(origin)
     if (last?.kind === 'refused' && last.bundleHash === read.bundleHash) return { ...base, state: { kind: 'refused', words: last.words, ...(last.detail === undefined ? {} : { detail: last.detail }) } }
     const pinned = await install.bundles.pinnedHash(origin) ?? bundleHash
-    return { ...base, state: read.bundleHash === pinned ? { kind: 'loaded', count: rows.length } : { kind: 'changed' } }
+    // A reload that found nothing to move for these very files has settled them: a folder whose integrations run none of its files keeps its old pin, so the pin cannot say.
+    const settled = last?.kind === 'unchanged' && last.bundleHash === read.bundleHash
+    return { ...base, state: settled || read.bundleHash === pinned ? { kind: 'loaded', count: rows.length } : { kind: 'changed' } }
   }
 
   return {
     add: async (folderPath, caller, signal) => await load(folderPath, caller, signal),
     reload: async (origin, caller, signal) => {
-      const known = store.get(origin)
-      return known === undefined ? refuse(origin, origin, 'unknown', 'That folder is not in the list.', undefined) : await load(known.path, caller, signal, origin)
+      const path = store.get(origin)?.path ?? tried.get(origin)
+      return path === undefined ? refuse(origin, origin, 'unknown', 'That folder is not in the list.', undefined) : await load(path, caller, signal, origin)
     },
     remove: async (origin, _caller, signal) => {
       for (const row of rowsOf(origin).filter((held) => held.declaration.type !== 'library')) {
@@ -217,11 +247,15 @@ export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInsta
         if (!removed.ok) return { ok: false, reason: removed.reason, ...(removed.words === undefined ? {} : { words: removed.words }) }
       }
       store.remove(origin)
+      tried.delete(origin)
       outcomes.delete(origin)
       return { ok: true }
     },
-    list: async () => await Promise.all(store.list().map(async (folder) => await cardOf(folder.path, folder.origin, folder.bundleHash, folder.addedAt))),
-    folders: () => store.list().map((folder) => ({ origin: folder.origin, path: folder.path })),
+    list: async () => [
+      ...await Promise.all(store.list().map(async (folder) => await cardOf(folder.path, folder.origin, folder.bundleHash, folder.addedAt))),
+      ...[...tried].map(([origin, path]) => triedCard(origin, path))
+    ],
+    folders: () => [...store.list().map((folder) => ({ origin: folder.origin, path: folder.path })), ...[...tried].map(([origin, path]) => ({ origin, path }))],
     lastOutcome: (origin) => outcomes.get(origin)
   }
 }

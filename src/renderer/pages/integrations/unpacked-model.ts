@@ -23,8 +23,8 @@ export interface UnpackedFolder {
   readonly basename: string
   /** The host the folder is served at while it is loaded. */
   readonly host: string
-  /** `sha256:` and the digits the SDK prints for the same files. */
-  readonly bundleHash: string
+  /** `sha256:` and the digits the SDK prints for the same files; absent for a folder whose files could not be hashed. */
+  readonly bundleHash?: string
   /** One for each declaration the folder loaded: its id, and the id a Web3 Score provider files its verdict under. */
   readonly declarations: ReadonlyArray<{ readonly id: string, readonly providerId?: string }>
   readonly state: UnpackedState
@@ -40,7 +40,7 @@ const isText = (value: unknown): value is string => typeof value === 'string'
 
 function readFolder (value: unknown): UnpackedFolder | undefined {
   const folder = value as Partial<UnpackedFolder> | null
-  if (typeof folder !== 'object' || folder === null || !isText(folder.origin) || !isText(folder.path) || !isText(folder.basename) || !isText(folder.host) || !isText(folder.bundleHash)) return undefined
+  if (typeof folder !== 'object' || folder === null || !isText(folder.origin) || !isText(folder.path) || !isText(folder.basename) || !isText(folder.host) || (folder.bundleHash !== undefined && !isText(folder.bundleHash))) return undefined
   if (!Array.isArray(folder.declarations) || typeof folder.state !== 'object' || folder.state === null) return undefined
   return folder as UnpackedFolder
 }
@@ -56,8 +56,8 @@ export function readUnpackedList (value: unknown): UnpackedList | undefined {
 /** The detail a refused state carries under its words. */
 export const detailOf = (folder: UnpackedFolder): string | undefined => folder.state.kind === 'refused' ? folder.state.detail : undefined
 
-/** The words of the last try when the state says nothing of it: the folder was as loaded, or the person kept what ran. A refusal is the state itself. */
-export const lastWords = (folder: UnpackedFolder): string | undefined => folder.lastOutcome?.kind === 'unchanged' || folder.lastOutcome?.kind === 'cancelled' ? folder.lastOutcome.words : undefined
+/** The words of the last press, shown under a folder that is as loaded: the files were as loaded, or the person kept what ran. When the folder changed, is gone or was refused, the state is the one line said of its files, and the last press never contradicts it. */
+export const lastWords = (folder: UnpackedFolder): string | undefined => folder.state.kind === 'loaded' && (folder.lastOutcome?.kind === 'unchanged' || folder.lastOutcome?.kind === 'cancelled') ? folder.lastOutcome.words : undefined
 
 /** Whether a report can be opened for the folder: its last try was refused and a note was made of it. */
 export const canReport = (folder: UnpackedFolder): boolean => folder.lastOutcome?.problem !== undefined

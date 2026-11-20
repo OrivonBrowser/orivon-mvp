@@ -19,8 +19,8 @@ export type FolderRead =
     /** The hash of the files the manifest lists, which is the hash the install pins when it pins the folder. */
     readonly bundleHash: string
   }
-  /** `missing` is set when the folder is not there at all. */
-  | { readonly ok: false, readonly reason: string, readonly missing?: true }
+  /** `missing` is set when the folder is not there at all; `path` and `origin` are set once the folder's real path resolved, so a refusal can still be kept for the folder. */
+  | { readonly ok: false, readonly reason: string, readonly missing?: true, readonly path?: string, readonly origin?: string }
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 
@@ -31,10 +31,10 @@ export async function readFolder (folderPath: string): Promise<FolderRead> {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'ENOENT' ? { ok: false, reason: 'the folder is not there', missing: true } : { ok: false, reason: 'the folder could not be read' }
   }
-  const read = await readFolderFiles(path)
-  if ('refused' in read) return { ok: false, reason: read.refused }
   const origin = unpackedOrigin(slugOf(path, sha256(path)))
+  const read = await readFolderFiles(path)
+  if ('refused' in read) return { ok: false, reason: read.refused, path, origin }
   const listed = await listedFiles(origin, read.files)
-  if (!listed.ok) return { ok: false, reason: listed.reason }
+  if (!listed.ok) return { ok: false, reason: listed.reason, path, origin }
   return { ok: true, path, origin, files: read.files, manifest: listed.manifest, bundleHash: listed.bundleHash }
 }

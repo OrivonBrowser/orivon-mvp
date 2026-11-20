@@ -92,7 +92,7 @@ function card (folder: UnpackedFolder, ctx: PageContext): HTMLElement {
   return h('li', { className: 'unpacked-card' },
     h('h3', { className: 'unpacked-name', textContent: folder.basename }),
     h('p', { className: 'unpacked-line unpacked-path', textContent: `${UNPACKED_LABEL} · ${folder.path}` }),
-    h('p', { className: 'unpacked-line unpacked-bundle', textContent: `Bundle ${folder.bundleHash}` }),
+    folder.bundleHash === undefined ? null : h('p', { className: 'unpacked-line unpacked-bundle', textContent: `Bundle ${folder.bundleHash}` }),
     h('p', { className: 'unpacked-line unpacked-host' }, `Host ${folder.host}`, h('span', { className: 'muted unpacked-hint', textContent: ` · ${HOST_HINT}` })),
     h('ul', { className: 'unpacked-ids' }, ...folder.declarations.map((each) => h('li', null, h('code', { textContent: each.providerId ?? each.id })))),
     h('p', { className: 'card-state' }, h('span', { className: `dot ${DOT_BY_STATE[folder.state.kind]}` }), h('span', { className: 'card-words', textContent: stateWords(folder.state) })),

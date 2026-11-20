@@ -78,6 +78,23 @@ describe('a folder reloaded as it was loaded', () => {
   })
 })
 
+describe('a folder whose integrations run none of its files, edited in a file the manifest lists', () => {
+  const folder = (words: string): Files => ({ ...scoreSiteFiles({ scoreAddress: SCORE_BASE, feedUrl: 'ipfs://bafy', declare: ['score'] }), 'index.html': `<!doctype html><title>${words}</title>` })
+
+  it('is as loaded once a reload found nothing to move, so the card never says both changed and nothing changed, and is changed again by the next edit', async () => {
+    const rig = start()
+    rig.put(folder('first'))
+    expect(await rig.unpacked.add(rig.folder, undefined)).toMatchObject({ outcome: 'loaded' })
+    rig.put(folder('second'))
+    expect((await rig.unpacked.list())[0]?.state).toEqual({ kind: 'changed' })
+    expect(await rig.unpacked.reload(rig.origin, undefined)).toMatchObject({ outcome: 'unchanged' })
+    expect((await rig.unpacked.list())[0]?.state).toEqual({ kind: 'loaded', count: 1 })
+    expect(rig.unpacked.lastOutcome(rig.origin)).toMatchObject({ kind: 'unchanged' })
+    rig.put(folder('third'))
+    expect((await rig.unpacked.list())[0]?.state).toEqual({ kind: 'changed' })
+  })
+})
+
 describe('a folder reloaded after a change of code alone', () => {
   const edited = (rig: UnpackedRig): Files => ({ ...calculatorFolder(hostOf(rig)), 'index.html': new TextEncoder().encode('<!doctype html><title>edited</title>') })
 

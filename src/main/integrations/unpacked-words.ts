@@ -43,7 +43,8 @@ function healthWords (health: IntegrationHealth): string {
 export interface UnpackedLogFacts {
   readonly path: string
   readonly origin: string
-  readonly bundleHash: string
+  /** Absent for a folder whose files could not be hashed. */
+  readonly bundleHash: string | undefined
   /** One for each declaration the folder loaded: its id, the id a Web3 Score provider files its verdict under, and the health of its row. */
   readonly integrations: readonly { readonly id: string, readonly providerId: string | undefined, readonly health: IntegrationHealth | undefined }[]
   readonly last: { readonly kind: string, readonly words: string, readonly detail?: string, readonly at: number } | undefined
@@ -52,7 +53,7 @@ export interface UnpackedLogFacts {
 }
 
 export function unpackedLog (facts: UnpackedLogFacts): string {
-  const lines = ['Unpacked integration', `Folder: ${facts.path}`, `Origin: ${facts.origin}`, `Bundle: ${facts.bundleHash}`]
+  const lines = ['Unpacked integration', `Folder: ${facts.path}`, `Origin: ${facts.origin}`, ...facts.bundleHash === undefined ? [] : [`Bundle: ${facts.bundleHash}`]]
   for (const each of facts.integrations) {
     lines.push(`Integration: ${each.id}`, `  Provider id: ${each.providerId ?? 'none'}`, `  Health: ${each.health === undefined ? 'no row' : healthWords(each.health)}`)
   }
