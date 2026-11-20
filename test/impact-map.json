@@ -243,6 +243,7 @@
     { "prefix": "test/apps/integrations/sqlite-consumer", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/ethfs-site", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/series-site", "run": ["integrations"] },
+    { "prefix": "test/apps/integrations/own-code-site", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/runner-node", "run": ["integrations", "qa"] },
     { "prefix": "test/apps", "run": ["@full"] },
     { "prefix": "test/fixtures", "run": ["shell-pages"] },
