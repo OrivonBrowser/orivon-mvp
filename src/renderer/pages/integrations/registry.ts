@@ -2,10 +2,11 @@
 // than the generic list, a section on an integration's page, a view for the places that are not a type's list. Add a
 // line to the list that fits, in order; no other file changes.
 import { AGENT_BLURB } from './agent-words.js'
-import { activityIcon, agentIcon, bookOpenIcon, puzzleIcon, searchGlassIcon, tunnelIcon } from '../shared/icons.js'
+import { activityIcon, agentIcon, bookOpenIcon, folderIcon, puzzleIcon, searchGlassIcon, tunnelIcon } from '../shared/icons.js'
 import { atSignIcon, badgeCheckIcon, bookUserIcon, coinsIcon, cpuIcon, creditCardIcon, keyRoundIcon, layoutDashboardIcon, libraryIcon, linkIcon, listOrderedIcon, networkTreeIcon, protocolIcon, shieldTickIcon } from '../shared/integration-icons.js'
 import { LIBRARIES_BLURB } from './library-words.js'
 import { schemeCount } from './link-schemes-model.js'
+import { UNPACKED_LABEL } from './unpacked-words.js'
 import { countOf, needsAttention } from './model.js'
 import type { Place } from './router.js'
 import type { EntrySection, IntegrationType, PageView, IndexItem, TypeInfo, TypeView } from './types.js'
@@ -17,6 +18,7 @@ import { nodesView } from './views/nodes.js'
 import { modelsView } from './views/models.js'
 import { packageInfoView } from './views/package-info.js'
 import { packagesView } from './views/packages.js'
+import { unpackedView } from './views/unpacked.js'
 import { aboutSection } from './views/sections/about.js'
 import { actionsSection } from './views/sections/actions.js'
 import { budgetsSection } from './views/sections/budgets.js'
@@ -95,6 +97,8 @@ export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
   typeLine('extension', puzzleIcon),
   // Its rows are the copies the store holds, not the registry's, so the line carries no count.
   { id: 'library', label: 'Libraries', place: { view: 'type', type: 'library' }, icon: libraryIcon },
+  // Always listed: the view is where the switch that turns the feature on lives. Its count is the folders loaded, shown only while the switch is on.
+  { id: 'unpacked', label: UNPACKED_LABEL, place: { view: 'unpacked' }, icon: folderIcon, count: (snapshot) => snapshot.unpacked?.on === true ? snapshot.unpacked.count : null },
   'separator',
   { id: 'health', label: 'Health', place: { view: 'health' }, icon: activityIcon, attention: needsAttention }
 ]
@@ -145,7 +149,8 @@ export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
   package: packageInfoView(INDEX),
   health: healthView,
   loading: loadingView,
-  models: modelsView
+  models: modelsView,
+  unpacked: unpackedView
 }
 
 /** What a type is called and says, or undefined for one the page hides. */

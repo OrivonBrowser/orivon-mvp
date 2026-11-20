@@ -29,7 +29,8 @@ describe('placeFor', () => {
     ['/models', { view: 'models' }],
     ['/packages', { view: 'packages' }],
     ['/package/orivon.ipfs', { view: 'package', name: 'orivon.ipfs' }],
-    ['/package/com.example.fixture-shelf', { view: 'package', name: 'com.example.fixture-shelf' }]
+    ['/package/com.example.fixture-shelf', { view: 'package', name: 'com.example.fixture-shelf' }],
+    ['/unpacked', { view: 'unpacked' }]
   ])('reads %s', (path, place) => {
     expect(placeFor(`${IN}${path}`)).toEqual({ place, canonical: null })
   })
@@ -144,7 +145,7 @@ describe('placeFor', () => {
 
 describe('pathFor', () => {
   it('is the inverse of placeFor', () => {
-    for (const path of ['', '/type/dashboard', '/type/library', '/type/web3-score', '/type/extension', '/type/extension/shortcuts', '/health', '/loading', '/packages', '/package/orivon.ipfs', `/entry/${encodeURIComponent('https://a.example#b')}`]) {
+    for (const path of ['', '/type/dashboard', '/type/library', '/type/web3-score', '/type/extension', '/type/extension/shortcuts', '/health', '/loading', '/packages', '/package/orivon.ipfs', '/unpacked', `/entry/${encodeURIComponent('https://a.example#b')}`]) {
       expect(pathFor(placeFor(`${IN}${path}`).place)).toBe(`${IN}${path}`)
     }
     const url = new URL(`${IN}/type/extension/details?id=a%20b%26c`, 'orivon://settings')

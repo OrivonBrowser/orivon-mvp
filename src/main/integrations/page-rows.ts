@@ -24,6 +24,8 @@ import type { SearchFacts } from './builtins/search.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
+import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
+import { unpackedSite } from './unpacked-words.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseVia, UsesSource } from './uses-facts.js'
 
@@ -152,6 +154,20 @@ export function withVerified (list: PageList, isVerified: (id: string) => boolea
   }
 }
 
+/**
+ * `list` with each row of an integration loaded from a folder drawing `Unpacked · <the folder's name>` where a site is drawn, and `Unpacked` alone when
+ * `folderName` no longer knows the folder. Such a row is never a site's and never the browser's, so it is never drawn as one or as 'Built in'.
+ */
+export function withUnpacked (list: PageList, folderName: (origin: string) => string | undefined): PageList {
+  return {
+    ...list,
+    rows: list.rows.map((row) => {
+      const origin = row.site === undefined ? undefined : `https://${row.site}`
+      return origin !== undefined && isUnpackedOrigin(origin) ? { ...row, site: unpackedSite(folderName(origin)) } : row
+    })
+  }
+}
+
 /** A stored row of the page, by what addresses it. */
 export interface ServingRow {
   readonly id: string
@@ -226,6 +242,8 @@ export interface PageList {
   readonly copies?: readonly SetAsideCopyFacts[]
   /** How many older copies the list leaves out. */
   readonly copiesMore?: number
+  /** Whether integrations may be loaded from a folder, and how many folders are loaded; absent when this build has no switch. Set by the domain, not by `pageList`. */
+  readonly unpacked?: { readonly on: boolean, readonly count: number }
 }
 
 export interface KeptSiteFacts {

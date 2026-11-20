@@ -105,6 +105,13 @@ Electron apps port mechanically. Load-bearing for every Node.js app (`ADR-0005`)
 **Developer mode**: off by default; loads unpacked, unsigned apps at the user's risk, with a
 reduced capability set.
 
+**Unpacked integration**: an integration loaded from a folder on the person's computer, under the
+Settings > Developer switch "Unpacked integrations" (off by default). It goes through the install every
+site's integrations go through, with its checks and its question, runs from the copy taken when the
+folder was loaded, and is served at a name under `.invalid`. Developer mode is another thing: it loads
+a whole app with a reduced capability set at the user's risk, while an unpacked integration is held to
+every check and grant of an installed one.
+
 ## Trust
 
 **Trustlessity**: Orivon's term for how little trust an operation requires. Three ladders:

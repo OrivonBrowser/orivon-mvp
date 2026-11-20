@@ -8,12 +8,12 @@ import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integr
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import type { Turns } from '../integrations/turns.js'
+import { FILES_RESOLVER, filesFetch } from '../shipped-bundle/files-fetch.js'
 import { answerAsDrawn } from './as-drawn.js'
 import type { ListedSite } from './listed.js'
 import { createPreinstallRecord } from './record.js'
 import { createPreinstaller } from './run.js'
 import type { PreinstallResult } from './run.js'
-import { SNAPSHOT_RESOLVER, snapshotFetch } from './snapshot.js'
 
 export interface StartPreinstallsDeps {
   /** The install's own deps. The parts a person's install uses and a first start must not (replace offers, the AI agents switch, a site's extensions, updates) are left out here. */
@@ -35,15 +35,15 @@ export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly 
     privateSession: deps.privateSession,
     log: (message) => { console.warn(message) },
     runnerFor: (site, origin, files, notices) => {
-      const fetch = snapshotFetch(origin, files)
-      const bundles = createIntegrationBundles({ userData: deps.userData, fetch, resolve: SNAPSHOT_RESOLVER, now: base.now, named: () => bundlesNamedBy(base.integrations.grants) })
+      const fetch = filesFetch(origin, files)
+      const bundles = createIntegrationBundles({ userData: deps.userData, fetch, resolve: FILES_RESOLVER, now: base.now, named: () => bundlesNamedBy(base.integrations.grants) })
       return createInstallRunner({
         ...base,
         loader: {
           ...(base.loader.pinFor === undefined ? {} : { pinFor: base.loader.pinFor }),
           readManifest: async (hintedUrl) => {
             if (originFromUrl(hintedUrl) !== origin) return { kind: 'unread', reason: `${hintedUrl} is not the site this snapshot holds` }
-            const read = await fetchManifestAtRoot(fetch, SNAPSHOT_RESOLVER, origin, undefined)
+            const read = await fetchManifestAtRoot(fetch, FILES_RESOLVER, origin, undefined)
             return read.kind === 'app' ? { kind: 'app', canonicalOrigin: origin, manifest: read.manifest, bytes: read.bytes, content: undefined } : read
           }
         },

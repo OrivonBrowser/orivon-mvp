@@ -40,6 +40,8 @@ export interface DetailFactsSources {
   readonly keptFiles?: DetailFacts['keptFiles']
   /** Whether the person switched off the standard that defines a code; read at each ask. */
   readonly standardOff?: DetailFacts['standardOff']
+  /** The folder an unpacked origin is served from, read at each ask, since the install starts after the pages. */
+  readonly folderName?: DetailFacts['folderName']
 }
 
 /** The provider that answers for a row: a built-in's is bound at start, an installed one is told apart by its row's id. */
@@ -88,6 +90,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged }),
     ...(sources.updateHeldBack === undefined ? {} : { updateHeldBack: sources.updateHeldBack }),
     ...(sources.keptFiles === undefined ? {} : { keptFiles: sources.keptFiles }),
-    ...(sources.standardOff === undefined ? {} : { standardOff: sources.standardOff })
+    ...(sources.standardOff === undefined ? {} : { standardOff: sources.standardOff }),
+    ...(sources.folderName === undefined ? {} : { folderName: sources.folderName })
   }
 }
