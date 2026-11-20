@@ -73,6 +73,22 @@ describe('what the log says of a call to an integration that failed', () => {
     expect(r.logged).toEqual([`[integration-host] ${NODE} ${NET}.getBlockHeight failed (timeout): the integration did not answer before the call's deadline`])
   })
 
+  it('says a call timed out when the router gave up on it at the deadline, which withdraws it, and says nothing for an asker that left before', async () => {
+    const r = rig()
+    const router = new AbortController()
+    const waiting = await ask(r, { deadlineAt: Date.now() + 5_000, signal: router.signal })
+    await settle(4_990)
+    router.abort()
+    await expect(waiting.settled).rejects.toMatchObject({ code: 'closed' })
+    expect(r.logged).toEqual([`[integration-host] ${NODE} ${NET}.getBlockHeight failed (timeout): the integration did not answer before the call's deadline`])
+    const asker = new AbortController()
+    const early = await ask(r, { deadlineAt: Date.now() + 5_000, signal: asker.signal })
+    await settle(1_000)
+    asker.abort()
+    await expect(early.settled).rejects.toMatchObject({ code: 'closed' })
+    expect(r.logged).toHaveLength(1)
+  })
+
   it('says the document never provided the code, which a developer whose script failed before `provide` reads', async () => {
     const r = rig({ provide: false, provideWaitMs: 1_000 })
     const refused = r.channel.call(inbound())

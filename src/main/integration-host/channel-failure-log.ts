@@ -6,6 +6,11 @@ import type { OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_FAILURE_DETAIL, failureDetailOf } from '../../integrations/host-protocol.js'
 import { createHostConsoleLimit } from './host-console.js'
 
+/** What the log says of a call the browser's deadline ended. */
+export const DEADLINE_WORDS = 'the integration did not answer before the call\'s deadline'
+/** A call the router gives up on at its deadline reaches the channel as an abandoned one a few milliseconds either side of `deadlineAt`; one abandoned this near it was ended by the deadline. */
+const DEADLINE_SLACK_MS = 50
+
 export interface FailureLog {
   /** One line about a call that failed: who, which call, the code it ended with and, when there are any, the words the integration (or the browser) gave. */
   readonly note: (what: string, code: OrivonErrorCode, words: string | undefined) => void
@@ -13,6 +18,8 @@ export interface FailureLog {
   readonly wordsOf: (error: unknown) => string | undefined
   /** A `use` of `code` that came back null, and whether a provider answers the code (so the person's grant is what is missing) or nothing does. */
   readonly useRefused: (code: string, provided: boolean) => void
+  /** A call that was withdrawn: said as a timeout when it was withdrawn at its deadline, which is how the router ends a call the document left unanswered, and nothing when its asker left. */
+  readonly withdrawn: (what: string, deadlineAt: number) => void
   /** Writes the line for a failure the browser ruled itself and returns the error that ends the call with `message`. */
   readonly ended: (what: string, code: OrivonErrorCode, words: string, message: string) => Error
 }
@@ -26,6 +33,7 @@ export function createFailureLog (principal: Principal, write: ((message: string
     wordsOf: (error) => failureDetailOf(error instanceof Error ? error.message : undefined),
     // Nothing but a `null` says no: the integration is told neither why nor whether it was the person's answer.
     useRefused: (code, provided) => { say(`[integration-host] ${principal} use(${code}) -> null: ${provided ? 'not granted' : 'unavailable, nothing answers this code'}`) },
+    withdrawn: (what, deadlineAt) => { if (now() + DEADLINE_SLACK_MS >= deadlineAt) note(what, 'timeout', DEADLINE_WORDS) },
     ended: (what, code, words, message) => {
       note(what, code, words)
       return fail(code, message)

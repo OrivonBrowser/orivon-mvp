@@ -18,7 +18,7 @@ import type { CallContext, CallLane } from '../../standards/call-context.js'
 import { createAgentMembers, createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
 import { withoutCcipRead } from './channel-ccip.js'
-import { createFailureLog } from './channel-failure-log.js'
+import { DEADLINE_WORDS, createFailureLog } from './channel-failure-log.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
@@ -206,7 +206,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
           finish({ ok: false, error })
           if (turn.posted()) send({ type: 'cancel', id })
         }
-        const onAbandoned = (): void => { cancel(fail('closed', 'the call is no longer wanted')) }
+        const onAbandoned = (): void => { failures.withdrawn(held.what, request.deadlineAt); cancel(fail('closed', 'the call is no longer wanted')) }
         const held: Pending = {
           serves: request.serves,
           what: `${target}.${request.fn}`,
@@ -223,7 +223,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
             return stream
           }
         }
-        timer = setTimeout(() => { cancel(failures.ended(held.what, 'timeout', 'the integration did not answer before the call\'s deadline', 'the call took too long')) }, Math.max(0, request.deadlineAt - now()))
+        timer = setTimeout(() => { cancel(failures.ended(held.what, 'timeout', DEADLINE_WORDS, 'the call took too long')) }, Math.max(0, request.deadlineAt - now()))
         timer.unref?.()
         request.signal.addEventListener('abort', onAbandoned, { once: true })
         turn.start(() => {
