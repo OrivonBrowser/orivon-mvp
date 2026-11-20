@@ -24,7 +24,7 @@ a tab of the calling page would load it, and answers a web `Response` with one a
 file, `src/contracts/fetch.ts`; the specification is `capability-api.md`'s section `orivon.fetch`.
 
 - **The input** is a bare domain (`vitalik.eth`, `example.com`), an `https:` or `http:` address on a name, or an address on
-  a scheme the browser serves (`ipfs://`, `ipns://`, `bzz://`, `eth://`, `web3://`, an installed integration's own scheme),
+  a scheme an installed integration serves (such as `ipfs://`, `bzz://` or `web3://`),
   at most 2,048 characters. A scheme written asks that protocol. A domain with no scheme follows the person's Name
   resolution priority, as the address bar does. Text the address bar would search for is `invalid`.
 - **One pipeline, and this is the binding rule.** `orivon.fetch` runs no resolution, scheme mapping, routing, route choice

@@ -1006,8 +1006,8 @@ grant (below); it is not the routed `fetch` of the section above, which reaches 
 
 - a bare domain: `vitalik.eth`, `example.com`;
 - an `https:` or `http:` address on a name;
-- an address on a scheme the browser serves: `ipfs://`, `ipns://`, `bzz://`, `eth://`, `web3://`,
-  or the scheme of an installed integration.
+- an address on a scheme an installed integration serves, such as `ipfs://`, `bzz://` or `web3://`:
+  which schemes exist is decided by the integrations the person has, never by a list here.
 
 A scheme written asks that protocol. A domain with no scheme is decided as the address bar decides
 it, by the person's Name resolution priority: an integration the person placed above the built-in
@@ -1057,8 +1057,9 @@ answer; the grant's question says so.
 - `checked` is true only when Orivon checked the bytes against the content address the name or the
   scheme named. An integration's own scheme and a Web2 site are never checked: `false` says nothing
   was checked, never that a check failed, and a failed check is never answered as a `Response`.
-- A missing path under a name that resolved is an answer: status 404, `checked` true, no body. It
-  is not a rejection.
+- A path the content does not hold, under a name or a content address whose content was found, is
+  an answer: status 404, `checked` true, no body. It is not a rejection. A Web2 server's own 404 is
+  answered as the server sent it, body included, with `checked` false.
 - `clone()` keeps `status`, `statusText`, `headers` and the body, and loses `url`, `redirected` and
   `checked`: they belong to the original object alone.
 
