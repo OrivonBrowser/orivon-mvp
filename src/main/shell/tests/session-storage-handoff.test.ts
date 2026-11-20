@@ -46,6 +46,32 @@ describe('readSessionStorage', () => {
     await expect(read).resolves.toEqual({ origin: 'https://a.example', entries: [['challenge', 'one']] })
   })
 
+  it('brings back what the page\'s document began with and the page has since removed, beside what it holds now', async () => {
+    const { wc, frame } = page('https://a.example/')
+    const read = handoff.readSessionStorage(wc as never, 'https://a.example/')
+    handoff.takeStorageReport(wc as never, frame, { id: sentId(wc), entries: [['made', 'x']], atStart: [['challenge', 'one'], ['made', 'old']] })
+    await expect(read).resolves.toEqual({ origin: 'https://a.example', entries: [['made', 'x'], ['challenge', 'one']] })
+  })
+
+  it('carries a consumed key of a page that now holds nothing', async () => {
+    const { wc, frame } = page('https://a.example/')
+    const read = handoff.readSessionStorage(wc as never, 'https://a.example/')
+    handoff.takeStorageReport(wc as never, frame, { id: sentId(wc), entries: [], atStart: [['challenge', 'one']] })
+    await expect(read).resolves.toEqual({ origin: 'https://a.example', entries: [['challenge', 'one']] })
+  })
+
+  it('carries what the page holds now, and says so, when what its document began with is malformed or past the limit', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const atStart of ['nope', [['big', 'v'.repeat(5 * 1024 * 1024 + 1)]]]) {
+      const { wc, frame } = page('https://a.example/')
+      const read = handoff.readSessionStorage(wc as never, 'https://a.example/')
+      handoff.takeStorageReport(wc as never, frame, { id: sentId(wc), entries: [['made', 'x']], atStart })
+      await expect(read).resolves.toEqual({ origin: 'https://a.example', entries: [['made', 'x']] })
+    }
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('began with'))
+  })
+
   it('asks nothing of a page of another origin: its storage is not the target\'s', async () => {
     const { wc } = page('https://a.example/one')
     await expect(handoff.readSessionStorage(wc as never, 'https://b.example/')).resolves.toBeUndefined()

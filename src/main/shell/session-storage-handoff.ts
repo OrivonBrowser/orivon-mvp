@@ -5,7 +5,7 @@
 import { ipcMain } from 'electron'
 import type { WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { parseStorageEntries, StorageHandoff } from './session-storage-snapshot.js'
+import { parseStorageEntries, restoreConsumed, StorageHandoff } from './session-storage-snapshot.js'
 import type { StorageEntries, StorageSnapshot } from './session-storage-snapshot.js'
 import type { ShellInstaller } from './shell-installers.js'
 
@@ -64,11 +64,11 @@ export function readSessionStorage (contents: WebContents, target: string): Prom
   })
 }
 
-/** What the top frame of `sender` answered to a read, kept when it is the answer to one asked of that frame and its document is of the origin read. */
+/** What the top frame of `sender` answered to a read (its sessionStorage now, and what its document began with), kept when it is the answer to one asked of that frame and its document is of the origin read. */
 export function takeStorageReport (sender: WebContents, senderFrame: unknown, payload: unknown): void {
   if (senderFrame === null || senderFrame === undefined || senderFrame !== sender.mainFrame) return
   if (typeof payload !== 'object' || payload === null) return
-  const { id, entries } = payload as { id?: unknown, entries?: unknown }
+  const { id, entries, atStart } = payload as { id?: unknown, entries?: unknown, atStart?: unknown }
   const read = typeof id === 'number' ? reads.get(id) : undefined
   if (read === undefined || read.contents !== sender) return
   if (originFromUrl((senderFrame as { url: string }).url) !== read.origin) {
@@ -81,7 +81,11 @@ export function takeStorageReport (sender: WebContents, senderFrame: unknown, pa
     read.settle(undefined)
     return
   }
-  read.settle(parsed.entries.length === 0 ? undefined : { origin: read.origin, entries: parsed.entries })
+  // The page's document began with `atStart`: what its first run removed since is given back, as a run again would find it.
+  const began = atStart === undefined ? undefined : parseStorageEntries(atStart)
+  if (began !== undefined && !began.ok) console.warn(`[shell] what a page's document began with in sessionStorage is not carried: ${began.why}`)
+  const carried = restoreConsumed(began?.ok === true ? began.entries : [], parsed.entries)
+  read.settle(carried.length === 0 ? undefined : { origin: read.origin, entries: carried })
 }
 
 /** Holds `snapshot` for the first document the view `contents` loads, until that load ends. */

@@ -94,6 +94,10 @@ it('tells main which document a service worker controls, in every ordinary tab, 
   expect(order.indexOf('worker-control')).toBeLessThan(order.indexOf('orivon'))
 })
 
+it('answers the browser\'s read of the page\'s sessionStorage in every ordinary tab', async () => {
+  expect(order).toContain('session-storage-handoff')
+})
+
 it('gives an extension\'s own page no provider: nothing is installed there at all', async () => {
   order.length = 0
   vi.stubGlobal('location', { protocol: 'chrome-extension:' })
@@ -104,8 +108,4 @@ it('gives an extension\'s own page no provider: nothing is installed there at al
     vi.unstubAllGlobals()
   }
   expect(order).toEqual([])
-})
-
-it('answers the browser\'s read of the page\'s sessionStorage in every ordinary tab', async () => {
-  expect(order).toContain('session-storage-handoff')
 })

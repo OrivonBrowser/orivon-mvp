@@ -24,6 +24,9 @@ namespace of its own, so the value has to be carried. A website's view that the 
 the swap that gives a site the app flag has no such view to return to, since the app flag is fixed when a view is built. The old page's top-frame preload reads it and answers over IPC
 (never the page's own world, which can replace what it reads), main holds it for the new view, and the new view's preload takes it synchronously as its document starts and writes it
 ([`session-storage-handoff.ts`](session-storage-handoff.ts), [`../../preload/session-storage-handoff.ts`](../../preload/session-storage-handoff.ts)).
+What goes is what the page holds now, and what its document began with where the page has removed it since: the preload copies the storage as the document begins (after what an earlier swap carried
+in, and not when it holds more than main takes), because the new page is the same document run again, and a page that reads a key and removes it, as a sign-in confirmation does with its challenge, would find nothing the
+second time (`restoreConsumed`, [`session-storage-snapshot.ts`](session-storage-snapshot.ts)). A key the page wrote is carried, a value it changed is carried as it is now, and a key it removed is back.
 Only the origin the page was read from receives it, once, and only in a view built for it, which alone pays a synchronous call (`--orivon-session-storage-carry`). A report past what Chromium keeps for an
 origin (10 MiB, two bytes to a character) or of a shape no page makes is dropped whole, with a log line, never cut. A swap reads before it is made, so for the moment the page is asked (a few
 milliseconds; `READ_TIMEOUT_MS` is its ceiling, *provisional*) the tab still shows the old view, and the swap is not made if the tab has moved on by then. A page that does not answer in time is swapped without its storage.

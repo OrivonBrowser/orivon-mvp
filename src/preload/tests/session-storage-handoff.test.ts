@@ -41,14 +41,42 @@ describe('installSessionStorageHandoff', () => {
     expect(ipc.on).toHaveBeenCalledExactlyOnceWith(SESSION_STORAGE_READ_CHANNEL, expect.any(Function))
     const reply = ipc.on.mock.calls[0]?.[1] as (event: unknown, id: unknown) => void
     reply({}, 7)
-    expect(ipc.send).toHaveBeenCalledExactlyOnceWith(SESSION_STORAGE_REPORT_CHANNEL, { id: 7, entries: [['challenge', 'one'], ['theme', 'dark']] })
+    expect(ipc.send).toHaveBeenCalledExactlyOnceWith(SESSION_STORAGE_REPORT_CHANNEL, { id: 7, entries: [['challenge', 'one'], ['theme', 'dark']], atStart: [['challenge', 'one'], ['theme', 'dark']] })
+  })
+
+  it('also answers with what the storage held when the document began, before any script of the page ran: a key the page removed since is still there', () => {
+    const storage = fakeStorage({ challenge: 'one', theme: 'dark' })
+    vi.stubGlobal('sessionStorage', storage)
+    installSessionStorageHandoff()
+    storage.removeItem('challenge')
+    storage.setItem('made', 'x')
+    ;(ipc.on.mock.calls[0]?.[1] as (event: unknown, id: unknown) => void)({}, 3)
+    expect(ipc.send).toHaveBeenCalledExactlyOnceWith(SESSION_STORAGE_REPORT_CHANNEL, { id: 3, entries: [['theme', 'dark'], ['made', 'x']], atStart: [['challenge', 'one'], ['theme', 'dark']] })
+  })
+
+  it('counts what a swap carried in as held when the document began', () => {
+    const storage = fakeStorage()
+    vi.stubGlobal('sessionStorage', storage)
+    process.argv = [...argv, SESSION_STORAGE_CARRY_FLAG]
+    ipc.sendSync.mockReturnValue([['challenge', 'one']])
+    installSessionStorageHandoff()
+    storage.removeItem('challenge')
+    ;(ipc.on.mock.calls[0]?.[1] as (event: unknown, id: unknown) => void)({}, 4)
+    expect(ipc.send).toHaveBeenCalledExactlyOnceWith(SESSION_STORAGE_REPORT_CHANNEL, { id: 4, entries: [], atStart: [['challenge', 'one']] })
+  })
+
+  it('keeps no copy of a storage past the limit main would refuse, so a page that large costs the document nothing more', () => {
+    vi.stubGlobal('sessionStorage', fakeStorage({ big: 'v'.repeat(5 * 1024 * 1024 + 1) }))
+    installSessionStorageHandoff()
+    ;(ipc.on.mock.calls[0]?.[1] as (event: unknown, id: unknown) => void)({}, 5)
+    expect(ipc.send.mock.calls[0]?.[1]).toMatchObject({ id: 5, atStart: [] })
   })
 
   it('answers with nothing when the page has no storage to read', () => {
     vi.stubGlobal('sessionStorage', { get length (): number { throw new Error('no storage here') } })
     installSessionStorageHandoff()
     ;(ipc.on.mock.calls[0]?.[1] as (event: unknown, id: unknown) => void)({}, 1)
-    expect(ipc.send).toHaveBeenCalledExactlyOnceWith(SESSION_STORAGE_REPORT_CHANNEL, { id: 1, entries: [] })
+    expect(ipc.send).toHaveBeenCalledExactlyOnceWith(SESSION_STORAGE_REPORT_CHANNEL, { id: 1, entries: [], atStart: [] })
   })
 
   it('asks main for nothing, and blocks on nothing, in a view that was not built to receive a snapshot', () => {

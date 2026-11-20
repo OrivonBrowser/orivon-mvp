@@ -37,6 +37,20 @@ export function parseStorageEntries (value: unknown): ParsedStorage {
 }
 
 /**
+ * What a replaced page's successor is handed: what the page holds now, and what its document began with where the page has removed it since. A
+ * document that is run again is meant to find what its first run found, and a page that read a key and removed it would find nothing the second time.
+ * Never a value it began with over one the page holds now, and past the limit only what the page holds now.
+ */
+export function restoreConsumed (began: StorageEntries, now: StorageEntries): StorageEntries {
+  const held = new Set(now.map(([key]) => key))
+  const removed = began.filter(([key]) => !held.has(key))
+  if (removed.length === 0) return now
+  const kept = [...now, ...removed]
+  const chars = kept.reduce((sum, [key, value]) => sum + key.length + value.length, 0)
+  return chars > SESSION_STORAGE_LIMIT_CHARS ? now : kept
+}
+
+/**
  * Snapshots held for the views that will load a page of the origin: one for each view, handed to the first top-frame document that asks and
  * to no other. A document of another origin that asks gets nothing and ends the hold too, so a snapshot never reaches a page it was not read from.
  */

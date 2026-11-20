@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseStorageEntries, SESSION_STORAGE_LIMIT_CHARS, StorageHandoff } from '../session-storage-snapshot.js'
+import { parseStorageEntries, restoreConsumed, SESSION_STORAGE_LIMIT_CHARS, StorageHandoff } from '../session-storage-snapshot.js'
 
 describe('parseStorageEntries', () => {
   it('takes the pairs of strings a page reported, in the order it reported them', () => {
@@ -23,6 +23,28 @@ describe('parseStorageEntries', () => {
   it('refuses a report past the limit whole and never cuts it', () => {
     const parsed = parseStorageEntries([['small', 'one'], ['big', 'v'.repeat(SESSION_STORAGE_LIMIT_CHARS)]])
     expect(parsed).toEqual({ ok: false, why: 'past the limit' })
+  })
+})
+
+describe('restoreConsumed', () => {
+  it('keeps what the page holds now, as it holds it, and brings back what its document began with and the page has since removed', () => {
+    const began = [['challenge', 'one'], ['theme', 'dark']] as const
+    const now = [['theme', 'light'], ['made', 'x']] as const
+    expect(restoreConsumed(began, now)).toEqual([['theme', 'light'], ['made', 'x'], ['challenge', 'one']])
+  })
+
+  it('is what the page holds now when its document began with nothing, and what it began with when the page holds nothing now', () => {
+    expect(restoreConsumed([], [['made', 'x']])).toEqual([['made', 'x']])
+    expect(restoreConsumed([['challenge', 'one']], [])).toEqual([['challenge', 'one']])
+  })
+
+  it('never puts a value it began with over one the page holds now', () => {
+    expect(restoreConsumed([['count', '1']], [['count', '2']])).toEqual([['count', '2']])
+  })
+
+  it('is what the page holds now when both together would pass the limit Chromium keeps', () => {
+    const now = [['now', 'v'.repeat(SESSION_STORAGE_LIMIT_CHARS - 10)]] as const
+    expect(restoreConsumed([['began', 'v'.repeat(100)]], now)).toEqual(now)
   })
 })
 
