@@ -57,6 +57,11 @@ export interface CodeProvider {
    * report counts it besides the request's bound. Absent, nothing.
    */
   readonly meterOverhead?: number
+  /**
+   * Whether the provider is switched off now, by the person or by the run it is in: every call of it is then `unavailable` and the walk goes on to the next
+   * provider, so the question a site is put names the first provider that is not. Absent, it is never switched off.
+   */
+  readonly switchedOff?: () => boolean
   call (code: string, fn: string, args: readonly unknown[], context: ProviderContext): Promise<unknown>
 }
 

@@ -60,6 +60,35 @@ describe('codeFactsOf', () => {
     expect(facts?.answeredBy.broadcast?.name).toBe('Helios')
   })
 
+  it('names the first provider that is not switched off, as the router goes on to when the first answers every call unavailable, and follows the switch', () => {
+    const service = createStandardsService()
+    let off = true
+    service.providers.add({ ...provider('light', ['ETH_NET_0_1'], 'Helios'), switchedOff: () => off })
+    service.providers.add(provider('node', ['ETH_NET_0_1'], 'My node', 'a hosted service'))
+    const facts = codeFactsOf(service)
+    expect(facts('ETH_NET_0_1')?.answeredBy.read?.name).toBe('My node')
+    expect(facts('ETH_NET_0_1')?.answeredBy.broadcast?.name).toBe('My node')
+    off = false
+    expect(facts('ETH_NET_0_1')?.answeredBy.read?.name).toBe('Helios')
+  })
+
+  it('names the first provider that answers when every one that does is switched off, so the question still says who would be turned on', () => {
+    const service = createStandardsService()
+    service.providers.add({ ...provider('light', ['ETH_NET_0_1'], 'Helios'), switchedOff: () => true })
+    service.providers.add({ ...provider('node', ['ETH_NET_0_1'], 'My node'), switchedOff: () => true })
+    expect(codeFactsOf(service)('ETH_NET_0_1')?.answeredBy.read?.name).toBe('Helios')
+  })
+
+  it('passes a switched-off provider over only for the groups it answers, and leaves one that is not switched off where the order put it', () => {
+    const service = createStandardsService()
+    service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
+    service.providers.add({ ...provider('node', ['ETH_NET_0_1'], 'Read node'), groups: { ETH_NET_0_1: ['read'] }, switchedOff: () => true })
+    service.providers.order('ETH_NET_0_1', ['node', 'light'])
+    const facts = codeFactsOf(service)('ETH_NET_0_1')
+    expect(facts?.answeredBy.read?.name).toBe('Helios')
+    expect(facts?.answeredBy.broadcast?.name).toBe('Helios')
+  })
+
   it('names the browser\'s own provider for the series group of ETH_0_1, which an installed provider that declares the code never answers', () => {
     const service = createStandardsService()
     service.providers.add(provider('crypto', ['ETH_0_1'], 'Another Crypto', 'a hidden page'))
@@ -246,6 +275,16 @@ describe('connectionsRefresherOf', () => {
     expect(asked).toEqual(['node'])
     expect(facts('ETH_NET_0_1')?.answeredBy.read?.connection).toEqual({ level: 1, by: 'Attila' })
     service.connectionLevels.rate('node', { level: 2, by: 'Orivon' })
+    await connectionsRefresherOf(service)(['ETH_NET_0_1'])
+    expect(asked).toEqual(['node'])
+  })
+
+  it('asks about the provider the facts name, the first that is not switched off, and about no other', async () => {
+    const service = createStandardsService()
+    service.providers.add({ ...provider('light', ['ETH_NET_0_1'], 'Helios'), switchedOff: () => true })
+    service.providers.add(provider('node', ['ETH_NET_0_1'], 'My node'))
+    const asked: string[] = []
+    service.connectionLevels.attach({ identityOf, ask: async (identity) => { asked.push(nameOf(identity)) }, known: () => undefined })
     await connectionsRefresherOf(service)(['ETH_NET_0_1'])
     expect(asked).toEqual(['node'])
   })
