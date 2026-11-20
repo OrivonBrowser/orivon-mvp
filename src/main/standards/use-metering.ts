@@ -1,10 +1,13 @@
 // What the router does for a call of a metered function: opens the holder's daily budget before any provider is asked, and says what the
 // call used when it is over. The rules are the browser's alone: a provider is never told that a call is metered, and a call counts at its
 // bound, which holds its input, unless a provider reported what it used and finished.
+import { isOrivonErrorLike } from '../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import type { RoutedStream, UseBudgets } from '../../broker/use-contracts.js'
+import { BUDGET_REASON } from '../../contracts/index.js'
 import { callBound, usageReported } from '../../standards/meter.js'
 import type { FunctionSpec, MeterSpec } from '../../standards/module-format.js'
+import type { AskSpentSite } from './router-types.js'
 
 export interface MeteringOptions {
   /** The browser's budgets, or undefined when nothing has wired them: a metered call is then refused, since nothing could count it. */
@@ -20,6 +23,23 @@ export interface MeteringOptions {
   /** The error for a call that cannot be answered now. */
   readonly unavailable: () => Error
 }
+
+/** What a refusal for a spent budget was asked for, kept beside the error so the router can put it to the person without opening the budget again. */
+interface Refused {
+  readonly principal: Principal
+  readonly code: string
+  readonly group: string
+  readonly root: string | undefined
+}
+
+const refusals = new WeakMap<object, Refused>()
+
+/** Whether `error` is the refusal of a spent daily budget, whoever's it is. */
+const isBudgetRefusal = (error: unknown): error is object =>
+  isOrivonErrorLike(error) && error.code === 'limit' && (error as { platformCode?: unknown }).platformCode === BUDGET_REASON
+
+/** Whether `error` is a refusal `startMetering` made for a spent budget: the one a site's figure may be raised for (`raisedAfterRefusal`). */
+export const isMeteredRefusal = (error: unknown): boolean => typeof error === 'object' && error !== null && refusals.has(error)
 
 /** The life of one metered call, told to it by the router as the call goes. */
 export interface MeteredCall {
@@ -49,7 +69,13 @@ export function startMetering (options: MeteringOptions): MeteredCall | null {
   const { source, meter, principal, root, code, group, spec, args } = options
   if (!holdsBudget(principal)) return null
   if (source === undefined) throw options.unavailable()
-  const ticket = source.open(principal, code, group, root)
+  let ticket: ReturnType<UseBudgets['open']>
+  try {
+    ticket = source.open(principal, code, group, root)
+  } catch (error) {
+    if (isBudgetRefusal(error)) refusals.set(error, { principal, code, group, root })
+    throw error
+  }
   const bound = callBound(meter, spec, args)
   let overhead = 0
   let streamed = 0
@@ -95,4 +121,58 @@ export function startMetering (options: MeteringOptions): MeteredCall | null {
       }
     }
   }
+}
+
+/**
+ * How long before its deadline a call that waits for the person stops waiting. The transport ends the call itself at the deadline and answers `timeout`; the
+ * refusal `limit` with the reason `budget` that the contract promises pages must reach it first, so the wait ends this much earlier.
+ */
+export const ASK_MARGIN_MS = 250
+
+/** What the router needs to put a refused call to the person: the budgets it reads the spent figure from, the asker, and the clock. Each is read at the call. */
+export interface AskingOptions {
+  readonly budgets?: (() => UseBudgets | undefined) | undefined
+  readonly askSpent?: (() => AskSpentSite | undefined) | undefined
+  readonly now: () => number
+}
+
+/**
+ * Puts the refusal `error` to the person when it was a site's figure that was spent: true when they raised it, so the call may be admitted again, and
+ * false for every other end (kept, closed, the call no longer waiting) and for a refusal that is not a site's. An integration's own budget, an extension's
+ * and a call with no tab are refused with no question.
+ */
+export async function raisedAfterRefusal (error: unknown, source: UseBudgets | undefined, ask: AskSpentSite, sender: number | undefined, signal: AbortSignal): Promise<boolean> {
+  const refused = typeof error === 'object' && error !== null ? refusals.get(error) : undefined
+  if (refused === undefined || source === undefined || sender === undefined) return false
+  const spent = source.spent(refused.principal, refused.code, refused.group, refused.root)
+  const raised = spent !== undefined && await ask({ spent, caller: refused.principal, sender, signal })
+  // The call goes on, so it is not one that was refused.
+  if (raised) source.unrefuse(refused.principal, refused.code, refused.group)
+  return raised
+}
+
+/**
+ * What a call does when `admit` refused it: a refusal for a figure a site has spent waits for the person, until its asker leaves or `ASK_MARGIN_MS` before
+ * its deadline, and the call is admitted again, with everything checked afresh, when they raised the figure. Any other refusal, and every other end of the
+ * wait, throws the refusal as it was. Only a metered refusal gets here, so the path of every other call has no wait in it.
+ */
+export async function admittedAfterAsking<T> (refusal: unknown, again: () => T, how: AskingOptions, call: { readonly deadlineAt: number, readonly sender?: number | undefined }, abandoned: AbortSignal): Promise<T> {
+  const ask = how.askSpent?.()
+  if (ask === undefined || !isMeteredRefusal(refusal)) throw refusal
+  // A call with no room left for an answer is refused as it is, with nothing drawn for the person to miss.
+  const waitMs = call.deadlineAt - how.now() - ASK_MARGIN_MS
+  if (waitMs <= 0) throw refusal
+  const ending = new AbortController()
+  const stop = (): void => { ending.abort() }
+  const timer = setTimeout(stop, waitMs)
+  abandoned.addEventListener('abort', stop, { once: true })
+  let raised = false
+  try {
+    raised = await raisedAfterRefusal(refusal, how.budgets?.(), ask, call.sender, ending.signal)
+  } finally {
+    clearTimeout(timer)
+    abandoned.removeEventListener('abort', stop)
+  }
+  if (!raised) throw refusal
+  return again()
 }

@@ -71,7 +71,7 @@ describe('the record of what the built-in agent did', () => {
 
   it('says the budget for the budget alone, and that calls were held back for any other limit', () => {
     const ended = (error: 'budget' | 'limit'): string | null | undefined => recordOf(conversation([task('t1', 'failed', [model()], { error })]))[0]?.ended
-    expect(ended('budget')).toBe('The budget your AI model may spend for the agent is used up.')
+    expect(ended('budget')).toBe('The daily limit you set for the agent\'s use of your AI model is used up. You can change it in the agent\'s entry under Integrations, on orivon://integrations.')
     expect(ended('limit')).toContain('held back')
     expect(ended('limit')).not.toContain('budget')
   })

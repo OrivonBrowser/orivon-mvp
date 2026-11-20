@@ -98,15 +98,13 @@ stay.
   what it has used today, which `forgetPrincipal` drops with the rows. An internal principal is never stored: `grant`
   does nothing for one.
 - **A daily budget.** A grant of a metered group (a group whose standard declares a `meter`) carries `dailyBudget`, a whole
-  number of the meter's unit in `1..MAX_DAILY_BUDGET`, or `NO_DAILY_LIMIT` (the words `no limit`): a value of its own, so a holder with
-  no limit is never a missing budget, zero or a large number, and the code reads it only through `reachedBudget` and `largerBudget`
-  (no limit is never reached and is larger than any number). `grant` stores the one it is given, else keeps the one the row already holds,
-  else leaves none, and `setDailyBudget` changes it alone. A stored budget that is neither such a number nor exactly those words is dropped
-  on reading and the row kept, so a grant never turns into a refusal for a malformed file; a row with none is held to
-  `DEFAULT_DAILY_BUDGET`. A call under no limit is not refused for the day's use and is counted all the same; a site that reaches such a holder is held to its own figure, as it is for any holder. The
-  broker's `use` gives every grant of a metered group a budget, whoever holds it (a site, an installed integration or an
-  extension), so the budget is counted against whoever holds the grant; a budget only sites carried would be bypassed through
-  the site's own integration. `use.budgets` is the door of the browser's own pages onto it, never of a page's: `holdings` lists the
+  number of the meter's unit in `1..MAX_DAILY_BUDGET`, or `NO_DAILY_LIMIT` (the words `no limit`): a value of its own, so no limit is never a missing
+  budget, zero or a large number, and the code reads it only through `reachedBudget` and `largerBudget`
+  (no limit is never reached and is larger than any number). `grant` stores the one it is given, else keeps the row's own, else none; `setDailyBudget` changes it alone. A stored budget that is neither such a number nor exactly those words is dropped
+  on reading and the row kept, so a malformed file never turns a grant into a refusal; a row with none is held to
+  `defaultBudgetOf` its holder: no limit for an integration, `DEFAULT_DAILY_BUDGET` for a site and an extension. A call under no limit is still counted, and a site reaching such a holder is held to its own figure. The
+  broker's `use` writes the default into a site's or an extension's row only: an integration's holds a figure only when the person set one (`isChosenBudget`).
+  A file without the `chosenBudgets` mark is older: `withoutUnchosenBudgets` reads an integration's row at exactly the old default as none. `use.budgets` is the door of the browser's own pages onto it, never of a page's: `holdings` lists the
   metered groups a holder has with the day's use, the budget (the largest of its grants of the module's code) and the refusals,
   `change` sets the budget of every grant the holder has of the group whatever code or profile it was given under, and `changes`
   counts the changes made this run for each kind of holder, which `orivon://report` states without a holder or a number.

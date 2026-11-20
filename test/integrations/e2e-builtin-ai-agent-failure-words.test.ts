@@ -7,7 +7,6 @@
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { describeFailure } from '../../src/builtin-agent/answer.js'
-import { MAX_TASK_STEPS } from '../../src/builtin-agent/budget.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
@@ -22,6 +21,8 @@ import type { ModelRun } from './model-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
+/** The tool steps queued for a task that calls its model as fast as it can. */
+const FAST_STEPS = 102
 const BUDGET_WORDS = describeFailure('budget')
 const HELD_WORDS = describeFailure('limit')
 
@@ -71,7 +72,7 @@ it('[app:builtin-ai-agent-says-why-a-task-failed] a failed task\'s card says why
       // to the next, which finds none. The scripts are tool steps, so a task that gets through once is not ended by an answer.
       await launched.reset()
       await delay(2000)
-      await queueScripts(launched, Array.from({ length: MAX_TASK_STEPS + 2 }, (_, index) => toolStep(`call-${String(index + 1)}`, 'Working.')))
+      await queueScripts(launched, Array.from({ length: FAST_STEPS }, (_, index) => toolStep(`call-${String(index + 1)}`, 'Working.')))
       let panel2 = back as Page
       await panel2.locator('#new').click()
       await holdModelCallsBack(launched)
@@ -82,7 +83,7 @@ it('[app:builtin-ai-agent-says-why-a-task-failed] a failed task\'s card says why
       // The scripts the task left unused are put away: the next message would take the first of them.
       await queueScripts(launched, [])
       const steps = held?.steps.length ?? 0
-      check('a task whose calls the browser held back ends failed, and the card says how far it got and that the browser held its calls back', held?.state === 'failed' && held.heading === `Failed after ${String(steps)} steps` && steps < MAX_TASK_STEPS - 1 && held.failure === HELD_WORDS, JSON.stringify([held?.state, held?.heading, held?.failure]))
+      check('a task whose calls the browser held back ends failed, and the card says how far it got and that the browser held its calls back', held?.state === 'failed' && held.heading === `Failed after ${String(steps)} steps` && steps < FAST_STEPS - 1 && held.failure === HELD_WORDS, JSON.stringify([held?.state, held?.heading, held?.failure]))
       check('and not that the budget is used up', held?.failure.includes('budget') === false && HELD_WORDS.includes('Trying again can work'))
       check('the passing line says the same', ((await panel2.locator('#error').textContent()) ?? '') === HELD_WORDS)
       const again = await reopened(launched)

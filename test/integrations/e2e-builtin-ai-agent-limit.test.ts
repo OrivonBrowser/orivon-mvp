@@ -1,7 +1,7 @@
 // The AI agent that comes with the browser has no daily limit until the person sets one: the question that first asks what it may use shows the
 // limit box empty, with words that say an empty box is no limit; its calls to the person's AI model are counted all the same and never refused for the
 // day's use; the entry in Integrations shows the day's use with "(no limit)" and an empty box; a number set there caps the agent at once, a cleared box
-// takes the cap off again, and the report states no limit beside the use. An agent a site offers keeps the browser's default.
+// takes the cap off again, and the report states no limit beside the use.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-limit.test.ts
 import { afterAll, expect, it } from 'vitest'

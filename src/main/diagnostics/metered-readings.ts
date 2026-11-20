@@ -16,8 +16,8 @@ export const REPORTED_APPS = 8
 
 /**
  * What one holder has spent of a metered group today against what it may: the standard's code and group and who holds the grant
- * as a kind, never an origin or an integration, and never what a call asked or answered. A site's use through an integration is one more kind,
- * and says only whether the person set the figure it is held to.
+ * as a kind, never an origin or an integration, and never what a call asked or answered. Each says whether the person set its figure, and a site's
+ * use through an integration is one more kind.
  */
 export interface MeteredReading {
   /** Who holds the grant; `site-through-integration` is a site's use of an integration's group through it, against the figure the site is held to. */
@@ -28,7 +28,7 @@ export interface MeteredReading {
   /** The daily budget, `no limit` for a holder with none, or null when the holder's grant of the group has gone. For a site through an integration, the figure it is held to. */
   readonly budget: DailyBudget | null
   readonly refused: number
-  /** For a site's use through an integration: whether the budget is a figure the person set for the site or the share it is held to when none was set. */
+  /** Whether the budget is a figure the person set (for a site through an integration, the figure it is held to) or what the holder gets when none was set: the default of its kind, or for a site through an integration its share. Absent when the grant is gone. */
   readonly figure?: 'set' | 'unasked'
 }
 

@@ -36,6 +36,8 @@ function stubUse (calls: BrokerCall[], overrides: Partial<BrokerUseMethods>): Br
     grantPrincipal: member('grantPrincipal'), forgetPrincipal: member('forgetPrincipal'), revokePrincipal: member('revokePrincipal'), endIntegrationVisit: member('endIntegrationVisit'), forgetCodeEverywhere: member('forgetCodeEverywhere'), setDailyBudget: member('setDailyBudget'), holders: member('holders'), integrationPrincipals: member('integrationPrincipals'),
     budgets: {
       open: () => { throw new Error('this stub method was not configured for this test') },
+      spent: () => { throw new Error('this stub method was not configured for this test') },
+      unrefuse: () => { throw new Error('this stub method was not configured for this test') },
       readings: () => { throw new Error('this stub method was not configured for this test') },
       holdings: () => { throw new Error('this stub method was not configured for this test') },
       change: () => { throw new Error('this stub method was not configured for this test') },

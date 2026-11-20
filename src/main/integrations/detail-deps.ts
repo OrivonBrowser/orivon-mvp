@@ -3,7 +3,6 @@
 import { AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
 import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { clearBuiltinAgentData } from '../builtin-agent/delete-data.js'
-import { AGENT_PRINCIPAL } from '../builtin-agent/host-spec.js'
 import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import type { SubsystemContext } from '../registry.js'
 import { standardOffShown } from '../standards/standard-switch.js'
@@ -50,7 +49,6 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       healthOf: ctx.integrationHealth?.healthOf ?? defaultHealth,
       broker: ctx.broker,
       brokerNow: () => ctx.broker,
-      noLimitByDefault: (holder) => holder === AGENT_PRINCIPAL,
       approvedDevices: (principal) => integrationHid()?.approvedNames(principal) ?? [],
       keyChanged: (principal) => accountKeyPinsOf(ctx).changed(principal),
       updateHeldBack: (origin) => ctx.integrationInstall?.updates?.heldBack(origin),

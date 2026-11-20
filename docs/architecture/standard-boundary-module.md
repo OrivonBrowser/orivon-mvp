@@ -76,10 +76,10 @@ adds to every call, and never less than the largest running total its stream del
 group lists what it offers (the names of its models, say) without spending; a metered group has at least one function that
 counts. Each counting function must declare the `used` fields in its final value (optional ones may be left out by a provider),
 the `bound` field in its arguments and the `input` argument, and the browser checks all three when it reads the module. The browser, not the provider,
-counts: a grant of a metered group carries a daily budget in the unit (below), or no limit for the AI agent that comes with the browser, and a call that finds the day's budget spent
+counts: a grant of a metered group carries a daily budget in the unit (below) for a site and an extension, and none for an integration unless the person sets one, and a call that finds the day's budget spent
 fails `limit` with the reason `budget` before any provider is asked. A call an installed integration makes inside the chain of a
 site is counted against the integration's budget and is also refused, in the same words, once that site has spent the figure its own grant
-carries for it (the person sets it in the site's question), or half of the integration's budget when the grant carries none, so one site
+carries for it (the person sets it in the site's question), or half of the integration's budget when the grant carries none (half of the default budget when the integration has no limit), so one site
 cannot spend the day the integration's other sites share.
 
 **Text.** Every line a person reads (`title`, `waitWords`, `description`, a group's `words`, `learns`

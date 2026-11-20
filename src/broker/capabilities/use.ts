@@ -7,14 +7,14 @@ import { topLevel } from '../../standards/call-context.js'
 import { streamingFunctions } from '../../standards/module-format.js'
 import { fail } from '../errors.js'
 import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
-import { DEFAULT_DAILY_BUDGET, isBudgetSetting, isDailyBudget, isThroughBudget, largerBudget, reachedBudget, unaskedShareOf } from '../grants/code-grant-storage.js'
+import { NO_DAILY_LIMIT, budgetOfGrant, defaultBudgetOf, isBudgetSetting, isChosenBudget, isDailyBudget, isThroughBudget, largerBudget, reachedBudget, unaskedShareOf } from '../grants/code-grant-storage.js'
 import type { DailyBudget, ThroughBudget } from '../grants/code-grant-storage.js'
 import { MeterLedger } from '../grants/meter-ledger.js'
 import { originHash } from '../grants/origin-hash.js'
 import { parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
-import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetThrough, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, StandardRegistryView, StandardSwitch, UseAuthorization, UseBudgets } from '../use-contracts.js'
+import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetThrough, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, SpentBudget, StandardRegistryView, StandardSwitch, UseAuthorization, UseBudgets } from '../use-contracts.js'
 
 export interface UseCapabilityOptions {
   readonly ledger: CodeGrantLedger
@@ -118,17 +118,19 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
   }
 
   /**
-   * The daily budget of each metered group among `groups`: the one the person set (a number, or no limit), else the one the holder already has,
-   * else the default. Every holder gets one, a site's integration as the site itself, since a budget that only sites carry would be reached
-   * through the integration the site brings. A setting that is neither is the same as none given.
+   * The daily budget of each metered group among `groups` that the grant records: the one the person set (a number, or no limit), else the one the
+   * holder already has, else for a site and an extension the default. An integration's default is no limit, which is read and never written, so
+   * its row holds a figure only when the person set one. A site that reaches an integration is held to a figure of its own (`siteCapOf`). A
+   * setting that is neither a number nor no limit is the same as none given.
    */
   function budgetsFor (principal: Principal, code: string, groups: readonly string[], set: Readonly<Record<string, DailyBudget>> | undefined): Record<string, DailyBudget> {
     const budgets: Record<string, DailyBudget> = {}
+    const base = defaultBudgetOf(principal)
     for (const group of groups) {
       if (standards?.meterOf(code, group) == null) continue
       const given = set !== undefined && Object.hasOwn(set, group) ? set[group] : undefined
       if (isBudgetSetting(given)) budgets[group] = given
-      else if (ledger.get(principal, code, group)?.dailyBudget === undefined) budgets[group] = DEFAULT_DAILY_BUDGET
+      else if (base !== NO_DAILY_LIMIT && ledger.get(principal, code, group)?.dailyBudget === undefined) budgets[group] = base
     }
     return budgets
   }
@@ -165,9 +167,9 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
       if (offered === undefined) continue
       const allowed = groupsOf(principal, code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
       if (allowed.length === 0) continue
-      // A number the person set away from the default is a change they made; the default is the browser's choice and counts for nothing, and
-      // so does no limit in an answer, which is only what a question starts from for a holder the browser leaves uncapped.
-      for (const group of allowed) if (set !== undefined && Object.hasOwn(set, group) && isDailyBudget(set[group]) && set[group] !== DEFAULT_DAILY_BUDGET) countChange(principal)
+      // A number the person set away from the default of the holder's kind is a change they made; the default is the browser's choice and counts
+      // for nothing, and so does no limit in an answer, which is only what a question starts from for a holder that has none by default.
+      for (const group of allowed) if (set !== undefined && Object.hasOwn(set, group) && isDailyBudget(set[group]) && set[group] !== defaultBudgetOf(principal)) countChange(principal)
       ledger.grant(principal, code, allowed, {
         duration: answer.decision === 'remembered' ? 'remembered' : 'this-time',
         ...(context.askedAtInstall === undefined ? {} : { askedAtInstall: context.askedAtInstall }),
@@ -214,7 +216,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
       const counted = moduleOf(row.code)
       if (unit === undefined || counted === undefined) continue
       const key = `${counted}\n${row.group}`
-      const own = row.dailyBudget ?? DEFAULT_DAILY_BUDGET
+      const own = budgetOfGrant(row)
       const before = held.get(key)?.budget
       held.set(key, { code: counted, group: row.group, unit, budget: before === undefined ? own : largerBudget(own, before) })
     }
@@ -227,11 +229,16 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     return figure ?? unaskedShareOf(budget)
   }
 
-  /** The largest budget the grants of `principal` give the metered group `group` of the module `code`, or null when it holds none now. */
-  function budgetOfHolder (principal: Principal, code: string, group: string): DailyBudget | null {
+  /** The largest budget the grants of `principal` give the metered group `group` of the module `code` and whether the person chose it, or null when it holds none now. */
+  function holdingOf (principal: Principal, code: string, group: string): { readonly budget: DailyBudget, readonly chosen: boolean } | null {
     const held = ledger.granted(principal).filter((row) => row.group === group && moduleOf(row.code) === code)
-    return held.length === 0 ? null : held.map((row): DailyBudget => row.dailyBudget ?? DEFAULT_DAILY_BUDGET).reduce(largerBudget)
+    if (held.length === 0) return null
+    const budget = held.map(budgetOfGrant).reduce(largerBudget)
+    return { budget, chosen: held.some((row) => budgetOfGrant(row) === budget && isChosenBudget(row)) }
   }
+
+  /** The largest budget the grants of `principal` give the metered group `group` of the module `code`, or null when it holds none now. */
+  const budgetOfHolder = (principal: Principal, code: string, group: string): DailyBudget | null => holdingOf(principal, code, group)?.budget ?? null
 
   /**
    * What each site has used today through an integration against the figure it is held to, from the counts of roots. A root is known by its hash, so
@@ -252,6 +259,22 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     })
   }
 
+  /**
+   * The figure of a site that `caller`'s refused call reached: its own budget when it is the site, its figure through `served` when it is an integration
+   * answering for a site and its own total still has room. An integration's or an extension's own total is theirs, and `undefined` here.
+   */
+  function spentSite (caller: Principal, counted: string, group: string, served: string | undefined, budget: DailyBudget): SpentBudget | undefined {
+    const kind = parsePrincipal(caller)?.kind
+    const used = meter.used(caller, counted, group)
+    if (served === undefined) {
+      return kind === 'site' && typeof budget === 'number' && reachedBudget(used, budget) ? { kind: 'own', site: caller, code: counted, group, budget, used } : undefined
+    }
+    if (kind !== 'integration' || parsePrincipal(served)?.kind !== 'site' || reachedBudget(used, budget)) return undefined
+    const figure = siteCapOf(served, counted, group, budget)
+    const usedThrough = meter.usedForRoot(caller, counted, group, served)
+    return usedThrough >= figure ? { kind: 'through', site: served, code: counted, group, budget: figure, used: usedThrough } : undefined
+  }
+
   const budgets: UseBudgets = {
     open (caller, code, group, root): BudgetTicket {
       const kind = parsePrincipal(caller)?.kind
@@ -259,7 +282,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
       const row = ledger.get(caller, code, group)
       const counted = moduleOf(code)
       if (row === undefined || counted === undefined) throw denied()
-      const budget = row.dailyBudget ?? DEFAULT_DAILY_BUDGET
+      const budget = budgetOfGrant(row)
       // A call that serves another origin's chain is held to that origin's figure as well, or one site could spend the day every other site and the person share.
       const served = root === caller ? undefined : root
       // A holder with no limit is never refused for its total, and its calls are counted all the same; a site that reaches it is still held to its figure.
@@ -276,11 +299,22 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
         }
       }
     },
+    spent (caller, code, group, root) {
+      const row = ledger.get(caller, code, group)
+      const counted = moduleOf(code)
+      if (row === undefined || counted === undefined) return undefined
+      return spentSite(caller, counted, group, root === caller ? undefined : root, budgetOfGrant(row))
+    },
+    unrefuse (caller, code, group) {
+      const counted = moduleOf(code)
+      if (counted !== undefined) meter.unrefuse(caller, counted, group)
+    },
     readings () {
       const own = meter.today().flatMap((reading): BudgetReading[] => {
         const kind = parsePrincipal(reading.principal)?.kind
         if (kind !== 'site' && kind !== 'integration' && kind !== 'extension') return []
-        return [{ kind, code: reading.code, group: reading.group, used: reading.used, budget: budgetOfHolder(reading.principal, reading.code, reading.group), refused: reading.refused }]
+        const holding = holdingOf(reading.principal, reading.code, reading.group)
+        return [{ kind, code: reading.code, group: reading.group, used: reading.used, budget: holding?.budget ?? null, refused: reading.refused, ...(holding === null ? {} : { figure: holding.chosen ? 'set' as const : 'unasked' as const }) }]
       })
       return [...own, ...throughReadings()]
     },

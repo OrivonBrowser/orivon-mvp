@@ -3,7 +3,8 @@ import type { Message } from '@earendil-works/pi-ai'
 import { MAX_MESSAGE_CHARS } from '../bounds.js'
 import { CLEARED_PICTURE, CLEARED_RESULT, LOW_WATER, MAX_CONTEXT_BYTES, MAX_REQUEST_BYTES, boundContext } from '../context.js'
 import { MAX_INPUT_MESSAGES, requestBytes, requestFromTranscript } from '../request.js'
-import { MAX_CALLS_PER_STEP, MAX_TASK_STEPS } from '../budget.js'
+import { MAX_CALLS_PER_STEP } from '../budget.js'
+import { LONG_TASK_STEPS } from './records.js'
 import { MAX_RESULT_BYTES, MAX_WRAPPED_BYTES } from '../untrusted.js'
 import { answered, asking, checkOf, earlierAnswer, justOver, looked, problemWith, resultText, stepOf, system, user, worstCase } from './transcripts.js'
 
@@ -115,7 +116,7 @@ describe('the transcript of a task, made to fit one request', () => {
 
   it('brings the largest transcript a task can hold under the bound, and under the one MiB a call may carry, with the newest step and the person\'s words whole', () => {
     const { messages, history, person } = worstCase()
-    expect(total(messages)).toBeGreaterThan(MAX_TASK_STEPS * MAX_CALLS_PER_STEP * MAX_RESULT_BYTES)
+    expect(total(messages)).toBeGreaterThan(LONG_TASK_STEPS * MAX_CALLS_PER_STEP * MAX_RESULT_BYTES)
     expect(messages.length - 1).toBeGreaterThan(MAX_INPUT_MESSAGES)
     const bound = boundContext(messages, history)
     expect(total(bound)).toBeLessThanOrEqual(MAX_CONTEXT_BYTES)
@@ -220,7 +221,7 @@ describe('the pictures in the transcript of a task', () => {
   })
 
   it('makes a request under the one MiB a call may carry when the pictures are at their largest in every step of a task', () => {
-    const messages = [system(), user('start'), ...Array.from({ length: MAX_TASK_STEPS }, (_, step) => checkOf(step, 256 * KIB)).flat()]
+    const messages = [system(), user('start'), ...Array.from({ length: LONG_TASK_STEPS }, (_, step) => checkOf(step, 256 * KIB)).flat()]
     const bound = boundContext(messages, 0, true)
     expect(withPictures(bound)).toBeLessThanOrEqual(MAX_REQUEST_BYTES)
     const request = requestFromTranscript(bound, 'conversation', 32_000, true)

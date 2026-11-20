@@ -30,6 +30,7 @@ import { logReadReading } from './log-read-hook.js'
 import { loadReadings } from './load-hook.js'
 import { nameChangeReading, nameJudgementReading } from './name-change-hook.js'
 import { nameLookupReading } from './name-lookup-hook.js'
+import { siteLimitReading } from './site-limit-hook.js'
 import { nameRouterReading } from './name-router-hook.js'
 import { sendReading } from './send-lookup-hook.js'
 import { networkReadings } from './network-hook.js'
@@ -135,6 +136,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       appSockets: readAppSockets(broker),
       metered: readMetered(broker),
       budgetChanges: readBudgetChanges(broker),
+      siteLimits: siteLimitReading(),
       aiAgent: agentReading(),
       settings: reportedSettings((key) => services.settings.get(key)),
       ownServers: reportedOwnServers((key) => services.settings.get(key)),

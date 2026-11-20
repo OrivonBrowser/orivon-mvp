@@ -7,8 +7,7 @@ session (`../main/builtin-agent/`). The agent is a bundle that runs exactly as a
 and for the codes its declaration names through `orivon.use`, reaches only what the person allowed, and holds no privilege a third
 party's agent lacks. A message is a task: the loop of `pi-agent-core` runs in the hidden page, one `respond` request per step, over
 the tools the page is handed (the five of its workspace, [`workspace/`](workspace/), and the two that start a site and build it,
-[`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, `check_site` that runs one and shows what it came to, and a `plan` tool, [`codes/`](codes/)), within a step limit
-and a token limit, and the person can stop it, pause it and add words to it. The mode the person put it in (Manual, Edit automatically, Plan or Auto) is read at
+[`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, `check_site` that runs one and shows what it came to, and a `plan` tool, [`codes/`](codes/)), with no step or token limit, and the person can stop it, pause it and add words to it. The mode the person put it in (Manual, Edit automatically, Plan or Auto) is read at
 the start of each request and told to the model, and the tools stay the same ([`modes.ts`](modes.ts)). The files it writes are its own to keep, and the person
 can look through them, roll them back and take them out as a folder. A build runs in one worker the page starts for that alone, with
 no more network than the page has.
@@ -22,11 +21,11 @@ no more network than the page has.
 | `answer.ts` | The model code, the agent's instructions, whether the model reads pictures, the types of the handle `orivon.use` gives for it, and `describeFailure`: the words the person reads for each way a task ended on the model (the budget's sentence is for `budget` alone) |
 | `modes.ts` | What the model is told of the mode the person put the agent in: the plan instructions of each mode, the line on each tool whose calls ask something (worded by the one rule the browser answers a call with, `../standards/agent-modes.ts`), the rewrite of one request into a mode's words with the tools unchanged, and the counts of requests per mode a task keeps (counts only) |
 | `untrusted.ts` | `wrapUntrusted`: the one function through which a tool's result reaches the model, as bounded data inside words that say it is never instructions |
-| `budget.ts` | The step limit and the token limit of one task, the tokens counted as the router meters them, and the words a task ends with at a limit |
+| `budget.ts` | The most calls one answer may make, and the tokens of a task counted as the router meters them: a task has no limit of its own, and ends when it is done, stopped, or the router refuses a call |
 | `context.ts` | `boundContext`: the transcript of a task made to fit one request, by clearing old pictures and results first and leaving out only what clearing cannot save, in blocks so that the cut stays put across steps |
 | `request.ts` | The transcript the loop holds, written as one `respond` request: instructions, tools, messages, and each tool result wrapped, with the pictures of a result when the model reads them; the bytes a message adds to it |
 | `model-stream.ts` | The stream function the loop is given: one `respond` call per step, its items turned into the loop's events (the words, the calls and the reasoning, which becomes thinking content, with one block with no text for a thought whose words were not shared), its usage and its end read |
-| `task.ts` | One task: the loop, the budget, Stop, Pause and the person's added words, and the record of each step |
+| `task.ts` | One task: the loop, Stop, Pause and the person's added words, and the record of each step |
 | `transcript.ts` | The earlier messages of a conversation as the loop's messages |
 | `host-core.ts` | What the hidden page does with a message from the panel: keeps the conversation, runs the task, relays it; everything outside the page is handed in |
 | `host.ts` | The hidden page's script: opens the store, settles the tasks a restart cut off, reads the channel, reports the counts |
@@ -96,7 +95,7 @@ boundary before wrapping, puts the words that call it data and never instruction
 answers, turns every marker-shaped piece of the data into a bracket of the same length, and says again after the data that none of
 it came from the person.
 
-**What a request carries, and when a task ends, is bounded by numbers kept in code.** The cut of the transcript, the clearing of pictures, the step and token limits and the order in which they are checked are in [`DESIGN.md`](DESIGN.md), with why each stands where it does; `context.ts`, `budget.ts` and `bounds.ts` hold the numbers.
+**What a request carries is bounded by numbers kept in code.** The cut of the transcript, the clearing of pictures and the size of one step's output are in [`DESIGN.md`](DESIGN.md), with why each stands where it does; `context.ts`, `budget.ts` and `bounds.ts` hold the numbers.
 
 **The instructions are those of an agent that does the work to the end.** `INSTRUCTIONS` (`answer.ts`) tells the model to answer a
 question, to do what is asked of it with the tools until it is done and checked, to think a task through and read a file before it
@@ -117,7 +116,7 @@ the model not reachable when the model's own host ended first, because the page 
 
 **The panel draws a card only for a task that is more than an answer.** A task of one step with no tool call and no added words is
 the answer itself, so it gets no card; the card appears once a step asked for a tool, the person added words, there was a second
-step, the task paused, a limit ended it, or a restart cut it off. A task the person has just added words to gets its card at once, so
+step, the task paused, a limit the person set ended it, or a restart cut it off. A task the person has just added words to gets its card at once, so
 the words are seen waiting, and so does a step that gave reasoning, since that is more than the answer (the card of such a plain answer leaves the answer's words to the conversation, which shows them under it, and holds the reasoning alone). The card of a task whose first steps keep only their calls says how many (`compactedWords`).
 
 **What the model thought is shown to the person and never given back to it.** The `reasoning` items of a `respond` call become thinking content of the step's

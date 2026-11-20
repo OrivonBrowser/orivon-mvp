@@ -35,7 +35,10 @@ export type OrivonErrorCode =
   /**
    * A resource limit was hit: quota, socket count, in-flight cap. See ./limits.js.
    * A call of a metered group (./standards.js) whose daily budget is spent also
-   * rejects `'limit'`, with `platformCode` `BUDGET_REASON`.
+   * rejects `'limit'`, with `platformCode` `BUDGET_REASON`, unless the person,
+   * asked first, raises the budget: the call then goes on. A site's grant carries
+   * a daily budget by default; an integration's carries one only when the person
+   * sets it.
    */
   | 'limit'
   /** Malformed argument: bad path, bad address, bad option. */

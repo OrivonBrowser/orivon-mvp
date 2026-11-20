@@ -139,6 +139,14 @@ export async function typeAmount (page: Page, choice: string, text: string): Pro
   return await input.inputValue()
 }
 
+/** Types `text` into the number box of the one row a question draws with no switch (a row that is always on), as `typeAmount` does for a row with one. */
+export async function typeFixedAmount (page: Page, text: string): Promise<string> {
+  const input = page.locator('.q .q-choice.fixed .q-amount-input')
+  await input.fill(text)
+  await input.press('Enter')
+  return await input.inputValue()
+}
+
 /** Switches the row of this capability on (or off again) in the panel that is on screen. */
 export async function switchRow (page: Page, capability: string, on = true): Promise<void> {
   const row = page.locator(`.q .q-switch[data-choice="${capability}"]`)

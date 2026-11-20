@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { CodeGrantAnswer } from '../../../broker/use-contracts.js'
 import { TOOL_CODES } from '../../../builtin-agent/codes/uses.js'
@@ -112,13 +111,13 @@ describe('the daily limit of the built-in agent', () => {
     expect(amounts).toEqual([{ value: null, min: 1, max: 1_000_000_000, before: 'Up to', after: 'tokens a day (empty means no limit)', emptyWords: 'No limit' }])
   })
 
-  it('records no limit when the box was left empty, however the panel says it', async () => {
+  it('records no figure when the box was left empty, however the panel says it: the agent has no limit by default, and the person did not choose one', async () => {
     const named = setup()
     await named.first.ensure(async (spec) => ({ ...allow(spec), amounts: { [rowOf(spec)]: null } }))
-    expect(budgetOf(named.granted[0]?.answer)).toEqual({ respond: NO_DAILY_LIMIT })
+    expect(budgetOf(named.granted[0]?.answer)).toBeUndefined()
     const unnamed = setup()
     await unnamed.first.ensure(async (spec) => allow(spec))
-    expect(budgetOf(unnamed.granted[0]?.answer)).toEqual({ respond: NO_DAILY_LIMIT })
+    expect(budgetOf(unnamed.granted[0]?.answer)).toBeUndefined()
   })
 
   it('records the number the person typed as the limit', async () => {

@@ -38,22 +38,22 @@ room apart. A task of the usual steps (a few KB of results each) cuts once in ab
 (`context-stability.test.ts` proves the count for five kinds of task). A step larger than that room, such as eight results at their bound, which
 is over half of a request, cuts at every step: nothing keeps it stable.
 
-**The limits are provisional, and a limit is checked before a step begins, never inside one.** `MAX_TASK_STEPS` is 100 and
-`MAX_TASK_TOKENS` is 3,000,000: a site is built in tens of steps, and every step carries the transcript so far, so the tokens are
-the input and output of each request added up and a full request is on the order of 100,000 of them. A recorded real site build, with
-its steps and the tokens of each, would settle both numbers. `MAX_OUTPUT_TOKENS` is the same kind of figure, 32,000 for one step: the
-cut counts what the model thinks as well as what it writes, and a step that thinks and then writes a whole file needs room for both. The
-loop asks `limitReached` when another step would follow, so no step starts past a limit, and `outputLimit` shrinks the output a step may
-ask for to what the token limit has left. The tokens are the `inputTokens` and `outputTokens` of the final value of each `respond`
-call, the figures the router meters, so the task's count and the budget's agree whenever a call ends in a value. A call the browser
-cuts off, or one that fails, may have been metered for more than the task counted; that call ends the task, so the difference is at
-most one step. The words a limit ends a task with list the last ten steps and say how many came before. A task of the most steps keeps a step each
-in its record, never a step fewer, but only the newest `MAX_WORDED_STEPS` keep their words: an older step keeps the names and outcomes of its calls and its
-tokens (`compactTask`), and the task says how many of its first steps this is done to (`StoredTask.compacted`), as the card of the task says to the person. A
-record is then about 40 KB for steps of a couple of calls with short summaries and at most about 150 KiB when every step stores the most words and eight
-calls with the longest names and summaries, where it would be 450 KiB; the reasoning of a step (`MAX_STEP_THINKING_CHARS`) is kept and dropped by the same rule, and
-adds up to 40 KB to that, about 190 KiB in all. Each write of the task goes through `withTask`, so a task that is still running stays
-that small. A conversation that its tasks fill gives them up (`makeRoom`) before it stops taking new messages at `MAX_CONVERSATION_BYTES`.
+**A task has no limit of its own, and the only number kept is the size of one step's output.** The person owns the AI model and the day, and the agent
+works for them, so no count of steps or tokens ends a task: it ends when the model is done, when the person presses Stop, or when the router refuses a
+call because a daily budget the person set is spent (`describeFailure('budget')` says where to change it). `MAX_OUTPUT_TOKENS` is 32,000 for one step: the
+cut counts what the model thinks as well as what it writes, and a step that thinks and then writes a whole file needs room for both. The tokens are the
+`inputTokens` and `outputTokens` of the final value of each `respond` call, the figures the router meters, so the task's count and the budget's agree
+whenever a call ends in a value; the task keeps counting them for its record and the report, and no decision reads the count. A call the browser cuts
+off, or one that fails, may have been metered for more than the task counted; that call ends the task, so the difference is at most one step. The
+`step-limit` and `token-limit` states stay in the types and in the words of the panel, because a task stored by a build that stopped at them must still read
+and draw. A task keeps a step each in its record, never a step fewer, but only the newest `MAX_WORDED_STEPS` keep their words: an older step keeps the names
+and outcomes of its calls and its tokens (`compactTask`), and the task says how many of its first steps this is done to (`StoredTask.compacted`), as the card of the
+task says to the person. A record is about 40 KB for steps of a couple of calls with short summaries and at most about 150 KiB for the newest steps when every one
+stores the most words and eight calls with the longest names and summaries, where it would be 450 KiB; the reasoning of a step (`MAX_STEP_THINKING_CHARS`) is kept and
+dropped by the same rule, and adds up to 40 KB to that. Each older step then adds a few hundred bytes (a bare step), so a task of a thousand steps is a record of a few
+hundred KB, written whole at each step through `withTask`, and nothing but the person, the model or the router ends a task that goes on. The record of a task is never
+cut, so the conversation it fills takes no new message (`hasRoom`: "This conversation is full") until the person starts another; that is the one bound a very long task meets.
+A conversation that its tasks fill gives the older ones up (`makeRoom`) before it stops taking new messages at `MAX_CONVERSATION_BYTES`.
 
 **The mode is read at the start of each request and never kept, and a mode changes the words, never the tools.** The person can change the mode at any moment, and a press on Go ahead on a Plan card changes it in the middle of a task, so a mode read when the task began would tell the model something false by the next step. `transformContext` (`task.ts`) therefore reads it before each request and rewrites the leading message of that request alone (`inMode` in `modes.ts`): the instructions of the mode, and a line on each tool whose calls ask something. The transcript the loop keeps is not rewritten, so the next request can be made in another mode, and the tool list, its order and its names are the transcript's own: a mode that added or removed a tool would change what the model believes it can do. The line on a tool comes from `callVerdict` (`../standards/agent-modes.ts`), the rule the browser's gate answers the same call with, so what the model is told and what the person is asked cannot drift apart; a tool says it asks only where the browser will ask. A read that fails, or answers none of the four, leaves the agent told Manual, the mode that asks the most. A call the browser refuses in Plan mode is told to the model as the mode's refusal, not as the person's no (`refusedByMode` in `codes/results.ts`): the person was not asked, and a model told otherwise would conclude the person had refused the plan. The task keeps how many requests ran in each mode as counts (`StoredTask.modes`) and nothing else, so a report can say what the agent was told without saying what was asked.
 
