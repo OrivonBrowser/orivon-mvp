@@ -72,6 +72,8 @@ with the pages.
 
 - Another site cannot tell whether a site's own integration is running. A test pins the answer and its shape for both cases.
 - A site's own integration answers only codes with no browser-wide provider; installing a provider for the code ends the site's copy.
+- A site's own integration answers only a code the browser describes. A code only the site defines (its own `standard` entry) has no
+  definition until that entry is added to the browser, which is an install; the integration is not offered or run for it before.
 - A choice the person forgot in Clear data does not revoke the site's grant for the code: the site is asked again after the use is
   switched off and on in site info. This follows from how a code grant is kept, not from this decision.
 - The files a site's copy runs from are fetched into a store apart from the installed integrations' bundles and removed at each

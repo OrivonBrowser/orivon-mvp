@@ -34,6 +34,8 @@ interface PrincipalState {
   readonly rows: Map<string, CodeGrant>
   /** Codes the person said Not now to, and groups they switched off (`rowKey`): neither is asked again until the visit ends. */
   readonly declined: Set<string>
+  /** Codes an Allow was answered for while nothing defined them: not asked again until the visit ends, or until a definition arrives, whichever is first. */
+  readonly declinedWhileUndefined: Set<string>
   /** The person said Not now to a question: nothing more is asked of this principal until its visit ends. */
   visitDeclined: boolean
 }
@@ -108,6 +110,7 @@ export class CodeGrantLedger {
       }))
     }
     state.declined.delete(code)
+    state.declinedWhileUndefined.delete(code)
     for (const group of groups) state.declined.delete(rowKey(code, group))
     this.#changed(principal, state)
   }
@@ -264,6 +267,20 @@ export class CodeGrantLedger {
     return this.#existing(principal)?.declined.has(code) === true
   }
 
+  /**
+   * An Allow answered for a code nothing defines, which stores no grant: the code is not asked about again for this principal until its visit ends. Unlike `declineFor`
+   * it says nothing of the person's wishes, so the caller reads it only while the code stays undefined, and a definition that arrives (an install) makes the next ask a question.
+   */
+  declineWhileUndefined (principal: Principal, code: string): void {
+    const kind = parsePrincipal(principal)?.kind
+    if (kind === undefined || kind === 'internal') return
+    this.#state(principal).declinedWhileUndefined.add(code)
+  }
+
+  isDeclinedWhileUndefined (principal: Principal, code: string): boolean {
+    return this.#existing(principal)?.declinedWhileUndefined.has(code) === true
+  }
+
   /** A group the question offered and the person switched off: not asked again for this principal until its visit ends, a grant of it sooner. Kept in memory only. */
   declineGroup (principal: Principal, code: string, group: string): void {
     const kind = parsePrincipal(principal)?.kind
@@ -307,6 +324,7 @@ export class CodeGrantLedger {
     const state = this.#principals.get(principal)
     if (state === undefined || !isHolder(kind)) return
     state.declined.clear()
+    state.declinedWhileUndefined.clear()
     state.visitDeclined = false
     let removed = false
     for (const [key, row] of state.rows) {
@@ -368,7 +386,7 @@ export class CodeGrantLedger {
   #state (principal: Principal): PrincipalState {
     const held = this.#principals.get(principal)
     if (held !== undefined) return held
-    const state: PrincipalState = { rows: new Map(), declined: new Set(), visitDeclined: false }
+    const state: PrincipalState = { rows: new Map(), declined: new Set(), declinedWhileUndefined: new Set(), visitDeclined: false }
     this.#principals.set(principal, state)
     for (const stored of this.#readStored(principal)) {
       state.rows.set(rowKey(stored.code, stored.group), Object.freeze({ ...stored, principal, duration: 'remembered' as const }))

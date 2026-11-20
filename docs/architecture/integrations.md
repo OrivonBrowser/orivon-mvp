@@ -877,6 +877,12 @@ A declaration with `onTheFly` is not added to the browser: it is the site's own 
 - **Who it answers.** The site and its own on-the-fly integrations, only while one of the site's pages is open, and only for a
   code the browser has no provider for. The browser's own calls, an installed integration of the site and every other site are
   told what a browser without the integration tells them.
+- **Only for a code the browser describes.** A code the site defines itself (a `standard` entry whose definer is the site's own host) has
+  no definition in the browser until the person adds the site's `standard` entry with the rest, since a standard is added to the browser,
+  never run for one site. Until then a page that asks for it is shown a question that says the site defines it and nothing answers it,
+  is answered `null` after Allow, and is offered no sheet: a node of the site marked `onTheFly` is not chosen or started for it. Once the
+  definition is added the page's next ask draws the question again. Run on the fly beside an added `standard` entry, the node answers it
+  as it answers any code the browser describes.
 - **How it runs.** A sealed host of its own for the declaration, in memory (`integration-otf-<32 hex>`), serving the verified
   files the site's page loaded. It starts on a call, ends with the site's last page, and its session is cleared each time it ends.
   A call from a page that loaded other files is answered as unavailable.

@@ -92,7 +92,7 @@ async function askAndAllow (host: string): Promise<{ rows: Awaited<ReturnType<ty
 }
 
 /** Calls the handle the page holds for the code with a name, and reads what the page was left with. */
-async function priceOf (host: string, name: string): Promise<PageState['price']> {
+async function priceOf (host: string, name: string): Promise<PageState['price'] | undefined> {
   await pageValue(app, urlOf(host), `window.__state.price = null; window.postMessage(${JSON.stringify({ op: 'price', name })}, '*'); 1`)
   expect(await waitFor(async () => (await stateAt(host))?.price !== null, 30_000)).toBe(true)
   return (await stateAt(host))?.price
