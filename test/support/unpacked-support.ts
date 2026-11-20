@@ -1,7 +1,7 @@
 // What the specs of integrations loaded from a folder share: a site folder made on disk, the hash and the ids the SDK would print for it, the Unpacked view of
 // orivon://settings/integrations opened and its cards read, the switch turned on in Settings > Developer as a person does it, and the files the browser keeps of the folders.
 import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { createHash } from 'node:crypto'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { expect } from 'vitest'
@@ -11,6 +11,7 @@ import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
 import { systemTempFolder } from './qa-helpers.js'
 import { backLink, indexRow, openIntegrations } from './integrations-page-support.js'
+import { waitQuestion } from './question-support.js'
 import { waitFor } from './smoke-helpers.mjs'
 import { openSettings } from './web3sites-kept-support.js'
 
@@ -152,3 +153,25 @@ export async function unpackedCount (page: Page): Promise<string | null> {
   const count = indexRow(page, 'Unpacked').locator('.index-count')
   return await count.count() === 0 ? null : await count.textContent()
 }
+
+/** A folder another tool made (the SDK's `init`), described as `siteFolder` describes one it made: its real path, its name and where it is served once loaded. Nothing here writes to it. */
+export function folderAt (path: string): Pick<SiteFolder, 'path' | 'name' | 'origin' | 'host'> {
+  const real = realpathSync(path)
+  const origin = unpackedOrigin(slugOf(real, sha256(real)))
+  return { path: real, name: basename(real), origin, host: new URL(origin).hostname }
+}
+
+/** The question an add or a reload opened, drawn and past its guard; when none opens, the words the page shows say why. */
+export async function openQuestion (app: ElectronApplication, page: Page): Promise<Page> {
+  let panel: Page
+  try {
+    panel = await waitQuestion(app, 90_000)
+  } catch (error) {
+    throw new Error(`no question opened; the page says ${JSON.stringify(await page.locator('.integrations-body .banner').allTextContents())} and its cards ${JSON.stringify(await page.locator('.unpacked-card').allTextContents())}`, { cause: error })
+  }
+  await panel.waitForSelector('.q:not(.arming)')
+  return panel
+}
+
+/** Waits until `card` says the bundle `hash`: the answer to a reload that moved the files. */
+export const showsBundle = async (card: Locator, hash: string): Promise<boolean> => await waitFor(async () => (await card.locator('.unpacked-bundle').textContent().catch(() => null)) === `Bundle ${hash}`, 60_000)
