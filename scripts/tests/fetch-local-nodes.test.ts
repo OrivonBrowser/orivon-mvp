@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -81,10 +83,20 @@ describe('fetchLocalNode', () => {
     expect(await readdir(dir)).not.toContain('swarm-node.core.wasm.download')
   })
 
-  it('reports an HTTP failure on every gateway as one line', async () => {
-    const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: GATEWAYS, fetchImpl: gateways(() => 503) })
-    expect(failures).toHaveLength(2)
-    expect(failures[0]).toContain('HTTP 503')
+  it('gives the node up at its first file when every gateway answers an error, in one line that names each gateway', async () => {
+    const fetchImpl = gateways(() => 503)
+    const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: GATEWAYS, fetchImpl })
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain('swarm-node.js')
+    expect(failures[0]).toContain('https://one.example: HTTP 503')
+    expect(failures[0]).toContain('https://two.example: HTTP 503')
+    expect(fetchImpl.mock.calls.map(([url]) => url.split('/').pop())).toEqual(['swarm-node.js', 'swarm-node.js'])
+  })
+
+  it('says why a request failed when fetch only says it did', async () => {
+    const fetchImpl = vi.fn(async () => { throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect timed out'), { code: 'UND_ERR_CONNECT_TIMEOUT' }) }) })
+    const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [GATEWAYS[0] as string], dohEndpoints: ['https://doh.example/dns-query'], fetchImpl, addressFetch: vi.fn(async () => { throw new Error('unreachable') }) })
+    expect(failures[0]).toContain('https://one.example: fetch failed (UND_ERR_CONNECT_TIMEOUT)')
   })
 
   describe('when no request reaches a gateway by its name', () => {
@@ -129,18 +141,41 @@ describe('fetchLocalNode', () => {
     it('never asks DNS-over-HTTPS about a gateway that answered over HTTP', async () => {
       const fetchImpl = gateways(() => 503)
       const addressFetch = fromAddress(served)
-      expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: GATEWAYS, dohEndpoints: DOH, fetchImpl, addressFetch })).toHaveLength(2)
+      expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: GATEWAYS, dohEndpoints: DOH, fetchImpl, addressFetch })).toHaveLength(1)
       expect(fetchImpl.mock.calls.map(([url]) => new URL(url).host)).not.toContain('doh.example')
       expect(addressFetch).not.toHaveBeenCalled()
     })
 
     it('names both tries when DNS-over-HTTPS has no address either', async () => {
       const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: GATEWAYS, dohEndpoints: DOH, fetchImpl: hijacked({}), addressFetch: fromAddress(served) })
-      expect(failures).toHaveLength(2)
+      expect(failures).toHaveLength(1)
       expect(failures[0]).toContain('https://one.example: fetch failed')
       expect(failures[0]).toContain('https://one.example by DNS-over-HTTPS: no address for one.example')
       expect(failures[0]).toContain('DNS status 3')
     })
+
+    it('cuts off a download from an address that sends nothing, and says so', async () => {
+      const fetchImpl = hijacked({ 'one.example': { Status: 0, Answer: [{ type: 1, data: '192.0.2.7' }] }, 'two.example': { Status: 0, Answer: [{ type: 1, data: '192.0.2.8' }] } })
+      const addressFetch = vi.fn((_url: string, _address: string, init: { signal: AbortSignal }) => new Promise<never>((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason))))
+      const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: GATEWAYS, dohEndpoints: DOH, fetchImpl, addressFetch, stallMs: 50 })
+      expect(failures).toHaveLength(1)
+      expect(failures[0]).toContain('https://one.example by DNS-over-HTTPS: no data for 0.05 s')
+      expect(failures[0]).toContain('https://two.example by DNS-over-HTTPS: no data for 0.05 s')
+    })
+  })
+
+  it('does not ask a gateway again by address when it only sent nothing: it is down, not misdirected', async () => {
+    const fetchImpl = vi.fn((_url: string, init?: object) => {
+      const { signal } = init as { signal: AbortSignal }
+      return new Promise<never>((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+    })
+    const addressFetch = vi.fn()
+    const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: GATEWAYS, dohEndpoints: ['https://doh.example/dns-query'], fetchImpl, addressFetch, stallMs: 50 })
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain('https://one.example: no data for 0.05 s')
+    expect(failures[0]).not.toContain('DNS-over-HTTPS')
+    expect(addressFetch).not.toHaveBeenCalled()
+    expect(fetchImpl.mock.calls.map(([url]) => new URL(url).host)).toEqual(['one.example', 'two.example'])
   })
 
   it('says the node is not published, and asks nobody, while the manifest has a placeholder CID', async () => {
@@ -180,6 +215,180 @@ describe('fetchLocalNode', () => {
       const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', local: source, gateways: GATEWAYS, fetchImpl: gateways(() => 500) })
       expect(failures).toEqual([expect.stringContaining('swarm-node.js')])
     })
+  })
+})
+
+describe('fetchLocalNode against stand-in gateways', () => {
+  const HOUR = 3_600_000
+  const open: Server[] = []
+  afterEach(async () => {
+    for (const server of open.splice(0)) {
+      server.closeAllConnections()
+      await new Promise((done) => server.close(done))
+    }
+  })
+
+  /** A gateway on this machine; `requests` lists what it was asked for. */
+  async function standIn (handler: (request: IncomingMessage, response: ServerResponse) => void): Promise<{ url: string, requests: string[] }> {
+    const requests: string[] = []
+    const server = createServer((request, response) => {
+      requests.push(request.url ?? '')
+      handler(request, response)
+    })
+    open.push(server)
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+    return { url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, requests }
+  }
+  const refuses = (_request: IncomingMessage, response: ServerResponse): void => { response.writeHead(504).end() }
+  const sendsNothing = (): void => {}
+  const serves = (request: IncomingMessage, response: ServerResponse): void => {
+    const file = FILES[(request.url ?? '').split('/').pop() ?? '']
+    if (file === undefined) response.writeHead(404).end()
+    else response.writeHead(200).end(file)
+  }
+  const stamp = async (): Promise<{ cid: string, at: number } | null> => readFile(join(dir, '.fetch-failed.json'), 'utf8').then((text) => JSON.parse(text) as { cid: string, at: number }, () => null)
+  const DOH = ['https://doh.example/dns-query']
+
+  it('gives a node up in one fast line when every gateway is down or silent, asks only for its first file, and stamps it', async () => {
+    const refusing = await standIn(refuses)
+    const silent = await standIn(sendsNothing)
+    const started = Date.now()
+    const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [refusing.url, silent.url], dohEndpoints: DOH, stallMs: 200, now: () => 1000 })
+    expect(Date.now() - started).toBeLessThan(3000)
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain('swarm-node.js')
+    expect(failures[0]).toContain('bafyexample')
+    expect(failures[0]).toContain(`${refusing.url}: HTTP 504`)
+    expect(failures[0]).toContain(`${silent.url}: no data for 0.2 s`)
+    expect(failures[0]).toContain('ORIVON_SWARM_NODE_DIR')
+    expect(failures[0]).toContain('--retry')
+    expect(refusing.requests).toEqual(['/ipfs/bafyexample/swarm-node.js'])
+    expect(silent.requests).toEqual(['/ipfs/bafyexample/swarm-node.js'])
+    expect(await stamp()).toEqual({ cid: 'bafyexample', at: 1000 })
+    expect(await readdir(dir)).toEqual(expect.arrayContaining(['swarm-node.json', '.fetch-failed.json']))
+  })
+
+  it('skips a stamped node on the next run without asking anyone, until the retry time has passed', async () => {
+    const refusing = await standIn(refuses)
+    await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [refusing.url], dohEndpoints: DOH, now: () => 0 })
+    const asked = refusing.requests.length
+    const fetchImpl = vi.fn()
+    const skipped = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [refusing.url], dohEndpoints: DOH, fetchImpl, now: () => 5 * 60_000 })
+    expect(skipped).toHaveLength(1)
+    expect(skipped[0]).toMatch(/^skipped, as its files could not be fetched 5 min ago/)
+    expect(skipped[0]).toContain('asked again in 6 h')
+    expect(skipped[0]).toContain('--retry')
+    expect(skipped[0]).toContain('ORIVON_SWARM_NODE_DIR')
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [refusing.url], dohEndpoints: DOH, fetchImpl, now: () => 6 * HOUR - 1 })).toHaveLength(1)
+    expect(fetchImpl).not.toHaveBeenCalled()
+    expect(refusing.requests).toHaveLength(asked)
+    const serving = await standIn(serves)
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [serving.url], dohEndpoints: DOH, now: () => 6 * HOUR })).toEqual([])
+    expect(await readFile(join(dir, 'swarm-node.core.wasm'))).toEqual(CORE)
+    expect(await stamp()).toBeNull()
+  })
+
+  it('asks the gateway that answered first for the node\'s next files, so a dead one costs one wait and not one per file', async () => {
+    const refusing = await standIn(refuses)
+    const serving = await standIn(serves)
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [refusing.url, serving.url], dohEndpoints: DOH })).toEqual([])
+    expect(refusing.requests).toEqual(['/ipfs/bafyexample/swarm-node.js'])
+    expect(serving.requests).toEqual(['/ipfs/bafyexample/swarm-node.js', '/ipfs/bafyexample/swarm-node.core.wasm'])
+  })
+
+  it('asks again at once when the manifest names another CID', async () => {
+    const refusing = await standIn(refuses)
+    await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [refusing.url], dohEndpoints: DOH, now: () => 0 })
+    await writeFile(join(dir, 'swarm-node.json'), MANIFEST('bafyanother'))
+    const serving = await standIn(serves)
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [serving.url], dohEndpoints: DOH, now: () => 60_000 })).toEqual([])
+    expect(serving.requests).toContain('/ipfs/bafyanother/swarm-node.js')
+    expect(await stamp()).toBeNull()
+  })
+
+  it('asks regardless of a stamp when told to retry', async () => {
+    const refusing = await standIn(refuses)
+    await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [refusing.url], dohEndpoints: DOH, now: () => 0 })
+    const serving = await standIn(serves)
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [serving.url], dohEndpoints: DOH, now: () => 60_000 })).toHaveLength(1)
+    expect(serving.requests).toEqual([])
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [serving.url], dohEndpoints: DOH, retry: true, now: () => 60_000 })).toEqual([])
+    expect(serving.requests).toEqual(['/ipfs/bafyexample/swarm-node.js', '/ipfs/bafyexample/swarm-node.core.wasm'])
+    expect(await stamp()).toBeNull()
+  })
+
+  it('copies from a local directory whatever a stamp says, asking nobody, and clears the stamp', async () => {
+    const refusing = await standIn(refuses)
+    await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [refusing.url], dohEndpoints: DOH, now: () => 0 })
+    const source = await mkdtemp(join(tmpdir(), 'fetch-local-node-source-'))
+    try {
+      await writeFile(join(source, 'swarm-node.js'), GLUE)
+      await writeFile(join(source, 'swarm-node.core.wasm'), CORE)
+      const asked = refusing.requests.length
+      expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', local: source, gateways: [refusing.url], dohEndpoints: DOH, now: () => 60_000 })).toEqual([])
+      expect(refusing.requests).toHaveLength(asked)
+      expect(await readFile(join(dir, 'swarm-node.js'))).toEqual(GLUE)
+      expect(await stamp()).toBeNull()
+    } finally {
+      await rm(source, { recursive: true, force: true })
+    }
+  })
+
+  it('does not stamp, and does not try the files after it, when a later file is the one no gateway gives', async () => {
+    const serving = await standIn((request, response) => (request.url?.endsWith('swarm-node.js') === true ? serves(request, response) : refuses(request, response)))
+    const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [serving.url], dohEndpoints: DOH, now: () => 0 })
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain('swarm-node.core.wasm')
+    expect(failures[0]).not.toContain('Not asked again')
+    expect(await readFile(join(dir, 'swarm-node.js'))).toEqual(GLUE)
+    expect(await stamp()).toBeNull()
+  })
+
+  it('never cuts off a gateway that keeps sending, however long the file takes', async () => {
+    const slow = await standIn((_request, response) => {
+      response.writeHead(200)
+      const pieces = [CORE.subarray(0, 5), CORE.subarray(5, 10), CORE.subarray(10)]
+      const send = (): void => {
+        const piece = pieces.shift()
+        if (piece === undefined) { response.end(); return }
+        response.write(piece)
+        setTimeout(send, 120)
+      }
+      setTimeout(send, 120)
+    })
+    await writeFile(join(dir, 'swarm-node.js'), GLUE)
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [slow.url], dohEndpoints: DOH, stallMs: 300 })).toEqual([])
+    expect(await readFile(join(dir, 'swarm-node.core.wasm'))).toEqual(CORE)
+  })
+
+  it('cuts off a gateway whose body stops half way', async () => {
+    const stops = await standIn((_request, response) => {
+      response.writeHead(200)
+      response.write(CORE.subarray(0, 5))
+    })
+    await writeFile(join(dir, 'swarm-node.js'), GLUE)
+    const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [stops.url], dohEndpoints: DOH, stallMs: 150 })
+    expect(failures).toHaveLength(1)
+    expect(failures[0]).toContain(`${stops.url}: no data for 0.15 s`)
+    expect(await readdir(dir)).not.toContain('swarm-node.core.wasm.download')
+  })
+
+  it('leaves no stamp behind once the files are in place by any means', async () => {
+    await writeFile(join(dir, '.fetch-failed.json'), JSON.stringify({ cid: 'bafyexample', at: 0 }))
+    await writeFile(join(dir, 'swarm-node.js'), GLUE)
+    await writeFile(join(dir, 'swarm-node.core.wasm'), CORE)
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: GATEWAYS, dohEndpoints: DOH, fetchImpl: vi.fn() })).toEqual([])
+    expect(await stamp()).toBeNull()
+  })
+
+  it('asks again when the stamp is unreadable or dated in the future', async () => {
+    const serving = await standIn(serves)
+    await writeFile(join(dir, '.fetch-failed.json'), 'not json')
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [serving.url], dohEndpoints: DOH, now: () => 0 })).toEqual([])
+    await rm(join(dir, 'swarm-node.js'))
+    await writeFile(join(dir, '.fetch-failed.json'), JSON.stringify({ cid: 'bafyexample', at: 10 * HOUR }))
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [serving.url], dohEndpoints: DOH, now: () => 0 })).toEqual([])
+    expect(await readFile(join(dir, 'swarm-node.js'))).toEqual(GLUE)
   })
 })
 
@@ -294,8 +503,9 @@ describe('the Gnosis Chain light client\'s manifest', () => {
     expect(localNodeNames(resources)).toContain('gnosis-light-client')
   })
 
-  it('names itself like its folder and pins each file the build runs by size and sha256', () => {
+  it('names itself like its folder, pins a published CIDv1 directory and pins each file the build runs by size and sha256', () => {
     expect(manifest.name).toBe('gnosis-light-client')
+    expect(manifest.cid).toMatch(/^bafy[a-z2-7]{50,}$/)
     expect(manifest.files.map((file) => file.name)).toEqual(['index.js', 'index_bg.wasm', 'LICENSE'])
     for (const file of manifest.files) {
       expect(Number.isInteger(file.bytes) && file.bytes > 0).toBe(true)

@@ -22,7 +22,8 @@
 A node's, the tunnel's or the light client's folder holds only its manifest (`<name>.json`: the IPFS directory's CID and each file's size
 and sha256) in git. `scripts/fetch-local-nodes.mjs` fetches the files it pins into the same folder, which git ignores,
 and the browser runs only files that match. `ORIVON_<NAME>_DIR` (`ORIVON_NYM_TUNNEL_DIR`, `ORIVON_GNOSIS_LIGHT_CLIENT_DIR`) names a local directory to
-copy them from instead.
+copy them from instead. A fetch that no gateway answers leaves `.fetch-failed.json` in the folder, which holds the next
+fetches back for six hours (`docs/development/setup.md` section The local nodes' files).
 
 `electron-builder.yml` copies each folder here into the package's resources folder (`extraResources`); a run from
 source reads them from this checkout.
