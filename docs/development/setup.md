@@ -109,6 +109,25 @@ named directory is never deleted. To test on your real profile, use `npm start`.
 
 ---
 
+## The local nodes' files
+
+The IPFS node, the Swarm node, the Nym tunnel and Gnosis Chain's light client are WebAssembly builds pinned by
+CID in `resources/<name>/<name>.json`. `npm install`, `npm start` and the dev launch fetch each build's files from
+the IPFS gateways listed in `src/main/verifier/endpoints.ts` into that folder (git ignores them), the builds side
+by side, and keep a file only when its size and sha256 match the pin. A request that receives no byte for 20
+seconds is dropped, so a gateway that is down costs seconds and one that keeps sending is never cut off.
+
+When no gateway gives a build's first file, the fetch of that build stops there and prints one line: the node, the
+CID, what each gateway answered, and how to provide the files by hand. The browser starts with that node off. The
+failure is noted in `.fetch-failed.json` in the node's folder, and a launch within six hours with the same CID skips
+the node with a line saying so; a changed CID is asked at once, and `node scripts/fetch-local-nodes.mjs --retry`
+asks at once whatever the stamp says. To provide a build yourself, put its files in a folder and set
+`ORIVON_<NAME>_DIR` (`ORIVON_IPFS_NODE_DIR`, `ORIVON_SWARM_NODE_DIR`, `ORIVON_NYM_TUNNEL_DIR`,
+`ORIVON_GNOSIS_LIGHT_CLIENT_DIR`); every file is still checked. The `package:*` scripts ignore the stamp and fail
+when a build's files cannot be fetched.
+
+---
+
 ## The no-focus switch
 
 `npm run dev`, `npm run smoke` and `npm run test:e2e` open a real Electron window without taking

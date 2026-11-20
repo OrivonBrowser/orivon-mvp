@@ -104,7 +104,7 @@ async function hostReply (method: string, params: readonly unknown[]): Promise<E
 }
 
 /**
- * Whether the light client's files are in this run. Without them (a build not published yet) no server is asked and no read can be answered: the run is told so, in a
+ * Whether the light client's files are in this run. Without them (a clone whose fetch of the pinned build failed) no server is asked and no read can be answered: the run is told so, in a
  * failure when the run requires the files, and otherwise by the one thing it can prove, that a page is answered `unavailable` and never a value.
  */
 async function haveBuild (): Promise<boolean> {

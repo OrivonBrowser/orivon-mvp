@@ -16,6 +16,7 @@ import { assertNoElectronSurvivors, profileDirOf } from '../support/launch-elect
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { openSettings } from '../support/web3sites-kept-support.js'
+import { gnosisBuild } from '../support/gnosis-replay-support.js'
 import { GNOSIS_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
 import { bytesOf, openSite, runCode } from './code-support.js'
 import type { AppServer, CodeStep } from './code-support.js'
@@ -26,10 +27,11 @@ const ADDRESS = '0xe91d153e0b41518a2ce8dd3d7944fa863463a97d'
 const HASH = `0x${'ab'.repeat(32)}`
 const NO_CHECKPOINT = 'no recent Gnosis Chain checkpoint could be fetched'
 /**
- * The pinned files of the light client, when the run has them (a build not published yet, or `npm run fetch-local-nodes`): then the client starts, asks main for a
- * checkpoint, is given none and fails closed. A run without them is told so, in words that name the file, and starts nothing. Either way nothing is asked of a server.
+ * The pinned files of the light client, when the run has them (fetched into `resources/gnosis-light-client` by `node scripts/fetch-local-nodes.mjs`, or the
+ * folder `ORIVON_GNOSIS_LIGHT_CLIENT_DIR` names): then the client starts, asks main for a checkpoint, is given none and fails closed. A run without them is told
+ * so, in words that name the file, and starts nothing. Either way nothing is asked of a server.
  */
-const BUILD = process.env['ORIVON_GNOSIS_LIGHT_CLIENT_DIR']
+const BUILD = gnosisBuild()?.directory
 const NO_FILES = /file index\.js is missing/
 
 /** Every function of the module, each with arguments that pass the shape check, so what is answered is the provider's and not the router's refusal. */

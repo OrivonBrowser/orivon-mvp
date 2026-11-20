@@ -17,19 +17,4 @@ export interface PreinstalledSite {
   readonly publisher: Publisher
 }
 
-/**
- * OG names, the `.og` name resolver (`resources/preinstalled-sites/example-names/`; `resources/preinstalled-sites/SOURCE.md` names its version and where the files come from).
- * Its publisher is what `../integrations/publisher-reader.ts` reads for the name: the account that controls `orivonstack.eth` in ENSv2 (where
- * `example-names.eth` has no entry of its own, the parent's entry answers), and no key, since the name sets no contenthash. A copy added from the
- * site compares with this baseline at each update check, so another account or key stops it until the person agrees: a contenthash set on the
- * name later is a key, and this entry is read again with it.
- */
-const OG_NAMES: PreinstalledSite = {
-  address: 'example-names.eth',
-  folder: 'example-names',
-  ids: ['example-names'],
-  bundleHash: 'sha256:b566e1c1de8cdf18a4bfe9bb36d8dbe0218fa3d694a1ec51b9b0106a8c0fd0db',
-  publisher: { kind: 'ens', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
-}
-
-export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [OG_NAMES]
+export const PREINSTALLED_SITES: readonly PreinstalledSite[] = []
