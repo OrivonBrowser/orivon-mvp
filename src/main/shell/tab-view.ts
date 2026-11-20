@@ -29,7 +29,7 @@ import { isShellSchemeUrl } from './shell-session.js'
 import { recordViewBackground } from './view-background-test-hook.js'
 import { watchBacking } from './tab-backing.js'
 import { repartitionView } from './tab-parking.js'
-import { takeReferrerOfRequest } from './page-referrer-policy.js'
+import { noteCommittedReferrer } from './page-referrer-policy.js'
 import { settleOuterHistory } from './tab-history.js'
 import { markFirstDashboardLoad } from '../pages/dashboard-first-load.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
@@ -201,7 +201,7 @@ export function wireView (id: string, record: TabRecord): void {
     // actually fires.
     trackDocumentOrigin(wc, navigatedUrl, record.host.broker)
     // Taken for every commit, so a record of one load is never read for another's.
-    const sentReferrer = takeReferrerOfRequest(wc, navigatedUrl)
+    const sentReferrer = noteCommittedReferrer(wc, navigatedUrl)
     // Ahead of the gate as well: a tab moved to another view in the background still keeps its history straight.
     if (record.view === view) settleOuterHistory(record, wc, navigatedUrl)
     if (!shown()) return

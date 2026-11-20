@@ -8,7 +8,7 @@ vi.mock('../../sessions/web-request-owner.js', () => ({ webRequestOwnerFor: () =
 vi.mock('../../sessions/website-sessions.js', () => ({ forEachWebsiteSession: (install: (target: object) => void) => { install({}) } }))
 vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSync: served }))
 
-const { noteDocumentRequest, noteDocumentResponse, referrerPolicyHeaderOf, takeReferrerOfRequest, installReferrerPolicyWatch } = await import('../page-referrer-policy.js')
+const { noteCommittedReferrer, noteDocumentRequest, noteDocumentResponse, referrerOfShownDocument, referrerPolicyHeaderOf, takeReferrerOfRequest, installReferrerPolicyWatch } = await import('../page-referrer-policy.js')
 
 const tab = (): never => ({} as never)
 
@@ -133,6 +133,41 @@ describe('takeReferrerOfRequest', () => {
     for (let index = 0; index < 40; index++) noteDocumentRequest(wc, `https://b.example/${String(index)}`, { Referer: 'https://a.example/' })
     expect(takeReferrerOfRequest(wc, 'https://b.example/0')).toBeUndefined()
     expect(takeReferrerOfRequest(wc, 'https://b.example/39')).toEqual({ url: 'https://a.example/', policy: 'default' })
+  })
+})
+
+describe('noteCommittedReferrer and referrerOfShownDocument', () => {
+  it('keeps the referrer a committed document was loaded with, for loading that address again', () => {
+    const wc = tab()
+    noteDocumentRequest(wc, 'https://b.example/page', { Referer: 'https://a.example/' })
+    expect(noteCommittedReferrer(wc, 'https://b.example/page')).toEqual({ url: 'https://a.example/', policy: 'default' })
+    expect(referrerOfShownDocument(wc, 'https://b.example/page')).toEqual({ url: 'https://a.example/', policy: 'default' })
+    expect(referrerOfShownDocument(wc, 'https://b.example/page#section')).toEqual({ url: 'https://a.example/', policy: 'default' })
+  })
+
+  it('has none for another address, nor for another tab\'s document', () => {
+    const wc = tab()
+    noteDocumentRequest(wc, 'https://b.example/page', { Referer: 'https://a.example/' })
+    noteCommittedReferrer(wc, 'https://b.example/page')
+    expect(referrerOfShownDocument(wc, 'https://b.example/other')).toBeUndefined()
+    expect(referrerOfShownDocument(tab(), 'https://b.example/page')).toBeUndefined()
+  })
+
+  it('has none for a document whose request sent none, and the next commit replaces the last document\'s', () => {
+    const wc = tab()
+    noteDocumentRequest(wc, 'https://b.example/one', { Referer: 'https://a.example/' })
+    noteCommittedReferrer(wc, 'https://b.example/one')
+    expect(noteCommittedReferrer(wc, 'https://b.example/two')).toBeUndefined()
+    expect(referrerOfShownDocument(wc, 'https://b.example/one')).toBeUndefined()
+    expect(referrerOfShownDocument(wc, 'https://b.example/two')).toBeUndefined()
+  })
+
+  it('takes the request\'s record once: a later commit of the same address that sent no request does not find it', () => {
+    const wc = tab()
+    noteDocumentRequest(wc, 'https://b.example/page', { Referer: 'https://a.example/' })
+    noteCommittedReferrer(wc, 'https://b.example/page')
+    expect(noteCommittedReferrer(wc, 'https://b.example/page')).toBeUndefined()
+    expect(referrerOfShownDocument(wc, 'https://b.example/page')).toBeUndefined()
   })
 })
 

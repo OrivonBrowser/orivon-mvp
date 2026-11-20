@@ -65,6 +65,22 @@ export function takeReferrerOfRequest (contents: WebContents, url: string): Navi
   return sent === undefined || sent === '' ? undefined : referrerAlreadySent(sent, url)
 }
 
+/** The referrer the document each tab shows was loaded with, for the loads that show the same document again in another view. */
+const shown = new WeakMap<WebContents, { readonly key: string, readonly referrer: NavigationReferrer | undefined }>()
+
+/** The main frame of `contents` committed `url`: takes the referrer its request carried (`takeReferrerOfRequest`) and keeps it as the shown document's. */
+export function noteCommittedReferrer (contents: WebContents, url: string): NavigationReferrer | undefined {
+  const referrer = takeReferrerOfRequest(contents, url)
+  shown.set(contents, { key: documentKey(url), referrer })
+  return referrer
+}
+
+/** The referrer the document `contents` shows was loaded with, when it is the document at `url`: loading that same address again, as a reload would, is sent it. Undefined for any other address. */
+export function referrerOfShownDocument (contents: WebContents, url: string): NavigationReferrer | undefined {
+  const known = shown.get(contents)
+  return known?.key === documentKey(url) ? known.referrer : undefined
+}
+
 /**
  * The `Referrer-Policy` the document that `contents` loaded at `documentUrl` came with (empty when it had none), or undefined
  * when its response was not seen: a page a service worker answered, or one loaded before this watch ran. A document Orivon's own

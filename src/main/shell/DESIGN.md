@@ -27,4 +27,9 @@ the swap that gives a site the app flag has no such view to return to, since the
 Only the origin the page was read from receives it, once, and only in a view built for it, which alone pays a synchronous call (`--orivon-session-storage-carry`). A report past what Chromium keeps for an
 origin (10 MiB, two bytes to a character) or of a shape no page makes is dropped whole, with a log line, never cut. A swap reads before it is made, so for the moment the page is asked (a few
 milliseconds; `READ_TIMEOUT_MS` is its ceiling, *provisional*) the tab still shows the old view, and the swap is not made if the tab has moved on by then. A page that does not answer in time is swapped without its storage.
-What is not carried: the storage of an origin other than the one the old page shows, which no page can read, and a page's that does not answer in time. A typed address, a tunnel choice and a woken tab swap views without asking for it.
+What is not carried: the storage of an origin other than the one the old page shows, which no page can read, and a page's that does not answer in time. A tunnel choice and a woken tab swap views without asking for it.
+
+**An address typed into the tab that the page already shows is loaded again as a reload would be.** The first-visit answer that lets a site in reaches the new view
+through the address bar's own path (`repartitionForTarget`, [`load-in-tab.ts`](load-in-tab.ts)), not through a commit, so that path carries the same two things: the
+page's sessionStorage, and the referrer its load was sent (`referrerOfShownDocument`, kept at each commit, only for the address the page is at). Any other typed address is a new load of the person's and is sent none; a step
+through history goes to a page the view no longer holds, and carries neither.
