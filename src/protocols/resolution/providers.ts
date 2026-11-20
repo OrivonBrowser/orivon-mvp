@@ -4,7 +4,7 @@
 
 import type { StepReport } from './progress.js'
 import type { ContentIdentity, ContentRoot, NameRecord, PointerStep, RecordType, ResolutionError, SourceChecks, SourceFailure } from './records.js'
-import type { FolderEntries } from './folder.js'
+import type { EntryStat, FolderEntries } from './folder.js'
 
 /**
  * Where a name lives: a top-level domain, `.eth`, whose names are hosts; or
@@ -140,6 +140,8 @@ export interface MountedSite {
   open: (path: string, range?: GatherRange, signal?: AbortSignal, report?: StepReport, query?: string) => Promise<GatheredFile>
   /** The entries of the folder at `path`, each typed, which a scan of the whole content needs: `open` of a folder answers a page made for people. Offered by a protocol whose content is folders and files (IPFS). Throws a ResolutionError. */
   folder?: (path: string, signal?: AbortSignal) => Promise<FolderEntries>
+  /** Whether `path` is a file or a folder, and its size, with no file read and no folder walked. Offered by the protocol that offers `folder`. Throws a ResolutionError; `not-found` for a missing path. */
+  stat?: (path: string, signal?: AbortSignal) => Promise<EntryStat>
   ddoc: () => DdocReport
 }
 
