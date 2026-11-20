@@ -185,7 +185,7 @@ file wraps `WakeLock.prototype.request` to remember the sentinels it hands out, 
 the lock only to a tab's top frame (`ADR-0090`) for this reason: a frame has no such wrapper. Taking the wrapper out
 leaves the grant unsafe, and `test/app-behaviours/e2e-app-wake-lock.test.ts` is the check that fails.
 
-**[`no-drag-regions.ts`](no-drag-regions.ts) makes every element `no-drag`, on purpose, and that costs a little.** Electron's hit test answers "caption" for the rectangles a page reports, and it runs before the page sees a press, so only a press from the display shows the bug (a debugger click does not). No selector narrower than `*` is complete: a region carves out only boxes that say `no-drag` after it, so any control, custom click target or shadow-tree element inside a drag region would stay dead. Measured on a page that re-lays-out every frame, main-thread time per frame went from 8.4 to 10.1 ms at 3,000 nodes and from 50 to 63 ms at 30,000, with layout and style time unchanged; one fixed, viewport-sized `no-drag` box last in the document recovers none of it at 3,000 nodes, so the cost is a document having any region at all, not the per-element part. A page that does not re-lay-out each frame pays nothing per frame. Detecting a declared drag region first (stylesheets, inline styles) would avoid the cost, and would miss rules a script inserts later.
+**Why [`no-drag-regions.ts`](no-drag-regions.ts) makes every element `no-drag`, and why a thrown function's words travel beside its code:** [DESIGN.md](DESIGN.md).
 
 **[`integration-host-surface.ts`](integration-host-surface.ts)'s `progress` is paced and cleaned in the page's own world before a line
 leaves it, for every call alike.** Per call it sends at most four lines in any second and keeps only the latest of those it had to hold
@@ -194,8 +194,3 @@ that skipped it would take measurably less time and so tell its integration that
 forgets a call when its reply or its cancel is posted. The function the integration holds never throws and returns nothing whatever it is
 given (`integration-host-world.ts`'s `progressFor` passes strings and numbers on and nothing else). A call from outside the page, in the
 component seam, is given a function that does nothing: it serves no load.
-
-**[`integration-host-world.ts`](integration-host-world.ts) carries a thrown function's words out beside its code.** A function of an integration that throws is answered with the code it
-threw (`'unavailable'` for any other) and, when the thrown value is a text or an `Error`, its message, cut at 2,048 characters in the page's own world; `integration-host-surface.ts` cleans
-it again (control characters and runs of white space become one space) and posts it as the `detail` of the failed reply. Main writes it to the debugging log and never hands it to the asker. A
-message that is missing, is no text or cannot be read (a getter that throws) is left out, and the call is answered as it always was.
