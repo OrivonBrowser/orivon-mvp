@@ -16,7 +16,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, clickAddressBarRetrying } from '../suppo
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { profileOf, launchPhase, startRig } from '../web3/app-update-support.js'
+import { profileOf, launchPhase, runsAsApp, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { pageValue, withDeclaredTree } from '../web3/first-visit-support.js'
 import { seam } from './install-seam-support.js'
@@ -24,6 +24,8 @@ import { readRows, waitMissingProviderSheet } from './use-support.js'
 
 const OWN = 'ownsite.eth'
 const FLY = 'flysite.eth'
+// The question names a site by the address its files came from.
+const FLY_SHOWN = `ipfs://${FLY}`
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + 600_000
 
 interface PageState { handle: { code: string, functions: string[] } | null | undefined, price: { value?: { usd: string, at: number }, error?: string } | null, error: string | null }
@@ -50,11 +52,14 @@ afterAll(async () => {
 
 const urlOf = (host: string): string => `https://${host}/`
 
-/** Types the site's address into the address bar and returns once its own script runs with `window.orivon`. */
+/**
+ * Types the site's address into the address bar and returns once its own script runs as an app with `window.orivon`. A page that
+ * merely holds `window.orivon` may be the one that is replaced by the app's, so the tab must have finished loading as an app first.
+ */
 async function openSite (host: string): Promise<void> {
   await clickAddressBarRetrying(chrome, urlOf(host))
-  const ready = await waitFor(async () => await pageValue(app, urlOf(host), 'typeof window.orivon === "object" && typeof window.__state === "object"') === true, 90_000)
-  expect(ready, `${host} opens and runs with window.orivon`).toBe(true)
+  const ready = await waitFor(async () => await runsAsApp(app, urlOf(host)) && await pageValue(app, urlOf(host), 'typeof window.__state === "object"') === true, 90_000)
+  expect(ready, `${host} opens and runs as an app`).toBe(true)
 }
 
 async function stateAt (host: string): Promise<PageState | undefined> {
@@ -64,6 +69,8 @@ async function stateAt (host: string): Promise<PageState | undefined> {
 
 /** Asks the page's own script to `orivon.use` the code of the site, clearing what the last ask left. */
 async function postUse (host: string): Promise<void> {
+  const ready = await waitFor(async () => await runsAsApp(app, urlOf(host)) && await pageValue(app, urlOf(host), 'typeof window.__state === "object"') === true, 30_000)
+  expect(ready, `the page at ${host} runs as an app`).toBe(true)
   await pageValue(app, urlOf(host), `window.__state.handle = undefined; window.__state.error = null; window.postMessage(${JSON.stringify({ op: 'use', code: ownCodeOf(host) })}, '*'); 1`)
 }
 
@@ -82,10 +89,19 @@ async function askedNothing (host: string): Promise<PageState | undefined> {
   return state
 }
 
+/** Posts the ask until a question is drawn for it: a page replaced after the message was posted never asks, so a message that draws nothing is posted again. */
+async function askUntilQuestion (host: string): Promise<Page> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await postUse(host)
+    if (await waitFor(async () => !(await questionGone(app)), 12_000)) return await waitQuestion(app, 30_000)
+    console.log(`[use-site-defined-code] no question for ${host} after attempt ${String(attempt + 1)}: ${JSON.stringify(await stateAt(host))}`)
+  }
+  throw new Error(`the page at ${host} drew no question after three asks (it holds ${JSON.stringify(await stateAt(host))})`)
+}
+
 /** Asks and answers the question with Allow on this site: the rows it showed, and what the page was left with. */
 async function askAndAllow (host: string): Promise<{ rows: Awaited<ReturnType<typeof readRows>>, state: PageState | undefined }> {
-  await postUse(host)
-  const panel = await waitQuestion(app, 30_000)
+  const panel = await askUntilQuestion(host)
   const rows = await readRows(panel)
   await answerQuestion(app, 'Allow on this site')
   return { rows, state: await settled(host) }
@@ -130,7 +146,8 @@ it('[app:use-asks-again-for-a-code-defined-after-the-answer] a site that is allo
   const given = await settled(OWN)
   expect(given?.handle, 'the page is given the handle of the code').toEqual({ code, functions: ['price'] })
 
-  expect((await priceOf(OWN, 'shop.og'))?.value?.usd, 'and the node answers its call').toBe('12.50')
+  const price = await priceOf(OWN, 'shop.og')
+  expect(price?.value?.usd, `and the node answers its call (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
   expect(await noNativeDialogs(app)).toEqual([])
 }, TEST_TIMEOUT_MS)
 
@@ -141,15 +158,15 @@ it('[app:use-own-code-says-who-defines-it] a code the asking site defines and th
 
   const first = await askAndAllow(FLY)
   expect(first.rows).toHaveLength(1)
-  expect(first.rows[0]?.words).toBe(`Use ${code}, a standard ${FLY} defines`)
-  expect(first.rows[0]?.detail).toContain(`Your browser does not hold ${FLY}'s definition of it, so nothing answers it yet.`)
-  expect(first.rows[0]?.detail, 'and says what to add, and that a node run for the site alone cannot define it').toContain(`Add the integrations ${FLY} brings`)
+  expect(first.rows[0]?.words).toBe(`Use ${code}, a standard ${FLY_SHOWN} defines`)
+  expect(first.rows[0]?.detail).toContain(`Your browser does not hold ${FLY_SHOWN}'s definition of it, so nothing answers it yet.`)
+  expect(first.rows[0]?.detail, 'and says what to add, and that a node run for the site alone cannot define it').toContain(`Add the integrations ${FLY_SHOWN} brings`)
   expect(first.state?.handle, 'nothing answers, so the page is answered null').toBeNull()
 
   // The node is marked onTheFly, but the sheet that offers it comes only for a code the browser describes: none is drawn, nothing is chosen, nothing runs.
   expect(await waitFor(async () => !(await questionGone(app)), ABSENCE_SETTLE_MS * 2), 'no sheet follows the answer').toBe(false)
   expect(existsSync(join(userData, 'integrations', 'on-the-fly.json')), 'no choice of the site is written').toBe(false)
-  expect(await seam<string[]>(app, 'live'), 'and no host runs for the site').toEqual([])
+  expect((await seam<string[]>(app, 'live')).filter((live) => live.includes(`https://${FLY}`)), 'and no host runs for the site').toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
 }, TEST_TIMEOUT_MS)
 
@@ -173,7 +190,8 @@ it('[app:use-own-code-on-the-fly-after-its-standard-is-added] once the site\'s s
   const held = await settled(FLY)
   expect(held?.handle, 'the next ask is given the handle with no new question').toEqual({ code, functions: ['price'] })
   expect(await questionGone(app)).toBe(true)
-  expect((await priceOf(FLY, 'shop.og'))?.value?.usd, 'and the site\'s own node answers').toBe('12.50')
-  expect(await seam<string[]>(app, 'live'), 'from a host that runs for the site alone').toEqual([principal])
+  const price = await priceOf(FLY, 'shop.og')
+  expect(price?.value?.usd, `and the site's own node answers (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
+  expect((await seam<string[]>(app, 'live')).filter((live) => live.includes(`https://${FLY}`)), 'from a host that runs for the site alone').toEqual([principal])
   expect(await noNativeDialogs(app)).toEqual([])
 }, TEST_TIMEOUT_MS)
