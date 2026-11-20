@@ -345,12 +345,12 @@ export interface TabRecord {
   internalPage: InternalPageId | null
   /** Set only on a preview's tab (`../preview/`), for as long as it lives: it never becomes a website's tab, is not filed in history, restored or put to sleep. */
   preview?: PreviewMark
-  /** The view of each app partition this tab has left, emptied to
-   * about:blank and kept, keyed by partition. Coming back reuses it: a
-   * page's sessionStorage lives in its view, and a fresh one would lose
-   * what the app left there, an OIDC login's state among it. Filled and
-   * emptied by tab-view.ts's repartitionView(); closing the tab closes
-   * whatever is still here. */
+  /** The views this tab has left, emptied to about:blank and kept, keyed by
+   * `parkKeyFor` (tab-parking.ts): one per app, and one for the websites of the
+   * shared session. Coming back reuses it: a page's sessionStorage lives in its
+   * view, and a fresh one would lose what the page left there, an OIDC login's
+   * state among it. Filled and emptied by tab-parking.ts's repartitionView();
+   * closing the tab closes whatever is still here. */
   parkedViews: Map<string, WebContentsView>
   /** Kept at the strip's start. Set by the pin feature; travels with the tab to another window. Absent reads as false: the factory sets it, a test's hand-made record need not. */
   pinned?: boolean

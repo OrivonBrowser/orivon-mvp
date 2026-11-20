@@ -287,12 +287,16 @@ describe('TabManager -- navigate() swaps a view only when entering or leaving an
     expect(partitionOf(createdViews[1] as RecordedView)).toBe(expected)
   })
 
-  it('closes the OLD view\'s webContents when a swap leaves the default session -- no leaked WebContentsView per navigation', () => {
+  it('keeps the OLD view when a swap leaves the default session, and closes it with the tab -- no leaked WebContentsView per navigation', () => {
     const manager = newManager(ctxWithRegisteredOrigins('https://b.example'))
     const id = manager.createTab('https://a.example/')
     manager.navigate(id, 'https://b.example/')
 
-    expect((createdViews[0] as RecordedView).webContents.close).toHaveBeenCalledTimes(1)
+    const old = createdViews[0] as RecordedView
+    expect(old.webContents.close).not.toHaveBeenCalled()
+    expect(old.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
+    manager.closeTab(id)
+    expect(old.webContents.close).toHaveBeenCalledTimes(1)
   })
 
   it('does NOT forget the tab when the OLD (swapped-out) view is destroyed -- the tab is not closing', () => {
@@ -535,13 +539,15 @@ describe('TabManager -- did-navigate repartitions a tab for a redirect, link, fo
     expect(createdViews).toHaveLength(1)
   })
 
-  it('closes the OLD view\'s webContents on a did-navigate-triggered swap -- no leaked WebContentsView', () => {
+  it('keeps the OLD view on a did-navigate-triggered swap, and closes it with the tab -- no leaked WebContentsView', () => {
     const manager = newManager(ctxWithRegisteredOrigins('https://b.example'))
-    manager.createTab('https://a.example/')
+    const id = manager.createTab('https://a.example/')
     const view = createdViews[0] as RecordedView
 
     view.webContents.emit('did-navigate', {}, 'https://b.example/')
 
+    expect(view.webContents.close).not.toHaveBeenCalled()
+    manager.closeTab(id)
     expect(view.webContents.close).toHaveBeenCalledTimes(1)
   })
 
@@ -596,7 +602,7 @@ describe('TabManager -- a tab coming back to an app it left gets the app\'s own 
     expect(app.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
   })
 
-  it('shows the kept view again when the provider sends the tab back, and closes the provider\'s', () => {
+  it('shows the kept view again when the provider sends the tab back, and keeps the provider\'s', () => {
     const { manager, app, provider } = leftForProvider()
 
     provider.webContents.emit('did-navigate', {}, `${APP}/callback?code=1`)
@@ -605,7 +611,8 @@ describe('TabManager -- a tab coming back to an app it left gets the app\'s own 
     expect(manager.activeWebContents()).toBe(app.webContents)
     expect(app.webContents.loadURL).toHaveBeenLastCalledWith(`${APP}/callback?code=1`)
     expect(fakeContentView.addChildView).toHaveBeenLastCalledWith(app)
-    expect(provider.webContents.close).toHaveBeenCalledTimes(1)
+    expect(provider.webContents.close).not.toHaveBeenCalled()
+    expect(provider.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
     expect(manager.getState().tabs).toHaveLength(1)
   })
 
@@ -644,14 +651,15 @@ describe('TabManager -- a tab coming back to an app it left gets the app\'s own 
     expect(manager.getState().tabs[0]?.canGoBack).toBe(true)
   })
 
-  it('acts for the tab again once it is back: leaving a second time swaps as the first did', () => {
+  it('acts for the tab again once it is back: leaving a second time swaps as the first did, to the provider\'s kept view', () => {
     const { manager, app, provider } = leftForProvider()
     provider.webContents.emit('did-navigate', {}, `${APP}/callback`)
 
     app.webContents.emit('did-navigate', {}, 'https://idp.example/logout')
 
-    expect(createdViews).toHaveLength(3)
-    expect(manager.activeWebContents()).toBe((createdViews[2] as RecordedView).webContents)
+    expect(createdViews).toHaveLength(2)
+    expect(manager.activeWebContents()).toBe(provider.webContents)
+    expect(app.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
   })
 
   it('ignores the kept view\'s own events while the tab is away', () => {
