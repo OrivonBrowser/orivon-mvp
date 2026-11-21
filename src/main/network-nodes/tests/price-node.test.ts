@@ -181,7 +181,7 @@ describe('the price node as a built-in', () => {
     return { standards, asked, ask }
   }
 
-  it('is one row of the Network nodes list, keyed ETH_PRICE_0_1, that answers both prices and uses the Ethereum node\'s reads, with no hand-written note beside the code it uses', () => {
+  it('is one row of the Nodes list, keyed ETH_PRICE_0_1, that answers both prices and uses the Ethereum node\'s reads, with no hand-written note beside the code it uses', () => {
     expect(NETWORK_NODE_PROVIDERS[PRICE_NODE_ID]).toBe(PRICE_PROVIDER_ID)
     expect(networkNodeRows().filter((row) => row.id === PRICE_NODE_ID)).toEqual([
       { builtIn: true, id: PRICE_NODE_ID, type: 'network-node', key: 'ETH_PRICE_0_1', name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }], installedAt: 0 }

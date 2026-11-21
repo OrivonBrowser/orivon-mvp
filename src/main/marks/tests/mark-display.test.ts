@@ -89,7 +89,7 @@ describe('drawOf', () => {
   })
 
   it('carries no warned for a bound that kept the lookup from asking, which no provider warned about', () => {
-    for (const reason of ['over-cap', 'over-allowance', 'names-nothing', 'not-judged', 'no-grant'] as const) {
+    for (const reason of ['over-cap', 'over-allowance', 'names-nothing', 'not-judged', 'no-grant', 'standard-off'] as const) {
       const draw = drawOf(0, 1, neutralOutcome(reason), true)
       expect(draw.warned).toBe(false)
       expect(Object.keys(draw.result ?? {})).toEqual(['graded'])
@@ -148,6 +148,12 @@ describe('cardOf', () => {
   it('names no provider and lists no warning for a page without the grant, and says why', () => {
     const card = cardOf('ipfs://bafy', 'https://shop.example', false, askedOutcome(judged(4, { warnings: [{ by: 'Guard', kind: 'phishing' }] })), false)
     expect(card).toMatchObject({ graded: 'unscored', provider: null, why: 'no-grant', warnings: [] })
+  })
+
+  it('says Web3 Score is turned off for a page that holds the grant, with the same neutral mark and no provider', () => {
+    const card = cardOf('ipfs://bafy', 'https://shop.example', true, neutralOutcome('standard-off'), false)
+    expect(card).toMatchObject({ graded: 'unscored', level: null, provider: null, why: 'standard-off', warnings: [] })
+    expect(readMarkCard(JSON.parse(JSON.stringify(card)))).toMatchObject({ why: 'standard-off' })
   })
 
   it('shows a hostile subject safely: reordering and invisible characters replaced, a long one cut', () => {

@@ -12,7 +12,7 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
 import { runPhase } from '../support/e2e-helpers.js'
-import { openPlace, pressArmed, rowNamed } from '../support/integrations-page-support.js'
+import { chooseCode, openPlace, pressArmed, rowNamed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { launchShell } from '../support/qa-helpers.js'
 import { answerQuestion, nativeDialogsAsked, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs } from '../support/question-support.js'
@@ -26,6 +26,8 @@ afterAll(async () => {
 })
 
 const TEST_TIMEOUT_MS = 360_000
+/** The code the folder's node serves: the Nodes page draws the providers of one code at a time. */
+const NODE_CODE = 'ETH_NET_0_1_READONLY'
 const SOURCE_FACT = 'Source: a folder on this computer, loaded for testing. No site publishes it.'
 const NO_MANIFEST = 'Orivon cannot load this folder: the files hold no /.well-known/orivon.json.'
 const BLURB = 'Load a folder on this computer as an integration, through the normal install. For developers: what runs is the copy taken when the folder is loaded, never the live folder.'
@@ -85,7 +87,8 @@ it('loads a folder through the install, reloads it through the update path, and 
       check('(e) the index line counts the folder', await waitFor(async () => await unpackedCount(page) === '1'))
 
       // (f) The node's row is in its type's list, an unpacked row and not a built-in.
-      await openPlace(page, 'Network nodes')
+      await openPlace(page, 'Nodes')
+      await chooseCode(page, NODE_CODE)
       const row = rowNamed(page, 'Chain node').first()
       check('(f) the node is listed', await waitFor(async () => await rowNamed(page, 'Chain node').count() >= 1))
       check(`(f) it wears Unpacked and the folder, never Built in (${await row.locator('.row-origin').textContent()})`, (await row.locator('.row-origin').textContent()) === 'Unpacked \u00b7 names-site')
@@ -114,7 +117,8 @@ it('loads a folder through the install, reloads it through the update path, and 
       check(`(h) the card shows the new hash (${hash2}; now ${(await readCard(card)).bundle})`, movedOnce)
       check('(h) no question was asked', await questionGone(app))
       check('(h) the provider ids follow the new hash', JSON.stringify(await idsOf(card)) === JSON.stringify(providersOf(hash2)))
-      await openPlace(page, 'Network nodes')
+      await openPlace(page, 'Nodes')
+      await chooseCode(page, NODE_CODE)
       check('(h) the node is Working', await waitFor(async () => ((await rowNamed(page, 'Chain node').first().locator('.row-health').textContent().catch(() => null)) ?? '').includes('Working')))
       await openPlace(page, 'Unpacked')
 
@@ -179,7 +183,8 @@ it('loads a folder through the install, reloads it through the update path, and 
       check('(l) the first press arms Remove', await waitFor(async () => (await remove.textContent()) !== 'Remove'))
       await pressArmed(remove)
       check('(l) the card is gone', await waitFor(async () => await card.count() === 0, 60_000))
-      await openPlace(page, 'Network nodes')
+      await openPlace(page, 'Nodes')
+      await chooseCode(page, NODE_CODE)
       check('(l) the row is gone', await waitFor(async () => await rowNamed(page, 'Chain node').count() === 0))
       check('(l) installed.json and grants.json no longer name the origin', await waitFor(() => readInstalledEntries(userData).every((entry) => entry.origin !== folder.origin) && readStoredGrants(userData).every((record) => record.origin !== folder.origin)))
       check('(l) unpacked.json no longer has the folder', await waitFor(() => writtenFolders(userData).length === 0))

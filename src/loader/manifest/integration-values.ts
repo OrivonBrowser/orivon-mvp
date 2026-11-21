@@ -69,13 +69,13 @@ export function present (raw: Fields, key: string): unknown {
   return ownProperty(raw, key, isAny)
 }
 
-/** A string of 1 to `max` characters with nothing a person cannot see, or undefined when absent. */
-export function optionalText (raw: Fields, path: string, key: string, max = MAX_TEXT): string | undefined {
+/** A string of 1 to `max` characters with nothing a person cannot see (a line break only when `lineBreaks`), or undefined when absent. */
+export function optionalText (raw: Fields, path: string, key: string, max = MAX_TEXT, lineBreaks = false): string | undefined {
   const value = present(raw, key)
   if (value === undefined) return undefined
   if (typeof value !== 'string') reject(`${path}.${key} must be a string, got ${describeValue(value)}`)
   if (value.length === 0 || value.length > max) reject(`${path}.${key} must be 1-${String(max)} characters, got ${String(value.length)}`)
-  if (UNSAFE_TEXT_CHARS.test(value)) reject(`${path}.${key} contains an unsafe character (a control code, bidi override or zero-width character)`)
+  if (UNSAFE_TEXT_CHARS.test(lineBreaks ? value.replaceAll('\n', '') : value)) reject(`${path}.${key} contains an unsafe character (a control code, bidi override or zero-width character)`)
   if (value.trim().length === 0) reject(`${path}.${key} must contain a non-whitespace character`)
   return value
 }

@@ -1,41 +1,55 @@
-// The index: every place of the section as one row (its glyph, its name, how many it holds, a dot when it needs the
-// person, a chevron), in the groups the registry gives, drawn when the address names the section itself. A row is a link
-// to its place. The registry's list is `INDEX` (../registry.ts); this file only draws what `indexGroups` works out.
+// The index of the section: the shelf of packages, then the types of integration as tiles that preview who provides each, drawn when the address names
+// the section itself. The registry's lines are `INDEX` (../registry.ts); this file composes what `indexGroups` works out with the shelf and the tiles.
 import { h, replaceChildren } from '../../shared/dom.js'
-import { chevronRightIcon } from '../../shared/icons.js'
-import { indexGroups } from '../index-model.js'
-import { addressOfRest } from '../section-path.js'
-import type { IndexItem, IndexLink, PageContext, PageView } from '../types.js'
+import { indexGroups, typeFacts } from '../index-model.js'
+import type { PageContext, PageView, IndexItem } from '../types.js'
+import { packageShelf } from './package-shelf.js'
+import type { Shelf, ShelfScroll } from './package-shelf.js'
+import { indexKey, typeTiles } from './type-tiles.js'
 
-/** The key under which a redraw gives the keyboard back to the row of `id`. */
-export const indexKey = (id: string): string => `index:${id}`
-
-function indexRow (link: IndexLink, ctx: PageContext): HTMLElement {
-  const address = addressOfRest(link.rest)
-  const row = h('a', {
-    className: 'index-row',
-    href: address,
-    onclick: (event: MouseEvent) => { event.preventDefault(); ctx.navigate(address) }
-  },
-  link.icon(),
-  h('span', { className: 'index-label', textContent: link.label }),
-  link.attention ? h('span', { className: 'dot warn', title: 'Something needs your attention' }) : null,
-  link.count === null ? null : h('span', { className: 'index-count', textContent: String(link.count) }),
-  chevronRightIcon())
-  row.dataset['focus'] = indexKey(link.id)
-  if (link.attention) row.setAttribute('aria-label', `${link.label}, something needs your attention`)
-  return row
-}
+export { indexKey }
 
 export function indexView (items: ReadonlyArray<IndexItem | 'separator'>): PageView {
+  const types = typeFacts(items)
+  const scroll: ShelfScroll = { left: 0 }
+  let shelf: Shelf | undefined
+  let drawnWith: PageContext | undefined
+
   return {
     render: (root, _place, ctx) => {
-      const index = h('nav', { className: 'index' },
-        ...indexGroups(items, ctx.snapshot).map((group) => h('ul', { className: 'index-list' }, ...group.map((link) => h('li', null, indexRow(link, ctx))))))
-      index.setAttribute('aria-label', 'Sections of Integrations')
-      replaceChildren(root, index)
+      drawnWith = ctx
+      shelf?.dispose()
+      const groups = indexGroups(items, ctx.snapshot)
+      shelf = packageShelf(ctx, types, scroll)
+      // Unpacked is where folders are loaded for testing, not a kind of integration: the count leaves it out, as it leaves out Health.
+      const kinds = (groups[0] ?? []).filter((item) => item.place.view !== 'unpacked').length
+      const section = h('section', { className: 'pwo-section pwo-types' },
+        h('div', { className: 'pwo-sech' }, h('h2', { className: 'cond', id: 'pwo-types-h', textContent: 'Integration types' }), h('span', { textContent: `${String(kinds)} types` })),
+        typeTiles(groups, ctx))
+      section.setAttribute('aria-labelledby', 'pwo-types-h')
+      replaceChildren(root, h('div', { className: 'pwo-index' }, shelf.element, section))
+      shelf.restore()
+      // The cards are read while the index is on show: a change that arrives meanwhile draws once more.
+      void ctx.packages.refresh().then((changed) => { if (changed) ctx.repaint() })
     },
-    // A line of the index shows a count and a dot, never a mark.
-    remark: () => true
+    leave: () => {
+      shelf?.dispose()
+      shelf = undefined
+      drawnWith = undefined
+      scroll.left = 0
+    },
+    // A verdict that lands changes no tile, but it can change the Web3 mark of a card: the cards are read again and the new marks are shown on the cards that stand, so a press on
+    // one is never cut by a card drawn again; the index is drawn again only when a card changed in some other way.
+    remark: () => {
+      const ctx = drawnWith
+      if (ctx !== undefined) {
+        void ctx.packages.refresh().then((changed) => {
+          if (!changed || drawnWith !== ctx) return
+          if (ctx.packages.marksOnly) shelf?.showMarks(ctx.packages.cards)
+          else ctx.repaint()
+        })
+      }
+      return true
+    }
   }
 }

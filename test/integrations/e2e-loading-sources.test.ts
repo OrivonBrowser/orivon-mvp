@@ -57,7 +57,7 @@ async function drawnRows (view: Page): Promise<LoadingRow[]> {
     badge: row.querySelector('.lo-badge')?.textContent ?? '',
     source: row.querySelector('.lo-source')?.textContent ?? '',
     note: row.querySelector('.lo-note-text')?.textContent ?? '',
-    mode: row.querySelector('.segmented button[aria-pressed="true"]')?.textContent ?? ''
+    mode: row.querySelector('.lo-switch')?.getAttribute('aria-checked') !== 'true' ? 'off' : row.querySelector('.lo-ask')?.getAttribute('aria-pressed') === 'true' ? 'ask' : 'on'
   })), ROWS)
 }
 
@@ -122,7 +122,7 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
       check(`the installed row sits right below the IPFS gateways row (${ids.join(', ')})`, ids.indexOf(ROW) >= 0 && ids.indexOf(ROW) === ids.indexOf('ipfs-gateways') + 1)
       const drawn = rows.find((row) => row.id === ROW)
       const host = new URL(mirror.url).host
-      check(`it reads the IPFS badge, the name its declaration gave, a verified note naming the server, and On (${JSON.stringify(drawn)})`, drawn?.badge === 'IPFS' && drawn.source === SOURCE_NAME && drawn.note.startsWith('Verified.') && drawn.note.includes(host) && drawn.mode === 'On')
+      check(`it reads the IPFS badge, the name its declaration gave, a verified note naming the server, and on (${JSON.stringify(drawn)})`, drawn?.badge === 'IPFS' && drawn.source === SOURCE_NAME && drawn.note.startsWith('Verified.') && drawn.note.includes(host) && drawn.mode === 'on')
       check('the server was asked for nothing before a name needed it', mirror.requests.length === 0, JSON.stringify(mirror.requests))
 
       // A name the gateways do not have loads from the installed source.
@@ -149,8 +149,8 @@ it('[app:eth-name-loads-from-installed-source] loads a name from the IPFS source
 
       // Off: a name only that server has does not load, and the server is not asked.
       const again = await openIntegrations(app, chrome, '/loading')
-      await again.locator(`${ROWS}[data-id="${ROW}"] .segmented button`, { hasText: 'Off' }).click()
-      check('the row reads Off', await waitFor(async () => (await drawnRows(again)).find((row) => row.id === ROW)?.mode === 'Off', 10_000))
+      await again.locator(`${ROWS}[data-id="${ROW}"] .lo-switch`).click()
+      check('the row reads Off', await waitFor(async () => (await drawnRows(again)).find((row) => row.id === ROW)?.mode === 'off', 10_000))
       const requestsOff = mirror.requests.length
       const offLoad = await open('second.eth', ERROR_TITLE)
       check(`with the row Off second.eth does not load (${offLoad.title})`, offLoad.ok)

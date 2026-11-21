@@ -2,6 +2,7 @@
   "format": "orivon-standard/1",
   "code": "ETH_NET_0_1",
   "kind": "network-node",
+  "nodeKind": "chain",
   "title": "Ethereum network",
   "waitWords": "your Ethereum node",
   "description": "Read the Ethereum chain, and send a transaction already signed.",

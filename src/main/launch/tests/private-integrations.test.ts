@@ -12,6 +12,7 @@ import { hostPartition } from '../../integration-host/host-partition.js'
 import { bundleFolder } from '../../integrations/bundle-folder.js'
 import { askEachTimeRow } from '../../integrations/builtins/link-schemes.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { createPackageNames } from '../../integrations/package-names.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import type { RevocationList } from '../../../integrations/revocations.js'
@@ -466,6 +467,47 @@ describe('the revocation list a private session starts with', () => {
     expect(copied).toEqual(['https://site.example#node'])
     expect(messages.some((message) => message.includes('revocation list could not be copied'))).toBe(true)
     expect(existsSync(join(into, 'integrations', 'revocations.json'))).toBe(false)
+  })
+})
+
+describe('the package names a private session starts with', () => {
+  const names = join('integrations', 'package-names.json')
+  const NAMES = JSON.stringify({ version: 1, packages: [{ origin: ORIGIN, name: 'com.example.site', title: 'Site' }] })
+  const keep = (): void => {
+    mkdirSync(join(from, 'integrations'), { recursive: true })
+    writeFileSync(join(from, names), NAMES)
+  }
+
+  it('are the profile\'s, copied beside the integrations, so the session shows a package under the name it was added under', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    keep()
+    copyPrivateIntegrations(from, into, { log })
+    expect(readFileSync(join(into, names), 'utf8')).toBe(NAMES)
+    expect(createPackageNames({ userData: into, writable: false, log }).of(ORIGIN)?.name).toBe('com.example.site')
+  })
+
+  it('are copied when no integration is, and are not made up when the profile has none', () => {
+    expect(copyPrivateIntegrations(from, into, { log })).toEqual([])
+    expect(existsSync(join(into, names))).toBe(false)
+    keep()
+    copyPrivateIntegrations(from, into, { log })
+    expect(existsSync(join(into, names))).toBe(true)
+  })
+
+  it('do not keep a private window from opening when they cannot be copied, and the session then names a package by its site', () => {
+    install(node, 'IPFS_0_1', { allow: true })
+    keep()
+    const copied = copyPrivateIntegrations(from, into, {
+      log,
+      copyFile: (source, target) => {
+        if (target.endsWith('package-names.json')) throw new Error('EBUSY')
+        mkdirSync(dirname(target), { recursive: true })
+        copyFileSync(source, target)
+      }
+    })
+    expect(copied).toEqual(['https://site.example#node'])
+    expect(messages.some((message) => message.includes('names of packages could not be copied'))).toBe(true)
+    expect(existsSync(join(into, names))).toBe(false)
   })
 })
 

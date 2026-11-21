@@ -103,7 +103,7 @@ async function detailOf (running: ElectronApplication, chrome: Page, id: string)
   return await page.evaluate(() => ({
     // The actions section holds what only an added row has: removing it and asking its site for an update.
     sections: [...document.querySelectorAll('section.entry-section')].filter((section) => section.id !== 'section-actions').map((section) => `${section.id}: ${section.querySelector('h3')?.textContent ?? ''}`),
-    uses: [...document.querySelectorAll('#section-uses .entry-use-line')].map((use) => (use.textContent ?? '').trim())
+    uses: [...document.querySelectorAll('#section-uses .use-row')].map((use) => (use.textContent ?? '').trim())
   }))
 }
 

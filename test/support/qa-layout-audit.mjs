@@ -93,6 +93,15 @@ export function layoutAudit (options = {}) {
       cx = Math.min(cx, c.right - 1)
       cy = Math.min(cy, c.bottom - 1)
       if (cx < r.left || cy < r.top) continue
+      // A control scrolled out of an outer clip (a page's body, under the header above it) is out of view, whichever clip is nearer.
+      let outOfOuter = false
+      for (let p = clip.parentElement; p !== null && p !== document.documentElement; p = p.parentElement) {
+        const so = getComputedStyle(p)
+        if (so.overflowX === 'visible' && so.overflowY === 'visible') continue
+        const o = p.getBoundingClientRect()
+        if (cx < o.left || cx > o.right || cy < o.top || cy > o.bottom) { outOfOuter = true; break }
+      }
+      if (outOfOuter) continue
     }
     const hit = document.elementFromPoint(cx, cy)
     if (hit !== null && !el.contains(hit) && !hit.contains(el)) add('overlapped-control', el, `covered by ${describe(hit)} at ${Math.round(cx)},${Math.round(cy)}`)

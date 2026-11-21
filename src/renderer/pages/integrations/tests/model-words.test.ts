@@ -45,8 +45,8 @@ describe('how a connection is doing', () => {
     expect(healthWords(row({ state: 'failing', reason: 'timeout' }), NOW).words).toBe('Failing')
   })
 
-  it('says a row turned off in Network nodes is turned off, whatever its health', () => {
-    expect(healthWords(row({ on: false, state: 'failing', reason: 'connection', since: at(9, 5) }), NOW)).toEqual({ tone: 'idle', words: 'Turned off in Network nodes' })
+  it('says a row turned off in Nodes is turned off, whatever its health', () => {
+    expect(healthWords(row({ on: false, state: 'failing', reason: 'connection', since: at(9, 5) }), NOW)).toEqual({ tone: 'idle', words: 'Turned off in Nodes' })
   })
 
   it('puts the date before the time of a moment that is not today', () => {

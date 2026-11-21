@@ -7,7 +7,7 @@ import type { PageContext, TypeView } from '../types.js'
 import { IDLE_WORDS, cryptoEnd } from '../wallet-words.js'
 import { command } from './command.js'
 import { defaultBadge, defaultButton } from './row.js'
-import { typeList } from './type-list.js'
+import { putFirst, typeList } from './type-list.js'
 
 const DETAIL_ID = 'agent-switch-detail'
 /** The address hash that gives the switch the keyboard, as the Settings link of the side panel's notice asks. */
@@ -52,7 +52,7 @@ export const aiAgentView: TypeView = {
   render: (root, info, ctx, place) => {
     list.render(root, info, ctx, place)
     const header = agentSwitch(ctx)
-    if (header !== null) root.querySelector('.type-blurb')?.after(header)
+    if (header !== null) putFirst(root, header)
   },
   ...(list.leave === undefined ? {} : { leave: list.leave }),
   // The switch above the list shows no mark.

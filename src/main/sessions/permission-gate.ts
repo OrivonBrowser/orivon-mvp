@@ -10,6 +10,7 @@
 // style choice, and moving it back "for clarity" reopens the gap.
 import { join } from 'node:path'
 import { app, session, type BaseWindow, type Session, type WebContents } from 'electron'
+import { originFromUrl } from '../../broker/policy/origin.js'
 import type { Subsystem } from '../registry.js'
 import { noteExclusiveAccess, type ExclusiveAccess } from '../shell/exclusive-access-notice.js'
 import { confirmExternalLink } from '../shell/external-link-prompt.js'
@@ -18,8 +19,10 @@ import { EXCLUSIVE_ACCESS, isAllowed } from './allowed-permissions.js'
 import { handleDevicePermission } from './device-permission-handler.js'
 import { handleDisplayMedia } from './display-media-handler.js'
 import { createExternalLinks, type BuiltInLinkSource, type LinkRouting } from './external-links.js'
+import { createGuiLinks } from './gui-links.js'
 import { askSite } from '../site-settings/ask-site.js'
 import { NotificationDecisions } from './notification-decisions.js'
+import { sitePopups } from '../site-settings/site-popups.js'
 import { siteAsks } from './site-asks.js'
 import { createSiteNotifications } from './site-notifications.js'
 import { allowTabCaptureMediaRequest } from './tab-capture-media.js'
@@ -49,11 +52,47 @@ export function configureProtocolOffer (offer: (scheme: string, url: string, fro
   protocolOffer = offer
 }
 
-const externalLinks = createExternalLinks({ windowShowing, confirm: async (_window, question, tab) => await confirmExternalLink({ contents: tab }, question), routing: () => linkRouting, offered: () => protocolOffer })
+let guiPageOpener: ((name: string, tab: WebContents) => void) | undefined
 
-/** The question an `openExternal` request raises, asked for a link the page opens itself (a `window.open`), with the same rules as a clicked one: true only when the person said yes. */
-export async function askExternalLink (tab: WebContents, url: string): Promise<boolean> {
-  return await externalLinks(tab, { externalURL: url, requestingUrl: tab.getURL() })
+/** Lets an `orvint://GUI/<package.name>` link open the GUI page of that package, in front and beside the tab it came from; published once the windows exist, and until then such a link opens nothing. */
+export function configureGuiLinks (open: (name: string, tab: WebContents) => void): void {
+  guiPageOpener = open
+}
+
+const guiLinks = createGuiLinks<WebContents>({
+  fresh: (tab) => sitePopups.personInput(tab),
+  spend: (tab) => sitePopups.spendInput(tab),
+  open: (name, tab) => {
+    if (guiPageOpener === undefined) throw new Error('the shell is not ready')
+    guiPageOpener(name, tab)
+  },
+  log: (line) => { console.warn(line) }
+})
+
+/**
+ * An `orvint:` link the page of `tab` opened with `window.open`: the same door, the same press, as a link it followed. `window.open` does not say which frame
+ * called it, so `ownPage` is whether the tab has no frame of another site at all (`ownPageOnly`). True only when the page of a package was opened.
+ */
+export function openGuiLink (tab: WebContents, url: string, ownPage: boolean): boolean {
+  return guiLinks(tab, url, originFromUrl(tab.getURL()), ownPage)
+}
+
+const externalLinks = createExternalLinks({
+  windowShowing,
+  confirm: async (_window, question, tab) => await confirmExternalLink({ contents: tab }, question),
+  routing: () => linkRouting,
+  // The press a link that skips the question needs: the same input the door of a package's page reads.
+  person: { fresh: (tab) => sitePopups.personInput(tab as unknown as WebContents), spend: (tab) => sitePopups.spendInput(tab as unknown as WebContents), pageOf: (tab) => originFromUrl((tab as unknown as WebContents).getURL()) },
+  offered: () => protocolOffer,
+  guiLink: (tab, url, from, ownPage) => { guiLinks(tab as unknown as WebContents, url, from, ownPage) }
+})
+
+/**
+ * The question an `openExternal` request raises, asked for a link the page opens itself (a `window.open`), with the same rules as a clicked one: true only when the person said yes,
+ * or when the scheme is set to go to the system and `byPerson` says a press of the person, already spent by the open, led to the link.
+ */
+export async function askExternalLink (tab: WebContents, url: string, byPerson: boolean): Promise<boolean> {
+  return await externalLinks(tab, { externalURL: url, requestingUrl: tab.getURL() }, { byPerson })
 }
 
 let notificationsBlocked: () => boolean = () => false

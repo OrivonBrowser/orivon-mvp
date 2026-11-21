@@ -35,14 +35,14 @@ export const CHECK_WORDS: Readonly<Record<Exclude<CheckOutcome, 'ok'>, string>> 
 
 /** What a request to the node that was in use says when it cannot be made. */
 export const NODE_WORDS = {
-  none: 'No node of yours is named in Settings, Swarm storage, so nothing was sent. Name one there, or choose Orivon\'s own node.',
-  unreachable: 'Orivon could not reach your Swarm node. Check that it is running and that its address in Settings, Swarm storage is right. Nothing was sent to any other node.',
-  token: 'Your Swarm node refused the token, or asks for one. Paste a token in Settings, Swarm storage. Nothing was sent to any other node.',
+  none: 'No node of yours is named on the Swarm package page, so nothing was sent. Name one there, or choose Orivon\'s own node.',
+  unreachable: 'Orivon could not reach your Swarm node. Check that it is running and that its address on the Swarm package page is right. Nothing was sent to any other node.',
+  token: 'Your Swarm node refused the token, or asks for one. Paste a token on the Swarm package page. Nothing was sent to any other node.',
   notReady: 'Your Swarm node is not ready yet: it is still finding peers or syncing. Try again in a moment. Nothing was sent to any other node.',
-  inside: 'The name of your Swarm node now leads to an address on this computer or a home network, so nothing was sent. Type its address as numbers in Settings, Swarm storage.',
-  connectedInside: 'The name of your Swarm node connected to an address on this computer or a home network, so its answer was thrown away unread. Type the node\'s address as numbers in Settings, Swarm storage.',
+  inside: 'The name of your Swarm node now leads to an address on this computer or a home network, so nothing was sent. Type its address as numbers on the Swarm package page.',
+  connectedInside: 'The name of your Swarm node connected to an address on this computer or a home network, so its answer was thrown away unread. Type the node\'s address as numbers on the Swarm package page.',
   unobserved: 'Orivon could not tell where the connection to the name of your Swarm node went, so its answer was thrown away unread. Try again in a moment.',
-  proxy: 'The proxy your system uses for the name of your Swarm node is on this computer or a home network, so nothing was sent. Type the node\'s address as numbers in Settings, Swarm storage.',
+  proxy: 'The proxy your system uses for the name of your Swarm node is on this computer or a home network, so nothing was sent. Type the node\'s address as numbers on the Swarm package page.',
   noStorage: 'Your Swarm node did not list its storage. Check that it is running and that the token is right, then try again.',
   noBatch: 'Your Swarm node has no usable postage batch for this. Buy one on your node (for example with swarm-cli stamp buy), wait for it to be usable, then publish again. Orivon does not pay for your node\'s storage.',
   notAgain: 'Your Swarm node answered, but what it holds under that reference is not the folder that was sent, so Orivon did not accept it.'

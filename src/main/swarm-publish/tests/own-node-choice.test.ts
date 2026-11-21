@@ -142,7 +142,7 @@ describe('uploading through the node the person named', () => {
     k.ownNode.stampsNow = []
     await expect(k.publisher.upload(call(), CID)).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('Your Swarm node lists no postage batch') as string })
     const notice = k.asked.find((spec) => spec.kind === 'notice')
-    expect(JSON.stringify(notice ?? {})).not.toContain('Settings, Swarm storage')
+    expect(JSON.stringify(notice ?? {})).not.toContain('Swarm package')
     expect(k.stats.reading().uploads).toMatchObject({ 'no-batch': 1 })
     expect(k.stats.reading().ownNode.uploads).toMatchObject({ 'no-batch': 1 })
   })

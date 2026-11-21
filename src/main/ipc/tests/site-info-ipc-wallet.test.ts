@@ -22,7 +22,7 @@ const webContents = { mainFrame: FRAME, ipc: { handle: (channel: string, fn: (ev
 const ORIGIN = 'https://app.example'
 const BASE: SiteInfo = { origin: ORIGIN, displayOrigin: ORIGIN, claimedName: undefined, homeDomain: undefined, update: undefined, asked: false, capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [] }
 
-const row = (code: string, group: string, on = true): CodeUseRow => ({ code, group, icon: 'code-network', words: `${code} (${group})`, tag: code, provider: 'No provider yet', duration: 'remembered', on })
+const row = (code: string, group: string, on = true): CodeUseRow => ({ code, group, icon: 'code-network', words: `${code} (${group})`, tag: code, provider: 'No provider yet', duration: 'remembered', on, risk: 'low' })
 
 function controllerHolding (rows: CodeUseRow[], outcome: 'ok' | 'refused' = 'ok'): SiteInfoController {
   return {

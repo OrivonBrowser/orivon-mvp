@@ -14,7 +14,7 @@ import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { UBLOCK_ID } from '../../src/main/integrations/builtins/extensions.js'
-import { CODE, SITE, builtIn, installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
+import { CODE, FEEDS_PATH, SITE, builtIn, installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { bucketOf, listen } from '../web3/score-provider-support.js'
 import { setState } from '../../src/integrations/registry-edit.js'
 import { findEntry } from '../../src/integrations/registry-model.js'
@@ -31,6 +31,7 @@ export const BETA = builtIn('Beta feed', 'network-node', CODE)
 export const GAMMA = builtIn('Gamma feed', 'network-node', CODE)
 export const QUIET = builtIn('Quiet feed', 'network-node', CODE)
 export const BUILT_INS = [ALPHA, BETA, GAMMA, QUIET]
+export { FEEDS_PATH }
 
 /** An installed network node whose site's bundle was pinned: the provider files it under that bundle and its declaration id. */
 export const DESK: Integration = { type: 'network-node', id: 'desk', name: 'Price desk', codes: [CODE] }

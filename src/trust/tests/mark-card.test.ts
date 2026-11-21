@@ -12,6 +12,10 @@ describe('readMarkCard', () => {
     expect(readMarkCard({ ...CARD, graded: 'unscored', level: null, provider: null, why: 'no-grant', warnings: [] })).toMatchObject({ graded: 'unscored', level: null, provider: null })
   })
 
+  it('reads the reason a page that holds the grant is Web? while the standard is switched off', () => {
+    expect(readMarkCard({ ...CARD, graded: 'unscored', level: null, provider: null, why: 'standard-off', warnings: [] })).toMatchObject({ why: 'standard-off' })
+  })
+
   it.each([
     ['a grade it does not draw', { graded: 'web9' }], ['a reason it does not give', { why: 'because' }], ['a level of 5', { level: 5 }], ['an undefined level', { level: undefined }],
     ['a provider that is not text', { provider: 7 }], ['an origin that is empty', { origin: '' }], ['a subject with a bidirectional override', { subject: 'a‮b' }],

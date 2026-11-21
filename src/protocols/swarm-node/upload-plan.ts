@@ -1,5 +1,5 @@
 // What an upload to Swarm needs and which batch pays for it, as plain values and words: the chunks a folder will stamp, the room a batch has left
-// and the batch an upload is stamped with. Pure: the node's list of batches in, a choice or the words that send the person to Settings out.
+// and the batch an upload is stamped with. Pure: the node's list of batches in, a choice or the words that send the person to the Swarm package out.
 import { batchStateOf, CHUNK_BYTES, effectiveBytes, fillOf, sizeWords } from './storage-plan.js'
 import type { BatchState, Stamp } from './storage-plan.js'
 
@@ -70,15 +70,15 @@ export type BatchChoice = { readonly ok: true, readonly batch: BatchView } | { r
 /** Whose node holds the storage a batch is on: the browser's own, or the one the person named (who buys its storage themselves). */
 export type StorageOwner = 'builtin' | 'own'
 
-const TO_SETTINGS = 'Open Settings, Swarm storage'
+const TO_PACKAGE = 'Open the Swarm package in Integrations'
 const PRECEDENCE: readonly BatchState[] = ['waiting', 'full', 'expired', 'rejected']
 
 const NOT_SPENDABLE_WORDS: Readonly<Record<StorageOwner, Readonly<Record<'waiting' | 'full' | 'expired' | 'rejected', string>>>> = {
   builtin: {
-    waiting: `The storage you bought is still being learned of by the network, which takes about a minute. Try again soon: ${TO_SETTINGS} shows when it is ready.`,
-    full: `Your Swarm storage is full. ${TO_SETTINGS} to buy more, then publish again.`,
-    expired: `Your Swarm storage has expired, so nothing more can be sent with it. ${TO_SETTINGS} to buy more, then publish again.`,
-    rejected: `The network does not accept your Swarm storage. ${TO_SETTINGS} to see its state and buy more.`
+    waiting: `The storage you bought is still being learned of by the network, which takes about a minute. Try again soon: ${TO_PACKAGE} shows when it is ready.`,
+    full: `Your Swarm storage is full. ${TO_PACKAGE} to buy more, then publish again.`,
+    expired: `Your Swarm storage has expired, so nothing more can be sent with it. ${TO_PACKAGE} to buy more, then publish again.`,
+    rejected: `The network does not accept your Swarm storage. ${TO_PACKAGE} to see its state and buy more.`
   },
   own: {
     waiting: 'The newest batch of your Swarm node is not usable yet: the network takes a few minutes to know a new one. Try again soon.',
@@ -89,12 +89,12 @@ const NOT_SPENDABLE_WORDS: Readonly<Record<StorageOwner, Readonly<Record<'waitin
 }
 
 const NO_BATCH_WORDS: Readonly<Record<StorageOwner, string>> = {
-  builtin: `No Swarm storage has been bought yet. ${TO_SETTINGS} to buy some, then publish again.`,
+  builtin: `No Swarm storage has been bought yet. ${TO_PACKAGE} to buy some, then publish again.`,
   own: 'Your Swarm node lists no postage batch. Buy one on your node (for example with swarm-cli), wait until it is usable, then publish again. Orivon does not pay for your node\'s storage.'
 }
 
 const TOO_BIG_REMEDY: Readonly<Record<StorageOwner, string>> = {
-  builtin: `${TO_SETTINGS} to buy a larger batch, then publish again.`,
+  builtin: `${TO_PACKAGE} to buy a larger batch, then publish again.`,
   own: 'Buy a larger batch on your node, then publish again.'
 }
 

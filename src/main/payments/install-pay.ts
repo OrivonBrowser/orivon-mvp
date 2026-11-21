@@ -20,6 +20,7 @@ import { paymentsServices } from './payments-subsystem.js'
 import type { PaymentSheet } from './pay-sheet.js'
 
 const NOTICE_TITLE = 'Payment'
+const NOTHING = (): void => {}
 
 export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'windows'>, tell: ShellPlaces['tell'], sheet?: PaymentSheet): PayRequests {
   const requests = createPayRequests({
@@ -45,6 +46,8 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
     },
     sheet,
     notify: async (tab, origin, words) => { await tell(tab, origin, { title: NOTICE_TITLE, message: words }) },
+    // The switch of a standard is a row of the registry of integrations, so a change of any row is the moment to read it again.
+    watchSwitches: (onChange) => ctx.integrations?.onChange(onChange) ?? NOTHING,
     privateSession: ctx.privateSession,
     now: Date.now,
     randomId: () => `pay_${randomBytes(16).toString('hex')}`

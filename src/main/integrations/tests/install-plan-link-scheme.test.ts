@@ -25,6 +25,16 @@ describe('a link scheme in a plan', () => {
     expect(codesOf(links(['magnet'], { hosting: 'data' }))).toEqual(['not-runnable'])
   })
 
+  it.each(['orvint', 'orvints', 'orvint-gui', 'ORVINT', 'orivon', 'orivon-app', 'chrome-extension'])('is refused the scheme %s, which the browser keeps for its own pages and links, so no app can take them', (scheme) => {
+    const refusals = checkDeclaration(links(['magnet', scheme]), contextOf())
+    expect(refusals.map((refusal) => refusal.code)).toEqual(['reserved-scheme'])
+    expect(refusals[0]?.words).toBe(`${scheme}: Orivon keeps the links of this scheme for itself, so no app can take them.`)
+  })
+
+  it.each(['orvin', 'orv', 'magnet', 'mailto', 'web3', 'xorvint'])('is not refused the scheme %s: only a scheme that is, or starts with, one the browser keeps is', (scheme) => {
+    expect(codesOf(links([scheme]))).toEqual([])
+  })
+
   it('is refused for a scheme a protocol serves now, and the words name the protocol and that scheme alone', () => {
     const entries = seeded(installed(protocol(['fixproto']), 'fixproto', OTHER_ORIGIN))
     const refusals = checkDeclaration(links(['magnet', 'fixproto']), contextOf({ entries }))

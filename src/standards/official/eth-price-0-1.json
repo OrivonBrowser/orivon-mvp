@@ -2,6 +2,7 @@
   "format": "orivon-standard/1",
   "code": "ETH_PRICE_0_1",
   "kind": "network-node",
+  "nodeKind": "price",
   "title": "Ether price",
   "waitWords": "your Ether price source",
   "description": "The price of ether in a fiat currency.",

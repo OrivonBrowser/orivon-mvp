@@ -9,6 +9,13 @@ describe('routeInternalRequest', () => {
     expect(routeInternalRequest('orivon://history/a/b/c/d?x=1#y')).toEqual({ kind: 'page', page: 'history' })
   })
 
+  it('serves the package page at integrations/GUI and the files it needs under the same host, and nothing else of that host', () => {
+    expect(routeInternalRequest('orivon://integrations/GUI/com.example.app')).toEqual({ kind: 'page', page: 'package-gui' })
+    expect(routeInternalRequest('orivon://integrations/gui/')).toEqual({ kind: 'page', page: 'package-gui' })
+    expect(routeInternalRequest('orivon://integrations/assets/package-gui-x.js')).toEqual({ kind: 'asset', path: 'assets/package-gui-x.js' })
+    for (const url of ['orivon://integrations/', 'orivon://integrations/type/extension', 'orivon://integrations/GUIDE', 'orivon://package-gui/GUI/a.b', 'orivon://package-gui/assets/x.js']) expect(routeInternalRequest(url)).toEqual({ kind: 'not-found' })
+  })
+
   it('serves a plain file under assets/', () => {
     expect(routeInternalRequest('orivon://settings/assets/settings-BFwUrQay.js')).toEqual({ kind: 'asset', path: 'assets/settings-BFwUrQay.js' })
     expect(routeInternalRequest('orivon://settings/assets/logo.png')).toEqual({ kind: 'asset', path: 'assets/logo.png' })

@@ -81,7 +81,7 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
     try {
-      rig = await startRig({ good: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })), bad: await withDeclaredTree(badEthNodePageSiteFiles()), cycle: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })) }, {})
+      rig = await startRig({ good: await withDeclaredTree(ethNodePageSiteFiles({ uses: [] })), bad: await withDeclaredTree(badEthNodePageSiteFiles()), cycle: await withDeclaredTree(ethNodePageSiteFiles({ appId: 'cycle.node.example', uses: [] })) }, {})
       const GOOD_ORIGIN = `https://${rig.gateway.roots['good']!}.ipfs.orivon`
       const BAD_ORIGIN = `https://${rig.gateway.roots['bad']!}.ipfs.orivon`
       app = await launchPhase(rig, { names: { [CYCLE]: 'cycle' } })

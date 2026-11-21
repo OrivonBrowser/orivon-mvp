@@ -7,6 +7,7 @@ import { WebContentsView } from 'electron'
 import type { HandlerDetails, LoadURLOptions, WebContents, WebPreferences, WindowOpenHandlerResponse } from 'electron'
 import { localFileKey, originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { isOrvintLink } from '../../protocols/links/orvint.js'
 import { sanitizeDirectUrl } from '../browsing/omnibox.js'
 import { readableScheme } from '../sessions/external-links.js'
 import type { Leave } from '../route/leave-decision.js'
@@ -121,8 +122,10 @@ export interface PopupHost {
   gatewayTarget?: (url: string) => string | undefined
   /** True when the pop-up blocker refuses this open (site-settings/popup-blocker.ts). Absent in a test with no blocker: nothing is refused. */
   popupBlocked?: (details: HandlerDetails, opener: PopupOpener) => boolean
-  /** Asks the person whether `url`, an address another program on the computer handles, may be handed to it: what a click on a link to it does. Absent in a test with no gate: such an open does nothing. */
-  openExternal?: (url: string) => void
+  /** Asks the person whether `url`, an address another program on the computer handles, may be handed to it: what a click on a link to it does. `byPerson` says the person's own press led to the open, which is spent by now. Absent in a test with no gate: such an open does nothing. */
+  openExternal?: (url: string, byPerson: boolean) => void
+  /** Takes an `orvint:` link the page opened (`../sessions/gui-links.ts`): the door decides, by the person's own press, whether the page of a package opens. `ownPage` is `ownPageOnly`'s answer, as a window open does not say which frame made it. Absent in a test with no door: such an open does nothing. */
+  openGuiLink?: (url: string, ownPage: boolean) => void
   /** What opening `url` from a routed app's page asks the person, or undefined when nothing: the page is not a routed app's, or the address stays inside its sessions (route/leave-decision.ts). Absent in a test with no routes. */
   leaveFor?: (url: string, from: PopupOpener) => Leave | undefined
   /** Asks that question for the opener's tab and makes ready what the answer needs. Absent: such an open is cancelled. */
@@ -131,6 +134,8 @@ export interface PopupHost {
   personInput?: () => boolean
   /** The open that input led to is made: the next one is the page's unless the person gives new input. */
   spendInput?: () => void
+  /** True when no frame of the opener's page is of another site, so the person's press can only have been made in the page whose script opened the window. A link to a program of the computer skips its question only then. Absent in a test: it never does. */
+  ownPageOnly?: () => boolean
 }
 
 /** The webContents Chromium already built for the open, if any -- present in the `options`
@@ -316,13 +321,18 @@ export function windowOpenHandler (
   const limiter = newWindowLimiter()
   return (details) => {
     if (host.atCapacity()) return { action: 'deny' }
+    // Ahead of the blocker, which would count the link as a pop-up and spend the press the door reads: the link opens no window of its own, whatever it says.
+    if (isOrvintLink(details.url)) {
+      host.openGuiLink?.(details.url, host.ownPageOnly?.() === true)
+      return { action: 'deny' }
+    }
     const from = opener()
     const byPerson = host.personInput?.() === true
     if (host.popupBlocked?.(details, from) === true) return { action: 'deny' }
     if (byPerson) host.spendInput?.()
     // A mailto: or magnet: address has no page to load: a tab would stay blank and nothing would ask the person, as a click on a link to it does.
     if (readableScheme(details.url) !== null) {
-      host.openExternal?.(details.url)
+      host.openExternal?.(details.url, byPerson && host.ownPageOnly?.() === true)
       return { action: 'deny' }
     }
     // Every browser opens a middle click or a plain ctrl+click behind the current tab.

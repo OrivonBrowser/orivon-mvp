@@ -75,7 +75,7 @@ describe('the sheet for an upload through a node of the person\'s own', () => {
 
 describe('the notice that says why nothing was uploaded', () => {
   it('shows the words it is given, in a notice with one way out', () => {
-    const words = 'No Swarm storage has been bought yet. Open Settings, Swarm storage to buy some, then publish again.'
+    const words = 'No Swarm storage has been bought yet. Open the Swarm package in Integrations to buy some, then publish again.'
     const notice = noticeSheet(words, 'garden.example')
     expect(notice.kind).toBe('notice')
     expect(notice.message).toBe(words)

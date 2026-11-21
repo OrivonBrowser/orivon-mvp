@@ -9,6 +9,7 @@
 // the private window gives that grant to it in memory. The first public key each Account answered travels too, so the window holds
 // the Account to the same keys (a file of them that cannot be copied becomes a file the window cannot use, so it trusts none), and the folder
 // the copies were taken from is recorded, so the session can end a copy when the profile ends the original (`../integrations/private-follow.ts`).
+// The names the profile's packages were added under travel with them.
 // The file that lists them also names each exclusive group whose active installed row stayed behind, so the built-in beside it stands in there and nowhere else.
 import { copyFileSync, cpSync, lstatSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -23,6 +24,7 @@ import { bundleFolder } from '../integrations/bundle-folder.js'
 import { serializeInstalled } from '../integrations/entry-codec.js'
 import type { GroupRef } from '../integrations/entry-codec.js'
 import { readStoredGrants, serializeGrants } from '../integrations/grant-store.js'
+import { PACKAGE_NAMES_FILE } from '../integrations/package-names.js'
 import { PRIVATE_SOURCE_FILE, readPrivateSource, writePrivateSource } from '../integrations/private-follow.js'
 import { readInstalledFile } from '../integrations/registry-store.js'
 import type { InstalledFile } from '../integrations/registry-store.js'
@@ -106,6 +108,19 @@ function copyRevocations (from: string, into: string, copy: (from: string, to: s
   }
 }
 
+/** The names the profile's packages were added under, so a private session shows a package as the profile does. Without them every package is named by its site. */
+function copyPackageNames (from: string, into: string, copy: (from: string, to: string) => void, log: (message: string) => void): void {
+  const source = join(from, INTEGRATIONS_DIR, PACKAGE_NAMES_FILE)
+  if (!isFile(source)) return
+  const target = join(into, INTEGRATIONS_DIR, PACKAGE_NAMES_FILE)
+  try {
+    copy(source, target)
+  } catch (error) {
+    rmSync(target, { force: true })
+    log(`[private] the names of packages could not be copied, so this private window names each package by its site: ${String(error)}`)
+  }
+}
+
 /** Whether `entry` is the dashboard in use and its site no longer holds the integration list in the profile: it stays behind, as a private window would otherwise give back a grant the person took away. */
 function lacksListGrant (from: string, entry: IntegrationEntry, log: (message: string) => void): boolean {
   if (entry.type !== 'dashboard' || entry.state !== 'on' || entry.origin === undefined) return false
@@ -168,6 +183,7 @@ export function copyPrivateIntegrations (from: string, into: string, options: Pr
   const copyStorage = options.copyStorage ?? copyStorageFolders
   try {
     copyRevocations(from, into, copy, log)
+    copyPackageNames(from, into, copy, log)
     const kept = new Map<string, { readonly principal: string, readonly rows: IntegrationEntry[] }>()
     const installed = readInstalledFile(from, log)
     // A widget row has no principal, grants or bundle: it is a page of its site, so it is carried as the row it is (a private window shows it only when the person let it in).

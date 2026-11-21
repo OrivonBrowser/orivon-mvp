@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { INTEGRATION_LIMITS } from '../../../contracts/index.js'
+import { INTEGRATION_LIMITS, PACKAGE_LIMITS } from '../../../contracts/index.js'
 import { BUILTIN_MARK_FILES } from '../builtins/mark-digests.js'
 import { MARK_IDS } from '../builtins/marks.js'
 import { MAX_FRAGMENT_REFERENCES, builtInNamesOf, digestOf, takesBuiltInPlace, vetIcon } from '../icon-vetting.js'
@@ -39,6 +39,24 @@ describe('vetIcon: what is drawn', () => {
 
   it('draws an SVG whose DOCTYPE names no file', () => {
     expect(vetIcon(text(`<!DOCTYPE svg>${svgOf()}`)).ok).toBe(true)
+  })
+})
+
+describe('vetIcon with the size of a picture', () => {
+  const big = (bytes: number): Uint8Array => text(svgOf(`<desc>${'x'.repeat(bytes - svgOf('<desc></desc>').length)}</desc>`))
+
+  it('draws a file past the icon\'s size when the size it is given allows it, and refuses one past that', () => {
+    const banner = big(INTEGRATION_LIMITS.iconBytes + 1)
+    expect(refusal(banner)).toBe('too-large')
+    expect(vetIcon(banner, PACKAGE_LIMITS.pictureBytes).ok).toBe(true)
+    const verdict = vetIcon(big(PACKAGE_LIMITS.pictureBytes + 1), PACKAGE_LIMITS.pictureBytes)
+    expect(verdict.ok ? undefined : verdict.reason).toBe('too-large')
+  })
+
+  it('holds a picture to every other check an icon is held to', () => {
+    expect(vetIcon(text(svgOf('<script>alert(1)</script>')), PACKAGE_LIMITS.pictureBytes).ok).toBe(false)
+    expect(vetIcon(pngOf(50_000, 50_000), PACKAGE_LIMITS.pictureBytes).ok).toBe(false)
+    expect(vetIcon(text('<html>no</html>'), PACKAGE_LIMITS.pictureBytes).ok).toBe(false)
   })
 })
 

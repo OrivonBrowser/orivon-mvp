@@ -82,8 +82,6 @@ export function librariesView (): TypeView {
       const notice = rows === undefined ? undefined : librariesNotice(held?.status)
       const unlisted = rows === undefined ? undefined : unlistedWords(held?.status)
       replaceChildren(root,
-        h('h2', { className: 'type-title', textContent: info.label }),
-        h('p', { className: 'type-blurb', textContent: info.blurb }),
         notice === undefined
           ? null
           : h('div', { className: 'empty-state compact', role: 'status' },

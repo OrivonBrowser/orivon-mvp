@@ -76,17 +76,17 @@ describe('the batch an upload is stamped with', () => {
     expect(choice.ok && choice.batch.batchId).toBe(ID(2))
   })
 
-  it('is none when nothing is bought, and the words send the person to Settings, Swarm storage', () => {
+  it('is none when nothing is bought, and the words send the person to the Swarm package in Integrations', () => {
     const choice = chooseBatch([], 1000)
     expect(choice.ok).toBe(false)
     expect(!choice.ok && choice.why).toBe('no-batch')
-    expect(!choice.ok && choice.words).toContain('Settings, Swarm storage')
+    expect(!choice.ok && choice.words).toContain('Swarm package')
   })
 
   it('is none while the only batch is still being learned of', () => {
     const choice = chooseBatch([stamp({ usable: false, propagating: true })], 1000)
     expect(!choice.ok && choice.why).toBe('waiting')
-    expect(!choice.ok && choice.words).toContain('Settings, Swarm storage')
+    expect(!choice.ok && choice.words).toContain('Swarm package')
   })
 
   it('is none for a full, expired or rejected batch, each named', () => {
@@ -98,7 +98,7 @@ describe('the batch an upload is stamped with', () => {
     ] as const) {
       const choice = chooseBatch([stamp(over)], 1000)
       expect(!choice.ok && choice.why, JSON.stringify(over)).toBe(why)
-      expect(!choice.ok && choice.words).toContain('Settings, Swarm storage')
+      expect(!choice.ok && choice.words).toContain('Swarm package')
     }
   })
 
@@ -106,7 +106,7 @@ describe('the batch an upload is stamped with', () => {
     const room = batchView(stamp()).roomBytes
     const choice = chooseBatch([stamp()], room + 1)
     expect(!choice.ok && choice.why).toBe('too-big')
-    expect(!choice.ok && choice.words).toContain('Settings, Swarm storage')
+    expect(!choice.ok && choice.words).toContain('Swarm package')
     expect(chooseBatch([stamp()], room).ok).toBe(true)
   })
 

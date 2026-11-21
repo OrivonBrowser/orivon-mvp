@@ -22,7 +22,7 @@ export const WHY: Readonly<Record<Unreachable, string>> = {
 const UPNP = 'Switch on UPnP or NAT-PMP in your router, then publish again'
 const IPV6 = 'Use IPv6, when your provider and router give this computer a public IPv6 address'
 const RELAY = 'Name a relay in Settings under Web3: it sees this computer\'s address and every visit, so it must not limit the connections it carries'
-const PINNING = 'Keep a copy at a pinning service, in Settings under Web3, so the site stays reachable without this computer'
+const PINNING = 'Keep a copy at a pinning service, set up on the IPFS package page in Integrations, so the site stays reachable without this computer'
 
 /** The step that forwards the port by hand: it needs a port the node listens on. */
 const forward = (port: number | undefined): string => port === undefined ? 'Forward the TCP port this computer listens on to it, by hand, in your router' : `Forward TCP port ${String(port)} to this computer, by hand, in your router`

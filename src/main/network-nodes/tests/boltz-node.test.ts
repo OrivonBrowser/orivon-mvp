@@ -214,7 +214,7 @@ describe('the Boltz node as a built-in', () => {
     ...overrides
   })
 
-  it('is a row of the Network nodes list beside the others, keyed BOLTZ_NET_0_1', () => {
+  it('is a row of the Nodes list beside the others, keyed BOLTZ_NET_0_1', () => {
     expect(NETWORK_NODES.map((node) => node.row.id)).toContain(BOLTZ_NODE_ID)
     expect(NETWORK_NODE_PROVIDERS).toMatchObject({ [BOLTZ_NODE_ID]: BOLTZ_PROVIDER_ID })
     expect(networkNodeRows()).toContainEqual({ builtIn: true, id: 'builtin:boltz', type: 'network-node', key: 'BOLTZ_NET_0_1', name: 'Boltz (api.boltz.exchange)', provides: ['BOLTZ_NET_0_1'], installedAt: 0 })

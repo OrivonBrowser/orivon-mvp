@@ -2,7 +2,7 @@
 // person's order, as the text form `encodeLoadOrder` gives. A spec that moves or switches a row checks it against this.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
 import { encodeLoadOrder, loadEntryId, loadTableOf, BUILTIN_ROW_IDS } from '../../src/protocols/resolution/load-order.js'
 import type { TableSource } from '../../src/protocols/resolution/load-order.js'
 
@@ -28,4 +28,46 @@ export function savedLoadOrderOf (userData: string): string | undefined {
 /** The saved load order of the profile a running shell uses. */
 export async function savedLoadOrder (app: ElectronApplication): Promise<string | undefined> {
   return savedLoadOrderOf(await app.evaluate(({ app: electron }) => electron.getPath('userData')))
+}
+
+/** The rows of the Loading ladder, and one of them by its id. */
+export const LOAD_ROWS = '.load-order .lo-row'
+export const loadRow = (page: Page, id: string): Locator => page.locator(`${LOAD_ROWS}[data-id="${id}"]`)
+
+/** The mode a row of the ladder is in: its switch (On or Off) and its Ask first toggle read together. */
+export async function loadRowMode (page: Page, id: string): Promise<'on' | 'ask' | 'off'> {
+  return await loadRow(page, id).evaluate((row) => {
+    if (row.querySelector('.lo-switch')?.getAttribute('aria-checked') !== 'true') return 'off'
+    return row.querySelector('.lo-ask')?.getAttribute('aria-pressed') === 'true' ? 'ask' : 'on'
+  })
+}
+
+/** Gives a row of the ladder `mode` with the controls a person has: the switch, then the Ask first toggle. The HTTP row's second press is the caller's. */
+export async function setLoadRowMode (page: Page, id: string, mode: 'on' | 'ask' | 'off'): Promise<void> {
+  const now = await loadRowMode(page, id)
+  if (now === mode) return
+  const row = loadRow(page, id)
+  if (mode === 'off' || now === 'off') await row.locator('.lo-switch').click()
+  if (mode === 'ask' || (mode === 'on' && now === 'ask')) await row.locator('.lo-ask').click()
+}
+
+/** Every row of the ladder as `id:mode`, in the order drawn. */
+export async function loadRowModes (page: Page): Promise<string[]> {
+  return await page.locator(LOAD_ROWS).evaluateAll((rows) => rows.map((row) => {
+    const mode = row.querySelector('.lo-switch')?.getAttribute('aria-checked') !== 'true' ? 'off' : row.querySelector('.lo-ask')?.getAttribute('aria-pressed') === 'true' ? 'ask' : 'on'
+    return `${(row as HTMLElement).dataset['id'] ?? ''}:${mode}`
+  }))
+}
+
+/** Scrolls the page so the places `ids` stand together in the middle of the window, and says whether they all fit: a pointer reaches only what is on screen, and a step of the ladder is tall, so a drag from one to another needs this first. */
+export async function showRows (page: Page, ids: readonly string[]): Promise<boolean> {
+  return await page.evaluate((wanted) => {
+    const boxes = wanted.map((id) => document.querySelector(`.load-order [data-id="${id}"]`)?.getBoundingClientRect())
+    if (boxes.some((box) => box === undefined)) return false
+    const top = Math.min(...boxes.map((box) => box?.top ?? 0))
+    const bottom = Math.max(...boxes.map((box) => box?.bottom ?? 0))
+    document.querySelector('.content')?.scrollBy(0, Math.round((top + bottom) / 2 - window.innerHeight / 2))
+    const after = wanted.map((id) => document.querySelector(`.load-order [data-id="${id}"]`)?.getBoundingClientRect())
+    return after.every((box) => box !== undefined && box.top >= 0 && box.bottom <= window.innerHeight)
+  }, [...ids])
 }

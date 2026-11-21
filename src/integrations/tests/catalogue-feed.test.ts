@@ -203,6 +203,32 @@ describe('parsing a feed', () => {
   })
 })
 
+describe('the package an entry offers', () => {
+  const named = (address: string, name: string, value: unknown): unknown => ({ address, name, package: value })
+  const read = (...entries: unknown[]): readonly CatalogueEntry[] => { const parsed = parseCatalogueFeed(feedOf(...entries)); if (!parsed.ok) throw new Error('refused'); return parsed.feed.entries }
+
+  it('is kept when it is a package name, and dropped, with the entry kept, when it is not', () => {
+    const entries = read(named(`ipfs://${CID}`, 'A', 'com.example.app'), named(`ipfs://${CID_B}`, 'B', 'Com.Example'), named(`ipfs://${CID_C}`, 'C', 5), { address: 'plain.eth', name: 'D' })
+    expect(entries.map((each) => each.package)).toEqual(['com.example.app', undefined, undefined, undefined])
+    expect(entries.map((each) => 'package' in each)).toEqual([true, false, false, false])
+  })
+
+  it('comes back unchanged when a feed is stored and read again', () => {
+    const parsed = parseCatalogueFeed(feedOf(named(`ipfs://${CID}`, 'A', 'com.example.app')))
+    if (!parsed.ok) throw new Error('refused')
+    expect(parseCatalogueFeed(JSON.parse(serializeCatalogueFeed(parsed.feed)))).toEqual(parsed)
+  })
+
+  it('is what a query for the package matches, by its exact name, in the order of the catalogues', () => {
+    const one = { ...entry(`ipfs://${CID}`, {}), package: 'com.example.app' }
+    const other = { ...entry(`ipfs://${CID_B}`, { types: ['network-node'] }), package: 'com.example.app.extra' }
+    const second = { ...entry('node.eth', {}), package: 'com.example.app' }
+    expect(matchCatalogues([catalogue('a', other, one), catalogue('b', second)], { package: 'com.example.app' }).map((found) => `${found.catalogue.id}:${found.entry.address}`)).toEqual([`a:ipfs://${CID}`, 'b:node.eth'])
+    expect(matchCatalogues([catalogue('a', one)], { package: 'com.example' })).toEqual([])
+    expect(matchCatalogues([catalogue('a', entry(`ipfs://${CID}`, { codes: ['BTC_NET_0_1'] }))], { package: 'com.example.app' })).toEqual([])
+  })
+})
+
 describe('matching a need', () => {
   const nodes = catalogue('a', entry(`ipfs://${CID}`, { codes: ['BTC_NET_0_1'] }, 'Bitcoin node'), entry('arweave.eth', { recordTypes: ['arw'], types: ['data-gathering'] }, 'Arweave'), entry('sol.eth', { namespaces: ['.sol'] }, 'Solana names'))
 
