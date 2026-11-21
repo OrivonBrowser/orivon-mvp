@@ -20,6 +20,12 @@ const iconOf = (kind: string, moduleCode: string): CodeIcon => {
   return STORAGE_MODULES.has(moduleCode) ? 'code-storage' : 'code-network'
 }
 
+/** The icon of the rows of a code: the module's, or the network's for a code no module describes. */
+export function codeIconOf (view: Pick<StandardsService['view'], 'lookup'>, code: string): CodeIcon {
+  const module = view.lookup(code)
+  return module === null ? 'code-network' : iconOf(module.kind, module.code)
+}
+
 /** The metered groups an integration holds, by its principal (`broker.use.budgets.holdings`): what it may spend for the sites that call it. */
 export type SpendsOf = (integration: string) => readonly Pick<BudgetHolding, 'code' | 'group' | 'unit' | 'budget'>[]
 

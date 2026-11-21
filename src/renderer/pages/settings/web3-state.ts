@@ -1,7 +1,7 @@
 // How the Ethereum light client is doing, in the words main gives, kept in step
 // as it changes while the page is open. The page only reads it.
 import type { LightClientView } from '../../../main/verifier/status-view.js'
-import type { SummaryRow } from '../shared/load-order-view.js'
+import type { SummaryRow } from '../shared/load-order-model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
 interface Status {

@@ -20,7 +20,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const INFO: TypeInfo = { type: 'network-node', label: 'Network nodes', blurb: 'Nodes.' }
+const INFO: TypeInfo = { type: 'network-node', label: 'Nodes', blurb: 'Nodes.' }
 const asked = 'the providers are still being asked'
 
 function row (id: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -56,7 +56,7 @@ describe('the rows of the list across a draw for a change main announced', () =>
     expect(second.every((element) => within(root, element))).toBe(true)
   })
 
-  it('keeps the element of a row whose mark changed and draws the new mark on it, before its health, whether or not it wore one', () => {
+  it('keeps the element of a row whose mark changed and draws the new mark on it, on the line of its name, whether or not it wore one', () => {
     const root = new FakeNode('div')
     const asking = { level: null, why: 'asking' as const }
     const first = draw(root, snapshot(row('a', 0, { mark: asking }), row('b', 1), row('c', 2)), false)
@@ -68,8 +68,9 @@ describe('the rows of the list across a draw for a change main announced', () =>
     expect(markWords(second[0])[0]).not.toContain(asked)
     expect(markWords(second[0])).toHaveLength(1)
     expect(markWords(second[1])[0]).toContain('Attila')
-    const classes = (second[1] as FakeNode).kids.map((kid) => kid.className)
-    expect(classes.indexOf('row-marks')).toBe(classes.indexOf('row-health') - 1)
+    // The mark stands on the line of the name, after the link to the row's page.
+    const nameLine = (second[1] as FakeNode).querySelector('.row-nameline')?.kids.map((kid) => kid.className)
+    expect(nameLine).toEqual(['row-name', 'row-marks'])
 
     const third = draw(root, snapshot(row('a', 0), row('b', 1, { mark: { level: 4, by: 'Attila' } }), row('c', 2)), true)
     expect(third.every((element, at) => element === first[at])).toBe(true)
@@ -226,8 +227,8 @@ describe('the note under the heading of a link scheme', () => {
     const root = new FakeNode('div')
     drawLinks(root, { ...links, note: 'Opens in the browser through Protocols' })
     expect(root.querySelectorAll('.group-note').map((each) => each.textContent)).toEqual(['Opens in the browser through Protocols'])
-    const order = root.querySelector('.group')?.kids.map((kid) => kid.classes.has('group-head') ? 'head' : kid.classes.has('group-note') ? 'note' : kid.classes.has('rows') ? 'rows' : 'other')
-    expect(order).toEqual(['head', 'note', 'rows'])
+    const order = root.querySelector('.group')?.kids.map((kid) => kid.classes.has('group-head') ? 'head' : kid.classes.has('group-note') ? 'note' : kid.classes.has('path-strip') ? 'path' : kid.classes.has('rows') ? 'rows' : 'other')
+    expect(order).toEqual(['head', 'note', 'path', 'rows'])
   })
 
   it('is absent for every other group', () => {

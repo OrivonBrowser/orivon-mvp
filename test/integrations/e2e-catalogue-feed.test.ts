@@ -87,8 +87,8 @@ it('a catalogue added from a site is read ahead of any need, and a code nothing 
   const feed = feedText('Feed that calls itself something else', entries)
   const cid = await feedCid(feed)
   const sites = {
-    [OFFERING]: await withDeclaredTree(scoreSiteFiles({ scoreAddress: OFFERING, feedUrl: `ipfs://${cid}`, declare: ['catalogue'] })),
-    [BEST]: await withDeclaredTree(scoreSiteFiles({ scoreAddress: BEST, feedUrl: `ipfs://${cid}`, declare: ['search'] })),
+    [OFFERING]: await withDeclaredTree(scoreSiteFiles({ appId: 'catsite.score.example', scoreAddress: OFFERING, feedUrl: `ipfs://${cid}`, declare: ['catalogue'] })),
+    [BEST]: await withDeclaredTree(scoreSiteFiles({ appId: 'nodesite.score.example', scoreAddress: BEST, feedUrl: `ipfs://${cid}`, declare: ['search'] })),
     [OTHER]: { 'index.html': '<!doctype html><title>Second node</title>' },
     feed
   }

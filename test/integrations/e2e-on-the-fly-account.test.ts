@@ -249,6 +249,27 @@ it('[app:integration-on-the-fly-account] asks "Account (specific)" the first tim
         check(`a digest at the path of an Ethereum account is refused with no sheet (${JSON.stringify(officialPath?.result)})`, officialPath?.result?.value === 'error:denied' && await confirmGone(running))
 
       })
+      await step('5b. the person\'s switch on the Account\'s standard stops the support, and puts it back', async () => {
+        // 5b. The Account's door answers outside the broker's code grants, so the person's switch on the Account's standard (Settings > Integrations > Standards) is read at the door itself:
+        // while it is off the support is given no account, and no question or sheet is put for it; the grant it holds is kept and serves again when the switch is on.
+        const switchAccount = async (state: 'on' | 'off'): Promise<void> => {
+          const done = await running.evaluate((_electron, request) => {
+            const hook = (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean, switchOn: (id: string, key: string) => boolean } }).__orivonDevIntegrations
+            return request.state === 'off' ? hook?.switchOff('builtin:std-ACCOUNT_0_1', 'standard') : hook?.switchOn('builtin:std-ACCOUNT_0_1', 'standard')
+          }, { state })
+          check(`the Account's standard is switched ${state}`, done === true)
+        }
+        await switchAccount('off')
+        await callCode(running, URL_OF_SITE, 'ownKey')
+        const stopped = await settled(running, URL_OF_SITE, 'result')
+        check(`the support gets no key while the Account is off (${JSON.stringify(stopped?.result)})`, stopped?.result?.value?.startsWith('error:') === true && !HEX_KEY.test(stopped.result.value) && await questionGone(running) && await confirmGone(running))
+        check('and the grant is kept', grantsOf(userData).some((grant) => grant.principal === PRINCIPAL && grant.origin === ORIGIN))
+        await switchAccount('on')
+        await callCode(running, URL_OF_SITE, 'ownKey')
+        const served = await settled(running, URL_OF_SITE, 'result')
+        check(`switched on again, the same grant gives the key with no question (${JSON.stringify(served?.result)})`, HEX_KEY.test(served?.result?.value ?? '') && await questionGone(running))
+
+      })
       await step('6. a signature comes to the person on a severe sheet', async () => {
         // 6. A signature comes to the person first: the sheet cannot read the coin, rates it severe, and shows the bytes. Reject fails the call; Confirm signs.
         await callCode(running, URL_OF_SITE, 'sign')

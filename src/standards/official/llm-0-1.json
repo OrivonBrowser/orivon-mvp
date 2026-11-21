@@ -2,6 +2,7 @@
   "format": "orivon-standard/1",
   "code": "LLM_0_1",
   "kind": "network-node",
+  "nodeKind": "other",
   "title": "AI model",
   "waitWords": "your AI model",
   "description": "Ask a language model the person has connected to answer a conversation, and read the answer as it is written.",

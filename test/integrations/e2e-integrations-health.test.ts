@@ -19,6 +19,7 @@ import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-l
 import { ARM_MIN_MS } from '../../src/main/integrations/new-list-desk.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, namesUnder, openIntegrations, openPlace, redraw, seedInstalled, sidebarDots, turnOff } from '../support/integrations-page-support.js'
+import { loadRowMode, setLoadRowMode } from '../support/load-order-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
@@ -66,8 +67,8 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome, '/loading')
-    await page.locator('.load-order .lo-row[data-id="ipfs-node"] .segmented button', { hasText: /^Off$/ }).click()
-    expect(await waitFor(async () => (await page.locator('.load-order .lo-row[data-id="ipfs-node"] .segmented [aria-pressed="true"]').textContent()) === 'Off')).toBe(true)
+    await setLoadRowMode(page, 'ipfs-node', 'off')
+    expect(await waitFor(async () => (await loadRowMode(page, 'ipfs-node')) === 'off')).toBe(true)
 
     await openHealth(page)
     expect(await waitFor(async () => (await cardIds(page)).includes(IPFS_NODE))).toBe(true)
@@ -83,7 +84,7 @@ it('makes a card for the IPFS node when its row is Off in Loading, with Details,
     expect(await page.locator('h2.type-title').textContent()).toBe("Orivon's IPFS node")
 
     await openPlace(page, 'Loading')
-    await page.locator('.load-order .lo-row[data-id="ipfs-node"] .segmented button', { hasText: /^On$/ }).click()
+    await setLoadRowMode(page, 'ipfs-node', 'on')
     await openHealth(page)
     expect(await waitFor(async () => !(await cardIds(page)).includes(IPFS_NODE))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -110,7 +111,7 @@ it('offers an installed integration that cannot answer the built-in instead, on 
     await card(page, NEEDY_ID).locator('.btn.armed').click()
     // The built-ins are above it again, so the way back is gone and the card stays: it still cannot answer.
     expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).join() === 'Details,Find one')).toBe(true)
-    await openPlace(page, 'Network nodes')
+    await openPlace(page, 'Nodes')
     await page.waitForSelector('section.group')
     const names = await namesUnder(page, CODE)
     expect(names).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])

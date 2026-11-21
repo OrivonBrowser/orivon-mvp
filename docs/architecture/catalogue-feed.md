@@ -43,6 +43,7 @@ One JSON file of at most 1 MiB:
 | `entries[].name` | yes | 1 to 80 characters, counted as written, one line |
 | `entries[].summary` | no | At most 280 characters, counted as written, one line |
 | `entries[].provides` | no | What the entry answers. Each list holds at most 16 values and is optional |
+| `entries[].package` | no | The name of the package the entry offers, written as a package name is (`com.example.app`, [integrations.md](integrations.md)). A value that is not a package name is dropped, and the entry stays |
 
 `provides` lists: `codes` (standard codes such as `BTC_NET_0_1`, matched by the rules of standard
 codes, so an entry that provides `BTC_NET_0_2` serves a request for `BTC_NET_0_1` only where those
@@ -50,6 +51,10 @@ rules say so), `recordTypes` (`arw`, `magnet`), `namespaces` (`.sol`), and `type
 integration type such as `network-node`). A value of the wrong kind is dropped; an entry that
 cannot be read is left out and the rest of the feed stays; a second entry at an address already
 listed is left out.
+
+`package` is how the page of a package that is not installed (`orivon://integrations/GUI/<name>`) lists what offers it: the entries whose `package` is that name, in the order of the person's catalogues, each with the
+site's address and an Install button that asks the one install question. It is a claim of the catalogue and nothing more: once the site is added, the package is named by the site's own manifest, and when that name is not
+the one asked for the page says so. An entry without the field is read as before.
 
 **There is no field for payment.** A reader copies only the fields above, so a feed that carries
 `sponsored`, `paid`, `rank` or `weight` carries nothing a match can see. For the same reason there

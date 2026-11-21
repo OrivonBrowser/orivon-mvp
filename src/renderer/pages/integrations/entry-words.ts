@@ -36,10 +36,10 @@ export const heldBackWords = (update: EntryDetail['update']): string | undefined
 /** "Site's Web3 Score L3 · Attila": the score of the site that offered the integration, which is not the integration's own mark. */
 export const scoreWords = (score: LevelFact): string => `Site's Web3 Score L${String(score.level)} · ${score.by}`
 
-/** 'Ethereum network (read) · answered by Helios', or that the browser itself answers, or that nothing does. */
-export function useLine (use: DetailUse): string {
-  if (use.answeredBy !== undefined) return `${use.words} · answered by ${use.answeredBy}`
-  return use.byBrowser === true ? `${use.words} · answered by Orivon` : `${use.words} · no provider yet`
+/** Who answers a code for the integration, as the meta line of its rows says it: the provider's name, 'Orivon' when the browser itself does, or that nothing does. */
+export function answererWords (use: DetailUse): string {
+  if (use.answeredBy !== undefined) return use.answeredBy
+  return use.byBrowser === true ? 'Orivon' : 'No provider yet'
 }
 
 /** The line under a use whose chosen row is not answering: who answers it instead. */
@@ -49,4 +49,10 @@ export const notAnsweringLine = (use: DetailUse): string | undefined =>
 /** The first choice of the list that picks who answers a code for this integration alone. */
 export function defaultChoice (use: DetailUse): string {
   return use.browserDefault === undefined ? 'Browser default' : `Browser default (${use.browserDefault})`
+}
+
+/** What the row of a choice made for this integration alone says: the row chosen for it, or the browser's own first choice. */
+export function chosenValue (use: DetailUse): string {
+  if (use.chosen === undefined) return defaultChoice(use)
+  return use.options.find((option) => option.id === use.chosen)?.name ?? use.notAnswering ?? use.chosen
 }

@@ -54,13 +54,9 @@ import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
 import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
-import { swarmStorageDomain } from '../verifier/swarm-storage-domain.js'
-import { pinningDomain } from '../pinning/pinning-domain.js'
-import { pinningSlot } from '../registry-pinning.js'
-import { swarmOwnNodeDomain } from '../swarm-publish/own-node/domain.js'
-import { installedPublisher } from '../swarm-publish/installed.js'
-import { configureSwarmStorage, swarmStorage } from '../verifier/swarm-node-subsystem.js'
-import { askQuestion } from '../shell/question/ask-question.js'
+import type { InternalPageId } from './internal-pages.js'
+import { ipfsPackageDomains } from '../../packages/ipfs/main/index.js'
+import { registerSwarmPackage } from '../../packages/swarm/main/index.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
@@ -125,6 +121,7 @@ import type { SubsystemContext } from '../registry.js'
 import { modelsSlot } from '../registry-models.js'
 import { webFetchSlot } from '../registry-web-fetch.js'
 import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
+import { packageGuiDomainFor } from '../integration-host/package-gui-runner.js'
 import { createConfirmPanelSource } from '../integration-host/confirm-panel.js'
 import { openAccountSetup, setupAccounts } from '../integration-host/account-setup.js'
 import type { AccountSetupDeps } from '../integration-host/account-setup.js'
@@ -159,7 +156,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const integrations = ctx.integrations
   const replaceUses = replaceUsesFor(ctx, integrations)
   const health = ctx.integrationHealth
-  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
+  const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings', 'package-gui']) }
+  const publishToPages = (topic: string, payload: unknown, pages: readonly InternalPageId[]): void => { services.internalPages.publish(topic, payload, pages) }
   // What the Web3 Score providers say of each integration: a report reads it, a row wears its mark, and an answer or a set of marks that changes a mark redraws the page.
   const integrationMarks = integrationMarkFacts(startIntegrationVerdicts(integrations, services.scoreProvider, integrationsChanged), services.scoreMarks.lookup)
   services.scoreMarks.onChange(integrationsChanged)
@@ -175,9 +173,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     const host = ctx.integrationHost
     return host === undefined ? undefined : { integrations, start: host.start, tunnelOf: (target) => routes.controller.tunnelOf(target) }
   }))
-  // The setup of an installed Account is its panel in the confirmation sheet. The count of accounts is the one the wallet lists, read when
-  // asked; the page is told when the wallet's list changes, and when a setup sheet ends (after the lists are read again, for the setup
-  // is where they change), so its button's words follow.
+  // The setup of an installed Account is its panel in the confirmation sheet. The count of accounts is the one the wallet lists, read when asked; the page is told when that list
+  // changes and when a setup sheet ends (after the lists are read again, for the setup is where they change), so its button's words follow.
   let watchingAccounts = false
   const watchedAccounts = (): ReturnType<typeof installedAccountsOf> => {
     const installed = installedAccountsOf(ctx)
@@ -277,6 +274,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
       revocationOf: (entry) => turnedOffReason(integrations, entry),
+      linkChosen: (scheme) => { services.schemeChoices.supersede(scheme) },
       setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: true }),
       iconsOf: async (entries) => await ctx.integrationInstall?.icons.urlsFor(entries) ?? new Map(),
       paymentRules: livePaymentRules,
@@ -328,6 +326,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       ...unpackedDeps(ctx, services)
     }),
     pages: pagesDomain(services.windows),
+    packageGui: packageGuiDomainFor(ctx, services),
     passwords: passwordsDomainFor(services),
     wallet: walletDomainFor(ctx, services),
     extensions: extensionsDomain({
@@ -396,9 +395,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       enabled: () => services.settings.get('web3.lightClient'),
       forcedOff: lightClientForcedOff
     }),
-    swarmStorage: swarmStorageDomain({ storage: swarmStorage, isPrivate: services.profiles.isPrivate, ask: async (caller, spec) => await askQuestion({ contents: caller.contents }, spec, { endOnNavigation: true }) }),
-    pinning: pinningDomain({ setup: () => pinningSlot.get(ctx)?.setup, changed: (view) => { services.internalPages.publish('pinning.changed', view, ['settings']) } }),
-    swarmOwnNode: swarmOwnNodeDomain({ node: () => installedPublisher()?.ownNode, isPrivate: services.profiles.isPrivate }),
+    ...ipfsPackageDomains(ctx, { publish: publishToPages }),
+    ...registerSwarmPackage({ isPrivate: services.profiles.isPrivate, publish: publishToPages }),
     app: appDomain(app, services.profiles.isPrivate),
     os: osDomain(defaultBrowserHost, services.profiles.isPrivate, async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }),
     tasks: tasksDomain({
@@ -428,7 +426,6 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === 'ai.agent' || change.key === 'developer.unpackedIntegrations' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
   services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
-  configureSwarmStorage({ changed: () => { services.internalPages.publish('swarmStorage.changed', swarmStorage.view(), ['settings']) } })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })
   // Reaches 'import' too, whose history box follows 'history.remember'.
   services.settings.onChange((change) => { services.internalPages.publish('settings.changed', change, ['settings', 'import']) })

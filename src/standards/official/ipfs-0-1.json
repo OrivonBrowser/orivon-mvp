@@ -2,6 +2,7 @@
   "format": "orivon-standard/1",
   "code": "IPFS_0_1",
   "kind": "network-node",
+  "nodeKind": "network",
   "title": "IPFS",
   "waitWords": "your IPFS node",
   "description": "Read files from IPFS, and keep files on this computer through the IPFS node.",

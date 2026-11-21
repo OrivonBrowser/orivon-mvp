@@ -49,7 +49,7 @@ describe('the plan of a site that offers integrations', () => {
   })
 
   describe('a registry that holds as many rows as Orivon keeps', () => {
-    const roomFor = (room: number, records = 1024) => ({ integrations: { entries: () => [], privateSession: false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => room, roomForRecords: () => records, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } })
+    const roomFor = (room: number, records = 1024) => ({ integrations: { entries: () => [], privateSession: false, holdsUnreadable: () => false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => room, roomForRecords: () => records, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } })
     const refusalsOf = async (room: number, integrations: readonly Integration[], records = 1024) => {
       const result = await buildInstallPlan(planDeps(manifestRead(integrations), roomFor(room, records)).deps, { hintedUrl: ORIGIN })
       if (!result.ok) throw new Error(result.refusal.words)
@@ -81,7 +81,7 @@ describe('the plan of a site that offers integrations', () => {
   })
 
   describe('a registry that holds some of what a site offers already', () => {
-    const roomFor = (room: number, records: number, entries: readonly never[]) => ({ integrations: { entries: () => entries, privateSession: false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => room, roomForRecords: () => records, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } })
+    const roomFor = (room: number, records: number, entries: readonly never[]) => ({ integrations: { entries: () => entries, privateSession: false, holdsUnreadable: () => false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => room, roomForRecords: () => records, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } })
     const refusalsOf = async (room: number, records: number, integrations: readonly Integration[], entries: readonly never[]) => {
       const result = await buildInstallPlan(planDeps(manifestRead(integrations), roomFor(room, records, entries)).deps, { hintedUrl: ORIGIN })
       if (!result.ok) throw new Error(result.refusal.words)
@@ -121,7 +121,7 @@ describe('the plan of a site that offers integrations', () => {
     })
 
     it('leaves out a library the registry holds, which a second add would refuse', async () => {
-      const result = await buildInstallPlan(planDeps(manifestRead([library, component]), { integrations: { entries: () => [held('hash')], privateSession: false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, roomForRecords: () => 1024, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } }).deps, { hintedUrl: ORIGIN, ids: ['digest'] })
+      const result = await buildInstallPlan(planDeps(manifestRead([library, component]), { integrations: { entries: () => [held('hash')], privateSession: false, holdsUnreadable: () => false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, roomForRecords: () => 1024, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } }).deps, { hintedUrl: ORIGIN, ids: ['digest'] })
       if (!result.ok) throw new Error(result.refusal.words)
       expect(result.plan.items.map((item) => item.declaration.id)).toEqual(['digest'])
     })
@@ -492,7 +492,7 @@ describe('the words that stop a plan', () => {
 
 describe('a private window', () => {
   it('refuses an install before anything is read, in the words the person is told', async () => {
-    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, roomForRecords: () => 1024, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } })
+    const { deps, reads } = planDeps(manifestRead([score]), { integrations: { entries: () => [], privateSession: true, holdsUnreadable: () => false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, roomForRecords: () => 1024, blockedFiles: () => [], noteBlocked: () => undefined, revocationFor: () => undefined } })
     const result = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
     expect(result).toEqual({ ok: false, refusal: { code: 'private-window', words: 'Integrations cannot be added in a private window. Add them in a normal window.' } })
     expect(reads).toEqual([])

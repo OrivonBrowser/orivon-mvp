@@ -213,9 +213,18 @@ async function pressButton (page: Page, selector: string, timeout = 20_000): Pro
   }
 }
 
-/** The `data-button` index of the button with this label, or undefined when none carries it. */
+/**
+ * The `data-button` index of the button with this label. A panel that has none says what it does show, so a failing spec names the question it met instead
+ * of the one it waited for.
+ */
 async function indexOfLabel (page: Page, label: string): Promise<string | undefined> {
-  return (await page.locator(`.q .btn-row .btn:text-is("${label}")`).first().getAttribute('data-button', { timeout: 3_000 })) ?? undefined
+  try {
+    return (await page.locator(`.q .btn-row .btn:text-is("${label}")`).first().getAttribute('data-button', { timeout: 3_000 })) ?? undefined
+  } catch (error) {
+    if (gone(error)) throw error
+    const shown = await readQuestion(page).catch(() => undefined)
+    throw new Error(`no button labelled ${label}: the panel shows ${shown === undefined ? 'nothing readable' : JSON.stringify({ title: shown.title, buttons: shown.buttons })}`)
+  }
 }
 
 /** Presses the button with this label of a panel already past its guard (twice while the panel asks for a double press). The panel may already be gone by the time the click settles. */
@@ -229,9 +238,9 @@ export async function pressLabelled (page: Page, label: string): Promise<void> {
   }
 }
 
-/** Waits out the guard, then presses the button with this label (twice while the panel asks for a double press). */
-export async function answerQuestion (app: App, label: string): Promise<void> {
-  const page = await waitQuestion(app)
+/** Waits out the guard, then presses the button with this label (twice while the panel asks for a double press). `timeoutMs` is how long the question may take to appear. */
+export async function answerQuestion (app: App, label: string, timeoutMs?: number): Promise<void> {
+  const page = await waitQuestion(app, timeoutMs)
   await page.waitForSelector('.q:not(.arming)')
   await pressLabelled(page, label)
 }

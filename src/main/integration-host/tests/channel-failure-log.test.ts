@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { MAX_FAILURE_DETAIL } from '../../../integrations/host-protocol.js'
+import { unpackedOrigin } from '../../../integrations/unpacked-origin.js'
 import { MAX_TEXT_RECORD_LENGTH } from '../../../protocols/ens/text-records.js'
 import type { InboundCall } from '../channel.js'
 import { HOST_CONSOLE_LINES_PER_MINUTE } from '../host-console.js'
@@ -8,6 +10,9 @@ import type { Rig } from './channel-fakes.js'
 
 beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }) })
 afterEach(() => { vi.useRealTimers() })
+
+/** The integration of a folder the person loaded for testing: the one kind of integration whose own text a line carries. */
+const FOLDER = integrationPrincipal(unpackedOrigin('names-site-0a1b2c3d'), 'node') ?? ''
 
 const settle = async (ms = 0): Promise<void> => { await vi.advanceTimersByTimeAsync(ms) }
 
@@ -25,25 +30,43 @@ async function ask (r: Rig, overrides: Partial<InboundCall> = {}): Promise<{ id:
 }
 
 describe('what the log says of a call to an integration that failed', () => {
-  it('names the integration, the code and function, the code it ended with and the words it gave, for a function that refused', async () => {
-    const r = rig()
+  it('names the integration, the code and function, the code it ended with and the words it gave, for a function of a folder loaded for testing that refused', async () => {
+    const r = rig({ principal: FOLDER })
     const { id, settled } = await ask(r)
-    r.channel.receive({ type: 'reply', id, ok: false, code: 'denied', detail: 'vitalik.og: the registry read was refused' })
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'denied', detail: 'alice.eth: the registry read was refused' })
     await expect(settled).rejects.toMatchObject({ code: 'denied' })
-    expect(r.logged).toEqual([`[integration-host] ${NODE} ${NET}.getBlockHeight failed (denied): vitalik.og: the registry read was refused`])
+    expect(r.logged).toEqual([`[integration-host] ${FOLDER} ${NET}.getBlockHeight failed (denied): alice.eth: the registry read was refused`])
+  })
+
+  it('names the call and the code of the same refusal by any other integration, and none of its words', async () => {
+    const lookalikes = [
+      integrationPrincipal('https://node.example', 'node'),
+      // Names that lie under the unpacked name without being the host of a folder: a name of the person's own choosing, one label too deep, a plain-http host.
+      integrationPrincipal('https://my-bank-secrets.unpacked.invalid', 'node'),
+      integrationPrincipal('https://a.names-site-0a1b2c3d.unpacked.invalid', 'node'),
+      integrationPrincipal('http://names-site-0a1b2c3d.unpacked.invalid', 'node')
+    ]
+    for (const principal of lookalikes) {
+      expect(principal).not.toBeNull()
+      const r = rig({ principal: principal ?? '' })
+      const { id, settled } = await ask(r)
+      r.channel.receive({ type: 'reply', id, ok: false, code: 'denied', detail: 'alice.eth: the registry read was refused' })
+      await expect(settled).rejects.toMatchObject({ code: 'denied' })
+      expect(r.logged, principal ?? '').toEqual([`[integration-host] ${principal ?? ''} ${NET}.getBlockHeight failed (denied)`])
+    }
   })
 
   it('says only the code when the document gave no words, and cleans and cuts the words it did give to one line of the text-record limit', async () => {
-    const r = rig()
+    const r = rig({ principal: FOLDER })
     const bare = await ask(r)
     r.channel.receive({ type: 'reply', id: bare.id, ok: false, code: 'unavailable' })
     await expect(bare.settled).rejects.toMatchObject({ code: 'unavailable' })
     const long = await ask(r)
     r.channel.receive({ type: 'reply', id: long.id, ok: false, code: 'invalid', detail: `first\nsecond\t${'x'.repeat(MAX_FAILURE_DETAIL * 2)}` })
     await expect(long.settled).rejects.toMatchObject({ code: 'invalid' })
-    expect(r.logged[0]).toBe(`[integration-host] ${NODE} ${NET}.getBlockHeight failed (unavailable)`)
+    expect(r.logged[0]).toBe(`[integration-host] ${FOLDER} ${NET}.getBlockHeight failed (unavailable)`)
     const line = r.logged[1] ?? ''
-    expect(line.startsWith(`[integration-host] ${NODE} ${NET}.getBlockHeight failed (invalid): first second xxx`)).toBe(true)
+    expect(line.startsWith(`[integration-host] ${FOLDER} ${NET}.getBlockHeight failed (invalid): first second xxx`)).toBe(true)
     expect(line).not.toMatch(/[\n\t]/)
     expect(line.length - line.indexOf(': first')).toBeLessThanOrEqual(MAX_FAILURE_DETAIL + 2)
   })
@@ -133,16 +156,16 @@ describe('what the log says of a request an integration made that was refused', 
 
 describe('the allowance of those lines', () => {
   it('is twenty a minute for one host, then one line that says the rest are left out, and a new minute writes again', async () => {
-    const r = rig()
+    const r = rig({ principal: FOLDER })
     for (let line = 0; line < HOST_CONSOLE_LINES_PER_MINUTE + 15; line += 1) {
       const { id } = await ask(r)
       r.channel.receive({ type: 'reply', id, ok: false, code: 'unavailable', detail: `again ${String(line)}` })
     }
     expect(r.logged).toHaveLength(HOST_CONSOLE_LINES_PER_MINUTE + 1)
-    expect(r.logged.at(-1)).toBe(`more lines about the calls of ${NODE} are left out until the minute ends`)
+    expect(r.logged.at(-1)).toBe(`more lines about the calls of ${FOLDER} are left out until the minute ends`)
     await settle(60_000)
     const { id } = await ask(r)
     r.channel.receive({ type: 'reply', id, ok: false, code: 'denied', detail: 'a new minute' })
-    expect(r.logged.at(-1)).toBe(`[integration-host] ${NODE} ${NET}.getBlockHeight failed (denied): a new minute`)
+    expect(r.logged.at(-1)).toBe(`[integration-host] ${FOLDER} ${NET}.getBlockHeight failed (denied): a new minute`)
   })
 })

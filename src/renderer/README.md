@@ -15,7 +15,7 @@ entirely.
 | [`overlay/`](overlay/) | The one page every overlay shows: the main menu, and a page per feature that shows Orivon HTML above the page (`src/main/overlays/`) |
 | [`drop-catcher/`](drop-catcher/) | The empty transparent page of the view laid over a window's page while a tab is dragged (`src/main/shell/drop-catcher.ts`); its preload does the listening |
 | [`split-frame/`](split-frame/) | The view behind the two panes of a split: the divider, and where a dragged tab would go |
-| [`pages/`](pages/) | The shell's own pages, each a tab (`orivon://settings`, `history`, `downloads`, `bookmarks`, `import`, `about`, `tasks`, `profiles`, `private`, `extensions`, `report`), on the tokens and controls in `pages/shared/`. `pages/shared/middle-click-guard.ts` is installed once by the chrome, the overlay page and the history and bookmarks pages, so a middle-click that acts does not paste the Linux selection into the focused field; it lives under `pages/` because a page in development reaches only `/pages/`, `/src/`, `/node_modules/` and `/@` paths of the dev server |
+| [`pages/`](pages/) | The shell's own pages, each a tab (`orivon://settings`, `history`, `downloads`, `bookmarks`, `import`, `about`, `tasks`, `profiles`, `private`, `extensions`, `report`, and a package's own at `orivon://integrations/GUI/<name>`, `pages/package-gui/`, which draws a built-in package's sections from that package's own `renderer/` in [`src/packages/`](../packages/) through the one list `builtin-modules.ts`), on the tokens and controls in `pages/shared/`. `pages/shared/middle-click-guard.ts` is installed once by the chrome, the overlay page and the history and bookmarks pages, so a middle-click that acts does not paste the Linux selection into the focused field; it lives under `pages/` because a page in development reaches only `/pages/`, `/src/`, `/node_modules/` and `/@` paths of the dev server |
 
 **What it depends on.** The chrome view on `src/preload/shell.ts`'s commands, typed by that file's
 `OrivonShell` so a dropped command fails the typecheck, and `newtab/` on
@@ -23,7 +23,7 @@ entirely.
 `src/preload/internal.ts`'s one `request` and `onEvent` and holds no capability of its own: it is
 served with a CSP that allows no network. `intro/` has no preload: it reports "Enter Orivon"
 through its URL hash, which `intro-view.ts` watches. `pages/settings/web3sites/web3sites-model.ts` imports [`src/protocols/builtin.ts`](../protocols/builtin.ts)
-for pure string work (showing `ipfs://<cid>` as an address), and `pages/shared/load-order-view.ts` imports
+for pure string work (showing `ipfs://<cid>` as an address), and `pages/shared/load-order-model.ts` and `load-order-rows.ts` import
 [`src/protocols/resolution/load-order.ts`](../protocols/resolution/load-order.ts), plain data, to read and edit the load order, and [`record-type-words.ts`](../protocols/resolution/record-type-words.ts) to name a record type. `site-info/` imports
 [`src/trust/home-line.ts`](../trust/home-line.ts), [`name-binding.ts`](../trust/name-binding.ts) and [`domain-binding.ts`](../trust/domain-binding.ts), and [`score-provider.ts`](../trust/score-provider.ts)'s `evaluationListsNames`, pure, to tell an evaluation that lists names it cannot read,
 for the same kind of string work, naming the home a Web3site declares and saying why a judged level does not count at an address, and the same

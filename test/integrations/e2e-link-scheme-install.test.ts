@@ -1,7 +1,7 @@
 // A site that declares a link scheme is added from the browser's own install question, with the site itself as the page that takes the
 // links: its row is a candidate beside "Ask each time", which stays the one in use, so a link of the scheme asks which program opens it,
-// naming the site. Opening the link with the site shows the site and hands it that link; making its row the default sends every later
-// link there with no question, and making "Ask each time" the default asks again. A scheme a protocol serves as an address is no link
+// naming the site. Opening the link with the site shows the site and hands it that link; choosing "Open through Orivon" for the scheme sends
+// every later link there with no question, and choosing "Ask each time" asks again. A scheme a protocol serves as an address is no link
 // scheme for apps any more: the protocol asks before it takes the links a scheme that asks each time has, and once the person says so its
 // group says the browser opens it through Protocols. The sites are the fixtures of
 // test/apps/integrations/fixture-link-scheme/ and fixture-protocol/, and the links come from an ordinary loopback page.
@@ -19,14 +19,14 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, findViewShowing, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { openIntegrations, pressRowMenu } from '../support/integrations-page-support.js'
+import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startInstall } from './install-seam-support.js'
-import { backToSite, OPENERS_ON_PATH, pressAndRead, sitePage, stubOpeners } from './link-scheme-support.js'
+import { backToSite, choiceInUse, choiceRadio, OPENERS_ON_PATH, pressAndRead, showScheme, sitePage, stubOpeners } from './link-scheme-support.js'
 import { installedOutcomes, NAME_A, ORIGIN_A, SITE_A } from './protocol-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 600_000
@@ -57,8 +57,6 @@ afterAll(async () => {
 /** The link scheme rows the registry holds, as `[name, key, state]` in the order of their rows. */
 const linkRows = (userData: string): Array<[string, string, string]> =>
   readInstalledEntries(userData).filter((entry) => entry.type === 'link-scheme').sort((a, b) => a.order - b.order).map((entry) => [entry.name, entry.key, entry.state])
-
-const groupOf = (page: Page, scheme: string): ReturnType<Page['locator']> => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: `${scheme}: links` }) })
 
 it('[app:scheme-link-installed-site-takes-links] a site that declares a link scheme is added as a candidate beside Ask each time, opens its links once chosen, and is no link scheme once a protocol serves the scheme', async () => {
   await runPhase('link-scheme-install', async (check) => {
@@ -119,13 +117,13 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
       const notYet = await handlerIs('is:false')
       check(`the site's page asks whether it is the handler and is told not yet, with no grant to hold (${notYet.last})`, notYet.ok)
 
-      // ---- 3. making its row the default sends every later link to it, with no question ----
+      // ---- 3. choosing Open through Orivon sends every later link to it, with no question ----
       const page = await openIntegrations(app, chrome, '/type/link-scheme')
-      const group = groupOf(page, 'fixlink')
-      check('the Link schemes list shows the site beside Ask each time under the scheme', await waitFor(async () => await group.locator('.irow', { hasText: NAME_LINK }).count() === 1 && await group.locator('.irow', { hasText: 'Ask each time' }).count() === 1, 20_000))
-      check('Ask each time is the one in use', await group.locator('.irow', { hasText: 'Ask each time' }).locator('.default-badge').count() === 1)
-      check('with no note about the browser opening the scheme', await group.locator('p.group-note').count() === 0)
-      await group.getByRole('button', { name: `Make ${NAME_LINK} the default` }).click()
+      const detail = await showScheme(page, 'fixlink')
+      check('the Link schemes page offers the site as what opens the scheme, beside the choice that asks', await waitFor(async () => await detail.locator('.ls-ix-name', { hasText: NAME_LINK }).count() === 1 && await choiceRadio(detail, 'fixlink', 'Ask each time').count() === 1, 20_000))
+      check('Ask each time is the one in use', await choiceInUse(detail) === 'Ask each time')
+      check('with no note about the browser opening the scheme', await detail.locator('p.group-note').count() === 0)
+      await choiceRadio(detail, 'fixlink', 'Open through Orivon').click()
       check(`the site's row is the one in use (${JSON.stringify(linkRows(userData))})`, await waitFor(() => linkRows(userData).some(([name, key, state]) => name === NAME_LINK && key === 'fixlink' && state === 'on'), 20_000))
       await backToSite(chrome, siteView, siteTab)
       await siteView.click('#second')
@@ -133,11 +131,11 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
       const handlerNow = await handlerIs('is:true')
       check(`and its page now is told it is the handler (${handlerNow.last})`, handlerNow.ok)
 
-      // ---- 4. making Ask each time the default asks again, and Cancel sends the link nowhere ----
+      // ---- 4. choosing Ask each time asks again, and Cancel sends the link nowhere ----
       await openIntegrations(app, chrome, '/type/link-scheme')
-      await groupOf(page, 'fixlink').getByRole('button', { name: 'Make Ask each time the default' }).click()
+      await choiceRadio(await showScheme(page, 'fixlink'), 'fixlink', 'Ask each time').click()
       check(`the site's row is idle again (${JSON.stringify(linkRows(userData))})`, await waitFor(() => JSON.stringify(linkRows(userData)) === JSON.stringify([[NAME_LINK, 'fixlink', 'idle']]), 20_000))
-      check('and Ask each time is the one in use', await waitFor(async () => await groupOf(page, 'fixlink').locator('.irow', { hasText: 'Ask each time' }).locator('.default-badge').count() === 1, 20_000))
+      check('and Ask each time is the one in use', await waitFor(async () => await choiceInUse(await showScheme(page, 'fixlink')) === 'Ask each time', 20_000))
       await backToSite(chrome, siteView, siteTab)
       await siteView.click('#third')
       const asking = await waitQuestion(app, 30_000)
@@ -160,15 +158,17 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
       const inUse = await waitFor(() => linkRows(userData).some(([name, key, state]) => name === NAME_LINK && key === 'fixlink' && state === 'on'), 20_000)
       check(`and the site's row is the one in use (${JSON.stringify(linkRows(userData))})`, inUse)
 
-      // ---- 4b. the row removed: the site is no longer a candidate, its page is refused, and no link is offered to it ----
-      await openIntegrations(app, chrome, '/type/link-scheme')
-      // The page draws again whenever the registry announces a change, which closes an open menu or question: the removal is pressed again until the row is gone.
+      // ---- 4b. the integration removed from its own page, which the Link schemes page links to: the site is no longer a candidate, its page is refused, and no link is offered to it ----
+      const detailNow = await showScheme(await openIntegrations(app, chrome, '/type/link-scheme'), 'fixlink')
+      const ownPage = (await detailNow.locator('.ls-ix-name').getAttribute('href')) ?? ''
+      check(`the page of the site that opens the scheme is a link from the Link schemes page (${ownPage})`, ownPage.endsWith(entryPath(added?.ids?.[0] ?? '')))
+      const entry = await openIntegrations(app, chrome, entryPath(added?.ids?.[0] ?? ''))
+      // The page draws again whenever the registry announces a change, which can undo a first press: Remove is pressed again until the row is gone.
       const removed = await waitFor(async () => {
         if (!linkRows(userData).some(([name]) => name === NAME_LINK)) return true
         try {
-          await pressRowMenu(groupOf(page, 'fixlink').locator('.irow', { hasText: NAME_LINK }))
-          await page.getByRole('menuitem', { name: 'Remove' }).click({ timeout: 3000 })
-          await page.getByRole('button', { name: `Confirm removing ${NAME_LINK}` }).click({ timeout: 3000 })
+          await entry.locator('.entry-actions').getByRole('button', { name: 'Remove', exact: true }).click({ timeout: 3000 })
+          await entry.locator('.entry-actions').getByRole('button', { name: 'Press again to remove' }).click({ timeout: 3000 })
         } catch { /* the page drew again under the press */ }
         return !linkRows(userData).some(([name]) => name === NAME_LINK)
       }, 60_000)
@@ -203,9 +203,9 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 3, 90_000)).toBe(true)
       check(`both are added (${JSON.stringify((await installedOutcomes(app)).map((each) => each.outcome))})`, (await installedOutcomes(app)).every((each) => each.outcome === 'installed'))
       await openIntegrations(app, chrome, '/type/link-scheme')
-      const claimed = groupOf(page, 'fixproto')
-      check('the group of the scheme the protocol serves says the browser opens it through Protocols', await waitFor(async () => (await claimed.locator('p.group-note').allTextContents()).join() === NOTE, 20_000))
-      check('and the group of the scheme nobody serves has no such line', await groupOf(page, 'fixlink').locator('p.group-note').count() === 0)
+      const claimed = await showScheme(page, 'fixproto')
+      check('the scheme the protocol serves says the browser opens it through Protocols', await waitFor(async () => (await claimed.locator('p.group-note').allTextContents()).join() === NOTE, 20_000))
+      check('and the scheme nobody serves has no such line', await (await showScheme(page, 'fixlink')).locator('p.group-note').count() === 0)
 
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {

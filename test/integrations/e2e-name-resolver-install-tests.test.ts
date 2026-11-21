@@ -29,7 +29,7 @@ afterAll(async () => {
 it('[app:name-resolver-hosted-as-a-page-is-tested-at-install] a name resolver hosted as a page is started in a host of its own at install and added when its page answers the tests, and refused with the count of the tests it failed when its page answers a change the standard calls invalid', async () => {
   await runPhase('name-resolver-install-tests', async (check) => {
     const honest = await withDeclaredTree(fixturensResolverFiles({ codes: ['NAMES_0_1', 'NAMES_0_2'] }))
-    const lax = await withDeclaredTree(fixturensResolverFiles({ namespaces: ['.laxns'], title: 'Lax names', codes: ['NAMES_0_1', 'NAMES_0_2'], acceptsAnyChange: true }))
+    const lax = await withDeclaredTree(fixturensResolverFiles({ appId: 'fixturens.lax.example', namespaces: ['.laxns'], title: 'Lax names', codes: ['NAMES_0_1', 'NAMES_0_2'], acceptsAnyChange: true }))
     const rig = await startRig({ honest, lax }, {})
     try {
       const app = await launchPhase(rig, { names: { [SITE]: 'honest', [LAX_SITE]: 'lax' } })

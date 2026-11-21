@@ -277,7 +277,7 @@ describe('the integrations domain: link schemes', () => {
     service.seedBuiltIns([...linkSchemesSource({ modules: [] }).filter((row) => row.key === 'bitcoin')])
     expect(await domainOver(service)({ type: 'makeDefault', id: 'builtin:ask-bitcoin', key: 'bitcoin' })).toEqual({ ok: true })
     expect(await domainOver(service)({ type: 'backToBuiltIn', kind: 'link-scheme', key: 'bitcoin' })).toEqual({ ok: true })
-    expect(entriesOf(service.entries(), 'link-scheme', 'bitcoin').map((row) => `${row.name}:${row.state}`)).toEqual(['Orivon payment sheet (built in):on', 'Ask each time:idle'])
+    expect(entriesOf(service.entries(), 'link-scheme', 'bitcoin').map((row) => `${row.name}:${row.state}`)).toEqual(['Orivon payment sheet (built in):on', 'Ask each time:idle', "Don't open through Orivon:idle"])
   })
 })
 

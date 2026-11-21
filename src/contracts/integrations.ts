@@ -67,6 +67,25 @@ export const INTEGRATION_LIMITS = {
 } as const
 
 /**
+ * Bounds on a package: the name an offering origin's manifest `id` gives it
+ * and the `Manifest.package` block that describes it. A field past a bound
+ * refuses the manifest, as `support.issues` does.
+ */
+export const PACKAGE_LIMITS = {
+  /** Characters of a package name. */
+  nameLength: 120,
+  /** Labels (the parts between dots) of a package name, at least and at most. */
+  nameMinLabels: 2,
+  nameMaxLabels: 8,
+  /** Characters of `PackageInfo.summary`, which is one line. */
+  summaryLength: 120,
+  /** Characters of `PackageInfo.description`. */
+  descriptionLength: 4000,
+  /** Bytes of the file `PackageInfo.picture` names (512 KiB): a banner is larger than an icon. */
+  pictureBytes: 524288
+} as const
+
+/**
  * How an integration runs.
  *
  * - `page`: a hidden page of the site, at the integration's own origin,

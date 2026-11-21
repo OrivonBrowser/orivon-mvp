@@ -6,7 +6,8 @@ import type { Integration } from '../../src/contracts/index.js'
 import { appManifest, pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
-import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { PRESS_SKEW_MS } from '../../src/main/shell/press-stamps.js'
+import { delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 
 export { startAppServer } from '../app-behaviours/app-behaviour-support.js'
 export type { AppServer } from '../app-behaviours/app-behaviour-support.js'
@@ -151,10 +152,15 @@ export async function openSiteInfo (app: ElectronApplication, chrome: Page): Pro
   return popup
 }
 
-/** Closes the popover with Escape and waits until it is gone. The page closes on the key going down, so the press itself may not finish. */
+/**
+ * Closes the popover with Escape and waits until it is gone, then until a press of its button is a request to open again. The page closes on the
+ * key going down, so the press itself may not finish. The shell reads a press stamped within `PRESS_SKEW_MS` of a close as the press that caused it,
+ * and a driven click that follows the close at once is stamped inside that span and opens nothing.
+ */
 export async function closeSiteInfo (app: ElectronApplication, popup: Page): Promise<void> {
   await popup.keyboard.press('Escape').catch(() => {})
   if (!await waitFor(async () => !(await popoverShown(app, '/site-info/')))) throw new Error('the site info popover did not close')
+  await delay(PRESS_SKEW_MS)
 }
 
 /** The rows of the Uses page as the person reads them. */

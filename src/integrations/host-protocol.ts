@@ -65,7 +65,7 @@ export type FromIntegration =
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   /** The function returned an async iterable: the integration holds it under `id` and gives its items to a `pull` one at a time. */
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly stream: true }
-  /** `detail` is what the function threw, in words for a log (`failureDetailOf`): the one thing of a failure the browser keeps besides its code, and it keeps it only in the log. */
+  /** `detail` is what the function threw, in words for a log (`failureDetailOf`): the one thing of a failure the browser keeps besides its code, and it keeps it only in the log, and there only for a folder loaded for testing. */
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly detail?: string }
   /** The answer to the browser's `pull` of the stream held under `id`: an item, or with `done` the final value. */
   | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }

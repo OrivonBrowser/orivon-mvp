@@ -1,5 +1,5 @@
 // Visual QA of naming a Swarm node of one's own and publishing through it, in light and in dark, audited, compared with a machine-local pixel
-// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the row in Settings, Swarm storage
+// baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the row on the Swarm package page
 // with no node named; the same row after an address that answers as something other than a Swarm node; after a node in restricted mode was named with
 // its token; with that node chosen to publish; and the sheet that asks for the person's yes, which names the node. The Swarm nodes are stand-ins of
 // the suite whose ports change with every run, so the places an address is drawn are left out of the comparison.
@@ -19,7 +19,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, SCHEMES } from '../support/qa-visual.js'
 import type { Check, Rect, StateSpec } from '../support/qa-visual.js'
 import { answerQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { openSettings } from '../support/web3sites-kept-support.js'
+import { openPackagePage } from '../support/package-gui-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -69,15 +69,15 @@ for (const scheme of SCHEMES) {
       await stubNativeDialogs(app)
       expect(await verifierListening(app)).toBe(true)
       await runPhase('visual states of naming a Swarm node and publishing through it', async (check) => {
-        const settings = await openSettings(app, chrome, '/swarm-storage')
+        const settings = await openPackagePage(app, chrome, 'orivon.swarm')
         await settings.waitForSelector('#own-node-state')
-        const address = async (): Promise<Rect> => await rectIn(app, settings, '#own-node-address', 'orivon://settings')
+        const address = async (): Promise<Rect> => await rectIn(app, settings, '#own-node-address', 'orivon://integrations/GUI/')
 
         await rest(settings)
         check('no node is named and the person is told whose node publishes', /No node of yours is named\. Orivon's own node publishes\./.test((await settings.locator('#own-node-state').textContent()) ?? ''))
         await state(check, app, `swarm-own-node-empty-${scheme}`, {
-          expected: 'orivon://settings/swarm-storage, scrolled so the row "Publish through a node of your own" is in the middle of the window, with its help on the right. Next to it, the line "No node of yours is named. Orivon\'s own node publishes."; a labelled box "Address of your node" that is empty and shows the greyed example http://127.0.0.1:1633 with a hint under it about typing a home-network address as numbers and starting any other with https://; a labelled password box "Token" that is empty with its hint about restricted mode; a primary button "Check and keep" and no "Forget this node" button; then "Publish through" and two buttons, "Orivon\'s own node" in the primary colour and pressed, and "Your node" dimmed as disabled. Nothing is drawn in the danger colour and nothing is cut off.',
-          action: 'Opened Settings, Swarm storage on a profile that has never named a node.'
+          expected: 'orivon://integrations/GUI/orivon.swarm (the package page: no Settings sidebar, a thin header band with the Swarm mark, the title "Swarm", the name "orivon.swarm" and "Built in"), scrolled so the row "Publish through a node of your own" is in the middle of the window, with its help on the right. Next to it, the line "No node of yours is named. Orivon\'s own node publishes."; a labelled box "Address of your node" that is empty and shows the greyed example http://127.0.0.1:1633 with a hint under it about typing a home-network address as numbers and starting any other with https://; a labelled password box "Token" that is empty with its hint about restricted mode; a primary button "Check and keep" and no "Forget this node" button; then "Publish through" and two buttons, "Orivon\'s own node" in the primary colour and pressed, and "Your node" dimmed as disabled. Nothing is drawn in the danger colour and nothing is cut off.',
+          action: 'Opened the Swarm package page on a profile that has never named a node.'
         })
 
         const refusal = await nameNode(settings, impostor.origin)
@@ -120,7 +120,7 @@ for (const scheme of SCHEMES) {
         check('the card sits inside its view', (await panelFits(panel)).fits)
         await state(check, app, `swarm-own-node-sheet-${scheme}`, {
           expected: 'The site\'s page (a plain page that reads "app") behind, and a question panel under the address pill at the top left. Its heading reads "Publish this site to Swarm?", with the site\'s own address as the origin line above it (left out of the comparison); under it, in the warning colour, the sentence that the site wants to upload a folder it keeps on this computer to the Swarm network through the person\'s own Swarm node at its address (left out of the comparison), and that it is paid for with the storage on the node; four fact lines: Folder (the short content id and "2 files"), Upload (the size to Swarm under the batch\'s short id, 5e5e5e5e...5e5e, with its room and days left), Stays and "It cannot be taken back" (copies other people fetch stay with them); a link "Open a preview of what will be published"; two buttons, "Not now" with the focus ring and "Publish" in the primary colour. Nothing is cut off, and the four fact lines are the same as on the sheet for the browser\'s own node.',
-          action: 'Chose the stand-in node of the person in Settings; a site granted the publish group kept a two-file folder and asked to upload it; the sheet\'s guard has run out.',
+          action: 'Chose the stand-in node of the person on the Swarm package page; a site granted the publish group kept a two-file folder and asked to upload it; the sheet\'s guard has run out.',
           pointer: 'keep',
           ignore: [SITE_ADDRESS, await rectIn(app, panel, '.q-origin', 'overlay=question'), await rectIn(app, panel, '.q-message', 'overlay=question')]
         })

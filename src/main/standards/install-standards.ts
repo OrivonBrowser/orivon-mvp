@@ -26,12 +26,9 @@ import { installAnnouncer, installPublishingHold } from '../announce/install-ann
 import type { PortWay } from '../announce/install-announcer.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
-import { installPinning } from '../pinning/install-pinning.js'
-import { setServiceRelease } from '../pinning/release-hook.js'
-import { stillHeldWords } from '../pinning/pinning-service.js'
-import type { KeptByOthers } from '../pinning/pinning-service.js'
+import { installIpfsPackage } from '../../packages/ipfs/main/index.js'
+import type { KeptByOthers } from '../announce/pin-port.js'
 import type { PinningSide, Withdrawer } from '../announce/pin-after-announce.js'
-import { publishPinning } from '../registry-pinning.js'
 import { installSwarmPublisher } from '../swarm-publish/install-publisher.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
@@ -136,9 +133,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier, retirementsOf, answeredByMode)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
-  const pinning = installPinning({ folder: profileFolder, isPrivate: ctx.privateSession })
-  publishPinning(ctx, pinning)
-  setServiceRelease(async (cids, others) => stillHeldWords(await pinning.service.releaseMany(cids, undefined, others)))
+  const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.
   const announcerPinning: PinningSide = { name: pinning.service.name, keep: pinning.service.keep, states: pinning.service.states, release: async (cid, who, signal) => await pinning.service.release(cid, signal, keptByOthersOf?.(who) ?? (async () => undefined)) }
   const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), answeredByMode, ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })

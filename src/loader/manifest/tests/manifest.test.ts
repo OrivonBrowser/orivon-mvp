@@ -503,7 +503,7 @@ describe('id and name -- self-asserted, still bounded', () => {
     expect(reason(parseManifest(minimal({ name: 'Safe App \u202egpj.exe' })))).toMatch(/unsafe/)
   })
 
-  it('rejects a zero-width character in id -- would render identically to another id (T18)', () => {
+  it('rejects a zero-width character in id -- would render identically to another id', () => {
     expect(reason(parseManifest(minimal({ id: 'app.orivon.\u200btorrent' })))).toMatch(/unsafe/)
   })
 
@@ -540,8 +540,8 @@ describe('id and name -- self-asserted, still bounded', () => {
   })
 
   // Minor finding 8 -- an unpaired UTF-16 surrogate in id encodes
-  // inconsistently across storage and display, a risk for the T18
-  // collision-surfacing requirement. Taken here per pr-29.md's own
+  // inconsistently across storage and display, a risk for the package-name
+  // hold. Taken here per pr-29.md's own
   // conditional ("take it if you are already touching the id checks for
   // finding 1") -- finding 1 already reworked this exact validation.
   it('rejects an unpaired high surrogate in id', () => {

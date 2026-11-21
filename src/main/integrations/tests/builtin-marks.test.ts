@@ -31,6 +31,7 @@ describe('the marks of the built-in rows', () => {
     expect(mark('builtin:load-https')).toBe('orivon')
     expect(mark('builtin:std-IPFS_0_1')).toBe('orivon')
     expect(mark('builtin:ask-mailto')).toBe('orivon')
+    expect(mark('builtin:system-mailto')).toBe('orivon')
   })
 
   it('show every search engine and the Gnosis light client with their own service\'s mark', () => {

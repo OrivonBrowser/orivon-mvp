@@ -20,7 +20,8 @@
 // files) still reaches the sheet, which marks it Unprotected and leaves the decision to the person; either read saying unprotected marks it, and a
 // trust that cannot be read counts as unprotected. The call then answers with the payment's id, and the sheet opens after it. Every payment that
 // ends unpaid before the person confirmed a route ends the same way, `denied`, whether they closed the sheet, nothing could pay it or the window
-// is private; the sheet alone tells the person why.
+// is private; the sheet alone tells the person why. A sheet that is open also ends when the person switches the payments standard off, a right of a site
+// staying held for when it is on again, and the person is told why in a notice.
 
 import { fail } from '../../broker/errors.js'
 import { isSecurePageOrigin } from '../../broker/policy/origin.js'
@@ -37,6 +38,8 @@ import type { PayRecord } from './pay-records.js'
 import type { PaymentEnd, PaymentSheet, PaymentSheetResult } from './pay-sheet.js'
 
 export const NO_SHEET_WORDS = 'This version of Orivon cannot show a payment sheet yet, so nothing was sent.'
+/** What the person is told when a sheet they were deciding on goes because they switched the payments standard off. */
+export const PAYMENTS_OFF_WORDS = 'Payments were turned off in Settings > Integrations > Standards, so this payment was stopped and nothing was sent.'
 
 export interface PayRequestDeps {
   /** Whether the sender is a normal tab's WebContents. */
@@ -62,6 +65,11 @@ export interface PayRequestDeps {
   readonly sheet?: PaymentSheet | undefined
   /** Tells the person something on the tab, with a Close; settles when they closed it or the tab went. */
   readonly notify: (tab: object, origin: string, words: string) => Promise<void>
+  /**
+   * Tells `onChange` whenever the person's switches may have changed, and returns what stops it. A sheet open for a payment whose right can be switched off
+   * (`PayGrant.standardOff`) reads the switch on each one. Absent, the switch ends no sheet that is already open.
+   */
+  readonly watchSwitches?: ((onChange: () => void) => () => void) | undefined
   /** A private window pays nothing; its sheet is a notice. */
   readonly privateSession: boolean
   readonly now: () => number
@@ -141,6 +149,15 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     watch.left.addEventListener('abort', withdraw, { once: true })
     // A right that ended after the call was answered and before this turn has no event left to wait for: the sheet is told at once.
     if (grant.signal.aborted) withdraw()
+    // The payments standard switched off ends the sheet as a revoke does, though the right stays held for when it is on again: read at each change of the switches, and now.
+    let switchedOff = false
+    const readSwitch = (): void => {
+      if (switchedOff || grant.standardOff?.() !== true) return
+      switchedOff = true
+      withdraw()
+    }
+    const stopSwitchWatch = grant.standardOff === undefined ? NOTHING : deps.watchSwitches?.(readSwitch) ?? NOTHING
+    readSwitch()
     let result: PaymentSheetResult = { kind: 'closed' }
     // The tab may have committed another document since the call was answered: nothing is drawn for a page that is gone.
     if (!watch.left.aborted) {
@@ -151,14 +168,18 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       }
     }
     watch.stop()
+    stopSwitchWatch()
     watch.left.removeEventListener('abort', withdraw)
     grant.signal.removeEventListener('abort', withdraw)
     onScreen.delete(tab)
     grant.release()
     if (result.kind === 'closed') {
       records.move(record, 'denied')
-      // A send taken down while it was asked, by one who gave words, tells the person why the sheet went. Nothing waits on the person's Close.
-      const why = own !== undefined && !watch.left.aborted && typeof grant.signal.reason === 'string' ? grant.signal.reason : undefined
+      // A sheet taken down while the person was deciding, by the switch or (for a send) by one who gave words, tells the person why it went. Nothing waits on the person's Close.
+      // The private window's notice and the missing sheet are not a sheet the switch took down, and a page that left has no one to tell.
+      const switched = switchedOff && !deps.privateSession && deps.sheet !== undefined
+      const given = own !== undefined && typeof grant.signal.reason === 'string' ? grant.signal.reason : undefined
+      const why = watch.left.aborted ? undefined : switched ? PAYMENTS_OFF_WORDS : given
       if (why !== undefined) deps.notify(tab, record.origin, why).catch((error: unknown) => { log(`[pay] the person could not be told why a send was taken down: ${error instanceof Error ? error.message : String(error)}`) })
       return
     }

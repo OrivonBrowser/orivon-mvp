@@ -1,4 +1,4 @@
-// Connecting a pinning service in Settings, in the real shell, against a fixture service that implements the part of the Pinning Service API the browser
+// Connecting a pinning service on the IPFS package page, in the real shell, against a fixture service that implements the part of the Pinning Service API the browser
 // uses: the address and the token are checked for their shape before anything is asked, the service is asked once whether it takes the token, and
 // only a service that does is kept. The token is sealed in the profile's credential file, goes to the service in a header and nowhere else, and the page
 // is never given it back. Forgetting the service removes it from the file as well.
@@ -12,7 +12,7 @@ import { startFixturePinningService } from '../apps/pinning-service/service.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { openSettings } from '../support/web3sites-kept-support.js'
+import { openPackagePage } from '../support/package-gui-support.js'
 
 let app: ElectronApplication
 let chrome: Page
@@ -38,7 +38,7 @@ afterAll(async () => {
 const credentialsFile = (): string => join(profile, 'pinning-credentials.json')
 
 async function openSection (): Promise<Page> {
-  const page = await openSettings(app, chrome, '/pinning')
+  const page = await openPackagePage(app, chrome, 'orivon.ipfs')
   await page.waitForSelector('#row-pinning-service')
   return page
 }

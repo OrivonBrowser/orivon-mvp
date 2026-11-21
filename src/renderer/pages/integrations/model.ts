@@ -1,6 +1,7 @@
 // What the page works out from the registry's rows, with no DOM: the counts in the index, the groups of a type, where
 // a dropped or nudged row lands, and the words said for it. Everything the views decide that a test can pin is here.
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
+import type { NodeKind } from '../../../standards/module-format.js'
 import type { FoundCarrier, IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, ServingRow, Snapshot } from './types.js'
 
 /** A row, told apart from the others of its integration by its key. */
@@ -49,6 +50,32 @@ export function countOf (snapshot: Snapshot, type: IntegrationType): number {
 /** The groups of a type, in the order main listed them. */
 export function groupsOf (snapshot: Snapshot, type: IntegrationType): readonly IntegrationGroup[] {
   return snapshot.groups.filter((group) => group.type === type)
+}
+
+/** The words over the groups of one kind of node, in the casing of the page's other headings. */
+export const NODE_KIND_HEADINGS: Readonly<Record<NodeKind, string>> = {
+  price: 'Price nodes',
+  network: 'Network nodes',
+  chain: 'Chain nodes',
+  other: 'Other nodes'
+}
+
+/** Groups a list draws together: under a heading when they are of one kind of node, under none for a type that has no kinds. */
+export interface GroupRun {
+  readonly heading: string | null
+  readonly groups: readonly IntegrationGroup[]
+}
+
+/** `groups`, as main ordered them, in runs of one kind of node: a group that names no kind joins the run before it that names none. */
+export function runsOf (groups: readonly IntegrationGroup[]): readonly GroupRun[] {
+  const runs: Array<{ heading: string | null, groups: IntegrationGroup[] }> = []
+  for (const group of groups) {
+    const heading = group.nodeKind === undefined ? null : NODE_KIND_HEADINGS[group.nodeKind]
+    const last = runs.at(-1)
+    if (last?.heading === heading) last.groups.push(group)
+    else runs.push({ heading, groups: [group] })
+  }
+  return runs
 }
 
 /** A data-gathering row as the load order reads it: a source, or the place of a record type no source gathers yet. */
@@ -228,10 +255,13 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'built-in': return 'A built-in can be turned off, but it is never removed.'
     case 'declined': return detail ?? 'Your dashboard stays as it was: you did not allow the new one to see your integrations.'
     case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
+    case 'standard-off': return 'The standard of this code is off in Standards. Turn it on there first: nothing is given while it is off.'
     case 'unknown-entry': return 'That integration is no longer here.'
     case 'not-switchable': return 'A payment is never available in a private window.'
     case 'needs-confirmation': return 'Confirm the move first: it changes which names the built-in engine answers.'
     case 'engine-needed': return 'Orivon answers every name no other resolver covers, so it stays on while no resolver above it is on.'
+    case 'last-web3-engine': return 'Turn on another Web3 engine first: the address bar always searches with one.'
+    case 'last-web2-engine': return 'Turn on another Web2 engine first: the address bar always searches with one.'
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
     case 'no-room': return 'Nothing was removed: the list of libraries has no room left to keep safe the copies beside this one. Removing copies this page shows as not in the list may make room. Otherwise close Orivon, move index.json out of the libraries folder of the profile and start it again: the copies stay, and are then listed here as not in the list.'

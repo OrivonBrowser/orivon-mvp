@@ -1,6 +1,6 @@
 // Visual QA of publishing a site to Swarm, in light and in dark, audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the sheet that asks for the person's yes, over the site's
-// page; the upload under way in Settings, Swarm storage; the same upload waiting for the network's credit; the same upload done; the sheet that
+// page; the upload under way on the Swarm package page; the same upload waiting for the network's credit; the same upload done; the sheet that
 // asks before a feed is pointed at a reference the site did not upload here; and the notice that says there is no storage to publish with. The Swarm node is a stand-in of the suite and the site's address is a port that changes with
 // every run, so the places it is drawn are left out of the comparison.
 //
@@ -19,7 +19,7 @@ import { captureState, checkState, prepareWindow, SCHEMES } from '../support/qa-
 import type { Check, Rect, StateSpec } from '../support/qa-visual.js'
 import { answerQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { activeTabInfo, waitFor } from '../support/smoke-helpers.mjs'
-import { openSettings } from '../support/web3sites-kept-support.js'
+import { openPackagePage } from '../support/package-gui-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -59,7 +59,7 @@ async function rest (settings: Page): Promise<void> {
 const upload = async (site: AppServer, view: Page, cid: string): Promise<StepOutcome> => (await runCode(site, view, 'SWARM_0_2', [{ fn: 'upload', args: [cid] }])).steps[0] as StepOutcome
 
 for (const scheme of SCHEMES) {
-  it(`publishing to Swarm shows the sheet that asks, the upload under way, waiting and done in Settings, and the notice when there is no storage (${scheme})`, async () => {
+  it(`publishing to Swarm shows the sheet that asks, the upload under way, waiting and done on the Swarm package page, and the notice when there is no storage (${scheme})`, async () => {
     const world = await startWorld()
     const { app, chrome } = await launchShell({ scheme, env: world.env })
     const servers: AppServer[] = []
@@ -92,14 +92,14 @@ for (const scheme of SCHEMES) {
 
         // The upload under way, then the same upload waiting for credit, then done.
         const siteTab = (await activeTabInfo(chrome)).activeId as string
-        const settings = await openSettings(app, chrome, '/swarm-storage')
+        const settings = await openPackagePage(app, chrome, 'orivon.swarm')
         await settings.waitForSelector('#storage-uploads li')
         await rest(settings)
         // The entry's first word changes width with its state, so the place of the site's address is read again in each.
-        const where = async (): Promise<Rect> => await rectIn(app, settings, '.storage-upload-site', 'orivon://settings')
+        const where = async (): Promise<Rect> => await rectIn(app, settings, '.storage-upload-site', 'orivon://integrations/GUI/')
         await state(check, app, `swarm-publish-uploading-${scheme}`, {
-          expected: 'orivon://settings/swarm-storage, scrolled so the new row is in the middle of the window. After "Your storage" (one batch, "Ready to upload to.") a row "Publishing to Swarm" with its help (the sites being uploaded now and those that just finished, and that a big upload shows as waiting when the node has used the credit its peers give), and one entry whose first line reads "Uploading" in the accent colour followed by the site\'s address in the muted colour (left out of the comparison) and whose second line reads "2 files, 84 bytes. Uploading 84 bytes to Swarm. A folder this size takes under a minute." The entry shows no content id, reference or batch. "How much can be uploaded" follows. Nothing overlaps or is cut off.',
-          action: 'Pressed Publish on the sheet; the stand-in node holds its answer to the upload; opened Settings, Swarm storage.',
+          expected: 'orivon://integrations/GUI/orivon.swarm (the package page: no Settings sidebar, a thin header band with the Swarm mark, the title "Swarm", the name "orivon.swarm" and "Built in"), scrolled so the new row is in the middle of the window. After "Your storage" (one batch, "Ready to upload to.") a row "Publishing to Swarm" with its help (the sites being uploaded now and those that just finished, and that a big upload shows as waiting when the node has used the credit its peers give), and one entry whose first line reads "Uploading" in the accent colour followed by the site\'s address in the muted colour (left out of the comparison) and whose second line reads "2 files, 84 bytes. Uploading 84 bytes to Swarm. A folder this size takes under a minute." The entry shows no content id, reference or batch. "How much can be uploaded" follows. Nothing overlaps or is cut off.',
+          action: 'Pressed Publish on the sheet; the stand-in node holds its answer to the upload; opened the Swarm package page.',
           ignore: [await where()]
         })
 
@@ -117,7 +117,7 @@ for (const scheme of SCHEMES) {
         check('the page was told the reference', done.ok && (done.value as { verdict?: string }).verdict === 'ok')
         check('the entry is shown as published', await waitFor(async () => /Published/.test((await settings.locator('#storage-uploads li').first().textContent()) ?? ''), 30_000))
         const text = (await settings.locator('#storage-uploads').textContent()) ?? ''
-        check('Settings shows no content id or reference', !text.includes(cid) && !/[0-9a-f]{64}/.test(text), text)
+        check('the page shows no content id or reference', !text.includes(cid) && !/[0-9a-f]{64}/.test(text), text)
         await rest(settings)
         await state(check, app, `swarm-publish-published-${scheme}`, {
           expected: 'The same page: the first entry\'s first line now reads "Published" in the positive colour with the site\'s address after it (left out of the comparison), and its second line reads "2 files, 84 bytes. Published to Swarm." No other entry is above it.',
@@ -153,9 +153,9 @@ for (const scheme of SCHEMES) {
         const notice = await waitQuestion(app)
         await notice.waitForSelector('.q')
         const told = await readQuestion(notice)
-        check('the notice says there is no storage and where to buy it', told.title === 'Publishing to Swarm is not ready' && /Open Settings, Swarm storage/.test(told.message), JSON.stringify(told))
+        check('the notice says there is no storage and where to buy it', told.title === 'Publishing to Swarm is not ready' && /Open the Swarm package in Integrations/.test(told.message), JSON.stringify(told))
         await state(check, app, `swarm-publish-no-storage-${scheme}`, {
-          expected: 'The site\'s page behind and a notice panel under the address pill at the top left, headed "Publishing to Swarm is not ready", with the site\'s address as the origin line (left out of the comparison), the sentence "No Swarm storage has been bought yet. Open Settings, Swarm storage to buy some, then publish again." and one button "OK" with the focus ring. No warning colour on a Not now / Publish pair: nothing is asked.',
+          expected: 'The site\'s page behind and a notice panel under the address pill at the top left, headed "Publishing to Swarm is not ready", with the site\'s address as the origin line (left out of the comparison), the sentence "No Swarm storage has been bought yet. Open the Swarm package in Integrations to buy some, then publish again." and one button "OK" with the focus ring. No warning colour on a Not now / Publish pair: nothing is asked.',
           action: 'Took the stand-in node\'s batches away and asked to upload a second folder.',
           pointer: 'keep',
           ignore: [SITE_ADDRESS, await rectIn(app, notice, '.q-origin', 'overlay=question')]

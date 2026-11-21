@@ -25,7 +25,7 @@ export interface ChannelHubDeps {
   readonly start: (principal: Principal) => Promise<AcquireResult>
   readonly principalOfPort: HostPool['principalOfPort']
   readonly log?: (message: string) => void
-  readonly broker: () => Pick<BrokerUseMethods, 'handleForPrincipal' | 'authorizePrincipal' | 'checkResult'> | undefined
+  readonly broker: () => Pick<BrokerUseMethods, 'handleForPrincipal' | 'authorizePrincipal' | 'checkResult' | 'standardOff' | 'requireStandardOn'> | undefined
   readonly router: () => UseRouter | undefined
   /** What the pinned declaration of the integration provides and uses; undefined for one that is not installed. */
   readonly declared: (principal: Principal) => ChannelDeps['declared'] | undefined
@@ -90,7 +90,9 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       doors: {
         handleFor: (code, options) => { mustBeOn(); return broker.handleForPrincipal(principal, code, options) },
         authorize: (code, fn, args, chainRoot) => { mustBeOn(); return broker.authorizePrincipal(principal, code, fn, args, chainRoot) },
-        checkResult: (code, fn, value) => broker.checkResult(code, fn, value)
+        checkResult: (code, fn, value) => broker.checkResult(code, fn, value),
+        standardOff: (code) => broker.standardOff(code),
+        requireStandardOn: (code) => { broker.requireStandardOn(code) }
       },
       declared,
       functionsOf: awaited?.functionsOf ?? ((code) => deps.registry.functionsFor(code)),

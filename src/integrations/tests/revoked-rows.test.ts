@@ -33,6 +33,13 @@ describe('turning off what a list names', () => {
     expect(turnOffRevoked(off, listing(byHash(bad)))).toBe(off)
   })
 
+  it('turns a revoked search engine off even when it is the last one on in its mode, which the person could not do', () => {
+    const only = seeded(builtIn('search-duckduckgo', 'search', 'search'), withHash(bad, 'search'))
+    const last = accepted(setState(only, { id: 'builtin:search-duckduckgo', key: 'search' }, 'off'))
+    expect(setState(last, last.find((entry) => entry.id.endsWith('#bad')) ?? ({} as never), 'off')).toEqual({ ok: false, reason: 'last-web2-engine' })
+    expect(stateOf(turnOffRevoked(last, listing(byHash(bad))), '#bad')).toBe('off')
+  })
+
   it('turns off every row of an integration that lists several keys', () => {
     const two: Integration = { type: 'network-node', id: 'node', name: 'NODE', codes: ['BTC_NET_0_1', 'BTC_PRICE_0_1'] }
     const after = turnOffRevoked(seeded(withHash(two, 'BTC_NET_0_1'), withHash(two, 'BTC_PRICE_0_1')), listing(byHash(two)))

@@ -10,6 +10,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { ACCOUNT_CODE } from '../../../integrations/dependency-graph.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
+import type { StandardSwitch } from '../../../broker/use-contracts.js'
 import { createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, ProviderContext, StandardRouter } from '../../standards/standard-router.js'
 import { createChannel } from '../channel.js'
@@ -63,6 +64,8 @@ export interface RigOptions {
   readonly account?: ChannelDeps['account']
   /** The floors of an AI agent: the host is an agent's. */
   readonly agent?: ChannelDeps['agent']
+  /** The person's switch on each standard, which a test turns: absent, every standard is on. */
+  readonly standardSwitch?: StandardSwitch
   /** The module that defines BTC_NET_0_1, in place of the plain one; `streamModuleJson()` adds `watchBlocks`, a function that streams its result. */
   readonly module?: Record<string, any>
 }
@@ -75,7 +78,7 @@ export function rig (options: RigOptions = {}): Rig {
   const accountModule = OFFICIAL_MODULES.find((module) => module.code === ACCOUNT_CODE)
   const registry = createStandardRegistry([(options.module ?? moduleJson()) as StandardModule, ...(options.eth === true && eth !== undefined ? [eth] : []), ...(options.account !== undefined && accountModule !== undefined ? [accountModule] : [])])
   const view = registry.asView()
-  const use = createUseCapability({ ledger, standards: view, now: () => Date.now(), canonical })
+  const use = createUseCapability({ ledger, standards: view, ...(options.standardSwitch === undefined ? {} : { standardSwitch: options.standardSwitch }), now: () => Date.now(), canonical })
   if (options.granted !== false) use.grantPrincipal(principal, use.plan(SITE, codes), { decision: 'remembered', groups: codes.map((code) => ({ code, groups: ['read'] })) })
   const seen: Seen[] = []
   let answer: (fn: string, args: readonly unknown[], context: ProviderContext) => unknown = () => 7
@@ -100,7 +103,9 @@ export function rig (options: RigOptions = {}): Rig {
     doors: {
       handleFor: (code, handleOptions) => use.handleForPrincipal(principal, code, handleOptions),
       authorize: (code, fn, args, chainRoot) => use.authorizePrincipal(principal, code, fn, args, chainRoot),
-      checkResult: (code, fn, value) => use.checkResult(code, fn, value)
+      checkResult: (code, fn, value) => use.checkResult(code, fn, value),
+      standardOff: (code) => use.standardOff(code),
+      requireStandardOn: (code) => { use.requireStandardOn(code) }
     },
     declared: options.declared ?? { provides: [NET], uses: options.account === undefined ? codes : [...codes, ACCOUNT_CODE] },
     functionsOf: (code) => view.functionsFor(code),

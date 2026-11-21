@@ -4,7 +4,7 @@
 // in the registry is written to those settings.
 import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
 import { makeDefault } from '../../../integrations/registry-edit.js'
-import { entriesOf } from '../../../integrations/registry-model.js'
+import { WEB2_SEARCH_PREFIX, WEB3_SEARCH_PREFIX, entriesOf, searchModeOf } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { CUSTOM_SEARCH_ENGINE, SEARCH_ENGINES, WEB3_SEARCH_ENGINES, isValidSearchTemplate } from '../../browsing/search-engines.js'
 import type { EngineSource, InstalledSearchEngine, Web3SearchEngine, WebEngine } from '../../browsing/search-engines.js'
@@ -14,21 +14,37 @@ import { isNonPublicAddressLiteral } from '../../../broker/policy/address.js'
 import { isLoopbackHost } from '../../../broker/policy/origin.js'
 
 const KEY = 'search'
-const WEB2_PREFIX = 'builtin:search-'
-const WEB3_PREFIX = 'builtin:search-web3-'
 
 /** The rows of the Web3 engines come first, as the Web3 is the mode a new profile searches in. */
 export const searchSource = (): readonly NewBuiltIn[] => [
-  ...WEB3_SEARCH_ENGINES.map((engine): NewBuiltIn => ({ builtIn: true, id: `${WEB3_PREFIX}${engine.id}`, type: 'search', key: KEY, name: engine.label, installedAt: 0 })),
-  ...SEARCH_ENGINES.map((engine): NewBuiltIn => ({ builtIn: true, id: `${WEB2_PREFIX}${engine.id}`, type: 'search', key: KEY, name: engine.label, installedAt: 0 }))
+  ...WEB3_SEARCH_ENGINES.map((engine): NewBuiltIn => ({ builtIn: true, id: `${WEB3_SEARCH_PREFIX}${engine.id}`, type: 'search', key: KEY, name: engine.label, installedAt: 0 })),
+  ...SEARCH_ENGINES.map((engine): NewBuiltIn => ({ builtIn: true, id: `${WEB2_SEARCH_PREFIX}${engine.id}`, type: 'search', key: KEY, name: engine.label, installedAt: 0 }))
 ]
 
-const isWeb3Row = (row: IntegrationEntry): boolean => row.builtIn && row.id.startsWith(WEB3_PREFIX)
+const isWeb3Row = (row: IntegrationEntry): boolean => searchModeOf(row) === 'web3'
 
 /** The id Settings keeps for the engine a row stands for: the engine's own for a built-in, the row's for an installed one. */
-const engineIdOf = (row: IntegrationEntry): string => row.builtIn ? row.id.slice(isWeb3Row(row) ? WEB3_PREFIX.length : WEB2_PREFIX.length) : row.id
+const engineIdOf = (row: IntegrationEntry): string => row.builtIn ? row.id.slice(isWeb3Row(row) ? WEB3_SEARCH_PREFIX.length : WEB2_SEARCH_PREFIX.length) : row.id
 
 const rowsOn = (entries: readonly IntegrationEntry[]): IntegrationEntry[] => entriesOf(entries, 'search', KEY).filter((row) => row.state === 'on')
+
+/** What the Integrations page knows of a search row: the mode the address bar searches it in, the id Settings keeps for it, and the address it opens (`%s` where the words go) when the row names one it can search with. */
+export interface SearchFacts {
+  readonly mode: 'web3' | 'web2'
+  readonly engine: string
+  readonly address?: string
+}
+
+/** The facts of a search row, or undefined for a row of another type. */
+export function searchFactsOf (row: IntegrationEntry): SearchFacts | undefined {
+  if (row.type !== 'search') return undefined
+  const web3 = isWeb3Row(row)
+  const engine = engineIdOf(row)
+  const address = web3
+    ? WEB3_SEARCH_ENGINES.find((each) => each.id === engine)?.template
+    : row.builtIn ? SEARCH_ENGINES.find((each) => each.id === engine)?.template : installedEngine(row)?.template
+  return { mode: web3 ? 'web3' : 'web2', engine, ...(address === undefined ? {} : { address }) }
+}
 
 /** The Web3 engines whose rows are on, in the person's order. */
 export function web3EnginesOf (entries: readonly IntegrationEntry[]): Web3SearchEngine[] {

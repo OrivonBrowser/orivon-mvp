@@ -71,7 +71,7 @@ export function migrateSchemeChoices (path: string, registry: SchemeRegistry, no
 
 /** The choices of this run: in the registry, after moving an earlier file into it; in memory only for a private session or while no registry is up. */
 export function openSchemeChoices (userDataPath: string, isPrivate: boolean, registry: SchemeRegistry | undefined): SchemeChoices {
-  if (isPrivate) return new SchemeChoices(null)
+  if (isPrivate) return new SchemeChoices(null, Date.now, registry)
   if (registry === undefined) {
     console.error('[scheme-routing] the registry of integrations is not up: the chosen apps last until the browser quits')
     return new SchemeChoices(null)

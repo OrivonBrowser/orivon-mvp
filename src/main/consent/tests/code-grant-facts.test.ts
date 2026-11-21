@@ -2,13 +2,23 @@ import { describe, expect, it } from 'vitest'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
-import { codeFactsOf, connectionsRefresherOf, firstAnswererOf } from '../code-grant-facts.js'
+import { codeFactsOf, codeIconOf, connectionsRefresherOf, firstAnswererOf } from '../code-grant-facts.js'
 
 /** The integration an installed provider named `id` is, as the score providers file it here, and the name back from it. */
 const identityOf = (id: string): IntegrationIdentity => ({ kind: 'pinned', bundleHash: `sha256:${'ab'.repeat(32)}`, declarationId: id })
 const nameOf = (identity: IntegrationIdentity): string => identity.kind === 'pinned' ? identity.declarationId : ''
 
 const provider = (id: string, codes: readonly string[], name = id, where = 'this computer'): CodeProvider => ({ id, name, where, codes, call: async () => null })
+
+describe('codeIconOf', () => {
+  it('is the icon the question gives the module, and the network\'s for a code no module describes, so a row always has one', () => {
+    const { view } = createStandardsService()
+    expect(codeIconOf(view, 'WEB3_SCORE_0_1')).toBe('code-score')
+    expect(codeIconOf(view, 'IPFS_0_1')).toBe('code-storage')
+    expect(codeIconOf(view, 'ETH_NET_0_1')).toBe('code-network')
+    expect(codeIconOf(view, 'NOT_A_CODE_0_1')).toBe('code-network')
+  })
+})
 
 describe('codeFactsOf', () => {
   it('names a module by its title, what each group teaches the answering side, and nothing for a code no module defines', () => {

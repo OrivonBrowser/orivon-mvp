@@ -343,9 +343,15 @@ describe('its grants', () => {
     const all = seeded(installed(declaration, READ))
     const grant = grantFor(declaration, ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }, { id: 'background', risk: 6, optional: true, on: false }] })
     expect(detailOf(all, `${ORIGIN}#mine`, grant).grants).toEqual([
-      { id: 'network-node', words: 'Connects to the network on its own', risk: 5, optional: false, on: true },
-      { id: 'background', words: 'Runs while the browser runs', risk: 6, optional: true, on: false }
+      { id: 'network-node', words: 'Connects to the network on its own', icon: 'code-network', risk: 5, optional: false, on: true },
+      { id: 'background', words: 'Runs while the browser runs', icon: 'grant-background', risk: 6, optional: true, on: false }
     ])
+  })
+
+  it('words the grant that shares bandwidth and storage as the install question did, and not by its id', () => {
+    const all = seeded(installed(NODE, READ))
+    const grant = grantFor(NODE, ORIGIN, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }, { id: 'share', risk: 6, optional: false, on: true }] })
+    expect(detailOf(all, `${ORIGIN}#mine`, grant).grants.map((item) => [item.words, item.icon])).toEqual([['Connects to the network on its own', 'code-network'], ['Shares your bandwidth and storage with the network', 'code-network']])
   })
 
   it('words the grant of a resolver that lists NAMES_0_3 as one that can send a name to a server it chooses, and the grant of one that does not as the type\'s', () => {
@@ -377,7 +383,7 @@ describe('its grants', () => {
     const principal = grant.principal
     const asked: string[] = []
     const hid = detailOf(all, `${ORIGIN}#ledger`, grant, { approvedDevices: (who) => { asked.push(who); return ['Nano X', 'Nano S'] } }).grants.find((item) => item.id === 'hid')
-    expect(hid).toEqual({ id: 'hid', words: 'Use USB devices that match: Ledger (vendor 2c97)', detail: 'Nano X, Nano S (approved)', risk: 8, optional: true, on: true })
+    expect(hid).toEqual({ id: 'hid', words: 'Use USB devices that match: Ledger (vendor 2c97)', detail: 'Nano X, Nano S (approved)', icon: 'devices.hid', risk: 8, optional: true, on: true })
     expect(asked).toEqual([principal])
     expect(detailOf(all, `${ORIGIN}#ledger`, grant).grants.find((item) => item.id === 'hid')?.detail).toBeUndefined()
   })
@@ -388,10 +394,10 @@ describe('its grants', () => {
     const all = seeded(installed(protocol, 'pages'))
     const grant = grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, { id: `net:${storage}`, risk: 5, optional: true, on: false }, { id: 'net:index.example:443', risk: 5, optional: false, on: true }, { id: 'net:gone.example:443', risk: 5, optional: true, on: true }] })
     expect(detailOf(all, `${ORIGIN}#pages`, grant).grants).toEqual([
-      { id: 'protocol', words: 'Serves the pages of pages:// addresses in your browser, with no check by Orivon of what it sends, and connects only to the servers named below', risk: 6, optional: false, on: true },
-      { id: `net:${storage}`, words: `Connects to ${storage}`, detail: 'Fetches the files kept in EthStorage.', risk: 5, optional: true, on: false },
-      { id: 'net:index.example:443', words: 'Connects to index.example:443', detail: 'Lists names.', risk: 5, optional: false, on: true },
-      { id: 'net:gone.example:443', words: 'Connects to gone.example:443', risk: 5, optional: true, on: true }
+      { id: 'protocol', words: 'Serves the pages of pages:// addresses in your browser, with no check by Orivon of what it sends, and connects only to the servers named below', icon: 'https.connect', risk: 6, optional: false, on: true },
+      { id: `net:${storage}`, words: `Connects to ${storage}`, detail: 'Fetches the files kept in EthStorage.', icon: 'https.connect', risk: 5, optional: true, on: false },
+      { id: 'net:index.example:443', words: 'Connects to index.example:443', detail: 'Lists names.', icon: 'https.connect', risk: 5, optional: false, on: true },
+      { id: 'net:gone.example:443', words: 'Connects to gone.example:443', icon: 'https.connect', risk: 5, optional: true, on: true }
     ])
   })
 

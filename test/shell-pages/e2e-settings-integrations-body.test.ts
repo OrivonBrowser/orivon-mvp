@@ -54,9 +54,9 @@ it('keeps the body, its keyboard and a deep link with a query and a hash through
     // From the place to the index by its link, then to a type by its row: three entries of history.
     await backLink(page).click()
     expect(await waitFor(() => page.url() === INDEX)).toBe(true)
-    await openFromIndex(page, 'Network nodes')
+    await openFromIndex(page, 'Nodes')
     expect(await waitFor(() => page.url() === NODES)).toBe(true)
-    expect(await page.locator('.integrations-body .type-title').textContent()).toBe('Network nodes')
+    expect(await page.locator('.integrations-body .type-title').textContent()).toBe('Nodes')
 
     await move(page, -1)
     expect(await waitFor(() => page.url() === INDEX)).toBe(true)
@@ -70,7 +70,7 @@ it('keeps the body, its keyboard and a deep link with a query and a hash through
     await move(page, 1)
     await move(page, 1)
     expect(await waitFor(() => page.url() === NODES)).toBe(true)
-    expect(await waitFor(async () => await page.locator('.integrations-body .type-title').textContent() === 'Network nodes')).toBe(true)
+    expect(await waitFor(async () => await page.locator('.integrations-body .type-title').textContent() === 'Nodes')).toBe(true)
     expect(await body.evaluate((element) => element.isConnected && element === document.querySelector('.section-body'))).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

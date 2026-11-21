@@ -10,6 +10,7 @@ import { isDailyBudget, MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, NO_DAILY_LIMIT } fro
 import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { BrokerUseMethods, BudgetHolding, BudgetThrough } from '../../broker/use-contracts.js'
 import { NAME_ROOM, NO_LIMIT_WORDS, emptyMeansWords, fitName, refusedWords, throughNote, useWords } from '../consent/daily-budget.js'
+import { useGroupWords } from '../consent/use-group-words.js'
 
 /** One metered group a holder has been granted, as a page draws it. */
 export interface BudgetRow {
@@ -48,7 +49,7 @@ export function budgetRowsOf (holdings: readonly BudgetHolding[], titleOf: (code
     return {
       code,
       group,
-      words: `${titleOf(code) ?? code} (${group})`,
+      words: useGroupWords(titleOf(code) ?? code, group),
       unit,
       budget: budget === NO_DAILY_LIMIT ? null : budget,
       used,

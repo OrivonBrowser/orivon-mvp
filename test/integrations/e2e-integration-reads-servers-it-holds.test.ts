@@ -36,11 +36,12 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 /** The switch of the need for `server` on the row's page in Settings, set to `on`, and the record that says so. */
 async function turn (running: ElectronApplication, chrome: Page, server: string, on: boolean): Promise<void> {
   const page = await openIntegrations(running, chrome, entryPath(ROW_ID))
-  const line = page.locator('#section-grants .entry-grant', { hasText: `Connects to ${server}` })
+  const line = page.locator('#section-grants .row', { hasText: `Connects to ${server}` })
   await line.waitFor({ timeout: 20_000 })
-  const box = line.locator('input[type=checkbox]')
-  if (await box.isChecked() !== on) await line.locator('.switch').click()
-  expect(await waitFor(async () => await box.isChecked() === on, 20_000)).toBe(true)
+  const toggle = line.locator('.switch')
+  const isOn = async (): Promise<boolean> => await toggle.getAttribute('aria-checked') === 'true'
+  if (await isOn() !== on) await toggle.click()
+  expect(await waitFor(async () => await isOn() === on, 20_000)).toBe(true)
 }
 
 /** What the record holds of each declared server's need: whether it is on. */

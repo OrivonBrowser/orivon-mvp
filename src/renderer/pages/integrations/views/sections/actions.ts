@@ -6,6 +6,9 @@ import type { EntrySection, PageContext } from '../../types.js'
 import { command } from '../command.js'
 import { removeKey } from '../row.js'
 import { isArmed, press } from '../two-press.js'
+import { frame } from './frame.js'
+
+const TITLE = 'Actions'
 
 const backKey = (id: string): string => `use-built-in:${id}`
 const clearKey = (id: string): string => `clear-data:${id}`
@@ -25,10 +28,11 @@ function clearButton (ctx: PageContext, id: string, name: string): HTMLElement {
 
 export const actionsSection: EntrySection = {
   id: 'actions',
-  title: 'Actions',
+  title: TITLE,
+  column: 'side',
   order: 90,
   render: (rows, ctx, entry) => {
-    if (!entry.removable) return entry.canClearData === true && !ctx.isPrivate ? h('section', { className: 'entry-section entry-actions', id: 'section-actions' }, clearButton(ctx, entry.id, entry.name)) : null
+    if (!entry.removable) return entry.canClearData === true && !ctx.isPrivate ? frame('actions', TITLE, h('div', { className: 'entry-actions' }, clearButton(ctx, entry.id, entry.name))) : null
     const first = rows[0]
     const groups = ctx.snapshot.groups.filter((group) => group.canGoBack && rows.some((row) => row.type === group.type && row.key === group.key))
     const asks = groups[0]?.backWords === 'Ask each time'
@@ -62,6 +66,6 @@ export const actionsSection: EntrySection = {
     if (remove !== null) remove.dataset['focus'] = `${entry.id}:remove`
     if (back === null && remove === null) return null
     const warning = remove === null || entry.removeWarning === undefined ? null : h('p', { className: 'entry-line entry-remove-warning', textContent: entry.removeWarning })
-    return h('section', { className: 'entry-section entry-actions', id: 'section-actions' }, warning, back, remove)
+    return frame('actions', TITLE, h('div', { className: 'entry-actions' }, warning, back, remove))
   }
 }

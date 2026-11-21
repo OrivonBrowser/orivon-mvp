@@ -1,49 +1,70 @@
-// The groups of a code an integration uses, one line each: the module's words for the group, how risky the install question drew it,
-// and a switch. A group the integration cannot do without is labelled Required, and one an integration of its type could not be given
-// is labelled Off, not drawn as a switch that would be refused.
+// The rows of 'Uses from your browser': one for each group of a code the integration uses, drawn as the site-info popup draws a site's row of the
+// same group: the glyph, the words, the code and who answers it, a chip for what to look at, and the switch. A group the integration cannot do
+// without is labelled Required, and one an integration of its type could not be given is labelled Off, not drawn as a switch main would refuse.
+// A daily limit of the group stands under its row. A group it holds of a code whose standard the person switched off in Settings is drawn as the popup draws it: dim, "Off in Standards"
+// under it, the switch still there so the grant can be taken back.
+import { budgetItem } from '../../../shared/budget-row.js'
 import { h } from '../../../shared/dom.js'
-import { stopIcon } from '../../../shared/icons.js'
-import type { DetailUse, DetailUseGroup, PageContext } from '../../types.js'
+import { createSwitch, stateBadge, useRow, useSwitchLabel } from '../../../shared/grant-rows.js'
+import type { BudgetRow } from '../../../../../main/standards/budget-rows.js'
+import { answererWords } from '../../entry-words.js'
+import type { DetailUse, DetailUseGroup, EntryDetail, PageContext } from '../../types.js'
 import { command } from '../command.js'
 
-const RISK_WORD: Readonly<Record<DetailUseGroup['risk'], string>> = { low: 'Low', medium: 'Medium', high: 'High', severe: 'Severe' }
+/** The limit of a metered group, when the integration holds one for it. */
+const limitOf = (entry: EntryDetail, code: string, group: string): BudgetRow | undefined =>
+  entry.budgets?.find((row) => row.code === code && row.group === group)
 
-/** The chip beside a group's words. Four levels, none of them green; severe wears a stop icon so it is not told from high by colour alone. */
-export function riskMark (risk: DetailUseGroup['risk']): HTMLElement {
-  const chip = h('span', { className: 'risk-chip', title: `${RISK_WORD[risk]} risk` }, risk === 'severe' ? stopIcon() : null, RISK_WORD[risk])
-  chip.dataset['risk'] = risk
-  chip.setAttribute('aria-label', `${RISK_WORD[risk]} risk`)
-  return chip
-}
+/** Whether a limit is drawn under a use row, and so is not in 'Daily limits' as well. */
+export const limitHasRow = (entry: EntryDetail, limit: BudgetRow): boolean =>
+  entry.uses.some((use) => use.code === limit.code && use.groups?.some((group) => group.id === limit.group) === true)
 
-function control (id: string, use: DetailUse, group: DetailUseGroup, ctx: PageContext, canSwitch: boolean): HTMLElement {
-  if (group.required) return h('span', { className: 'badge', textContent: 'Required' })
+/** A held group of a code whose standard is off serves nothing; a group the integration does not hold has nothing to say about it. */
+const standardOffOf = (use: DetailUse, held: boolean): { readonly standardOff?: true } => use.standardOff === true && held ? { standardOff: true } : {}
+
+function groupControl (entry: EntryDetail, use: DetailUse, group: DetailUseGroup, ctx: PageContext, canSwitch: boolean): HTMLElement {
+  if (group.required) return stateBadge('Required')
   if (!group.switchable || !canSwitch) {
-    const badge = h('span', { className: 'badge', textContent: group.on ? 'On' : 'Off' })
+    const badge = stateBadge(group.on ? 'On' : 'Off')
     if (!group.on && !group.switchable) {
       badge.title = 'An integration of this kind cannot be given this.'
-      badge.setAttribute('aria-label', `${group.words} is off and cannot be turned on for this kind of integration`)
+      badge.setAttribute('aria-label', `${group.rowWords} is off and cannot be turned on for this kind of integration`)
     }
     return badge
   }
-  const input = h('input', {
-    type: 'checkbox',
-    checked: group.on,
-    onchange: () => { command(ctx, 'setUseGroup', { id, code: use.code, group: group.id, on: input.checked }) }
-  })
-  input.setAttribute('aria-label', `${group.words} is ${group.on ? 'on' : 'off'}`)
-  input.dataset['focus'] = `${id}\n${use.code}:group:${group.id}`
-  return h('label', { className: 'switch' }, input, h('span', { className: 'track' }))
+  const toggle = createSwitch(group.on, false, (next) => { command(ctx, 'setUseGroup', { id: entry.id, code: use.code, group: group.id, on: next }) })
+  toggle.setAttribute('aria-label', useSwitchLabel({ words: group.rowWords, tag: use.code, ...standardOffOf(use, group.on) }))
+  toggle.dataset['focus'] = `${entry.id}\n${use.code}:group:${group.id}`
+  return toggle
 }
 
-/** The list of a code's groups, or nothing when the entry lists none. `canSwitch` is false for an integration Orivon turned off. */
-export function useGroups (id: string, use: DetailUse, ctx: PageContext, canSwitch: boolean): HTMLElement | null {
+function limitRow (entry: EntryDetail, limit: BudgetRow, ctx: PageContext): HTMLElement {
+  const item = budgetItem(limit, {
+    compact: true,
+    mark: (control, kind) => { control.dataset['focus'] = `${entry.id}\n${limit.code}\n${limit.group}:budget-${kind}` },
+    set: (dailyBudget) => { command(ctx, 'setBudget', { id: entry.id, code: limit.code, group: limit.group, dailyBudget }) }
+  })
+  item.dataset['budget'] = `${limit.code}|${limit.group}`
+  return h('ul', { className: 'budgets use-budget' }, item)
+}
+
+/** The rows of one code: a row for each group the entry lists, or one row for the code when it lists none. `canSwitch` is false for an integration Orivon turned off. */
+export function useRows (entry: EntryDetail, use: DetailUse, ctx: PageContext, canSwitch: boolean): HTMLElement[] {
+  const meta = { code: use.code, icon: use.icon, tag: use.code, provider: answererWords(use) }
   const groups = use.groups ?? []
-  if (groups.length === 0) return null
-  const list = h('ul', { className: 'entry-groups' }, ...groups.map((group) =>
-    h('li', { className: 'entry-group' },
-      h('span', { className: 'entry-group-words' }, h('span', { textContent: group.words }), riskMark(group.risk)),
-      control(id, use, group, ctx, canSwitch))))
-  list.setAttribute('aria-label', `What ${use.words} may do for it`)
-  return list
+  if (groups.length === 0) return [useRow({ ...meta, group: '', words: use.words, on: true, ...(use.why === undefined ? {} : { note: use.why }), ...standardOffOf(use, true) }, stateBadge(use.optional ? 'Optional' : 'Required'), null)]
+  return groups.map((group, at) => {
+    const limit = canSwitch ? limitOf(entry, use.code, group.id) : undefined
+    return useRow({
+      ...meta,
+      group: group.id,
+      words: group.rowWords,
+      detail: group.words,
+      on: group.on,
+      optional: use.optional,
+      risk: group.risk,
+      ...(at === 0 && use.why !== undefined ? { note: use.why } : {}),
+      ...standardOffOf(use, group.on)
+    }, groupControl(entry, use, group, ctx, canSwitch), limit === undefined ? null : limitRow(entry, limit, ctx))
+  })
 }

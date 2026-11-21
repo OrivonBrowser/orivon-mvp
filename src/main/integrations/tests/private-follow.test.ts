@@ -1,17 +1,20 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import type { AccountIntegration } from '../../../contracts/index.js'
+import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import { engineRowOf } from '../../../integrations/engine-order.js'
+import { move, setState } from '../../../integrations/registry-edit.js'
 import { forgetIntegrationDevicesWhenGrantEnds } from '../../devices/hid-grant-watch.js'
 import { hidGrantEnded, hidPatternsOf } from '../hid-grant.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { followProfile, PRIVATE_SOURCE_FILE, readPrivateSource, writePrivateSource } from '../private-follow.js'
-import { GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR } from '../stored-file.js'
-import { ORIGIN, grantFor, installed } from './support.js'
+import { standardIsOn } from '../../standards/standard-switch.js'
+import { BUILTINS_FILE, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR } from '../stored-file.js'
+import { ORIGIN, builtIn, grantFor, installed } from './support.js'
 
 const DESCRIPTOR = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
 const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [DESCRIPTOR], hid: [{ vendorId: 0x2c97 }] }
@@ -170,3 +173,155 @@ describe('a private session following the profile it was copied from', () => {
     expect(session.entries().find((entry) => entry.builtIn)?.state).toBe('on')
   })
 })
+
+describe('a private session whose copy of a search engine outlives the last other one', () => {
+  const MINE = `${ORIGIN}#search`
+  const mine = { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' } as Integration
+  const ENGINES = ['search-duckduckgo', 'search-brave'] as const
+  const stateOf = (service: IntegrationsService, id: string): string | undefined => service.entries().find((entry) => entry.id === id)?.state
+
+  /** The profile has two shipped Web2 engines and a site's, which it allows in private windows; the session is a copy of it in which the person turned both shipped ones off. */
+  function openWithOnlyMine (): void {
+    profile = createIntegrationsService({ userData: from, privateSession: false, log: quiet })
+    profile.seedBuiltIns(ENGINES.map((name) => builtIn(name, 'search', 'search')))
+    expect(profile.install(installed(mine, 'search')).ok).toBe(true)
+    expect(profile.setPrivateWindows(MINE, true).ok).toBe(true)
+    mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true })
+    for (const name of [INSTALLED_FILE, GRANTS_FILE]) if (existsSync(join(from, INTEGRATIONS_DIR, name))) copyFileSync(join(from, INTEGRATIONS_DIR, name), join(into, INTEGRATIONS_DIR, name))
+    writePrivateSource(into, from)
+    session = createIntegrationsService({ userData: into, privateSession: true, log: quiet })
+    session.seedBuiltIns(ENGINES.map((name) => builtIn(name, 'search', 'search')))
+    for (const name of ENGINES) expect(session.change((entries) => setState(entries, { id: `builtin:${name}`, key: 'search' }, 'off')).ok).toBe(true)
+    expect(session.change((entries) => setState(entries, { id: MINE, key: 'search' }, 'off'))).toEqual({ ok: false, reason: 'last-web2-engine' })
+  }
+
+  it.each([
+    ['switches it off', (): void => { expect(profile.change((entries) => setState(entries, { id: MINE, key: 'search' }, 'off')).ok).toBe(true) }],
+    ['uninstalls it', (): void => { expect(profile.uninstall(MINE).ok).toBe(true) }],
+    ['stops allowing it in private windows', (): void => { expect(profile.setPrivateWindows(MINE, false).ok).toBe(true) }]
+  ])('ends the copy when the profile %s, though it is the last Web2 engine on there', (_, change) => {
+    openWithOnlyMine()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    expect(stateOf(session, MINE)).toBe('on')
+    change()
+    follow?.check()
+    expect(stateOf(session, MINE)).toBe('off')
+  })
+})
+
+describe('a private session whose copy of a name resolver is the only row above an engine row it turned off', () => {
+  const RESOLVER = `${ORIGIN}#names`
+  const names = { type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['*'] } as Integration
+
+  it('ends the copy when the profile removes the resolver, though that leaves the names of the group answered by none', () => {
+    profile = createIntegrationsService({ userData: from, privateSession: false, log: quiet })
+    profile.seedBuiltIns([engineRowOf('*')])
+    expect(profile.install(installed(names, '*')).ok).toBe(true)
+    expect(profile.change((entries) => move(entries, { id: RESOLVER, key: '*' }, 0, { confirmed: true })).ok).toBe(true)
+    expect(profile.setPrivateWindows(RESOLVER, true).ok).toBe(true)
+    mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true })
+    for (const name of [INSTALLED_FILE, GRANTS_FILE]) if (existsSync(join(from, INTEGRATIONS_DIR, name))) copyFileSync(join(from, INTEGRATIONS_DIR, name), join(into, INTEGRATIONS_DIR, name))
+    writePrivateSource(into, from)
+    session = createIntegrationsService({ userData: into, privateSession: true, log: quiet })
+    session.seedBuiltIns([engineRowOf('*')])
+    expect(session.change((entries) => setState(entries, { id: 'builtin:chromium', key: '*' }, 'off')).ok).toBe(true)
+    expect(session.change((entries) => setState(entries, { id: RESOLVER, key: '*' }, 'off'))).toEqual({ ok: false, reason: 'engine-needed' })
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    expect(session.entries().find((entry) => entry.id === RESOLVER)?.state).toBe('on')
+    expect(profile.uninstall(RESOLVER).ok).toBe(true)
+    follow?.check()
+    expect(session.entries().find((entry) => entry.id === RESOLVER)?.state).toBe('off')
+  })
+})
+
+describe('a private session whose copy of a built-in standard the profile switched off', () => {
+  const ETH = builtIn('std-ETH_NET_0_1', 'standard', 'standard')
+  const NAMES = builtIn('std-NAMES_0_1', 'standard', 'standard')
+  const stateOf = (service: IntegrationsService, id: string): string | undefined => service.entries().find((entry) => entry.id === id)?.state
+  const turn = (service: IntegrationsService, id: string, state: 'on' | 'off'): void => { expect(service.change((entries) => setState(entries, { id, key: 'standard' }, state)).ok).toBe(true) }
+
+  /** The profile has two built-in standards on and the session is a copy of it, as the private session's start leaves it: the rows seeded, nothing of the profile's later choices known. */
+  function openWithStandards (): void {
+    profile = createIntegrationsService({ userData: from, privateSession: false, log: quiet })
+    profile.seedBuiltIns([ETH, NAMES])
+    mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true })
+    writePrivateSource(into, from)
+    session = createIntegrationsService({ userData: into, privateSession: true, log: quiet })
+    session.seedBuiltIns([ETH, NAMES])
+  }
+
+  it('turns it off here when the profile turns it off after the window opened, and no other standard', () => {
+    openWithStandards()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    expect(standardIsOn(session.entries(), 'ETH_NET_0_1')).toBe(true)
+    turn(profile, 'builtin:std-ETH_NET_0_1', 'off')
+    follow?.check()
+    expect(stateOf(session, 'builtin:std-ETH_NET_0_1')).toBe('off')
+    // The switch the broker reads, so the standard is served to nobody in this window either.
+    expect(standardIsOn(session.entries(), 'ETH_NET_0_1')).toBe(false)
+    expect(standardIsOn(session.entries(), 'NAMES_0_1')).toBe(true)
+  })
+
+  it('reads the profile at the first look, in case the person switched it off between the copy and the start', () => {
+    openWithStandards()
+    turn(profile, 'builtin:std-NAMES_0_1', 'off')
+    followProfile({ userData: into, integrations: session, log: quiet })?.check()
+    expect(stateOf(session, 'builtin:std-NAMES_0_1')).toBe('off')
+    expect(stateOf(session, 'builtin:std-ETH_NET_0_1')).toBe('on')
+  })
+
+  it('never gives anything back: a standard the profile switched on again stays off here, and one the profile has on is not switched on', () => {
+    openWithStandards()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    turn(profile, 'builtin:std-ETH_NET_0_1', 'off')
+    follow?.check()
+    turn(profile, 'builtin:std-ETH_NET_0_1', 'on')
+    follow?.check()
+    expect(stateOf(session, 'builtin:std-ETH_NET_0_1')).toBe('off')
+    // A standard the person switched off in this window alone is theirs: the profile having it on does not turn it back on.
+    turn(session, 'builtin:std-NAMES_0_1', 'off')
+    follow?.check()
+    turn(profile, 'builtin:std-ETH_NET_0_1', 'off')
+    follow?.check()
+    expect(stateOf(session, 'builtin:std-NAMES_0_1')).toBe('off')
+  })
+
+  it('leaves the rows alone when the profile has chosen nothing for a standard or its file cannot be used', () => {
+    openWithStandards()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    expect(existsSync(join(from, INTEGRATIONS_DIR, BUILTINS_FILE))).toBe(false)
+    expect(stateOf(session, 'builtin:std-ETH_NET_0_1')).toBe('on')
+    turn(profile, 'builtin:std-ETH_NET_0_1', 'off')
+    writeFileSync(join(from, INTEGRATIONS_DIR, BUILTINS_FILE), '{"version":2,"entries":[]}')
+    follow?.check()
+    expect(stateOf(session, 'builtin:std-ETH_NET_0_1')).toBe('on')
+    writeFileSync(join(from, INTEGRATIONS_DIR, BUILTINS_FILE), 'not json')
+    follow?.check()
+    expect(stateOf(session, 'builtin:std-ETH_NET_0_1')).toBe('on')
+  })
+
+  it('follows no other built-in row, which the profile switches on its own terms', () => {
+    openWithStandards()
+    const node = builtIn('ipfs-node', 'network-node', 'IPFS_0_1')
+    profile.seedBuiltIns([node])
+    session.seedBuiltIns([node])
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    expect(profile.change((entries) => setState(entries, { id: 'builtin:ipfs-node', key: 'IPFS_0_1' }, 'off')).ok).toBe(true)
+    follow?.check()
+    expect(stateOf(session, 'builtin:ipfs-node')).toBe('on')
+  })
+
+  it('follows a standard off while the profile\'s installed rows cannot be read', () => {
+    openWithStandards()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    turn(profile, 'builtin:std-ETH_NET_0_1', 'off')
+    writeFileSync(join(from, INTEGRATIONS_DIR, INSTALLED_FILE), '{"version":1}')
+    follow?.check()
+    expect(stateOf(session, 'builtin:std-ETH_NET_0_1')).toBe('off')
+  })
+})
+

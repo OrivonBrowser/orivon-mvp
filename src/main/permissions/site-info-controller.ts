@@ -27,6 +27,7 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { keptPrincipal } from '../integrations/held-principal.js'
 import { onTheFlyHeldWords } from '../integrations/kept-words.js'
 import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
+import { standardOffShown } from '../standards/standard-switch.js'
 import { siteUseBudgets } from './site-use-budgets.js'
 import type { BudgetRequest } from './site-use-budgets.js'
 import { accountLabelOf, chooseWalletAddress, revokeAccountSpecific, walletRowsFor, walletSwitched } from './site-wallet-access.js'
@@ -278,7 +279,9 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       // Asked first so that a site holding nothing leaves no state behind, as every page the toolbar looks at is asked.
       if (broker === undefined || !broker.use.hasGrantsSync(origin)) return []
       const standards = ctx.standards
-      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards), (code, group) => standards?.served.of(origin, code, group), budgets.of(origin))
+      // The row says a standard is off only when the registry that holds the switch can be read: it is a display, and the broker refuses whatever the row says.
+      const off = standards === undefined ? () => false : standardOffShown(standards.view, () => ctx.integrations)
+      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards), (code, group) => standards?.served.of(origin, code, group), budgets.of(origin), off)
     } catch {
       return []
     }
