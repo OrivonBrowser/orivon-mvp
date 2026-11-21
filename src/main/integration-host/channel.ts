@@ -254,7 +254,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       return
     }
     if (!message.ok) {
-      failures.note(held.what, message.code, message.detail)
+      failures.replied(held.what, message.code, message.detail)
       held.finish({ ok: false, error: fail(message.code, 'the integration reported a failure') })
       return
     }

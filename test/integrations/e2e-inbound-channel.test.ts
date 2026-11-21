@@ -130,12 +130,14 @@ it('a call is answered by the page over the channel, carries its depth and deadl
       const fresh = await run.pageState()
       check(`and the next call starts a new host with a page of its own that is answered (${JSON.stringify([afterExit, fresh])})`, afterExit.ok && afterExit.value === '0x2a' && fresh.started.length === 0 && fresh.nested.length === 0)
 
-      // What a developer reads in orivon://report of the calls that failed: the words the page gave, the browser's own for a deadline it enforced, one line each.
+      // What a developer reads in orivon://report of the calls that failed: the code each ended with, and the browser's own words for a deadline it enforced, one line each. This node is an installed integration, not a
+      // folder loaded for testing, so the words its page gave are not in the log (e2e-unpacked-integration.test.ts reads them for a folder): what a resolver refuses with may hold a name the person looked up.
       const heardLines = await reportedLog(run.app, findChrome(run.app), (lines) => lines.some((line) => /getBalance failed \(timeout\)/.test(line)))
       const ofCalls = heardLines.filter((line) => line.includes('[integration-host]') && /\.getBalance failed \(/.test(line))
       const lineWith = (words: string): string | undefined => ofCalls.find((line) => line.endsWith(words))
-      check(`the report's log has a line for a function that threw on purpose, with its message (${JSON.stringify(ofCalls)})`, lineWith('failed (invalid): this address is refused') !== undefined)
-      check('and for one that threw on an address that is none', lineWith('failed (invalid): not an address') !== undefined)
+      const ofThrown = ofCalls.filter((line) => line.includes('failed (invalid)'))
+      check(`the report's log has a line for each call of a function that threw on purpose, ending at the code and with none of the messages (${JSON.stringify(ofCalls)})`, ofThrown.length >= 2 && ofThrown.every((line) => line.endsWith('failed (invalid)')))
+      check('and it holds neither message the page gave', !heardLines.some((line) => line.includes('this address is refused') || line.includes('not an address')))
       check('and for a call the browser ended at its deadline, in the browser\'s own words', lineWith('failed (timeout): the integration did not answer before the call\'s deadline') !== undefined)
       check(`a line names the integration by its principal and the code the page provided (${ofCalls[0] ?? ''})`, ofCalls.length >= 3 && ofCalls.every((line) => /\[integration-host\] integration:https:\/\/\S+ \w+\.getBalance failed \(\w+\)(: .+)?$/.test(line.slice(line.indexOf('[integration-host]')))))
       check('and an asker that left, which is no failure of the page, wrote none', !ofCalls.some((line) => line.includes('(closed)')))
