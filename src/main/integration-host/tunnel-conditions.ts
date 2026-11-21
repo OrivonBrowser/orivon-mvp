@@ -1,7 +1,8 @@
 // How the connections that a tunnel integration is asked to open are going, kept as the strikes of its other calls are
 // (../../integrations/strikes.ts): three connections its code would not open, with none carried between them, inside ten minutes make
 // the tunnel failing, and one connection carried clears them. A tunnel that fails says why on the pages that list it, and the log
-// holds one line for each connection refused. Nothing here changes how the tunnel's host lives or is skipped: a failing tunnel is still
+// holds one line for each connection refused: the code's own words are on the pages, and in the log only for a folder loaded for testing.
+// Nothing here changes how the tunnel's host lives or is skipped: a failing tunnel is still
 // tried at every connection, so one that recovered carries again without the person doing anything.
 import { classifyAddress } from '../../broker/policy/address.js'
 import { normalizeHost } from '../../broker/policy/canonical-host.js'
@@ -11,6 +12,7 @@ import { MAX_FAILURE_DETAIL } from '../../integrations/host-protocol.js'
 import type { HostedCondition } from '../../integrations/lifetime.js'
 import { createStrikes, failingWords } from '../../integrations/strikes.js'
 import { lineOf } from '../../protocols/resolution/progress.js'
+import { isLoadedForTesting } from './channel-failure-log.js'
 import { createHostConsoleLimit } from './host-console.js'
 import { documentRefusalOf } from './tunnel-bridge.js'
 import type { DocumentRefusal } from './tunnel-bridge.js'
@@ -69,14 +71,28 @@ export interface TunnelConditionsDeps {
   readonly log?: (message: string) => void
 }
 
-/** The words of why a connection did not open, and what else of it the log keeps: the code's own words cleaned as the page's are (one line, no bidi override), with the room of a log line. */
-function causeOf (refusedKind: DestinationKind | undefined, said: DocumentRefusal | undefined): { readonly words: string, readonly said: string | undefined } {
+/**
+ * Why a connection did not open, as the person's pages say it (`words`, which quote the code's own text, one line cut short), as the log says it for any tunnel
+ * (`hostWords`, the browser's own and never the code's text), and what else of the code's own text a log line may keep for a folder loaded for testing (`said`:
+ * cleaned as the page's is, one line, no bidi override, with the room of a log line).
+ */
+function causeOf (refusedKind: DestinationKind | undefined, said: DocumentRefusal | undefined): { readonly words: string, readonly hostWords: string, readonly said: string | undefined } {
   const logged = lineOf(said?.detail, MAX_FAILURE_DETAIL)
-  if (refusedKind !== undefined) return { words: `the tunnel's code tried to connect to ${refusedKind}, and a tunnel reaches public addresses only`, said: logged }
-  if (said === undefined) return { words: 'the tunnel\'s code did not answer in time', said: undefined }
-  if (said.failure === undefined) return { words: 'the tunnel\'s code failed', said: logged }
+  if (refusedKind !== undefined) {
+    const words = `the tunnel's code tried to connect to ${refusedKind}, and a tunnel reaches public addresses only`
+    return { words, hostWords: words, said: logged }
+  }
+  if (said === undefined) {
+    const words = 'the tunnel\'s code did not answer in time'
+    return { words, hostWords: words, said: undefined }
+  }
+  if (said.failure === undefined) {
+    const words = 'the tunnel\'s code failed'
+    return { words, hostWords: words, said: logged }
+  }
   const shown = lineOf(said.detail, SHOWN_WORDS)
-  return { words: `the tunnel's code refused a connection (${said.failure})${shown === undefined ? '' : `: "${shown}"`}`, said: shown === logged ? undefined : logged }
+  const refusal = `the tunnel's code refused a connection (${said.failure})`
+  return { words: `${refusal}${shown === undefined ? '' : `: "${shown}"`}`, hostWords: refusal, said: shown === logged ? undefined : logged }
 }
 
 export function createTunnelConditions (deps: TunnelConditionsDeps = {}): TunnelConditions {
@@ -110,8 +126,10 @@ export function createTunnelConditions (deps: TunnelConditionsDeps = {}): Tunnel
     strikes.record(principal, said === undefined ? 'deadline' : 'refused')
     // Starting to fail is the strikes' to tell; a tunnel that already fails and now says another reason is told here, so a page that shows the reason does not keep the old one.
     if (wasFailing && before !== cause.words) announce()
-    const detail = cause.said === undefined ? '' : `; the code said: "${cause.said}"`
-    say(principal, `[integration-host] ${principal} tunnel connection to ${destinationKindOf(requested)} failed (${typeof code === 'string' ? code : 'unreachable'}): ${cause.words}${detail}`)
+    // The code's own text is the integration's: a relay that refuses a name may quote it, so only a folder the developer loaded for testing has it in the log.
+    const ownText = isLoadedForTesting(principal)
+    const detail = ownText && cause.said !== undefined ? `; the code said: "${cause.said}"` : ''
+    say(principal, `[integration-host] ${principal} tunnel connection to ${destinationKindOf(requested)} failed (${typeof code === 'string' ? code : 'unreachable'}): ${ownText ? cause.words : cause.hostWords}${detail}`)
   }
 
   return {

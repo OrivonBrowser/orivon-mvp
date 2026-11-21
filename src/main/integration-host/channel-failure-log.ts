@@ -17,7 +17,7 @@ const DEADLINE_SLACK_MS = 50
  * Whether `principal` is an integration served from a folder the person loaded for testing (Settings > Developer): its developer is the one who reads the log, and the one place the integration's own text is
  * wanted in it. The host must be exactly the one such a folder is served at, over https, which no site can be at.
  */
-function isLoadedForTesting (principal: Principal): boolean {
+export function isLoadedForTesting (principal: Principal): boolean {
   const parsed = parsePrincipal(principal)
   if (parsed?.kind !== 'integration') return false
   try {

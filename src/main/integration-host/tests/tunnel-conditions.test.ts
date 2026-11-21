@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import { STRIKE_LIMIT, STRIKE_WINDOW_MS } from '../../../integrations/strikes.js'
+import { unpackedOrigin } from '../../../integrations/unpacked-origin.js'
 import { HOST_CONSOLE_LINES_PER_MINUTE } from '../host-console.js'
 import { createTunnelConditions, destinationKindOf } from '../tunnel-conditions.js'
 
 const TUNNEL = 'integration:https://tunnel.example#relay'
+/** The tunnel of a folder the person loaded for testing: the one kind of tunnel whose code's own text a line of the log carries. */
+const FOLDER = integrationPrincipal(unpackedOrigin('relay-site-0a1b2c3d'), 'relay') ?? ''
 
 /** What the bridge rejects with for a stream the document would not open: `unreachable`, carrying what the document said. */
 const refusedBy = (failure: OrivonErrorCode | undefined, detail?: string): Error => Object.assign(fail('unreachable', 'the tunnel could not open the connection'), { refusal: { failure, detail } })
@@ -80,11 +84,11 @@ describe('a tunnel whose connections are refused', () => {
     expect(conditions.conditionOf('integration:https://other.example#relay')).toBeUndefined()
   })
 
-  it('counts a thrown error as the code failing, and keeps its words for the log alone', async () => {
+  it('counts a thrown error as the code failing, and keeps its words for the log of a folder loaded for testing alone', async () => {
     const { conditions, lines, open } = rig()
-    for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(TUNNEL, refusedBy(undefined, 'TypeError: x is not a function'))
-    expect(conditions.conditionOf(TUNNEL)).toMatchObject({ reason: 'the tunnel\'s code failed' })
-    expect(lines[0]).toBe('[integration-host] integration:https://tunnel.example#relay tunnel connection to a name failed (unreachable): the tunnel\'s code failed; the code said: "TypeError: x is not a function"')
+    for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(FOLDER, refusedBy(undefined, 'TypeError: x is not a function'))
+    expect(conditions.conditionOf(FOLDER)).toMatchObject({ reason: 'the tunnel\'s code failed' })
+    expect(lines[0]).toBe(`[integration-host] ${FOLDER} tunnel connection to a name failed (unreachable): the tunnel's code failed; the code said: "TypeError: x is not a function"`)
   })
 
   it('says a local network, or this computer, when the code reached for one that no integration may', async () => {
@@ -142,11 +146,11 @@ describe('a tunnel whose connections are refused', () => {
     expect(await open(TUNNEL, error)).toBe(error)
   })
 
-  it('shows the code\'s words as one cut, cleaned line, quoted, and the log keeps the rest', async () => {
+  it('shows the code\'s words as one cut, cleaned line, quoted, and the log of a folder loaded for testing keeps the rest', async () => {
     const { conditions, lines, open } = rig()
     const long = `a${'b'.repeat(400)}`
-    for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(TUNNEL, refusedBy('unavailable', `line one\nline‮ two ${long}`))
-    const reason = (conditions.conditionOf(TUNNEL) as { reason: string }).reason
+    for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(FOLDER, refusedBy('unavailable', `line one\nline‮ two ${long}`))
+    const reason = (conditions.conditionOf(FOLDER) as { reason: string }).reason
     expect(reason.startsWith('the tunnel\'s code refused a connection (unavailable): "line one line two a')).toBe(true)
     expect(reason).not.toMatch(/[\n‮]/)
     expect(reason.length).toBeLessThan(220)
@@ -196,14 +200,55 @@ describe('a tunnel whose connections are refused', () => {
 describe('the log of refused connections', () => {
   it('has one line for each refusal, naming the tunnel and the kind of what was asked for, and never the host', async () => {
     const { lines, open } = rig()
-    await open(TUNNEL, refusedBy('unavailable', 'no'), 'secret.example')
-    await open(TUNNEL, refusedBy('unavailable', 'no'), '192.168.1.20')
+    await open(FOLDER, refusedBy('unavailable', 'no'), 'secret.example')
+    await open(FOLDER, refusedBy('unavailable', 'no'), '192.168.1.20')
     expect(lines).toEqual([
-      '[integration-host] integration:https://tunnel.example#relay tunnel connection to a name failed (unreachable): the tunnel\'s code refused a connection (unavailable): "no"',
-      '[integration-host] integration:https://tunnel.example#relay tunnel connection to a local network failed (unreachable): the tunnel\'s code refused a connection (unavailable): "no"'
+      `[integration-host] ${FOLDER} tunnel connection to a name failed (unreachable): the tunnel's code refused a connection (unavailable): "no"`,
+      `[integration-host] ${FOLDER} tunnel connection to a local network failed (unreachable): the tunnel's code refused a connection (unavailable): "no"`
     ])
     expect(lines.join('\n')).not.toContain('secret.example')
     expect(lines.join('\n')).not.toContain('192.168.1.20')
+  })
+
+  it('holds none of the code\'s own text for any other tunnel, and still names the tunnel, the kind, the code and the browser\'s own words', async () => {
+    const lookalikes = [
+      TUNNEL,
+      // Names that lie under the unpacked name without being the host of a folder: a name of the person's own choosing, one label too deep, a plain-http host.
+      integrationPrincipal('https://my-bank-secrets.unpacked.invalid', 'relay'),
+      integrationPrincipal('https://a.relay-site-0a1b2c3d.unpacked.invalid', 'relay'),
+      integrationPrincipal('http://relay-site-0a1b2c3d.unpacked.invalid', 'relay')
+    ]
+    for (const principal of lookalikes) {
+      expect(principal).not.toBeNull()
+      const { lines, open } = rig()
+      const who = principal ?? ''
+      await open(who, refusedBy('unavailable', 'no record for alice.eth'), 'alice.eth')
+      await open(who, refusedBy(undefined, 'TypeError: alice.eth is not a function'), 'alice.eth')
+      await open(who, refusedBy('denied', undefined), '93.184.216.34')
+      await open(who, fail('timeout', 'the tunnel did not answer'), 'alice.eth')
+      expect(lines, who).toEqual([
+        `[integration-host] ${who} tunnel connection to a name failed (unreachable): the tunnel's code refused a connection (unavailable)`,
+        `[integration-host] ${who} tunnel connection to a name failed (unreachable): the tunnel's code failed`,
+        `[integration-host] ${who} tunnel connection to a public address failed (unreachable): the tunnel's code refused a connection (denied)`,
+        `[integration-host] ${who} tunnel connection to a name failed (timeout): the tunnel's code did not answer in time`
+      ])
+    }
+  })
+
+  it('keeps the browser\'s own reason for a connection the code reached for that no integration may make, for every tunnel, and the code\'s text for a folder only', async () => {
+    for (const principal of [TUNNEL, FOLDER]) {
+      const { conditions, lines, open } = rig()
+      conditions.egressRefused(principal, '192.168.1.20')
+      await open(principal, refusedBy('denied', 'the connection was not authorised'))
+      expect(lines[0], principal).toBe(`[integration-host] ${principal} tunnel connection to a name failed (unreachable): the tunnel's code tried to connect to a local network, and a tunnel reaches public addresses only${principal === FOLDER ? '; the code said: "the connection was not authorised"' : ''}`)
+    }
+  })
+
+  it('shows the person the code\'s words on the pages of any tunnel, though its log line holds none', async () => {
+    const { conditions, lines, open } = rig()
+    for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(TUNNEL, refusedBy('unavailable', 'the exit is full'))
+    expect(conditions.conditionOf(TUNNEL)).toMatchObject({ reason: 'the tunnel\'s code refused a connection (unavailable): "the exit is full"' })
+    expect(lines.join('\n')).not.toContain('the exit is full')
   })
 
   it('writes twenty lines a minute and then says that it left the rest out, once', async () => {

@@ -161,7 +161,10 @@ it('[tunnel-health] a tunnel whose connections are refused is failing after thre
       const lines = mainOutput(running).split('\n').filter((line) => line.includes(`[integration-host] ${RELAY} tunnel connection to `))
       check(`(5) one line for each of the eight refusals (${String(lines.length)})`, lines.length === 8)
       check('(5) a line says the kind of what the browser was asked for and the tunnel\'s reason', lines.some((line) => line.includes(`tunnel connection to a name failed (unreachable): ${LAN}`)) && lines.some((line) => line.includes(`failed (unreachable): ${SELF}`)))
-      check('(5) the throw keeps its own words for the log alone', lines.some((line) => line.endsWith(`failed (unreachable): ${THROWN}; the code said: "boom: relay.js line 12"`)))
+      // The relay is an installed integration, not a folder loaded for testing, so no line holds a word the relay's code gave (the throw's message, the words it refused with): the pages show them, the log does not.
+      check('(5) the throw is the code failing, with none of its words', lines.some((line) => line.endsWith(`failed (unreachable): ${THROWN}`)))
+      check('(5) the refusal with words is the code refusing, with its code and none of its words', lines.some((line) => line.endsWith('failed (unreachable): the tunnel\'s code refused a connection (unavailable)')))
+      check('(5) no line holds a word the relay gave', !lines.some((line) => /boom|relay\.js|the exit is full|line one/.test(line)))
       check('(5) no line names a host the browser was asked for', !lines.some((line) => line.includes('relay.test')))
 
       // A connection that is carried clears it.

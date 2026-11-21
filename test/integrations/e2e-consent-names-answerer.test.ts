@@ -32,7 +32,7 @@ it('[consent-names-answerer] the question for a code names the provider that ans
       await answerQuestion(app, 'Add to browser')
       check('the folder\'s node is loaded', await waitFor(async () => await cardOf(page, FOLDER).count() === 1, 60_000))
 
-      await openPlace(page, 'Network nodes')
+      await openPlace(page, 'Nodes')
       check('the node is listed as working', await waitFor(async () => ((await rowNamed(page, 'Chain node').first().locator('.row-health').textContent().catch(() => null)) ?? '').includes('Working')))
       const helios = rowNamed(page, 'Helios').first()
       check(`the light client reads as turned off for this run (${String(await helios.locator('.row-health').textContent().catch(() => null))})`, await waitFor(async () => ((await helios.locator('.row-health').textContent().catch(() => null)) ?? '').includes('Turned off for this run')))
