@@ -491,11 +491,5 @@ export {
 export type { IntegrationsContext } from './registry-integrations.js'
 export { publishCompat, type CompatContext } from './registry-compat.js'
 
-export {
-  criticalFailureMessage,
-  runAfterReady,
-  runAfterWindow,
-  runBeforeQuit,
-  runBeforeReady
-} from './subsystem-run.js'
+export { criticalFailureMessage, runAfterReady, runAfterWindow, runBeforeQuit, runBeforeReady } from './subsystem-run.js'
 export type { HookTimed, Subsystem, SubsystemFailure } from './subsystem-run.js'
