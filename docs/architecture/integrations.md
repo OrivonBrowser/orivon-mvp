@@ -65,7 +65,7 @@ widget `name` has the same 60-character bound as an integration's.
 | `module`, `hash`, `export` | A component's WebAssembly file, its SHA-256, and the interface it exports for the browser to call |
 | `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs; a protocol serves its scheme for the pages the site opens |
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
-| `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install |
+| `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install and again when an update adds it, with its `why` quoted as the integration's own words under the first row of the code (led by the integration's name, so it never reads as the browser's), and on the integration's page |
 | `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
 | `icon` | An image drawn beside the name, as a path in the site's bundle (section The icon) |
 

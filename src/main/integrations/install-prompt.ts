@@ -196,6 +196,13 @@ function moduleCodeOf (code: string): string {
   return formatStandardCode(rest)
 }
 
+/**
+ * The integration's own reason for using a code, as the last line under the first row of the code: led by its name and quoted, so it never reads as
+ * the browser's words. The declaration's text has been read as one clean line (`loader/manifest/integrations.ts`) and the question cleans it again
+ * with the rest of the row (`cleanText`), as it does the reason of a server. Nothing for a use that gave none.
+ */
+const whyLine = (item: PromptItem, use: PlannedUse): string => use.why.trim() === '' ? '' : `\n${item.name} says: "${use.why}"`
+
 function useRows (item: PromptItem, index: number, use: PlannedUse, softening: Softening): Built[] {
   const required = !use.optional
   const markOf = (group: PlannedGroup | undefined): Pick<QuestionChoice, 'fixed' | 'on' | 'tag'> => {
@@ -209,7 +216,7 @@ function useRows (item: PromptItem, index: number, use: PlannedUse, softening: S
       row: { kind: 'use', item: index, use, group: undefined },
       base: 'medium',
       shown: 'medium',
-      choice: { icon: 'code-network', message: `Uses ${use.code}, a standard this browser does not describe`, detail: `${codeLine}${NOT_DESCRIBED}`, risk: 'medium', ...markOf(undefined) }
+      choice: { icon: 'code-network', message: `Uses ${use.code}, a standard this browser does not describe`, detail: `${codeLine}${NOT_DESCRIBED}${whyLine(item, use)}`, risk: 'medium', ...markOf(undefined) }
     }]
   }
   const title = item.titles[use.code] ?? use.code
@@ -225,7 +232,7 @@ function useRows (item: PromptItem, index: number, use: PlannedUse, softening: S
       row: { kind: 'use', item: index, use, group },
       base,
       shown,
-      choice: { icon: 'code-network', message, detail: `${codeLine}${group.words}\n${answeredLine(use)}`, risk: shown, ...markOf(group), ...(group.meterUnit === undefined ? {} : { amount: budgetAmount(group.meterUnit, 'integration') }) }
+      choice: { icon: 'code-network', message, detail: `${codeLine}${group.words}\n${answeredLine(use)}${at === 0 ? whyLine(item, use) : ''}`, risk: shown, ...markOf(group), ...(group.meterUnit === undefined ? {} : { amount: budgetAmount(group.meterUnit, 'integration') }) }
     }
   })
 }

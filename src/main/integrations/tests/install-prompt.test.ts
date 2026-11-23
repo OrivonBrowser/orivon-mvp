@@ -282,7 +282,7 @@ describe('the rows for what an integration uses', () => {
   it('names a plain read by what it reads and who answers it, with the code beside a required row', () => {
     expect(question.choices?.[1]).toEqual({
       id: 'r1', icon: 'code-network', message: 'Ethereum network (read) · answered by Helios', risk: 'low', fixed: true, tag: 'Required',
-      detail: 'ETH_NET_0_1_READONLY\nRead your Ethereum balances\nAnswered by Helios (this computer)'
+      detail: 'ETH_NET_0_1_READONLY\nRead your Ethereum balances\nAnswered by Helios (this computer)\nAttila Score says: "to read balances"'
     })
   })
 
