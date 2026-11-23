@@ -5,7 +5,7 @@
 
 import type { ContentIdentity, ContentRoot, PointerStep, RecordType } from '../resolution/records.js'
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
-import type { FolderEntries } from '../resolution/folder.js'
+import type { EntryStat, FolderEntries } from '../resolution/folder.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import type { HeldTransport } from '../resolution/walk.js'
 import type { LocalNodeState } from '../local-node/protocol.js'
@@ -359,6 +359,8 @@ export type HostRequest =
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** What `path` of IPFS content holds (the root when none): a file, or a folder's entries each typed and at most `MAX_FOLDER_ENTRIES` of them, every block checked, read in `partition`. */
   | { readonly kind: 'ipfs-folder', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute }
+  /** Whether `path` of IPFS content (the root when none) is a file or a folder, and its size, every block read checked, read in `partition`: no file is read and no folder walked. */
+  | { readonly kind: 'ipfs-stat', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute }
   /** Adds `bytes` (at most `MAX_ADD_BYTES`) to the IPFS node in `partition`; the CID is answered only after the bytes were read back and compared. */
   | { readonly kind: 'ipfs-add', readonly partition: string, readonly bytes: Uint8Array, readonly route?: TunnelRoute }
   /** Has the IPFS node keep the folder or file the CAR `bytes` (at most `MAX_IMPORT_BYTES`) holds, pinned in `partition`; the CID is answered only when it is the root the CAR's own header names. */
@@ -399,6 +401,7 @@ export interface HostReplies {
   'eth-rpc': EthRpcReply
   'ipfs-get': CodeReply<ServedFile>
   'ipfs-folder': CodeReply<FolderEntries>
+  'ipfs-stat': CodeReply<EntryStat>
   'ipfs-add': CodeReply<{ readonly cid: string }>
   'ipfs-import': CodeReply<{ readonly imported: IpfsImport }>
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
