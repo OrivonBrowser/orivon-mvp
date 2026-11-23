@@ -55,29 +55,24 @@ export function installFetchBuilder (target: object = typeof window === 'undefin
       const proto = getProtoOf(value)
       return proto === null || getProtoOf(proto) === null
     }
-    /** `bytes=first-last`, `bytes=first-` or `bytes=-suffix` in decimal, nothing else; a `last` before its `first` is not a range. */
+    /** The grammar the browser's `fetch.open` takes, so a call it would refuse is refused here: `bytes=first-last`, `bytes=first-` or `bytes=-suffix`, decimal, at most fifteen digits a number. */
     function isByteRange (value: unknown): value is string {
       const prefix = 'bytes='
       if (typeof value !== 'string' || value.length <= prefix.length || value.length > prefix.length + 31) return false
       const code = (index: number): number => applyOwn(charCodeAtOwn, value, [index]) as number
       for (let i = 0; i < prefix.length; i++) if (code(i) !== (applyOwn(charCodeAtOwn, prefix, [i]) as number)) return false
       let dash = -1
-      let first = 0
-      let last = 0
       for (let i = prefix.length; i < value.length; i++) {
         const c = code(i)
         if (c === 45) {
           if (dash !== -1) return false
           dash = i
-        } else if (c >= 48 && c <= 57) {
-          if (dash === -1) first = first * 10 + (c - 48)
-          else last = last * 10 + (c - 48)
-        } else return false
+        } else if (c < 48 || c > 57) return false
       }
+      if (dash === -1) return false
       const firstDigits = dash - prefix.length
       const lastDigits = value.length - dash - 1
-      if (dash === -1 || (firstDigits === 0 && lastDigits === 0) || firstDigits > 15 || lastDigits > 15) return false
-      return firstDigits === 0 || lastDigits === 0 || last >= first
+      return firstDigits <= 15 && lastDigits <= 15 && firstDigits + lastDigits > 0
     }
     /** What an HTTP reason phrase may hold: tab, space, visible ASCII and the latin-1 range. A server's other text becomes an empty one. */
     function reasonPhrase (value: unknown): string {
@@ -138,7 +133,7 @@ export function installFetchBuilder (target: object = typeof window === 'undefin
     function closedError (when: string): Error { return toOrivonError('closed', { message: `orivon.fetch: the read was aborted ${when}` }) }
 
     return async function orivonFetch (input: unknown, init?: unknown): Promise<unknown> {
-      if (typeof input !== 'string') throw invalid('the address must be a string')
+      if (typeof input !== 'string' || input.length > 2048) throw invalid('the address must be a string of at most 2048 characters')
       const options = readInit(init)
       const signal = options.signal as AbortSignal | undefined
       const aborted = (): boolean => signal !== undefined && applyOwn(signalAborted as () => boolean, signal, []) === true

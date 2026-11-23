@@ -48,6 +48,11 @@ function pageWith (open: Open): { fetch: PageFetch, target: Record<PropertyKey, 
 
 const text = (value: string): Uint8Array => new TextEncoder().encode(value)
 
+/** A property a page script could plant on a platform prototype, written through `Reflect` so the call may name its key in a variable. */
+function plant (on: object, key: string, descriptor: PropertyDescriptor): void {
+  if (!Reflect.defineProperty(on, key, descriptor)) throw new Error(`the test could not plant ${key}`)
+}
+
 describe('orivon.fetch -- the Response a page gets', () => {
   it('is a real Response with the answer\'s status line and headers, and its body reads as a fetch body does', async () => {
     const read = fakeRead({ status: 201, statusText: 'Created', url: 'ipfs://bafy/p', checked: true })
@@ -77,7 +82,7 @@ describe('orivon.fetch -- the Response a page gets', () => {
     for (const key of ['url', 'redirected', 'checked']) {
       expect(Object.getOwnPropertyDescriptor(response, key)).toMatchObject({ writable: false, configurable: false })
       expect(() => { (response as unknown as Record<string, unknown>)[key] = 'x' }).toThrow(TypeError)
-      expect(() => Object.defineProperty(response, key, { value: 'x' })).toThrow(TypeError)
+      expect(Reflect.defineProperty(response, key, { value: 'x' })).toBe(false)
     }
   })
 
@@ -192,7 +197,7 @@ describe('orivon.fetch -- what it sends', () => {
     const open = vi.fn<Open>(async () => fakeRead({ hasBody: false }).bridge)
     const { fetch } = pageWith(open)
     const swallowed: string[] = []
-    for (const key of ['input', 'method', 'range']) Object.defineProperty(Object.prototype, key, { set () { swallowed.push(key) }, configurable: true })
+    for (const key of ['input', 'method', 'range']) plant(Object.prototype, key, { set () { swallowed.push(key) }, configurable: true })
     try {
       await fetch('example.com', { method: 'HEAD', headers: { range: 'bytes=0-1' } })
     } finally {
@@ -206,7 +211,7 @@ describe('orivon.fetch -- what it sends', () => {
   it('takes no option from a getter a page put on Object.prototype: a call that names none sends the address alone', async () => {
     const open = vi.fn<Open>(async () => fakeRead({ hasBody: false }).bridge)
     const { fetch } = pageWith(open)
-    for (const key of ['method', 'range', 'signal']) Object.defineProperty(Object.prototype, key, { get: () => (key === 'signal' ? AbortSignal.abort() : 'HEAD'), configurable: true })
+    for (const key of ['method', 'range', 'signal']) plant(Object.prototype, key, { get: () => (key === 'signal' ? AbortSignal.abort() : 'HEAD'), configurable: true })
     try {
       await fetch('example.com', {})
     } finally {
@@ -237,10 +242,14 @@ describe('orivon.fetch -- a call the page got wrong rejects invalid before anyth
     ['a range with no numbers', 'x.example', { headers: { range: 'bytes=-' } }],
     ['a range with nothing after the unit', 'x.example', { headers: { range: 'bytes=' } }],
     ['two ranges', 'x.example', { headers: { range: 'bytes=0-1,5-6' } }],
-    ['a range that ends before it starts', 'x.example', { headers: { range: 'bytes=5-3' } }],
     ['a range with a space', 'x.example', { headers: { range: 'bytes=0-1 ' } }],
     ['a range with a sign', 'x.example', { headers: { range: 'bytes=+1-2' } }],
-    ['a range too long to be a number', 'x.example', { headers: { range: `bytes=0-${'9'.repeat(16)}` } }]
+    ['a range whose first number is too long to be one', 'x.example', { headers: { range: `bytes=${'9'.repeat(16)}-` } }],
+    ['a range whose last number is too long to be one', 'x.example', { headers: { range: `bytes=0-${'9'.repeat(16)}` } }],
+    ['a suffix range whose number is too long to be one', 'x.example', { headers: { range: `bytes=-${'9'.repeat(16)}` } }],
+    ['a range with a line end after it', 'x.example', { headers: { range: 'bytes=0-1\n' } }],
+    ['a range with a second dash', 'x.example', { headers: { range: 'bytes=0-1-2' } }],
+    ['an address longer than the browser takes', `https://x.example/${'a'.repeat(2048 - 'https://x.example/'.length + 1)}`, undefined]
   ]
   it.each(refused)('%s', async (_name, input, init) => {
     const open = vi.fn<Open>(async () => fakeRead().bridge)
@@ -249,6 +258,29 @@ describe('orivon.fetch -- a call the page got wrong rejects invalid before anyth
     await expect(fetch(input, init)).rejects.toMatchObject({ name: 'OrivonError', code: 'invalid' })
 
     expect(open).not.toHaveBeenCalled()
+  })
+
+  it('takes what the browser takes, at the edge of each bound: 2048 characters of address, fifteen digits a number, any order of the two', async () => {
+    const open = vi.fn<Open>(async () => fakeRead().bridge)
+    const { fetch } = pageWith(open)
+    const longest = `https://x.example/${'a'.repeat(2048 - 'https://x.example/'.length)}`
+    const nines = '9'.repeat(15)
+
+    await fetch(longest)
+    await fetch('x.example', { headers: { range: `bytes=${nines}-${nines}` } })
+    await fetch('x.example', { headers: { range: `bytes=${nines}-` } })
+    await fetch('x.example', { headers: { range: `bytes=-${nines}` } })
+    await fetch('x.example', { headers: { range: 'bytes=5-3' } })
+    await fetch('x.example', { headers: { range: 'bytes=0-0' } })
+
+    expect(open.mock.calls.map(([payload]) => payload)).toEqual([
+      { input: longest },
+      { input: 'x.example', range: `bytes=${nines}-${nines}` },
+      { input: 'x.example', range: `bytes=${nines}-` },
+      { input: 'x.example', range: `bytes=-${nines}` },
+      { input: 'x.example', range: 'bytes=5-3' },
+      { input: 'x.example', range: 'bytes=0-0' }
+    ])
   })
 
   it('never runs a getter an init holds, and refuses it as invalid', async () => {
@@ -424,8 +456,8 @@ describe('the fetch builder installFetchBuilder leaves', () => {
     let abortedAtOnce: unknown
     // @ts-expect-error -- a page's replacement, restored in `finally`
     globalThis.Response = class { constructor () { boom() } }
-    Object.defineProperty(OriginalResponse.prototype, 'headers', { get: boom, configurable: true })
-    Object.defineProperty(AbortSignal.prototype, 'aborted', { get: () => false, configurable: true })
+    plant(OriginalResponse.prototype, 'headers', { get: boom, configurable: true })
+    plant(AbortSignal.prototype, 'aborted', { get: () => false, configurable: true })
     Headers.prototype.append = boom
     EventTarget.prototype.addEventListener = boom
     EventTarget.prototype.removeEventListener = boom
@@ -434,8 +466,8 @@ describe('the fetch builder installFetchBuilder leaves', () => {
       abortedAtOnce = await fetch('x.example', { signal: AbortSignal.abort() }).catch((error: unknown) => error)
     } finally {
       globalThis.Response = OriginalResponse
-      Object.defineProperty(OriginalResponse.prototype, 'headers', headersGetter)
-      Object.defineProperty(AbortSignal.prototype, 'aborted', abortedGetter)
+      plant(OriginalResponse.prototype, 'headers', headersGetter)
+      plant(AbortSignal.prototype, 'aborted', abortedGetter)
       Headers.prototype.append = append
       EventTarget.prototype.addEventListener = addEventListener
       EventTarget.prototype.removeEventListener = removeEventListener
