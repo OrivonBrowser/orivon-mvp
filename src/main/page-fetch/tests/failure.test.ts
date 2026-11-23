@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import { ConnectedInside, ProxyInside, ReachRefused } from '../../route/public-read/connection-watch.js'
-import { failureOf } from '../failure.js'
+import { failureOf, isFrontRefusal } from '../failure.js'
 
 const open = { timedOut: false, pageLeft: false }
 
@@ -21,6 +21,12 @@ describe('what a read that did not answer tells the page', () => {
     const failure = failureOf(new Error('net::ERR_BLOCKED_BY_CLIENT'), open)
     expect(failure).toMatchObject({ code: 'unavailable' })
     expect(failure.platformCode).toBeUndefined()
+  })
+
+  it('knows the refusal of a front by the network\'s code for it, and no other failure', () => {
+    expect(isFrontRefusal(new Error('net::ERR_TUNNEL_CONNECTION_FAILED'))).toBe(true)
+    expect(isFrontRefusal(new Error('net::ERR_CONNECTION_REFUSED'))).toBe(false)
+    expect(isFrontRefusal('ERR_TUNNEL_CONNECTION_FAILED')).toBe(false)
   })
 
   it('is timeout for the head deadline and closed for the page leaving, whatever error the abort raised, and the fence before either', () => {

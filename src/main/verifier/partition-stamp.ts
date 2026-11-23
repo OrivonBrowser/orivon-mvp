@@ -7,6 +7,7 @@ import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
 import { FETCH_PARTITION_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
+import type { NameDecision } from '../../protocols/name-router.js'
 import { holdsWorkerScript, refusesWorkerScript } from '../sessions/app-workers.js'
 import { noteMainFrameResponse } from '../sessions/shell-answered.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
@@ -29,6 +30,16 @@ let decisionGate: DecisionGate | undefined
 /** Called once at start by whoever runs the fronts: the first request of a session for a name waits for its front's decision, so that it is stamped like the rest. */
 export function setDecisionGate (gate: DecisionGate | undefined): void {
   decisionGate = gate
+}
+
+/**
+ * What the front that carries `target` decided for `host`, after the front has had its turn when none stands (the gate of `setDecisionGate`): the decision a request for `host` is
+ * stamped under. `gate` is the gate that waited, when one did.
+ */
+export async function settledDecision (target: Session, askRouteOf: AskRouteOf<Session>, host: string): Promise<{ readonly decision: NameDecision | undefined, readonly gate: DecisionGate | undefined }> {
+  const decided = (): NameDecision | undefined => decisionOnSession(NAME_ROUTER, askRouteOf, target, host)
+  const gate = decisionGate !== undefined && askRouteOf(target) !== undefined && canBeDecided(host) ? decisionGate : undefined
+  return { decision: gate === undefined ? decided() : await gate.settle(target, host, decided), gate }
 }
 
 /** Only a request whose host is on the integration path, read when the request is made: the table changes while the browser runs, and Electron fixes a
@@ -92,9 +103,7 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     const host = new URL(details.url).hostname
     // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided may yet be:
     // every mark is stripped there, the page's and the loader's own, and none is set.
-    const decided = (): ReturnType<typeof decisionOnSession> => decisionOnSession(NAME_ROUTER, askRouteOf, target, host)
-    const gate = decisionGate !== undefined && askRouteOf(target) !== undefined && canBeDecided(host) ? decisionGate : undefined
-    const decision = gate === undefined ? decided() : await gate.settle(target, host, decided)
+    const { decision, gate } = await settledDecision(target, askRouteOf, host)
     const carries = BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, decision)
     // A wait that no front answered, for a site the person holds back from a source nothing can check, cancels the request: the connection Chromium makes next reaches the verifier,
     // which would load the site from that source. Every other request that ends so goes out stripped.

@@ -104,4 +104,17 @@ describe('a name by what it leads to', () => {
     expect(await checkReach(new URL('https://pages.example:8443/'), host(['93.184.216.34']), ['443'])).toEqual({ ok: false, refusal: 'inside' })
     expect(await checkReach(new URL('https://pages.example:8443/'), host(['93.184.216.34']), ['443', '8443'])).toEqual({ ok: true })
   })
+
+  it('ends at the abort of a signal it is given while a lookup never answers, as unresolved, and asks no lookup when the signal has fired', async () => {
+    const never = { resolveHost: async () => await new Promise<never>(() => {}) }
+    const controller = new AbortController()
+    const checking = checkReach(new URL('https://slow.example/'), never, ['443'], 'https', controller.signal)
+    controller.abort()
+    expect(await Promise.race([checking, new Promise((resolve) => { setTimeout(() => { resolve('still waiting for the lookup') }, 500) })])).toEqual({ ok: false, refusal: 'unresolved' })
+    let asked = 0
+    const counting = { resolveHost: async () => { asked += 1; return ['93.184.216.34'] } }
+    expect(await checkReach(new URL('https://slow.example/'), counting, ['443'], 'https', controller.signal)).toEqual({ ok: false, refusal: 'unresolved' })
+    expect(asked).toBe(0)
+    expect(await checkReach(new URL('https://slow.example/'), counting, ['443'], 'https', new AbortController().signal)).toEqual({ ok: true })
+  })
 })

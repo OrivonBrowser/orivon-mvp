@@ -7,10 +7,12 @@ import { typedAddress } from '../../browsing/typed-address.js'
 import { createConnectLedger } from '../../route/public-read/connection-watch.js'
 import { createPinnedRoad } from '../../route/public-read/pinned-road.js'
 import { createReadRoute } from '../../route/public-read/read-route.js'
+import { ownRouteFor } from '../../route/own-requests.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import { partitionForTab } from '../../shell/tab-partition.js'
 import { createPageFetch } from '../page-fetch.js'
 import type { PageFetchDeps } from '../page-fetch.js'
+import { sessionRoute } from '../session-route.js'
 
 export const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 export const PUBLIC = '93.184.216.34'
@@ -39,6 +41,14 @@ export interface World {
   decision: NameDecision | undefined
   choice: TabTunnelChoice | undefined
   extraPorts: string[]
+  /** Names whose lookup never answers. */
+  readonly hanging: Set<string>
+  /** The sessions, by partition, that leave by a tunnel for a reason of their own (an installed app routed through its own front). */
+  readonly tunnelled: Set<string | undefined>
+  /** The sessions, by partition, of an installed app that is routed and not pointed at its front: a request there would leave as the system does. */
+  readonly unpointed: Set<string | undefined>
+  /** The hosts the front was asked to decide before each request, in order. */
+  readonly decided: string[]
 }
 
 export function world (script: Script, options: Partial<Pick<PageFetchDeps<FakeSession>, 'headMs' | 'bodyIdleMs'>> = {}): World {
@@ -46,6 +56,10 @@ export function world (script: Script, options: Partial<Pick<PageFetchDeps<FakeS
   const roads: string[] = []
   const state = { reported: PUBLIC, proxy: undefined as string | undefined, routed: false, decision: 'content' as NameDecision | undefined, choice: undefined as TabTunnelChoice | undefined, extraPorts: [] as string[] }
   const names: Record<string, string[]> = { 'example.com': [PUBLIC], 'other.example': [PUBLIC], 'tunnelled.example': [PUBLIC] }
+  const hanging = new Set<string>()
+  const tunnelled = new Set<string | undefined>()
+  const unpointed = new Set<string | undefined>()
+  const decided: string[] = []
   const record = (url: string, init: RequestInit, session: FakeSession, road: Sent['road']): Sent => {
     const entry = { url, init, partition: session.partition, road }
     sent.push(entry)
@@ -54,22 +68,29 @@ export function world (script: Script, options: Partial<Pick<PageFetchDeps<FakeS
   const deps: PageFetchDeps<FakeSession> = {
     planFor: (choice) => ({ typedAddress, loadTarget, partitionForTab, gateway: undefined, choice, extraPorts: () => state.extraPorts }),
     choiceOf: () => state.choice,
-    isRouted: () => state.routed,
+    hasOwnRoute: () => state.routed,
     sessionFor: (url, choice) => ({ partition: partitionForTab(url, choice) }),
+    offItsRoute: ({ partition }) => unpointed.has(partition),
     requestIn: (session) => async (url, init) => await script(url, init ?? {}, record(url, init ?? {}, session, 'front')),
     decisionOf: () => state.decision,
-    publicRead: ({ session, url }) => {
+    decideBeforeSend: async (_session, host) => { decided.push(host); return state.decision },
+    publicRead: ({ session, partition, url }) => {
       roads.push(url.href)
       const ledger = createConnectLedger({ waitMs: 10 })
       return createReadRoute({
-        routeOf: () => 'ordinary',
+        routeOf: () => sessionRoute(partition, ownRouteFor, () => tunnelled.has(partition)),
         sendBy: () => async (target, init) => {
           const entry = record(target, init ?? {}, session, 'public-read')
           ledger.reached(target, state.reported)
           return await script(target, init ?? {}, entry)
         },
         proxyAnswerFor: async () => state.proxy,
-        resolveHost: async (name) => { const found = names[name]; if (found === undefined) throw new Error('no such name'); return found },
+        resolveHost: async (name) => {
+          if (hanging.has(name)) return await new Promise<never>(() => {})
+          const found = names[name]
+          if (found === undefined) throw new Error('no such name')
+          return found
+        },
         judgeProxyWith: async () => [PUBLIC],
         ledger,
         openRoad: () => false,
@@ -81,7 +102,7 @@ export function world (script: Script, options: Partial<Pick<PageFetchDeps<FakeS
   }
   const read = createPageFetch(deps)
   const built = {
-    sent, roads, names,
+    sent, roads, names, hanging, tunnelled, unpointed, decided,
     pageFetch: async (request: Partial<PageFetchRequest> = {}) => await read({ origin: CALLER, senderId: 7, topUrl: TOP, input: 'example.com', signal: new AbortController().signal, ...request })
   }
   return Object.defineProperties(built, {
