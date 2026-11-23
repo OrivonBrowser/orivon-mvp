@@ -50,12 +50,12 @@ describe('one curve copy under the wallet', () => {
   })
 })
 
-describe('the direct dependencies', () => {
-  const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }
+describe('the direct dependencies (devDependencies: every library is bundled)', () => {
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { devDependencies: Record<string, string> }
 
   for (const [name, version] of Object.entries(PINS)) {
     it(`pin ${name} to ${version}, exactly`, () => {
-      expect(manifest.dependencies[name]).toBe(version)
+      expect(manifest.devDependencies[name]).toBe(version)
       expect(resolved('', name).version).toBe(version)
     })
   }

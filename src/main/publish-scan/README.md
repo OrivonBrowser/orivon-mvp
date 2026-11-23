@@ -51,8 +51,8 @@ Two changes to what the library gives:
 
 Licences, all permissive, with nothing owed beyond keeping their notices when a build is distributed: `@secretlint/core`,
 `@secretlint/secretlint-rule-preset-recommend` (the rules are inside it), `@secretlint/profiler` and `@secretlint/types` are MIT;
-`structured-source` and `boundary` are BSD-2-Clause. The library's packages are ESM only, so the main process bundles them
-(`electron.vite.config.ts`, `externalizeDeps.exclude`).
+`structured-source` and `boundary` are BSD-2-Clause. The library's packages are ESM only, and the main process bundles them as it does every library
+(`docs/development/packaging.md` section Bundled dependencies); their licence texts travel in `THIRD-PARTY-NOTICES.txt`.
 
 ## What is opened
 
