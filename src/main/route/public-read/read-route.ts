@@ -33,13 +33,14 @@ export interface ReadRoute {
   readonly road: () => ReadRoad | undefined
 }
 
-export function createReadRoute (deps: ReadRouteDeps): (routeOrigin: string | undefined) => ReadRoute {
-  return (routeOrigin) => {
+/** The route of a read about `routeOrigin`, over https unless the caller reads over http (`orivon.fetch` reads a web address a tab opens over http). */
+export function createReadRoute (deps: ReadRouteDeps): (routeOrigin: string | undefined, scheme?: 'http' | 'https') => ReadRoute {
+  return (routeOrigin, scheme = 'https') => {
     const read = deps.pinned.forRead()
     let last: ReadRoad | undefined
     const fence: FenceHost = {
       // A name asked through a tunnel is resolved at its far end, so none is looked up here; the check still judges every literal address.
-      resolveHost: async (name) => await read.lookup(name) ?? await deps.resolveHost(name),
+      resolveHost: async (name) => await read.lookup(name, scheme) ?? await deps.resolveHost(name),
       farEnd: deps.routeOf(routeOrigin) === 'tunnel'
     }
     const send = connectionChecked(deps.sendBy(routeOrigin), {

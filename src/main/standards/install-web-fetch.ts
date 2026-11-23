@@ -13,12 +13,9 @@ import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { exposeWebFetchForTests } from '../dev/dev-web-fetch.js'
 import { setWebFetchReader } from '../diagnostics/web-fetch-hook.js'
-import { answerChallengeOnly } from '../route/lookup-session.js'
-import { pinnedCredentials, relayLookup, sharedPinnedEndpoint } from '../route/name-relay/pinned-endpoint.js'
-import { sessionThrough } from '../route/name-relay/pinned-session.js'
 import { ownDirectSession, ownFetch, ownRouteFor, type OwnFetch } from '../route/own-requests.js'
 import { createConnectLedger } from '../route/public-read/connection-watch.js'
-import { createPinnedRoad } from '../route/public-read/pinned-road.js'
+import { mainPinnedRoad } from '../route/public-read/main-pinned-road.js'
 import { fixtureAddress, fixtureConnects, fixtureOpensProxyRoad, fixturePorts } from '../route/public-read/public-read-test-seam.js'
 import { createReadRoute } from '../route/public-read/read-route.js'
 import { proxyAnswerOf, watchConnections } from '../route/public-read/session-ledger.js'
@@ -68,11 +65,7 @@ export function installWebFetch (ctx: SubsystemContext, standards: StandardsServ
   // The session's own answer for the proxy of an address, once, before a request that leaves by it: undefined when it cannot say.
   const proxyAnswerFor = async (routeOrigin: string | undefined, url: string): Promise<string | undefined> =>
     await proxyAnswerOf(ownRouteFor(routeOrigin) === 'direct' ? ownDirectSession() as Session | undefined : session.defaultSession)(url)
-  const pinned = createPinnedRoad({
-    lookup: relayLookup,
-    endpoint: sharedPinnedEndpoint,
-    through: async (endpoint) => createRequestFetch({ net, session: await sessionThrough(endpoint, (partition) => session.fromPartition(partition)), answer: answerChallengeOnly(() => pinnedCredentials) })
-  })
+  const pinned = mainPinnedRoad(net, (partition) => session.fromPartition(partition))
   const webFetch = createWebFetch({
     env,
     storage: ctx.privateSession || profileFolder === undefined ? undefined : answersFile(join(profileFolder, ANSWERS_FILE)),
