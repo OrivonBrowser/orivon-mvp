@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { answerWords } from '../mirror-check.js'
-import { MANUAL, setup } from './proxy-mirror-bridge.test-helpers.js'
+import { BRIDGE, MANUAL, setup } from './proxy-mirror-bridge.test-helpers.js'
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
@@ -83,6 +83,55 @@ describe('a check that finds a difference', () => {
     await mirror.start()
     expect(differs(lines).some((line) => line.includes('plain copy'))).toBe(true)
     expect(differs(lines).some((line) => line.includes('composed script'))).toBe(true)
+    mirror.stop()
+  })
+})
+
+describe('a search for a script (automatic detection) whose composed script differs from Chromium\'s answer', () => {
+  it('is checked again after a fresh read, and takes the composed script when the second check agrees', async () => {
+    const { mirror, world, lines } = setup({ kind: 'detect' }, { source: 'windows' })
+    world.differingChecks = 1
+    await mirror.start()
+    expect(world.checks).toBe(2)
+    expect(world.reads).toBe(2)
+    expect(mirror.status()).toMatchObject({ mode: 'detect', state: 'mirrored', reason: 'copied', config: 'composed', check: 'agrees' })
+    expect(mirror.isBridge(mirror.config())).toBe(false)
+    expect(lines.join('\n')).not.toContain('carried by the bridge')
+    expect(differs(lines)).toEqual(['[route] check differs (windows, detect, composed script, first check, a second follows): https://example.com/: system DIRECT, check PROXY (differs); http://example.com/: system DIRECT, check PROXY (differs)'])
+    mirror.stop()
+  })
+
+  it('is the bridge\'s once it differs after the fresh read as well, and says both checks', async () => {
+    const { mirror, world, lines } = setup({ kind: 'detect' }, { source: 'windows' })
+    world.checkDiffers = true
+    await mirror.start()
+    expect(world.checks).toBe(2)
+    expect(world.reads).toBe(2)
+    expect(mirror.config()).toEqual(BRIDGE)
+    expect(mirror.status()).toMatchObject({ mode: 'detect', state: 'bridged', reason: 'disagrees', config: 'bridge', check: 'differs' })
+    expect(differs(lines).map((line) => line.replace(/:.*/, ''))).toEqual([
+      '[route] check differs (windows, detect, composed script, first check, a second follows)',
+      '[route] check differs (windows, detect, composed script, second check, after a fresh read)'
+    ])
+    expect(lines).toContain('[route] system proxy: carried by the bridge (windows, detect, disagrees)')
+    mirror.stop()
+  })
+
+  it('is judged the same way for settings that name no proxy: one difference that goes away leaves the composed script', async () => {
+    const { mirror, world } = setup({ kind: 'none' })
+    world.differingChecks = 1
+    await mirror.start()
+    expect(world.checks).toBe(2)
+    expect(mirror.status()).toMatchObject({ mode: 'none', state: 'mirrored', config: 'composed', check: 'agrees' })
+    mirror.stop()
+  })
+
+  it('is not read again or checked again where the first check agrees', async () => {
+    const { mirror, world } = setup({ kind: 'detect' })
+    await mirror.start()
+    expect(world.checks).toBe(1)
+    expect(world.reads).toBe(1)
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
     mirror.stop()
   })
 })

@@ -185,10 +185,12 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
         checked = verdict
         if (verdict === 'agrees') return { config: own.config, reason: 'copied', mode: current.kind, facts: { config: 'composed', composedFrom: own.from, check: verdict, bytes: composer.sizeOf(own.config) ?? 0 }, base: own.base, ...(current.kind === 'manual' ? { copy: mirroredConfig(current) as SystemProxyConfig } : {}) }
         if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
-        // A composed script that does not agree is not kept for a setting that has no copy to fall back on: the next pass tries it again. Where the bridge listens, a manual or script setting whose script still differs after a fresh read is the bridge's, never the plain copy that has no name front in it.
-        const bridgeUp = deps.bridgePort?.() !== undefined
-        if ((current.kind !== 'manual' && current.kind !== 'script') || (bridgeUp && attempt === 1)) return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict } }
-        if (bridgeUp) continue
+        // A composed script whose answers differ is checked once more after a fresh read, since the settings may have moved between the read and the question. Where it differs again it is not kept for a setting that has no plain copy to fall back on (the next pass tries it again), and where the bridge listens a manual or script setting is the bridge's, never the plain copy that has no name front in it.
+        const plainCopyNext = (current.kind === 'manual' || current.kind === 'script') && deps.bridgePort?.() === undefined
+        if (!plainCopyNext) {
+          if (attempt === 1) return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict } }
+          continue
+        }
       }
       if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind, facts: { ...SYSTEM_FACTS, check: checked } }
       const config = current.kind === 'manual' ? mirroredConfig(current) : scriptConfig(current.url)
