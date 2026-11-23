@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const invoke = vi.fn()
 vi.mock('electron', () => ({ ipcRenderer: { invoke: (...args: unknown[]) => invoke(...args) } }))
 
-const { call, reserveRequestId, sendCancel } = await import('../control-call.js')
+const { call, reserveRequestId, sendCancel, TIMEOUT_MS } = await import('../control-call.js')
+const { LIMITS } = await import('../../../contracts/index.js')
 
 beforeEach(() => { invoke.mockReset() })
 
@@ -96,5 +97,11 @@ describe('the ids of requests', () => {
     await expect(call('use.call', {}, 1_000, undefined, 'r-never-reserved')).rejects.toMatchObject({ name: 'OrivonError', code: 'invalid' })
 
     expect(idsSent()).toEqual([id])
+  })
+})
+
+describe('the timeout of fetch.open', () => {
+  it('sits above the broker\'s wait for a head, so the broker\'s own timeout is the answer the page sees', () => {
+    expect(TIMEOUT_MS.fetch).toBeGreaterThan(LIMITS.fetchHeadMs)
   })
 })
