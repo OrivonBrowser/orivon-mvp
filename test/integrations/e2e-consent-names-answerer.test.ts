@@ -6,7 +6,7 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { runPhase } from '../support/e2e-helpers.js'
-import { rowNamed, openPlace } from '../support/integrations-page-support.js'
+import { chooseCode, rowNamed, openPlace } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { answerQuestion, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -33,6 +33,7 @@ it('[consent-names-answerer] the question for a code names the provider that ans
       check('the folder\'s node is loaded', await waitFor(async () => await cardOf(page, FOLDER).count() === 1, 60_000))
 
       await openPlace(page, 'Nodes')
+      await chooseCode(page, CODE)
       check('the node is listed as working', await waitFor(async () => ((await rowNamed(page, 'Chain node').first().locator('.row-health').textContent().catch(() => null)) ?? '').includes('Working')))
       const helios = rowNamed(page, 'Helios').first()
       check(`the light client reads as turned off for this run (${String(await helios.locator('.row-health').textContent().catch(() => null))})`, await waitFor(async () => ((await helios.locator('.row-health').textContent().catch(() => null)) ?? '').includes('Turned off for this run')))
