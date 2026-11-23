@@ -86,7 +86,7 @@ stay.
 - **Durations.** `remembered` is written to `grants/<principalHash>/codes.json` (version 1, whole-file
   atomic writes, beside a site's `grants.json`). `this-time` and a Not now answer live in memory and end at
   `endVisit`, when the site's last document closes; a Not now (`declineVisit`) holds for the principal's whole
-  visit, whichever code is asked next, besides `declineFor`'s record of the codes that were asked; `dropOrigin` only closes handles, and a route change of
+  visit, whichever code is asked next, besides `declineFor`'s record of the codes that were asked, and the record `declineWhileUndefined` keeps of an Allow answered for a code no module defined, which `use.plan` reads only while no module does, so a definition that arrives (an install) makes the next ask a question; `dropOrigin` only closes handles, and a route change of
   an app calls it while the page stays open. Answering Only this time on a group already
   remembered keeps it remembered.
 - **Principals.** `endVisit` and `forgetOrigin` act on the site principal only; an integration's rows go

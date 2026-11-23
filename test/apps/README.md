@@ -26,7 +26,8 @@ and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/libr
 [`fixture-protocol/`](integrations/fixture-protocol/), a protocol for the scheme `fixproto` that serves the pages of a table in its bundle with no network,
 [`fixture-link-scheme/`](integrations/fixture-link-scheme/), a site that declares a `link-scheme` for `fixlink` and keeps each link the browser sends its page,
 [`ethfs-site/`](integrations/ethfs-site/), the EthFS Web3site: a page that uploads files and folders, shows the tree of what was uploaded and opens real files by pointer, with a copy of the EthFS integration it carries,
-[`web2-resolver/`](integrations/web2-resolver/), a name resolver that answers `NAMES_0_3` with the address of a server for the names of a table, for `*` or for a top-level domain the internet's DNS answers, and
+[`web2-resolver/`](integrations/web2-resolver/), a name resolver that answers `NAMES_0_3` with the address of a server for the names of a table, for `*` or for a top-level domain the internet's DNS answers,
+[`own-code-site/`](integrations/own-code-site/), a site that defines a standard code of its own and brings the node that answers it (the node may run on the fly), and
 [`series-site/`](integrations/series-site/), a page that sends a series of Ethereum transactions through `ETH_0_1`, reads it by the id it kept and stops it.
 
 **What it depends on.** `orivon.*` at runtime, and nothing else.

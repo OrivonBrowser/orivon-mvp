@@ -123,13 +123,25 @@ const learnsLine = (learns: string | undefined): string => learns === undefined 
 const sendsLine = (sends: string | undefined): string => sends === undefined ? '' : `${sends}\n`
 const codeLine = (code: string): string => [...code].length > TAG_FITS ? `${code}\n` : ''
 
-/** The rows of one code still to be asked: its groups neither granted nor switched off this visit, or the one generic row when no module describes it. */
-function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: SofteningFacts, holder: BudgetHolder | undefined): Array<{ row: CodeGrantRow, choice: Omit<QuestionChoice, 'id'>, softened: boolean, base: RiskLevel }> {
+/**
+ * The words of the row for a code no module describes, when the code names the asking site as its definer: the site defines it, the browser holds no definition, so nothing
+ * answers it, and what defines and answers it is adding what the site brings. A node the site runs for itself alone cannot, since a definition is added to the browser.
+ */
+function ownCodeWords (code: string, site: string): { message: string, detail: string } {
+  return {
+    message: `Use ${code}, a standard ${site} defines`,
+    detail: `${codeLine(code)}Your browser does not hold ${site}'s definition of it, so nothing answers it yet.\nAdd the integrations ${site} brings to define and answer it: one that runs only for ${site} cannot.`
+  }
+}
+
+/** The rows of one code still to be asked: its groups neither granted nor switched off this visit, or the one generic row when no module describes it. `definer` is the site, when the code is one it defines itself. */
+function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: SofteningFacts, holder: BudgetHolder | undefined, definer?: string): Array<{ row: CodeGrantRow, choice: Omit<QuestionChoice, 'id'>, softened: boolean, base: RiskLevel }> {
   const groups = entry.groups.filter((candidate) => !candidate.alreadyGranted && candidate.declined !== true)
   if (!entry.known || facts === undefined) {
+    const words = definer === undefined ? { message: `Use ${entry.code}, a standard this browser does not describe`, detail: `${codeLine(entry.code)}${UNKNOWN_DETAIL}` } : ownCodeWords(entry.code, definer)
     return [{
       row: { code: entry.code, group: undefined },
-      choice: { icon: 'code-network', message: `Use ${entry.code}, a standard this browser does not describe`, detail: `${codeLine(entry.code)}${UNKNOWN_DETAIL}`, risk: UNKNOWN_RISK, tag: entry.code },
+      choice: { icon: 'code-network', ...words, risk: UNKNOWN_RISK, tag: entry.code },
       softened: false,
       base: UNKNOWN_RISK
     }]
@@ -161,9 +173,9 @@ interface BuiltRow {
 }
 
 /** Every row still to be asked for `plan`, in the order asked: a declined code, a group already granted and a code with nothing left have none. */
-function builtRows (plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts, holder: BudgetHolder | undefined): BuiltRow[] {
+function builtRows (plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts, holder: BudgetHolder | undefined, site?: string, definedBySite?: (code: string) => boolean): BuiltRow[] {
   const entries = plan.codes.filter((entry) => !entry.declined).map((entry) => ({ entry, facts: entry.known ? factsOf(entry.code) : undefined }))
-  return entries.flatMap(({ entry, facts }) => rowsOf(entry, facts, softening, holder).map((item) => ({ ...item, entry, facts })))
+  return entries.flatMap(({ entry, facts }) => rowsOf(entry, facts, softening, holder, definedBySite?.(entry.code) === true ? site : undefined).map((item) => ({ ...item, entry, facts })))
 }
 
 /** Rows are listed broadest first, so the list's scroll never hides the row that matters most; among equals the page's order stands. */
@@ -173,9 +185,10 @@ const RISK_ORDER: Readonly<Record<RiskLevel, number>> = { low: 0, medium: 1, hig
  * The question for a plan: only what is still to be asked (a code declined, a group already granted and a code with nothing
  * left have no row), each row on to start with, the riskiest first by the table's own level. `softening` is the asker's facts, as `./grant-level.ts` reads them.
  * A row of a metered group carries the daily budget `holder` starts from, for the person to change, when `holder` is given; without it the row asks no number.
+ * `definedBySite` says whether the asking site may define a code (it names the site as its definer): a code no module describes that it holds is worded as the site's own.
  */
-export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts, holder?: BudgetHolder): CodeGrantContent {
-  const built = builtRows(plan, factsOf, softening, holder).sort((a, b) => RISK_ORDER[b.base] - RISK_ORDER[a.base])
+export function describeCodeGrant (site: string, plan: CodeGrantPlan, factsOf: FactsOf, softening: SofteningFacts, holder?: BudgetHolder, definedBySite?: (code: string) => boolean): CodeGrantContent {
+  const built = builtRows(plan, factsOf, softening, holder, site, definedBySite).sort((a, b) => RISK_ORDER[b.base] - RISK_ORDER[a.base])
   const asked = new Set(built.map((item) => item.entry.code))
   const titles = new Set(built.flatMap((item) => item.facts === undefined ? [] : [item.facts.title]))
   const one = asked.size === 1
