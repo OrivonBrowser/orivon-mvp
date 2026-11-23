@@ -5,6 +5,7 @@
 import { fail } from '../../broker/errors.js'
 import type { PageFetch, PageFetchRequest, PageFetchResult } from '../../broker/transport/control-ctx.js'
 import { LIMITS } from '../../contracts/limits.js'
+import { raceAbort } from '../../loader/fetch/budget.js'
 import { FETCH_PARTITION_HEADER, FETCH_SECRET } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { NameDecision } from '../../protocols/name-router.js'
@@ -14,7 +15,7 @@ import type { ReadRoute } from '../route/public-read/read-route.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { requestPartition } from '../verifier/partition.js'
 import { readAnswer } from './answer.js'
-import { failureOf, WORDS } from './failure.js'
+import { failureOf, isFrontRefusal, WORDS } from './failure.js'
 import { planFetch, planHop } from './plan.js'
 import type { PlanDeps, Planned } from './plan.js'
 import { guardedBody } from './read-body.js'
@@ -36,14 +37,18 @@ export interface PageFetchDeps<Session> {
   readonly planFor: (choice: TabTunnelChoice | undefined) => PlanDeps
   /** The tunnel choice of the tab showing the web contents `senderId`. */
   readonly choiceOf: (senderId: number) => TabTunnelChoice | undefined
-  /** Whether `origin` is an app the person routed through its own proxy or tunnel: its read would leave outside that route. */
-  readonly isRouted: (origin: string) => boolean
+  /** Whether `origin` has a route of its own (an app that is routed, a website with a tunnel entry of its own: `own-route.ts`): its read would leave outside that route. */
+  readonly hasOwnRoute: (origin: string) => boolean
+  /** Whether the session of `hop` is an installed app's that is routed and not pointed at its front (`isOffItsRoute`): a request there would leave outside the app's route, so none is sent. */
+  readonly offItsRoute: (hop: Hop<Session>) => boolean
   /** The session `url` runs in for a tab with `choice`, ready to use (`tabSessionFor`, with no view to wake). */
   readonly sessionFor: (url: string, choice: TabTunnelChoice | undefined) => Session
   /** A request in `session` that answers its front's sign-in, with no cookies and no redirect followed: `createRequestFetch` over the process's `net`. */
   readonly requestIn: (session: Session) => OwnFetch
-  /** What the front of `session` decided for `host`, which the verifier's pages are trusted under (`decisionOnSession`). */
+  /** What the front of `session` decided for `host` now, which the verifier's pages are trusted under (`decisionOnSession`). */
   readonly decisionOf: (session: Session, host: string) => NameDecision | undefined
+  /** What the front of `session` decided for `host` before a request is sent, after the front has had its turn when none stood: the decision the request stamp sends under (`settledDecision`). */
+  readonly decideBeforeSend: (session: Session, host: string) => Promise<NameDecision | undefined>
   /** The fence and the checked send for a hop on a name the engine decides (`createReadRoute`). */
   readonly publicRead: (hop: Hop<Session>) => ReadRoute
   /** The ports beside the scheme's own the fence lets through: none outside a test build. */
@@ -59,9 +64,18 @@ function partitionMark (url: string, request: PageFetchRequest): string | undefi
   return partition === undefined ? undefined : `${FETCH_SECRET} ${partition}`
 }
 
+/** `send` to `url`, a failure of the connection to the host's front told as the fences are: the front refuses a name that leads inside and a name it cannot reach with the same network error. */
+async function sendByFront (send: OwnFetch, url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await send(url, init)
+  } catch (error) {
+    throw isFrontRefusal(error) ? fail('unavailable', WORDS.refused) : error
+  }
+}
+
 export function createPageFetch<Session> (deps: PageFetchDeps<Session>): PageFetch {
   return async (request: PageFetchRequest): Promise<PageFetchResult> => {
-    if (deps.isRouted(request.origin)) throw fail('unavailable', WORDS.routed)
+    if (deps.hasOwnRoute(request.origin)) throw fail('unavailable', WORDS.routed)
     const choice = deps.choiceOf(request.senderId)
     const planDeps = deps.planFor(choice)
     // Everything of the read in flight ends on this one signal: the page's own, the head deadline, and the transport's `abort`.
@@ -79,6 +93,7 @@ export function createPageFetch<Session> (deps: PageFetchDeps<Session>): PageFet
       const url = new URL(planned.url)
       const host = url.hostname
       const session = deps.sessionFor(planned.url, choice)
+      if (deps.offItsRoute({ session, partition: planned.partition, url })) throw fail('unavailable', WORDS.refused)
       const integration = BUILTIN_ADDRESSES.onIntegrationPath(host)
       const headers: Record<string, string> = {}
       if (request.range !== undefined) headers.range = request.range
@@ -90,11 +105,17 @@ export function createPageFetch<Session> (deps: PageFetchDeps<Session>): PageFet
       }
       const init: RequestInit = { method: request.method ?? 'GET', redirect: 'manual', credentials: 'omit', cache: 'no-store', headers, signal: reading.signal }
       if (integration) {
-        const response = await deps.requestIn(session)(planned.url, init)
-        return { response, host, decision: deps.decisionOf(session, host) }
+        // The marks of the verifier count only when the host was decided `content` both when the stamp sent the request and now: a front that decided otherwise in between made the answer a third party's.
+        if (reading.signal.aborted) throw new Error('the read was ended')
+        const sentUnder = await raceAbort(deps.decideBeforeSend(session, host), reading.signal, () => new Error('the read was ended'))
+        const response = await sendByFront(deps.requestIn(session), planned.url, init)
+        const now = deps.decisionOf(session, host)
+        return { response, host, decision: sentUnder === now ? now : undefined }
       }
       const road = deps.publicRead({ session, partition: planned.partition, url })
-      const reach = await checkReach(url, road.fence, deps.extraPorts?.() ?? [], url.protocol === 'http:' ? 'http' : 'https')
+      const reach = await checkReach(url, road.fence, deps.extraPorts?.() ?? [], url.protocol === 'http:' ? 'http' : 'https', reading.signal)
+      // A lookup the read's end cut short is the read's own end, which `failureOf` words from how it ended, not a refusal of the address.
+      if (!reach.ok && reading.signal.aborted) throw new Error('the read was ended')
       if (!reach.ok) throw fail('unavailable', WORDS.refused)
       return { response: await road.send(planned.url, init), host, decision: undefined }
     }
