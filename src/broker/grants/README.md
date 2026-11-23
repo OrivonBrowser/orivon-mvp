@@ -57,10 +57,8 @@ never a second place authority can be minted.
   and the declined set do, because re-validating needs a manifest. `grantsHydrated` makes it
   happen once per origin per session, so a later `registerApp` cannot undo an in-session revoke.
 - **`hydrateFromPinnedManifest` runs the same read earlier** (A158), from a manifest proven a
-  leaf of a hash-pinned bundle (`src/loader/serve/serve.ts`'s `verifiedManifestFor`). That ties
-  it to a bundle the person consented to, which a manifest saved bare to disk is not (A137's
-  ruling): forging it means forging a pin record and a matching bundle, the boundary cached
-  serving already relies on. The later `registerApp` replaces whatever it seeded.
+  leaf of a hash-pinned bundle (`src/loader/serve/serve.ts`'s `verifiedManifestFor`); why that is
+  safe: [DESIGN.md](DESIGN.md). The later `registerApp` replaces whatever it seeded.
 - **Writes are whole-file**: the full grant set, on every `grant()`/`revoke()`, so a reader never
   sees half a change. Loopback and plain-http origins are not persisted either way (T13c).
 
@@ -86,7 +84,7 @@ stay.
 - **Durations.** `remembered` is written to `grants/<principalHash>/codes.json` (version 1, whole-file
   atomic writes, beside a site's `grants.json`). `this-time` and a Not now answer live in memory and end at
   `endVisit`, when the site's last document closes; a Not now (`declineVisit`) holds for the principal's whole
-  visit, whichever code is asked next, besides `declineFor`'s record of the codes that were asked, and the record `declineWhileUndefined` keeps of an Allow answered for a code no module defined, which `use.plan` reads only while no module does, so a definition that arrives (an install) makes the next ask a question; `dropOrigin` only closes handles, and a route change of
+  visit, whichever code is asked next, besides `declineFor`'s record of the codes that were asked, and `declineWhileUndefined`'s of an Allow for a code nothing defined, read only while nothing does ([DESIGN.md](DESIGN.md)); `dropOrigin` only closes handles, and a route change of
   an app calls it while the page stays open. Answering Only this time on a group already
   remembered keeps it remembered.
 - **Principals.** `endVisit` and `forgetOrigin` act on the site principal only; an integration's rows go
