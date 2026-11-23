@@ -18,6 +18,22 @@ const MAX_HOST_LENGTH = 253
 const MAX_ISOLATION_LENGTH = 128
 
 /**
+ * The longest the words of a failed call may be that the document tells the browser, in characters: what a function threw, as the log of a report may read it. It is the
+ * longest a text record may be (`MAX_TEXT_RECORD_LENGTH`, `src/protocols/ens/text-records.ts`, which this directory may not import).
+ */
+export const MAX_FAILURE_DETAIL = 2048
+
+/**
+ * What a document said of why a call failed, as one line of plain text for a log: any run of white space or control characters is one space, and it is cut to `MAX_FAILURE_DETAIL`.
+ * Nothing but text is taken, and nothing that is empty once cleaned. The words are the integration's own and are never shown to a person or handed to a caller.
+ */
+export function failureDetailOf (value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const cleaned = (value.length > MAX_FAILURE_DETAIL * 2 ? value.slice(0, MAX_FAILURE_DETAIL * 2) : value).replace(/[\p{Cc}\s]+/gu, ' ').trim()
+  return cleaned === '' ? undefined : cleaned.length > MAX_FAILURE_DETAIL ? cleaned.slice(0, MAX_FAILURE_DETAIL) : cleaned
+}
+
+/**
  * The sizes of a tunnel stream, which the browser enforces and the host document keeps to: the bytes either side may have sent that
  * the other has not taken, and the most one frame carries. A stream's bytes travel on a port of its own, not on this channel.
  */
@@ -49,7 +65,8 @@ export type FromIntegration =
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   /** The function returned an async iterable: the integration holds it under `id` and gives its items to a `pull` one at a time. */
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly stream: true }
-  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
+  /** `detail` is what the function threw, in words for a log (`failureDetailOf`): the one thing of a failure the browser keeps besides its code, and it keeps it only in the log, and there only for a folder loaded for testing. */
+  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly detail?: string }
   /** The answer to the browser's `pull` of the stream held under `id`: an item, or with `done` the final value. */
   | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }
   | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
@@ -144,13 +161,15 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, code: data.code, missing: [...data.missing] } }
     }
     case 'reply': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'stream'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'detail', 'stream'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a reply names the call it answers')
-      if (data.stream !== undefined) return data.stream === true && data.ok === true && !Object.hasOwn(data, 'value') && !Object.hasOwn(data, 'code') ? { ok: true, message: { type, id, ok: true, stream: true } } : refuse(id, 'a stream is an answer with no value and no code')
-      if (data.ok === true) return Object.hasOwn(data, 'code') ? refuse(id, 'an answer carries no code') : { ok: true, message: { type, id, ok: true, value: data.value } }
+      if (data.stream !== undefined) return data.stream === true && data.ok === true && !Object.hasOwn(data, 'value') && !Object.hasOwn(data, 'code') && !Object.hasOwn(data, 'detail') ? { ok: true, message: { type, id, ok: true, stream: true } } : refuse(id, 'a stream is an answer with no value and no code')
+      if (data.ok === true) return Object.hasOwn(data, 'code') || Object.hasOwn(data, 'detail') ? refuse(id, 'an answer carries no code') : { ok: true, message: { type, id, ok: true, value: data.value } }
       if (data.ok !== false || Object.hasOwn(data, 'value')) return refuse(id, 'ok is true or false, and a failure carries a code only')
-      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
+      // The words are for the log and a document that sends none, or sends what is no text, still has its call answered: they are left out, not refused.
+      const detail = failureDetailOf(data.detail)
+      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code), ...(detail === undefined ? {} : { detail }) } }
     }
     case 'step': {
       const extra = keysOnly(data, ['type', 'id', 'ok', 'done', 'value', 'code'])

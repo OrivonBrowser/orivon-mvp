@@ -43,6 +43,19 @@ describe('installAddress', () => {
     expect(installAddress(undefined).ok).toBe(false)
     expect(installAddress(42).ok).toBe(false)
   })
+
+  it('says of an address that is not a website\'s that it cannot name a publisher, and what to type instead', () => {
+    const typed = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+    expect(installAddress(typed)).toEqual({ ok: false, words: 'ipfs:// addresses cannot name a publisher, so no integration can be added from one. Type a name such as bisq.eth, or an https address.' })
+    expect(installAddress('bzz://abc/index.html')).toMatchObject({ ok: false, words: expect.stringMatching(/^bzz:\/\/ addresses cannot name a publisher/) })
+    expect(installAddress('ftp://site.example')).toMatchObject({ ok: false, words: expect.stringMatching(/^ftp:\/\/ addresses cannot name a publisher/) })
+  })
+
+  it('says of anything else that is no site\'s address that it is not one', () => {
+    for (const typed of ['', 'two words.eth', 'https://user:pass@site.example/', '//site.example']) {
+      expect(installAddress(typed)).toEqual({ ok: false, words: 'That is not the address of a site. Type a name such as bisq.eth, or an https address.' })
+    }
+  })
 })
 
 describe('providedBy', () => {

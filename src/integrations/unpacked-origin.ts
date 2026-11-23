@@ -48,3 +48,13 @@ export function isUnpackedOrigin (origin: string): boolean {
   }
   return host.endsWith(`.${UNPACKED_HOST}`)
 }
+
+/**
+ * Whether `host` is exactly a host `unpackedOrigin` makes: one label of the shape `slugOf` writes (a folder's name and eight hex digits) under the unpacked name. The report
+ * asks this to keep such a host whole, so a name that only lies under the unpacked name, or whose label is not a slug, is not one. A trailing dot and letter case do not change it.
+ */
+export function isUnpackedHost (host: string): boolean {
+  const name = host.toLowerCase().replace(/\.$/, '')
+  const suffix = `.${UNPACKED_HOST}`
+  return name.endsWith(suffix) && SLUG.test(name.slice(0, -suffix.length))
+}
