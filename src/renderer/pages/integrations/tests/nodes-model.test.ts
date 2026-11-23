@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerOf, chosenGroup, codeRuns, countWords, footWords, lineOf, NOBODY_WORDS, NOTHING_ON_WORDS, providersOf } from '../nodes-model.js'
+import { answerOf, chosenGroup, codeRuns, countWords, footWords, lineOf, NOBODY_WORDS, NOTHING_ON_WORDS, providersOf, SWITCHED_OFF_WORDS } from '../nodes-model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function group (key: string, extra: Partial<IntegrationGroup> = {}): IntegrationGroup {
@@ -40,6 +40,13 @@ describe('who answers a code', () => {
   it('passes over a row whose provider is switched off, which the router goes past', () => {
     const rows = [row('a', 'K', 0, { switchedOff: true }), row('b', 'K', 1)]
     expect(answerOf(rows).first?.id).toBe('b')
+  })
+
+  it('says the providers are switched off when every one that is on is, and that nothing is on when the rest are off', () => {
+    expect(answerOf([row('a', 'K', 0, { switchedOff: true })])).toEqual({ first: undefined, words: SWITCHED_OFF_WORDS })
+    expect(answerOf([row('a', 'K', 0, { switchedOff: true }), row('b', 'K', 1, { state: 'off' })]).words).toBe(SWITCHED_OFF_WORDS)
+    expect(answerOf([row('a', 'K', 0, { switchedOff: true, state: 'off' })]).words).toBe(NOTHING_ON_WORDS)
+    expect(lineOf({ rows: [row('a', 'K', 0, { switchedOff: true })], groups: [group('K')], gaps: [] }, group('K')).label).toBe('K, K, switched off')
   })
 
   it('says why nothing answers: no provider at all, or none that is on', () => {
