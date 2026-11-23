@@ -67,7 +67,7 @@ export function failingTunnelNote (state: SettingsState): HTMLElement | null {
   return thirdParty === null || thirdPartyFailing === null ? null : h('p', { className: 'problem', role: 'status', id: 'route-installed-failing', textContent: failingTunnelWords(thirdParty.name, thirdPartyFailing) })
 }
 
-/** The tunnel integration is switched on in Integrations and is not the default tunnel: it is offered here and in the tunnel button, and carries only what is sent through it. */
+/** The tunnel integration is switched on and is not the default tunnel: it is offered here and in the tunnel button, and carries only what is sent through it. */
 export function switchedOnTunnelNote (state: SettingsState): HTMLElement | null {
   const { thirdParty } = part(state)
   return thirdParty === null || state.value(KIND) === 'integration' ? null : h('p', { className: 'muted', role: 'status', id: 'route-installed-switched-on', textContent: switchedOnTunnelWords(thirdParty.name) })
