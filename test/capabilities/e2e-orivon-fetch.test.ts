@@ -234,14 +234,6 @@ it('[app:orivon-fetch-reads-a-scheme-address] [app:orivon-fetch-says-when-conten
     check(`[app:orivon-fetch-says-when-content-was-checked] a path the found content does not hold is an answer, not a failure: 404, checked, no body (${JSON.stringify(missing)})`, missing.ok && missing.status === 404 && missing.checked === true && missing.hasBody === false)
     const named = await read(granted, view, `https://${HOME}/a.txt`)
     check(`a name whose record names that content is checked as well (${JSON.stringify(named)})`, named.ok && named.status === 200 && named.checked === true && named.text === 'alpha text\n')
-
-    // ---- a flipped byte: unavailable, no question ----
-    const flipped = await read(granted, view, `ipfs://${rig.gateway.roots['flipped']!}/index.html`)
-    check(`[app:orivon-fetch-says-when-content-was-checked] bytes that fail their check are never answered as a Response: unavailable, with the kind of page the browser would show (${JSON.stringify(flipped)})`, !flipped.ok && flipped.code === 'unavailable' && typeof flipped.platformCode === 'string' && flipped.platformCode.length > 0)
-    const flippedName = await read(granted, view, `https://${FLIPPED}/`)
-    check(`and so are the bytes of a name's content (${JSON.stringify(flippedName)})`, !flippedName.ok && flippedName.code === 'unavailable' && flippedName.platformCode === flipped.platformCode)
-    await delay(ABSENCE_SETTLE_MS)
-    check('and no question is on screen', await questionGone(app))
     expect(await noNativeDialogs(app)).toEqual([])
   })
 }, TEST_TIMEOUT_MS)
@@ -285,6 +277,20 @@ it('[app:orivon-fetch-reads-what-a-tab-shows] an address read through orivon.fet
       check(`[app:orivon-fetch-reads-what-a-tab-shows] ${address.label}: the same bytes, by their sha-256 (${JSON.stringify([fetched.sha256, shown.sha256])})`, fetched.ok && fetched.sha256 === shown.sha256 && fetched.bytes === shown.bytes)
       check(`[app:orivon-fetch-reads-what-a-tab-shows] ${address.label}: the same word on whether they were checked (fetch ${String(fetched.checked)}, tab loaded under ${String(shown.loadedUnder)})`, fetched.checked === (shown.loadedUnder === 'checked'))
     }
+    expect(await noNativeDialogs(app)).toEqual([])
+  })
+}, TEST_TIMEOUT_MS)
+
+// Last on purpose: a node that sent a bad block is not asked again for a while, so any name read after this one would come from nowhere.
+it('[app:orivon-fetch-says-when-content-was-checked] bytes that fail their check are never answered as a Response: they are unavailable with the kind of page a tab would show, and nothing is asked', async () => {
+  await runPhase('orivon-fetch-unverifiable', async (check) => {
+    const view = await open(granted)
+    const flipped = await read(granted, view, `ipfs://${rig.gateway.roots['flipped']!}/index.html`)
+    check(`bytes that fail their check are unavailable, with the kind of page the browser would show (${JSON.stringify(flipped)})`, !flipped.ok && flipped.code === 'unavailable' && typeof flipped.platformCode === 'string' && flipped.platformCode.length > 0)
+    const flippedName = await read(granted, view, `https://${FLIPPED}/`)
+    check(`and so are the bytes of a name's content (${JSON.stringify(flippedName)})`, !flippedName.ok && flippedName.code === 'unavailable' && flippedName.platformCode === flipped.platformCode)
+    await delay(ABSENCE_SETTLE_MS)
+    check('and no question is on screen', await questionGone(app))
     expect(await noNativeDialogs(app)).toEqual([])
   })
 }, TEST_TIMEOUT_MS)
