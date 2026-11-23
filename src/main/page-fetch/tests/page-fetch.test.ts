@@ -106,6 +106,13 @@ describe('a name the verifier answers', () => {
     expect(web.sent[2]?.init.headers).toEqual({})
   })
 
+  it('is not read for a caller with no origin to file it under, a file on this computer, which a person may let hold the grant', async () => {
+    const web = world(() => page())
+    expect(await rejection(web.pageFetch({ origin: 'file:///home/person/page.html', topUrl: 'file:///home/person/page.html', input: 'vitalik.eth' }))).toEqual({ code: 'unavailable' })
+    expect(web.sent).toEqual([])
+    expect((await web.pageFetch({ origin: 'file:///home/person/page.html', topUrl: 'file:///home/person/page.html', input: 'example.com' })).head.status).toBe(200)
+  })
+
   it('is checked only when the verifier says so and only under the decision content, and never for a web server', async () => {
     const checked = (): Response => page('x', { headers: { [LOADED_UNDER_HEADER]: 'checked' } })
     const web = world(checked)

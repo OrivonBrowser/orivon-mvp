@@ -23,7 +23,9 @@ import { gatewayRedirectFor } from '../shell/eth-gateway-rule.js'
 import type { GatewaySettings } from '../shell/eth-gateway-rule.js'
 import { partitionForTab } from '../shell/tab-partition.js'
 import { tabSessionFor } from '../shell/tab-session.js'
+import { settledDecision } from '../verifier/partition-stamp.js'
 import { decisionOnSession } from '../verifier/session-decision.js'
+import { hasRouteOfItsOwn } from './own-route.js'
 import { createPageFetch } from './page-fetch.js'
 import { sessionRoute } from './session-route.js'
 import type { PageFetch } from '../../broker/transport/control-ctx.js'
@@ -43,16 +45,18 @@ export function installPageFetch (ctx: SubsystemContext, settings: GatewaySettin
     return ledger
   }
   const requestIn = (target: Session) => createRequestFetch({ net, session: target, answer: answerRouteChallenge })
+  const askRouteOf = (asked: Session) => ctx.routes?.controller.askRouteOf(asked)
 
   const pageFetch = createPageFetch<Session>({
     planFor: (choice) => ({ typedAddress, loadTarget, partitionForTab, gateway: (url) => gatewayRedirectFor(settings, url), choice, extraPorts: fixturePorts }),
     choiceOf: tabChoiceOfContents,
-    isRouted: (origin) => ctx.routes?.hub.isRouted(origin) === true,
+    hasOwnRoute: (origin) => ctx.routes !== undefined && hasRouteOfItsOwn(ctx.routes.hub, origin),
     sessionFor: (url, choice) => tabSessionFor(url, choice, false),
     requestIn,
-    decisionOf: (target, host) => decisionOnSession(NAME_ROUTER, (asked) => ctx.routes?.controller.askRouteOf(asked), target, host),
+    decisionOf: (target, host) => decisionOnSession(NAME_ROUTER, askRouteOf, target, host),
+    decideBeforeSend: async (target, host) => (await settledDecision(target, askRouteOf, host)).decision,
     publicRead: ({ session: target, partition, url }) => createReadRoute({
-      routeOf: () => sessionRoute(partition, url.origin, ownRouteFor),
+      routeOf: () => sessionRoute(partition, ownRouteFor),
       sendBy: () => requestIn(target),
       proxyAnswerFor: async (_routeOrigin, address) => await proxyAnswerOf(target)(address),
       resolveHost: async (name) => fixtureAddress(name) ?? await electronResolveHost(name),
