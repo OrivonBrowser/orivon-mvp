@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_CONVERSATION_BYTES, conversationBytes } from '../bounds.js'
 import type { StoredMessage, StoredTask } from '../bounds.js'
-import { MAX_TASK_STEPS, MAX_TASK_TOKENS, endWords } from '../budget.js'
 import { CLEARED_RESULT, MAX_CONTEXT_BYTES, MAX_REQUEST_BYTES } from '../context.js'
 import { requestBytes } from '../request.js'
 import { startTask } from '../task.js'
@@ -219,67 +218,65 @@ describe('a tool whose result carries a picture', () => {
   })
 })
 
-describe('the budget of a task', () => {
-  it('ends a task that would run on at the step limit, says which, and asks the model no more', async () => {
+describe('a task with no limit of its own', () => {
+  it('runs a task of far more steps and tokens than any limit it had to its end, and counts both for its record', async () => {
     const reader = fakeTool('read_page', 'more')
-    const run = begin((index) => ({ calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: 10, output: 1 } }), { tools: [reader.tool] })
+    const steps = 250
+    const run = begin((index) => index < steps ? { calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: 99_000, output: 1000 } } : { text: ['Finished.'], usage: { input: 99_000, output: 1000 } }, { tools: [reader.tool] })
     const result = await run.task.done
-    expect(result.task.state).toBe('step-limit')
-    expect(run.stream.calls()).toBe(MAX_TASK_STEPS)
-    expect(modelSteps(result.task)).toHaveLength(MAX_TASK_STEPS)
-    expect(result.stopReason).toBe('step-limit')
-    expect(result.answer?.text).toBe(endWords('step-limit', result.task.steps, result.task.tokens))
-    expect(result.answer?.cut).toBe(true)
-    expect(reader.made).toHaveLength(MAX_TASK_STEPS)
+    expect(result.task.state).toBe('done')
+    expect(result.stopReason).toBe('end')
+    expect(run.stream.calls()).toBe(steps + 1)
+    expect(modelSteps(result.task)).toHaveLength(steps + 1)
+    expect(result.task.tokens).toBe((steps + 1) * 100_000)
+    expect(result.task.tokens).toBeGreaterThan(25_000_000)
+    expect(reader.made).toHaveLength(steps)
+    expect(result.answer).toEqual({ text: 'Finished.', cut: false })
   })
 
-  it('keeps every step of a task that took the most it may, in a record that one conversation keeps whole', async () => {
-    const reader = fakeTool('read_page', 'The page says hello, in about one hundred characters of words that a tool might answer.')
-    const run = begin((index) => ({ text: ['Reading the next page.'], calls: [{ id: `toolu_${String(index).padStart(20, '0')}`, name: 'read_page' }, { id: `toolu_${String(index).padStart(20, 'b')}`, name: 'read_page' }], usage: { input: 10, output: 1 } }), { tools: [reader.tool] })
+  it('goes on to its last answer, however many tokens the task has used', async () => {
+    const reader = fakeTool('read_page', 'more')
+    const run = begin((index) => index < 4 ? { calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: 5_000_000, output: 0 } } : { text: ['Finished.'] }, { tools: [reader.tool] })
     const result = await run.task.done
-    expect(modelSteps(result.task)).toHaveLength(MAX_TASK_STEPS)
+    expect(result.task).toMatchObject({ state: 'done', tokens: 20_000_015 })
+    expect(run.stream.calls()).toBe(5)
+  })
+
+  it('keeps every step of a long task, in a record that one conversation keeps whole', async () => {
+    const reader = fakeTool('read_page', 'The page says hello, in about one hundred characters of words that a tool might answer.')
+    const steps = 100
+    const run = begin((index) => index < steps - 1 ? { text: ['Reading the next page.'], calls: [{ id: `toolu_${String(index).padStart(20, '0')}`, name: 'read_page' }, { id: `toolu_${String(index).padStart(20, 'b')}`, name: 'read_page' }], usage: { input: 10, output: 1 } } : { text: ['Finished.'] }, { tools: [reader.tool] })
+    const result = await run.task.done
+    expect(modelSteps(result.task)).toHaveLength(steps)
     expect(conversationBytes({ id: 'c', title: 'a site', createdAt: 1, updatedAt: 1, messages: [], tasks: [result.task] })).toBeLessThan(MAX_CONVERSATION_BYTES / 2)
   })
 
-  it('ends a task at the token limit, counted from what the steps reported, and says which', async () => {
-    const reader = fakeTool('read_page', 'more')
-    const each = Math.ceil(MAX_TASK_TOKENS / 3)
-    const run = begin((index) => ({ calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: each - 10, output: 10 } }), { tools: [reader.tool] })
-    const result = await run.task.done
-    expect(result.task).toMatchObject({ state: 'token-limit', tokens: each * 3 })
-    expect(run.stream.calls()).toBe(3)
-    expect(result.stopReason).toBe('token-limit')
-    expect(result.answer?.text).toContain('token limit')
-  })
-
-  it('ends at the token limit also when the steps would otherwise have been enough', async () => {
-    const reader = fakeTool('read_page', 'more')
-    const run = begin((index) => ({ calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: MAX_TASK_TOKENS, output: 0 } }), { tools: [reader.tool] })
-    const result = await run.task.done
-    expect(result.task.state).toBe('token-limit')
-    expect(run.stream.calls()).toBe(1)
-  })
-
-  it('does not call a task that answered in its last step limited', async () => {
-    const reader = fakeTool('read_page', 'more')
-    const run = begin((index) => index < MAX_TASK_STEPS - 1 ? { calls: [{ id: `c${String(index)}`, name: 'read_page' }] } : { text: ['Finished.'] }, { tools: [reader.tool] })
-    const result = await run.task.done
-    expect(result.task.state).toBe('done')
-    expect(result.answer?.text).toBe('Finished.')
-  })
-
-  it('begins no step past the limit when the person\'s words would start one after the last answer', async () => {
+  it('goes on past the last answer when the person\'s words would start one more step, however many steps came before', async () => {
     const reader = fakeTool('read_page', 'more')
     const gate = deferred()
-    const run = begin((index) => index < MAX_TASK_STEPS - 1 ? { calls: [{ id: `c${String(index)}`, name: 'read_page' }] } : { text: ['Finished.'], until: gate.promise }, { tools: [reader.tool] })
-    await settled()
-    expect(run.stream.calls()).toBe(MAX_TASK_STEPS)
+    const run = begin((index) => index < 119 ? { calls: [{ id: `c${String(index)}`, name: 'read_page' }] } : index === 119 ? { text: ['Finished.'], until: gate.promise } : { text: ['And one more thing done.'] }, { tools: [reader.tool] })
+    for (let waited = 0; run.stream.calls() < 120 && waited < 500; waited++) await settled()
+    expect(run.stream.calls()).toBe(120)
     expect(run.task.steer('and one more thing')).toBe(true)
     gate.open()
     const result = await run.task.done
-    expect(run.stream.calls()).toBe(MAX_TASK_STEPS)
-    expect(result.task.state).toBe('step-limit')
-    expect(result.unread).toEqual(['and one more thing'])
+    expect(run.stream.calls()).toBe(121)
+    expect(result.task.state).toBe('done')
+    expect(result.unread).toEqual([])
+  })
+
+  it('ends only when the model has no more to do, the person stops it or the browser refuses a call', async () => {
+    const reader = fakeTool('read_page', 'more')
+    const hung = new Promise<void>(() => {})
+    const stopped = begin((index) => index < 150 ? { calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: 10, output: 1 } } : { text: ['Still going.'], until: hung }, { tools: [reader.tool] })
+    for (let waited = 0; stopped.stream.calls() < 151 && waited < 500; waited++) await settled()
+    expect(stopped.stream.calls()).toBe(151)
+    stopped.task.stop()
+    expect((await stopped.task.done).task.state).toBe('stopped')
+    const refused = begin((index) => index < 130 ? { calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: 10, output: 1 } } : { fail: 'budget' }, { tools: [reader.tool] })
+    const result = await refused.task.done
+    expect(result.task).toMatchObject({ state: 'failed', error: 'budget' })
+    expect(refused.stream.calls()).toBe(131)
   })
 })
 

@@ -7,6 +7,7 @@ import { watchPackages } from '../../integrations/packages-watch.js'
 import { INDEX, TYPES } from '../../integrations/registry.js'
 import { restFor } from '../../integrations/router.js'
 import type { IndexItem, PackageCard } from '../../integrations/types.js'
+import { UNPACKED_BLURB } from '../../integrations/unpacked-words.js'
 import type { Row, Section } from '../model.js'
 import { ALL_PACKAGES_ROW, packageRow } from './integration-packages.js'
 
@@ -14,6 +15,7 @@ import { ALL_PACKAGES_ROW, packageRow } from './integration-packages.js'
 const OTHER_WORDS: Readonly<Record<string, string>> = {
   loading: 'Load sites from, in this order: IPFS, Swarm, HTTPS and the other sources Orivon tries.',
   models: MODELS_BLURB,
+  unpacked: UNPACKED_BLURB,
   health: 'What is not working, and what you can do about it.'
 }
 
@@ -38,6 +40,7 @@ const KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   'address-list': ['addresses', 'coins', 'derivation'],
   extension: ['extensions', 'chrome', 'addons', 'plugins', 'puzzle', 'crx', 'shortcuts'],
   library: ['libraries', 'shared copies', 'storage'],
+  unpacked: ['unpacked', 'folder', 'developer', 'sdk', 'local', 'test', 'load', 'reload'],
   health: ['problems', 'failing', 'report', 'not working']
 }
 

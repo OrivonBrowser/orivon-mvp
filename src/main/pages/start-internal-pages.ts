@@ -7,6 +7,7 @@ import type { ShellServices } from '../shell/shell-services.js'
 import { extensionsDomain } from '../extensions/extensions-domain.js'
 import { extensionHost } from '../extensions/extension-host.js'
 import { detailDeps } from '../integrations/detail-deps.js'
+import { unpackedDeps } from '../integrations/unpacked-deps.js'
 import { keptByNamedRecord } from '../integrations/held-principal.js'
 import { setAsideKept } from '../integrations/kept-set-aside.js'
 import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
@@ -321,7 +322,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       marks: integrationMarks,
       found: foundDomains,
       ...librariesFacts(ctx),
-      ...detailDeps(ctx)
+      ...detailDeps(ctx),
+      ...unpackedDeps(ctx, services)
     }),
     pages: pagesDomain(services.windows),
     packageGui: packageGuiDomainFor(ctx, services),
@@ -416,13 +418,12 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     models: modelsDomainFor(services, ctx),
     about: aboutDomain()
   })
-  extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
-  extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
+  for (const source of [extensions.prefs, extensions.commandKeys]) source.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
   // What the page lists or says of a row follows each of these, the domains found for a proxy included.
   for (const source of [integrations, integrations.grants, services.hidIntegrationDevices, health, foundDomains()]) source?.onChange(integrationsChanged)
   watchWallet(services, ctx)
-  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list; the AI agent list shows `ai.agent`.
-  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === 'ai.agent' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
+  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list; the AI agent list shows `ai.agent`, and the Unpacked view shows `developer.unpackedIntegrations`.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === 'ai.agent' || change.key === 'developer.unpackedIntegrations' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
   services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })

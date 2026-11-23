@@ -47,6 +47,8 @@ export interface RunRefusal {
   readonly words: string
   /** The words of the same refusal in an update, for one whose words are about adding (`inUpdate`). */
   readonly update?: string
+  /** What the check found, for a developer reading a report or the log: each failed test with its reason. Never shown in the question. */
+  readonly detail?: string
 }
 
 const refusal = (code: RunRefusalCode, words: string): RunRefusal => ({ code, words })
@@ -90,8 +92,10 @@ export const decoderUnchecked = (path: string): RunRefusal =>
 export const decoderFailed = (path: string, why: string): RunRefusal =>
   refusal('decoder-failed', `The decoder in ${path} ${why}.`)
 
-export const conformanceFailed = (name: string, code: string, failed: number, ran: number): RunRefusal =>
-  refusal('conformance-failed', `${name} did not pass the tests for ${code}: ${String(failed)} of ${String(ran)} failed.`)
+export const conformanceFailed = (name: string, code: string, failed: number, ran: number, detail?: string): RunRefusal => ({
+  ...refusal('conformance-failed', `${name} did not pass the tests for ${code}: ${String(failed)} of ${String(ran)} failed.`),
+  ...(detail === undefined ? {} : { detail })
+})
 
 /** `subject` is what was refused, as a sentence's start ("Its declaration of the contract at 0x1111...1111"), and `why` finishes it. Neither holds a word of the declaration. */
 export const contractDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>

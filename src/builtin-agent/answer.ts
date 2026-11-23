@@ -106,7 +106,7 @@ export async function readsPictures (model: ModelHandle): Promise<boolean> {
 export function describeFailure (code: string): string {
   switch (code) {
     case 'denied': return 'The agent is not allowed to use your AI model. You can allow it on orivon://integrations.'
-    case 'budget': return 'The budget your AI model may spend for the agent is used up.'
+    case 'budget': return 'The daily limit you set for the agent\'s use of your AI model is used up. You can change it in the agent\'s entry under Integrations, on orivon://integrations.'
     case 'limit': return 'The browser held back the agent\'s calls to your AI model: too many at once, or one too large. Trying again can work.'
     case 'timeout': return 'Your AI model took too long to answer.'
     case 'invalid': return 'A request to your AI model, or its answer, was not in a form the browser accepts.'

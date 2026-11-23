@@ -1,6 +1,6 @@
 // A page's read of Gnosis Chain, answered by Orivon's own light client over the real chain: live and opt-in (ORIVON_LIVE_ETH=1; CI never sets it), against the
 // default Gnosis servers, so it needs the network. The files of the light client are the ones the build pins, in the directory ORIVON_GNOSIS_LIGHT_CLIENT_DIR
-// names (a build not published yet) or in resources/gnosis-light-client once `npm run fetch-local-nodes` has put them there. WXDAI's `decimals()` answers 18, the
+// names or in resources/gnosis-light-client once `node scripts/fetch-local-nodes.mjs` has put them there. WXDAI's `decimals()` answers 18, the
 // chain id is 100, a read at a recent block is proven, and the time each function took is printed, which is what the router's rates and the Swarm node's bound on a
 // chain call are sized from. The logs of a recent range of WXDAI's `Transfer` are proven present, the receipt of a transaction taken from them is proven against its
 // block, and a send that cannot be valid (signed for another chain by a key that holds nothing) is refused by the chain and comes back as the module's refusal, never

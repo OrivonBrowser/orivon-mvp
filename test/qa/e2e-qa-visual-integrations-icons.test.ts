@@ -22,8 +22,8 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-/** The rows of the index: Nodes to Libraries, then Health. */
-const ROWS = 20
+/** The rows of the index: Nodes to Unpacked, then Health. */
+const ROWS = 21
 
 /** Tall enough for most rows of the index to stand in the pane at once; the second state scrolls to the rest. */
 const TALL = { width: 1280, height: 900 }
@@ -73,7 +73,7 @@ for (const scheme of SCHEMES) {
         })
         await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, document.querySelector('.content')?.scrollHeight ?? 0) })
         await state(check, app, `integrations-icons-end-${scheme}`, {
-          expected: 'orivon://settings/integrations is open on its index in a 1280 by 900 window, scrolled to its foot. The Settings sidebar is as in the state before: its one line "Integrations" highlighted, with the network glyph and a small orange dot at its right end. The last tiles of the types stand in two columns: Payments (a card), Standards (a badge with a tick), Accounts (a key), Crypto (two coins), Address lists (a book with a person), Extensions (a puzzle piece, not the network glyph of the sidebar line) and Libraries (four books on a shelf), each with its glyph in a small square, its label in condensed capitals, its count where it has one, a chevron at the right end and, under a dashed line, the marks of the packages that provide it. Below them, after a gap, the wide tile Health has a pulse line glyph, an orange dot with the words "Needs attention" and a chevron. All glyphs have one size, one stroke weight and the accent ink colour of the tile, readable on this theme. No tile is lit as if the pointer were on it and nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations is open on its index in a 1280 by 900 window, scrolled to its foot. The Settings sidebar is as in the state before: its one line "Integrations" highlighted, with the network glyph and a small orange dot at its right end. The last tiles of the types stand in two columns: Payments (a card), Standards (a badge with a tick), Accounts (a key), Crypto (two coins), Address lists (a book with a person), Extensions (a puzzle piece, not the network glyph of the sidebar line), Libraries (four books on a shelf) and Unpacked (an outline folder, with no count), each with its glyph in a small square, its label in condensed capitals, its count where it has one, a chevron at the right end and, under a dashed line on every tile but Unpacked, the marks of the packages that provide it. Below them, after a gap, the wide tile Health has a pulse line glyph, an orange dot with the words "Needs attention" and a chevron. All glyphs have one size, one stroke weight and the accent ink colour of the tile, readable on this theme. No tile is lit as if the pointer were on it and nothing overlaps or is cut.',
           action: 'Scrolled the index of orivon://settings/integrations to its foot.'
         })
       })

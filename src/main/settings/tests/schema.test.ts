@@ -106,6 +106,12 @@ describe('the settings schema', () => {
     expect(SETTINGS['extensions.pinNew'].default).toBe(true)
   })
 
+  it('loads no integration from a folder until the person turns it on', () => {
+    expect(SETTINGS['developer.unpackedIntegrations']).toEqual({ kind: 'bool', default: false })
+    expect(validateSetting(SETTINGS['developer.unpackedIntegrations'], true)).toBe(true)
+    expect(validateSetting(SETTINGS['developer.unpackedIntegrations'], 'on')).toBeUndefined()
+  })
+
   it('shows the Extensions button from the first start', () => {
     expect(SETTINGS['toolbar.extensions'].default).toBe('always')
   })

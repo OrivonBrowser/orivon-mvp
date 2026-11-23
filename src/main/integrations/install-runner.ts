@@ -21,7 +21,7 @@ import type { SiteExtensions } from './carried-extensions.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
 import { describeInstall, fits, readInstallAnswer, readsStartOnOf } from './install-prompt.js'
-import type { ItemAnswer, PromptAnswer, PromptItem } from './install-prompt.js'
+import type { ItemAnswer, PromptAnswer, PromptItem, PromptSource } from './install-prompt.js'
 import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { InstalledIcons } from './installed-icons.js'
@@ -84,6 +84,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly connectionOf?: ((identity: IntegrationIdentity) => Promise<ConnectionRating | 'not rated'>) | undefined
   /** Removes what `origin` holds, for an install that takes the place of that version of its package (`PlanPackage.replaces`); true when it is all gone. Absent, such an install is refused. */
   readonly replace?: (origin: string) => Promise<boolean>
+  /** Where the files are from when no site offers them: the question names it in place of the site. Absent for an install from a site. */
+  readonly source?: PromptSource
   /** Asks in the calling tab's panel (`askCaller`). */
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>
   /** Reads who publishes the offering site, to record as the baseline every later check is compared with. Without it none is recorded. */
@@ -287,7 +289,7 @@ function duplicateRefusal (deps: InstallRunDeps, items: readonly PlanItem[], nam
 
 async function askAbout (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, shown: readonly PromptItem[]): Promise<PromptAnswer> {
   const turnsAgentsOn = deps.agentSwitch?.isOn() === false && shown.some((item) => item.type === 'ai-agent')
-  const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown, ...(turnsAgentsOn ? { turnsAgentsOn } : {}) })
+  const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown, ...(turnsAgentsOn ? { turnsAgentsOn } : {}), ...(deps.source === undefined ? {} : { source: deps.source }) })
   return readInstallAnswer(content, await deps.ask(request.caller, content.question, request.signal))
 }
 
@@ -401,7 +403,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     const checked = await checkAll(deps, plan, items, bundle, pin)
     if ('refusal' in checked) return done(refused(checked.refusal))
     const connections = await connectionsOf(deps, bundle?.tree.root, items)
-    const beside = usesBesideStandards(deps.standards, items, checked.modules)
+    const beside = usesBesideStandards(deps.standards, items, checked.modules, plan.origin)
     // A page's sheet lists every integration of the package, whether or not it asks anything.
     const asked = request.page === undefined ? beside.items.filter((item) => !item.asksNothing) : beside.items
     // Only a question about one integration shows an icon: with several there is no one name for it to stand beside.

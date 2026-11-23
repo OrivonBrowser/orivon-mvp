@@ -8,6 +8,7 @@ import {
   agentInUse, findEntry, groupOf, isWidgetKey, keysOf, providersFor, runsHost, scopeOfKey, widgetKey
 } from '../registry-model.js'
 import type { GroupKind, IntegrationEntry } from '../registry-model.js'
+import { slugOf, unpackedOrigin } from '../unpacked-origin.js'
 import { accepted, addressListDeclaration, builtIn, cryptoDeclaration, installed, installedId, nodeDeclaration, seeded } from './fixtures.js'
 
 const SHA = 'b'.repeat(64)
@@ -185,6 +186,13 @@ describe('Allow in private windows', () => {
     )
     expect([ask, system, other].map((row) => allowedInPrivateWindows(row!))).toEqual([true, false, false])
     expect(allowedInPrivateWindows({ ...system!, privateWindows: true })).toBe(true)
+  })
+
+  it('is never on for an integration loaded from a folder, whatever the row says', () => {
+    const origin = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+    const [row] = seeded(installed(nodeDeclaration('mine', ['ETH_NET_0_1_READONLY']), 'ETH_NET_0_1_READONLY', { origin }))
+    expect(allowedInPrivateWindows(row!)).toBe(false)
+    expect(allowedInPrivateWindows({ ...row!, privateWindows: true })).toBe(false)
   })
 
   it('is the person\'s answer once they gave one', () => {

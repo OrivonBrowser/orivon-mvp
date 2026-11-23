@@ -10,6 +10,17 @@ import type { EntryDetail, IntegrationType, PackageCard } from './types.js'
 export const packageOf = (cards: readonly PackageCard[], id: string): PackageCard | undefined =>
   cards.find((card) => card.members.some((member) => member.entry === id))
 
+/**
+ * The card of the package that holds the integration `id` as its page draws it, as one string; '' when no package holds it. The page shows no Web3
+ * mark of the package, so a card whose mark alone changed reads the same.
+ */
+export function drawnCardOf (cards: readonly PackageCard[], id: string): string {
+  const card = packageOf(cards, id)
+  if (card === undefined) return ''
+  const { levelMark: _mark, ...drawn } = card
+  return JSON.stringify(drawn)
+}
+
 /** The link from the hero to the package the integration is part of. */
 export interface PartOf {
   readonly words: string

@@ -6,6 +6,7 @@
 
 import { fail } from '../../broker/errors.js'
 import type { OrivonError } from '../../contracts/index.js'
+import type { AnsweredByMode } from '../../standards/agent-modes.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
 import { punchFailureOf, reachOf } from '../../protocols/ipfs-node/reach.js'
@@ -114,6 +115,8 @@ export interface AnnouncerDeps {
   readonly stats: AnnounceStats
   /** Whether the sheet is asked; `ASK_BEFORE_ANNOUNCE` unless a test turns it off. */
   readonly askBeforeAnnounce?: boolean
+  /** Whether the person's mode answers the sheet with Publish, so it is not asked and nothing is kept of the answer. Asked only where the sheet would be drawn; absent, none is answered. */
+  readonly answeredByMode?: AnsweredByMode
   /** How many times a partition of `caller` has been retired, as a Delete of the site does: a yes given before that is not one any more. Zero without it. */
   readonly retirementsOf?: (caller: string) => number
   /** The pinning service the person chose, if any: the sheet names it, an announce asks it to keep the folder and a withdrawal asks it to let go. */
@@ -273,6 +276,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
       stats.sheetAnswer('switched-off')
       return true
     }
+    // The mode's Publish is for this announce alone, as an unchecked "remember" would be: nothing goes in the book, so Manual asks about the same folder.
+    if (deps.answeredByMode?.(call.caller, 'ipfs-publish') === true) return true
     return await askPerson(call, cid, service)
   }
 

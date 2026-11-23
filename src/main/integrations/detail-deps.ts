@@ -3,7 +3,6 @@
 import { AGENT_ROW_ID } from '../../builtin-agent/declaration.js'
 import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { clearBuiltinAgentData } from '../builtin-agent/delete-data.js'
-import { AGENT_PRINCIPAL } from '../builtin-agent/host-spec.js'
 import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import type { SubsystemContext } from '../registry.js'
 import { standardOffShown } from '../standards/standard-switch.js'
@@ -17,6 +16,7 @@ import type { IntegrationsDomainDeps } from './integrations-domain.js'
 import { needsKeptFiles } from './kept-files.js'
 import { defaultHealth } from './page-rows.js'
 import { holdersFactsOf } from './standard-holders.js'
+import { unpackedFolderName } from './unpacked-deps.js'
 
 /** What the packages read of the running browser: the names the sites hold, the protocols it serves and the pictures, each read when the page asks, as the install is published once the pages start. */
 export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDomainDeps['packages']> {
@@ -50,11 +50,11 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       healthOf: ctx.integrationHealth?.healthOf ?? defaultHealth,
       broker: ctx.broker,
       brokerNow: () => ctx.broker,
-      noLimitByDefault: (holder) => holder === AGENT_PRINCIPAL,
       approvedDevices: (principal) => integrationHid()?.approvedNames(principal) ?? [],
       keyChanged: (principal) => accountKeyPinsOf(ctx).changed(principal),
       updateHeldBack: (origin) => ctx.integrationInstall?.updates?.heldBack(origin),
       keptFiles: (origin, declaration) => ctx.integrations !== undefined && needsKeptFiles(ctx.integrations.keptHoldOf(origin), declaration),
+      folderName: unpackedFolderName(ctx),
       skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
       // Health is published after the pages start, so it is read at each ask.
       serves: (entry) => ctx.integrationHealth?.serves(entry) ?? true,

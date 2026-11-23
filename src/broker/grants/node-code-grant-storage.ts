@@ -1,6 +1,7 @@
 // The node:fs-backed CodeGrantStorage: `grants/<principalHash>/codes.json`, version 1, written
 // whole and atomically. A site's file sits beside its `grants.json`; an integration and an
-// extension have a directory of their own.
+// extension have a directory of their own. The `chosenBudgets` mark says that every daily budget in
+// the file is a figure the person chose (`withoutUnchosenBudgets` reads a file without it).
 
 import { mkdirSync, readdirSync, readFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,7 +9,7 @@ import { writeFileAtomic } from '../adapters/atomic-write.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
 import { originHash } from './origin-hash.js'
-import { parsePersistedCodeGrants } from './code-grant-storage.js'
+import { parsePersistedCodeGrants, withoutUnchosenBudgets } from './code-grant-storage.js'
 import type { CodeGrantStorage, PersistedCodeGrant } from './code-grant-storage.js'
 
 const FILE_VERSION = 1
@@ -16,6 +17,7 @@ const FILE_VERSION = 1
 interface CodesFile {
   readonly version: typeof FILE_VERSION
   readonly principal: Principal
+  readonly chosenBudgets: true
   readonly grants: readonly PersistedCodeGrant[]
 }
 
@@ -35,7 +37,8 @@ function parseFile (text: string, principal: Principal): readonly PersistedCodeG
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return undefined
   const file = parsed as Record<string, unknown>
   if (file.version !== FILE_VERSION || file.principal !== principal) return undefined
-  return parsePersistedCodeGrants(file.grants)
+  const rows = parsePersistedCodeGrants(file.grants)
+  return rows === undefined || file.chosenBudgets === true ? rows : withoutUnchosenBudgets(principal, rows)
 }
 
 /**
@@ -89,7 +92,7 @@ export function nodeCodeGrantStorage (userDataPath: string): CodeGrantStorage {
     write: (principal, grants) => {
       if (!isStorable(principal)) throw new Error('only a site, an integration or an extension principal is stored')
       mkdirSync(dirOf(principal), { recursive: true })
-      const file: CodesFile = { version: FILE_VERSION, principal, grants }
+      const file: CodesFile = { version: FILE_VERSION, principal, chosenBudgets: true, grants }
       writeFileAtomic(pathOf(principal), JSON.stringify(file))
     },
     delete: (principal) => {

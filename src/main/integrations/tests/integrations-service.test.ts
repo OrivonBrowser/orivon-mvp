@@ -7,6 +7,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { slugOf, unpackedOrigin } from '../../../integrations/unpacked-origin.js'
 import { LOOPBACK, ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, profile } from './support.js'
 
 const failing = vi.hoisted(() => ({ writes: false }))
@@ -299,6 +300,25 @@ describe('the changes a person makes', () => {
     const file = JSON.parse(readFileSync(path, 'utf8')) as { entries: Array<Record<string, unknown>> }
     writeFileSync(path, JSON.stringify({ ...file, entries: file.entries.map((row) => ({ ...row, state: 'on' })) }))
     expect(open(userData).entries().map((entry) => entry.state)).toEqual(['on', 'idle'])
+  })
+})
+
+describe('the switch for private windows on an integration loaded from a folder', () => {
+  const FOLDER_ORIGIN = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+
+  it('answers that there is nothing to switch, and the row stays off in a private window', () => {
+    const userData = profile()
+    const service = open(userData)
+    service.seedBuiltIns([IPFS])
+    service.install(installed(DECLARED, 'IPFS_0_1', FOLDER_ORIGIN))
+    expect(service.setPrivateWindows(`${FOLDER_ORIGIN}#mynode`, true)).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(service.entries().find((entry) => entry.id === `${FOLDER_ORIGIN}#mynode`)?.privateWindows).toBeUndefined()
+  })
+
+  it('still switches an installed integration of a site', () => {
+    const service = open(profile())
+    service.install(installed(DECLARED, 'IPFS_0_1'))
+    expect(service.setPrivateWindows('https://site.example#mynode', true).ok).toBe(true)
   })
 })
 

@@ -11,6 +11,7 @@ import { pageList } from '../page-rows.js'
 import type { ModuleFacts } from '../page-rows.js'
 import { optionsFor } from '../uses-facts.js'
 import { describing, plain, resolverOf } from './name-call-world.js'
+import { slugOf, unpackedOrigin } from '../../../integrations/unpacked-origin.js'
 import { ORIGIN, builtIn, grantFor, installed, seeded } from './support.js'
 
 const READ = 'ETH_NET_0_1_READONLY'
@@ -300,6 +301,28 @@ describe('Allow in private windows', () => {
   it('is not a switch for a payment, which a private window never has', () => {
     const all = seeded(installed({ type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] }, 'payment'))
     expect(detailOf(all, `${ORIGIN}#swap`).privateWindows).toMatchObject({ settable: false, allowed: false, words: 'Payments are not available in a private window.' })
+  })
+
+  it('is not a switch for an integration loaded from a folder, which never runs in a private window, even one a hand edit switched on', () => {
+    const origin = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+    const all = seeded(installed(NODE, READ, origin)).map((entry) => ({ ...entry, privateWindows: true }))
+    expect(detailOf(all, `${origin}#mine`, grantFor(NODE, origin)).privateWindows).toEqual({ settable: false, allowed: false, words: 'An unpacked integration never runs in a private window' })
+  })
+})
+
+describe('the site on the page of an integration', () => {
+  const origin = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+
+  it('is the folder an unpacked integration was loaded from, and Unpacked alone once no folder is known for it', () => {
+    const all = seeded(installed(NODE, READ, origin))
+    const grant = grantFor(NODE, origin)
+    expect(detailOf(all, `${origin}#mine`, grant, { folderName: (each) => each === origin ? 'my-names' : undefined }).site).toBe('Unpacked · my-names')
+    expect(detailOf(all, `${origin}#mine`, grant, { folderName: () => undefined }).site).toBe('Unpacked')
+    expect(detailOf(all, `${origin}#mine`, grant).site).toBe('Unpacked')
+  })
+
+  it('is the host of a site for an integration a site offered', () => {
+    expect(detailOf(seeded(installed(NODE, READ)), `${ORIGIN}#mine`, grantFor(NODE, ORIGIN), { folderName: () => 'my-names' }).site).toBe(new URL(ORIGIN).hostname)
   })
 })
 

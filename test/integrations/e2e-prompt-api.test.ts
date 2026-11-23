@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { answerQuestion, questionGone, readAmounts, readQuestion, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, answeringWith, questionGone, readAmounts, readQuestion, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { openSite, readRows } from './code-support.js'
 import { MODEL_CODE, ORIGIN, launchModels, modelWhen } from './model-support.js'
@@ -211,7 +211,7 @@ it('[app:prompt-api-spent-budget-rejects-in-words-without-a-number] when the sit
   try {
     expect(await lm(site, view, 'create')).toEqual({ ok: true, value: true })
     expect(await lm(site, view, 'prompt', { input: 'script:plain' }), 'the call that takes the day past the budget is answered').toEqual({ ok: true, value: 'Hello, world' })
-    const spent = await lm(site, view, 'prompt', { input: 'script:plain' })
+    const spent = await answeringWith(run.app, 'Keep the limit', lm(site, view, 'prompt', { input: 'script:plain' }))
     expect(spent).toEqual({ ok: false, name: 'NotAllowedError', message: BUDGET_WORDS })
     expect(JSON.stringify(spent), 'neither the budget nor what was used').not.toMatch(/\d/)
     const streamed = await lm(site, view, 'stream', { input: 'script:plain' })

@@ -146,6 +146,8 @@ const SPECS = {
   'developer.dock': { kind: 'enum', options: ['right', 'bottom', 'undocked'], default: 'right' },
   // Whether the Sepolia and Hoodi test networks can be read: each starts a light client of its own at its first use, which costs memory. Applied at once.
   'developer.ethTestnets': { kind: 'bool', default: false },
+  // Load an integration from a folder on this computer, and the Integrations page's Unpacked view: off until the person turns it on, and while off no command of it answers.
+  'developer.unpackedIntegrations': { kind: 'bool', default: false },
   // What a launch opens: the new-tab page, the last session, or a list of pages (one address per line, at most eight).
   'startup.mode': { kind: 'enum', options: ['newTab', 'continue', 'pages'], default: 'newTab' },
   // Room for the most addresses at their longest (2048 each), one per line.

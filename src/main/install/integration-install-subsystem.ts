@@ -26,6 +26,9 @@ import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { createReleasesOwed } from '../integrations/releases-owed.js'
 import { systemLinkAppsOf } from '../os/system-link-apps.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
+import type { UpdateExtras } from '../integrations/integration-updates.js'
+import { publishUnpacked } from '../registry-unpacked.js'
+import { createUnpackedInstall } from '../unpacked/unpacked-install.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { createWidgetAdder } from '../dashboard/widget-entries.js'
 import { publishIntegrationInstall } from '../registry.js'
@@ -45,6 +48,7 @@ import { dialogCallerFor } from './dialog-caller.js'
 import { siteExtensionsOf } from './site-extensions.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
+import { integrationWatchPaused } from './watch-paused.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 
 /** A first look soon after the start, for what changed while the browser was closed. */
@@ -121,23 +125,24 @@ export const integrationInstallSubsystem: Subsystem = {
     const widgets = createWidgetAdder({ loader, integrations, ask: askCaller, now: () => Date.now() })
     // Shared with the first-start pre-install, so it never overlaps an install or a removal.
     const turns = createTurns()
-    const install = createIntegrationInstall({
-      ...installDeps,
-      turns,
-      widgets,
-      updateExtras: {
-        hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
-        relaunch: async () => { await ctx.integrationHost?.launch() },
-        publisher,
-        kept: createUpdateKept({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') }),
-        // A site the person routed through a tunnel is never asked about from this machine, and neither is one that supplies the tunnel the browser needs.
-        paused: (origin, suppliesTunnel) => ctx.routes?.hub.isRouted(origin) === true || (suppliesTunnel && ctx.routes?.hub.isEverywhere() === true),
-        callerFor: (origin) => {
-          const tab = ctx.openTabs?.on(origin)[0]
-          return tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never))
-        }
+    // A site the person routed through a tunnel is never asked about from this machine, and neither is one that supplies the tunnel the browser needs; a folder is no site, so none is asked of the network for it.
+    const watchPaused = integrationWatchPaused((origin) => ctx.routes?.hub.isRouted(origin) === true)
+    const updateExtras: UpdateExtras = {
+      hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
+      relaunch: async () => { await ctx.integrationHost?.launch() },
+      publisher,
+      kept: createUpdateKept({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') }),
+      paused: (origin, suppliesTunnel) => watchPaused(origin) || (suppliesTunnel && ctx.routes?.hub.isEverywhere() === true),
+      callerFor: (origin) => {
+        const tab = ctx.openTabs?.on(origin)[0]
+        return tab === undefined ? undefined : dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never))
       }
-    })
+    }
+    const install = createIntegrationInstall({ ...installDeps, turns, widgets, updateExtras })
+    // A folder is loaded through the install's own parts, and a private session holds none: it adds and removes nothing.
+    const unpacked = ctx.privateSession
+      ? undefined
+      : createUnpackedInstall({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, updates: updateExtras, remove: async (id) => await install.remove(id) })
     // An update cut short by a crash leaves the files of one version beside the records of another: the records win, before anything reads the files.
     for (const origin of new Set(integrations.grants.list().map((grant) => grant.origin))) {
       await bundles.settle(origin).catch((error: unknown) => { console.warn(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
@@ -146,6 +151,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // What the web3:// protocol the browser ships may use is recorded once, as an install's answer would have been.
     seedWeb3Grant({ integrations, use: broker.use, standards: { view: standards.view, providers: standards.providers }, now: () => Date.now(), log: (message) => { console.warn(message) } })
     publishIntegrationInstall(ctx, install)
+    if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })
     // The sites the integrations came from are looked at whether or not a tab of theirs is open: a name can move or change hands at any time.
@@ -155,7 +161,7 @@ export const integrationInstallSubsystem: Subsystem = {
         openOrigins: updates.origins,
         check: async (origin) => { await updates.check(origin) },
         intervalMs: updateWatchMs() ?? INTEGRATION_CHECK_MS,
-        paused: (origin) => ctx.routes?.hub.isRouted(origin) === true,
+        paused: watchPaused,
         initialDelayMs: firstLookDelayMs(FIRST_LOOK_MS),
         what: 'the integrations of a site'
       })

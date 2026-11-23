@@ -20,7 +20,7 @@ import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-bu
 import { createProviderWork, type TrackedCall } from './provider-work.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
 import { openStream, replayFirst } from './stream-session.js'
-import { startMetering, type MeteredCall } from './use-metering.js'
+import { admittedAfterAsking, startMetering, type MeteredCall } from './use-metering.js'
 import { paymentWalk } from './who-pays.js'
 
 export { BUCKET_CAPACITY, REFILL_PER_SECOND }
@@ -96,8 +96,10 @@ function namespaceOf (name: string): string | null {
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, fallbackToPerRequest }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
+  /** What a call refused for a figure a site spent needs to put it to the person. */
+  const asking = { budgets, askSpent, now }
   /** The full context of each one handed to a provider, so a nested call finds the caller and the party the provider never saw. */
   const parents = new WeakMap<ProviderContext, CallContext>()
   /** The contexts handed out for a call that came through `callInternal`. */
@@ -240,7 +242,10 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   }
 
   async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
-    const { module, found, list, heldKey, heldLimit, metered } = admit(principal, code, fn, args, context, abandoned, internal, false, only)
+    const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, false, only)
+    let admitted: Admitted
+    try { admitted = admitNow() } catch (error) { admitted = await admittedAfterAsking(error, admitNow, asking, context, abandoned) }
+    const { module, found, list, heldKey, heldLimit, metered } = admitted
     const ticket = tracker?.start({
       caller: context.caller,
       ...(context.onBehalfOf === undefined ? {} : { onBehalfOf: context.onBehalfOf }),
@@ -315,7 +320,10 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
 
   async function routeStreamWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, tracked: TrackedCall, internal: boolean, only?: string): Promise<RoutedStream> {
     const abandoned = tracked.signal
-    const { module, found, list, heldKey, heldLimit, metered } = admit(principal, code, fn, args, context, abandoned, internal, true, only)
+    const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, true, only)
+    let admitted: Admitted
+    try { admitted = admitNow() } catch (error) { admitted = await admittedAfterAsking(error, admitNow, asking, context, abandoned) }
+    const { module, found, list, heldKey, heldLimit, metered } = admitted
     const started = now()
     const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)
     const idleMs = Math.min(found.deadlineMs, USE_LIMITS.streamIdleMs)

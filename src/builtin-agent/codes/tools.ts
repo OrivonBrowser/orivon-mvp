@@ -14,7 +14,7 @@ import { MAX_TOOL_DESCRIPTION_CHARS } from '../request.js'
 import { toolNameOf } from './names.js'
 import { argsFrom, parametersOf } from './schema.js'
 import { isDeclined } from './declines.js'
-import { REFUSED_CARD, refusalOf, refusedByMode, resultText } from './results.js'
+import { CHECK_SENT_BACK_CARD, REFUSED_CARD, refusalOf, refusedByMode, resultText, sentBackByAuto } from './results.js'
 import type { CallCard, CallOutcome } from './results.js'
 
 export interface CodeToolsDeps {
@@ -88,6 +88,11 @@ export function toolsOfCode (handle: CodeHandle, module: StandardModule, deps: C
           const value = await call(...checked.args)
           // The model is told the answer the provider gave, word for word; only the person's card and the report read it as their no.
           if (isDeclined(module.code, fn, value)) {
+            // In Auto the check's answer to the agent is the mode's: nobody was asked, so the card and the report do not read it as the person's no.
+            if (await sentBackByAuto(value, deps.mode)) {
+              count('denied')
+              return answered(resultText(value), CHECK_SENT_BACK_CARD, true)
+            }
             count('declined')
             return answered(resultText(value), REFUSED_CARD, false, true)
           }

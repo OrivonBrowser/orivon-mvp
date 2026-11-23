@@ -11,6 +11,7 @@ import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { answeringWith } from '../support/question-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { queueScripts } from './builtin-agent-task-support.js'
@@ -95,7 +96,7 @@ it('[app:site-models-two-doors-spend-one-budget] a Web3site that asks the person
     const second = await viaPrompt(site, view, 'Say hello through the session')
     expect(second, 'the second finds ten of fifteen spent, so it is answered although it takes the day past the budget').toEqual({ text: 'From the session.', refused: null })
 
-    const byUse = await viaUse(site, view, 'Once more through the handle')
+    const byUse = await answeringWith(run.app, 'Keep the limit', viaUse(site, view, 'Once more through the handle'))
     expect(byUse.text).toBe('')
     expect(byUse.error, 'the handle is told the code and the reason, and no number').toEqual({ code: 'limit', reason: 'budget', message: 'the daily budget for this is spent' })
     const byPrompt = await viaPrompt(site, view, 'Once more through the session')
@@ -116,7 +117,7 @@ it('[app:site-models-two-doors-spend-one-budget] the order of the doors does not
   try {
     expect(await viaPrompt(first.site, first.view, 'Say hello through the session')).toEqual({ text: 'From the session.', refused: null })
     expect(await viaUse(first.site, first.view, 'Say hello through the handle')).toEqual({ text: 'From the handle.', error: null })
-    expect(await viaPrompt(first.site, first.view, 'Again through the session')).toEqual({ text: '', refused: `NotAllowedError: ${BUDGET_WORDS}` })
+    expect(await answeringWith(run.app, 'Keep the limit', viaPrompt(first.site, first.view, 'Again through the session'))).toEqual({ text: '', refused: `NotAllowedError: ${BUDGET_WORDS}` })
     expect((await viaUse(first.site, first.view, 'Again through the handle')).error).toMatchObject({ code: 'limit', reason: 'budget' })
     expect(await asked()).toBe(2)
   } finally {

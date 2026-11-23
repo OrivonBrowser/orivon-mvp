@@ -99,9 +99,9 @@ describe('budgetSettings', () => {
     expect(change).toHaveBeenCalledWith('https://chat.eth', 'LLM_0_1', 'respond', 9000)
   })
 
-  it('clears a budget only for a holder that may have no limit, and for no other', () => {
+  it('clears a budget only for an integration, which may have no limit, and for no other holder', () => {
     const change = vi.fn(() => true)
-    const settings = budgetSettings(broker({ holdings: () => [HOLDING], change }), () => 'AI model', (holder) => holder === 'integration:https://agent.example#agent')
+    const settings = budgetSettings(broker({ holdings: () => [HOLDING], change }), () => 'AI model')
     const none = { code: 'LLM_0_1', group: 'respond', dailyBudget: NO_DAILY_LIMIT } as const
     expect(settings.set('https://chat.eth', none)).toBe(false)
     expect(change).not.toHaveBeenCalled()
@@ -110,10 +110,12 @@ describe('budgetSettings', () => {
     expect(settings.set('https://chat.eth', { ...none, dailyBudget: 9000 })).toBe(true)
   })
 
-  it('offers an empty box only on the rows of a holder that may have no limit', () => {
-    const settings = budgetSettings(broker({ holdings: () => [HOLDING] }), () => 'AI model', (holder) => holder === 'integration:https://agent.example#agent')
+  it('offers an empty box only on the rows of an integration, which may have no limit', () => {
+    const settings = budgetSettings(broker({ holdings: () => [HOLDING] }), () => 'AI model')
     expect(settings.rowsFor('integration:https://agent.example#agent')[0]).toMatchObject({ emptyWords: 'No limit' })
+    expect(settings.rowsFor('integration:https://other.example#tool')[0]).toMatchObject({ emptyWords: 'No limit' })
     expect(settings.rowsFor('https://chat.eth')[0]).not.toHaveProperty('emptyWords')
+    expect(settings.rowsFor(`chrome-extension://${'a'.repeat(32)}`)[0]).not.toHaveProperty('emptyWords')
   })
 
   it('has no rows and changes nothing before the broker is published, and no rows when the broker cannot say', () => {

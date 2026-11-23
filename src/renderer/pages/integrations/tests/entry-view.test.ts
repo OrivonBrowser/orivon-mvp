@@ -50,7 +50,7 @@ interface Page {
   readonly draw: () => void
 }
 
-function open (options: { rows?: IntegrationRow[], cards?: PackageCard[], picture?: string, answer?: unknown } = {}): Page {
+function open (options: { rows?: IntegrationRow[], cards?: PackageCard[], next?: PackageCard[], picture?: string, answer?: unknown } = {}): Page {
   const root = new FakeNode('div')
   const repaint = vi.fn()
   const navigate = vi.fn()
@@ -60,7 +60,13 @@ function open (options: { rows?: IntegrationRow[], cards?: PackageCard[], pictur
   const feed = {
     cards: options.cards ?? [],
     icons: {},
-    refresh: async () => false,
+    // With `next`, the first read of the packages finds those cards in place of the ones the page opened with, after main answered, as it does.
+    refresh: async () => {
+      if (options.next === undefined || feed.cards === options.next) return false
+      await Promise.resolve()
+      feed.cards = options.next
+      return true
+    },
     pictureOf: () => picture,
     loadPicture: async () => {
       if (options.picture === undefined) return false
@@ -185,6 +191,16 @@ describe('an integration\'s page', () => {
     const off = open({ answer: { ok: true, entry: { ...DETAIL, turnedOffByOrivon: 'It sent addresses away.' } } })
     await loaded(off)
     expect(off.root.querySelector('.entry-turned-off')?.textContent).toBe('Turned off by Orivon: It sent addresses away.')
+  })
+
+  it('is drawn again when the card of its package changes, and not when only a card\'s Web3 mark does or another package\'s card changes', async () => {
+    const marked = open({ cards: [PACKAGE], next: [{ ...PACKAGE, levelMark: { level: 3, by: 'Attila' } }, { ...PACKAGE, name: 'com.example.other', title: 'Other', members: [] }] })
+    await loaded(marked)
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    expect(marked.repaint).toHaveBeenCalledTimes(1)
+    PAGE_VIEWS.entry.leave?.()
+    const renamed = open({ cards: [PACKAGE], next: [{ ...PACKAGE, title: 'Price desk pro' }] })
+    await vi.waitFor(() => { expect(renamed.repaint).toHaveBeenCalledTimes(2) })
   })
 
   it('says it is not found for an integration the registry does not hold', () => {

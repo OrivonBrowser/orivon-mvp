@@ -15,7 +15,7 @@ export const MAX_ANSWER_CHARS = 32_000
 export const MAX_TITLE_CHARS = 60
 /**
  * Tokens the model may spend on one step: what it thinks, the words it writes and the arguments of its calls, so room for a step that thinks and then
- * writes a whole file (provisional: a recorded site build settles it). `outputLimit` shrinks it to what the task has left.
+ * writes a whole file (provisional: a recorded site build settles it).
  */
 export const MAX_OUTPUT_TOKENS = 32_000
 
