@@ -19,6 +19,11 @@ export interface World {
   answer: string
   /** The check session answers every address with a proxy no setting names, so that no copy agrees with Chromium. */
   checkDiffers: boolean
+  /** How many of the next checks (each sets the check session once) answer so; the ones after agree. */
+  differingChecks: number
+  /** How many times the check session was set to a config, and the settings were read. */
+  checks: number
+  reads: number
   bridgePort: number | undefined
   fetched: boolean
   applied: SystemProxyConfig[]
@@ -29,22 +34,28 @@ function sourceOf (config: SystemProxyConfig): string {
 }
 
 export function setup (settings: SystemSettings, options: { source?: SettingsSourceName, environment?: Record<string, string>, bridgePort?: number | undefined, answer?: string, developerHosts?: readonly string[] } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
-  const world: World = { settings, answer: options.answer ?? 'DIRECT', checkDiffers: false, bridgePort: 'bridgePort' in options ? options.bridgePort : BRIDGE_PORT, fetched: true, applied: [] }
+  const world: World = { settings, answer: options.answer ?? 'DIRECT', checkDiffers: false, differingChecks: 0, checks: 0, reads: 0, bridgePort: 'bridgePort' in options ? options.bridgePort : BRIDGE_PORT, fetched: true, applied: [] }
   const lines: string[] = []
   let checking: SystemProxyConfig | undefined
+  let differsNow = false
   const mirror = createProxyMirror({
     source: options.source ?? 'gnome',
     environment: options.environment ?? {},
-    read: async () => world.settings,
+    read: async () => { world.reads += 1; return world.settings },
     fetchScript: async () => {
       if (!world.fetched) throw new Error('no script')
       return 'function FindProxyForURL() { return "DIRECT" }'
     },
     systemAnswer: async () => world.answer,
     check: {
-      set: async (config) => { checking = config },
+      set: async (config) => {
+        checking = config
+        world.checks += 1
+        differsNow = world.differingChecks > 0
+        if (differsNow) world.differingChecks -= 1
+      },
       answer: async (url) => {
-        if (world.checkDiffers) return 'PROXY nobody.test:1'
+        if (world.checkDiffers || differsNow) return 'PROXY nobody.test:1'
         return checking?.mode === 'pac_script' ? normalised(runPac(sourceOf(checking)).answer(url)) : world.answer
       }
     },
