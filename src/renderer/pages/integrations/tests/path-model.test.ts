@@ -46,6 +46,14 @@ describe('the path of a group tried in order', () => {
     expect(path.chips.at(-1)?.text).toBe('B')
   })
 
+  it('treats a row whose provider is switched off as skipped, so the next row answers, and says so on its chip', () => {
+    const path = orderedPath(cause, [row('a', 0, 'network-node', 'BTC_0_1', { switchedOff: true }), row('b', 1, 'network-node', 'BTC_0_1')])
+    expect(read(path.chips)).toEqual(['cause: A site asks for BTC_0_1', 'skipped: A: skipped', 'first: B', 'answer: answered by B'])
+    expect(path.chips[1]?.title).toBe('A is switched off')
+    expect(path.words).toBe('A site asks for BTC_0_1, answered by B.')
+    expect(orderedPath(cause, [row('a', 0, 'network-node', 'BTC_0_1', { switchedOff: true, state: 'off' })]).chips[1]?.title).toBe('A is off')
+  })
+
   it('names a row that asks first, which still answers', () => {
     const path = orderedPath(cause, [row('a', 0, 'network-node', 'BTC_0_1', { state: 'ask' })])
     expect(read(path.chips)).toEqual(['cause: A site asks for BTC_0_1', 'first: A: asks first', 'answer: answered by A'])

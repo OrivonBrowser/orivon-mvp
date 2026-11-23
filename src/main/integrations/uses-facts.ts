@@ -27,6 +27,8 @@ export interface UsesBrowser {
   readonly isCoreAnswered?: (code: string, group: string) => boolean
   /** Whether a row that is on can answer now (`BuiltinHealth.serves`): a node switched off by a setting, or still syncing, is on and answers nothing. Absent, every row that is on does. */
   readonly serves?: (entry: IntegrationEntry) => boolean
+  /** Whether the provider that answers for a row is switched off now, by the person or by the run (`CodeProvider.switchedOff`): the router walks past it, so a path names the next row. */
+  readonly switchedOff?: (entry: IntegrationEntry) => boolean
 }
 
 /** What a list of rows is told of their uses: the record of the grants of each row, and what the browser knows. */

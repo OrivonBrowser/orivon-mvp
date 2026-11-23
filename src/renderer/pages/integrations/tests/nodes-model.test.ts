@@ -37,6 +37,11 @@ describe('who answers a code', () => {
     expect(answerOf(rows).first?.id).toBe('b')
   })
 
+  it('passes over a row whose provider is switched off, which the router goes past', () => {
+    const rows = [row('a', 'K', 0, { switchedOff: true }), row('b', 'K', 1)]
+    expect(answerOf(rows).first?.id).toBe('b')
+  })
+
   it('says why nothing answers: no provider at all, or none that is on', () => {
     expect(answerOf([])).toEqual({ first: undefined, words: NOBODY_WORDS })
     expect(answerOf([row('a', 'K', 0, { state: 'off' })])).toEqual({ first: undefined, words: NOTHING_ON_WORDS })

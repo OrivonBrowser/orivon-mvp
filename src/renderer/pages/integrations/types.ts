@@ -69,6 +69,8 @@ export interface IntegrationRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did. */
   readonly turnedOff?: string
+  /** Set when the provider that answers for the row is switched off now: the row stays on, and a request goes past it. */
+  readonly switchedOff?: true
   /** A widget a site offers: a row of the dashboard type that a new tab never opens. */
   readonly widget?: true
   /** A few words on the row: the node a built-in works through, where an Account keeps its keys, the path an Address list derives. */

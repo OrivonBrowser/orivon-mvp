@@ -70,7 +70,7 @@ const chipWords = (chip: { readonly pre?: string | undefined, readonly text: str
   [chip.pre, chip.text, chip.post].filter((part) => part !== undefined).join(' ')
 
 /** What a path reads of a step: any row of a list, or a loader of the load order, which the page maps to these. */
-export type PathRow = Pick<IntegrationRow, 'name' | 'state' | 'turnedOff' | 'icon' | 'iconUrl'>
+export type PathRow = Pick<IntegrationRow, 'name' | 'state' | 'turnedOff' | 'switchedOff' | 'icon' | 'iconUrl'>
 
 const markOf = (row: PathRow): PathMark => ({
   kind: 'row',
@@ -79,8 +79,8 @@ const markOf = (row: PathRow): PathMark => ({
   ...(row.iconUrl === undefined ? {} : { iconUrl: row.iconUrl })
 })
 
-/** A row the request can reach: one that is on (or asks first). One that is off, idle in a group of one choice, or that Orivon turned off, is skipped. */
-export const isTried = (row: Pick<PathRow, 'state' | 'turnedOff'>): boolean => (row.state === 'on' || row.state === 'ask') && row.turnedOff === undefined
+/** A row the request can reach: one that is on (or asks first). One that is off, idle in a group of one choice, that Orivon turned off, or whose provider is switched off, is skipped: the router goes past it. */
+export const isTried = (row: Pick<PathRow, 'state' | 'turnedOff' | 'switchedOff'>): boolean => (row.state === 'on' || row.state === 'ask') && row.turnedOff === undefined && row.switchedOff === undefined
 
 function causeChip (cause: PathCause, lit: boolean): PathChip {
   return {
@@ -99,7 +99,8 @@ function stepChip (row: PathRow, look: 'step' | 'first' | 'skipped', lit: boolea
   const tag = look === 'skipped' ? 'skipped' : row.state === 'ask' ? 'asks first' : undefined
   const title = row.turnedOff !== undefined
     ? `${row.name} was turned off by Orivon`
-    : row.state === 'off' ? `${row.name} is off` : row.state === 'ask' ? `${row.name} asks you first` : row.name
+    : row.state === 'off' ? `${row.name} is off`
+    : row.switchedOff !== undefined ? `${row.name} is switched off` : row.state === 'ask' ? `${row.name} asks you first` : row.name
   return { look, mark: markOf(row), text: row.name, ...(tag === undefined ? {} : { tag }), title, lit }
 }
 
