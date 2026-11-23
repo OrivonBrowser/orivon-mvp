@@ -540,7 +540,7 @@ for (const scheme of SCHEMES) {
         const panel = app.windows().find((w) => w.url().includes('/site-info/'))
         expect(await waitFor(async () => (await panel?.$$('#report-problem'))?.length === 1)).toBe(true)
         await state(check, app, `site-info-report-problem-${scheme}`, {
-          expected: 'The popup under the key starts with the connection card row (the Web3 Score line inside it), then lists the app\'s permission row with its switch off, a "Permissions" group saying the site has not asked for anything with an "Add a permission..." row, then the Cookies and site data and Site settings rows, and last a row reading "Report a problem with this site" with a chevron at the right, in the same type, spacing and colours as the rows above it. The row is fully inside the popup, uncut, and readable in this colour scheme.',
+          expected: 'The popup under the key starts with the connection card row (the Web3 Score line inside it), then lists the app\'s permission row with its switch off, a "Permissions" group saying no permissions are set for this site, with an "Add a permission..." row, then the Cookies and site data and Site settings rows, and last a row reading "Report a problem with this site" with a chevron at the right, in the same type, spacing and colours as the rows above it. The row is fully inside the popup, uncut, and readable in this colour scheme.',
           action: 'Clicked the key on the consent fixture, whose manifest names where problems are reported.',
           ignore: [FIXTURE_ADDRESS, SITE_INFO_ORIGIN_LINE]
         })
