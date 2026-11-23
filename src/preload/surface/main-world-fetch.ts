@@ -5,12 +5,12 @@
 // `installFetchBuilder` is handed to `contextBridge.executeInMainWorld` and re-evaluated in the main world from its source text, so
 // everything it needs is declared INSIDE its body: no free variables, no imports. It saves the platform's own `Response` and
 // friends at that moment, before a page script has run, and leaves one function on `target` under Symbol.for('orivon.fetch'), which
-// `installOrivon` takes from there in the same synchronous preload turn (./README.md's Design notes). The child host and a Worker
-// leave the slot unread, so `orivon.fetch` refuses there.
+// `installOrivon` takes from there in the same synchronous preload turn (./README.md's Design notes). The child host leaves the slot
+// unread, so its `orivon.fetch` rejects `unavailable`; a Worker's never reaches this file, its own client rejects `unavailable` first.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { MainWorldFetchBridge, MainWorldFetchPayload, OrivonLimits } from './main-world-bridges.js'
-import type { CreditedReadable } from './main-world-streams.js'
+import type { CreditedReadable, CreditedReadHooks, CreditedReadPort } from './main-world-streams.js'
 
 /** What `makeFetch` needs from `installOrivon`: its error construction, its rejection revival, the bridge's open and the stream builder. */
 export interface FetchHelpers {
@@ -33,9 +33,21 @@ export function installFetchBuilder (target: object = typeof window === 'undefin
   const appendHeader = Headers.prototype.append
   const signalAborted = ownDescriptor(AbortSignal.prototype, 'aborted')?.get as (() => boolean) | undefined
   const { addEventListener: addListener, removeEventListener: removeListener } = EventTarget.prototype
+  // What lets a body the page dropped unread be collected and its read given up (`linkBody`). Without them a body keeps its place until it ends.
+  const weak = typeof WeakRef === 'function' && typeof FinalizationRegistry === 'function'
+    ? {
+        Ref: WeakRef,
+        deref: WeakRef.prototype.deref as () => object | undefined,
+        register: FinalizationRegistry.prototype.register,
+        unregister: FinalizationRegistry.prototype.unregister,
+        unread: new FinalizationRegistry<() => void>((giveUp) => { giveUp() })
+      }
+    : undefined
 
   function makeFetch ({ toOrivonError, callRevived, open, creditedReadable }: FetchHelpers, limits: OrivonLimits): (input: unknown, init?: unknown) => Promise<unknown> {
-    const invalid = (message: string): Error => toOrivonError('invalid', { message: `orivon.fetch: ${message}` })
+    /** An `OrivonError` of this code. Its options are made without a prototype, so a getter a page put on `Object.prototype` is not read for `platformCode`. */
+    const refused = (code: OrivonErrorCode, message: string): Error => toOrivonError(code, { __proto__: null, message: `orivon.fetch: ${message}` } as { message: string })
+    const invalid = (message: string): Error => refused('invalid', message)
     /** A descriptor is read through its prototype chain for any field it lacks, so every one read here has none. */
     function bare (d: PropertyDescriptor | undefined): PropertyDescriptor | undefined { if (d !== undefined) setProtoOf(d, null); return d }
     /** An own data property of `value`, read without a getter or the prototype chain; an accessor is a refusal, since dropping it would change what the call means. */
@@ -116,7 +128,7 @@ export function installFetchBuilder (target: object = typeof window === 'undefin
     /** The head's status line as the `Response` constructor takes it, from the answer's own fields. */
     function responseInit (head: unknown): { status: number, statusText: string } {
       const status = field(head, 'status')
-      if (typeof status !== 'number' || !(status >= 200 && status <= 599) || status % 1 !== 0) throw toOrivonError('internal', { message: 'orivon.fetch: the browser answered with a status no response has' })
+      if (typeof status !== 'number' || !(status >= 200 && status <= 599) || status % 1 !== 0) throw refused('internal', 'the browser answered with a status no response has')
       return { __proto__: null, status, statusText: reasonPhrase(field(head, 'statusText')) } as { status: number, statusText: string }
     }
     /** Adds the answer's headers, in order and repeats included, to the response's own `Headers`; one the platform refuses is left out. */
@@ -130,7 +142,69 @@ export function installFetchBuilder (target: object = typeof window === 'undefin
         try { applyOwn(appendHeader, headers, [name, value]) } catch { /* a header the platform does not take */ }
       }
     }
-    function closedError (when: string): Error { return toOrivonError('closed', { message: `orivon.fetch: the read was aborted ${when}` }) }
+    function closedError (when: string): Error { return refused('closed', `the read was aborted ${when}`) }
+
+    /** Where a body's chunks, its end and a failure are delivered. Once the read's window is full the page's stream is its only strong holder. */
+    interface Sink { data?: (chunk: Uint8Array) => void, end?: (code: OrivonErrorCode | undefined, platformCode?: string) => void, fail?: (error: Error) => void }
+    /** How the isolated world's callbacks reach a `Sink`: strongly while the read wants more bytes, through a `WeakRef` alone once its window is full. */
+    interface Cell { ref: WeakRef<Sink> | undefined, strong: Sink | undefined }
+    interface Link { port: CreditedReadPort, sink: Sink, cell: Cell, release: () => void }
+    function sinkOf (cell: Cell): Sink | undefined {
+      return cell.strong ?? (cell.ref === undefined || weak === undefined ? undefined : applyOwn(weak.deref, cell.ref, []) as Sink | undefined)
+    }
+    /** The two callbacks the isolated world keeps. Made apart from `linkBody` so that what they close over is `cell` alone. */
+    function forwardersOf (cell: Cell): { data: (chunk: Uint8Array) => void, end: (code: OrivonErrorCode | undefined, platformCode?: string) => void } {
+      return {
+        data: (chunk) => { sinkOf(cell)?.data?.(chunk) },
+        end: (code, platformCode) => { sinkOf(cell)?.end?.(code, platformCode) }
+      }
+    }
+    /** The abort listener of a body. It reaches the stream through `cell`, so a signal that outlives the body does not keep it. */
+    function abortOf (cell: Cell, cancel: () => void): () => void {
+      return () => { cancel(); sinkOf(cell)?.fail?.(closedError('while its body was read')) }
+    }
+    /**
+     * The read half of a body as `creditedReadable` takes it. The isolated world keeps the callbacks it is handed while the port is open, so they reach the
+     * stream through `cell`: strongly while the window has room, through a `WeakRef` alone once it is full. A stream the page drops then is collected and
+     * the registry runs `giveUp`. DESIGN.md says why.
+     */
+    function linkBody (opened: MainWorldFetchBridge, windowBytes: number, giveUp: () => void): Link {
+      const sink = { __proto__: null } as Sink
+      const cell = { __proto__: null, ref: weak === undefined ? undefined : new weak.Ref(sink), strong: sink } as Cell
+      const forward = forwardersOf(cell)
+      // The bytes sent and not yet credited back, as the browser counts them: at the window it sends no more.
+      let held = 0
+      let over = false
+      const port = {
+        __proto__: null,
+        onData: (listener: (chunk: Uint8Array) => void) => {
+          sink.data = (chunk) => {
+            held += chunk.byteLength
+            if (weak !== undefined && held >= windowBytes) cell.strong = undefined
+            listener(chunk)
+          }
+          opened.onData(forward.data)
+        },
+        onReadEnd: (listener: (code: OrivonErrorCode | undefined, platformCode?: string) => void) => { sink.end = listener; opened.onReadEnd(forward.end) },
+        reportConsumed: (bytes: number) => {
+          held -= bytes
+          if (!over && held < windowBytes) cell.strong = sink
+          opened.reportConsumed(bytes)
+        }
+      } as CreditedReadPort
+      if (weak !== undefined) applyOwn(weak.register, weak.unread, [sink, giveUp, sink])
+      return {
+        port,
+        sink,
+        cell,
+        release: () => {
+          over = true
+          if (weak === undefined) return
+          cell.strong = undefined
+          applyOwn(weak.unregister, weak.unread, [sink])
+        }
+      }
+    }
 
     return async function orivonFetch (input: unknown, init?: unknown): Promise<unknown> {
       if (typeof input !== 'string' || input.length > 2048) throw invalid('the address must be a string of at most 2048 characters')
@@ -139,7 +213,7 @@ export function installFetchBuilder (target: object = typeof window === 'undefin
       const aborted = (): boolean => signal !== undefined && applyOwn(signalAborted as () => boolean, signal, []) === true
       if (aborted()) throw closedError('before it began')
 
-      const payload = {}
+      const payload = { __proto__: null } as object
       setField(payload, 'input', input)
       if (options.method !== undefined) setField(payload, 'method', options.method)
       if (options.range !== undefined) setField(payload, 'range', options.range)
@@ -165,30 +239,38 @@ export function installFetchBuilder (target: object = typeof window === 'undefin
       const detach = (): void => {
         if (signal !== undefined && abortHook !== undefined) applyOwn(removeListener, signal, ['abort', abortHook, { __proto__: null }])
       }
+      // What the registry runs for a body collected unread. The registry holds it, so what it closes over may reach the stream only through `cell`.
+      const giveUp = (): void => { cancel(); detach() }
+      let release: (() => void) | undefined
       try {
         const statusLine = responseInit(head)
         if (field(head, 'hasBody') === true) {
-          const read = creditedReadable({ onData: opened.onData, onReadEnd: opened.onReadEnd, reportConsumed: opened.reportConsumed }, limits, { onCancel: cancel, onSettled: detach })
+          const link = linkBody(opened, limits.readWindowBytes, giveUp)
+          release = link.release
+          const read = creditedReadable(link.port, limits, { __proto__: null, onCancel: cancel, onSettled: () => { detach(); link.release() } } as CreditedReadHooks)
+          link.sink.fail = read.fail
           body = read.readable
           // After the head, the abort cancels the body and errors the page's stream with the same `closed`.
           if (signal !== undefined) {
-            abortHook = () => { cancel(); read.fail(closedError('while its body was read')) }
+            abortHook = abortOf(link.cell, cancel)
             applyOwn(addListener, signal, ['abort', abortHook, { __proto__: null, once: true }])
           }
         }
         const response = new NativeResponse(body, statusLine)
         addHeaders(response, field(head, 'headers'))
-        for (const key of ['url', 'redirected', 'checked']) {
+        for (let i = 0, keys = ['url', 'redirected', 'checked']; i < keys.length; i++) {
+          const key = keys[i] as string
           const value = field(head, key)
-          if (typeof value !== (key === 'url' ? 'string' : 'boolean')) throw toOrivonError('internal', { message: `orivon.fetch: the browser answered without ${key}` })
+          if (typeof value !== (key === 'url' ? 'string' : 'boolean')) throw refused('internal', `the browser answered without ${key}`)
           defineOwn(response, key, { __proto__: null, value, enumerable: true, writable: false, configurable: false } as PropertyDescriptor)
         }
         return response
       } catch (error) {
         detach()
         cancel()
+        release?.()
         // What was thrown here is ours (an `OrivonError` carries a string `code`), or the platform's, which is no business of the page's.
-        throw typeof field(error, 'code') === 'string' ? error : toOrivonError('internal', { message: 'orivon.fetch: the response could not be built' })
+        throw typeof field(error, 'code') === 'string' ? error : refused('internal', 'the response could not be built')
       }
     }
   }

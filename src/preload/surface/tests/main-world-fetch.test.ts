@@ -4,54 +4,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { installFetchBuilder } from '../main-world-fetch.js'
 import { installOrivon } from '../main-world-socket.js'
 import { installStreamBuilders } from '../main-world-streams.js'
-import type { MainWorldBridge, MainWorldFetchBridge, MainWorldFetchHead } from '../main-world-bridges.js'
-import type { OrivonErrorCode } from '../../../contracts/errors.js'
-import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installWithStreams } from './main-world-socket.test-helpers.js'
+import type { MainWorldFetchBridge, MainWorldFetchHead } from '../main-world-bridges.js'
+import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult } from './main-world-socket.test-helpers.js'
+import { fakeRead, pageWith, plant, text } from './main-world-fetch.test-helpers.js'
+import type { Open, PageFetch, PageResponse } from './main-world-fetch.test-helpers.js'
 
 // `orivon.fetch` as a page calls it (main-world-fetch.ts, installed by installOrivon from the slot installFetchBuilder leaves): what it
 // accepts, what it sends over the bridge, the Response it builds and how an abort ends it. The isolated half (./fetch.ts) is held by
 // fetch.test.ts, and both together through exposeOrivon by orivon-fetch.test.ts.
 
-type PageResponse = Response & { checked: boolean, redirected: boolean }
-type PageFetch = (input: unknown, init?: unknown) => Promise<PageResponse>
-type Open = MainWorldBridge['fetchOpen']
-
 const FETCH_SLOT = Symbol.for('orivon.fetch')
-
-/** A read the test feeds by hand: its head, the chunks and end it pushes into the body, and what the page did to it. */
-function fakeRead (head: Partial<MainWorldFetchHead> = {}): { bridge: MainWorldFetchBridge, data: (chunk: Uint8Array) => void, end: (code?: OrivonErrorCode, platformCode?: string) => void, readonly cancels: number, credited: number[] } {
-  let onData: (chunk: Uint8Array) => void = () => {}
-  let onEnd: (code: OrivonErrorCode | undefined, platformCode?: string) => void = () => {}
-  const state = { cancels: 0 }
-  const credited: number[] = []
-  return {
-    bridge: {
-      head: { status: 200, statusText: 'OK', headers: [['content-type', 'text/plain'], ['x-a', '1'], ['x-a', '2']], url: 'https://example.com/', redirected: false, checked: false, hasBody: true, ...head },
-      onData: (cb) => { onData = cb },
-      onReadEnd: (cb) => { onEnd = cb },
-      reportConsumed: (n) => { credited.push(n) },
-      cancel: () => { state.cancels++ }
-    },
-    data: (chunk) => { onData(chunk) },
-    end: (code, platformCode) => { onEnd(code, platformCode) },
-    get cancels () { return state.cancels },
-    credited
-  }
-}
-
-function pageWith (open: Open): { fetch: PageFetch, target: Record<PropertyKey, unknown> } {
-  const target: Record<PropertyKey, unknown> = {}
-  installWithStreams({ ...fakeBridge(fakeSocketBridgeResult()), fetchOpen: open }, LIMITS, target)
-  const orivon = asPage(target.orivon) as { fetch: PageFetch }
-  return { fetch: orivon.fetch, target }
-}
-
-const text = (value: string): Uint8Array => new TextEncoder().encode(value)
-
-/** A property a page script could plant on a platform prototype, written through `Reflect` so the call may name its key in a variable. */
-function plant (on: object, key: string, descriptor: PropertyDescriptor): void {
-  if (!Reflect.defineProperty(on, key, descriptor)) throw new Error(`the test could not plant ${key}`)
-}
 
 describe('orivon.fetch -- the Response a page gets', () => {
   it('is a real Response with the answer\'s status line and headers, and its body reads as a fetch body does', async () => {
@@ -400,6 +362,75 @@ describe('orivon.fetch -- an abort', () => {
   })
 })
 
+describe('orivon.fetch -- what a page that changed the platform before the call cannot reach', () => {
+  /** Plants a getter that records its key, runs `during`, and removes the getters before anything else runs; returns what the getters saw. */
+  async function withGetters (keys: string[], during: () => Promise<void>): Promise<string[]> {
+    const ran: string[] = []
+    for (const key of keys) plant(Object.prototype, key, { get () { ran.push(key); return undefined }, configurable: true })
+    try {
+      await during()
+    } finally {
+      for (const key of keys) delete (Object.prototype as unknown as Record<string, unknown>)[key]
+    }
+    return ran
+  }
+
+  it('runs no getter planted on Object.prototype for the stream hooks: an abrupt end and a cancel', async () => {
+    const abrupt = fakeRead()
+    const cancelled = fakeRead()
+    const reads = [abrupt, cancelled]
+    const { fetch } = pageWith(async () => (reads.shift() as typeof abrupt).bridge)
+    let ended: unknown
+    const ran = await withGetters(['onError', 'onCancel', 'onSettled'], async () => {
+      const response = await fetch('x.example')
+      abrupt.end('reset', 'ECONNRESET')
+      ended = await response.text().catch((error: unknown) => error)
+      await (await fetch('x.example')).body?.cancel()
+    })
+
+    expect(ran).toEqual([])
+    expect(ended).toMatchObject({ code: 'reset', platformCode: 'ECONNRESET' })
+    expect(cancelled.cancels).toBe(1)
+  })
+
+  it('runs no getter planted on Object.prototype for the options of an error it makes, and gives the error no platform code', async () => {
+    const { fetch } = pageWith(async () => fakeRead().bridge)
+    let refused: unknown
+    const ran = await withGetters(['platformCode'], async () => {
+      refused = await fetch('x.example', { method: 'POST' }).catch((error: unknown) => error)
+    })
+
+    expect(ran).toEqual([])
+    expect(refused).toMatchObject({ code: 'invalid' })
+  })
+
+  it('sends the browser a payload with no prototype', async () => {
+    const open = vi.fn<Open>(async () => fakeRead({ hasBody: false }).bridge)
+    const { fetch } = pageWith(open)
+
+    await fetch('x.example', { method: 'HEAD' })
+
+    expect(Object.getPrototypeOf(open.mock.calls[0]?.[0])).toBeNull()
+  })
+
+  it('never iterates an array through the iterator a page replaced: url, redirected and checked are all there', async () => {
+    const { fetch } = pageWith(async () => fakeRead({ url: 'https://x.example/', redirected: true, checked: true, hasBody: false }).bridge)
+    const original = Array.prototype[Symbol.iterator]
+    let hijacked = 0
+    plant(Array.prototype, Symbol.iterator, { value: function (this: unknown[]) { if (this[0] === 'url') { hijacked++; return [][Symbol.iterator]() } return original.call(this) }, writable: true, configurable: true })
+    let response: PageResponse
+    try {
+      response = await fetch('x.example')
+    } finally {
+      plant(Array.prototype, Symbol.iterator, { value: original, writable: true, configurable: true })
+    }
+
+    expect(hijacked).toBe(0)
+    expect(Object.getOwnPropertyNames(response)).toEqual(['url', 'redirected', 'checked'])
+    expect([response.url, response.redirected, response.checked]).toEqual(['https://x.example/', true, true])
+  })
+})
+
 describe('the fetch builder installFetchBuilder leaves', () => {
   it('leaves one function on the target, not enumerable, and nothing else', () => {
     const target: Record<PropertyKey, unknown> = {}
@@ -422,13 +453,13 @@ describe('the fetch builder installFetchBuilder leaves', () => {
     expect(Reflect.ownKeys(target).filter((key) => typeof key === 'symbol' && key.description === 'orivon.fetch')).toEqual([])
   })
 
-  it('refuses denied, without reaching the bridge, where no builder was left (the child host, a failed install)', async () => {
+  it('refuses unavailable, without reaching the bridge, where no builder was left (the child host, a failed install)', async () => {
     const target: Record<PropertyKey, unknown> = {}
     const open = vi.fn<Open>(async () => fakeRead().bridge)
     installStreamBuilders(target)
     installOrivon({ ...fakeBridge(fakeSocketBridgeResult()), fetchOpen: open }, LIMITS, target)
 
-    await expect((asPage(target.orivon) as { fetch: PageFetch }).fetch('x.example')).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
+    await expect((asPage(target.orivon) as { fetch: PageFetch }).fetch('x.example')).rejects.toMatchObject({ name: 'OrivonError', code: 'unavailable' })
     expect(open).not.toHaveBeenCalled()
   })
 

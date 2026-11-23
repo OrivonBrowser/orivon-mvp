@@ -8,12 +8,15 @@
 /**
  * What a call may say besides the address. Nothing else is read: a key this
  * type does not name rejects `'invalid'`, so a later option can be added
- * without an old page meaning something new.
+ * without an old page meaning something new. Only own data properties are
+ * read: an accessor, in `init` or in `headers`, rejects `'invalid'` without
+ * being run.
  */
 export interface OrivonFetchInit {
   /**
-   * `'GET'` when omitted. `'HEAD'` answers the head with a `null` body. No
-   * other method exists here; a value that is neither rejects `'invalid'`.
+   * `'GET'` when omitted. `'HEAD'` answers the head with a `null` body. The
+   * value is exactly `'GET'` or `'HEAD'`, in capitals; any other, `'get'`
+   * included, rejects `'invalid'`.
    */
   readonly method?: 'GET' | 'HEAD'
   /**
@@ -25,11 +28,12 @@ export interface OrivonFetchInit {
    */
   readonly signal?: AbortSignal
   /**
-   * The one request header a page may choose, `range`: a single byte range in
-   * the form HTTP defines (`'bytes=0-99'`, `'bytes=100-'`, `'bytes=-500'`).
-   * Any other key, or a `range` that is not one such range, rejects
-   * `'invalid'`. A server that honours it answers 206 and the part; one that
-   * does not answers 200 and the whole.
+   * A plain object whose only key is the lowercase `range`, the one request
+   * header a page may choose: a single byte range in the form HTTP defines
+   * (`'bytes=0-99'`, `'bytes=100-'`, `'bytes=-500'`). A `Headers` object, a
+   * list of pairs, `Range` written with a capital, any other key, or a `range`
+   * that is not one such range rejects `'invalid'`. A server that honours it
+   * answers 206 and the part; one that does not answers 200 and the whole.
    */
   readonly headers?: { readonly range?: string }
 }
@@ -46,7 +50,12 @@ export interface OrivonFetchInit {
  * - `body` is a stream the page reads at its own pace; the browser sends no
  *   more than the page has taken. It is `null` for a HEAD read and for status
  *   204, 205 and 304. `type` is `'default'`: the browser never answers
- *   `'cors'` or `'opaque'`, since no cross-origin check was made.
+ *   `'cors'` or `'opaque'`, since no cross-origin check was made. The
+ *   browser sends at most `LIMITS.readWindowBytes` ahead of what the page has
+ *   read, so a body it still holds bytes of keeps its place among
+ *   `LIMITS.concurrentFetches` until the page reads it to its end, cancels
+ *   it, or drops it and it is collected; one the browser has sent whole
+ *   frees its place unread.
  * - A path the content does not hold, under a name or a content address
  *   whose content was found, is an answer, not a failure: a `Response` with
  *   status 404, `checked` true, and no body. A Web2 server's own 404 is
@@ -70,12 +79,16 @@ export interface OrivonFetchResponse extends Response {
    */
   readonly redirected: boolean
   /**
-   * True only when Orivon checked these bytes against the content address the
+   * True only when Orivon checked the bytes against the content address the
    * name or the scheme named (an `ipfs://` or `bzz://` reference, or a name's
-   * content record), and they matched. False for an integration's own scheme
-   * and for any Web2 site, which nothing names a content address for: `false`
-   * says nothing was checked, never that something failed (a failed check is
-   * never answered as a `Response`).
+   * content record): every byte the body delivers was checked before it was
+   * delivered. A check that fails before the head rejects the call. A file
+   * too large for the browser to hold is checked block by block as it
+   * streams, after the head, so a block that fails its check, or cannot be
+   * fetched, ends the body's stream with `'reset'`, never a short body that
+   * reads as whole. False for an integration's own scheme and for any Web2
+   * site, which nothing names a content address for: `false` says nothing
+   * was checked, never that something failed.
    */
   readonly checked: boolean
 }
@@ -84,9 +97,12 @@ export interface OrivonFetchResponse extends Response {
  * `orivon.fetch`: reads an address through the browser's own pipeline, the
  * way a tab of the calling page would load it, and answers a `Response`.
  * Needs the `fetch` grant; ungranted, the call rejects `'denied'` and asks
- * nothing.
+ * nothing. It is a call of the page's own: in a Worker, in a child process the
+ * page forked and in the child host, `orivon.fetch` is present but always
+ * rejects `'unavailable'` at once, reads nothing and carries no `platformCode`.
  *
- * `input` is text, at most 2,048 characters, and one of:
+ * `input` is a string, at most 2,048 characters (a `URL` or a `Request` is not
+ * one and rejects `'invalid'`), and one of:
  * - a bare domain, `vitalik.eth` or `example.com`;
  * - an `https:` or `http:` address on a name;
  * - an address on a scheme an installed integration serves, such as
@@ -131,17 +147,21 @@ export interface OrivonFetchResponse extends Response {
  *   name with no content to read); a name that resolves to nothing or to an
  *   address inside, and every refusal of the fences above, which carry no
  *   `platformCode`; more than 20 redirects; a redirect to a scheme no
- *   installed integration serves; and a call made by a routed app (one the
- *   person sent through its own proxy or tunnel).
+ *   installed integration serves; a call made by a routed app (one the
+ *   person sent through its own proxy or tunnel); and any call made in a
+ *   Worker, a forked child or the child host, which reads nothing.
  * - `'unreachable'`: the connection, the TLS handshake or the name lookup
  *   failed for a public address; `platformCode` is the network error.
- * - `'reset'`: the peer reset the connection after the head arrived.
+ * - `'reset'`: the peer reset the connection after the head arrived, or the
+ *   body ended before its length: a block of a streamed file failed its check
+ *   or could not be fetched after the head.
  * - `'timeout'`: no head within `LIMITS.fetchHeadMs`, or a body that sent
  *   nothing for `LIMITS.fetchBodyIdleMs`.
  * - `'closed'`: `init.signal` aborted (see `OrivonFetchInit.signal`).
  * - `'limit'`: more than `LIMITS.concurrentFetches` reads of this origin hold
  *   an open head or body, or the control channel refused for rate.
- * - `'revoked'`: the grant was withdrawn while a body was open; the body's
- *   stream errors with it.
+ * - `'revoked'`: the grant was withdrawn while the head was pending, which
+ *   rejects the call, or while a body was open, which errors the body's
+ *   stream with it.
  */
 export type OrivonFetch = (input: string, init?: OrivonFetchInit) => Promise<OrivonFetchResponse>
