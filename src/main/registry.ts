@@ -24,7 +24,7 @@ import type { Loader, LoadResult } from '../loader/index.js'
 import type { GrantedWithoutInstall } from './install/grant-without-install.js'
 import type { DialogCaller } from './consent/request-grant.js'
 import type { SchemeHost } from '../broker/transport/ipc-validation.js'
-import type { CapabilityRequest, WebsiteScore } from '../contracts/index.js'
+import type { CapabilityRequest } from '../contracts/index.js'
 import type { ExtensionsApi } from './extensions/extensions-subsystem.js'
 import type { AppUpdates } from './install/app-updates.js'
 import type { MixedVerdict } from '../trust/score-mix.js'
@@ -47,7 +47,7 @@ import type { IntegrationsContext } from './registry-integrations.js'
 import { compatSlot, type CompatContext } from './registry-compat.js'
 import { payHostSlot, type PayContext } from './registry-pay.js'
 import { heldUseSlot, type HeldUseContext } from './registry-held-use.js'
-import { pageMarkSlot, websiteMarkSlot, type MarksContext } from './registry-marks.js'
+import { pageMarkSlot, websiteMarkSlot, websiteScoreSlot, type MarksContext } from './registry-marks.js'
 
 export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext, MarksContext {
   readonly app: App
@@ -155,12 +155,6 @@ export interface SubsystemContext extends IntegrationsContext, CompatContext, Pa
    */
   readonly showNotice: ((notice: { readonly title: string, readonly message: string }) => void) | undefined
   /**
-   * `orivon.trust.websiteScore`'s lookup (ADR-0058), which asks the person's Web3 Score providers through the shell's
-   * settings and network stack. Published in `main/index.ts` once the shell exists, so a reader treats `undefined` as
-   * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
-   */
-  readonly websiteScore: ((origin: string, address: string) => Promise<WebsiteScore>) | undefined
-  /**
    * What an app's `orivon.app.onOpenUrl`, `requestSchemeHandler` and `isSchemeHandler` reach (d-0596): the routing of a
    * link scheme to an app, built with the shell. Published in `main/index.ts`, so a reader treats `undefined` as
    * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
@@ -250,7 +244,6 @@ const openTabsSlot = createPublishedSlot<OpenTabs>('openTabs', 'a second one cou
 const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number) => Promise<MixedVerdict>>('scoreVerdictFor', 'a second one could ask different providers than the ones the person has on')
 
 const scoreSofteningForSlot = createPublishedSlot<SofteningLookup>('scoreSofteningFor', 'a second one could soften a prompt on the word of a different provider than the one the person chose')
-const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
 const showNoticeSlot = createPublishedSlot<(notice: { readonly title: string, readonly message: string }) => void>('showNotice', 'a second one could draw a message somewhere the first does not')
@@ -364,16 +357,13 @@ class SubsystemContextImpl implements SubsystemContext {
     return showNoticeSlot.get(this)
   }
 
-  get websiteScore (): ((origin: string, address: string) => Promise<WebsiteScore>) | undefined {
-    return websiteScoreSlot.get(this)
-  }
-
   get schemeHost (): SchemeHost | undefined {
     return schemeHostSlot.get(this)
   }
 
   get payHost (): PayContext['payHost'] { return payHostSlot.get(this) }
   get heldUse (): HeldUseContext['heldUse'] { return heldUseSlot.get(this) }
+  get websiteScore (): MarksContext['websiteScore'] { return websiteScoreSlot.get(this) }
   get websiteMark (): MarksContext['websiteMark'] { return websiteMarkSlot.get(this) }
   get pageMark (): MarksContext['pageMark'] { return pageMarkSlot.get(this) }
 
@@ -459,11 +449,6 @@ export function publishScoreSofteningFor (ctx: SubsystemContext, softeningFor: S
 /** The one sanctioned way to set `ctx.showNotice` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishShowNotice (ctx: SubsystemContext, showNotice: (notice: { readonly title: string, readonly message: string }) => void): void {
   showNoticeSlot.publish(ctx, showNotice)
-}
-
-/** The one sanctioned way to set `ctx.websiteScore` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishWebsiteScore (ctx: SubsystemContext, websiteScore: (origin: string, address: string) => Promise<WebsiteScore>): void {
-  websiteScoreSlot.publish(ctx, websiteScore)
 }
 
 /** The one sanctioned way to set `ctx.schemeHost` -- see `publishBroker`'s own doc; same guarantee, same reason. */
