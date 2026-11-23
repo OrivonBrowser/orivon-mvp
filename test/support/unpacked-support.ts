@@ -25,6 +25,8 @@ const sha256 = (bytes: string): string => createHash('sha256').update(bytes).dig
 export interface NodeEdit {
   readonly script?: boolean
   readonly widen?: boolean
+  /** The manifest's `id`, the package name: a second folder loaded beside the first needs its own, since only the folder that added a package may add to it. */
+  readonly appId?: string
 }
 
 /**
@@ -32,7 +34,7 @@ export interface NodeEdit {
  * says how many passed. `widen` makes the node ask for the Web3 Score, which an update asks about.
  */
 export function nodeFiles (edit: NodeEdit = {}): Files {
-  const files = ethNodePageSiteFiles({ ...(edit.widen === true ? {} : { uses: [] }) })
+  const files = ethNodePageSiteFiles({ ...(edit.widen === true ? {} : { uses: [] }), ...(edit.appId === undefined ? {} : { appId: edit.appId }) })
   return edit.script === true ? { ...files, 'node.js': `${files['node.js'] ?? ''}\n// edited\n` } : files
 }
 

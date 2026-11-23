@@ -6,6 +6,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_FAILURE_DETAIL, failureDetailOf } from '../../integrations/host-protocol.js'
 import { isUnpackedHost } from '../../integrations/unpacked-origin.js'
+import { failureOf } from './channel-streams.js'
 import { createHostConsoleLimit } from './host-console.js'
 
 /** What the log says of a call the browser's deadline ended. */
@@ -33,10 +34,10 @@ export interface FailureLog {
   readonly note: (what: string, code: OrivonErrorCode, words: string | undefined) => void
   /** The same line for a call the integration's document answered with a failure, whose `detail` is the integration's own text: the line carries it for a folder loaded for testing and for no other integration. */
   readonly replied: (what: string, code: OrivonErrorCode, detail: string | undefined) => void
-  /** The words of an error the browser threw as a line carries them: one line of text, cut at the limit; undefined when it gave none. */
-  readonly wordsOf: (error: unknown) => string | undefined
-  /** A `use` of `code` that came back null, and whether a provider answers the code (so the person's grant is what is missing) or nothing does. */
-  readonly useRefused: (code: string, provided: boolean) => void
+  /** Writes the line for a call the browser refused by throwing `error`, with its words cut to one line, and returns the failure the asker is answered with. A `closed` one, whose asker left, writes nothing. */
+  readonly refused: (what: string, error: unknown) => ReturnType<typeof failureOf>
+  /** Returns the answer to a `use` of `code`, and writes a line when it is null: whether a provider answers the code (so the person's grant is what is missing) or nothing does. */
+  readonly useAnswered: <T>(code: string, provided: boolean, spec: T | null) => T | null
   /** A call that was withdrawn: said as a timeout when it was withdrawn at its deadline, which is how the router ends a call the document left unanswered, and nothing when its asker left. */
   readonly withdrawn: (what: string, deadlineAt: number) => void
   /** Writes the line for a failure the browser ruled itself and returns the error that ends the call with `message`. */
@@ -51,9 +52,16 @@ export function createFailureLog (principal: Principal, write: ((message: string
   return {
     note,
     replied: (what, code, detail) => { note(what, code, ownText ? detail : undefined) },
-    wordsOf: (error) => failureDetailOf(error instanceof Error ? error.message : undefined),
+    refused: (what, error) => {
+      const failure = failureOf(error)
+      if (failure.code !== 'closed') note(what, failure.code, failureDetailOf(error instanceof Error ? error.message : undefined))
+      return failure
+    },
     // Nothing but a `null` says no: the integration is told neither why nor whether it was the person's answer.
-    useRefused: (code, provided) => { say(`[integration-host] ${principal} use(${code}) -> null: ${provided ? 'not granted' : 'unavailable, nothing answers this code'}`) },
+    useAnswered: (code, provided, spec) => {
+      if (spec === null) say(`[integration-host] ${principal} use(${code}) -> null: ${provided ? 'not granted' : 'unavailable, nothing answers this code'}`)
+      return spec
+    },
     withdrawn: (what, deadlineAt) => { if (now() + DEADLINE_SLACK_MS >= deadlineAt) note(what, 'timeout', DEADLINE_WORDS) },
     ended: (what, code, words, message) => {
       note(what, code, words)
