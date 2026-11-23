@@ -22,7 +22,7 @@ import type { CallLines } from './channel-progress.js'
 import { createInboundStream, createOutboundStreams, failureOf } from './channel-streams.js'
 import type { InboundStream, PreparedStream } from './channel-streams.js'
 import type { ChannelAccountDoor, ChannelDeps, InboundCall, IntegrationChannel } from './channel-types.js'
-export type { ChannelAccountDoor, ChannelDeps, ChannelDoors, InboundCall, IntegrationChannel } from './channel-types.js'
+export type { ChannelAccountDoor, ChannelDeps, ChannelDoors, HostLogSink, InboundCall, IntegrationChannel } from './channel-types.js'
 
 /** Calls to the integration, and requests from it, in flight at once. */
 export const MAX_IN_FLIGHT = 32
@@ -57,7 +57,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const agentSteps = createAgentSteps(principal, deps.agent, deps.agentOf, closing.signal, now)
   const waiters = new Set<() => void>()
   const turns = createPostingWindow()
-  const failures = createFailureLog(principal, deps.log, now)
+  const failures = createFailureLog(principal, deps.log, now, deps.installCheck === true)
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
   let provides: readonly string[] = []
