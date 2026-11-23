@@ -282,7 +282,7 @@ describe('the rows for what an integration uses', () => {
   it('names a plain read by what it reads and who answers it, with the code beside a required row', () => {
     expect(question.choices?.[1]).toEqual({
       id: 'r1', icon: 'code-network', message: 'Ethereum network (read) · answered by Helios', risk: 'low', fixed: true, tag: 'Required',
-      detail: 'ETH_NET_0_1_READONLY\nRead your Ethereum balances\nAnswered by Helios (this computer)'
+      detail: 'ETH_NET_0_1_READONLY\nRead your Ethereum balances\nAnswered by Helios (this computer)\nAttila Score says: "to read balances"'
     })
   })
 
@@ -457,8 +457,8 @@ describe('a server a protocol reaches', () => {
     type: 'protocol',
     grants: [
       { id: 'protocol', risk: 6, words: 'Serves the pages of web3:// addresses in your browser, with no check by Orivon of what it sends', optional: false },
-      { id: `net:${server}`, risk: 5, words: `Connects to ${server}`, optional: true, startsOff: true, own: true, detail: 'Off until you turn it on: Fetches files kept in EthStorage.' },
-      { id: 'net:index.example:443', risk: 5, words: 'Connects to index.example:443', optional: false, own: true, detail: 'Lists names.' }
+      { id: `net:${server}`, risk: 5, words: `Connects to ${server}`, optional: true, startsOff: true, own: true, detail: 'Off until you turn it on. web3 pages says: "Fetches files kept in EthStorage."' },
+      { id: 'net:index.example:443', risk: 5, words: 'Connects to index.example:443', optional: false, own: true, detail: 'web3 pages says: "Lists names."' }
     ],
     uses: [],
     titles: {},
@@ -473,10 +473,10 @@ describe('a server a protocol reaches', () => {
       `Connects to ${server}`,
       'Connects to index.example:443'
     ])
-    expect(rows[1]).toMatchObject({ detail: 'Off until you turn it on: Fetches files kept in EthStorage.' })
+    expect(rows[1]).toMatchObject({ detail: 'Off until you turn it on. web3 pages says: "Fetches files kept in EthStorage."' })
     expect(rows[1]?.on).toBeUndefined()
     expect(rows[1]?.fixed).toBeUndefined()
-    expect(rows[2]).toMatchObject({ detail: 'Lists names.', fixed: true, tag: 'Required' })
+    expect(rows[2]).toMatchObject({ detail: 'web3 pages says: "Lists names."', fixed: true, tag: 'Required' })
   })
 
   it('is granted off when the person adds the integration and leaves it alone, and on only when they turned it on', () => {

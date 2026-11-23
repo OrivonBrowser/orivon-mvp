@@ -21,7 +21,7 @@ import { moduleJson } from '../../src/standards/tests/module-fixture.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { answerQuestion, noNativeDialogs, questionGone, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readChoiceDetails, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -127,6 +127,8 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
       check(`the question names how many integrations and where they come from (${asked.title})`, asked.title.startsWith('Add 4 integrations from ') && asked.title.includes(SITE))
       check(`it has a row for each grant and for the one code read (${JSON.stringify(asked.choices)})`, asked.choices.length === 6 && asked.choices.some((row) => row.startsWith('Web3 Score provider: ')) && asked.choices.some((row) => row.startsWith('Ethereum network (read)')))
       check(`the site's score is said (${JSON.stringify(asked.facts)})`, asked.facts.some((fact) => fact.startsWith('Web3 Score:')))
+      const reason = (await readChoiceDetails(first)).find((row) => row.message.startsWith('Ethereum network (read)'))
+      check(`the code it reads says the integration's own reason as the last line under its row (${JSON.stringify(reason?.lines)})`, reason?.lines.at(-1) === 'Site score says: "To read the contracts a site is built on."')
       const switches = await readSwitches(first)
       check(`only the row the site marked optional has a switch, and it starts on (${JSON.stringify(switches)})`, switches.length === 1 && switches[0]?.on === true)
       await answerQuestion(app, 'Cancel')
