@@ -1,10 +1,12 @@
-// Registers extensions on `afterReady`: constructs the electron-chrome-
-// extensions library (ADR-0043) on session.defaultSession, then loads every
-// enabled registry entry into it, then publishes install/uninstall/enable/
-// list to `ctx.extensions`. Listed after `verifierSubsystem` in
-// `../subsystems.ts` -- README.md's Design notes say why. The library must
-// exist BEFORE the first loadExtension() call, so its own 'extension-loaded'
-// listener sees every extension (extension-host.ts's own header).
+// Registers extensions. `afterReady` constructs the electron-chrome-
+// extensions library (ADR-0043) on session.defaultSession and publishes
+// install/uninstall/enable/list to `ctx.extensions`; `afterWindow` then loads
+// every enabled registry entry into it, seeds a new profile and starts the Web
+// Store. What `afterReady` published waits for that tail before it acts.
+// Listed after `verifierSubsystem` in `../subsystems.ts` -- README.md's Design
+// notes say why. The library must exist BEFORE the first loadExtension() call,
+// so its own 'extension-loaded' listener sees every extension
+// (extension-host.ts's own header).
 
 import { join } from 'node:path'
 import { session, webContents } from 'electron'
@@ -55,6 +57,11 @@ import { revocationsInForce } from '../integrations/revocation-store.js'
 import { revocationOfExtension, turnOffRevokedExtensions } from './revoked-extensions.js'
 import type { ReasonFor } from './revoked-extensions.js'
 
+/**
+ * Published by `afterReady`, before `afterWindow` has loaded the extensions: every method that installs, changes or
+ * reloads an extension, and every store method, waits for that tail and then acts. `list`, `prefs` and `commandKeys` answer
+ * at once.
+ */
 export interface ExtensionsApi {
   readonly installFromFolder: (dir: string, where?: InstallWhere) => Promise<InstallOutcome>
   readonly installFromFile: (filePath: string, where?: InstallWhere) => Promise<InstallOutcome>
@@ -119,11 +126,21 @@ async function loadEnabledExtensions (userDataPath: string, reasonFor: ReasonFor
   }
 }
 
-const refusingStore: StoreApi = {
-  installFromStore: async () => ({ installed: false, reason: PRIVATE_INSTALL_REASON }),
-  checkForUpdates: async () => {},
-  updateFromStore: async () => ({ installed: false, reason: PRIVATE_INSTALL_REASON })
+/** Said in place of an install from the store once the extensions could not be loaded or the store could not start. */
+const START_FAILED_REASON = 'Extensions could not be started. Restart Orivon and try again.'
+
+function refusingStoreWith (reason: string): StoreApi {
+  return {
+    installFromStore: async () => ({ installed: false, reason }),
+    checkForUpdates: async () => {},
+    updateFromStore: async () => ({ installed: false, reason })
+  }
 }
+
+const refusingStore = refusingStoreWith(PRIVATE_INSTALL_REASON)
+
+/** What `afterReady` leaves for `afterWindow`: loading the person's extensions, seeding a new profile and starting the Web Store. Set by `afterReady`, and undefined where that did not get this far. */
+let loadAndStart: (() => Promise<void>) | undefined
 
 let profileRequestHandlers: ((target: Session) => void) | undefined
 let profileAttacher: ProfileAttacher | undefined
@@ -215,30 +232,48 @@ export const extensionsSubsystem: Subsystem = {
     // The revocation list in force at the start, for a start where the registry of integrations was not published (it starts before the extensions); the registry answers whenever it is there.
     const startList = indexRevocations(revocationsInForce(userDataPath, bundledRevocations(), (message) => { console.warn(message) }))
     const reasonFor: ReasonFor = (subject) => ctx.integrations === undefined ? startList.reasonFor(subject) : ctx.integrations.revocationFor(subject)
-    // A private runtime loads the registry it was given, which holds only the extensions the person allowed in private
-    // windows; every install route refuses there, and the store page's hook still starts (below).
-    await loadEnabledExtensions(userDataPath, reasonFor)
 
     const install: InstallContext = { userDataPath, session: session.defaultSession, prompt: createExtensionInstallPrompt(), prefs, privateSession: ctx.privateSession, pinInstalled: () => shellServices()?.settings.get('extensions.pinInstalled') === true, clearExtensionStorage: async (id, target) => { await clearChromeStorage(target ?? session.defaultSession, id) }, profileSessions: profileExtensionSessions, closeSidePanels, codeGrants: createExtensionCodeGrants(() => ctx.broker, () => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards), undefined, forgetCodeFiles), entries: createExtensionEntries(() => ctx.integrations) }
     const turnOffRevoked = async (): Promise<readonly string[]> => await turnOffRevokedExtensions({ list: () => readRegistry(userDataPath), reasonFor, turnOff: async (id) => { await setEnabled(install, id, false) } })
-    await turnOffRevoked()
-    if (seeds) {
-      markStartup('extensionsSeedStart')
-      await seedBundledExtensions(install, currentDefaultProfileDir())
-      markStartup('extensionsSeeded')
-    }
     const preloadPath = join(import.meta.dirname, '../preload/web-store.js')
-    // Started in every runtime: a store tab in a private window must never reach the native
-    // `chrome.webstorePrivate`. In a private one installs are denied inside it.
-    const started = await startWebStore(install, preloadPath)
-    const store = ctx.privateSession ? refusingStore : started
+
+    // Settles, and never rejects, with the store the API answers with once `afterWindow` has loaded the extensions and
+    // started the store. Every call that installs, changes or reloads an extension waits for it.
+    let settle: (store: StoreApi) => void = () => {}
+    const loaded = new Promise<StoreApi>((resolve) => { settle = resolve })
+    loadAndStart = async () => {
+      try {
+        // A private runtime loads the registry it was given, which holds only the extensions the person allowed in private
+        // windows; every install route refuses there, and the store page's hook still starts (below).
+        await loadEnabledExtensions(userDataPath, reasonFor)
+        await turnOffRevoked()
+        if (seeds) {
+          markStartup('extensionsSeedStart')
+          await seedBundledExtensions(install, currentDefaultProfileDir())
+          markStartup('extensionsSeeded')
+        }
+        // Started in every runtime: a store tab in a private window must never reach the native
+        // `chrome.webstorePrivate`. In a private one installs are denied inside it.
+        const started = await startWebStore(install, preloadPath)
+        settle(ctx.privateSession ? refusingStore : started)
+      } catch (error) {
+        settle(refusingStoreWith(START_FAILED_REASON))
+        throw error
+      }
+    }
+    const store: StoreApi = {
+      installFromStore: async (id) => await (await loaded).installFromStore(id),
+      checkForUpdates: async () => { await (await loaded).checkForUpdates() },
+      updateFromStore: async (id) => await (await loaded).updateFromStore(id)
+    }
     installStoreTestHook(store)
     const extensionsApi: ExtensionsApi = {
-      installFromFolder: async (dir, where) => await installFromFolder(install, dir, where),
-      installFromFile: async (filePath, where) => await installFromFile(install, filePath, where),
-      uninstall: async (id) => { if (ctx.privateSession) throw new Error(PRIVATE_CHANGE_REASON); await uninstall(install, id) },
+      installFromFolder: async (dir, where) => { await loaded; return await installFromFolder(install, dir, where) },
+      installFromFile: async (filePath, where) => { await loaded; return await installFromFile(install, filePath, where) },
+      uninstall: async (id) => { if (ctx.privateSession) throw new Error(PRIVATE_CHANGE_REASON); await loaded; await uninstall(install, id) },
       setEnabled: async (id, enabled) => {
         if (ctx.privateSession) throw new Error(PRIVATE_CHANGE_REASON)
+        await loaded
         const named = enabled ? readRegistry(userDataPath).find((entry) => entry.id === id) : undefined
         const reason = named === undefined ? undefined : revocationOfExtension(reasonFor, named)
         if (reason !== undefined) throw new Error(`Orivon turned this extension off: ${reason}`)
@@ -254,11 +289,14 @@ export const extensionsSubsystem: Subsystem = {
       restoreBundled: async (id) => await restoreBundledExtension(install, currentDefaultProfileDir(), id),
       prefs,
       commandKeys,
-      applyManifest: manifests.applyManifest,
-      turnOffRevoked,
+      applyManifest: async (id, mode) => { await loaded; return await manifests.applyManifest(id, mode) },
+      turnOffRevoked: async () => { await loaded; return await turnOffRevoked() },
       revocationOf: (extension) => revocationOfExtension(reasonFor, extension)
     }
     installExtensionsInstallTestHook(extensionsApi)
     publishExtensions(ctx, extensionsApi)
+  },
+  afterWindow: async () => {
+    await loadAndStart?.()
   }
 }

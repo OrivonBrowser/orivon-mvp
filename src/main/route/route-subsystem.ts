@@ -99,6 +99,8 @@ import type { DeadEnd } from './dead-end.js'
 /** Sessions created before the controller exists, and after: each is adopted by the shared identity (`route-controller.ts`). */
 const created: object[] = []
 let adopt: ((created: Session) => void) | undefined
+/** What `afterReady` leaves for `afterWindow`: the first read of the system's settings and the wait for the sessions to follow it. Set by `afterReady`, and undefined where that did not get this far. */
+let settleSessions: (() => Promise<void>) | undefined
 
 export const routeSubsystem: Subsystem = {
   name: 'route',
@@ -246,7 +248,7 @@ export const routeSubsystem: Subsystem = {
     setSystemProxyProbe(async (url) => await systemProxySession().resolveProxy(url))
     // Made now, so that the first question finds its proxy set.
     systemProxySession()
-    proxyMirror = createProxyMirror({
+    const mirror = createProxyMirror({
       ...settingsReader(process.platform, process.env, startProxy),
       ...(startProxy === undefined ? {} : { fallback: startProxy }),
       held: heldToNym,
@@ -259,6 +261,7 @@ export const routeSubsystem: Subsystem = {
       routing: nameRouting, environment: process.env,
       bridgePort: () => integrationFronts.bridge()?.port, developerHosts: () => devEthNames().names
     })
+    proxyMirror = mirror
     setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds(), bridge: integrationFronts.bridgeReading() }))
     // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.
     setNameFrontAnswer(() => { const port = integrationFronts.nameFront()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
@@ -332,7 +335,7 @@ export const routeSubsystem: Subsystem = {
     // Listening from the start, though no session is pointed at it yet.
     await integrationFronts.start().catch((error: unknown) => { console.error('[route]', error instanceof Error ? error.message : 'a front did not start') })
     installFrontEndpointsSeam({ name: integrationFronts.nameFront, bridge: integrationFronts.bridge, tunnel: async (origin) => await routes.hub.front(origin) })
-    proxyMirror.onPass((pass) => { relay.onPass(pass) })
+    mirror.onPass((pass) => { relay.onPass(pass) })
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
     const onIntegrationPath = (url: string): boolean => {
@@ -480,17 +483,22 @@ export const routeSubsystem: Subsystem = {
       defaultKind: routes.defaultKind
     })
     publishRoutes(ctx, routes)
-    // Registered before the first read is awaited: a quit during it must not leave a pass that goes on to set sessions.
+    // Registered before the first read is awaited (`afterWindow`): a quit during it must not leave a pass that goes on to set sessions.
     app.once('will-quit', () => { proxyMirror?.stop(); relay.dispose().catch((error: unknown) => { console.error('[route] the name relay did not stop cleanly:', error instanceof Error ? error.message : 'unexpected error') }) })
-    // The first read of the system's settings comes before the sessions are waited for, so the first window finds them copied.
-    await proxyMirror.start()
-    // Whatever loads next (the person's extensions, the first window) finds the sessions already following the setting.
-    await relay.settled()
-    await routes.controller.settled()
-    // Its first set waits for the stop its adoption gave it, so it is awaited here as well.
-    await systemSessions.mirrorSet()
     app.once('will-quit', () => {
       void Promise.all([routes.hub.dispose(), temporary.dispose(), deadEnd.close(), integrationFronts.dispose()]).catch((error: unknown) => { console.error('[route] stopping the fronts failed:', error) })
     })
+    settleSessions = async () => {
+      // The first read of the system's settings comes before the sessions are waited for, so the sessions the first page loads in find them copied.
+      await mirror.start()
+      // Whatever loads next (the person's extensions, the first page) finds the sessions already following the setting.
+      await relay.settled()
+      await routes.controller.settled()
+      // Its first set waits for the stop its adoption gave it, so it is awaited here as well.
+      await systemSessions.mirrorSet()
+    }
+  },
+  afterWindow: async () => {
+    await settleSessions?.()
   }
 }

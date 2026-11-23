@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { app, crashReporter, ipcMain } from 'electron'
 import type { WebContents } from 'electron'
 import { devModeEnabled } from '../dev/dev-mode.js'
+import { unpackedAppRun } from '../launch/unpacked-app-image.js'
 import type { Subsystem } from '../registry.js'
 import { BUILD_COMMIT } from './build-commit.js'
 import { setCrashLookups, takeEndedOnPurpose } from './crash-lookup.js'
@@ -39,7 +40,7 @@ export function setPageClassifier (classifier: typeof classify): void {
 
 /** How this copy of Orivon was started and installed. */
 export function currentChannel (): Channel {
-  return channelOf({ development: devModeEnabled() || (process.env['ELECTRON_RENDERER_URL'] ?? '') !== '', packaged: app.isPackaged, platform: process.platform, appImage: (process.env['APPIMAGE'] ?? '') !== '' })
+  return channelOf({ development: devModeEnabled() || (process.env['ELECTRON_RENDERER_URL'] ?? '') !== '', packaged: app.isPackaged, platform: process.platform, appImage: (process.env['APPIMAGE'] ?? '') !== '' || unpackedAppRun(process.execPath) !== undefined })
 }
 
 function runFacts (isPrivate: boolean): RunFacts {
