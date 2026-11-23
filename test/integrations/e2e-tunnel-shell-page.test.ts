@@ -1,9 +1,9 @@
-// A page of the browser opened while a tab has a tunnel chosen sends nothing through that tunnel. The tunnel is a folder loaded from this computer that refuses every connection
-// (test/apps/integrations/refusing-relay-tunnel/), the tab is given the choice `integration`, and a website is opened in it: the tunnel is asked for the website's name and refuses,
-// and the tab says the tunnel did not carry the page. Then orivon://settings is opened from the same tab. The tunnel is not asked for anything more while that page opens and
-// settles, from any session (every stream it is asked to open is listed with the isolation token of the identity that asked, and the log holds one line for each refusal), the
-// settings page is not in the tunnel's session, and the website's tab keeps its choice, which a later load of the website uses again. What does reach the tunnel is the website's own
-// requests and the one fetch Chromium makes in the tab's session when it is made (`redirector.gvt1.com`, under the same isolation token as the website): both are listed in the output.
+// A page of the browser opened from a tab that has a tunnel chosen asks that tunnel for nothing, and the tab keeps its choice. The tunnel is a folder loaded from this computer that refuses
+// every connection (test/apps/integrations/refusing-relay-tunnel/). A tab is given the choice `integration` and a website is opened in it: the tunnel is asked for the website's name and
+// refuses. Then orivon://settings, orivon://settings/tunnels and the Tunnel page are opened from that tab. Each opens in a tab of its own, in the browser's own session, never in the tab that
+// shows the website. Every stream the tunnel is asked to open is listed with the isolation token of the identity that asked, and the log holds one line for each refusal: none is new while
+// the pages open and settle, no page of the browser is in the tunnel's session, and the website's tab keeps its choice, which a later load of the website uses again. What does reach the
+// tunnel is the website's own requests and the one fetch Chromium makes in the tab's session when it is made (`redirector.gvt1.com`, under the same isolation token as the website).
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-shell-page.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -94,6 +94,7 @@ it('[tunnel-shell-page] a browser page opened in a tab that has a tunnel chosen 
       console.log(`[shell-page] new refusal lines ${JSON.stringify(refusals().slice(linesBefore))}`)
       check(`(b) the tunnel was asked for nothing while the page opened and settled (${String(askedAfter.length - askedBefore)} asked: ${JSON.stringify(askedAfter.slice(askedBefore))})`, askedAfter.length === askedBefore)
       check(`(b) and the log holds no new refusal (${String(linesAfter - linesBefore)})`, linesAfter === linesBefore)
+      check(`(b) each page of the browser opened in a tab of its own, not the website's (${front.id} and ${tab})`, front.id !== tab)
       check(`(b) the website's tab still has its choice (${String(await choiceOf(tab))})`, await choiceOf(tab) === 'integration')
       check(`(b) no page of the browser is in the tunnel's session (${JSON.stringify(await sessions())})`, !(await sessions()).some((entry) => entry.startsWith('third-party-tunnel-profile-memory orivon://')))
 
