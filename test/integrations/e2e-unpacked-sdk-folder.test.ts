@@ -144,6 +144,7 @@ test(title, async () => {
       check(`(d) the card's Bundle line is the hash the SDK printed when it made the project (card ${facts.bundle}, SDK ${expected.bundleHash})`, facts.bundle === `Bundle ${expected.bundleHash}`)
       check(`(d) the card's Bundle line is the hash the SDK prints now (card ${facts.bundle}, SDK ${hash1})`, facts.bundle === `Bundle ${hash1}` && facts.bundle.split('sha256:').length === 2)
       check(`(d) it lists the one provider id the SDK's declaration makes (${JSON.stringify(facts.ids)})`, JSON.stringify(facts.ids) === JSON.stringify([providerIdOf(hash1, expected.declarationId)]))
+      check(`(d) it is titled with the manifest's name (${facts.name})`, facts.name === declared.name)
       check(`(d) it says what was loaded (${facts.state})`, facts.state === 'Loaded 1 integration')
       check(`(d) it shows the folder's host (${facts.host})`, facts.host.startsWith(`Host ${site.host}`))
 

@@ -12,6 +12,8 @@ export type UnpackedState =
 export interface UnpackedLast {
   readonly kind: 'loaded' | 'unchanged' | 'cancelled' | 'refused'
   readonly words: string
+  /** What a reload added, updated and removed, when it did any: the sentence under the count. */
+  readonly changes?: string
   readonly detail?: string
   /** The id of the note a refused try left for a report. */
   readonly problem?: string
@@ -25,8 +27,8 @@ export interface UnpackedFolder {
   readonly host: string
   /** `sha256:` and the digits the SDK prints for the same files; absent for a folder whose files could not be hashed. */
   readonly bundleHash?: string
-  /** One for each declaration the folder loaded: its id, and the id a Web3 Score provider files its verdict under. */
-  readonly declarations: ReadonlyArray<{ readonly id: string, readonly providerId?: string }>
+  /** One for each declaration the folder loaded: its id, the name the declaration gives it (the one every other list of integrations shows) and the id a Web3 Score provider files its verdict under. */
+  readonly declarations: ReadonlyArray<{ readonly id: string, readonly name?: string, readonly providerId?: string }>
   readonly state: UnpackedState
   readonly lastOutcome?: UnpackedLast
 }
@@ -53,11 +55,25 @@ export function readUnpackedList (value: unknown): UnpackedList | undefined {
   return folders.some((folder) => folder === undefined) ? undefined : { on: list.on, folders: folders as UnpackedFolder[] }
 }
 
+/**
+ * What a card is titled: the name of each integration the folder loaded, as every other list of integrations names it (two of one name are told once), so a card
+ * says what it holds and not the name of the folder, which is the same for every project the SDK makes. A folder that loaded nothing (its first add was refused)
+ * has the folder's own name.
+ */
+export function titleOf (folder: UnpackedFolder): string {
+  const names = [...new Set(folder.declarations.map((each) => each.name).filter((name): name is string => typeof name === 'string' && name !== ''))]
+  return names.length === 0 ? folder.basename : names.join(', ')
+}
+
 /** The detail a refused state carries under its words. */
 export const detailOf = (folder: UnpackedFolder): string | undefined => folder.state.kind === 'refused' ? folder.state.detail : undefined
 
-/** The words of the last press, shown under a folder that is as loaded: the files were as loaded, or the person kept what ran. When the folder changed, is gone or was refused, the state is the one line said of its files, and the last press never contradicts it. */
-export const lastWords = (folder: UnpackedFolder): string | undefined => folder.state.kind === 'loaded' && (folder.lastOutcome?.kind === 'unchanged' || folder.lastOutcome?.kind === 'cancelled') ? folder.lastOutcome.words : undefined
+/** The words of the last press, shown under a folder that is as loaded: the files were as loaded, the person kept what ran, or a reload added, updated or removed entries. When the folder changed, is gone or was refused, the state is the one line said of its files, and the last press never contradicts it. */
+export function lastWords (folder: UnpackedFolder): string | undefined {
+  const last = folder.lastOutcome
+  if (folder.state.kind !== 'loaded' || last === undefined) return undefined
+  return last.kind === 'unchanged' || last.kind === 'cancelled' ? last.words : last.kind === 'loaded' ? last.changes : undefined
+}
 
 /** Whether a report can be opened for the folder: its last try was refused and a note was made of it. */
 export const canReport = (folder: UnpackedFolder): boolean => folder.lastOutcome?.problem !== undefined

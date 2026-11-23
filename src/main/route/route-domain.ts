@@ -5,6 +5,8 @@
 // of its own can be cleared.
 import type { Socks5Probe } from '../../broker/route/socks5-probe.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
+import type { IntegrationHealth } from '../../integrations/health.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { parseProxyAddress } from '../settings/proxy-checks.js'
 import type { BuiltInTunnelKind, ThirdPartyTunnelView, TunnelRemoved } from '../permissions/site-info.js'
@@ -26,10 +28,22 @@ export interface RouteDomainDeps {
   readonly heldToNym?: () => boolean
   /** The tunnel integration that is active, as the page names it; undefined when none is (the page then offers no third tunnel). */
   readonly thirdParty?: () => ThirdPartyTunnelView | undefined
+  /** Why the active tunnel integration is failing, in the words its row in Integrations reads after "Failing:"; undefined while it works or none is active. */
+  readonly thirdPartyFailing?: () => string | undefined
   /** The last move from a tunnel integration that went away to a built-in tunnel, until another takes its place. */
   readonly removed?: () => TunnelRemoved | undefined
   /** The built-in tunnel that carries the sites the third-party tunnel would, read when asked: it can change after a removal. */
   readonly carrier?: () => BuiltInTunnelKind
+}
+
+/**
+ * Why the active tunnel integration is failing, read from the health of its row, so the page says what Integrations says of it and nothing else. Undefined while
+ * it works, is starting or waiting for the person, and while none is active.
+ */
+export function activeTunnelFailing (rows: () => readonly IntegrationEntry[], healthOf: ((entry: IntegrationEntry) => IntegrationHealth) | undefined, active: { readonly principal: string } | undefined): string | undefined {
+  const row = active === undefined ? undefined : rows().find((entry) => entry.type === 'tunnel' && entry.principal === active.principal)
+  const health = row === undefined ? undefined : healthOf?.(row)
+  return health?.status === 'failing' ? health.reason : undefined
 }
 
 export type ProxyTestReply = Socks5Probe | { readonly ok: false, readonly reason: 'no-proxy' } | ({ readonly nym: true } & NymTestResult)
@@ -52,6 +66,8 @@ export interface NymView {
   readonly unreadable?: boolean
   /** The active tunnel integration: the third choice of the default tunnel. Absent while none is active. */
   readonly thirdParty?: ThirdPartyTunnelView
+  /** Why that tunnel integration is failing; absent while it works. */
+  readonly thirdPartyFailing?: string
   /** Absent unless a tunnel integration went away and what chose it moved to a built-in tunnel. */
   readonly removed?: TunnelRemoved
   /** While no tunnel integration is active: the built-in tunnel its sites go through now. */
@@ -66,10 +82,11 @@ export function routeDomain (deps: RouteDomainDeps): InternalDomain {
       switch (request.type) {
         case 'status': {
           const thirdParty = deps.thirdParty?.()
+          const failing = thirdParty === undefined ? undefined : deps.thirdPartyFailing?.()
           const noted = thirdParty === undefined ? deps.removed?.() : undefined
           const fallbackKind = thirdParty === undefined ? deps.carrier?.() : undefined
           const removed = noted === undefined ? undefined : { ...noted, builtIn: fallbackKind ?? noted.builtIn }
-          return { nym: deps.nym.state(), unreadable: deps.settingsUnreadable?.() === true, ...(thirdParty === undefined ? {} : { thirdParty }), ...(removed === undefined ? {} : { removed }), ...(fallbackKind === undefined ? {} : { fallbackKind }) }
+          return { nym: deps.nym.state(), unreadable: deps.settingsUnreadable?.() === true, ...(thirdParty === undefined ? {} : { thirdParty }), ...(failing === undefined ? {} : { thirdPartyFailing: failing }), ...(removed === undefined ? {} : { removed }), ...(fallbackKind === undefined ? {} : { fallbackKind }) }
         }
         // The tunnel asked about, or the one chosen for everything when the page names none. A tunnel integration is not tested from here: it answers when a site uses it.
         case 'test': {

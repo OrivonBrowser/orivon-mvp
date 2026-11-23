@@ -67,7 +67,8 @@ for (const scheme of SCHEMES) {
   it(`the Unpacked view with its switch on draws a loaded folder and a refused one (${scheme})`, async () => {
     rmSync(ROOT, { recursive: true, force: true })
     const loaded = siteFolder('names-site', nodeFiles(), join(ROOT, 'loaded'))
-    const broken = siteFolder('broken-site', nodeFiles(), join(ROOT, 'refused'))
+    const brokenFiles = nodeFiles({ appId: 'eth.broken-node.example' })
+    const broken = siteFolder('broken-site', brokenFiles, join(ROOT, 'refused'))
     const { app, chrome } = await launchShell({ scheme })
     try {
       await runPhase('visual state of the Unpacked view, on', async (check) => {
@@ -77,7 +78,7 @@ for (const scheme of SCHEMES) {
         await addFolder(app, page, loaded.path, 'names-site')
         await addFolder(app, page, broken.path, 'broken-site')
         // The second folder loses the page its manifest lists, so a Reload is refused: the card says why and offers the report.
-        broken.put(Object.fromEntries(Object.entries(nodeFiles()).filter(([file]) => file !== 'index.html')))
+        broken.put(Object.fromEntries(Object.entries(brokenFiles).filter(([file]) => file !== 'index.html')))
         await cardButton(cardOf(page, 'broken-site'), 'Reload').click()
         check('the broken folder\'s card says why it was refused', await waitFor(async () => ((await cardOf(page, 'broken-site').locator('.card-words').textContent().catch(() => null)) ?? '').startsWith('Orivon cannot')))
         // Drawn again as a new document: the refusal's banner is gone and the card keeps saying why, since main remembers the last try.
@@ -87,7 +88,7 @@ for (const scheme of SCHEMES) {
         await page.evaluate(() => { const column = document.querySelector('.content'); column?.scrollTo(0, column.scrollHeight) })
         await page.mouse.move(1270, 20)
         await state(check, app, `unpacked-view-on-${scheme}`, {
-          expected: 'orivon://settings/integrations/unpacked is open in a 1280 by 800 window, and its pane is scrolled to its end, so the heading "Integrations" with its grey line is above the window and only the lower half of the link "Integrations", with its chevron, shows under the toolbar. No error banner is shown. The title "Unpacked" is near the top, with the same bordered panel as with the switch off, now with its switch on (an accent-coloured track with the knob at the right); under it the button "Add folder..." at the left. Below, two bordered cards in one column, one under the other. The first card is titled "names-site" and has the grey lines "Unpacked · /tmp/orivon-qa-unpacked/loaded/names-site", "Bundle sha256:" followed by sixty-four hex digits, "Host names-site-" and eight hex digits ".unpacked.invalid" with a grey hint after it, then one line with the provider id "integration:" and the same digits, "#node"; then a green dot and "Loaded 1 integration", and a row of four small buttons: Reload, Remove (in red), Show folder and Copy log. The second card is titled "broken-site", has the same kinds of lines for its own path, and its state line has a red dot and the words "Orivon cannot read this folder: the manifest lists index.html, which the files do not hold." and a row of buttons Reload, Remove, Show folder, Copy log and Report this problem. No button is disabled or lit as if the pointer were on it, and nothing overlaps or is cut.',
+          expected: 'orivon://settings/integrations/unpacked is open in a 1280 by 800 window, and its pane is scrolled to its end, so the heading "Integrations" with its grey line is above the window and only the lower half of the link "Integrations", with its chevron, shows under the toolbar. No error banner is shown. The title "Unpacked" is near the top, with the same bordered panel as with the switch off, now with its switch on (an accent-coloured track with the knob at the right); under it the button "Add folder..." at the left. Below, two bordered cards in one column, one under the other. The first card is titled "Chain node", the name of the integration the folder holds, and has the grey lines "Unpacked · /tmp/orivon-qa-unpacked/loaded/names-site", "Bundle sha256:" followed by sixty-four hex digits, "Host names-site-" and eight hex digits ".unpacked.invalid" with a grey hint after it, then one line with the provider id "integration:" and the same digits, "#node"; then a green dot and "Loaded 1 integration", and a row of four small buttons: Reload, Remove (in red), Show folder and Copy log. The second card is titled "Chain node" too (its folder holds the same integration under another package name), has the same kinds of lines for its own path, and its state line has a red dot and the words "Orivon cannot read this folder: the manifest lists index.html, which the files do not hold." and a row of buttons Reload, Remove, Show folder, Copy log and Report this problem. No button is disabled or lit as if the pointer were on it, and nothing overlaps or is cut.',
           action: 'Turned the switch on in Settings, Developer, added the folders names-site and broken-site through the picker and the install question, took the page index.html from broken-site, pressed its Reload and drew the page again.'
         })
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)

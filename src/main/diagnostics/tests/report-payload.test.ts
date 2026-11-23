@@ -96,6 +96,17 @@ describe('buildPayload', () => {
       ])
     })
 
+    it('keeps the host a folder loaded as an integration is served at and the id of its integration, so the report matches the card and says which integration, and cuts every other site of the same lines', () => {
+      const payload = buildPayload(sources({ log: [
+        '2026-11-10T23:46:51.000Z WARN [integration-host] integration:https://names-site-0a1b2c3d.unpacked.invalid#names NAMES_0_3.resolve failed (denied): not a name of this table',
+        '2026-11-10T23:46:52.000Z WARN [integration-host] integration:https://bank.example#names NAMES_0_3.resolve failed (denied): the same words'
+      ] }))
+      expect(payload.log).toEqual([
+        '2026-11-10T23:46:51.000Z WARN [integration-host] integration:https://names-site-0a1b2c3d.unpacked.invalid#names NAMES_0_3.resolve failed (denied): not a name of this table',
+        '2026-11-10T23:46:52.000Z WARN [integration-host] integration:https://••••.example/•••• NAMES_0_3.resolve failed (denied): the same words'
+      ])
+    })
+
     it('leaves no part of the path in a line that runs past the limit', () => {
       const long = `${'x'.repeat(LIMITS.logLine - 60)} https://bank.example/${'secret-path/'.repeat(20)}`
       const line = buildPayload(sources({ log: [long] })).log?.[0] ?? ''

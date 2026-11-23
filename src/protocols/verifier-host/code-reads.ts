@@ -6,7 +6,7 @@
 import { CID } from 'multiformats/cid'
 import { ipfsSourceOf, rowTypeOf } from '../resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../resolution/load-order.js'
-import type { FolderEntries } from '../resolution/folder.js'
+import type { EntryStat, FolderEntries } from '../resolution/folder.js'
 import type { MountedSite } from '../resolution/providers.js'
 import { GatewaysOffered, ResolutionError } from '../resolution/records.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
@@ -17,6 +17,7 @@ import type { ServedFile } from './served-file.js'
 
 type IpfsGet = Extract<HostRequest, { kind: 'ipfs-get' }>
 type IpfsFolder = Extract<HostRequest, { kind: 'ipfs-folder' }>
+type IpfsStat = Extract<HostRequest, { kind: 'ipfs-stat' }>
 type SwarmGet = Extract<HostRequest, { kind: 'swarm-get' }>
 
 /** How long a read, its mount included, may take in all. */
@@ -28,6 +29,12 @@ export const CODE_PARTITION = /^code:[\x21-\x7e]{1,207}$/
 export const refuse = (reason: string): CodeReply<never> => ({ ok: false, failure: 'refused', reason: clipMessage(reason) })
 
 const withoutLeadingSlash = (path: string): string => path.startsWith('/') ? path.slice(1) : path
+
+/** The path of a request as the site is asked for it: from the root, each segment percent-encoded. */
+function targetOf (path: string | undefined): string {
+  const relative = withoutLeadingSlash(path ?? '')
+  return relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
+}
 
 /** Whether `path` can only name a file inside the content: no dot segment, no empty segment, no control character, no query or fragment. One leading slash is the way a caller spells a path from the root and is allowed. */
 export function pathRefusal (path: string | undefined): string | undefined {
@@ -82,9 +89,7 @@ export function codeOrderOf (order: readonly LoadRow[], installed: InstalledRows
 
 /** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened. */
 export async function readSiteFile (site: Pick<MountedSite, 'open'>, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<ServedFile>> {
-  const relative = withoutLeadingSlash(path ?? '')
-  const target = relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
-  const file = await site.open(target, undefined, signal)
+  const file = await site.open(targetOf(path), undefined, signal)
   if (file.listing === true) {
     await release(file.body)
     return refuse('that names a folder, not a file')
@@ -165,9 +170,26 @@ export async function ipfsFolder (request: IpfsFolder, sites: SiteSource, cancel
   try {
     const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route)
     if (site.folder === undefined) return { ok: false, failure: 'unavailable', reason: 'this content cannot be listed as a folder' }
-    const relative = withoutLeadingSlash(request.path ?? '')
-    const target = relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
-    return { ok: true, ...(await site.folder(target, signal)) }
+    return { ok: true, ...(await site.folder(targetOf(request.path), signal)) }
+  } catch (error) {
+    return readFailure(error, signal)
+  }
+}
+
+/** Whether `path` of the content `cid` names is a file or a folder, and its size, read in the asking principal's own partition. A mount that cannot say (no `stat`) is measured by reading the file, as far as a read may, and a folder it cannot read is refused. */
+export async function ipfsStat (request: IpfsStat, sites: SiteSource, cancelled?: AbortSignal): Promise<CodeReply<EntryStat>> {
+  const refusal = (CODE_PARTITION.test(request.partition) ? undefined : 'a read is made only in the partition of the code that asks') ?? pathRefusal(request.path)
+  if (refusal !== undefined) return refuse(refusal)
+  const cid = canonicalCid(request.cid)
+  if (cid === undefined) return refuse('the CID is not a base32 CIDv1')
+  const signal = readSignal(cancelled)
+  try {
+    const { site } = await sites.get(`${cid}.ipfs.orivon`, request.partition, request.route)
+    if (site.stat === undefined) {
+      const read = await readSiteFile(site, request.path, MAX_CODE_READ_BYTES, signal)
+      return read.ok ? { ok: true, kind: 'file', size: read.bytes.byteLength } : read
+    }
+    return { ok: true, ...(await site.stat(targetOf(request.path), signal)) }
   } catch (error) {
     return readFailure(error, signal)
   }

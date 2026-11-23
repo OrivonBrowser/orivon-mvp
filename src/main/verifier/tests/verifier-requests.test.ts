@@ -316,6 +316,14 @@ describe('the reads and keeps for a principal\'s code', () => {
     expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-folder', cid: 'bafy', partition: 'code:app.example' }, 8_000, undefined)
   })
 
+  it('asks what a path is in the partition of the principal, on the route of the origin it runs for', async () => {
+    const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
+    await requests.verifierIpfsStat('app.example', 'bafy', 'docs', 9_000, 'https://tunnelled.eth')
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-stat', cid: 'bafy', path: 'docs', partition: 'code:nym:app.example', route: 'nym' }, 9_000, undefined)
+    await requests.verifierIpfsStat('app.example', 'bafy', undefined, 8_000)
+    expect(request).toHaveBeenLastCalledWith({ kind: 'ipfs-stat', cid: 'bafy', partition: 'code:app.example' }, 8_000, undefined)
+  })
+
   it('fetches a record in the partition of the principal, on the origin\'s route, for the party that names the origin\'s host and not its path or port', async () => {
     const { request, requests } = up((origin) => origin === 'https://tunnelled.eth' ? 'nym' : undefined)
     await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), '/doc.txt', 1000, 9_000, 'https://tunnelled.eth')
@@ -484,13 +492,14 @@ describe('the reads and keeps for a principal\'s code', () => {
     const origin = 'https://nym.example'
     await requests.verifierIpfsGet('app.example', 'bafy', undefined, 1000, 9_000, origin)
     await requests.verifierIpfsFolder('app.example', 'bafy', undefined, 9_000, origin)
+    await requests.verifierIpfsStat('app.example', 'bafy', undefined, 9_000, origin)
     await requests.verifierSwarmGet('app.example', 'ab'.repeat(32), undefined, 500, 8_000, origin)
     await requests.verifierIpfsAdd('app.example', new Uint8Array([1]), 7_000, origin)
     await requests.verifierIpfsPin('app.example', 'bafy', false, 7_000, origin)
     await requests.verifierIpfsPins('app.example', 6_000, origin)
     await requests.verifierRecordFetch('app.example', 'arw', 'A'.repeat(43), undefined, 500, 8_000, origin)
     const partitions = (request.mock.calls as unknown as Array<[{ partition: string }]>).map(([sent]) => sent.partition)
-    expect(partitions).toEqual(Array<string>(7).fill('code:nym:app.example'))
+    expect(partitions).toEqual(Array<string>(8).fill('code:nym:app.example'))
   })
 })
 

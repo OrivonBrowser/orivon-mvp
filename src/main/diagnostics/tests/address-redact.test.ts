@@ -117,3 +117,44 @@ describe('redactAddresses', () => {
     expect(Date.now() - started).toBeLessThan(500)
   })
 })
+
+describe('redactAddresses and the host of a folder loaded as an integration', () => {
+  const HOST = 'names-site-0a1b2c3d.unpacked.invalid'
+
+  it('keeps the host a folder is served at, so a line of a report can be matched to the card of its folder, and cuts what follows it as any address is', () => {
+    expect(redactAddresses(`[integration-host] integration:https://${HOST}/page#names NAMES_0_3.resolve failed`)).toBe(`[integration-host] integration:https://${HOST}/•••• NAMES_0_3.resolve failed`)
+    expect(redactAddresses(`https://${HOST}/names.js?token=abc`)).toBe(`https://${HOST}/••••`)
+    expect(redactAddresses(`https://${HOST}`)).toBe(`https://${HOST}`)
+    expect(redactAddresses(`https://ann:pw@${HOST}:8443/a`)).toBe(`https://${HOST}/••••`)
+    expect(redactAddresses(`HTTPS://${HOST.toUpperCase()}./x`)).toBe(`HTTPS://${HOST}/••••`)
+  })
+
+  it('keeps the id of the folder\'s integration after the host, the entry a line is about, and nothing else that follows', () => {
+    expect(redactAddresses(`[integration-host] integration:https://${HOST}#names NAMES_0_3.resolve failed (invalid): not a name`)).toBe(`[integration-host] integration:https://${HOST}#names NAMES_0_3.resolve failed (invalid): not a name`)
+    expect(redactAddresses(`integration:https://${HOST}#names.v2-a, then`)).toBe(`integration:https://${HOST}#names.v2-a, then`)
+    expect(redactAddresses(`https://${HOST}#names/extra`)).toBe(`https://${HOST}/••••`)
+    expect(redactAddresses(`https://${HOST}#Names`)).toBe(`https://${HOST}/••••`)
+    expect(redactAddresses(`https://${HOST}#`)).toBe(`https://${HOST}/••••`)
+  })
+
+  it('keeps the id after no other host: a site\'s integration is told apart by what is cut', () => {
+    expect(redactAddresses('integration:https://bank.example#names failed')).toBe('integration:https://••••.example/•••• failed')
+    expect(redactAddresses('integration:https://abcd.ipfs.orivon#node failed')).toBe('integration:https://••••.orivon/•••• failed')
+    expect(redactAddresses(`integration:http://${HOST}#names`)).toBe('integration:http://••••.invalid/••••')
+  })
+
+  it('keeps no other host: one that only lies under the unpacked name, another scheme or a label that is not a folder\'s slug is cut as any site is', () => {
+    expect(redactAddresses('https://bank.example/account')).toBe('https://••••.example/••••')
+    expect(redactAddresses('https://unpacked.invalid/x')).toBe('https://••••.invalid/••••')
+    expect(redactAddresses('https://my-bank-secrets.unpacked.invalid/x')).toBe('https://••••.invalid/••••')
+    expect(redactAddresses('https://a.names-site-0a1b2c3d.unpacked.invalid/x')).toBe('https://••••.invalid/••••')
+    expect(redactAddresses('https://names-site-0a1b2c3d.unpacked.invalid.example.org/x')).toBe('https://••••.org/••••')
+    expect(redactAddresses(`http://${HOST}/x`)).toBe('http://••••.invalid/••••')
+    expect(redactAddresses(`ipfs://${HOST}/x`)).toBe('ipfs://••••.invalid/••••')
+  })
+
+  it('changes nothing on a second pass', () => {
+    const once = redactAddresses(`integration:https://${HOST}#names and https://bank.example/x`)
+    expect(redactAddresses(once)).toBe(once)
+  })
+})

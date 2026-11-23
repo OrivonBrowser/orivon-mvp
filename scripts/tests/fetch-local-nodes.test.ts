@@ -253,13 +253,13 @@ describe('fetchLocalNode against stand-in gateways', () => {
     const refusing = await standIn(refuses)
     const silent = await standIn(sendsNothing)
     const started = Date.now()
-    const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [refusing.url, silent.url], dohEndpoints: DOH, stallMs: 200, now: () => 1000 })
-    expect(Date.now() - started).toBeLessThan(3000)
+    const failures = await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [refusing.url, silent.url], dohEndpoints: DOH, stallMs: 1000, now: () => 1000 })
+    expect(Date.now() - started).toBeLessThan(5000)
     expect(failures).toHaveLength(1)
     expect(failures[0]).toContain('swarm-node.js')
     expect(failures[0]).toContain('bafyexample')
     expect(failures[0]).toContain(`${refusing.url}: HTTP 504`)
-    expect(failures[0]).toContain(`${silent.url}: no data for 0.2 s`)
+    expect(failures[0]).toContain(`${silent.url}: no data for 1 s`)
     expect(failures[0]).toContain('ORIVON_SWARM_NODE_DIR')
     expect(failures[0]).toContain('--retry')
     expect(refusing.requests).toEqual(['/ipfs/bafyexample/swarm-node.js'])
@@ -347,17 +347,17 @@ describe('fetchLocalNode against stand-in gateways', () => {
   it('never cuts off a gateway that keeps sending, however long the file takes', async () => {
     const slow = await standIn((_request, response) => {
       response.writeHead(200)
-      const pieces = [CORE.subarray(0, 5), CORE.subarray(5, 10), CORE.subarray(10)]
+      const pieces = [0, 2, 4, 6, 8, 10].map((start, i, starts) => CORE.subarray(start, starts[i + 1]))
       const send = (): void => {
         const piece = pieces.shift()
         if (piece === undefined) { response.end(); return }
         response.write(piece)
-        setTimeout(send, 120)
+        setTimeout(send, 200)
       }
-      setTimeout(send, 120)
+      setTimeout(send, 200)
     })
     await writeFile(join(dir, 'swarm-node.js'), GLUE)
-    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [slow.url], dohEndpoints: DOH, stallMs: 300 })).toEqual([])
+    expect(await fetchLocalNode({ directory: dir, name: 'swarm-node', gateways: [slow.url], dohEndpoints: DOH, stallMs: 700 })).toEqual([])
     expect(await readFile(join(dir, 'swarm-node.core.wasm'))).toEqual(CORE)
   })
 

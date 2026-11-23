@@ -625,3 +625,43 @@ describe('CodeGrantLedger holdsAny', () => {
     expect(ledger.holdsAny('internal:browser')).toBe(false)
   })
 })
+
+describe('CodeGrantLedger declineWhileUndefined', () => {
+  it('is a Not now for one code that is set aside by name, kept apart from the one the person gave', () => {
+    const ledger = ledgerWith()
+    ledger.declineWhileUndefined(SITE, BTC)
+    expect(ledger.isDeclinedWhileUndefined(SITE, BTC)).toBe(true)
+    expect(ledger.isDeclined(SITE, BTC), 'the person said nothing to the code: it is not a decline of theirs').toBe(false)
+    expect(ledger.isDeclinedWhileUndefined(SITE, SCORE)).toBe(false)
+    expect(ledger.isDeclinedWhileUndefined(OTHER, BTC)).toBe(false)
+  })
+
+  it('ends with a grant of the code, and with the visit', () => {
+    const ledger = ledgerWith()
+    ledger.declineWhileUndefined(SITE, BTC)
+    ledger.grant(SITE, BTC, ['read'], { duration: 'this-time' })
+    expect(ledger.isDeclinedWhileUndefined(SITE, BTC)).toBe(false)
+    ledger.declineWhileUndefined(SITE, SCORE)
+    ledger.dropOrigin(SITE)
+    expect(ledger.isDeclinedWhileUndefined(SITE, SCORE)).toBe(false)
+  })
+
+  it('goes with everything held for the principal when it is forgotten', () => {
+    const ledger = ledgerWith()
+    ledger.declineWhileUndefined(SITE, BTC)
+    ledger.forgetPrincipal(SITE)
+    expect(ledger.isDeclinedWhileUndefined(SITE, BTC)).toBe(false)
+  })
+
+  it('is held for a site, an integration and an extension, and for no internal principal or string that names nobody', () => {
+    const ledger = ledgerWith()
+    for (const principal of [SITE, INTEGRATION, EXTENSION]) {
+      ledger.declineWhileUndefined(principal, BTC)
+      expect(ledger.isDeclinedWhileUndefined(principal, BTC)).toBe(true)
+    }
+    ledger.declineWhileUndefined('internal:shell', BTC)
+    ledger.declineWhileUndefined('nobody', BTC)
+    expect(ledger.isDeclinedWhileUndefined('internal:shell', BTC)).toBe(false)
+    expect(ledger.isDeclinedWhileUndefined('nobody', BTC)).toBe(false)
+  })
+})
