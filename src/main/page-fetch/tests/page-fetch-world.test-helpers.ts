@@ -43,6 +43,8 @@ export interface World {
   extraPorts: string[]
   /** Names whose lookup never answers. */
   readonly hanging: Set<string>
+  /** The sessions, by partition, that leave by a tunnel for a reason of their own (an installed app routed through its own front). */
+  readonly tunnelled: Set<string | undefined>
   /** The hosts the front was asked to decide before each request, in order. */
   readonly decided: string[]
 }
@@ -53,6 +55,7 @@ export function world (script: Script, options: Partial<Pick<PageFetchDeps<FakeS
   const state = { reported: PUBLIC, proxy: undefined as string | undefined, routed: false, decision: 'content' as NameDecision | undefined, choice: undefined as TabTunnelChoice | undefined, extraPorts: [] as string[] }
   const names: Record<string, string[]> = { 'example.com': [PUBLIC], 'other.example': [PUBLIC], 'tunnelled.example': [PUBLIC] }
   const hanging = new Set<string>()
+  const tunnelled = new Set<string | undefined>()
   const decided: string[] = []
   const record = (url: string, init: RequestInit, session: FakeSession, road: Sent['road']): Sent => {
     const entry = { url, init, partition: session.partition, road }
@@ -71,7 +74,7 @@ export function world (script: Script, options: Partial<Pick<PageFetchDeps<FakeS
       roads.push(url.href)
       const ledger = createConnectLedger({ waitMs: 10 })
       return createReadRoute({
-        routeOf: () => sessionRoute(partition, ownRouteFor),
+        routeOf: () => sessionRoute(partition, ownRouteFor, () => tunnelled.has(partition)),
         sendBy: () => async (target, init) => {
           const entry = record(target, init ?? {}, session, 'public-read')
           ledger.reached(target, state.reported)
@@ -95,7 +98,7 @@ export function world (script: Script, options: Partial<Pick<PageFetchDeps<FakeS
   }
   const read = createPageFetch(deps)
   const built = {
-    sent, roads, names, hanging, decided,
+    sent, roads, names, hanging, tunnelled, decided,
     pageFetch: async (request: Partial<PageFetchRequest> = {}) => await read({ origin: CALLER, senderId: 7, topUrl: TOP, input: 'example.com', signal: new AbortController().signal, ...request })
   }
   return Object.defineProperties(built, {

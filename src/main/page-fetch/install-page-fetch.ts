@@ -56,7 +56,7 @@ export function installPageFetch (ctx: SubsystemContext, settings: GatewaySettin
     decisionOf: (target, host) => decisionOnSession(NAME_ROUTER, askRouteOf, target, host),
     decideBeforeSend: async (target, host) => (await settledDecision(target, askRouteOf, host)).decision,
     publicRead: ({ session: target, partition, url }) => createReadRoute({
-      routeOf: () => sessionRoute(partition, ownRouteFor),
+      routeOf: () => sessionRoute(partition, ownRouteFor, () => ctx.routes?.controller.tunnelOf(target) !== undefined),
       sendBy: () => requestIn(target),
       proxyAnswerFor: async (_routeOrigin, address) => await proxyAnswerOf(target)(address),
       resolveHost: async (name) => fixtureAddress(name) ?? await electronResolveHost(name),

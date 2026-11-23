@@ -12,6 +12,7 @@ import { MAX_REDIRECTS } from '../page-fetch.js'
 import { page, PUBLIC, redirectTo, rejection, silent, text, world } from './page-fetch-world.test-helpers.js'
 
 vi.mock('../../dev/eth-resolver.js', () => ({ isDevEthName: () => false }))
+vi.mock('../../shell/app-session.js', () => ({ runsAsWebsite: () => false, appSessionPartition: (origin: string) => origin === 'https://routedapp.example' ? 'orivon-app-partition' : undefined }))
 vi.mock('../../route/outside-dns.js', () => ({ isNameOutsideDns: (host: string) => host.endsWith('.alt') }))
 
 beforeEach(() => {
@@ -165,6 +166,23 @@ describe('the route a hop is judged by', () => {
     web.choice = 'nym'
     delete web.names['example.com']
     expect((await web.pageFetch({ input: 'example.com' })).head.status).toBe(200)
+  })
+})
+
+describe('the route of the session of an installed app', () => {
+  it('is the tunnel its own session leaves by: no name is looked up here for the app\'s address, whatever the browser-wide setting says', async () => {
+    const web = world(() => page('through the app\'s tunnel'))
+    web.tunnelled.add('orivon-app-partition')
+    expect((await web.pageFetch({ input: 'routedapp.example' })).head.status).toBe(200)
+    expect(web.sent.map((sent) => sent.partition)).toEqual(['orivon-app-partition'])
+  })
+
+  it('is judged here when the app\'s session does not leave by a tunnel, as an app set to go direct: a name that resolves inside is refused', async () => {
+    setOwnRequests(ownRequests({ everywhere: true, tunnelled: () => false }))
+    const web = world(() => page('the router\'s page'))
+    web.names['routedapp.example'] = ['192.168.1.1']
+    expect(await rejection(web.pageFetch({ input: 'routedapp.example' }))).toEqual({ code: 'unavailable' })
+    expect(web.sent).toEqual([])
   })
 })
 
