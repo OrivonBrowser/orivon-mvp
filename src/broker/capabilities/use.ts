@@ -100,6 +100,9 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     return turnedOff(code) ? [] : groupsOf(principal, code, wanted)
   }
 
+  /** Whether no module defines `code` now: only an Allow answered while that was so is read as a decline of it (`record`), and a definition that arrives ends it. */
+  const isUndefined = (code: string): boolean => standards?.lookup(code) == null
+
   /** After a Not now the whole visit is declined, so every row not granted in full is, known or unknown alike: the plan says nothing about what this browser supports. */
   function planCode (principal: Principal, code: string, wanted: readonly string[] | undefined, visitDeclined: boolean): PlanCode {
     // A standard the person switched off is not asked about: the switch is the answer, so the code reads as declined and no question is put for it. A code no module defines is asked
@@ -107,7 +110,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     const declined = ledger.isDeclined(principal, code) || turnedOff(code)
     const ids = standards === undefined ? [] : pageGroups(principal, code, wanted)
     const view = ids.length === 0 ? null : standards?.describe(code)
-    if (view === null || view === undefined) return { code, known: false, groups: [], declined: declined || visitDeclined }
+    if (view === null || view === undefined) return { code, known: false, groups: [], declined: declined || visitDeclined || (isUndefined(code) && ledger.isDeclinedWhileUndefined(principal, code)) }
     const groups = ids.flatMap((id): PlanGroup[] => {
       const group = view.groups.find((candidate) => candidate.id === id)
       if (group === undefined) return []
@@ -179,7 +182,12 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
       })
     }
     // An unknown or browser-only code is stored as nothing, so it is declined instead: an Allow on it is asked once per visit, not once per request.
-    for (const row of plan.codes) if (!row.known) ledger.declineFor(principal, row.code)
+    // A code nothing defines is declined only while that is so: an install that defines it makes the next ask a question, which the person has not answered.
+    for (const row of plan.codes) {
+      if (row.known) continue
+      if (isUndefined(row.code)) ledger.declineWhileUndefined(principal, row.code)
+      else ledger.declineFor(principal, row.code)
+    }
     // A group the person was offered and switched off is an answer too: asking again at once would make the switch a delay.
     if (context.declineLeftOff !== true) return
     for (const row of plan.codes) {

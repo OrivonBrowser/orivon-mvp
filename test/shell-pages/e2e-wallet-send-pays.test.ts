@@ -107,12 +107,19 @@ async function reportOf (): Promise<{ text: string, sends: Record<string, number
 
 /**
  * No line of the report or of the log names a name or an account of a send. The resolver's namespace alone is named by the report's name router (a top-level
- * domain on the integration path, the built-in Chromium row of its group) and by its host's own lines, which no send wrote.
+ * domain on the integration path, the built-in Chromium row of its group), by its host's own lines, which no send wrote, and by the host's line for a call to the
+ * resolver that failed (`[integration-host] integration:https://<host>#<id> <call> failed (<code>)`), which names the integration and the call and carries only the browser's
+ * own words, never the integration's: that line may not hold the namespace after its principal.
  */
 function expectNoneNamed (text: string, secrets: readonly string[]): void {
   const hits = (secret: string): string[] => `${text}\n${mainOutput(app)}`.split('\n').filter((line) => line.toLowerCase().includes(secret.toLowerCase())).map((line) => line.trim().slice(0, 160))
   for (const secret of secrets) expect(hits(secret), secret).toEqual([])
-  expect(hits('fixturens').filter((line) => !/^"fixturens",?$|builtin:chromium-fixturens|integration-host fixturens/.test(line)), 'fixturens').toEqual([])
+  /** The host's line for a failed call to an integration: it names the integration's principal, then the call and the code, and the namespace appears nowhere after the principal. */
+  const failedCallLine = (line: string): boolean => {
+    const form = /\[integration-host\] integration:https:\/\/\S+#\S+ \S+ failed \(/.exec(line)
+    return form !== null && !line.slice(form.index + form[0].length).toLowerCase().includes('fixturens')
+  }
+  expect(hits('fixturens').filter((line) => !/^"fixturens",?$|builtin:chromium-fixturens|integration-host fixturens/.test(line) && !failedCallLine(line)), 'fixturens').toEqual([])
 }
 
 it('sends to a typed address: both sheets name the account, and the chain receives one transaction to it for the form\'s amount', async () => {

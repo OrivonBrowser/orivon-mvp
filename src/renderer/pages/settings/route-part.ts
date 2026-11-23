@@ -6,7 +6,7 @@ import type { NymState } from '../../../main/route/nym-status.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import { resultOf } from '../shared/proxy-words.js'
 import type { ProxyTestResult } from '../shared/proxy-words.js'
-import { removedOf, thirdPartyOf } from '../shared/tunnel-words.js'
+import { failingReasonOf, removedOf, thirdPartyOf } from '../shared/tunnel-words.js'
 import type { SettingsPart } from './settings-parts.js'
 
 const NYM_STATES = ['off', 'idle', 'connecting', 'ready', 'failed', 'unavailable'] as const
@@ -83,6 +83,8 @@ export class RoutePart implements SettingsPart {
   heldOn = false
   /** The tunnel integration that is active, offered as a third choice of the default tunnel; null while none is. */
   thirdParty: ThirdPartyTunnelView | null = null
+  /** Why that tunnel integration is failing, while it is; null while it works. */
+  thirdPartyFailing: string | null = null
   /** The last move from a tunnel integration that went away to a built-in tunnel, while main still tells it. */
   removed: TunnelRemoved | null = null
   /** While no tunnel integration is active: the built-in tunnel its sites go through now. */
@@ -103,16 +105,18 @@ export class RoutePart implements SettingsPart {
         const reply = await this.bridge.request('route', { type: 'list' }) as { rows?: unknown } | undefined
         this.rows = Array.isArray(reply?.rows) ? reply.rows as TunnelRowView[] : []
         try {
-          const status = await this.bridge.request('route', { type: 'status' }) as { nym?: unknown, unreadable?: unknown, thirdParty?: unknown, removed?: unknown, fallbackKind?: unknown } | undefined
+          const status = await this.bridge.request('route', { type: 'status' }) as { nym?: unknown, unreadable?: unknown, thirdParty?: unknown, thirdPartyFailing?: unknown, removed?: unknown, fallbackKind?: unknown } | undefined
           this.nym = nymStateOf(status?.nym)
           this.heldOn = status?.unreadable === true
           this.thirdParty = thirdPartyOf(status?.thirdParty)
+          this.thirdPartyFailing = this.thirdParty === null ? null : failingReasonOf(status?.thirdPartyFailing)
           this.removed = removedOf(status?.removed)
           this.fallbackKind = status?.fallbackKind === 'socks5' ? 'socks5' : 'nym'
         } catch {
           this.nym = { state: 'off' }
           this.heldOn = false
           this.thirdParty = null
+          this.thirdPartyFailing = null
           this.removed = null
           this.fallbackKind = 'nym'
         }

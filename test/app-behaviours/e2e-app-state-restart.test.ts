@@ -1,6 +1,8 @@
 // What an app stores in the browser comes back after the browser restarts. Two launches on one profile: the
 // first writes into IndexedDB, localStorage, a non-extractable key, the origin private file system and the app's
-// own files; the second reads all of it back from a fresh process. Every check carries the id of the behaviour it protects, so a failure
+// own files; the second reads all of it back from a fresh process. Bytes an app sealed with `orivon.secrets` are kept
+// to the same rule, and only while a keyring keeps the identity: a test build gets one from ORIVON_TEST_PASSWORD_KEYRING=1,
+// and a Linux run without it has none. Every check carries the id of the behaviour it protects, so a failure
 // names what an app would lose (test/app-behaviours/catalogue.md).
 //
 // The page is a bare loopback origin made an app by the developer-only grant, so the e2e build is required:
@@ -22,6 +24,8 @@ afterAll(async () => {
 })
 
 const MANIFEST = appManifest('state-restart', { fs: { quotaBytes: 1_048_576 } })
+const SECRETS_MANIFEST = appManifest('secrets-restart', { secrets: {} })
+const KEYRING = { ORIVON_TEST_PASSWORD_KEYRING: '1' }
 
 // 300,000 bytes in three writes through one writable: more than a page of the file system's own buffering, and every
 // byte value, so a store that truncates, pads or re-encodes shows in the digest.
@@ -137,3 +141,61 @@ it('[app:indexeddb-survives-restart] [app:localstorage-survives-restart] [app:no
     await rm(profile, { recursive: true, force: true })
   }
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:secrets-open-after-restart] bytes sealed with orivon.secrets open after a restart while a keyring keeps the identity', async () => {
+  const first = await launchShell({ env: KEYRING })
+  const profile = profileDirOf(first.app)
+  if (profile === undefined) throw new Error('the launcher did not report a profile directory')
+  let live: ElectronApplication | undefined = first.app
+  try {
+    await runPhase('sealed bytes across a restart', async (check) => {
+      await grantApp(first.app, server.origin, SECRETS_MANIFEST, [{ capability: 'secrets', patterns: [] }])
+      const view = await visit(first.app, first.chrome, `${server.origin}/`)
+      const sealed = await pageCall(server, view, async () => {
+        const orivon = (window as unknown as { orivon: { secrets: { available: () => Promise<boolean>, encrypt: (p: Uint8Array) => Promise<Uint8Array> } } }).orivon
+        const available = await orivon.secrets.available()
+        const cipher = await orivon.secrets.encrypt(new TextEncoder().encode('sealed before the restart'))
+        return { available, cipher: Array.from(cipher) }
+      })
+      check('[app:secrets-open-after-restart] the identity is kept, so the app may seal', sealed.available)
+      await closeElectron(first.app, { keepProfile: true })
+      live = undefined
+
+      const second = await launchShell({ reuseProfile: profile, env: KEYRING })
+      live = second.app
+      await grantApp(second.app, server.origin, SECRETS_MANIFEST, [{ capability: 'secrets', patterns: [] }])
+      const again = await visit(second.app, second.chrome, `${server.origin}/`)
+      const opened = await pageCall(server, again, async (cipher: readonly number[]) => {
+        const orivon = (window as unknown as { orivon: { secrets: { available: () => Promise<boolean>, decrypt: (c: Uint8Array) => Promise<Uint8Array> } } }).orivon
+        const available = await orivon.secrets.available()
+        const plain = await orivon.secrets.decrypt(Uint8Array.from(cipher)).then((bytes) => new TextDecoder().decode(bytes), (error: unknown) => `decrypt failed: ${(error as { code?: string }).code ?? String(error)}`)
+        return { available, plain }
+      }, sealed.cipher)
+      check('[app:secrets-open-after-restart] the identity is still kept after the restart', opened.available)
+      check('[app:secrets-open-after-restart] what the app sealed before the restart opens', opened.plain === 'sealed before the restart', opened.plain)
+    })
+  } finally {
+    if (live !== undefined) await closeElectron(live)
+    await rm(profile, { recursive: true, force: true })
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it.skipIf(process.platform !== 'linux')('[app:secrets-unavailable-without-a-keyring] orivon.secrets is unavailable and refuses to seal when no keyring keeps the identity', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    await runPhase('sealing without a keyring', async (check) => {
+      await grantApp(app, server.origin, SECRETS_MANIFEST, [{ capability: 'secrets', patterns: [] }])
+      const view = await visit(app, chrome, `${server.origin}/`)
+      const outcome = await pageCall(server, view, async () => {
+        const orivon = (window as unknown as { orivon: { secrets: { available: () => Promise<boolean>, encrypt: (p: Uint8Array) => Promise<Uint8Array> } } }).orivon
+        const available = await orivon.secrets.available()
+        const code = await orivon.secrets.encrypt(new TextEncoder().encode('lost at the restart')).then(() => 'sealed', (error: unknown) => (error as { code?: string }).code ?? String(error))
+        return { available, code }
+      })
+      check('[app:secrets-unavailable-without-a-keyring] available() says false', !outcome.available)
+      check('[app:secrets-unavailable-without-a-keyring] encrypt is refused as unavailable', outcome.code === 'unavailable', outcome.code)
+    })
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

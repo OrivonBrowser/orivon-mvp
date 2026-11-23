@@ -48,6 +48,31 @@ describe('createCodeGrantPrompt: the question', () => {
     expect(specOf().choices?.map((choice) => [choice.id, choice.on, choice.risk])).toEqual([['r0', true, 'medium'], ['r1', true, 'low']])
   })
 
+  describe('a code no module defines', () => {
+    const unknown = (code: string): CodeGrantPlan => ({ origin: ORIGIN, unasked: true, codes: [{ code, known: false, declined: false, groups: [] }] })
+    const none: FactsOf = () => undefined
+
+    it('is worded as the site\'s own when the code names the asking site as its definer', async () => {
+      askQuestion.mockResolvedValueOnce(pressed(0))
+      await createCodeGrantPrompt({ factsOf: none })(ORIGIN, unknown('QUOTE_0_1@bisq.eth'), caller(), signal())
+      expect(specOf().choices?.[0]?.message).toBe('Use QUOTE_0_1@bisq.eth, a standard bisq.eth defines')
+    })
+
+    it('keeps the generic words for a code another host defines, a code with no definer, and a subdomain of the site', async () => {
+      askQuestion.mockResolvedValue(pressed(0))
+      for (const code of ['QUOTE_0_1@other.eth', 'QUOTE_0_1', 'QUOTE_0_1@sub.bisq.eth']) {
+        await createCodeGrantPrompt({ factsOf: none })(ORIGIN, unknown(code), caller(), signal())
+        expect(specOf(askQuestion.mock.calls.length - 1).choices?.[0]?.message, code).toBe(`Use ${code}, a standard this browser does not describe`)
+      }
+    })
+
+    it('keeps the generic words for a code some module defines that no page may use', async () => {
+      askQuestion.mockResolvedValueOnce(pressed(0))
+      await createCodeGrantPrompt({ factsOf })(ORIGIN, unknown('QUOTE_0_1@bisq.eth'), caller(), signal())
+      expect(specOf().choices?.[0]?.message).toBe('Use QUOTE_0_1@bisq.eth, a standard this browser does not describe')
+    })
+  })
+
   it('draws the asker\'s score beside the origin, and nothing while it is pending', async () => {
     askQuestion.mockResolvedValue(pressed(0))
     await createCodeGrantPrompt({ factsOf, softeningFor: answering({ level: undefined, badge: { level: 3, by: 'Attila' } }) })(ORIGIN, plan([['read', 2]]), caller(), signal())
