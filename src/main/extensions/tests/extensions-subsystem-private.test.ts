@@ -146,7 +146,7 @@ describe('extensionsSubsystem', () => {
     })
 
     it('is never loaded, and is switched off in the registry so it stays off at the next start', async () => {
-      await extensionsSubsystem.afterReady!(ctx(false))
+      await start(false)
       expect(loadExtension).toHaveBeenCalledTimes(1)
       expect(loadExtension).toHaveBeenCalledWith('/slot/1', { allowFileAccess: false })
       expect(registryNow.map((entry) => [entry.id, entry.enabled])).toEqual([[PLAIN.id, true], [CARRIED.id, false]])
@@ -154,13 +154,13 @@ describe('extensionsSubsystem', () => {
     })
 
     it('is left out in a private runtime as well, from the copy of the list the profile kept', async () => {
-      await extensionsSubsystem.afterReady!(ctx(true))
+      await start(true)
       expect(loadExtension).toHaveBeenCalledTimes(1)
       expect(registryNow.find((entry) => entry.id === CARRIED.id)?.enabled).toBe(false)
     })
 
     it('cannot be switched on while the list names it, and the page is told why', async () => {
-      await extensionsSubsystem.afterReady!(ctx(false))
+      await start(false)
       await expect(published.setEnabled(CARRIED.id, true)).rejects.toThrow('It reads every page.')
       expect(registryNow.find((entry) => entry.id === CARRIED.id)?.enabled).toBe(false)
       expect(published.revocationOf(CARRIED)).toBe('It reads every page.')
@@ -172,6 +172,7 @@ describe('extensionsSubsystem', () => {
       listNow = { issued: 0, entries: [] }
       const running = ctx(false)
       await extensionsSubsystem.afterReady!(running)
+      await extensionsSubsystem.afterWindow!(running)
       expect(registryNow.map((entry) => entry.enabled)).toEqual([true, true])
       running.integrations = { revocationFor: (subject: { hashes: string[] }) => subject.hashes.includes(FILE_HASH) ? 'It reads every page.' : undefined }
       expect(await published.turnOffRevoked()).toEqual([CARRIED.id])
