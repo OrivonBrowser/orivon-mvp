@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Socks5Probe } from '../../../broker/route/socks5-probe.js'
-import { routeDomain, testTunnel } from '../route-domain.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { activeTunnelFailing, routeDomain, testTunnel } from '../route-domain.js'
 import type { RouteSwitch } from '../route-switch.js'
 import type { RouteDomainDeps } from '../route-domain.js'
 
@@ -123,5 +124,44 @@ describe('testTunnel', () => {
     expect(probe).toHaveBeenCalledWith({ host: '127.0.0.1', port: 9150 })
     expect(await testTunnel('nym', { proxy: () => '', probe, nym: NYM_OFF })).toEqual({ nym: true, ok: true, ms: 1234 })
     expect(await testTunnel('socks5', { proxy: () => '', probe, nym: NYM_OFF })).toEqual({ ok: false, reason: 'no-proxy' })
+  })
+})
+
+describe('why the active tunnel integration is failing', () => {
+  const TUNNEL = { type: 'tunnel', principal: 'integration:https://tunnel.example#relay' } as unknown as IntegrationEntry
+  const OTHER = { type: 'tunnel', principal: 'integration:https://other.example#relay' } as unknown as IntegrationEntry
+  const NODE = { type: 'network-node', principal: 'integration:https://tunnel.example#relay' } as unknown as IntegrationEntry
+  const FAILING = { status: 'failing', reason: 'the tunnel\'s code failed', since: 1, strikes: 3 } as const
+  const active = { principal: TUNNEL.principal as string }
+
+  it('is the reason the row of the active tunnel gives, and nothing while the row works or waits', () => {
+    expect(activeTunnelFailing(() => [OTHER, TUNNEL], () => FAILING, active)).toBe('the tunnel\'s code failed')
+    expect(activeTunnelFailing(() => [TUNNEL], () => ({ status: 'working' }), active)).toBeUndefined()
+    expect(activeTunnelFailing(() => [TUNNEL], () => ({ status: 'needs-setup', reason: 'x' }), active)).toBeUndefined()
+  })
+
+  it('reads the row of the tunnel that is active, not another tunnel\'s, and not another type\'s of the same principal', () => {
+    const asked: string[] = []
+    const healthOf = (entry: IntegrationEntry) => { asked.push(entry.type); return FAILING }
+    expect(activeTunnelFailing(() => [OTHER, NODE], healthOf, active)).toBeUndefined()
+    expect(asked).toEqual([])
+    expect(activeTunnelFailing(() => [OTHER, NODE, TUNNEL], healthOf, active)).toBe('the tunnel\'s code failed')
+    expect(asked).toEqual(['tunnel'])
+  })
+
+  it('is undefined with no active tunnel and with no health to ask', () => {
+    expect(activeTunnelFailing(() => [TUNNEL], () => FAILING, undefined)).toBeUndefined()
+    expect(activeTunnelFailing(() => [TUNNEL], undefined, active)).toBeUndefined()
+  })
+
+  it('goes into the status the page is sent, beside the tunnel and only while there is one', async () => {
+    const make = (thirdParty: { name: string, origin: string } | undefined, failing: string | undefined) => routeDomain({
+      proxy: () => '', kind: () => 'integration', probe: async () => ({ ok: true, authentication: 'none' }), nym: NYM_OFF,
+      routeSwitch: { rows: () => [], removeSiteStorage: async () => true }, thirdParty: () => thirdParty, thirdPartyFailing: () => failing
+    })
+    const tunnel = { name: 'Relay', origin: 'https://tunnel.example' }
+    expect(await make(tunnel, 'the tunnel\'s code failed').handle({ type: 'status' }, CALLER)).toMatchObject({ thirdParty: tunnel, thirdPartyFailing: 'the tunnel\'s code failed' })
+    expect(await make(tunnel, undefined).handle({ type: 'status' }, CALLER)).not.toHaveProperty('thirdPartyFailing')
+    expect(await make(undefined, 'the tunnel\'s code failed').handle({ type: 'status' }, CALLER)).not.toHaveProperty('thirdPartyFailing')
   })
 })

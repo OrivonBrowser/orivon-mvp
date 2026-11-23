@@ -107,6 +107,34 @@ describe('a stream the browser asks for', () => {
     expect(closed()).toBe(true)
   })
 
+  it('carries the code and the cleaned words a refusal gave, and drops a code that is not one of the spellings', async () => {
+    const { tunnel, posted, settle } = stand()
+    tunnel.bridge.provide(async (_socket, target, opened) => {
+      if (target.port === 443) opened(false, 'unavailable', '  this tunnel\n holds no   network ')
+      else if (target.port === 444) opened(false, 'ECONNREFUSED', { not: 'text' })
+      else opened(false, 'denied', 'x'.repeat(5000))
+    })
+    posted.length = 0
+    tunnel.open(OPEN)
+    tunnel.open({ ...OPEN, id: 6, port: 444 })
+    tunnel.open({ ...OPEN, id: 7, port: 445 })
+    await settle()
+    expect(posted).toEqual([
+      { type: 'tunnel-opened', id: 5, ok: false, failure: 'unavailable', detail: 'this tunnel holds no network' },
+      { type: 'tunnel-opened', id: 6, ok: false },
+      { type: 'tunnel-opened', id: 7, ok: false, failure: 'denied', detail: 'x'.repeat(2048) }
+    ])
+  })
+
+  it('sends no failure with a stream that opened, whatever the opener passed', async () => {
+    const { tunnel, posted, settle } = stand()
+    tunnel.bridge.provide(async (_socket, _target, opened) => { opened(true, 'denied', 'it opened') })
+    posted.length = 0
+    tunnel.open(OPEN)
+    await settle()
+    expect(posted).toEqual([{ type: 'tunnel-opened', id: 5, ok: true }])
+  })
+
   it('says it is not opened when the port never arrives, and never runs the opener', async () => {
     const run = vi.fn<TunnelRun>(async () => {})
     const { tunnel, posted, settle } = stand({ waitForPort: async () => await Promise.reject(new Error('no port')) })

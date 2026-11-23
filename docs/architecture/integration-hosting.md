@@ -179,6 +179,7 @@ left out until the minute ends).
 | Line | When |
 |---|---|
 | `[integration-host] <principal> <code>.<function> failed (<kind>)` and, when there are words, `: <words>` | A function of the integration threw or refused. `<code>` is the code the document provided and `<kind>` the code the function gave (`invalid`, `limit`, `unavailable`, ...). `<words>` is the message it threw or passed to `refuse(...)`, on one line and cut at 2,048 characters, **only for a folder loaded through Integrations > Unpacked**: for any other integration the line ends at the kind, because that text is the integration's own and a name resolver's message can hold the name the person looked up. The browser's own words are written for every integration, for a call it ended: `the integration did not answer before the call's deadline` (`timeout`), `the integration has not provided this code: its document did not call provide for it`, `too many calls in flight on this host` (`limit`) |
+| `[integration-host] <principal> tunnel connection to <kind> failed (<code>): <reason>` | A connection a tunnel integration was asked to open was refused by its code or not answered in time. `<kind>` is the kind of what the browser was asked to reach (`a name`, `a public address`, `a local network`, `this computer`, `a reserved address`), never the host; `<code>` the code the open ended with (`unreachable`, `timeout`); `<reason>` the browser's own words from the [tunnel failure table](#tunnels), without any text the tunnel's code gave (`the tunnel's code refused a connection (<code>)`, `the tunnel's code failed`, `the tunnel's code did not answer in time`, the reason for an address kind). **For a folder loaded through Integrations > Unpacked only**, `<reason>` is the one the person's pages show, with the code's words quoted, followed by `; the code said: "<words>"` when the code gave words that those do not already quote (up to 2,048 characters): the code's text is the integration's own and may quote a name the person looked up. Twenty lines a minute for each tunnel, and one line says the rest are left out |
 | `[integration-host] <principal> use(<CODE>) -> null: not granted` | The integration asked for a handle on a code that a provider answers, and the person has not granted it (or denied it) |
 | `[integration-host] <principal> use(<CODE>) -> null: unavailable, nothing answers this code` | The integration asked for a handle on a code that nothing installed answers |
 | `[integration-host] <principal> use(<codes>) failed (<kind>)` and `... call of <CODE>.<function> failed (<kind>)` | The browser failed while answering a `use`, or a call the integration made through another code |
@@ -254,7 +255,26 @@ route providers and fronts that carry a tunnel carry this one. It listens on loo
 each start, so another program on this computer is never carried. The user name a stream signs in with is the isolation name the
 route made for its identity; the server keys it again under a secret of the profile with the integration's principal, which is the
 token `open` receives. Two identities get different tokens, one identity the same token on every stream, and two tunnel integrations
-never see the same one. A stream asked for a destination on the local network is refused by the broker when the integration dials it.
+never see the same one. A relay reaches public addresses only: its sockets are the integration's `orivonIntegration.net`, which the broker holds to the public internet, so a relay whose code
+connects to this computer (a local Tor or SOCKS entry at `127.0.0.1`, or `0.0.0.0`) or to a local network address is refused as every integration is, and the connection through the tunnel
+fails. A program on this computer that carries traffic, such as a local Tor, is the person's own proxy in Settings > Tunnels (a SOCKS5 address), not a tunnel integration.
+
+**What the person sees when connections through a tunnel fail.** The tab shows `ERR_TUNNEL_CONNECTION_FAILED` and sends the person to Settings > Tunnels. The tunnel's row in Integrations > Tunnel and
+its details page read `Failing: <reason>`, and Settings > Tunnels says `<name> is failing: <reason>.` under the default tunnel, from the same record. A tunnel is failing when three connections it was asked to open
+were refused by its code, or not answered before the browser's deadline, with none carried between them, inside ten minutes (the strikes of every other integration, `src/integrations/strikes.ts`);
+one connection that is carried clears them, so a tunnel that fails one connection in three is never marked failing. A connection that ended for another reason (the client left, too many streams, the host
+went away) counts for nothing. The reason is the latest refusal's:
+
+| What the relay's code did | The reason |
+|---|---|
+| Connected to this computer, a local network address or a reserved address, and the broker refused it | `the tunnel's code tried to connect to this computer, and a tunnel reaches public addresses only` (`a local network`, `a reserved address`) |
+| Threw an error with a code, or passed one to `refuse(...)` | `the tunnel's code refused a connection (<code>): "<words>"`, the words cleaned to one line and cut at 120 characters, quoted as the tunnel's own |
+| Threw an error with no code | `the tunnel's code failed`; its words are in the log only, and only for a folder loaded for testing |
+| Did not answer before the deadline | `the tunnel's code did not answer in time` |
+
+A refusal for an address kind is read only when the host's own `net` refused a literal address (or a `localhost` name) during the connection that then failed: a name that resolves to a private address
+is refused as an unresolved name, whose words and code are those of a name that does not exist, so nothing here says which names the person's own network answers. The relay is told what it always was, `denied`
+or `unreachable`; the kind is for the person's pages and the log.
 
 A stream does not travel on the host's channel. The browser asks for one with `tunnel-open { id, host, port, isolation }` and the
 document answers `tunnel-opened { id, ok }`; the stream's bytes travel on a port made for it, which only the host's main frame
@@ -289,7 +309,7 @@ is dropped and its ports are closed. The types and their validators are in
 | `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving?, stream? }` | from the document | The integration's `use` and the calls of its handles. With `stream`, a call of a function that streams its result: no `answer` comes back, and the document reads the stream with `pull`. |
 | `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
 | `pull { id }`, `cancel { id }`, `step { id, ok, done, value \| code }` | from the document, to the document | A stream the document opened with a `call-code` with `stream`: each `pull` is one read and its `step` the answer (a refusal of the call is the answer to the first `pull`); `cancel` ends the stream. |
-| `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. The stream's bytes are on a port of their own. |
+| `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok, failure?, detail? }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. When it did not, the code its opener refused with (one of the codes of `OrivonErrorCode`) and its words (cleaned, cut at 2,048 characters) may follow; neither is ever given to the client of the connection. The stream's bytes are on a port of their own. |
 
 - **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
   `'invalid'` and struck. The integration is sent its call's id, code, function, arguments, depth and deadline, and no party.

@@ -111,7 +111,7 @@ describe('a stream the page opens', () => {
     const registered: TunnelRun[] = []
     const made = fakeTcp()
     stand(bridgeWith(registered), made.tcp).provideTunnel?.(open)
-    const opened = vi.fn<(ok: boolean) => void>()
+    const opened = vi.fn<(ok: boolean, code?: unknown, words?: unknown) => void>()
     return { made, opened, done: registered[0]!({} as never, TARGET, opened) }
   }
 
@@ -160,15 +160,39 @@ describe('a stream the page opens', () => {
   })
 
   it.each([
-    ['rejects', async () => await Promise.reject(new Error('could not open'))],
-    ['returns nothing', async () => await Promise.resolve(undefined)],
-    ['returns streams of another kind', async () => await Promise.resolve({ readable: {}, writable: {} })],
-    ['returns only half a stream', async () => await Promise.resolve({ readable: new ReadableStream() })]
-  ])('says it did not open and closes the socket when the opener %s', async (_name, open) => {
+    ['rejects', async () => await Promise.reject(new Error('could not open')), undefined, 'could not open'],
+    ['returns nothing', async () => await Promise.resolve(undefined), undefined, 'the opener returned no stream'],
+    ['returns streams of another kind', async () => await Promise.resolve({ readable: {}, writable: {} }), undefined, 'the opener returned no stream'],
+    ['returns only half a stream', async () => await Promise.resolve({ readable: new ReadableStream() }), undefined, 'the opener returned no stream']
+  ])('says it did not open, with what it can say why, and closes the socket when the opener %s', async (_name, open, code, words) => {
     const { made, opened, done } = await run(open)
     await done
-    expect(opened).toHaveBeenCalledExactlyOnceWith(false)
+    expect(opened).toHaveBeenCalledExactlyOnceWith(false, code, words)
     expect(made.closeCount()).toBe(1)
+  })
+
+  it('passes on the code and the message a refusal carries, and cuts a message that is far too long', async () => {
+    const refused = Object.assign(new Error('this tunnel holds no network'), { code: 'unavailable' })
+    const first = await run(async () => await Promise.reject(refused))
+    await first.done
+    expect(first.opened).toHaveBeenCalledExactlyOnceWith(false, 'unavailable', 'this tunnel holds no network')
+    const long = await run(async () => await Promise.reject(Object.assign(new Error('x'.repeat(100_000)), { code: 'c'.repeat(500) })))
+    await long.done
+    expect(long.opened.mock.calls[0]?.[1]).toBe('c'.repeat(64))
+    expect((long.opened.mock.calls[0]?.[2] as string).length).toBe(4096)
+  })
+
+  it('takes nothing from a refusal that is no text, or whose properties throw, and still says it did not open', async () => {
+    const hostile = { get code (): string { throw new Error('a getter that runs page code') }, get message (): string { throw new Error('another') } }
+    const thrownByGetter = await run(async () => await Promise.reject(hostile))
+    await thrownByGetter.done
+    expect(thrownByGetter.opened).toHaveBeenCalledExactlyOnceWith(false, undefined, undefined)
+    const odd = await run(async () => await Promise.reject({ code: 7, message: { not: 'text' } }))
+    await odd.done
+    expect(odd.opened).toHaveBeenCalledExactlyOnceWith(false, undefined, undefined)
+    const bare = await run(async () => await Promise.reject('just a string'))
+    await bare.done
+    expect(bare.opened).toHaveBeenCalledExactlyOnceWith(false, undefined, undefined)
   })
 
   it('cancels a stream that arrives after the browser gave the connection up, and says it did not open', async () => {
@@ -182,7 +206,7 @@ describe('a stream the page opens', () => {
     await settle()
     deliver({ readable, writable })
     await done
-    expect(opened).toHaveBeenCalledExactlyOnceWith(false)
+    expect(opened).toHaveBeenCalledExactlyOnceWith(false, undefined, undefined)
     expect(cancel).toHaveBeenCalledOnce()
     expect(abort).toHaveBeenCalledOnce()
   })
