@@ -3,7 +3,8 @@
 // no definition of the code, the question says who defines it and why nothing answers, Allow on this site leaves the page `null`, and
 // asking again in the same visit draws no question; once the person adds what the site brings, the next ask draws the real question
 // and the page is given a handle that answers, with no restart. A node marked to run on the fly does not change that: the code has
-// no definition in the browser, so nothing is offered to run for the site alone, and nothing is chosen or started.
+// no definition in the browser, so nothing is offered to run for the site alone, and nothing is chosen or started. A call that starts the
+// site's own node waits for the node's page to call `provide`; one whose deadline comes before that is a timeout for the page and in the log.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-site-defined-code.test.ts
 import { existsSync } from 'node:fs'
@@ -13,7 +14,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { ownCodeOf, ownCodeSiteFiles } from '../apps/integrations/own-code-site/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf, launchPhase, runsAsApp, startRig } from '../web3/app-update-support.js'
@@ -24,6 +25,13 @@ import { readRows, waitMissingProviderSheet } from './use-support.js'
 
 const OWN = 'ownsite.eth'
 const FLY = 'flysite.eth'
+// Two sites whose node runs on the fly and calls `provide` after a pause, as a page that sets itself up first does. LATE answers within the
+// function's deadline; SLOW keeps the function's deadline shorter than its pause, so the first call ends at the deadline.
+const LATE = 'latesite.eth'
+const LATE_PAUSE_MS = 1_500
+const SLOW = 'slowsite.eth'
+const SLOW_PAUSE_MS = 3_000
+const SLOW_DEADLINE_MS = 1_500
 // The question names a site by the address its files came from.
 const FLY_SHOWN = `ipfs://${FLY}`
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + 600_000
@@ -37,9 +45,11 @@ let chrome: Page
 beforeAll(async () => {
   rig = await startRig({
     own: await withDeclaredTree(ownCodeSiteFiles(OWN)),
-    fly: await withDeclaredTree(ownCodeSiteFiles(FLY, { onTheFly: true }))
+    fly: await withDeclaredTree(ownCodeSiteFiles(FLY, { onTheFly: true })),
+    late: await withDeclaredTree(ownCodeSiteFiles(LATE, { onTheFly: true, provideDelayMs: LATE_PAUSE_MS, deadlineMs: 10_000 })),
+    slow: await withDeclaredTree(ownCodeSiteFiles(SLOW, { onTheFly: true, provideDelayMs: SLOW_PAUSE_MS, deadlineMs: SLOW_DEADLINE_MS }))
   }, {})
-  app = await launchPhase(rig, { names: { [OWN]: 'own', [FLY]: 'fly' } })
+  app = await launchPhase(rig, { names: { [OWN]: 'own', [FLY]: 'fly', [LATE]: 'late', [SLOW]: 'slow' } })
   chrome = findChrome(app)
   await stubNativeDialogs(app)
 }, 240_000)
@@ -193,5 +203,47 @@ it('[app:use-own-code-on-the-fly-after-its-standard-is-added] once the site\'s s
   const price = await priceOf(FLY, 'shop.og')
   expect(price?.value?.usd, `and the site's own node answers (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
   expect((await seam<string[]>(app, 'live')).filter((live) => live.includes(`https://${FLY}`)), 'from a host that runs for the site alone').toEqual([principal])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, TEST_TIMEOUT_MS)
+
+/** Takes a site whose standard is added to the answer of its own node: the question allowed, the sheet continued, and the page holding the handle. Nothing has been called yet, so the host has not started. */
+async function holdHandleOfOwnNode (host: string): Promise<void> {
+  await openSite(host)
+  await install(host, ['quote-standard'])
+  const allowed = await askAndAllow(host)
+  expect(allowed.state?.handle, 'nothing answers yet, so the page is answered null and the sheet follows').toBeNull()
+  await waitMissingProviderSheet(app)
+  await answerQuestion(app, 'Continue')
+  await postUse(host)
+  expect((await settled(host))?.handle, 'the next ask is given the handle').toEqual({ code: ownCodeOf(host), functions: ['price'] })
+  expect((await seam<string[]>(app, 'live')).filter((live) => live.includes(`https://${host}`)), 'no host runs before the first call').toEqual([])
+}
+
+/** The lines the log has, so far, of the failed calls of the code of `host`'s own node. */
+const failedCallsOf = (host: string): string[] => mainOutput(app).split('\n').filter((line) => line.includes(`[integration-host] ${integrationPrincipal(`https://${host}`, 'quote') ?? ''} ${ownCodeOf(host)}.price failed`))
+
+it('[app:use-call-waits-for-the-page-of-the-node-it-starts] the first call to the site\'s own node, which the call starts, waits for the node\'s page to call provide and is answered by it, with nothing in the log', async () => {
+  await holdHandleOfOwnNode(LATE)
+  const price = await priceOf(LATE, 'shop.og')
+  expect(price?.value?.usd, `the first call is answered after the node's page provided (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
+  expect(failedCallsOf(LATE), 'and no failed call is in the log').toEqual([])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, TEST_TIMEOUT_MS)
+
+it('[app:use-call-past-its-deadline-while-a-node-starts-is-a-timeout] a call whose deadline comes before the node\'s page called provide is told timeout, the log says the same and why, and a call made after the page provided is answered', async () => {
+  const principal = integrationPrincipal(`https://${SLOW}`, 'quote') ?? ''
+  await holdHandleOfOwnNode(SLOW)
+  const first = await priceOf(SLOW, 'shop.og')
+  expect(first?.error, `the first call is told timeout (the page was left with ${JSON.stringify(first)})`).toBe('timeout')
+  expect(await waitFor(async () => failedCallsOf(SLOW).length > 0, 10_000), 'and the log says it failed').toBe(true)
+  const lines = failedCallsOf(SLOW)
+  expect(lines, 'once, as a timeout, naming the deadline and not a document that never provided').toHaveLength(1)
+  expect(lines[0]).toMatch(/ failed \(timeout\): the call's deadline came (while the integration's host was still starting|before the integration's document called provide for this code)$/)
+
+  expect(await waitFor(async () => (await seam<string[]>(app, 'live')).includes(principal), 30_000), 'the node\'s host went on starting after the call ended').toBe(true)
+  await new Promise<void>((resolve) => { setTimeout(resolve, SLOW_PAUSE_MS + 2_500) })
+  const later = await priceOf(SLOW, 'shop.og')
+  expect(later?.value?.usd, `a call made once the page provided is answered (the page was left with ${JSON.stringify(later)})`).toBe('12.50')
+  expect(failedCallsOf(SLOW), 'and adds no line').toEqual(lines)
   expect(await noNativeDialogs(app)).toEqual([])
 }, TEST_TIMEOUT_MS)
