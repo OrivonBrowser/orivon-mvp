@@ -127,7 +127,7 @@ export function closeParkedViews (record: TabRecord): void {
  * (page-referrer-policy.ts, for the move at `did-navigate`). A view that carries the old list and loads `target` after it sends it
  * too, and one that loads nothing has none to send.
  *
- * `carryStorage`: when the page the tab shows is of `target`'s origin and the swap does not cross a route (`storageMayCrossSwap`), its
+ * `carryStorage`: when the page the tab shows is of `target`'s origin, has no opener, and the swap does not cross a route (`storageMayCrossSwap`), its
  * sessionStorage goes to the new view, which a parked view that returns already holds. Reading it takes a moment of the old page's
  * time, so the swap is made once the page has answered, and not at all when the tab has moved on by then (./DESIGN.md says why). */
 export function repartitionView (
@@ -145,7 +145,9 @@ export function repartitionView (
   const oldView = record.view
   const dashboard = step && target === host.dashboardUrl
   const parkedFits = dashboard ? false : parkedViewFor(record, nextPartition, appTabArgsFor(target, host.broker), target)?.fits === true
-  if (!carryStorage || step || dashboard || parkedFits || !showsOriginOf(oldView.webContents, target) || !storageMayCrossSwap(target, record.partition, nextPartition, record.tunnelChoice)) {
+  // A page that still has an opener runs its scripts, with that opener, for as long as the swap waits: a swap made to cut it must not wait.
+  const hasOpener = !oldView.webContents.isDestroyed() && oldView.webContents.opener !== null && oldView.webContents.opener !== undefined
+  if (!carryStorage || step || dashboard || parkedFits || hasOpener || !showsOriginOf(oldView.webContents, target) || !storageMayCrossSwap(target, record.partition, nextPartition, record.tunnelChoice)) {
     swapView(id, record, target, nextPartition, step, referrer, undefined)
     return
   }

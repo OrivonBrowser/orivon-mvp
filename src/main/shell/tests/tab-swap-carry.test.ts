@@ -19,6 +19,7 @@ interface FakeWebContents extends EventEmitter {
   isCurrentlyAudible: ReturnType<typeof vi.fn>
   send: ReturnType<typeof vi.fn>
   mainFrame: { url: string }
+  opener: { url: string } | null
 }
 
 interface RecordedView {
@@ -57,6 +58,7 @@ function makeFakeWebContents (): FakeWebContents {
   emitter.isCurrentlyAudible = vi.fn(() => false)
   emitter.send = vi.fn()
   emitter.mainFrame = { url: '' }
+  emitter.opener = null
   return emitter
 }
 
@@ -304,6 +306,16 @@ describe('a swap after the page committed carries its sessionStorage to the view
   it('swaps at once, asking nothing, when the page left is of another origin: its storage is not the new page\'s', () => {
     const { manager, site } = letIn()
     showing(site, 'https://elsewhere.example/page')
+    site.webContents.emit('did-navigate', {}, `${SITE}/start`)
+    expect(site.webContents.send).not.toHaveBeenCalled()
+    expect(createdViews).toHaveLength(2)
+    expect(manager.activeWebContents()).toBe(viewAt(1).webContents)
+    expect(argsOf(viewAt(1))).toEqual(['--orivon-app-tab'])
+  })
+
+  it('swaps at once, asking nothing, for a popup that still has its opener: the page it committed would run with that opener while the swap waited', () => {
+    const { manager, site } = letIn()
+    site.webContents.opener = { url: 'https://elsewhere.example/page' }
     site.webContents.emit('did-navigate', {}, `${SITE}/start`)
     expect(site.webContents.send).not.toHaveBeenCalled()
     expect(createdViews).toHaveLength(2)
