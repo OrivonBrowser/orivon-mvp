@@ -6,12 +6,16 @@ import { proxyAnswerOf, watchConnections } from '../session-ledger.js'
 type Listener = (details: { url: string, ip?: string }) => void
 
 /** A session whose two reporting events keep the listener Electron would be given, and whose proxy answer is `answer`. */
-function fakeSession (answer: string | Error = 'DIRECT'): { session: Session, started: () => Listener | null, redirected: () => Listener | null, resolveProxy: ReturnType<typeof vi.fn> } {
+function fakeSession (answer: string | Error = 'DIRECT'): { session: Session, started: () => Listener | null, redirected: () => Listener | null, resolveProxy: ReturnType<typeof vi.fn>, urls: () => string[] } {
   const listeners: Record<string, Listener | null> = { onResponseStarted: null, onBeforeRedirect: null }
-  const register = (event: string) => vi.fn((...args: unknown[]) => { listeners[event] = args.length === 1 ? null : args[1] as Listener })
+  const filters: Record<string, string[]> = {}
+  const register = (event: string) => vi.fn((...args: unknown[]) => {
+    listeners[event] = args.length === 1 ? null : args[1] as Listener
+    if (args.length > 1) filters[event] = (args[0] as { urls: string[] }).urls
+  })
   const resolveProxy = vi.fn(async () => { if (answer instanceof Error) throw answer; return answer })
   const webRequest = { onResponseStarted: register('onResponseStarted'), onBeforeRedirect: register('onBeforeRedirect') }
-  return { session: { webRequest, resolveProxy } as unknown as Session, started: () => listeners.onResponseStarted ?? null, redirected: () => listeners.onBeforeRedirect ?? null, resolveProxy }
+  return { session: { webRequest, resolveProxy } as unknown as Session, started: () => listeners.onResponseStarted ?? null, redirected: () => listeners.onBeforeRedirect ?? null, resolveProxy, urls: () => [...new Set(Object.values(filters).flat())] }
 }
 
 describe('watching the connections of sessions', () => {
@@ -38,6 +42,21 @@ describe('watching the connections of sessions', () => {
     one.started()?.({ url: 'https://other.example/b', ip: '10.0.0.5' })
     one.started()?.({ url: 'https://pages.example/a' })
     expect(await watch.verdict()).toEqual({ kind: 'unobserved' })
+    watch.stop()
+  })
+
+  it('listens to https alone unless a caller names http as well, so a read of a web address a tab opens over http is reported too', async () => {
+    const plain = fakeSession()
+    const ledger = createConnectLedger({ attach: () => watchConnections(ledger, () => [plain.session]), waitMs: 20 })
+    ledger.watch('https://pages.example/a').stop()
+    expect(plain.urls()).toEqual(['https://*/*'])
+
+    const both = fakeSession()
+    const wide = createConnectLedger({ attach: () => watchConnections(wide, () => [both.session], ['http', 'https']), waitMs: 20 })
+    const watch = wide.watch('http://pages.example/a')
+    expect(both.urls()).toEqual(['http://*/*', 'https://*/*'])
+    both.started()?.({ url: 'http://pages.example/a', ip: '10.0.0.5' })
+    expect(await watch.verdict()).toEqual({ kind: 'inside' })
     watch.stop()
   })
 

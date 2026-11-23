@@ -2,7 +2,7 @@
 // is asked or sent; `checkReach` then asks the address fence of the verifier host (`url-fence.ts`, which also judges the names a record points at) whether the
 // name leads to a public address, and runs again for every redirect. They are kept apart because a caller answers their failures differently: an address that is
 // wrong as written is the caller's own text at fault, and a name that does not resolve or resolves inside is told alike, so a caller cannot use the difference to
-// learn which names exist on the person's network. The first judges no scheme, which is each reader's own rule; the second asks as for an https address.
+// learn which names exist on the person's network. The first judges no scheme, which is each reader's own rule; the second asks as for an https address unless it is told another.
 import { canonicalAddress, classifyAddress, isPublicUnicast } from '../../../broker/policy/address.js'
 import { isLocalhostName } from '../../../broker/policy/origin.js'
 import { checkUrl, type FenceHost } from '../../../protocols/verifier-host/url-fence.js'
@@ -44,10 +44,10 @@ export type ReachRefusal = 'inside' | 'unresolved'
 
 export type Reach = { readonly ok: true } | { readonly ok: false, readonly refusal: ReachRefusal }
 
-/** Whether the name of `url` leads to a public address, `host` being the lookup the request will use. `ports` are those `url` may name beside the scheme's default. */
-export async function checkReach (url: URL, host: FenceHost, ports: readonly string[]): Promise<Reach> {
+/** Whether the name of `url` leads to a public address, `host` being the lookup the request will use. `ports` are those `url` may name beside the scheme's default. `scheme` is the one `url` is read over: https unless a caller names http. */
+export async function checkReach (url: URL, host: FenceHost, ports: readonly string[], scheme: 'https' | 'http' = 'https'): Promise<Reach> {
   try {
-    const check = await checkUrl(url.href, host, { scheme: 'https', ports })
+    const check = await checkUrl(url.href, host, { scheme, ports })
     return check.ok ? { ok: true } : { ok: false, refusal: 'inside' }
   } catch {
     return { ok: false, refusal: 'unresolved' }

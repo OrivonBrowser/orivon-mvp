@@ -90,6 +90,16 @@ describe('a name by what it leads to', () => {
     expect(await checkReach(new URL('https://router/'), far, ['443'])).toEqual({ ok: false, refusal: 'inside' })
   })
 
+  it('judges an http address as an https one is judged when the caller says it is read over http, and refuses it otherwise', async () => {
+    const plain = new URL('http://pages.example/')
+    expect(await checkReach(plain, host(['93.184.216.34']), ['80'])).toEqual({ ok: false, refusal: 'inside' })
+    expect(await checkReach(plain, host(['93.184.216.34']), ['80'], 'http')).toEqual({ ok: true })
+    expect(await checkReach(plain, host(['10.0.0.5']), ['80'], 'http')).toEqual({ ok: false, refusal: 'inside' })
+    expect(await checkReach(plain, host(new Error('ENOTFOUND')), ['80'], 'http')).toEqual({ ok: false, refusal: 'unresolved' })
+    expect(await checkReach(new URL('http://pages.example:8080/'), host(['93.184.216.34']), ['80'], 'http')).toEqual({ ok: false, refusal: 'inside' })
+    expect(await checkReach(new URL('https://pages.example/'), host(['93.184.216.34']), ['443'], 'http')).toEqual({ ok: false, refusal: 'inside' })
+  })
+
   it('refuses a port the caller did not name, and judges the port the name asks for against the ports given', async () => {
     expect(await checkReach(new URL('https://pages.example:8443/'), host(['93.184.216.34']), ['443'])).toEqual({ ok: false, refusal: 'inside' })
     expect(await checkReach(new URL('https://pages.example:8443/'), host(['93.184.216.34']), ['443', '8443'])).toEqual({ ok: true })
