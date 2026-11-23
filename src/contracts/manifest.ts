@@ -444,9 +444,8 @@ export interface SecretsCapability {}
 export interface TrustCapability { readonly score?: true }
 
 /**
- * `orivon.fetch` (`fetch.ts`). No fields in v0: presence alone is the
- * declaration, as `SecretsCapability` above, and the interface stays an object
- * so a later option can be added without changing the type of `fetch`.
+ * `orivon.fetch` (`fetch.ts`). No fields in v0: presence alone is the declaration, as `SecretsCapability` above,
+ * and the interface stays an object so a later option can be added without changing the type of `fetch`.
  */
 export interface FetchCapability {}
 
