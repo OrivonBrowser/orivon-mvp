@@ -38,7 +38,7 @@ describe('the direct lookup', () => {
   // What the same probe gave on macOS (Electron 44.9.3, Chromium 152.0.7977.167, arm64), where DNS is plain: the OS resolver and the built-in resolver without Secure DNS gave the same word for each case, and
   // it is the word for a name that does not exist. A name that does not exist, NODATA and FORMERR agree with Linux; a SERVFAIL, a REFUSED and a resolver that never answers (30 s) do not, where Linux says
   // `ERR_NAME_RESOLUTION_FAILED`. They are documented as measured, not as wanted: on macOS a failing resolver reads as "no such name" here, which `src/main/route/DESIGN.md` names as a provisional boundary.
-  // Windows was not measured. A change that tells the two apart on macOS (a check that the resolver answers a known name first) replaces the last three cases.
+  // A change that tells the two apart (a check that the resolver answers a known name first) replaces the last three cases, and the Windows ones below.
   it.each([
     ['NXDOMAIN', 'net::ERR_NAME_NOT_RESOLVED'],
     ['NODATA', 'net::ERR_NAME_NOT_RESOLVED'],
@@ -54,5 +54,18 @@ describe('the direct lookup', () => {
   ])('reads %s as no such name on macOS, where Linux rejects it', async (_case, macOS, linux) => {
     expect(await lookedUpDirect(async () => { throw new Error(macOS) }), macOS).toEqual([])
     await expect(lookedUpDirect(async () => { throw new Error(linux) }), linux).rejects.toThrow(linux)
+  })
+
+  // What the same probe gave on Windows (Electron 44.9.3, Chromium 152.0.7977.167, x64), DNS plain: the built-in resolver, with an answered name resolving, and the OS resolver, which gave the same words
+  // but also read the answered name as not found (so its words are unconfirmed). A SERVFAIL agrees with Linux; a REFUSED and a resolver that never answers (12 to 15 s) read as a name that does not exist.
+  it('reads a SERVFAIL as a lookup that did not finish on Windows, as on Linux', async () => {
+    await expect(lookedUpDirect(async () => { throw new Error('net::ERR_NAME_RESOLUTION_FAILED') })).rejects.toThrow('net::ERR_NAME_RESOLUTION_FAILED')
+  })
+
+  it.each([
+    ['REFUSED', 'net::ERR_NAME_NOT_RESOLVED'],
+    ['a resolver that never answers (12 to 15 s)', 'net::ERR_NAME_NOT_RESOLVED']
+  ])('reads %s as no such name on Windows, where Linux rejects it', async (_case, windows) => {
+    expect(await lookedUpDirect(async () => { throw new Error(windows) }), windows).toEqual([])
   })
 })
