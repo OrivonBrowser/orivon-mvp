@@ -9,7 +9,7 @@ import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { NoRoomToProtect } from '../libraries/library-store.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
-import { DEFAULTED_TYPES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, findEntry, groupOf, isWidgetKey } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
 import type { PaymentRulesSettings } from '../payments/payment-rules-settings.js'
 import { paymentRulesReply, setAsidePaymentRules, setPaymentRule } from './payment-rules-reply.js'
@@ -91,6 +91,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommand
   readonly useAgent?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
   /** Makes the row the protocol that opens its scheme, after the question it needs when it takes the place of another. Without it a protocol is chosen like any exclusive row. */
   readonly useProtocol?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
+  /** Makes the row the default tunnel, written as Settings writes it, after the question an installed tunnel needs. Without it a tunnel is chosen like any exclusive row. */
+  readonly useTunnel?: (ref: EntryRef, caller: InternalCaller) => Promise<DomainReply>
   /** Opens the sheet that finds a provider for a code. Without it an unserved code is only said. */
   readonly findOne?: (code: string, caller: InternalCaller) => void
   /** Opens the sheet that finds a source for a record type nobody gathers. Without it a 'no source yet' row only says so. */
@@ -213,7 +215,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'list': {
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
-          const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id)))
+          const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, deps.browserTunnel?.().kind), (id) => verified.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
           const marked = deps.marks === undefined ? held : withMarks(held, entries, deps.marks)
           const blocked = service.blockedFiles()
@@ -318,14 +320,12 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'makeDefault': {
           const ref = refOf(request)
           const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
-          // A dashboard sees the whole list of what is installed, so choosing one asks first.
+          // A dashboard sees what is installed, a Crypto decides what is signed, an agent reads what is asked, a protocol serves its scheme's pages and a tunnel carries what has no tunnel of its own: each asks first.
           if (ref !== undefined && row?.type === 'dashboard' && !isWidgetKey(row.key) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
-          // An installed Crypto decides what is signed for every site, so making one the default asks first.
           if (ref !== undefined && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
-          // An installed agent reads what the person asks and decides what is called for them, so making one the default asks first.
           if (ref !== undefined && row?.type === 'ai-agent' && deps.useAgent !== undefined) return await deps.useAgent(ref, caller)
-          // A protocol serves every page of its scheme, so making one the default asks first.
           if (ref !== undefined && row?.type === 'protocol' && deps.useProtocol !== undefined) return await deps.useProtocol(ref, caller)
+          if (ref !== undefined && row?.type === 'tunnel' && row.key === BROWSER_SCOPE && deps.useTunnel !== undefined) return await deps.useTunnel(ref, caller)
           return makeDefaultOf(request)
         }
         case 'useDashboard': {

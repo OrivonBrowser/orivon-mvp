@@ -361,7 +361,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:thorchain` | Payment (additive), `payment` | provides nothing, uses the Ethereum and Bitcoin codes of the direct transfer and `THORNODE_NET_0_1` | its row in the registry |
-| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
+| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels and Make default on these rows both write, through the settings store |
 | `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs` and `builtin:load-web3`, which use `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
@@ -861,9 +861,10 @@ section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/mo
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a move above the engine row of a group the internet answers asks first), and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
-On the Tunnel type, Default and Make default say which installed tunnel is switched on: the tunnel button, the tunnel page of a site and the default tunnel's list in Settings offer it, and nothing is sent through it.
-The default tunnel itself is `network.route.kind` in Settings > Tunnels, what a request with no choice of its own goes through while `network.tunnel.everywhere` is on. The type's PATH draws that, and no more: no tunnel until
-a site is sent through one, then the default tunnel, and a tunnel that is failing is drawn as failing.
+On the Tunnel type, Default is the default tunnel: `network.route.kind`, the setting Settings > Tunnels sets, so Make default on a row writes it through the settings store, the function Settings calls (`default-tunnel.ts`), and a choice made
+in Settings shows on the rows at once. A built-in row is written and nothing else. An installed tunnel is asked about first, in the words Settings asks, and is switched on as well, so the tunnel button, the tunnel page of a site and Settings offer
+it. One that is switched on while Settings chose another tunnel reads Make default, keeps its own health, and is still offered. The default tunnel is what a request with no choice of its own goes through while `network.tunnel.everywhere` is on.
+The type's PATH draws that, and no more: no tunnel until a site is sent through one, then the default tunnel, and a tunnel that is failing is drawn as failing.
 
 Unpacked folders have a view of their own, `/integrations/unpacked`, with a line in the index after Libraries that counts the folders while the switch is on. The view opens
 with the switch (the same setting as the Developer row of Settings) and, with it on, the button 'Add folder...' and a card for each folder: its name and path, the bundle
