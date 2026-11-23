@@ -68,6 +68,8 @@ export interface DetailFacts {
   readonly isCoreAnswered?: (code: string, group: string) => boolean
   /** Whether a row that is on can answer now (`BuiltinHealth.serves`), so a use is answered only by a row that works. */
   readonly serves?: (entry: IntegrationEntry) => boolean
+  /** Whether the provider that answers for a row is switched off now (`CodeProvider.switchedOff`), the fact the consent sheet reads to skip it. */
+  readonly switchedOff?: (entry: IntegrationEntry) => boolean
   /** What restarts a built-in node, by the id of its row. */
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
   /** What deletes the data a built-in that keeps data of its own holds, by the id of its row. */

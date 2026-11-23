@@ -32,6 +32,8 @@ interface Setup {
   readonly clearedKinds: Array<string | undefined>
   readonly timers: Array<() => void>
   readonly clock: { at: number }
+  /** The lines the pool wrote to the log. */
+  readonly logs: string[]
 }
 
 function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEvent?: (principal: string, event: HostEvent) => void, busy?: (principal: string) => boolean } = {}): Setup {
@@ -40,6 +42,7 @@ function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEven
   const clearedKinds: Array<string | undefined> = []
   const timers: Array<() => void> = []
   const clock = { at: 1 }
+  const logs: string[] = []
   const pool = createHostPool({
     privateSession: options.privateSession ?? false,
     fork: forks.fork,
@@ -48,9 +51,10 @@ function setup (options: { privateSession?: boolean, exitWaitMs?: number, onEven
     now: () => { clock.at += 1; return clock.at },
     setTimer: (callback) => { timers.push(callback); return 0 },
     exitWaitMs: options.exitWaitMs ?? 50,
+    log: (message) => { logs.push(message) },
     ...(options.onEvent === undefined ? {} : { onEvent: options.onEvent })
   })
-  return { pool, forks, cleared, clearedKinds, timers, clock }
+  return { pool, forks, cleared, clearedKinds, timers, clock, logs }
 }
 
 const acquire = async (pool: HostPool, id: string, extra: Partial<HostSpec> = {}) => await pool.acquire(principalOf(id), () => specOf(id, extra))
@@ -434,5 +438,42 @@ describe('telling what became of each host', () => {
     await settle()
     await settle()
     expect(events).toEqual(['up', 'exit', 'down', 'up'])
+  })
+})
+
+describe('the log line of a host that is gone', () => {
+  it('keeps the lines of an installed host: a crash that will be started again, and the end the pool asked for, which left with code 0', async () => {
+    const { pool, forks, logs } = setup()
+    await acquire(pool, 'a')
+    forks.hosts[0]?.gone(139)
+    expect(logs).toEqual([`[integration-host] ${principalOf('a')}: the integration host exited with code 139; it will be started again`])
+    await acquire(pool, 'b')
+    await pool.end(principalOf('b'))
+    expect(logs.at(-1)).toBe(`[integration-host] ${principalOf('b')}: the integration host exited with code 0`)
+  })
+
+  it('writes nothing when a test host of an install ends once the check is done, which is the check finishing', async () => {
+    const { pool, logs } = setup()
+    await acquire(pool, 'check', { kind: 'install-check' })
+    await pool.end(principalOf('check'))
+    expect(logs).toEqual([])
+  })
+
+  it('still says a test host crashed', async () => {
+    const { pool, forks, logs } = setup()
+    await acquire(pool, 'check', { kind: 'install-check' })
+    forks.hosts[0]?.gone(139)
+    expect(logs).toEqual([`[integration-host] ${principalOf('check')}: the integration host exited with code 139; it will be started again`])
+  })
+
+  it('keeps saying that a test host that was ended exited with a code that is not 0', async () => {
+    const { pool, forks, logs } = setup()
+    await acquire(pool, 'check', { kind: 'install-check' })
+    forks.hosts[0]!.destroyOnClose = false
+    const ending = pool.end(principalOf('check'))
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    forks.hosts[0]?.gone(1)
+    await ending
+    expect(logs).toEqual([`[integration-host] ${principalOf('check')}: the integration host exited with code 1`])
   })
 })

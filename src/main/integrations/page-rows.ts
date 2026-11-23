@@ -97,6 +97,8 @@ export interface PageRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did: such a row cannot be switched on or made the default. */
   readonly turnedOff?: string
+  /** Set when the provider that answers for the row is switched off now, by the person or by the run: the row stays on, and the router walks past it. */
+  readonly switchedOff?: true
   /** A widget a site offers, kept as a row of the dashboard type: it is never a dashboard a new tab can open. */
   readonly widget?: true
   /** A few words on the row: the node a built-in works through, where an Account keeps its keys, the path an Address list derives. */
@@ -403,6 +405,7 @@ export function pageList (
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
+    const switchedOff = usesSource.browser?.switchedOff?.(entry) === true
     const note = entry.note ?? accountKeyWords(entry.declaration)
     const code = standardCodeOf(entry)
     const search = searchFactsOf(entry)
@@ -430,6 +433,7 @@ export function pageList (
       privateWindows: allowedInPrivateWindows(entry),
       ...(entry.widget === undefined ? {} : { widget: true as const }),
       ...(turnedOff === undefined ? {} : { turnedOff }),
+      ...(switchedOff ? { switchedOff: true as const } : {}),
       ...(note === undefined ? {} : { note }),
       ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}),
       ...(code === undefined ? {} : { code }),

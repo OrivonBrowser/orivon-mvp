@@ -6,6 +6,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_FAILURE_DETAIL, failureDetailOf } from '../../integrations/host-protocol.js'
 import { isUnpackedHost } from '../../integrations/unpacked-origin.js'
+import type { HostLogSink } from './channel-types.js'
 import { failureOf } from './channel-streams.js'
 import { createHostConsoleLimit } from './host-console.js'
 
@@ -57,10 +58,16 @@ export interface FailureLog {
   readonly notProvided: (what: string, call: { readonly deadlineAt: number, readonly signal: AbortSignal }, state: ProvideState) => Error
 }
 
-/** A log for `principal`'s calls. The integration's own text reaches it for a folder loaded for testing only: what a resolver refuses with may hold the name the person looked up. A document that fails in a loop costs twenty lines a minute, as a page that writes to its console does; the line is long enough for the words of a failure and what names the call. Without `write` nothing is written. */
-export function createFailureLog (principal: Principal, write: ((message: string) => void) | undefined, now: () => number): FailureLog {
-  const say = createHostConsoleLimit((text) => { write?.(text) }, now, { messageLimit: MAX_FAILURE_DETAIL + 512, leftOut: `more lines about the calls of ${principal} are left out until the minute ends` })
-  const note: FailureLog['note'] = (what, code, words) => { say(`[integration-host] ${principal} ${what} failed (${code})${words === undefined ? '' : `: ${words}`}`) }
+/**
+ * A log for `principal`'s calls. The integration's own text reaches it for a folder loaded for testing only: what a resolver refuses with may hold the name the person looked up. A document that fails in a loop costs twenty lines a minute, as a page that writes to its console does; the line is long enough for the words of a failure and what names the call. Without `write` nothing is written.
+ * `installCheck` is a host an install tests the integration with: the vectors that expect a refusal are the check working, so what its functions refuse is written as ordinary news, in a budget of its own, and says it is the install's check.
+ */
+export function createFailureLog (principal: Principal, write: HostLogSink | undefined, now: () => number, installCheck = false): FailureLog {
+  const limit = { messageLimit: MAX_FAILURE_DETAIL + 512 }
+  const say = createHostConsoleLimit((text) => { write?.(text) }, now, { ...limit, leftOut: `more lines about the calls of ${principal} are left out until the minute ends` })
+  const sayCheck = createHostConsoleLimit((text) => { write?.(text, 'log') }, now, { ...limit, leftOut: `more lines about the install's check of ${principal} are left out until the minute ends` })
+  const words = (what: string, verb: string, code: OrivonErrorCode, said: string | undefined): string => `${what} ${verb} (${code})${said === undefined ? '' : `: ${said}`}`
+  const note: FailureLog['note'] = (what, code, said) => { say(`[integration-host] ${principal} ${words(what, 'failed', code, said)}`) }
   const ownText = isLoadedForTesting(principal)
   const ended: FailureLog['ended'] = (what, code, words, message) => {
     note(what, code, words)
@@ -68,7 +75,10 @@ export function createFailureLog (principal: Principal, write: ((message: string
   }
   return {
     note,
-    replied: (what, code, detail) => { note(what, code, ownText ? detail : undefined) },
+    replied: (what, code, detail) => {
+      if (installCheck) sayCheck(`[integration-host] ${principal} (install check) ${words(what, 'refused', code, ownText ? detail : undefined)}`)
+      else note(what, code, ownText ? detail : undefined)
+    },
     refused: (what, error) => {
       const failure = failureOf(error)
       if (failure.code !== 'closed') note(what, failure.code, failureDetailOf(error instanceof Error ? error.message : undefined))

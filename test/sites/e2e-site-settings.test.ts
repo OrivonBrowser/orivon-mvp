@@ -179,10 +179,10 @@ it('shows an answer in the popover, changes it there, lists it in Settings, forg
     await stubDialogs(app)
     const view = await visit(app, chrome, `${origins.a}/`)
 
-    // The key shows on an ordinary site that has asked for nothing, and the popover says so.
+    // The key shows on an ordinary site that holds no permission, and the popover says so.
     expect(await waitFor(async () => (await chrome.getAttribute('#site-permissions-btn', 'hidden')) === null)).toBe(true)
     let popup = await openInfo(app, chrome)
-    expect(await textOf(popup, '.permissions .empty-state')).toEqual(['This site has not asked for anything.'])
+    expect(await textOf(popup, '.permissions .empty-state')).toEqual(['No permissions are set for this site.'])
     expect(await rowsOf(popup)).toEqual([])
     expect(await textOf(popup, '.add-permission')).toEqual(['Add a permission…'])
     expect(await popup.locator('.nav-row:has(span:text-is("Site settings"))').count()).toBe(1)
