@@ -29,6 +29,7 @@ import { createWebContextHost } from '../../main/sessions/web-context-host.js'
 import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
 import { noteReusedRequestId } from '../../main/diagnostics/request-id-notes.js'
 import { SESSION_ONLY_STORAGE } from '../../main/keyring/seed-store.js'
+import { devPasswordStorage } from '../../main/passwords/dev-password-storage.js'
 import { createPortRegistry } from './relay/port-registry.js'
 import { createPendingDials } from './pending-dials.js'
 import { createPendingUses } from './pending-uses.js'
@@ -148,8 +149,8 @@ export const brokerIpcSubsystem: Subsystem = {
       // `safeStorage`) or, absent a reachable keyring, generated fresh for
       // this process alone -- see ../../main/keyring/seed-store.ts for the
       // full "never falls back to plaintext" reasoning.
-      // A private session keeps no identity past its end, so its seed lives in memory only.
-      keychain: createElectronKeychain(ctx.app.getPath('userData'), ctx.privateSession ? SESSION_ONLY_STORAGE : undefined),
+      // A private session keeps no identity past its end, so its seed lives in memory only. A test build that asked for the stand-in keyring seals the seed with it, as it does the node key vaults, so a run with no system keyring keeps its identity across a relaunch.
+      keychain: createElectronKeychain(ctx.app.getPath('userData'), ctx.privateSession ? SESSION_ONLY_STORAGE : devPasswordStorage()),
       // ADR-0019's Electron escape hatch. A LAZY GETTER, not `ctx.broker`
       // itself -- `deps` is built here to CONSTRUCT the broker a few lines
       // below, so `ctx.broker` is not published yet; `web-context-host.ts`'s
