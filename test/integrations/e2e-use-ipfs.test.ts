@@ -14,7 +14,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, switchRow, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { askUseTracked, bytesOf, openSite, readRows, runCode, textOf, verifierListening } from './code-support.js'
-import type { AppServer } from './code-support.js'
+import type { AppServer, StepOutcome } from './code-support.js'
 
 const CODE = 'IPFS_0_1'
 const READ_AND_STORE = [{ code: CODE, groups: ['read', 'store'] }]
@@ -22,14 +22,18 @@ const NOTE = 'a note read from IPFS'
 const INNER = 'a file in a folder'
 const SINGLE = 'a file that is the whole content'
 const OVER_THE_LIMIT = 4 * 1024 * 1024 + 1
+const INDEX = '<!doctype html><title>docs</title><body>docs</body>'
+const BAD = 'bytes the fixture will change'
+const BARE = 'a file of a folder with no index'
 const SITES = {
   docs: {
-    'index.html': '<!doctype html><title>docs</title><body>docs</body>',
+    'index.html': INDEX,
     'note.txt': NOTE,
     'deep/inner.txt': INNER,
-    'bad.txt': 'bytes the fixture will change',
+    'bad.txt': BAD,
     'big.bin': new Uint8Array(OVER_THE_LIMIT).fill(7)
   },
+  bare: { 'a.txt': BARE, 'sub/b.txt': 'b' },
   single: SINGLE
 }
 
@@ -76,6 +80,44 @@ async function newSite (id: string, grants = READ_AND_STORE): Promise<{ site: Ap
 
 /** The tab shows one site at a time: a site opened after another has the tab, so a site is shown again before it is asked anything. */
 const shown = async (opened: { readonly site: AppServer }): Promise<Page> => await visit(app, chrome, `${opened.site.origin}/`)
+
+// Before the read of the altered file below: once a block has failed its hash the node is not asked for a while, whatever the site.
+it('[app:ipfs-code-stat-kind] says a folder is a folder with or without an index.html, a file by its size, and a path below the root by what it is, a file over 4 MiB included, and a folder is still no file to get', async () => {
+  const { site, view } = await newSite('ipfs-stat')
+  const docs = node.roots['docs']!
+  const bare = node.roots['bare']!
+  const run = await runCode(site, view, CODE, [
+    { fn: 'stat', args: [docs] },
+    { fn: 'stat', args: [bare] },
+    { fn: 'stat', args: [docs, 'note.txt'] },
+    { fn: 'stat', args: [docs, 'deep'] },
+    { fn: 'stat', args: [docs, '/deep/inner.txt'] },
+    { fn: 'stat', args: [docs, 'big.bin'] },
+    { fn: 'stat', args: [node.roots['single']!] },
+    { fn: 'stat', args: [docs, 'nowhere.txt'] },
+    { fn: 'get', args: [bare] }
+  ])
+
+  const [withIndex, withoutIndex, note, deep, inner, big, single, missing, folderRead] = run.steps
+  // A folder's size is its cumulative size: the bytes of every file under it and the nodes that link them, so a little over the bytes of its files.
+  const stated = (step: StepOutcome | undefined): { kind?: string, size?: number } => step?.ok === true ? step.value as { kind?: string, size?: number } : {}
+  const FILES = { docs: INDEX.length + NOTE.length + INNER.length + BAD.length + OVER_THE_LIMIT, bare: BARE.length + 1 }
+  expect(stated(withIndex).kind).toBe('directory')
+  expect(stated(withIndex).size).toBeGreaterThanOrEqual(FILES.docs)
+  expect(stated(withIndex).size).toBeLessThan(FILES.docs + 4096)
+  expect(stated(withoutIndex).kind).toBe('directory')
+  expect(stated(withoutIndex).size).toBeGreaterThanOrEqual(FILES.bare)
+  expect(stated(withoutIndex).size).toBeLessThan(FILES.bare + 1024)
+  expect(note).toEqual({ ok: true, value: { size: NOTE.length, kind: 'file' } })
+  expect(stated(deep).kind).toBe('directory')
+  expect(inner).toEqual({ ok: true, value: { size: INNER.length, kind: 'file' } })
+  expect(big).toEqual({ ok: true, value: { size: OVER_THE_LIMIT, kind: 'file' } })
+  expect(single).toEqual({ ok: true, value: { size: SINGLE.length, kind: 'file' } })
+  expect(missing).toEqual({ ok: false, code: 'unavailable' })
+  expect(folderRead).toEqual({ ok: false, code: 'invalid' })
+  expect(publicGateway.requests).toEqual([])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:ipfs-code-get-verified] reads a file of IPFS content by content id and path, checks every block against it, and refuses a file that differs, a file over 4 MiB and a path that leaves the content', async () => {
   const { site, view } = await newSite('ipfs-get')
