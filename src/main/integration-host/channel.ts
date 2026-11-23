@@ -295,15 +295,11 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         const own = accountFunctions(code)
         if (own !== null && !doors.standardOff(code)) return { code, functions: [...own] }
         const provided = router.hasProvider(code, principal)
-        const spec = doors.handleFor(code, { provided, ...(message.groups === undefined ? {} : { groups: message.groups }) })
-        if (spec === null) failures.useRefused(code, provided)
-        return spec
+        return failures.useAnswered(code, provided, doors.handleFor(code, { provided, ...(message.groups === undefined ? {} : { groups: message.groups }) }))
       })
       answer(message.id, { ok: true, value: specs })
     } catch (error) {
-      const failure = failureOf(error)
-      failures.note(`use(${message.codes.join(', ')})`, failure.code, failures.wordsOf(error))
-      answer(message.id, failure)
+      answer(message.id, failures.refused(`use(${message.codes.join(', ')})`, error))
     }
   }
 
@@ -380,9 +376,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (answerRuleBroken(message.code, message.fn, value)) throw fail('invalid', `${message.fn}: the answer must set exactly one of its fields`)
       answer(message.id, { ok: true, value: agentSteps.heard(message, value) })
     } catch (error) {
-      const failure = failureOf(error)
-      if (failure.code !== 'closed') failures.note(`call of ${message.code}.${message.fn}`, failure.code, failures.wordsOf(error))
-      answer(message.id, failure)
+      answer(message.id, failures.refused(`call of ${message.code}.${message.fn}`, error))
     } finally {
       authorization?.release()
       outbound.delete(message.id)
