@@ -33,7 +33,7 @@ function sourceOf (config: SystemProxyConfig): string {
   return Buffer.from((config.pacScript ?? '').split(',')[1] ?? '', 'base64').toString('latin1')
 }
 
-export function setup (settings: SystemSettings, options: { source?: SettingsSourceName, environment?: Record<string, string>, bridgePort?: number | undefined, answer?: string, developerHosts?: readonly string[] } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
+export function setup (settings: SystemSettings, options: { source?: SettingsSourceName, environment?: Record<string, string>, bridgePort?: number | undefined, answer?: string, developerHosts?: readonly string[], launchMapped?: readonly string[] } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
   const world: World = { settings, answer: options.answer ?? 'DIRECT', checkDiffers: false, differingChecks: 0, checks: 0, reads: 0, bridgePort: 'bridgePort' in options ? options.bridgePort : BRIDGE_PORT, fetched: true, applied: [] }
   const lines: string[] = []
   let checking: SystemProxyConfig | undefined
@@ -63,6 +63,7 @@ export function setup (settings: SystemSettings, options: { source?: SettingsSou
     routing: () => routing(),
     bridgePort: () => world.bridgePort,
     developerHosts: () => options.developerHosts ?? [],
+    launchMapped: () => options.launchMapped ?? [],
     log: (line) => { lines.push(line) }
   })
   return { mirror, world, lines }

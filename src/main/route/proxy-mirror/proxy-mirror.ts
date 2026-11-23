@@ -301,7 +301,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   function bridgeNow (): SystemProxyConfig | undefined {
     const port = deps.bridgePort?.()
     if (port === undefined) return undefined
-    const hosts = deps.developerHosts?.() ?? []
+    const hosts = [...new Set([...deps.developerHosts?.() ?? [], ...deps.launchMapped?.() ?? []])]
     const key = JSON.stringify([port, hosts])
     if (bridge?.key !== key) {
       bridge = { key, config: bridgeConfigFor(port, hosts) }
