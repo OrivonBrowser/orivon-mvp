@@ -226,6 +226,14 @@ export interface PageGap {
   readonly icon?: string
 }
 
+/** What the Tunnel list reads of the browser's own tunnel setting: whether the whole browser is sent through a tunnel, and which one carries what has no choice of its own. */
+export interface BrowserTunnelFacts {
+  /** `network.tunnel.everywhere`. */
+  readonly everywhere: boolean
+  /** The default tunnel as the routes read it now: an installed tunnel only while one is switched on, else a built-in one. */
+  readonly kind: 'nym' | 'socks5' | 'integration'
+}
+
 export interface PageList {
   readonly rows: readonly PageRow[]
   readonly groups: readonly PageGroup[]
@@ -234,6 +242,8 @@ export interface PageList {
   readonly scoreMix?: boolean
   /** `ai.agent`, when this build has the switch: whether an AI agent may run. Set by the domain, not by `pageList`. */
   readonly agentsOn?: boolean
+  /** The browser's tunnel setting, when this build has it. Set by the domain, not by `pageList`. */
+  readonly browserTunnel?: BrowserTunnelFacts
   /** The vetted icon of each installed integration that has a good one, as a `data:` URL, by row id: one copy for the rows of an integration that lists several keys. Set by the domain, not by `pageList`. */
   readonly icons?: Readonly<Record<string, string>>
   /** The sites records this version cannot read are kept for, with the words that say what they hold and the way out. Set by the domain; absent when none is kept. */
@@ -443,4 +453,13 @@ export function pageList (
   })
   const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order, ...(entry.icon === undefined ? {} : { icon: entry.icon }) }))
   return { rows, groups: underTheirKinds(groups), gaps }
+}
+
+/** The settings the list carries beside its rows, each only when this build has it: the Web3 Score mix, the AI agent switch and the browser's tunnel setting. */
+export function listSettings (deps: { readonly scoreMix?: { readonly get: () => boolean }, readonly agentSwitch?: { readonly get: () => boolean }, readonly browserTunnel?: () => BrowserTunnelFacts }): Pick<PageList, 'scoreMix' | 'agentsOn' | 'browserTunnel'> {
+  return {
+    ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
+    ...(deps.agentSwitch === undefined ? {} : { agentsOn: deps.agentSwitch.get() }),
+    ...(deps.browserTunnel === undefined ? {} : { browserTunnel: deps.browserTunnel() })
+  }
 }

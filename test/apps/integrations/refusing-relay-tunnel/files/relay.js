@@ -7,7 +7,7 @@ window.__relayed = []
 const refuse = (code, message) => Object.assign(new Error(message), { code })
 
 window.orivonIntegration.provideTunnel(async (target) => {
-  window.__relayed.push({ host: target.host, port: target.port })
+  window.__relayed.push({ host: target.host, port: target.port, isolation: target.isolation })
   const upstream = async (host, port) => {
     const socket = await window.orivonIntegration.net.connect({ host, port })
     return { readable: socket.readable, writable: socket.writable }
