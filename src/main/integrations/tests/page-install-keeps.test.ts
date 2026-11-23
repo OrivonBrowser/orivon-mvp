@@ -52,7 +52,9 @@ describe('what an Add on the sheet agrees to', () => {
     const one = answered()
     expect(one.grants.map((grant) => [grant.id, grant.on])).toEqual([['required', true], ['background', true]])
     expect(one.uses).toEqual([{ code: 'LLM_0_1', groups: ['respond'] }])
-    expect(one.budgets).toEqual([{ code: 'LLM_0_1', group: 'respond', dailyBudget: 200_000 }])
+    // An integration's limit starts empty, which is no limit: the answer carries no budget for the row, and the row keeps reading as the default.
+    expect(content.question.choices?.find((choice) => choice.amount !== undefined)?.amount?.value).toBeNull()
+    expect(one.budgets).toBeUndefined()
   })
 
   it('leaves off a row the person switched off in the version it replaces, and a metered row with it', () => {
@@ -72,7 +74,7 @@ describe('what an Add on the sheet agrees to', () => {
     const one = answered(kept({ r1: { on: false } }))
     expect(one.grants[1]?.on).toBe(false)
     expect(one.uses).toEqual([{ code: 'LLM_0_1', groups: ['respond'] }])
-    expect(one.budgets).toEqual([{ code: 'LLM_0_1', group: 'respond', dailyBudget: 200_000 }])
+    expect(one.budgets).toBeUndefined()
   })
 
   it('never lets a required row be switched off, whatever was kept', () => {
@@ -81,7 +83,7 @@ describe('what an Add on the sheet agrees to', () => {
 
   it('takes the default for a kept figure the row does not allow', () => {
     for (const amount of [0, -5, 1.5, 2_000_000_000, null]) {
-      expect(answered(kept({ r2: { on: true, amount } })).budgets, String(amount)).toEqual([{ code: 'LLM_0_1', group: 'respond', dailyBudget: 200_000 }])
+      expect(answered(kept({ r2: { on: true, amount } })).budgets, String(amount)).toBeUndefined()
     }
   })
 })
