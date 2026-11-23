@@ -17,6 +17,8 @@ export interface PlanDeps {
   readonly gateway: ((url: string) => string | undefined) | undefined
   /** The tunnel choice of the tab the read is made for, undefined for a tab with none. */
   readonly choice: TabTunnelChoice | undefined
+  /** The ports a read may name beside the scheme's own on a name the engine decides: none outside a test build. */
+  readonly extraPorts?: () => readonly string[]
 }
 
 /**
@@ -41,8 +43,8 @@ function isUnservedScheme (input: string): boolean {
 }
 
 /** Whether `url`, as written, is one a read must never send: credentials, too long, this computer or a network behind it, or a port other than the scheme's on a name the engine decides. */
-function refusedAsWritten (url: URL): boolean {
-  const ports = BUILTIN_ADDRESSES.onIntegrationPath(url.hostname) ? [url.port] : []
+function refusedAsWritten (url: URL, extraPorts: readonly string[]): boolean {
+  const ports = BUILTIN_ADDRESSES.onIntegrationPath(url.hostname) ? [url.port] : extraPorts
   return writtenAddressRefusal(url, ports) !== undefined
 }
 
@@ -60,7 +62,8 @@ function settle (written: string, loaded: string, deps: PlanDeps, refused: Plann
   const url = parsed(loaded)
   if (asWritten === undefined || url === undefined) return refused
   if ((url.protocol !== 'http:' && url.protocol !== 'https:') || (asWritten.protocol !== 'http:' && asWritten.protocol !== 'https:')) return refused
-  if (refusedAsWritten(asWritten) || refusedAsWritten(url)) return refused
+  const extraPorts = deps.extraPorts?.() ?? []
+  if (refusedAsWritten(asWritten, extraPorts) || refusedAsWritten(url, extraPorts)) return refused
   url.hash = ''
   return { kind: 'go', url: url.href, partition: deps.partitionForTab(url.href, deps.choice) }
 }

@@ -1,8 +1,9 @@
-// Installs the lookups a page reads the browser's own verdicts through: its score (`orivon.trust.websiteScore`) and its marks (`orivon.trust.mark`, `<orivon-mark>`).
-// Tied to Electron through the registry's context and the shell services it is handed.
+// Installs what a page reads the browser's own verdicts and the web through: its score (`orivon.trust.websiteScore`), its marks (`orivon.trust.mark`, `<orivon-mark>`) and the reader
+// of an address (`orivon.fetch`). Tied to Electron through the registry's context and the shell services it is handed.
 import type { SubsystemContext } from '../registry.js'
 import { publishPageMark, publishWebsiteMark } from '../registry-marks.js'
 import { resultOf } from '../marks/mark-display.js'
+import { installPageFetch } from '../page-fetch/install-page-fetch.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { createPageScoreLookup } from './page-score-lookup.js'
 import type { PageMarkLookup, PageScoreDeps, PageScoreLookup } from './page-score-lookup.js'
@@ -28,5 +29,6 @@ export function installPageReads (
   // `orivon.trust.mark` and the `<orivon-mark>` element read this same lookup, so one origin spends one allowance on both.
   publishWebsiteMark(ctx, async (origin, of) => resultOf(await websiteScore.markFor(origin, of)))
   publishPageMark(ctx, websiteScore.markFor)
+  installPageFetch(ctx, shell.settings)
   return websiteScore
 }

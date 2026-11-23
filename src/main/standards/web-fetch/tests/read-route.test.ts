@@ -112,6 +112,15 @@ describe('while the name relay runs and the request does not leave by a tunnel',
     expect(web.proxyAsked, 'the session\'s proxy is not asked about').toEqual([])
   })
 
+  it('asks the relay about the address as http when the read is over http, and pins the name for its own port', async () => {
+    const web = world({ 'pages.example': [A] })
+    const route = web.route(undefined, 'http')
+    expect(await route.fence.resolveHost('pages.example')).toEqual([A])
+    expect(web.relayed).toEqual(['pages.example http://pages.example/'])
+    expect((await route.send('http://pages.example/article')).status).toBe(200)
+    expect(web.pins).toEqual([['pages.example', 80, A]])
+  })
+
   it('takes the pinned road for a request that leaves by the direct session as well as for the ordinary one', async () => {
     for (const kind of ['ordinary', 'direct'] as const) {
       const web = world({ 'pages.example': [A] })

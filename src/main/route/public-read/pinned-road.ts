@@ -20,8 +20,8 @@ export interface PinnedRoadDeps {
 
 /** One read's use of the road: it keeps the addresses it looked up, so a request is made to an address its own fence judged. */
 export interface PinnedRead {
-  /** The relay's addresses for `name`, kept for the pin of the request that follows; undefined while the relay does not run, when the caller keeps its own lookup. */
-  readonly lookup: (name: string) => Promise<readonly string[]> | undefined
+  /** The relay's addresses for `name`, kept for the pin of the request that follows, asked as for the page's `scheme` (https unless a caller reads over http); undefined while the relay does not run, when the caller keeps its own lookup. */
+  readonly lookup: (name: string, scheme?: 'http' | 'https') => Promise<readonly string[]> | undefined
   /** Pins the host and port of `url` to the address that was judged for it and makes the request there. Sends nothing for a name no lookup of this read judged. */
   readonly send: OwnFetch
 }
@@ -55,15 +55,15 @@ export function createPinnedRoad (deps: PinnedRoadDeps): PinnedRoad {
       }
 
       return {
-        lookup (name) {
+        lookup (name, scheme = 'https') {
           const relay = deps.lookup()
           if (relay === undefined) return undefined
-          return relay(name, `https://${name}/`).then((addresses) => { found.set(name, addresses); return addresses })
+          return relay(name, `${scheme}://${name}/`).then((addresses) => { found.set(name, addresses); return addresses })
         },
         async send (url, init) {
           const target = new URL(url)
           const host = hostOf(target)
-          const port = target.port === '' ? 443 : Number(target.port)
+          const port = target.port === '' ? (target.protocol === 'http:' ? 80 : 443) : Number(target.port)
           const endpoint = await deps.endpoint()?.catch(() => undefined)
           if (endpoint === undefined) throw new ReachRefused('unresolved')
           const address = addressFor(host)

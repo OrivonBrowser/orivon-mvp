@@ -203,7 +203,7 @@ missing host (`ControlCtx.payHost`) is `unavailable`.
 
 `control-methods.ts` is the closed set of method names `CONTROL_CHANNEL` accepts (`ControlMethod`,
 `isControlMethod`). `control-ctx.ts` is what the channel reads, live, from the subsystem context
-(`ControlCtx`). Both are re-exported by `ipc-validation.ts`, which keeps the payload shapes and their validators.
+(`ControlCtx`): among them `FetchCtx`, the reader behind `orivon.fetch` (`PageFetch`, with the request it takes and the head and body it answers), which `src/main/page-fetch/` makes and the context publishes. Both are re-exported by `ipc-validation.ts`, which keeps the payload shapes and their validators.
 
 ### [`sender-caller.ts`](sender-caller.ts): the page that asked
 
