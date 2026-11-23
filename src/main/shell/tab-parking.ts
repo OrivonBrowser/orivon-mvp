@@ -15,6 +15,9 @@ import type { NavigationReferrer } from './navigation-referrer.js'
 import { applyTabSignals } from './tab-signals.js'
 import { carryHistory, listOf } from './tab-history.js'
 import { EMPTY_OUTER, keepBehind, leaveView } from './tab-outer-history.js'
+import { holdSessionStorage, readSessionStorage, SESSION_STORAGE_CARRY_FLAG, showsOriginOf } from './session-storage-handoff.js'
+import type { StorageSnapshot } from './session-storage-snapshot.js'
+import { storageMayCrossSwap } from './tab-partition.js'
 import { appTabArgsFor, appTabOrigins, appTabViews, dashboardViews, makeDashboardView, makeTabView, wireView } from './tab-view.js'
 import type { WebContents, WebContentsView } from 'electron'
 
@@ -72,18 +75,24 @@ export function retireView (record: TabRecord, view: WebContentsView, partition:
   void view.webContents.loadURL('about:blank')
 }
 
-/** The view this tab parked for `target`, if it can serve it. Its app-tab
- * flag was fixed when it was built, so one that no longer matches its
- * origin's registration is closed, and the tab gets the fresh view it would
- * have had anyway. */
-function takeParkedView (record: TabRecord, partition: string | undefined, appTabArgs: string[] | undefined, target: string): WebContentsView | undefined {
+/** The view this tab parked for `target`, if it can serve it: its app-tab flag was fixed when it was built, so a view that no longer matches
+ * its origin's registration cannot. Nothing is taken. */
+function parkedViewFor (record: TabRecord, partition: string | undefined, appTabArgs: string[] | undefined, target: string): { key: string, view: WebContentsView, fits: boolean } | undefined {
   const key = parkKeyFor(partition, appTabArgs !== undefined, originFromUrl(target), true)
   if (key === undefined) return undefined
   const view = record.parkedViews.get(key)
   if (view === undefined) return undefined
-  record.parkedViews.delete(key)
-  if (!view.webContents.isDestroyed() && appTabViews.has(view) === (appTabArgs !== undefined)) return view
-  closeView(view)
+  return { key, view, fits: !view.webContents.isDestroyed() && appTabViews.has(view) === (appTabArgs !== undefined) }
+}
+
+/** The view this tab parked for `target`, taken out of the tab's keeping, if it can serve it. One that no longer matches is closed, and the tab gets the fresh view it would
+ * have had anyway. */
+function takeParkedView (record: TabRecord, partition: string | undefined, appTabArgs: string[] | undefined, target: string): WebContentsView | undefined {
+  const found = parkedViewFor(record, partition, appTabArgs, target)
+  if (found === undefined) return undefined
+  record.parkedViews.delete(found.key)
+  if (found.fits) return found.view
+  closeView(found.view)
   return undefined
 }
 
@@ -113,19 +122,53 @@ export function closeParkedViews (record: TabRecord): void {
  * Back button still reaches them; a returning parked view is left holding
  * only the page it returns to (tab-history.ts's `settleOuterHistory`).
  *
- * `referrer`, when the caller stopped a page's own navigation to make the move,
- * is the document address and policy Chromium applies to `target` (pre-partition.ts);
- * a view that carries the old list and loads `target` after it sends it too, and one that loads nothing has none to send. */
+ * `referrer` is the document address and policy the load of `target` carries: the one Chromium applies to a navigation the
+ * caller stopped to make the move (pre-partition.ts), or the one the request of a page that has already committed carried
+ * (page-referrer-policy.ts, for the move at `did-navigate`). A view that carries the old list and loads `target` after it sends it
+ * too, and one that loads nothing has none to send.
+ *
+ * `carryStorage`: when the page the tab shows is of `target`'s origin, has no opener, and the swap does not cross a route (`storageMayCrossSwap`), its
+ * sessionStorage goes to the new view, which a parked view that returns already holds. Reading it takes a moment of the old page's
+ * time, so the swap is made once the page has answered, and not at all when the tab has moved on by then (./DESIGN.md says why). */
 export function repartitionView (
   id: string,
   record: TabRecord,
   target: string,
   nextPartition: string | undefined,
   step = false,
-  referrer?: NavigationReferrer
+  referrer?: NavigationReferrer,
+  carryStorage = false
 ): void {
   const { host } = record
   // A navigation that commits as the window closes must not make a view nobody will close.
+  if (host.isClosing()) return
+  const oldView = record.view
+  const dashboard = step && target === host.dashboardUrl
+  const parkedFits = dashboard ? false : parkedViewFor(record, nextPartition, appTabArgsFor(target, host.broker), target)?.fits === true
+  // A page that still has an opener runs its scripts, with that opener, for as long as the swap waits: a swap made to cut it must not wait.
+  const hasOpener = !oldView.webContents.isDestroyed() && oldView.webContents.opener !== null && oldView.webContents.opener !== undefined
+  if (!carryStorage || step || dashboard || parkedFits || hasOpener || !showsOriginOf(oldView.webContents, target) || !storageMayCrossSwap(target, record.partition, nextPartition, record.tunnelChoice)) {
+    swapView(id, record, target, nextPartition, step, referrer, undefined)
+    return
+  }
+  const shownAt = oldView.webContents.getURL()
+  void readSessionStorage(oldView.webContents, target).then((snapshot) => {
+    // Still where the move began: another swap, a page that went on, a closed view or tab make it moot.
+    if (record.view !== oldView || oldView.webContents.isDestroyed() || oldView.webContents.getURL() !== shownAt || host.isClosing()) return
+    swapView(id, record, target, nextPartition, step, referrer, snapshot)
+  }).catch((error: unknown) => { console.error('[shell] a view swap that waited for the page\'s sessionStorage failed:', error) })
+}
+
+function swapView (
+  id: string,
+  record: TabRecord,
+  target: string,
+  nextPartition: string | undefined,
+  step: boolean,
+  referrer: NavigationReferrer | undefined,
+  storage: StorageSnapshot | undefined
+): void {
+  const { host } = record
   if (host.isClosing()) return
   const oldView = record.view
   const oldPartition = record.partition
@@ -136,7 +179,9 @@ export function repartitionView (
   const dashboard = step && target === host.dashboardUrl
   const appTabArgs = dashboard ? undefined : appTabArgsFor(target, host.broker)
   const parked = dashboard ? undefined : takeParkedView(record, nextPartition, appTabArgs, target)
-  const newView = parked ?? (dashboard ? makeDashboardView(target) : makeTabView(host.preloadPath, nextPartition, appTabArgs, { target }))
+  const viewArgs = storage === undefined ? appTabArgs : [...(appTabArgs ?? []), SESSION_STORAGE_CARRY_FLAG]
+  const newView = parked ?? (dashboard ? makeDashboardView(target) : makeTabView(host.preloadPath, nextPartition, viewArgs, { target }))
+  if (storage !== undefined && parked === undefined) holdSessionStorage(newView.webContents, storage)
   record.view = newView
   record.partition = nextPartition
   record.isDashboardTab = dashboard

@@ -50,7 +50,8 @@ export function restoreHistory (wc: WebContents, entries: ReadonlyArray<{ readon
  * travel: an entry's saved page state holds form values and a form's POST body, which a copy must not resubmit or
  * show. A history of one page has nothing to carry. When `expectedUrl` is given and `from` is not yet on it (a swap
  * made before the address has committed), the pages `from` has been through are carried up to the one it is on, and
- * `expectedUrl` loads after them (with `referrer`, when given), so Back returns to that page. `leaveOut` is an address that does not travel, and a
+ * `expectedUrl` loads after them (with `referrer`, when given), so Back returns to that page. A swap made after the address has
+ * committed, with a `referrer`, loads that page last, with it: a restored entry carries none. `leaveOut` is an address that does not travel, and a
  * list showing it carries nothing. True when `to` was given the list and loads its current page. */
 export function carryHistory (from: WebContents | undefined, to: WebContents | undefined, expectedUrl?: string, leaveOut?: string, referrer?: NavigationReferrer): boolean {
   if (from === undefined || to === undefined) return false
@@ -62,6 +63,12 @@ export function carryHistory (from: WebContents | undefined, to: WebContents | u
   if (expectedUrl !== undefined && entries[index]?.url !== expectedUrl) {
     if (entries[index]?.url === 'about:blank') return false
     return restoreHistory(to, entries.slice(0, index + 1), index, expectedUrl, referrer)
+  }
+  // The page the swap loads again is the list's last: it goes after the pages before it, loaded with the referrer its first load carried. Under it, the pages before the last that stay are the ones of the web.
+  if (referrer !== undefined && expectedUrl !== undefined && index === entries.length - 1) {
+    let before = index - 1
+    while (before >= 0 && isShellSchemeUrl(entries[before]?.url ?? '')) before--
+    return before >= 0 && restoreHistory(to, entries.slice(0, before + 1), before, expectedUrl, referrer)
   }
   if (entries.length < 2) return false
   return restoreHistory(to, entries, index)

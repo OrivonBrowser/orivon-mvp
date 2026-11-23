@@ -34,6 +34,7 @@ import { installPrivacyNet } from '../privacy/install-privacy-net.js'
 import { installReader } from '../reader/install-reader.js'
 import { installNavigationNotes } from './initiator-referrer.js'
 import { installReferrerPolicyWatch } from './page-referrer-policy.js'
+import { installSessionStorageHandoff } from './session-storage-handoff.js'
 import { installLoadErrors } from '../sad-tab/install-load-errors.js'
 import { installLoadingScreen } from '../loading-screen/install-loading-screen.js'
 import { installQuestions } from './question/install-questions.js'
@@ -88,6 +89,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installReferrerPolicyWatch,
   installScoreFilterGate,
   installScoreMarks,
+  installSessionStorageHandoff,
   installSidePanel,
   installSitePermissions,
   installSiteSessions,
