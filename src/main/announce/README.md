@@ -2,7 +2,7 @@
 
 **What lives here.** `provide`, `unprovide`, `published`, `addresses`, `keyCreate` and `namePublish` of `IPFS_0_2`'s and `IPFS_0_3`'s `publish` and `address` groups (groups
 only the browser answers: `../standards/builtin-providers/ipfs-announce.ts` is a core provider, so no integration is asked). A folder a site kept on this computer is announced to the IPFS network from this computer, and a name the site made points at it.
-Announcing cannot be taken back, so the order of the checks is the design, and a step that says no ends the call with nothing announced.
+Announcing cannot be taken back, so the order of the checks is the design.
 
 | File | What it is |
 |---|---|
@@ -14,7 +14,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 | `yes-book.ts` | The yes answers kept per (caller, content id, network), and the pinning services the sheet of each named; `clear()` forgets them all |
 | `pin-after-announce.ts` | What the announcer asks of the person's pinning service: keep a folder once announced, let it go once withdrawn, and read what it holds of each |
 | `pin-port.ts`, `release-hook.ts` | The service as announce asks of it (types), and the hook a Delete calls to let go; the IPFS package fills both |
-| `stats.ts` | What the report and the log say of announcing |
+| `stats.ts`, `call-end.ts` | What the report and the log say of announcing; how a stopped call is thrown and counted |
 | `publishing-hold.ts` | `createPublishingHold`: keeps the IPFS node running while something is published, from the node's own answer; serves the report's block |
 | `publishing-record.ts` | The one-boolean record in the profile (`ipfs-publishing.json`) that says the node held something last time, and how an unreadable file is treated |
 | `install-announcer.ts` | Builds the process's announcer over the verifier requests, the check, the question panel and the hold, and acts on what a Delete or a clear of cached data tells it; imports `electron` through `../publish-scan/ask-in-tab.ts` |

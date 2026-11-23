@@ -4,22 +4,20 @@
 // reaches the caller as the function's value, never as an error that varies by reason (the errors contract); what the caller may not ask is
 // `invalid`, as for a folder it never imported.
 
-import { fail } from '../../broker/errors.js'
-import type { OrivonError } from '../../contracts/index.js'
 import type { AnsweredByMode } from '../../standards/agent-modes.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
 import { punchFailureOf, reachOf } from '../../protocols/ipfs-node/reach.js'
 import type { NodeReach, Reach } from '../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
-import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
 import type { PinReading } from './pin-port.js'
 import type { PreviewOpener } from '../preview/preview-ports.js'
 import type { GateContext, PublishVerdict } from '../publish-scan/gate.js'
 import type { FindingKind } from '../publish-scan/types.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { VerifierRequests } from '../verifier/verifier-requests.js'
-import type { AnnounceStats, ThrownOutcome, VerdictKind } from './stats.js'
+import type { AnnounceStats, VerdictKind } from './stats.js'
+import { failedWith, outcomeOf, refused, stop, stopped } from './call-end.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
 import type { PinningSide } from './pin-after-announce.js'
 import { lifetimeAsked } from './name-lifetime.js'
@@ -137,33 +135,6 @@ export interface Announcer {
   namePublish: (call: AnnounceCall, label: string, cid: string, lifetime?: number) => Promise<Named>
   /** The yes answers kept, for a test and for a Delete of a site. */
   readonly yes: YesBook
-}
-
-/** How each error this file throws is counted, when it is not just its code. */
-const counted = new WeakMap<object, ThrownOutcome>()
-
-function stop (outcome: ThrownOutcome, code: OrivonError['code'], message: string): never {
-  const error = fail(code, message)
-  counted.set(error, outcome)
-  throw error
-}
-
-const refused = (): never => stop('invalid', 'invalid', 'the request was refused')
-const stopped = (): never => stop('stopped', 'unavailable', 'the call ended before anything was announced')
-
-/** How a thrown error ends the call in the report. */
-function outcomeOf (error: unknown): ThrownOutcome {
-  const tagged = typeof error === 'object' && error !== null ? counted.get(error) : undefined
-  if (tagged !== undefined) return tagged
-  const code = (error as { code?: unknown } | null)?.code
-  return code === 'invalid' || code === 'limit' ? code : 'unavailable'
-}
-
-/** What a failed reply of the host means to the caller: a folder or key it does not hold is as unknown as one never imported. */
-function failedWith (failure: CodeFailure): never {
-  if (failure === 'refused' || failure === 'not-found') return refused()
-  if (failure === 'limit') return stop('limit', 'limit', 'the answer is over the limit')
-  return stop('unavailable', 'unavailable', 'no provider can answer this call now')
 }
 
 const kindOf = (verdict: PublishVerdict): VerdictKind => verdict.ok ? 'ok' : verdict.answer

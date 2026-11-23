@@ -30,7 +30,7 @@ values, from main; a change to one is made in both. The one exception is the mar
 
 ## Design notes
 
-More rationale is in [`DESIGN.md`](DESIGN.md): the packages' places, the grant rows, the Models page's state and choice, and removing a Library copy.
+More rationale is in [`DESIGN.md`](DESIGN.md): the packages' places, the grant rows, the Models page's state and choice, removing a Library copy, and why a built-in is turned off and never removed.
 
 **The section is mounted into Settings, and Settings owns the page.** `mountIntegrations(root, host)` draws once per visit to
 the section and returns what undoes it (the listener on main's events, the arm timer, the view that was on show). It reads the
@@ -116,9 +116,6 @@ off, does not stay. The row under its own key is listed whatever its state, so i
 **The order is the person's, kept by main.** A drop or an Alt+Up / Alt+Down names the place the row should land among the
 rows of its key (`dropIndex` counts it once the row is lifted out) and main renumbers the group; the page waits for the
 registry to say where the row went before it moves anything, and takes one keyboard move at a time.
-
-**A built-in is turned off, never removed.** A built-in row has a switch and a menu without Remove, and the domain's
-`remove` refuses it, so no one can lock themselves out of the ecosystem from this page.
 
 **A row Orivon turned off cannot be turned on from here.** A row that carries `turnedOff` (main's `revocationOf` dep of
 the domain, the reason the revocation list gave) reads 'Turned off by Orivon: <reason>' in full strength, has no switch,

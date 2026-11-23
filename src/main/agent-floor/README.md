@@ -69,7 +69,7 @@ An agent is in `manual` until the person puts it in another mode; only main code
 | Check before publishing that found something | asks | asks | asks | to the agent, nothing published |
 
 Go ahead on the Plan card accepts the plan and moves the agent to Manual or Edit automatically in one press; Keep planning is the way out
-and the mode stays Plan. A refusal in Plan is `denied` like every no. Each answer a mode gave itself is counted by mode and section, and Auto's answers to the other questions by a fixed word.
+and the mode stays Plan. A refusal in Plan is `denied` like every no.
 
 ## Design notes
 
