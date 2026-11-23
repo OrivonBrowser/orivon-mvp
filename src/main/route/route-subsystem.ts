@@ -57,6 +57,7 @@ import { createSystemSessions } from './system-sessions.js'
 import { guardOfSession, namesVerifierHost, setBridgeAnswer, setNameFrontAnswer, setOwnFrontAnswer, setRelayAnswer, VERIFIER_NAME_GUARD_ORDER, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
 import { holdResolver } from '../privacy/resolver-hold.js'
 import { createSiteSessions } from './site-sessions.js'
+import { holdSiteSession } from './site-session-hold.js'
 import { mergeOf } from './cookie-mirror/session-ready.js'
 import { kindOfProfile, profilePartition, profilePartitionFor } from './site-partition.js'
 import { tabChoiceOfContents, tabKindShowing } from './tab-tunnel.js'
@@ -67,7 +68,7 @@ import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { createNameFeed } from './proxy-mirror/name-feed.js'
 import { frontAnswerOf } from './proxy-mirror/name-test.js'
 import { announceWebsiteSession, forEachWebsiteSession } from '../sessions/website-sessions.js'
-import { webRequestOwnerFor, type WebRequestHandlerHandle } from '../sessions/web-request-owner.js'
+import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { createTemporaryRoutes, temporarySessionShowing } from './temporary-routes.js'
 import { createNym } from './nym-launch.js'
 import { createRouteService } from './route-service.js'
@@ -373,32 +374,7 @@ export const routeSubsystem: Subsystem = {
       sessionFor: (partition) => session.fromPartition(partition) as SiteSession,
       prepare: (target, persistable, partition) => { prepareProfileSession(target as unknown as Session, partition, persistable) },
       wake: (target) => wakeProfileSession(target as unknown as Session),
-      hold: (held, current) => {
-        let handle: WebRequestHandlerHandle | undefined
-        const arm = (): void => {
-          handle ??= webRequestOwnerFor(held as Session).onBeforeRequest(-1, { urls: ['<all_urls>'] }, () => true, async (_details, soFar) => {
-            try {
-              await current()
-            } catch {
-              return { cancel: true }
-            }
-            return soFar
-          })
-        }
-        arm()
-        // Once the session is ready the handler is taken away; a session that could not be made ready keeps refusing everything until a later attempt works. A later attempt (the extensions waking) arms it again until its own end.
-        const watch = (): void => {
-          arm()
-          const waiting = current()
-          waiting.then(() => {
-            if (current() !== waiting) return
-            handle?.remove()
-            handle = undefined
-          }, () => {})
-        }
-        watch()
-        return watch
-      },
+      hold: holdSiteSession,
       fit: (target, profile, partition) => {
         announceWebsiteSession(target as Session, kindOfProfile(profile), partition)
         return mergeOf(target)
