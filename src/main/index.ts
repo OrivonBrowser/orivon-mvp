@@ -74,18 +74,8 @@ import { installStandards } from './standards/install-standards.js'
 import { createPreviews } from './preview/install-previews.js'
 import { installPasswordsCode } from './passwords/install-passwords-code.js'
 import { installHeldSources } from './shell/install-held-sources.js'
-import { installWalletCodes } from './wallet/install-wallet-codes.js'
-import { providePaymentsEnvironment, resumePayments } from './payments/payments-subsystem.js'
-import { shellPlaces } from './wallet/shell-places.js'
-import { installPay } from './payments/install-pay.js'
-import { createShellPaymentSheet } from './payments/install-payment-sheet.js'
-import { createWeblnCompat } from './payments/compat-webln.js'
-import { createLinkPayer } from './payments/pay-link.js'
-import type { LinkPayer } from './wallet/bitcoin-link-plan.js'
-import type { WeblnHandler } from '../broker/transport/control-ctx.js'
-import { boltzTestUrl } from './verifier/test-seam.js'
-import { createOperationScore } from './browsing/operation-score.js'
-import { walletServices } from './wallet/wallet-subsystem.js'
+import { resumePayments } from './payments/payments-subsystem.js'
+import { installWalletPayments } from './payments/install-wallet-payments.js'
 import { startBuiltins } from './networks/builtins-runner.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
 import { migrateLoadOrder } from './integrations/migrate-load-order.js'
@@ -259,9 +249,7 @@ export function boot (runtime: Runtime): void {
   void app.whenReady().then(async () => {
     markStartup('appReady')
     // A private session this process made for itself gets its extensions now, before any subsystem reads its folder; no window exists to hold up.
-    if (runtime.extensionsFrom !== undefined) {
-      await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
-    }
+    if (runtime.extensionsFrom !== undefined) await Promise.all([copyPrivateExtensions(runtime.extensionsFrom, runtime.dir), copyPrivatePicture(runtime.extensionsFrom, runtime.dir)])
     const ctx = createSubsystemContext(app, runtime.isPrivate, runtime.launch.kind === 'private' ? runtime.launch.tunnel ?? null : null, runtime.launch.kind === 'private' ? runtime.launch.keystore : undefined)
     const afterReadyFailures = await runAfterReady(subsystems, ctx, noteStartupHook)
     markStartup('afterReadyDone')
@@ -319,32 +307,14 @@ export function boot (runtime: Runtime): void {
     const publishing = installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, lightClientOff: lightClientSwitchedOff, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsStat, verifierNameForget, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, nodes: mainNodeSources(), models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: { opens: ipfsOpenPort, yes: ipfsPublishPort.yes, reach: { mapping: ipfsPublishPort.mapping, tunnel: nodesRunThroughTunnel, settled: ipfsPublishPort.settled, port: ipfsPublishPort.port, via: ipfsPublishPort.via, punchable: ipfsPublishPort.punchable, punchFailed: ipfsPublishPort.punchFailed, fellBack: ipfsPublishPort.fellBack } }, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading() })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
-    // The built-in Cryptos answer ETH_0_1, BTC_0_1 and NOSTR_0_1 over the wallet's Account, a signature only after the person confirms it on the asking tab.
-    const wallet = walletServices()
-    // A bitcoin: link opens the payment sheet, which is made below with the payments gate it needs.
-    let payLink: LinkPayer | undefined
-    // `window.webln.sendPayment` pays through the same gate and sheet, which are made below.
-    let weblnPayments: WeblnHandler | undefined
-    const walletInstall = wallet === undefined ? undefined : installWalletCodes(ctx, { wallet, scores: shell.scoreProvider, verifier: { verifierEthRpc }, payLink: async (from, request) => payLink === undefined ? { kind: 'refused', why: 'failed' } : await payLink(from, request), webln: async (origin, request, tools) => weblnPayments === undefined ? { ok: false, code: -32000, message: 'not supported' } : await weblnPayments(origin, request, tools), ...shellPlaces(shell.windows) })
-    // A payment reads the receipt of its transaction through the built-in light client and offers test networks only while the person has them on.
-    const paying = shellPlaces(shell.windows).places
-    providePaymentsEnvironment({
-      tabIsLive: (sender, origin) => { const contents = paying.contentsById(sender); return typeof contents === 'object' && contents !== null && paying.stillOnContents(contents, origin) },
-      testNetworks: () => shell.settings.get('developer.ethTestnets'),
-      receiptsProvable: () => !lightClientSwitchedOff(),
-      verifier: { verifierEthRpc }
-    })
+    // The wallet's codes, and the gate and sheet `orivon.pay`, a bitcoin: link and `window.webln` pay through.
+    const paymentSheet = installWalletPayments(ctx, shell)
     // The verifier host reads names through the Ethereum nodes and the installed name resolvers in the person's order, so it follows every change of the registry that can move one.
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
     ctx.integrations?.onChange(nameResolversChanged)
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
-    installSchemeRouting(ctx, shell, { paymentSheet: walletInstall?.bitcoinLinks })
-    // A page asks for a payment with orivon.pay: a click in the tab, the site's right to ask, then the payment sheet on that tab.
-    const places = shellPlaces(shell.windows)
-    const payRequests = installPay(ctx, shell, places.tell, createShellPaymentSheet({ ctx, shell, places, operationScore: createOperationScore({ scores: shell.scoreProvider }) }))
-    payLink = createLinkPayer({ requests: payRequests, now: Date.now, stillOn: places.places.stillOnContents })
-    weblnPayments = createWeblnCompat({ requests: payRequests, now: Date.now, network: boltzTestUrl() === undefined ? 'mainnet' : 'regtest' })
+    installSchemeRouting(ctx, shell, { paymentSheet })
     // A refusal the person should read, drawn in the window they are using.
     publishShowNotice(ctx, ({ title, message }) => { void askQuestion({}, { kind: 'notice', title, message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[main] showing a notice failed:', error) }) })
     // Before the first window, so it opens in the chosen theme with the chosen

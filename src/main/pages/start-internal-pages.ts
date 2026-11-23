@@ -155,9 +155,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.extensions -- check extensionsSubsystem\'s position in subsystems.ts')
   }
   const extensions = ctx.extensions
-  if (ctx.integrations === undefined) {
-    throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
-  }
+  if (ctx.integrations === undefined) throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   const integrations = ctx.integrations
   const replaceUses = replaceUsesFor(ctx, integrations)
   const health = ctx.integrationHealth
@@ -173,11 +171,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     const host = ctx.integrationHost
     return host === undefined ? undefined : { integrations, start: host.start, lifetime: host.lifetime, tunnelOf: (target) => routes.controller.tunnelOf(target) }
   }
-  // The sheet that confirms a signature draws the signing Account's panel through this; it asks the registry each time, and the host is published after the pages start.
-  setConfirmPanelSource(createConfirmPanelSource(() => {
-    const host = ctx.integrationHost
-    return host === undefined ? undefined : { integrations, start: host.start, tunnelOf: (target) => routes.controller.tunnelOf(target) }
-  }))
+  // The sheet that confirms a signature draws the signing Account's panel through the same: it asks the registry each time.
+  setConfirmPanelSource(createConfirmPanelSource(runnerDeps))
   // The setup of an installed Account is its panel in the confirmation sheet. The count of accounts is the one the wallet lists, read when asked; the page is told when that list
   // changes and when a setup sheet ends (after the lists are read again, for the setup is where they change), so its button's words follow.
   let watchingAccounts = false
