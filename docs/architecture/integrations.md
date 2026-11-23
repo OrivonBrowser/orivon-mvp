@@ -183,7 +183,7 @@ an empty list is a protocol that connects to no server; its rows say "connects o
 is a grant of its own, `net:<server>`, recorded beside the grant of the type:
 
 - A required need is a row marked Required, on from the install.
-- An optional need is a row the install question draws as "Off until you turn it on: <why>", and accepting the install never turns it on.
+- Every need is a row whose second line gives its `why` as the integration's own words, `<name> says: "<why>"` as a `uses` row does, so it never reads as the browser's. An optional need's line leads with `Off until you turn it on.`, and accepting the install never turns it on.
 - On the integration's page in Settings (section What it may do) each optional need is a switch, as Background and a device filter are.
 
 What a protocol that declares `net` reaches is the servers of the needs it holds and nothing else: a secure connection (`connectSecure`) to the exact name and

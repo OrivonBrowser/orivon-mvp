@@ -20,7 +20,7 @@ import { MAX_CHOICES } from '../shell/question/question-spec.js'
 import type { QuestionChoice, QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { typeWords } from './install-refusals.js'
 import type { PlannedGrant } from './install-plan.js'
-import { onlyReads } from './planned-uses.js'
+import { integrationSays, onlyReads } from './planned-uses.js'
 import type { PlannedGroup, PlannedUse } from './planned-uses.js'
 import { CHANNEL_WORDS } from './reach-tables.js'
 import { UNPACKED_SOURCE_FACT, unpackedOriginLine, unpackedPlaceOf } from './unpacked-words.js'
@@ -196,12 +196,8 @@ function moduleCodeOf (code: string): string {
   return formatStandardCode(rest)
 }
 
-/**
- * The integration's own reason for using a code, as the last line under the first row of the code: led by its name and quoted, so it never reads as
- * the browser's words. The declaration's text has been read as one clean line (`loader/manifest/integrations.ts`) and the question cleans it again
- * with the rest of the row (`cleanText`), as it does the reason of a server. Nothing for a use that gave none.
- */
-const whyLine = (item: PromptItem, use: PlannedUse): string => use.why.trim() === '' ? '' : `\n${item.name} says: "${use.why}"`
+/** The integration's own reason for using a code, as the last line under the first row of the code (`integrationSays`). Nothing for a use that gave none. */
+const whyLine = (item: PromptItem, use: PlannedUse): string => use.why.trim() === '' ? '' : `\n${integrationSays(item.name, use.why)}`
 
 function useRows (item: PromptItem, index: number, use: PlannedUse, softening: Softening): Built[] {
   const required = !use.optional
