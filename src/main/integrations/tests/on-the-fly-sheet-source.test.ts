@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createMissingProviderSheet } from '../../consent/missing-provider-sheet.js'
 import type { SheetRequest } from '../../consent/missing-provider-sheet.js'
+import type { QuestionResult } from '../../shell/question/question-spec.js'
 import type { OnTheFlyOffer } from '../on-the-fly.js'
 import { onTheFlySheetSource, onTheFlySheetSourceFor } from '../on-the-fly-sheet-source.js'
 
@@ -9,7 +11,7 @@ const offer = (name: string, level: OnTheFlyOffer['level'] = 3): OnTheFlyOffer =
 
 describe('the sheet entries for a site\'s own integration', () => {
   it('lists each offer, the first selected, with where it runs and the score of the site', async () => {
-    const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed'), offer('Other feed', null)], choose: () => true }) })
+    const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed'), offer('Other feed', null)], choose: () => true, startChosen: () => {} }) })
     const entries = await source(request())
     expect(entries.map((entry) => entry.option)).toEqual([
       { id: 'on-the-fly-0', message: 'Use the site\'s own Price feed', detail: 'runs only inside bisq.eth · Score L3', score: 3 },
@@ -19,14 +21,14 @@ describe('the sheet entries for a site\'s own integration', () => {
   })
 
   it('draws no score when it is not known', async () => {
-    const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [{ ...offer('Price feed'), level: undefined }], choose: () => true }) })
+    const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [{ ...offer('Price feed'), level: undefined }], choose: () => true, startChosen: () => {} }) })
     const [entry] = await source(request())
     expect(entry?.option).toEqual({ id: 'on-the-fly-0', message: 'Use the site\'s own Price feed', detail: 'runs only inside bisq.eth' })
   })
 
   it('remembers the choice for the site that asked, when Continue runs it', async () => {
     const choose = vi.fn()
-    const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose }) })
+    const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose, startChosen: () => {} }) })
     const [entry] = await source(request())
     await entry?.choose({ caller: undefined })
     expect(choose).toHaveBeenCalledWith(ORIGIN, offer('Price feed'), expect.any(Function))
@@ -34,10 +36,10 @@ describe('the sheet entries for a site\'s own integration', () => {
 
   it('tells the person, by name and with the store\'s reason, when the store did not keep the choice, and says nothing when it did', async () => {
     const refused = vi.fn()
-    const kept = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: () => true }), refused })(request())
+    const kept = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: () => true, startChosen: () => {} }), refused })(request())
     await kept[0]?.choose({ caller: undefined })
     expect(refused).not.toHaveBeenCalled()
-    const lost = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: (_origin, _offer, said) => { said?.('A forget is not finished.'); return false } }), refused })(request())
+    const lost = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: (_origin, _offer, said) => { said?.('A forget is not finished.'); return false }, startChosen: () => {} }), refused })(request())
     await lost[0]?.choose({ caller: undefined })
     expect(refused).toHaveBeenCalledTimes(1)
     expect(refused).toHaveBeenCalledWith('Price feed', 'A forget is not finished.')
@@ -45,7 +47,7 @@ describe('the sheet entries for a site\'s own integration', () => {
 
   it('gives a reason of its own when the store refused without saying one', async () => {
     const refused = vi.fn()
-    const lost = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: () => false }), refused })(request())
+    const lost = await onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], choose: () => false, startChosen: () => {} }), refused })(request())
     await lost[0]?.choose({ caller: undefined })
     expect(refused).toHaveBeenCalledWith('Price feed', 'Orivon could not keep this choice.')
   })
@@ -59,7 +61,7 @@ describe('the sheet entries for a site\'s own integration', () => {
     ]
     for (const reason of reasons) {
       showNotice.mockClear()
-      const source = onTheFlySheetSourceFor({ onTheFly: { offersFor: async () => [offer('Price feed')], choose: (_origin: string, _offer: OnTheFlyOffer, said?: (why: string) => void) => { said?.(reason); return false } } as never, showNotice })
+      const source = onTheFlySheetSourceFor({ onTheFly: { offersFor: async () => [offer('Price feed')], choose: (_origin: string, _offer: OnTheFlyOffer, said?: (why: string) => void) => { said?.(reason); return false }, startChosen: () => {} } as never, showNotice })
       await (await source(request()))[0]?.choose({ caller: undefined })
       expect(showNotice).toHaveBeenCalledTimes(1)
       const { title, message } = showNotice.mock.calls[0]?.[0] as { title: string, message: string }
@@ -70,16 +72,54 @@ describe('the sheet entries for a site\'s own integration', () => {
 
   it('offers nothing for a code alone, before the service exists, or when the site offers nothing', async () => {
     const offersFor = vi.fn(async () => [])
-    expect(await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => true }) })(request({ origin: undefined }))).toEqual([])
+    expect(await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => true, startChosen: () => {} }) })(request({ origin: undefined }))).toEqual([])
     expect(offersFor).not.toHaveBeenCalled()
     expect(await onTheFlySheetSource({ onTheFly: () => undefined })(request())).toEqual([])
-    expect(await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => true }) })(request())).toEqual([])
+    expect(await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => true, startChosen: () => {} }) })(request())).toEqual([])
   })
 
   it('asks the same in a private window: the entry is kept in memory only', async () => {
     const offersFor = vi.fn(async () => [offer('Price feed')])
-    const entries = await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => true }) })(request({ isPrivate: true }))
+    const entries = await onTheFlySheetSource({ onTheFly: () => ({ offersFor, choose: () => true, startChosen: () => {} }) })(request({ isPrivate: true }))
     expect(entries).toHaveLength(1)
     expect(offersFor).toHaveBeenCalledWith(ORIGIN, 'BTC_PRICE_0_1')
+  })
+})
+
+describe('the host of the chosen integration', () => {
+  const sheetOf = (service: { choose: () => boolean, startChosen: () => void }) => onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed')], ...service }), refused: () => {} })
+
+  it('starts for the site and declaration chosen, when Continue runs the entry and the store kept the choice', async () => {
+    const startChosen = vi.fn()
+    const [entry] = await sheetOf({ choose: () => true, startChosen })(request())
+    expect(startChosen).not.toHaveBeenCalled()
+    await entry?.choose({ caller: undefined })
+    expect(startChosen).toHaveBeenCalledTimes(1)
+    expect(startChosen).toHaveBeenCalledWith(ORIGIN, 'price feed')
+  })
+
+  it('starts nothing when the store did not keep the choice: there is no choice to run', async () => {
+    const startChosen = vi.fn()
+    const [entry] = await sheetOf({ choose: () => false, startChosen })(request())
+    await entry?.choose({ caller: undefined })
+    expect(startChosen).not.toHaveBeenCalled()
+  })
+
+  it('starts nothing for Look for one in Explore, Not now or Cancel, and starts when the site\'s own node is chosen and Continue pressed', async () => {
+    const answers = (option: string, response = 1): QuestionResult => ({ response, checkboxChecked: false, clicked: true, option })
+    for (const [label, answer, starts] of [['Explore', answers('explore'), 0], ['Not now', answers('not-now'), 0], ['Cancel', answers('on-the-fly-0', 0), 0], ['the site\'s own node', answers('on-the-fly-0'), 1]] as const) {
+      const startChosen = vi.fn()
+      const sheet = createMissingProviderSheet({
+        granted: () => [{ principal: ORIGIN, code: 'BTC_PRICE_0_1' }],
+        hasProvider: () => false,
+        titleOf: () => 'Bitcoin price',
+        ask: async () => answer,
+        openTab: () => {},
+        isPrivate: false,
+        sources: [sheetOf({ choose: () => true, startChosen })]
+      })
+      await sheet.afterAllow(ORIGIN, ['BTC_PRICE_0_1'], { window: () => undefined, stillOn: () => true, contents: () => ({ id: 'tab' }) })
+      expect(startChosen, label).toHaveBeenCalledTimes(starts)
+    }
   })
 })

@@ -25,7 +25,7 @@ const provider = (id: string): CodeProvider => ({ id, name: id, codes: ['PROTOCO
 function inner (log: string[] = []): OnTheFly {
   const none = async (): Promise<void> => undefined
   return {
-    offersFor: async () => [], choose: () => true, chosen: () => false,
+    offersFor: async () => [], choose: () => true, startChosen: () => {}, chosen: () => false,
     providersFor: (code, caller, wide) => {
       log.push(`providersFor ${code} ${String(caller)} ${String(wide(undefined))}`)
       return caller === ORIGIN ? [provider(PRINCIPAL), provider('integration:https://fixa.eth#other')] : []
