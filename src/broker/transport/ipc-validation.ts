@@ -91,6 +91,11 @@ export interface NetCloseParams { readonly id: string }
 export interface NetCancelParams { readonly requestId: string }
 /** `net.lookup` (d-0030) -- no port, unlike NetConnectParams: a lookup is bounded by the origin's held network grants, never by a port of its own. */
 export interface NetLookupParams { readonly hostname: string }
+/**
+ * `orivon.fetch`'s one call over the control channel: the address as the page wrote it, and the two things its `init` may carry
+ * (`contracts/fetch.ts`). What the address means is the reader's to judge; only its size is bounded here.
+ */
+export interface FetchOpenParams { readonly input: string, readonly method?: 'GET' | 'HEAD', readonly range?: string }
 export interface NetSetNoDelayParams { readonly id: string, readonly on: boolean }
 export interface NetSetKeepAliveParams { readonly id: string, readonly on: boolean, readonly initialDelayMs?: number }
 /**
@@ -345,6 +350,25 @@ export function isNetCloseParams (payload: unknown): payload is NetCloseParams {
 export function isNetCancelParams (payload: unknown): payload is NetCancelParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { requestId?: unknown }).requestId === 'string'
+}
+
+/** The longest address `orivon.fetch` takes, in characters (`OrivonFetch`'s doc in `contracts/fetch.ts`). */
+const FETCH_INPUT_MAX_CHARS = 2048
+
+/**
+ * One byte range as HTTP writes it: `bytes=0-99`, `bytes=100-` or `bytes=-500`, each number of at most fifteen digits (below
+ * 2^53). The reader sends this text as the request's `range` header as it is given, so nothing outside the grammar, and no
+ * control character, may pass this check.
+ */
+const FETCH_BYTE_RANGE = /^bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})$/
+
+/** Only `input`, `method` and `range` are read: any other key is ignored, and none of them can name an origin, a tab or a deadline. */
+export function isFetchOpenParams (payload: unknown): payload is FetchOpenParams {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return false
+  const { input, method, range } = payload as { input?: unknown, method?: unknown, range?: unknown }
+  if (typeof input !== 'string' || input.length > FETCH_INPUT_MAX_CHARS) return false
+  if (method !== undefined && method !== 'GET' && method !== 'HEAD') return false
+  return range === undefined || (typeof range === 'string' && FETCH_BYTE_RANGE.test(range))
 }
 
 export function isNetLookupParams (payload: unknown): payload is NetLookupParams {

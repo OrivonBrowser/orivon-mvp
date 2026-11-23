@@ -33,4 +33,22 @@ describe('createPortPump -- platformCode on an errored end', () => {
     const denied = Object.assign(new Error('refused'), { code: 'EACCES' })
     expect(await endMessage(denied, 'denied')).toEqual({ kind: 'end', handleId: HANDLE, code: 'denied' })
   })
+
+  it('takes it from `platformCodeOf` when the caller names one, so an error whose own `code` is not an errno carries none', async () => {
+    const own = Object.assign(new Error('timed out'), { code: 'timeout' })
+    const send = vi.fn()
+    createPortPump({ handleId: HANDLE, readable: failingStream(own), send, initialCredit: 1_000, mapError: () => 'timeout', platformCodeOf: () => undefined })
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+    expect(send.mock.calls.map((call) => call[0] as PortMessage)).toContainEqual({ kind: 'end', handleId: HANDLE, code: 'timeout' })
+  })
+
+  it('carries what `platformCodeOf` answers, and still never on a denial', async () => {
+    const send = vi.fn()
+    createPortPump({ handleId: HANDLE, readable: failingStream(new Error('x')), send, initialCredit: 1_000, mapError: () => 'unreachable', platformCodeOf: () => 'ERR_NAME_NOT_RESOLVED' })
+    const denied = vi.fn()
+    createPortPump({ handleId: HANDLE, readable: failingStream(new Error('x')), send: denied, initialCredit: 1_000, mapError: () => 'denied', platformCodeOf: () => 'ERR_X' })
+    for (let i = 0; i < 10; i++) await Promise.resolve()
+    expect(send.mock.calls.map((call) => call[0] as PortMessage)).toContainEqual({ kind: 'end', handleId: HANDLE, code: 'unreachable', platformCode: 'ERR_NAME_NOT_RESOLVED' })
+    expect(denied.mock.calls.map((call) => call[0] as PortMessage)).toContainEqual({ kind: 'end', handleId: HANDLE, code: 'denied' })
+  })
 })
