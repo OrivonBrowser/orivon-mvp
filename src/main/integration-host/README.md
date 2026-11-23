@@ -17,6 +17,7 @@ execution) and when it is let go (ten idle minutes).
 | `host-process.ts` | `createHostProcess`: the adapter that gives a host the few members of `HostProcess` the supervisor uses; `HostSupervisor`, the supervisor over it. No Electron |
 | `host-pool.ts` | `createHostPool`: the hosts that are live, one per hosted declaration, the cap, which one sleeps for room, the private-window rule and the end of a host; the host of a site's own integration (`kind: 'on-the-fly'`) is started from the source `onTheFlyFrom` was given, after the files and the declaration were checked. No Electron |
 | `channel-failure-log.ts` | `createFailureLog`: one log line for each failed call of an installed integration and each `use` that comes back null, in a budget of its own (the lines: `docs/architecture/integration-hosting.md`, Reading why a call failed). No Electron |
+| `channel-types.ts` | The shapes of a host's channel (`ChannelDoors`, `ChannelAccountDoor`, `ChannelDeps`, `InboundCall`, `IntegrationChannel`), which `channel.ts` re-exports. Types only, no Electron |
 | `channel.ts` | `createChannel`: the browser's end of one host's channel. A call to the integration with a timer at its deadline, and the `use` and `call-code` requests it makes back, each wrapped in the broker's doors for its principal. No Electron |
 | `channel-streams.ts` | The streams a host's channel carries, read one item at a time. `createInboundStream`: what the router reads when the document answered a call with an async iterable (a `pull` for each read, the document's `step` the answer, a `cancel` when the router gives the iterator back). `createOutboundStreams`: the streams the document opened with a `call-code` for a function that streams, each read by its `pull`, ended by its `cancel`, the host going, the call it is made inside ending, its grant being taken back (`denied`) or the longest time a stream may run. `failureOf`: how a failed call is told to the document, its code and, for a `limit` the spent budget caused, the `platformCode` `budget`, the one reason a page may rely on (no other message or reason goes). Nothing is sent that was not asked for. No Electron |
 | `channel-hub.ts` | `createChannelHub`: gives each host the pool forks its channel, closes it when the host exits, and finds the channel of an installed integration's host, starting the host when none runs. Its doors refuse a request of an integration none of whose rows is on, so a host that is leaving can no longer use a code. No Electron |
@@ -43,7 +44,7 @@ execution) and when it is let go (ten idle minutes).
 | `integration-host-subsystem.ts` | Publishes `ctx.integrationHost`, the pool and the lifetime over this process's registry and routes, and stops every host when the browser quits |
 | `seal-test-seam.ts`, `install-seal-seam.ts` | Test builds only: opens the seal probe's page in a host or in a control session with none of its belts and reads what the page wrote to its console, for `test/integrations/e2e-host-seal.test.ts` |
 
-**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `account-panel.ts`, `account-setup.ts`, `panel-channel.ts`, `panel-keys.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `host-console.ts`, `removal-hold.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `tunnel-conditions.ts`, `channel.ts`, `channel-failure-log.ts`, `channel-streams.ts`, `channel-hub.ts`, `integration-off.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
+**Tied to Electron?** Every file but `host-partition.ts`, `panel-rect.ts`, `account-panel.ts`, `account-setup.ts`, `panel-channel.ts`, `panel-keys.ts`, `runner-address.ts`, `runner-status.ts`, `panel-open.ts`, `host-handler.ts`, `host-console.ts`, `removal-hold.ts`, `component-handler.ts`, `component-launch.ts`, `component-egress.ts`, `host-process.ts`, `host-pool.ts`, `installed-host-spec.ts`, `node-hosting.ts`, `net-bridge.ts`, `tunnel-bridge.ts`, `tunnel-conditions.ts`, `channel.ts`, `channel-types.ts`, `channel-failure-log.ts`, `channel-streams.ts`, `channel-hub.ts`, `integration-off.ts` and `lifetime-manager.ts`, which run under plain vitest. The host itself
 is a page, a message channel and a session policy, which an engine without Electron can supply
 ([`integration-hosting.md`](../../../docs/architecture/integration-hosting.md)).
 
@@ -69,24 +70,7 @@ for the slots, the status line and the AI agent whose call it is (`channel-agent
 
 ## Design notes
 
-**The steps of `openHostSession` run in this order, and each one is there for a reason.**
-
-1. The session is marked with `markOwnProxy` before anything awaits. Making a session fires `session-created`, which the route
-   controller answers by adopting it; while the whole browser is on a tunnel it queues a stop of its own, and an unmarked
-   session would then be pointed at the tunnel's front.
-2. The seal is registered through `webRequestOwnerFor`, once per session, at an order below the route guard (-2), so it judges a
-   request before anything else on the session does. A cancel ends the chain. It cancels every WebSocket, every request whose
-   origin is not the integration's own, and plain http unless the integration's own origin is plain http; `data:` and `blob:` pass.
-3. The session is marked with the principal it speaks as, then the permission, device and download refusals and the spellchecker settings follow. The dictionary download address is set
-   before the language list, and the spellchecker is off: typing into a field would otherwise ask the dictionary's server for a
-   file.
-4. The proxy is set to the discard port with `<-loopback>` as the bypass rule, and `resolveProxy` is asked about a loopback address
-   and about a name until it answers the discard port. Chromium bypasses loopback on its own unless the rule takes that away, and
-   whatever neither the handler nor the seal sees (a preconnect, WebRTC over TCP) would then reach `127.0.0.1`: the verifier, a
-   local node, any listener of the person's. The route controller's own stop can land after this call, so the rule is set again
-   until the answer is right, and the check is made once more just before the first load (`assertHostConfined`).
-   `tunnelOf` must read `held`, which is also what lets the route guard pass the host's own load.
-5. The handler is built last, from the pin as it is on disk now, and replaces whatever an earlier start of this session left.
+Why the host session is made in the order `openHostSession` makes it: [DESIGN.md](DESIGN.md).
 
 **One handler for `https` and `http`.** An integration offered from a plain-http origin (a loopback or plain-http origin is
 session-only) is answered by the same handler, never cancelled, so its own document loads; every other address is refused by
