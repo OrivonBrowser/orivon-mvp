@@ -1058,9 +1058,11 @@ A later change to how a tab loads therefore reaches this member with no edit to 
 holds the two to the same answers.
 
 **What a read carries.** No cookies, sent or stored; no credentials; no referrer; no origin of the
-page; and no header but `range`, when the page gave one. The HTTP cache is not used. No CORS check
-is made: a site that forbids other sites to read it is read all the same. The request never asks
-the person and never shows a sheet; the grant is the decision.
+page; no protocol scope; and no header but `range`, when the page gave one. A scheme an integration
+serves only to the pages of its own scheme therefore answers `unavailable` with `platformCode`
+`opens-only`, from a page of that scheme as well. The HTTP cache is not used. No CORS check is made:
+a site that forbids other sites to read it is read all the same. The request never asks the person
+and never shows a sheet; the grant is the decision.
 
 **What it never reaches.** This computer, and the person's local network, whether named by a
 literal in any spelling or by a name that resolves there. A written `localhost`, a literal that is
@@ -1073,7 +1075,8 @@ answer; the grant's question says so.
 **The `Response`.** A web `Response`, with these meanings:
 
 - `status`, `statusText` and `headers` are as answered, except that `set-cookie`, `set-cookie2`
-  and every `x-orivon-*` header are removed.
+  and every `x-orivon-*` header are removed. `statusText` is the server's reason phrase when a
+  `Response` can carry it, else empty.
 - `body` is a stream the page reads at its own pace, and the browser sends no more than the page
   has taken. It is `null` for a HEAD read and for status 204, 205 and 304. `type` is `'default'`.
   The browser sends at most `LIMITS.readWindowBytes` ahead of what the page has read, so a body it
@@ -1103,8 +1106,8 @@ answer; the grant's question says so.
 |---|---|
 | `denied` | No live `fetch` grant. Asks nothing and carries no `platformCode`. |
 | `invalid` | `input` is not a string or is longer than 2,048 characters; text the address bar would search; a value that is not an address; `file:`, `data:`, `blob:`, `javascript:`, `about:` or one of the shell's own schemes; credentials in the address; a written `localhost` or a literal that is not public; a port other than the scheme's default on a name the built-in engine decides; a bad `init` (method, key, `range`, `signal`); a name the verifier called not a valid name. |
-| `unavailable` | A scheme-shaped input no installed integration serves (installing one may make it work); a page the verifier answered in place of the content, with `platformCode` the kind of page (`not-synced`, `unavailable`, `unverifiable`, `unsupported`, a `held` kind, `no-integration`, `opens-only`, or `not-found` for a name with no content to read); a name that resolves to nothing or to an inside address, and every refusal of the fences above, with no `platformCode`; more than 20 redirects; a redirect to a scheme no installed integration serves; a call from a routed app (one the person sent through its own proxy or tunnel); any call made in a Worker, a forked child or the child host, which reads nothing. |
-| `unreachable` | The connection, the TLS handshake or the name lookup failed for a public address. `platformCode` is the network error. |
+| `unavailable` | A scheme-shaped input no installed integration serves (installing one may make it work); a page the verifier answered in place of the content, with `platformCode` the kind of page (`not-synced`, `unavailable`, `unverifiable`, `unsupported`, a `held` kind, `no-integration`, `opens-only`, or `not-found` for a name with no content to read); a name that resolves to nothing or to an inside address, and every refusal of the fences above, with no `platformCode`; a name on the integration path whose connection its front refused or could not make, with no `platformCode`; more than 20 redirects; a redirect to a scheme no installed integration serves; a call made by a caller that has a route of its own (an installed app that is routed, or a website with a tunnel entry of its own; a website routed only because the whole browser is has none); a read of an installed app's address while that app's session is not yet on its route, with no `platformCode`; any call made in a Worker, a forked child or the child host, which reads nothing. |
+| `unreachable` | The connection, the TLS handshake or the name lookup failed for a public address other than such a name. `platformCode` is the network error. |
 | `reset` | The peer reset the connection after the head arrived, or the body ended before its length: a block of a streamed file failed its check or could not be fetched after the head. |
 | `timeout` | No head within `LIMITS.fetchHeadMs`, or a body that sent nothing for `LIMITS.fetchBodyIdleMs`. |
 | `closed` | `signal` aborted, before the head or in the middle of the body, whose stream then errors with it. The closed set has no `AbortError`. |
@@ -1129,8 +1132,8 @@ being read by other sites, never reach this computer or the local network, and l
 which names the person's resolvers answer. The call checks what was granted, not what the manifest
 declares.
 
-**What this build leaves out.** A call from a routed app answers `unavailable`, since a read made
-for it through a tab's session would leave outside the route the person gave that app.
+**What this build leaves out.** A call from a caller that has a route of its own answers
+`unavailable`, since a read made for it through a tab's session would leave outside that route.
 `orivon.fetch` is a call of the page's own: in a Worker, in a child process the page forked and in
 the child host it is present but always rejects `unavailable` at once, reads nothing and carries no
 `platformCode`, as `orivon.pay` does from a forked child. Methods other than GET and HEAD, and request

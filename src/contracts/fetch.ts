@@ -46,7 +46,8 @@ export interface OrivonFetchInit {
  * - `status`, `statusText` and `headers` are as the server (or the scheme's
  *   integration) answered, except that `set-cookie` and `set-cookie2` are
  *   dropped and every header whose name starts with `x-orivon-` is removed:
- *   those are the browser's own and say nothing about the site.
+ *   those are the browser's own and say nothing about the site. `statusText`
+ *   is the server's reason phrase when a `Response` can carry it, else empty.
  * - `body` is a stream the page reads at its own pace; the browser sends no
  *   more than the page has taken. It is `null` for a HEAD read and for status
  *   204, 205 and 304. `type` is `'default'`: the browser never answers
@@ -119,9 +120,12 @@ export interface OrivonFetchResponse extends Response {
  * How it is read: as a tab of the calling page would load it, with the same
  * route, tunnel and resolvers, the same checks of the bytes and the same
  * refusals of a name the person's settings hold back. What a tab carries and
- * this does not: cookies, credentials, a referrer and the page's origin. No
- * CORS check is made, so a site that does not allow other sites to read it is
- * read all the same. It never asks the person and never shows a sheet.
+ * this does not: cookies, credentials, a referrer, the page's origin and a
+ * protocol scope, so a scheme an integration serves only to the pages of its
+ * own scheme answers `'unavailable'` with `platformCode` `'opens-only'`, from
+ * a page of that scheme as well. No CORS check is made, so a site that does
+ * not allow other sites to read it is read all the same. It never asks the
+ * person and never shows a sheet.
  *
  * What it never reaches: this computer and the person's local network, by
  * any spelling or by any name that resolves there. A refusal gives the page
@@ -146,12 +150,18 @@ export interface OrivonFetchResponse extends Response {
  *   `'held'` kind, `'no-integration'`, `'opens-only'`, or `'not-found'` for a
  *   name with no content to read); a name that resolves to nothing or to an
  *   address inside, and every refusal of the fences above, which carry no
- *   `platformCode`; more than 20 redirects; a redirect to a scheme no
- *   installed integration serves; a call made by a routed app (one the
- *   person sent through its own proxy or tunnel); and any call made in a
- *   Worker, a forked child or the child host, which reads nothing.
+ *   `platformCode`; a name on the integration path whose connection its
+ *   front refused or could not make, with no `platformCode`; more than 20
+ *   redirects; a redirect to a scheme no installed integration serves; a call
+ *   made by a caller that has a route of its own (an installed app that is
+ *   routed, or a website with a tunnel entry of its own; a website routed only
+ *   because the whole browser is has none); a read of an installed app's
+ *   address while that app's session is not yet on its route, with no
+ *   `platformCode`; and any call made in a Worker, a forked child or the
+ *   child host, which reads nothing.
  * - `'unreachable'`: the connection, the TLS handshake or the name lookup
- *   failed for a public address; `platformCode` is the network error.
+ *   failed for a public address other than such a name; `platformCode` is
+ *   the network error.
  * - `'reset'`: the peer reset the connection after the head arrived, or the
  *   body ended before its length: a block of a streamed file failed its check
  *   or could not be fetched after the head.
