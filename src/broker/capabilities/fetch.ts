@@ -85,6 +85,10 @@ export function createFetchCapability ({ handleTable, ledger, canonical, limits 
             }
           }).id
         },
+        async run (work, abandon) {
+          if (freed) throw fail('internal', 'this fetch slot was released')
+          return await handleTable.run(key, { on: 'grant', grantId: grant.id }, work, abandon)
+        },
         release () {
           const id = handleId
           free()
