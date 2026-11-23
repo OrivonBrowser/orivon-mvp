@@ -69,8 +69,8 @@ export function createFailureLog (principal: Principal, write: HostLogSink | und
   const words = (what: string, verb: string, code: OrivonErrorCode, said: string | undefined): string => `${what} ${verb} (${code})${said === undefined ? '' : `: ${said}`}`
   const note: FailureLog['note'] = (what, code, said) => { say(`[integration-host] ${principal} ${words(what, 'failed', code, said)}`) }
   const ownText = isLoadedForTesting(principal)
-  const ended: FailureLog['ended'] = (what, code, words, message) => {
-    note(what, code, words)
+  const ended: FailureLog['ended'] = (what, code, said, message) => {
+    note(what, code, said)
     return fail(code, message)
   }
   return {
