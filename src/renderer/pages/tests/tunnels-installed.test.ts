@@ -135,12 +135,13 @@ describe('the notice under the default tunnel', () => {
     expect(failingTunnelWords('Tor', REASON)).toContain(`Tor is failing: ${REASON}.`)
   })
 
-  it('says under the default tunnel that an installed tunnel which is only switched on is offered and carries what is sent through it, not what the default is for', async () => {
+  it('says under the default tunnel that an installed tunnel which is switched on but is not the default is offered and carries what is sent through it, not what the default is for, and how to make it the default', async () => {
     stubDocument()
     const { state } = await loaded({ kind: 'nym', status: { thirdParty: TOR } })
     expect(textOf(row('route-kind').below?.(state))).toBe(switchedOnTunnelWords('Tor'))
-    expect(switchedOnTunnelWords('Tor')).toContain('Tor is switched on in Integrations')
-    expect(switchedOnTunnelWords('Tor')).toContain('only when you pick it for that tab or site in the tunnel button')
+    expect(switchedOnTunnelWords('Tor')).toContain('Tor is offered in the tunnel button but is not the default tunnel')
+    expect(switchedOnTunnelWords('Tor')).toContain('only when you pick it there')
+    expect(switchedOnTunnelWords('Tor')).toContain('or press Make default in Integrations > Tunnel')
     expect(switchedOnTunnelNote((await loaded({ kind: 'integration', status: { thirdParty: TOR } })).state), 'once it is the default there is nothing to tell').toBeNull()
     expect(switchedOnTunnelNote((await loaded({ kind: 'nym' })).state), 'and none is switched on').toBeNull()
   })

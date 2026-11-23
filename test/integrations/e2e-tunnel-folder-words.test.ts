@@ -119,7 +119,7 @@ it('[tunnel-folder-words] a folder loaded for testing shows the words its code t
       await settings.waitForSelector('#row-route-kind select')
       check('(2) Settings > Tunnels names the tunnel and the same words', await waitFor(async () => ((await settings.locator('#route-installed-failing').textContent().catch(() => null)) ?? '').startsWith(`${NAME} is failing: ${THROWN}.`), 30_000))
       const switchedOn = await settings.locator('#route-installed-switched-on').textContent().catch(() => null)
-      check(`(2) and that it is switched on and not the default tunnel (${String(switchedOn)})`, switchedOn !== null && switchedOn.startsWith(`${NAME} is switched on in Integrations.`) && switchedOn.includes('choose it here to make it the default tunnel'))
+      check(`(2) and that it is offered and not the default tunnel (${String(switchedOn)})`, switchedOn !== null && switchedOn.startsWith(`${NAME} is offered in the tunnel button but is not the default tunnel`) && switchedOn.includes('press Make default in Integrations > Tunnel, to make it the default tunnel'))
       await shoot(settings, 'settings-tunnels-failing')
       const thrown = logged().filter((line) => line.includes('the code said'))
       check(`(2) the log has the same words, once for each connection (${String(thrown.length)})`, thrown.length === 3 && thrown.every((line) => line.endsWith(`failed (unreachable): ${THROWN}`)))

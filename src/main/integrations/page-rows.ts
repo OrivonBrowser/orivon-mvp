@@ -15,6 +15,7 @@ import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
 import { loadsFromSource } from './builtins/loading.js'
+import { defaultTunnelRow, shownTunnelState } from './builtins/tunnels.js'
 import { codeOfStandardId } from './builtins/standards.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import { linkChoiceOf, linkOpeners } from './link-scheme-rows.js'
@@ -401,9 +402,11 @@ export function pageList (
   modules: readonly ModuleFacts[],
   healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth,
   turnedOffOf: (entry: IntegrationEntry) => string | undefined = () => undefined,
-  usesSource: UsesSource = { grantOf: () => undefined }
+  usesSource: UsesSource = { grantOf: () => undefined },
+  tunnelKind?: string
 ): PageList {
   const entries = all.filter((entry) => entry.placeholder !== true)
+  const defaultTunnel = tunnelKind === undefined ? undefined : defaultTunnelRow(entries, tunnelKind)?.id
   const seen = new Map<string, { type: IntegrationType, key: string }>()
   for (const entry of entries) seen.set(`${entry.type}\n${entry.key}`, { type: entry.type, key: entry.key })
   for (const type of INTEGRATION_TYPES) {
@@ -413,7 +416,9 @@ export function pageList (
   const claimed = new Set(claimedSchemes(entries, turnedOffOf).map((claim) => claim.scheme))
   const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed))
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
-    const health = healthOf(entry)
+    // A built-in tunnel is as much in use as the default tunnel says; an installed one is as its own switch left it, so it keeps its own health.
+    const state = shownTunnelState(entry, defaultTunnel)
+    const health = healthOf(entry.builtIn ? { ...entry, state } : entry)
     const turnedOff = turnedOffOf(entry)
     const switchedOff = usesSource.browser?.switchedOff?.(entry) === true
     const note = entry.note ?? accountKeyWords(entry.declaration)
@@ -436,7 +441,7 @@ export function pageList (
       ...(entry.engine === true ? { engine: true as const } : {}),
       ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
       ...(entry.declaration?.type === 'data-gathering' && entry.declaration.endpoint !== undefined && { endpoint: entry.declaration.endpoint }),
-      state: entry.state,
+      state,
       order: entry.order,
       isDefault: entry.isDefault === true,
       health: pageHealth(health),

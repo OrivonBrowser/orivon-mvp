@@ -154,7 +154,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   }
   const integrations = ctx.integrations
-  const replaceUses = replaceUsesFor(ctx, integrations)
+  // The default tunnel Make default sets is written through the settings store, the function the Settings page's own control calls.
+  const replaceUses = replaceUsesFor(ctx, integrations, (kind) => services.settings.set('network.route.kind', kind))
   const health = ctx.integrationHealth
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings', 'package-gui']) }
   const publishToPages = (topic: string, payload: unknown, pages: readonly InternalPageId[]): void => { services.internalPages.publish(topic, payload, pages) }
