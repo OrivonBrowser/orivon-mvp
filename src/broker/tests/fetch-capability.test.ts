@@ -245,3 +245,67 @@ describe('orivon.fetch slot.attach and the revocation cascade', () => {
     expect(open).toHaveLength(LIMITS.concurrentFetches - 1)
   })
 })
+
+describe('orivon.fetch slot.run: the pending open under its grant', () => {
+  const never = async (signal: AbortSignal): Promise<never> => await new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => { reject(new Error('stopped')) }, { once: true })
+  })
+
+  it('answers what the work answers, and holds the place meanwhile', async () => {
+    const broker = await brokerWithFetch()
+    await broker.grant(APP, 'fetch', [])
+    const slot = broker.fetch.acquire(APP)
+
+    expect(await slot.run(async () => 'head')).toBe('head')
+  })
+
+  it('rejects revoked the moment the grant is withdrawn while the head is pending, and aborts the work', async () => {
+    const broker = await brokerWithFetch()
+    const grant = await broker.grant(APP, 'fetch', [])
+    const slot = broker.fetch.acquire(APP)
+    let seen: AbortSignal | undefined
+    const pending = slot.run(async (signal) => { seen = signal; return await never(signal) })
+    const outcome = pending.catch((error: unknown) => error)
+
+    await broker.revoke(APP, grant.id)
+
+    expect(await outcome).toMatchObject({ code: 'revoked' })
+    expect(seen?.aborted).toBe(true)
+  })
+
+  it('rejects revoked for a slot whose grant was withdrawn before the work began, without starting it', async () => {
+    const broker = await brokerWithFetch()
+    const grant = await broker.grant(APP, 'fetch', [])
+    const slot = broker.fetch.acquire(APP)
+    await broker.revoke(APP, grant.id)
+    const work = vi.fn(async () => 'head')
+
+    await expect(slot.run(work)).rejects.toMatchObject({ code: 'revoked' })
+    expect(work).not.toHaveBeenCalled()
+  })
+
+  it('rejects closed when the page abandons the call, and aborts the work', async () => {
+    const broker = await brokerWithFetch()
+    await broker.grant(APP, 'fetch', [])
+    const slot = broker.fetch.acquire(APP)
+    const page = new AbortController()
+    let seen: AbortSignal | undefined
+    const outcome = slot.run(async (signal) => { seen = signal; return await never(signal) }, page.signal).catch((error: unknown) => error)
+
+    page.abort()
+
+    expect(await outcome).toMatchObject({ code: 'closed' })
+    expect(seen?.aborted).toBe(true)
+  })
+
+  it('refuses a slot that was released as a fault, without starting the work', async () => {
+    const broker = await brokerWithFetch()
+    await broker.grant(APP, 'fetch', [])
+    const slot = broker.fetch.acquire(APP)
+    slot.release()
+    const work = vi.fn(async () => 'head')
+
+    await expect(slot.run(work)).rejects.toMatchObject({ code: 'internal' })
+    expect(work).not.toHaveBeenCalled()
+  })
+})

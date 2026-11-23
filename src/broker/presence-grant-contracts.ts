@@ -18,6 +18,14 @@ export interface FetchSlot {
    * body the caller already opened is never left running.
    */
   attach(destroy: DestroyResource): void
+  /**
+   * Runs the open that waits for the read's head under the grant the slot was acquired under, so that a grant withdrawn
+   * meanwhile ends it: the call rejects 'revoked' at once and `signal` aborts, whether or not `work` notices. `abandon` is the
+   * page withdrawing this one call (and the call's own budget running out): `signal` aborts and the call rejects 'closed'.
+   * `work` stops what it produced when `signal` has aborted by the time it has something, since the call no longer waits for it.
+   * Rejects 'revoked' for a grant already withdrawn without starting `work`, and 'internal' for a released slot.
+   */
+  run<T>(work: (signal: AbortSignal) => Promise<T>, abandon?: AbortSignal): Promise<T>
   /** Frees the place, and closes the attached body if there is one. Idempotent: a second call frees nothing more. */
   release(): void
 }
