@@ -36,6 +36,27 @@ export function parseStorageEntries (value: unknown): ParsedStorage {
   return { ok: true, entries }
 }
 
+/** The sessions around a swap of a tab's view: where the page being left runs, where its replacement will (`undefined` is the shared session), and the two the origin has. */
+export interface SwapSessions {
+  readonly from: string | undefined
+  readonly to: string | undefined
+  /** The session a website at the origin gets under the tab's choice now. */
+  readonly site: string | undefined
+  /** The partition of its own the origin's allowed app runs in, when it has one. */
+  readonly app: string | undefined
+}
+
+/**
+ * Whether a page's storage may go to the view that replaces it. A session is a route: what a site stored there was stored by the page
+ * that reached it that way, and showing it to a page that reached the site another way links the two. So it is carried only where the
+ * session stays the same (a view rebuilt for the app flag) or where the swap is between the website session the origin has now and the
+ * app's own partition, in either direction. Any other pair, a temporary routed session and a local file's included, carries nothing.
+ */
+export function storageMayCross ({ from, to, site, app }: SwapSessions): boolean {
+  if (from === to) return true
+  return app !== undefined && ((from === site && to === app) || (from === app && to === site))
+}
+
 /**
  * What a replaced page's successor is handed: what the page holds now, and what its document began with where the page has removed it since. A
  * document that is run again is meant to find what its first run found, and a page that read a key and removed it would find nothing the second time.

@@ -75,6 +75,7 @@ vi.mock('electron', () => ({
 const { TabManager } = await import('../tabs.js')
 const { WebContentsView } = await import('electron')
 const { noteDocumentRequest } = await import('../page-referrer-policy.js')
+const { setSiteRoutes } = await import('../../route/site-routes.js')
 const { READ_TIMEOUT_MS, SESSION_STORAGE_CARRY_FLAG, SESSION_STORAGE_READ_CHANNEL, takeHeldStorage, takeStorageReport } = await import('../session-storage-handoff.js')
 
 const fakeContentView = { children: [] as unknown[], addChildView: vi.fn(), removeChildView: vi.fn() }
@@ -110,7 +111,7 @@ beforeEach(() => {
   fakeContentView.addChildView.mockClear()
   fakeContentView.removeChildView.mockClear()
 })
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => { vi.useRealTimers(); setSiteRoutes(undefined) })
 
 describe('a swap after the page committed sends the referrer its request carried', () => {
   /** A tab on a website that has gone to an app: [0] is the website's kept view, [1] the app's. */
@@ -319,5 +320,22 @@ describe('a swap after the page committed carries its sessionStorage to the view
     app.webContents.emit('did-navigate', {}, `${SITE}/return`)
     expect(app.webContents.send).not.toHaveBeenCalled()
     expect(manager.activeWebContents()).toBe(viewAt(0).webContents)
+  })
+})
+
+describe('a swap that crosses a route carries nothing', () => {
+  it('asks the page nothing when the swap moves the website into the session of a tunnel turned on while the page loaded', () => {
+    const manager = newManager(new Set())
+    manager.createTab(`${SITE}/start`)
+    const site = viewAt(0)
+    showing(site, `${SITE}/start`)
+    // The site's tunnel is turned on after the page committed in the shared session: the view that loads it again is the tunnel's.
+    setSiteRoutes({ profileFor: () => 'nym' })
+    site.webContents.emit('did-navigate', {}, `${SITE}/start`)
+    expect(site.webContents.send).not.toHaveBeenCalled()
+    expect(createdViews).toHaveLength(2)
+    expect(manager.activeWebContents()).toBe(viewAt(1).webContents)
+    expect(argsOf(viewAt(1))).toBeUndefined()
+    expect(viewAt(1).webContents.loadURL).toHaveBeenCalledWith(`${SITE}/start`)
   })
 })

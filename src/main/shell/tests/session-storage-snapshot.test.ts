@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseStorageEntries, restoreConsumed, SESSION_STORAGE_LIMIT_CHARS, StorageHandoff } from '../session-storage-snapshot.js'
+import { parseStorageEntries, restoreConsumed, SESSION_STORAGE_LIMIT_CHARS, StorageHandoff, storageMayCross } from '../session-storage-snapshot.js'
 
 describe('parseStorageEntries', () => {
   it('takes the pairs of strings a page reported, in the order it reported them', () => {
@@ -97,5 +97,52 @@ describe('StorageHandoff', () => {
 
   it('holds nothing for a view it was never given', () => {
     expect(new StorageHandoff<object>().take(view(), 'https://a.example')).toBeUndefined()
+  })
+})
+
+describe('storageMayCross', () => {
+  const NYM = 'persist:profile-nym-1'
+  const PROXY = 'persist:profile-socks5-1'
+  const APP = 'persist:app-1'
+  const TEMPORARY = 'orivon-route-tab-0123456789abcdef01'
+  const LOCAL = 'persist:orivon-local-files'
+
+  it('carries when the session does not change: the app flag rebuilds a view in the session it was in', () => {
+    expect(storageMayCross({ from: undefined, to: undefined, site: undefined, app: undefined })).toBe(true)
+    expect(storageMayCross({ from: NYM, to: NYM, site: NYM, app: undefined })).toBe(true)
+    expect(storageMayCross({ from: APP, to: APP, site: undefined, app: APP })).toBe(true)
+  })
+
+  it('carries from the website session this origin gets under the tab\'s choice to the app\'s own, and back', () => {
+    expect(storageMayCross({ from: undefined, to: APP, site: undefined, app: APP })).toBe(true)
+    expect(storageMayCross({ from: NYM, to: APP, site: NYM, app: APP })).toBe(true)
+    expect(storageMayCross({ from: APP, to: undefined, site: undefined, app: APP })).toBe(true)
+    expect(storageMayCross({ from: APP, to: NYM, site: NYM, app: APP })).toBe(true)
+  })
+
+  it('refuses a move that changes the tunnel a website runs in: what one route saw is not shown to another', () => {
+    // A tunnel turned on for the site while its page loads: the shared session's page, then the tunnel's profile.
+    expect(storageMayCross({ from: undefined, to: NYM, site: NYM, app: undefined })).toBe(false)
+    expect(storageMayCross({ from: NYM, to: undefined, site: undefined, app: undefined })).toBe(false)
+    expect(storageMayCross({ from: NYM, to: PROXY, site: PROXY, app: undefined })).toBe(false)
+    // The same with an app of its own partition: the page was in a session the tab's choice no longer gives the site.
+    expect(storageMayCross({ from: undefined, to: APP, site: NYM, app: APP })).toBe(false)
+    expect(storageMayCross({ from: APP, to: undefined, site: NYM, app: APP })).toBe(false)
+    expect(storageMayCross({ from: NYM, to: APP, site: PROXY, app: APP })).toBe(false)
+  })
+
+  it('refuses a temporary routed session and a local file\'s, in either direction', () => {
+    for (const other of [TEMPORARY, LOCAL]) {
+      expect(storageMayCross({ from: other, to: undefined, site: undefined, app: undefined })).toBe(false)
+      expect(storageMayCross({ from: undefined, to: other, site: undefined, app: undefined })).toBe(false)
+      expect(storageMayCross({ from: other, to: APP, site: undefined, app: APP })).toBe(false)
+      expect(storageMayCross({ from: APP, to: other, site: undefined, app: APP })).toBe(false)
+    }
+  })
+
+  it('refuses any other pair of sessions, and a pair across the app\'s partition when the origin has none', () => {
+    expect(storageMayCross({ from: 'persist:other', to: APP, site: undefined, app: APP })).toBe(false)
+    expect(storageMayCross({ from: undefined, to: 'persist:other', site: undefined, app: APP })).toBe(false)
+    expect(storageMayCross({ from: undefined, to: APP, site: undefined, app: undefined })).toBe(false)
   })
 })
