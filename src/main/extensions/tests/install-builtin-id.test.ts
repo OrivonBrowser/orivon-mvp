@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { join } from 'node:path'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import AdmZip from 'adm-zip'
 import { installBundled, installFromFile, installFromFolder } from '../install-runner.js'
+import { bundledManifestText, type BundledRecord } from '../bundled-folder.js'
 import { readRegistry } from '../registry-runner.js'
 import { UBLOCK_EXTENSION_ID, isBuiltInExtension } from '../../integrations/builtins/extensions.js'
 import { generateId } from '../../../../vendor/electron-chrome-web-store/src/browser/id.js'
@@ -50,12 +51,15 @@ describe('an id Orivon ships', () => {
     })
   })
 
-  it('is still installed by Orivon\'s own install of a bundled file, with a manifest that carries the same key', async () => {
+  it('is still installed by Orivon\'s own install of a bundled folder, whose record carries the same key', async () => {
     await withTempDir(async (root) => {
       const userDataPath = join(root, 'userData')
-      const file = writeZip(join(root, 'bundled.zip'), { ...FIXTURE_MANIFEST, name: 'uBlock Origin', key: UBLOCK_PUBLIC_KEY })
+      const record: BundledRecord = { sha256: '0'.repeat(64), manifest: { ...FIXTURE_MANIFEST, name: 'uBlock Origin', key: UBLOCK_PUBLIC_KEY } }
+      const path = join(root, 'extensions', 'ublock-origin')
+      mkdirSync(path, { recursive: true })
+      writeFileSync(join(path, 'manifest.json'), bundledManifestText(record) ?? '')
 
-      const outcome = await installBundled({ userDataPath, session: fakeSession().session, prompt: ALWAYS_ALLOW }, file, { pinned: false })
+      const outcome = await installBundled({ userDataPath, session: fakeSession().session, prompt: ALWAYS_ALLOW }, { folder: 'ublock-origin', path, record }, { pinned: false })
 
       if (!outcome.installed) throw new Error(`install failed: ${outcome.reason}`)
       expect(outcome.entry.id).toBe(UBLOCK_EXTENSION_ID)

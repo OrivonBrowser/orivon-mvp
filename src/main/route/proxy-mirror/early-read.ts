@@ -14,7 +14,7 @@ export type SettingsReader = () => Promise<SystemSettings>
 
 type Environment = Readonly<Record<string, string | undefined>>
 
-/** The reader of `source`, or undefined where there is none to poll (the environment names no script). */
+/** The reader of `source`, or undefined for `start`: the proxy a start names is read from the start (`settings-reader.ts`), never from this computer. */
 export function readerFor (source: SettingsSourceName, env: Environment): SettingsReader | undefined {
   switch (source) {
     case 'gnome': return readGnomeSettings
@@ -22,6 +22,7 @@ export function readerFor (source: SettingsSourceName, env: Environment): Settin
     case 'windows': return readWindowsSettings
     case 'macos': return readMacosSettings
     case 'environment': return environmentReader(env)
+    case 'start': return undefined
   }
 }
 
