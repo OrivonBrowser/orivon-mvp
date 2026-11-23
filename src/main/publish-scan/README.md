@@ -82,7 +82,8 @@ press is no answer and is not kept. An answer is kept with the number of times t
 when cached files are cleared (`forgetScanAnswers`), the same bytes are checked and asked about again. The answers live for the run of the browser; they are provisional until the person has used it and says
 whether an answer should outlive a restart. Publish anyway settles the check and nothing else: the check's sheet serves every network and names none, so the
 announce sheet of IPFS and the upload sheet of Swarm each follow it and are asked on their own. Ask the agent hands the caller the findings and publishes nothing; what the agent does with them is
-the agent's own part.
+the agent's own part. For an AI agent the person put in Auto no sheet is drawn: `answeredByMode` answers Ask the agent, never Publish anyway, since publishing what was found cannot be
+taken back and nobody was asked. That answer is kept nowhere, so the same folder asks in Manual and the sheet's answers above do not count it.
 
 A content id the caller does not keep in its own space is never scanned for that caller (`not-kept`), so the gate cannot be used to read
 anyone else's content, and an unreachable node, a malformed content id and a caller that left are each their own refusal to publish.

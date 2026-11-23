@@ -44,6 +44,9 @@ vi.mock('../../integrations/integration-install.js', () => ({
 const { integrationInstallSubsystem } = await import('../integration-install-subsystem.js')
 const { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } = await import('../../registry.js')
 const { RELEASES_OWED_FILE } = await import('../../integrations/releases-owed.js')
+const { unpackedSlot } = await import('../../registry-unpacked.js')
+const { startUpdateWatch } = await import('../update-watch.js')
+const { slugOf, unpackedOrigin } = await import('../../../integrations/unpacked-origin.js')
 
 const folders: string[] = []
 afterEach(() => { built.deps = undefined; built.calls.length = 0; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
@@ -93,5 +96,32 @@ describe('the integration install subsystem', () => {
     const answer = await chain.provenRead('getCode', [`0x${'11'.repeat(20)}`, 'latest'], { caller: 'internal:browser', onBehalfOf: 'https://site.example', signal: new AbortController().signal, deadlineMs: 1000 })
     expect(built.rpc).toHaveBeenCalledWith(expect.any(String), 'eth_getCode', [`0x${'11'.repeat(20)}`, 'latest'], 1000, undefined, expect.any(AbortSignal), undefined)
     expect(answer).toEqual({ value: Uint8Array.from([0x60, 0x01]), proven: true, block: 7 })
+  })
+
+  it('keeps the network out of a folder loaded as an integration, for the update watch and for any look at its updates, and out of no other site', async () => {
+    const { ctx } = started(false)
+    const { createIntegrationInstall } = await import('../../integrations/integration-install.js')
+    vi.mocked(createIntegrationInstall).mockImplementationOnce(((deps: Record<string, unknown>) => {
+      built.deps = deps
+      return { releaseLeftovers: async () => [], updates: { origins: () => [], check: async () => ({ outcome: 'none' }) } }
+    }) as never)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const folder = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+    const extras = built.deps?.['updateExtras'] as { paused: (origin: string, suppliesTunnel: boolean) => boolean }
+    const watch = vi.mocked(startUpdateWatch).mock.lastCall?.[0]
+    expect(extras.paused(folder, false)).toBe(true)
+    expect(watch?.paused?.(folder)).toBe(true)
+    expect(extras.paused('https://site.example', false)).toBe(false)
+    expect(watch?.paused?.('https://site.example')).toBe(false)
+  })
+
+  it('holds the folders loaded as integrations in a window that keeps a profile, and in a private window none', async () => {
+    const normal = started(false)
+    const private_ = started(true)
+    expect(unpackedSlot.get(normal.ctx)).toBeUndefined()
+    await integrationInstallSubsystem.afterReady?.(normal.ctx)
+    await integrationInstallSubsystem.afterReady?.(private_.ctx)
+    expect(unpackedSlot.get(normal.ctx)?.folders()).toEqual([])
+    expect(unpackedSlot.get(private_.ctx)).toBeUndefined()
   })
 })

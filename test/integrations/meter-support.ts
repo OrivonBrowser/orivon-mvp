@@ -8,6 +8,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { closeElectron } from '../support/launch-electron.mjs'
+import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -140,4 +141,38 @@ export async function providerWhen (run: MeterRun, ready: (state: MeterState) =>
   let seen = await run.state()
   await waitFor(async () => { seen = await run.state(); return ready(seen) }, timeoutMs)
   return seen
+}
+
+const RELAY_ROW = '#section-uses li.budget'
+
+/** The relay's entry in Integrations, loaded afresh so that it draws the day's use as it stands. */
+export async function relayEntry (run: MeterRun): Promise<Page> {
+  const page = await openIntegrations(run.app, run.chrome, entryPath(`${ORIGIN}#relay`))
+  await page.reload()
+  await page.waitForLoadState('load')
+  await page.waitForSelector(RELAY_ROW)
+  return page
+}
+
+/** The relay's use of the day as its entry words it, with the limit beside it or "(no limit)". */
+export const relayUse = async (page: Page): Promise<string> => (await page.locator(`${RELAY_ROW} .budget-use`).textContent()) ?? ''
+
+/**
+ * Sets the relay's daily limit on its entry as the person does, or takes it off with an empty box, and waits for the row to read `shows`. The page
+ * draws the row again when what it shows changes, which drops a number typed in the one it replaces, so a number that does not enable Set is typed again.
+ */
+export async function setRelayLimit (page: Page, text: string, shows: string): Promise<void> {
+  const row = page.locator(RELAY_ROW)
+  const set = row.getByRole('button', { name: /^Set the daily limit/ })
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    await row.locator('.budget-input').fill(text)
+    if (!(await waitFor(async () => await set.isEnabled(), 2_500))) continue
+    try {
+      await set.click({ timeout: 5_000 })
+      break
+    } catch {
+      // The row was drawn again under the pointer: type the number into the new one.
+    }
+  }
+  if (!(await waitFor(async () => (await relayUse(page)) === shows, 30_000))) throw new Error(`the relay's row reads ${await relayUse(page)}, not ${shows}`)
 }

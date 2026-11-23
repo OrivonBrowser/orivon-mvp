@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { addExtension } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { slugOf, unpackedOrigin } from '../../../integrations/unpacked-origin.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { packageNameOfRow } from '../builtins/packages.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -146,6 +147,19 @@ describe('an installed package', () => {
     ])
     expect(named(list, 'example.prices.desk')?.verified).toBe(true)
     expect(named(list, 'com.somebody.else')?.verified).toBe(false)
+  })
+
+  it('loaded from a folder is shown by its folder, as its rows are, and is never verified, even under its own reversed host', () => {
+    const service = open()
+    const folder = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', folder)
+    const names = createPackageNames({ userData: undefined })
+    const read = (folderName?: (origin: string) => string | undefined): PackageDetail | undefined =>
+      packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS, ...(folderName === undefined ? {} : { folderName }) }).find((each) => each.origin === folder)
+    expect(read((origin) => origin === folder ? 'my-names' : undefined)).toMatchObject({ title: 'Unpacked · my-names', site: 'Unpacked · my-names', verified: false })
+    expect(read()?.site).toBe('Unpacked')
+    names.keep({ origin: folder, name: `${new URL(folder).hostname.split('.').reverse().join('.')}.feed`, title: 'My names' }, () => true)
+    expect(read(() => 'my-names')).toMatchObject({ title: 'My names', site: 'Unpacked · my-names', verified: false })
   })
 
   it('draws the picture main vetted for its origin, and none for another', () => {

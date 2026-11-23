@@ -2,7 +2,8 @@
 import type { AssistantMessage, Message } from '@earendil-works/pi-ai'
 import { MAX_CONTEXT_MESSAGES, instructionsFor } from '../answer.js'
 import { MAX_MESSAGE_CHARS } from '../bounds.js'
-import { MAX_CALLS_PER_STEP, MAX_TASK_STEPS } from '../budget.js'
+import { MAX_CALLS_PER_STEP } from '../budget.js'
+import { LONG_TASK_STEPS } from './records.js'
 import { MAX_RESULT_BYTES } from '../untrusted.js'
 
 export const system = (extra = 0): Message => ({ role: 'system', content: `${instructionsFor({ planned: true, notAllowed: [], off: [] })}${'.'.repeat(extra)}`, timestamp: 0 })
@@ -59,8 +60,8 @@ export function stepOf (step: number, calls: number, size: number): Message[] {
 export function worstCase (): { readonly messages: Message[], readonly history: number, readonly person: Message } {
   const earlier = Array.from({ length: MAX_CONTEXT_MESSAGES - 1 }, (_, index) => index % 2 === 0 ? user(`${String(index)} ${'h'.repeat(1200)}`) : earlierAnswer(`${String(index)} ${'a'.repeat(1200)}`))
   const person = user('p'.repeat(MAX_MESSAGE_CHARS))
-  const steps = Array.from({ length: MAX_TASK_STEPS - 1 }, (_, step) => stepOf(step, MAX_CALLS_PER_STEP, MAX_RESULT_BYTES)).flat()
-  return { messages: [system(), ...earlier, person, ...steps, ...stepOf(MAX_TASK_STEPS - 1, MAX_CALLS_PER_STEP, MAX_RESULT_BYTES)], history: earlier.length, person }
+  const steps = Array.from({ length: LONG_TASK_STEPS - 1 }, (_, step) => stepOf(step, MAX_CALLS_PER_STEP, MAX_RESULT_BYTES)).flat()
+  return { messages: [system(), ...earlier, person, ...steps, ...stepOf(LONG_TASK_STEPS - 1, MAX_CALLS_PER_STEP, MAX_RESULT_BYTES)], history: earlier.length, person }
 }
 
 /** A transcript a little over the bound, of fourteen steps of one call each at the bound of a result: only the oldest results need to go. */

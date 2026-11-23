@@ -8,8 +8,8 @@
 - [`wit/`](wit/): the WIT world a component-hosted integration implements (`orivon-integration.wit`), and the one import the
   host gives the Swarm node (`orivon-node.wit`). Nothing reads them at run time; they are the interfaces component authors build against.
 - [`preinstalled-sites/`](preinstalled-sites/README.md): the files of the sites the build adds to a profile at its first start, embedded in the
-  main bundle at build time and read by [`src/main/preinstalled/`](../src/main/preinstalled/README.md). This build lists `example-names.eth`, whose folder
-  [`SOURCE.md`](preinstalled-sites/SOURCE.md) says where it comes from.
+  main bundle at build time and read by [`src/main/preinstalled/`](../src/main/preinstalled/README.md). This build lists none;
+  [`SOURCE.md`](preinstalled-sites/SOURCE.md) says where a listed site's files come from.
 - `<name>-node/`: a local node's files (`swarm-node`, `ipfs-node`). The IPFS node is the build of the public
   `orivon-ipfs-node` repository's branch `integrations-punch` at `7ec82f0`: reading, add, pin and CAR import, publishing with sealed keys, and hole punching
   (not yet in that repository's `main`; provisional: the pin is a local build until it is); a new pin names the CID of that build's folder.
@@ -22,7 +22,8 @@
 A node's, the tunnel's or the light client's folder holds only its manifest (`<name>.json`: the IPFS directory's CID and each file's size
 and sha256) in git. `scripts/fetch-local-nodes.mjs` fetches the files it pins into the same folder, which git ignores,
 and the browser runs only files that match. `ORIVON_<NAME>_DIR` (`ORIVON_NYM_TUNNEL_DIR`, `ORIVON_GNOSIS_LIGHT_CLIENT_DIR`) names a local directory to
-copy them from instead.
+copy them from instead. A fetch that no gateway answers leaves `.fetch-failed.json` in the folder, which holds the next
+fetches back for six hours (`docs/development/setup.md` section The local nodes' files).
 
 `electron-builder.yml` copies each folder here into the package's resources folder (`extraResources`); a run from
 source reads them from this checkout.

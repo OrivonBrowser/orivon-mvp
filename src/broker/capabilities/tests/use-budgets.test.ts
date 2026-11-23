@@ -4,7 +4,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { meteredModuleJson, moduleJson } from '../../../standards/tests/module-fixture.js'
 import { METER_LIMITS, type StandardModule } from '../../../standards/module-format.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
-import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET } from '../../grants/code-grant-storage.js'
+import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, NO_DAILY_LIMIT } from '../../grants/code-grant-storage.js'
 import { MeterLedger } from '../../grants/meter-ledger.js'
 import { extensionPrincipal, integrationPrincipal } from '../../policy/principal.js'
 import type { CodeGrantAnswer } from '../../use-contracts.js'
@@ -64,11 +64,13 @@ describe('the budget a grant of a metered group is given', () => {
     }
   })
 
-  it('is the default for an integration granted its uses at install, as for a site', () => {
+  it('is no figure at all for an integration granted its uses at install: its default is no limit, read and never written', () => {
     const { use } = build()
     use.grantPrincipal(ASSISTANT, use.plan(SITE, [CODE]), allow(CODE, ['spend']), { askedAtInstall: true })
     expect(use.granted(SITE)).toEqual([])
-    expect(use.granted(ASSISTANT)).toMatchObject([{ code: CODE, group: 'spend', askedAtInstall: true, dailyBudget: DEFAULT_DAILY_BUDGET }])
+    expect(use.granted(ASSISTANT)).toMatchObject([{ code: CODE, group: 'spend', askedAtInstall: true }])
+    expect(use.granted(ASSISTANT)[0]).not.toHaveProperty('dailyBudget')
+    expect(use.budgets.holdings(ASSISTANT)).toMatchObject([{ code: CODE, group: 'spend', budget: NO_DAILY_LIMIT }])
   })
 
   it('stays what it was when the group is allowed again with no number, and changes when the person sets one', () => {
@@ -137,11 +139,12 @@ describe('the budget a call is held to', () => {
     expect(refusal(() => use.budgets.open(SITE, CODE, 'spend')).platformCode).toBe(BUDGET_REASON)
   })
 
-  it('holds an integration granted at install to the default when nobody changed it', () => {
+  it('never refuses an integration granted at install when nobody set a limit, however much it has spent, and counts every call', () => {
     const { use } = build()
     use.grantPrincipal(ASSISTANT, use.plan(SITE, [CODE]), allow(CODE, ['spend']), { askedAtInstall: true })
-    spent(use, ASSISTANT, CODE, 'spend', DEFAULT_DAILY_BUDGET)
-    expect(refusal(() => use.budgets.open(ASSISTANT, CODE, 'spend')).platformCode).toBe(BUDGET_REASON)
+    for (let call = 0; call < 20; call += 1) spent(use, ASSISTANT, CODE, 'spend', DEFAULT_DAILY_BUDGET)
+    expect(() => use.budgets.open(ASSISTANT, CODE, 'spend')).not.toThrow()
+    expect(use.budgets.holdings(ASSISTANT)).toMatchObject([{ budget: NO_DAILY_LIMIT, used: 20 * DEFAULT_DAILY_BUDGET, refused: 0 }])
   })
 
   it('holds an extension to its budget too, as the holder of a grant', () => {
@@ -281,7 +284,7 @@ describe('a nested call: the share of the site it serves', () => {
     through(use, ROOT_A, 50)
     expect(use.budgets.holdings(ASSISTANT)).toEqual([{ code: CODE, group: 'spend', unit: 'tokens', budget: 100, used: 50, refused: 0 }])
     expect(use.budgets.readings()).toEqual([
-      { kind: 'integration', code: CODE, group: 'spend', used: 50, budget: 100, refused: 0 },
+      { kind: 'integration', code: CODE, group: 'spend', used: 50, budget: 100, refused: 0, figure: 'set' },
       { kind: 'site-through-integration', code: CODE, group: 'spend', used: 50, budget: 50, refused: 0, figure: 'unasked' }
     ])
     expect(JSON.stringify([use.budgets.holdings(ASSISTANT), use.budgets.readings()])).not.toMatch(/a\.eth|[0-9a-f]{64}/)
@@ -306,8 +309,8 @@ describe('what a report reads', () => {
     spent(use, ASSISTANT, CODE, 'spend', 7)
     const readings = [...use.budgets.readings()].sort((a, b) => a.kind.localeCompare(b.kind))
     expect(readings).toEqual([
-      { kind: 'integration', code: CODE, group: 'spend', used: 7, budget: DEFAULT_DAILY_BUDGET, refused: 0 },
-      { kind: 'site', code: CODE, group: 'spend', used: 100, budget: 100, refused: 1 }
+      { kind: 'integration', code: CODE, group: 'spend', used: 7, budget: NO_DAILY_LIMIT, refused: 0, figure: 'unasked' },
+      { kind: 'site', code: CODE, group: 'spend', used: 100, budget: 100, refused: 1, figure: 'set' }
     ])
     expect(JSON.stringify(readings)).not.toContain('bisq')
   })

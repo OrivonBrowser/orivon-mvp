@@ -6,6 +6,8 @@
 - **Decided by:** owner (Web3sites use the person's AI model from the first release; the count for a call that ends with no
   report, with 50,000 tokens for an image and 1,000 added for a hosted service's own prompt, kept as it is); AI recommendation
   for the mechanism and the other bounds below, which are *provisional*
+- **Amended by:** [ADR-TBD](ADR-TBD-an-integration-has-no-daily-model-limit-unless-the-person-sets-one.md) (an integration has no
+  limit unless the person sets one; the agent has no per-task bounds)
 - **Builds on:** [ADR-TBD](ADR-TBD-standard-codes-and-the-standard-boundary-module.md) (module format, floors),
   [ADR-TBD](ADR-TBD-a-code-function-may-stream-its-result.md) (streamed results),
   [ADR-TBD](ADR-TBD-a-language-model-is-a-standard-code-the-persons-providers-answer.md) (`LLM_0_1`)
@@ -17,9 +19,9 @@ much a call used, and the field of the request that bounds what a call may use. 
 tokens. A grant of a metered group carries a daily budget in that unit, or no limit. The browser counts against it and
 refuses past it, and counts every call of a grant that has none.
 
-- **Whose grants.** Every grant of a metered group carries a budget, whoever holds it: a Web3site, an installed
-  integration or an extension, each counted against the principal that holds the grant. A grant written at install
-  gets the default. The browser's own principals are not budgeted. A budget that only sites carry is bypassed through a
+- **Whose grants.** Every grant of a metered group is counted against the principal that holds it: a Web3site, an installed
+  integration or an extension. A site's and an extension's carries a budget, the default when the person set none; an integration's
+  carries one only when the person set it, and has no limit before (amended by the ADR above). The browser's own principals are not budgeted. A budget that only sites carry is bypassed through a
   site's own integration, which is granted the codes it uses when it is installed.
 - **One site's use of an integration has a budget of its own.** A site that calls an installed integration holds no budget of its own for what the
   integration then asks on its behalf: the call is the integration's, counted against the integration's budget as above. The total of
@@ -44,8 +46,8 @@ refuses past it, and counts every call of a grant that has none.
 
   A provider cannot under-report its way past a budget by omitting usage.
 - **The budget.**
-  - It is set in the grant prompt, with a default (*provisional*: 200,000 tokens a day) for every holder but the AI agent that comes
-    with the browser, which has no limit until the person sets one.
+  - It is set in the grant prompt, with a default (*provisional*: 200,000 tokens a day) for a site and an extension; an integration,
+    the AI agent that comes with the browser included, has no limit until the person sets one.
   - It can be changed on the site's row on the Web3sites page, which shows today's use.
   - It resets at local midnight.
 - **No limit is a value.** A grant's budget is a whole number or the value `no limit`, written to the file as those words. A grant
@@ -55,10 +57,9 @@ refuses past it, and counts every call of a grant that has none.
   figures all the same. Of a holder's grants of one module, no limit is the largest budget.
 - **Past the budget**, a call fails with `limit` and the reason `budget` before it reaches a provider, until the reset
   or until the person raises the budget. A call under way when the budget is crossed finishes; the next is refused.
-- **The agent's own use** is bounded per task (steps and tokens) and is not a site budget. The AI agent that comes with the browser
-  has no daily limit until the person sets one (empty means no limit, in its first question and on its entry in Integrations), and
-  the per-task bounds are on top of whatever the person sets. An agent a site offers is an integration like any other and keeps the
-  default.
+- **The agent's own use** is not a site budget and has no bound of its own per task: the AI agent that comes with the browser, and
+  an agent a site offers, are integrations like any other and have no daily limit until the person sets one (empty means no limit, in
+  the question at install and on the entry in Integrations).
 - **Any code can meter.** Bytes uploaded to Swarm and calls to a paid node are among the later users.
 
 ## Context
@@ -78,7 +79,8 @@ grants table has no notion of quantity.
 - **A fixed share of the integration's budget for every site.** A guess the person cannot see or change: half stops a site that uses the
   integration as intended and lets one that does not spend half of a large budget. It remains only as what a row asked without a figure is held to.
 - **A budget for sites alone.** An integration a site offers is installed with the codes it uses already granted, so
-  the site would spend through it without a budget.
+  the site would spend through it without a budget. What holds that path is the site's own figure through the integration, which
+  stays when the integration has no limit.
 
 ## Consequences
 

@@ -31,7 +31,7 @@ export type FirstRun = 'held' | 'allowed' | 'declined' | 'failed'
 /** The question: the install question's rows for what the agent uses, in words that fit an agent that comes with the browser. */
 export function firstRunQuestion (standards: StandardsRead): { readonly question: QuestionSpec, readonly item: PromptItem, readonly answer: (result: QuestionResult) => ItemAnswer } {
   const uses = plannedUses(AGENT_DECLARATION, standards)
-  const item: PromptItem = { id: AGENT_ROW_ID, name: AGENT_NAME, type: 'ai-agent', grants: grantsOf(AGENT_DECLARATION, standards), uses, titles: titlesOf(standards, uses), conformance: undefined, builtIn: true, readsStartOn: true }
+  const item: PromptItem = { id: AGENT_ROW_ID, name: AGENT_NAME, type: 'ai-agent', grants: grantsOf(AGENT_DECLARATION, standards), uses, titles: titlesOf(standards, uses), conformance: undefined, readsStartOn: true }
   const content = describeInstall({ origin: AGENT_ORIGIN, score: { level: undefined, badge: undefined }, items: [item] })
   // The reserved name it is served as means nothing to the person, and nothing here is being added: the title, message and buttons are the agent's own.
   const { origin: _origin, title: _title, message: _message, buttons: _buttons, ...rest } = content.question

@@ -70,7 +70,7 @@ describe('the row of a group an integration answers by spending a metered group'
     const metered = describeCodeGrant(ORIGIN, plan('relay'), factsOf(own), NO_SOFTENING, 'site')
     expect(metered.rows[0]).toEqual({ code: 'RELAY_0_1', group: 'relay', budgeted: true })
     expect(metered.choices[0]?.amount?.after).toBe('tokens a day')
-    for (const holder of ['integration', 'extension', 'ai-agent'] as const) expect(describeCodeGrant(ORIGIN, plan('relay'), factsOf(), NO_SOFTENING, holder).choices[0], holder).not.toHaveProperty('amount')
+    for (const holder of ['integration', 'extension'] as const) expect(describeCodeGrant(ORIGIN, plan('relay'), factsOf(), NO_SOFTENING, holder).choices[0], holder).not.toHaveProperty('amount')
     const bare = describeCodeGrant(ORIGIN, plan('relay'), factsOf(), NO_SOFTENING)
     expect(bare.choices[0]).not.toHaveProperty('amount')
     expect(bare.rows[0]).not.toHaveProperty('through')

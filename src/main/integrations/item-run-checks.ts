@@ -99,7 +99,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     claims.push(...claimsOf(item.declaration))
     if (checked.module !== undefined) {
       modules.set(item.id, checked.module)
-      nodeView = withSiteStandards(deps.standards.view, modules.values())
+      nodeView = withSiteStandards(deps.standards.view, modules.values(), plan.origin)
     }
     if (checked.conformance !== undefined) reports.set(item.id, checked.conformance)
     if (checked.lists !== undefined) lists.set(item.id, checked.lists)

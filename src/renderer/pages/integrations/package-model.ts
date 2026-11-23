@@ -1,10 +1,12 @@
 // What the index draws of the packages, with no DOM: a card of the shelf (its tint, its words, its pairs of a type's glyph and a mark), and the
 // providers of an index tile (the packages that hold a member of its type). Pure.
+import { isUnpackedOrigin } from '../../../integrations/unpacked-origin.js'
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import { vettedIcon, serviceMark } from '../shared/service-icon.js'
 import { pathFor } from './router.js'
 import type { Place } from './router.js'
 import type { IntegrationRow, IntegrationType, PackageCard, PackageMember } from './types.js'
+import { UNPACKED_LABEL } from './unpacked-words.js'
 
 /** The place that lists every package. */
 export const ALL_PACKAGES_PATH = pathFor({ view: 'packages' })
@@ -96,9 +98,13 @@ export function pairsOf (card: PackageCard, icons: Readonly<Record<string, strin
   return { pairs: all.slice(0, MAX_PAIRS), more: Math.max(0, all.length - MAX_PAIRS) }
 }
 
-/** Where a package comes from, as its card says it: "Built in", or the site that offers it. */
+/** Whether the package is a folder on this computer loaded for testing: no site offers it, so it is named by its folder and linked nowhere. */
+export const isUnpackedCard = (card: Pick<PackageCard, 'origin'>): boolean => card.origin !== undefined && isUnpackedOrigin(card.origin)
+
+/** Where a package comes from, as its card says it: "Built in", the folder it was loaded from, or the site that offers it. */
 export function originWords (card: Pick<PackageCard, 'builtIn' | 'site' | 'origin'>): string {
-  return card.builtIn ? 'Built in' : `From ${card.site ?? card.origin ?? 'a site'}`
+  if (card.builtIn) return 'Built in'
+  return isUnpackedCard(card) ? card.site ?? UNPACKED_LABEL : `From ${card.site ?? card.origin ?? 'a site'}`
 }
 
 export interface ShelfCard {

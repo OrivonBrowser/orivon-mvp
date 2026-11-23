@@ -10,7 +10,7 @@ import type { TypeFacts } from '../index-model.js'
 import { vettedIcon } from '../../shared/service-icon.js'
 import { groupsOf, grantsOf, integrationCountWords, levelWords, linesOf, MAX_DETAILED, NOT_INSTALLED, orvintLinkOf, plainLink, providedOf, UNAVAILABLE_WORDS } from '../package-info-model.js'
 import type { InfoGroup, InfoMember } from '../package-info-model.js'
-import { guiAddressOf, markOf, originWords, tintOf } from '../package-model.js'
+import { guiAddressOf, isUnpackedCard, markOf, originWords, tintOf } from '../package-model.js'
 import { isCard, vettedIcons } from '../packages-feed.js'
 import type { EntryDetail, IndexItem, IntegrationType, LevelFact, PackageAnswer, PackageDetail, PageContext, PageView, Reply, Snapshot } from '../types.js'
 import { markView } from './mark-view.js'
@@ -23,6 +23,9 @@ type Outcome =
   | { readonly kind: 'found', readonly detail: PackageDetail, readonly level: LevelFact | undefined, readonly icons: Readonly<Record<string, string>>, readonly entries: ReadonlyMap<string, EntryDetail>, readonly unread: number, readonly left: number }
   | { readonly kind: 'missing' }
   | { readonly kind: 'unavailable' }
+
+/** An outcome as one string, its integrations' pages in order: a read that finds what the page shows draws nothing again. */
+const outcomeKey = (outcome: Outcome): string => JSON.stringify(outcome.kind === 'found' ? { ...outcome, entries: [...outcome.entries] } : outcome)
 
 const WORDS = {
   reading: 'Reading the package...',
@@ -71,7 +74,7 @@ async function read (name: string, ctx: PageContext): Promise<Outcome> {
 function originView (detail: PackageDetail): HTMLElement {
   const origin = h('span', { className: 'pwo-origin' })
   const site = detail.builtIn ? undefined : plainLink(detail.origin)
-  if (detail.builtIn || (site === undefined && detail.site === undefined && detail.origin === undefined)) origin.append(originWords(detail))
+  if (detail.builtIn || isUnpackedCard(detail) || (site === undefined && detail.site === undefined && detail.origin === undefined)) origin.append(originWords(detail))
   else origin.append('From ', site === undefined ? detail.site ?? detail.origin ?? '' : h('a', { className: 'origin-link', href: site.href, textContent: detail.site ?? site.host }))
   if (detail.verified) origin.append(' ', verifiedMark(true))
   return origin
@@ -162,7 +165,7 @@ function sideCard (detail: PackageDetail, entries: ReadonlyMap<string, EntryDeta
     h('h3', { className: 'pwo-sh cond', textContent: WORDS.details }),
     h('dl', { className: 'pwo-dl' },
       term('Package name', h('span', { className: 'mono', textContent: detail.name })),
-      term('Source', detail.builtIn ? 'Built in' : detail.origin ?? detail.site ?? 'a site'),
+      term('Source', detail.builtIn || isUnpackedCard(detail) ? originWords(detail) : detail.origin ?? detail.site ?? 'a site'),
       homepage === undefined ? null : term('Homepage', h('a', { className: 'origin-link', href: homepage.href, textContent: homepage.host })),
       ...provided,
       detail.hasGui ? term('Link to it', h('span', { className: 'mono', textContent: orvintLinkOf(detail.name) })) : null)))
@@ -190,20 +193,24 @@ export function packageInfoView (items: ReadonlyArray<IndexItem | 'separator'>):
   let latest = 0
   /** The outcome last read, and the snapshot it was read against: the same snapshot needs no new read. */
   let held: { readonly name: string, readonly snapshot: Snapshot, readonly outcome: Outcome } | null = null
+  /** The package the page is drawn for and the context it was drawn with. */
+  let shown: { readonly name: string, readonly ctx: PageContext } | null = null
 
   function load (name: string, ctx: PageContext): void {
     const turn = ++latest
     const asked = ctx.snapshot
     void read(name, ctx).then((outcome) => {
       if (turn !== latest) return
+      const same = held !== null && held.name === name && outcomeKey(held.outcome) === outcomeKey(outcome)
       held = { name, snapshot: asked, outcome }
-      ctx.repaint()
+      if (!same) ctx.repaint()
     })
   }
 
   return {
     render: (root, place, ctx) => {
       if (place.view !== 'package') return
+      shown = { name: place.name, ctx }
       const current = held !== null && held.name === place.name ? held : null
       if (current === null || current.snapshot !== ctx.snapshot) load(place.name, ctx)
       const outcome = current?.outcome
@@ -212,6 +219,14 @@ export function packageInfoView (items: ReadonlyArray<IndexItem | 'separator'>):
       else if (outcome.kind === 'missing') replaceChildren(root, missing(place.name))
       else replaceChildren(root, h('p', { className: 'muted', textContent: UNAVAILABLE_WORDS }))
     },
-    leave: () => { held = null; latest += 1 }
+    // A verdict that lands changes the mark of a row and nothing else in the registry. It can change the package's Web3 level, so the package is read
+    // again, and the page is drawn again only when what it shows changed: verdicts land one after another as the browser starts, and a press on the
+    // page is never cut by a node replaced for nothing.
+    remark: () => {
+      if (shown === null) return false
+      load(shown.name, shown.ctx)
+      return true
+    },
+    leave: () => { held = null; shown = null; latest += 1 }
   }
 }

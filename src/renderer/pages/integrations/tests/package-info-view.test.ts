@@ -174,6 +174,20 @@ describe('the Info page of a package', () => {
     expect(page.root.all('pwo-htitle')).toHaveLength(1)
   })
 
+  it('reads the package again when a verdict lands, and is drawn again only when what it shows changed', async () => {
+    const answers: Record<string, PackageAnswer> = { 'orivon.ipfs': { ok: true, package: IPFS } }
+    const page = open('orivon.ipfs', answers, { node: entry('node') })
+    await loaded(page)
+    const before = page.requests.length
+    expect(PAGE_VIEWS.package.remark?.(SNAPSHOT)).toBe(true)
+    await vi.waitFor(() => { expect(page.requests.length).toBeGreaterThan(before) })
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    expect(page.repaint).toHaveBeenCalledTimes(1)
+    answers['orivon.ipfs'] = { ok: true, package: { ...IPFS, levelMark: { level: 2, by: 'Attila' } } }
+    PAGE_VIEWS.package.remark?.(SNAPSHOT)
+    await vi.waitFor(() => { expect(page.repaint).toHaveBeenCalledTimes(2) })
+  })
+
   it('forgets what it read when it is left', async () => {
     const page = open('orivon.ipfs', { 'orivon.ipfs': { ok: true, package: IPFS } }, { node: entry('node') })
     await loaded(page)

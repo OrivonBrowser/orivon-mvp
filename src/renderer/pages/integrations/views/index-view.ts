@@ -21,7 +21,8 @@ export function indexView (items: ReadonlyArray<IndexItem | 'separator'>): PageV
       shelf?.dispose()
       const groups = indexGroups(items, ctx.snapshot)
       shelf = packageShelf(ctx, types, scroll)
-      const kinds = groups[0]?.length ?? 0
+      // Unpacked is where folders are loaded for testing, not a kind of integration: the count leaves it out, as it leaves out Health.
+      const kinds = (groups[0] ?? []).filter((item) => item.place.view !== 'unpacked').length
       const section = h('section', { className: 'pwo-section pwo-types' },
         h('div', { className: 'pwo-sech' }, h('h2', { className: 'cond', id: 'pwo-types-h', textContent: 'Integration types' }), h('span', { textContent: `${String(kinds)} types` })),
         typeTiles(groups, ctx))

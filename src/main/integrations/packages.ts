@@ -6,6 +6,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { isVerifiedName } from '../../integrations/package-name.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { ProtocolDescriptor } from '../../protocols/protocol.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { BUILTIN_ORDER, BUILTIN_PACKAGES, STANDARDS_PACKAGE, packagesHolding } from './builtins/packages.js'
@@ -14,6 +15,7 @@ import { packageMarkOf } from './package-mark.js'
 import { nameOfOrigin } from './package-names.js'
 import type { PackageNames } from './package-names.js'
 import { siteOf } from './page-rows.js'
+import { unpackedSite } from './unpacked-words.js'
 
 /** One integration of a package, or a protocol the browser always serves that is no row. */
 export interface PackageMember {
@@ -34,9 +36,9 @@ export interface PackageCard {
   readonly builtIn: boolean
   /** The origin the package came from; absent for a built-in. Every page that shows a package shows this beside the name. */
   readonly origin?: string
-  /** The origin as a person reads it (`host:port`). */
+  /** The origin as a person reads it (`host:port`); for a folder loaded for testing, the words its rows show (`Unpacked · <folder>`). */
   readonly site?: string
-  /** An installed package whose name is its https origin's own reversed host or under it. Never true for a built-in, which is the browser's. */
+  /** An installed package whose name is its https origin's own reversed host or under it. Never true for a built-in, which is the browser's, nor for a folder loaded for testing, which no site holds. */
   readonly verified: boolean
   /** The id of the bundled mark a built-in package shows. */
   readonly mark?: string
@@ -72,6 +74,8 @@ export interface PackagesInput {
   readonly pictures?: ReadonlyMap<string, string>
   /** The mark a row wears (`integration-marks.ts`); without it no card has a `levelMark`. */
   readonly markOf?: (entry: IntegrationEntry) => IntegrationMark | undefined
+  /** The folder an unpacked origin is served from; without it a folder's package is called Unpacked alone. */
+  readonly folderName?: (origin: string) => string | undefined
 }
 
 const TYPE_ORDER: ReadonlyMap<IntegrationType, number> = new Map(INTEGRATION_TYPES.map((type, at) => [type, at]))
@@ -167,13 +171,15 @@ function installedPackages (input: PackagesInput): PackageDetail[] {
       const info = record?.info
       const picture = input.pictures?.get(origin)
       const levelMark = markOfRows(rows, input)
+      const unpacked = isUnpackedOrigin(origin)
+      const site = unpacked ? unpackedSite(input.folderName?.(origin)) : siteOf(origin)
       return [{
         name,
-        title: record?.title ?? siteOf(origin),
+        title: record?.title ?? site,
         builtIn: false,
         origin,
-        site: siteOf(origin),
-        verified: isVerifiedName(name, origin),
+        site,
+        verified: !unpacked && isVerifiedName(name, origin),
         ...(levelMark === undefined ? {} : { levelMark }),
         ...(picture === undefined ? {} : { picture }),
         ...(info?.picture === undefined ? {} : { hasPicture: true as const }),

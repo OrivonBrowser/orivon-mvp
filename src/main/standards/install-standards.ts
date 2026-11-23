@@ -5,10 +5,13 @@
 import type { WebsiteScore } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { topLevel } from '../../standards/call-context.js'
+import { answeredByMode } from '../agent-floor/answered-by-mode.js'
 import { createIntegrationListProvider } from '../dashboard/integration-list-provider.js'
 import { isDashboardSessionFor } from '../dashboard/dashboard-sessions.js'
 import { setLogReadReader } from '../diagnostics/log-read-hook.js'
 import { setNameLookupReader } from '../diagnostics/name-lookup-hook.js'
+import type { WindowRegistry } from '../shell/window-registry.js'
+import { installSiteLimit } from './site-limit/install-site-limit.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
 import { packageAnswered } from '../integrations/package-use.js'
@@ -67,6 +70,8 @@ export interface InstallStandardsInputs {
   readonly models?: ModelInputs
   /** The folder of the profile, where what the person answered about the websites a page reader may read is kept; without it the answers last for the run. */
   readonly profileFolder?: string
+  /** The windows, for the question a site's spent daily limit puts to the person over the tab it began in; without it such a call is refused at once. */
+  readonly windows?: Pick<WindowRegistry, 'findOwner'>
   /** Shows a folder a site keeps in a preview tab, and runs one it keeps or hands in in a view nobody sees; without it `previewOpen`, `previewInspect` and `previewInspectFolder` are unavailable. */
   readonly previews?: PreviewAccess
   /** Whether the person has named a relay the node publishes through; without it none is. */
@@ -98,7 +103,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, nodes, models, profileFolder, windows, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
@@ -124,14 +129,14 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     }
   }
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
-  installPublishGate(verifier, retirementsOf)
+  installPublishGate(verifier, retirementsOf, answeredByMode)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
   const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.
   const announcerPinning: PinningSide = { name: pinning.service.name, keep: pinning.service.keep, states: pinning.service.states, release: async (cid, who, signal) => await pinning.service.release(cid, signal, keptByOthersOf?.(who) ?? (async () => undefined)) }
-  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
+  const announcer = installAnnouncer({ verifier, previews, relaySet: publishRelaySet, ...(publishPort !== undefined && { port: publishPort }), pinning: announcerPinning, ...(announcing !== undefined && { announcing }), answeredByMode, ...(retirementsOf !== undefined && { retirementsOf }), ...(hold !== undefined && { publishing: hold }), ...(forgets !== undefined && { forgets }), ...(deletes !== undefined && { deletes }) })
   // The keys of the feeds a site publishes under are sealed in the profile folder: without one there is nothing to seal them in, and nothing is published.
-  const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), folder: profileFolder, privateSession: ctx.privateSession })
+  const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // A name's record is changed with the person's wallet and Ethereum network code, which the router reaches at each call.
   const nameRecords = installNameRecords({ callInternal: async (...call) => await standards.router.callInternal(...call), verifier, announcer, swarmFeeds: swarmPublishing?.feeds, now })
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
@@ -169,6 +174,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 
   // The daily budgets of metered groups are the broker's, which starts after the standards: the router asks for them at each call.
   standards.budgetsFrom(() => ctx.broker?.use.budgets)
+  // A site's call refused for a limit the site has spent is put to the person over its tab, and goes on if they raise it.
+  if (windows !== undefined) installSiteLimit(ctx, standards, windows)
 
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {

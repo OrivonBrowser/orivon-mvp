@@ -31,6 +31,18 @@ const STAYS_HERE: readonly string[] = ['none', 'local']
 export const staysHere = (effect: string): boolean => STAYS_HERE.includes(effect)
 
 /**
+ * The questions the browser asks about a call an AI agent makes, none of them the agent floor's own, that Auto answers in the person's place, each with the
+ * fixed word the report counts it by: a read of a website, the two publish sheets, the sheet that points a Swarm feed at something not uploaded here, and the
+ * check before publishing when it found something (Auto answers it by handing the findings back to the agent and publishing nothing).
+ */
+export const AUTO_ANSWERS = ['website-read', 'ipfs-publish', 'swarm-publish', 'swarm-feed', 'scan-to-agent'] as const
+
+export type AutoAnswer = typeof AUTO_ANSWERS[number]
+
+/** Whether the person's mode for `caller` answers `question` of its call instead of the person; the question's owner calls it only where it would draw the question. */
+export type AnsweredByMode = (caller: string, question: AutoAnswer) => boolean
+
+/**
  * What a call of floor `floor` and effect `effect` gets in `mode`. A `free` call is the grant's alone, in every mode. In Auto an `own-sheet` call goes
  * past the agent floor and the Account's or the payment's own sheet, which every caller gets, still asks.
  */

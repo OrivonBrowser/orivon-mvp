@@ -1,6 +1,6 @@
 // Which place an address names, below the section's path (`/integrations`, section-path.ts): nothing is the index of the
 // section's places, `/type/<type>` a type's list, `/entry/<id>` one integration, `/packages` every package, `/package/<name>` one package's
-// Info, `/health`, `/loading` and `/models`; under `/type/extension`, the details of an extension and its keyboard shortcuts;
+// Info, `/health`, `/loading`, `/models` and `/unpacked`; under `/type/extension`, the details of an extension and its keyboard shortcuts;
 // `/type/network-node?code=<code>`, the Nodes page with that code chosen; and `/type/link-scheme?scheme=<scheme>`, the Link
 // schemes page with that scheme chosen. Pure.
 import { INTEGRATION_TYPES } from '../../../contracts/integrations.js'
@@ -23,6 +23,7 @@ export type Place =
   | { readonly view: 'health' }
   | { readonly view: 'loading' }
   | { readonly view: 'models' }
+  | { readonly view: 'unpacked' }
 
 export interface Resolved {
   readonly place: Place
@@ -55,6 +56,7 @@ export function pathFor (place: Place): string {
     case 'health': return `${SECTION_PATH}/health`
     case 'loading': return `${SECTION_PATH}/loading`
     case 'models': return `${SECTION_PATH}/models`
+    case 'unpacked': return `${SECTION_PATH}/unpacked`
   }
 }
 
@@ -107,6 +109,7 @@ export function placeFor (pathname: string, search = ''): Resolved {
     const name = packageNameFrom(second)
     if (name !== null) place = { view: 'package', name }
   }
+  else if (first === 'unpacked') place = { view: 'unpacked' }
   else if (first === 'entry') {
     const id = idFrom(second)
     if (id !== null) place = { view: 'entry', id }

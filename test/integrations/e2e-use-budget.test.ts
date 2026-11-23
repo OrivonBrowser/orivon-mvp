@@ -3,6 +3,8 @@
 // group under a budget as an Allow would, so each starts the day with nothing spent. A call counts what the provider reports it used, else
 // what the request bounds it at and the input it carries, and a stream cancelled or cut off counts that in full; a call that finds the day's
 // budget spent is refused `limit` with the reason `budget` and never reaches the page that answers; a call under way when the budget is crossed finishes.
+// A site open in a tab is first asked whether to raise the limit (test/integrations/e2e-site-model-limit-question.test.ts), so here every such question
+// is answered Keep the limit, which refuses the call as before.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget.test.ts
 import type { Page } from 'playwright'
@@ -10,17 +12,22 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { answerEveryQuestion } from '../support/question-support.js'
 import { cancelRun, ended, runWhen, startRun, unhandled } from './stream-support.js'
 import { METER_CODE, callMeter, launchMeter, providerWhen, streamMeter } from './meter-support.js'
 import type { MeterRun } from './meter-support.js'
 
 let run: MeterRun
+let keeping: ReturnType<typeof answerEveryQuestion>
 
 beforeAll(async () => {
   run = await launchMeter()
+  keeping = answerEveryQuestion(run.app)
 }, 240_000)
 
 afterAll(async () => {
+  keeping?.stop()
+  expect(keeping?.seen.map((question) => question.title), 'the only questions the specs let through were the limit question').toEqual((keeping?.seen ?? []).map(() => 'A site reached its daily limit'))
   await run?.close().catch(() => {})
   expect(await assertNoElectronSurvivors()).toEqual([])
 })

@@ -18,6 +18,12 @@ import type { PackageCard, PackageDetail } from './packages.js'
 import type { OfferedCandidate, ScoreLevel } from './catalogue-service.js'
 import type { Request } from './request-fields.js'
 
+/** What the Integrations domain is given for the packages. */
+export interface PackageCommandDeps {
+  /** What the shelf of packages and a package's Info page read: the names the sites hold, the protocols the browser serves and the pictures. Without it they are unavailable. */
+  readonly packages?: PackageFacts
+}
+
 /** What the shelf and the Info page read of the browser; without it they have none. */
 export interface PackageFacts {
   readonly names: Pick<PackageNames, 'of' | 'list'>
@@ -29,11 +35,15 @@ export interface PackageFacts {
   readonly candidatesFor?: (name: string) => Promise<readonly OfferedCandidate[]>
 }
 
-/** The facts that are the page's own to give: the Web3 Score of a site, the mark each integration wears (a card wears the weakest of its package's) and the icons the sites gave their integrations. */
+/**
+ * The facts that are the page's own to give: the Web3 Score of a site, the mark each integration wears (a card wears the weakest of its package's), the icons the sites
+ * gave their integrations and the folder each unpacked origin is served from.
+ */
 export interface PackageExtras {
   readonly scoreOf?: (origin: string) => Promise<LevelFact | undefined>
   readonly markOf?: MarkFacts['markOf']
   readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
+  readonly folderName?: (origin: string) => string | undefined
 }
 
 export type PackagesReply =
@@ -111,8 +121,8 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
   async function detailsOf (withPictures = true, withMarks = true): Promise<readonly PackageDetail[] | undefined> {
     if (facts === undefined) return undefined
     const pictures = withPictures ? await picturesOf() : undefined
-    const { markOf } = extras
-    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(pictures === undefined ? {} : { pictures }), ...(!withMarks || markOf === undefined ? {} : { markOf }) })
+    const { markOf, folderName } = extras
+    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(pictures === undefined ? {} : { pictures }), ...(!withMarks || markOf === undefined ? {} : { markOf }), ...(folderName === undefined ? {} : { folderName }) })
   }
 
   async function pictureReply (request: Request): Promise<PackagePictureReply> {

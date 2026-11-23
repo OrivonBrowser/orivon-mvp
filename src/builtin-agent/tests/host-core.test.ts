@@ -2,7 +2,6 @@ import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { MAX_CONVERSATIONS, MAX_WORDED_STEPS, NO_FAILURES, NO_TASKS, hasRoom, withTask } from '../bounds.js'
 import type { StoredConversation, StoredTask } from '../bounds.js'
-import { MAX_TASK_STEPS } from '../budget.js'
 import { LATE_NOTICE, NO_TASK_NOTICE, createAgentHost, droppedNotice, tasksDroppedNotice } from '../host-core.js'
 import type { AgentHost } from '../host-core.js'
 import type { HostMessage } from '../protocol.js'
@@ -11,7 +10,7 @@ import type { ConversationStore } from '../store.js'
 import { openModel, settled } from './fake-model.js'
 import type { FakeModel } from './fake-model.js'
 import { fakeTool } from './fake-stream.js'
-import { worstTask } from './records.js'
+import { LONG_TASK_STEPS, worstTask } from './records.js'
 
 const textsOf = (model: FakeModel, request: number): Array<string | undefined> =>
   model.requests[request]?.input.map((message) => { const part = message.parts[0]; return part?.type === 'text' ? part.text : undefined }) ?? []
@@ -125,7 +124,7 @@ describe('the hidden page of the built-in agent', () => {
       return { message: posted.find((each) => each.type === 'failed'), task: await taskOf() }
     }
     const spent = await ended(Object.assign(new Error('the daily budget for this is spent'), { code: 'limit', platformCode: 'budget' }))
-    expect(spent.message).toMatchObject({ code: 'provider', message: 'The budget your AI model may spend for the agent is used up.' })
+    expect(spent.message).toMatchObject({ code: 'provider', message: 'The daily limit you set for the agent\'s use of your AI model is used up. You can change it in the agent\'s entry under Integrations, on orivon://integrations.' })
     expect(spent.task).toMatchObject({ state: 'failed', error: 'budget' })
   })
 
@@ -267,19 +266,19 @@ describe('a task of the built-in agent, as the page keeps and relays it', () => 
     expect(list?.type === 'list' ? list.usage.tasks : null).toMatchObject({ done: 1, running: 0, steps: 1, tokens: 15 })
   })
 
-  it('ends a task that would run on at the step limit, and keeps the words that say so', async () => {
-    const sending = host.handle({ type: 'send', id: null, text: 'never stop' })
+  it('does not end a task at any number of steps: it runs on to the model\'s answer, with every step in its record and the words of the newest ones', async () => {
+    const steps = LONG_TASK_STEPS + 20
+    const sending = host.handle({ type: 'send', id: null, text: 'keep going' })
     await settled()
-    for (let step = 0; step < MAX_TASK_STEPS; step++) await toolStep(`c${String(step)}`)
+    for (let step = 0; step < steps; step++) await toolStep(`c${String(step)}`)
+    model.push({ type: 'text', text: 'All of it is done.' })
+    model.finish({ stopReason: 'end', usage })
     await sending
-    expect(model.requests).toHaveLength(MAX_TASK_STEPS)
-    expect(await taskOf()).toMatchObject({ state: 'step-limit', compacted: MAX_TASK_STEPS - MAX_WORDED_STEPS })
-    expect((await taskOf())?.steps).toHaveLength(MAX_TASK_STEPS)
-    expect(posted.find((message) => message.type === 'done')).toEqual({ type: 'done', id: 'id1', stopReason: 'step-limit' })
-    const last = (await store.get('id1'))?.messages.at(-1)
-    expect(last).toMatchObject({ role: 'assistant', cut: true })
-    expect(last?.text).toContain('step limit')
-    expect(last?.text).toContain('read_page')
+    expect(model.requests).toHaveLength(steps + 1)
+    expect(await taskOf()).toMatchObject({ state: 'done', compacted: steps + 1 - MAX_WORDED_STEPS })
+    expect((await taskOf())?.steps).toHaveLength(steps + 1)
+    expect(posted.find((message) => message.type === 'done')).toMatchObject({ id: 'id1', stopReason: expect.not.stringMatching(/limit/) })
+    expect((await store.get('id1'))?.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'All of it is done.' })
   }, 60_000)
 
   it('pauses after the step under way, starts none, and goes on at Resume', async () => {

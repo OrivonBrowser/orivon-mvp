@@ -16,6 +16,12 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 
 const isChoice = (value: unknown): value is LinkChoice => typeof value === 'string' && (LINK_CHOICES as readonly string[]).includes(value)
 
+/** What the Integrations domain is given for the link choices. */
+export interface LinkChoiceDeps {
+  /** Told of each scheme whose link choice the person just set on the Link schemes page, so an app this session remembered for it gives way. Without it nothing is told. */
+  readonly linkChosen?: (scheme: string) => void
+}
+
 export interface LinkChoiceCommands {
   /** Answers `setLinkChoice` (`scheme`, `choice`, and `id` for 'orivon', which names the integration; the first one that can open the scheme when it is left out); any other request: undefined. */
   readonly handle: (request: Request) => DomainReply | undefined
