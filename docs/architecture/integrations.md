@@ -861,6 +861,9 @@ section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/mo
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a move above the engine row of a group the internet answers asks first), and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
+On the Tunnel type, Default and Make default say which installed tunnel is switched on: the tunnel button, the tunnel page of a site and the default tunnel's list in Settings offer it, and nothing is sent through it.
+The default tunnel itself is `network.route.kind` in Settings > Tunnels, what a request with no choice of its own goes through while `network.tunnel.everywhere` is on. The type's PATH draws that, and no more: no tunnel until
+a site is sent through one, then the default tunnel, and a tunnel that is failing is drawn as failing.
 
 Unpacked folders have a view of their own, `/integrations/unpacked`, with a line in the index after Libraries that counts the folders while the switch is on. The view opens
 with the switch (the same setting as the Developer row of Settings) and, with it on, the button 'Add folder...' and a card for each folder: its name and path, the bundle

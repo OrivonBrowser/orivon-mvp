@@ -43,8 +43,8 @@ import type { MarkFacts } from './integration-marks.js'
 import { withStandardHolders } from './standard-holders.js'
 import type { HoldersFacts } from './standard-holders.js'
 import { standardIsOn } from '../standards/standard-switch.js'
-import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
-import type { BlockListFacts, ModuleFacts } from './page-rows.js'
+import { defaultHealth, listSettings, pageList, withBlockLists, withVerified } from './page-rows.js'
+import type { BlockListFacts, BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
 import { unpackedCommands } from './unpacked-commands.js'
@@ -117,6 +117,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommand
   readonly scoreMix?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
   /** The switch of `ai.agent`, which lets an AI agent run: off until the person turns it on. `set` answers whether the setting took it. Without it the AI agent list has no switch. */
   readonly agentSwitch?: { readonly get: () => boolean, readonly set: (on: boolean) => boolean }
+  /** The browser's tunnel setting, which the Tunnel list's path reads. Without it the path reads the rows alone. */
+  readonly browserTunnel?: () => BrowserTunnelFacts
   /** The shared copies of libraries, for the Libraries list. Without it the list is empty and nothing is removed. */
   readonly libraries?: LibrariesFacts
   /** The rules a person sets for each payment type. Without it the Payments list has none. */
@@ -219,8 +221,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const icons = await iconsOf(entries)
           return {
             ...found.withGroups(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters), entries),
-            ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
-            ...(deps.agentSwitch === undefined ? {} : { agentsOn: deps.agentSwitch.get() }),
+            ...listSettings(deps),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
             ...kept.fields(),
             ...(blocked.length === 0 ? {} : { blocked: blockedWords(blocked), blockedFiles: service.blockedItems().map((item) => ({ ...item, canShow: deps.showFile !== undefined })) }),

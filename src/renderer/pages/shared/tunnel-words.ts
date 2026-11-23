@@ -27,6 +27,11 @@ export function failingTunnelWords (name: string, reason: string): string {
   return `${name} is failing: ${reason}. Connections that go through it do not open until it carries one again.`
 }
 
+/** What the page says of a tunnel integration that is switched on in Integrations while the default tunnel is another: it is offered everywhere, and carries only what is sent through it. */
+export function switchedOnTunnelWords (name: string): string {
+  return `${name} is switched on in Integrations. It carries a tab or a site only when you pick it for that tab or site in the tunnel button; choose it here to make it the default tunnel.`
+}
+
 /** Why the tunnel integration is failing as main described it, or null for anything else (a tunnel that works has no reason). */
 export function failingReasonOf (value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null
