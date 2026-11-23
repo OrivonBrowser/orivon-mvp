@@ -105,9 +105,11 @@ it('ends the shelf with "Find more in Orivon Store", which opens the store in a 
     const before = (await tabIds(chrome)).length
     await store.click()
     expect(await waitFor(async () => (await tabIds(chrome)).length === before + 1)).toBe(true)
-    // The tab is on the store's own address: written as ipfs:// once the site loads, as the https origin that serves it until then (and for good while the name does not resolve).
+    // The tab is on the store's own name, written as the address bar writes any name under a top-level domain (src/protocols/README.md section Adding a protocol,
+    // the descriptor): `ipfs://<name>/` once its records were found on IPFS, its own `https` URL when the source that loaded it names no scheme, and the bare name
+    // while nothing was found or is known, which is what a name that does not resolve here keeps. Never a gateway, and never another host.
     let shown: unknown
-    expect(await waitFor(async () => { shown = (await activeTabInfo(chrome)).address; return /^(ipfs|https):\/\/store\.orivonstack\.eth\/$/.test(String(shown)) }), String(shown)).toBe(true)
+    expect(await waitFor(async () => { shown = (await activeTabInfo(chrome)).address; return /^((ipfs|https):\/\/store\.orivonstack\.eth\/|store\.orivonstack\.eth)$/.test(String(shown)) }), String(shown)).toBe(true)
     expect(page.url()).toBe(indexAddress)
   } finally {
     await closeElectron(app)
