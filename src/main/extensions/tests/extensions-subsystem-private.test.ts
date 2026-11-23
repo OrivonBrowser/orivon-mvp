@@ -16,6 +16,7 @@ const installApis = vi.fn()
 let published: any
 let startsNew = false
 const seedBundledExtensions = vi.fn(async () => {})
+const refreshBundledExtensions = vi.fn()
 
 let registryNow: any[] = []
 let listNow: { issued: number, entries: { kind: string, value: string, reason: string }[] } = { issued: 0, entries: [] }
@@ -39,7 +40,7 @@ vi.mock('../registry-runner.js', () => ({
 }))
 vi.mock('../../integrations/revocation-store.js', () => ({ revocationsInForce: () => listNow }))
 vi.mock('../../default-profile/profile-start.js', () => ({ startsFromDefaultProfile: () => startsNew }))
-vi.mock('../seed-bundled.js', () => ({ seedBundledExtensions }))
+vi.mock('../seed-bundled.js', () => ({ seedBundledExtensions, refreshBundledExtensions }))
 vi.mock('../../default-profile/default-profile-dir.js', () => ({ currentDefaultProfileDir: () => '/default-profile' }))
 vi.mock('../../registry.js', () => ({ publishExtensions: (_ctx: unknown, api: unknown) => { published = api } }))
 
@@ -73,6 +74,7 @@ beforeEach(() => {
   startWebStore.mockClear()
   installApis.mockClear()
   seedBundledExtensions.mockClear()
+  refreshBundledExtensions.mockClear()
   startsNew = false
   published = undefined
   profile = '/profile'
@@ -179,5 +181,14 @@ describe('extensionsSubsystem', () => {
       expect(registryNow.map((entry) => entry.enabled)).toEqual([true, false])
       await expect(published.setEnabled(CARRIED.id, true)).rejects.toThrow('It reads every page.')
     })
+  })
+
+  it('brings the bundled extensions up to date before anything loads, in a private runtime too: a peer of a package that mounts itself anew runs from another folder than the window that copied its registry', async () => {
+    await start(false)
+    expect(refreshBundledExtensions).toHaveBeenCalledWith('/profile', '/default-profile')
+
+    refreshBundledExtensions.mockClear()
+    await start(true)
+    expect(refreshBundledExtensions).toHaveBeenCalledWith('/profile', '/default-profile')
   })
 })

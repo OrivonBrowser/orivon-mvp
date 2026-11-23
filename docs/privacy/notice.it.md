@@ -235,7 +235,11 @@ ultimi 30 giorni. Gli altri problemi notati da quando si è avviato, che non son
 tenuti in memoria e spariscono quando Orivon si chiude. Il registro nomina il sito, mai l'indirizzo completo, di una
 pagina che non si è caricata o ha smesso di rispondere, anche con la cronologia spenta; in una finestra privata non
 nomina alcun sito. Nulla di questo esce se non invii una segnalazione che lo include. Le tracce di
-una finestra privata se ne vanno quando si chiude.
+una finestra privata se ne vanno quando si chiude. Orivon scrive anche un profilo della CPU del
+proprio avvio, che elenca i nomi delle funzioni eseguite e i percorsi dei propri file di programma
+(tra cui quello della tua cartella personale), solo se lo avvii con la variabile d'ambiente
+`ORIVON_STARTUP_PROFILE` che indica un file, e solo in quel file: non fa mai parte di una
+segnalazione e non viene inviato da nessuna parte.
 
 ## Tutto il resto che il browser invia da solo
 

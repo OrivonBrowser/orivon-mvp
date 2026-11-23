@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createStartupMarks, STARTUP_LINE_PREFIX, STARTUP_MARKS, startupLine } from '../startup-marks.js'
+import { createStartupMarks, processAgeMs, STARTUP_LINE_PREFIX, STARTUP_MARKS, startupLine } from '../startup-marks.js'
 import type { StartupClock } from '../startup-marks.js'
 
 /** A clock the test moves: the wall clock and the monotonic one advance together, as they do in a real run. */
@@ -58,7 +58,7 @@ describe('createStartupMarks', () => {
     expect(read.firstTabLoaded).toBeNull()
   })
 
-  it('is complete once the window is shown, its chrome page has loaded and its first tab has loaded, and not before', () => {
+  it('is complete once the window is shown, its chrome page and first tab have loaded and web pages may load, and not before', () => {
     const marks = createStartupMarks(fakeClock(null))
     expect(marks.isComplete()).toBe(false)
     marks.mark('windowShown')
@@ -66,18 +66,37 @@ describe('createStartupMarks', () => {
     marks.mark('chromeLoaded')
     expect(marks.isComplete()).toBe(false)
     marks.mark('firstTabLoaded')
+    expect(marks.isComplete()).toBe(false)
+    marks.mark('webContentReady')
     expect(marks.isComplete()).toBe(true)
     expect(marks.record().complete).toBe(true)
   })
 
-  it('waits for the chrome page when the window was shown and the tab loaded first', () => {
+  it('waits for the chrome page when the window was shown, the tab loaded and web pages may load first', () => {
     const marks = createStartupMarks(fakeClock(null))
     marks.mark('windowShown')
     marks.mark('firstTabLoaded')
+    marks.mark('webContentReady')
     expect(marks.isComplete()).toBe(false)
     expect(marks.record().complete).toBe(false)
     marks.mark('chromeLoaded')
     expect(marks.isComplete()).toBe(true)
+  })
+
+  it('waits for the gate when the window was shown and its first tab loaded long before it opened', () => {
+    const marks = createStartupMarks(fakeClock(null))
+    marks.mark('chromeLoaded')
+    marks.mark('firstTabLoaded')
+    marks.mark('windowShown')
+    expect(marks.record().complete).toBe(false)
+    marks.mark('afterWindowDone')
+    expect(marks.record().complete).toBe(false)
+  })
+
+  it('lists the tail of the start after the moment the window is shown', () => {
+    const order: readonly string[] = STARTUP_MARKS
+    for (const name of ['afterWindowDone', 'webContentReady']) expect(order.indexOf(name)).toBeGreaterThan(order.indexOf('windowShown'))
+    expect(order.indexOf('webContentReady')).toBeGreaterThan(order.indexOf('afterWindowDone'))
   })
 
   it('counts from the performance clock and says so when the system gives no creation time', () => {
@@ -128,5 +147,17 @@ describe('startupLine', () => {
     const parsed = JSON.parse(line.slice(STARTUP_LINE_PREFIX.length)) as Record<string, unknown>
     expect(Object.keys(parsed)).toEqual(['schema', 'base', 'complete', 'firstRun', 'electron', 'app', 'packaged', 'marks', 'hooks'])
     expect(parsed['hooks']).toEqual([{ name: 'broker', phase: 'afterReady', ms: 40 }])
+  })
+})
+
+describe('processAgeMs', () => {
+  it('is how long ago the system created the process', () => {
+    expect(processAgeMs({ wallNow: () => 1_000_300, createdAt: 1_000_000 })).toBe(300)
+  })
+
+  it('is null with no creation time, and for one ahead of the wall clock or more than ten minutes behind it', () => {
+    expect(processAgeMs({ wallNow: () => 1_000_000, createdAt: null })).toBeNull()
+    expect(processAgeMs({ wallNow: () => 1_000_000, createdAt: 1_000_001 })).toBeNull()
+    expect(processAgeMs({ wallNow: () => 1_000_000 + 10 * 60_000 + 1, createdAt: 1_000_000 })).toBeNull()
   })
 })

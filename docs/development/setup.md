@@ -96,7 +96,7 @@ installed and pinned to the toolbar (`src/main/default-profile/`); only a profil
 never run on gets them (no `history.db`, `bookmarks.json` or `extensions/registry.json` when it starts), so removing
 one is never undone and an existing profile, even one with no bookmarks or extensions, keeps what it has. `npm install`, `npm run dev` and
 `npm start` fetch uBlock Origin's release file into `resources/default-profile/extensions/` (git ignores it) when
-it is missing; with no network the browser starts without it, and `node scripts/fetch-bundled-extensions.mjs`
+it is missing, and unpack it there into the folder the browser loads it from; with no network the browser starts without it, and `node scripts/fetch-bundled-extensions.mjs`
 retries. `ORIVON_DEFAULT_PROFILE=off` starts a profile blank:
 
 | `ORIVON_DEFAULT_PROFILE` | Behaviour |
@@ -275,6 +275,31 @@ this script asks) for a finalized header when the verifier host starts, and keep
 the same way when the light client reports that the beacon server has no bootstrap for the checkpoint it started
 from ([`ADR-0098`](../decisions/ADR-0098-a-checkpoint-is-the-first-block-of-a-finalized-epoch-that-the-consensus-server-bootstraps.md)).
 The script and `src/main/verifier/checkpoint-fetch.ts` hold the same rule, and a unit test compares them.
+
+---
+
+## Profiling a start
+
+Every start records its own timeline as the `[orivon][startup]` line (`docs/features.md`, Start-up timing). When the marks
+do not say what a stretch between two of them was spent on, a CPU profile of the main process does. It works on any
+build, a package included, and costs nothing unless asked for:
+
+| Variable | What it does |
+|---|---|
+| `ORIVON_STARTUP_PROFILE=<file>` | Runs V8's sampling profiler (every 250 us, through `node:inspector`) on the main process from the first statement of `src/main/start.ts`, and writes a `.cpuprofile` (Chrome DevTools' format) to that file when the start-up line prints, or after 20 s if it never does. A failure is one `[orivon][startup-profile]` line in the log and the start goes on. A profiled start is slower than an unprofiled one: read its profile, not its times. The file holds function names and the paths of Orivon's own files (which include the home folder's name), and goes nowhere but the file asked for |
+
+```bash
+ORIVON_STARTUP_PROFILE=/tmp/start.cpuprofile ./Orivon          # or any package, or `npm start`
+node scripts/startup-profile-summary.mjs /tmp/start.cpuprofile  # the whole profile
+node scripts/startup-profile-summary.mjs /tmp/start.cpuprofile --from-ms 900 --to-ms 1500
+```
+
+`--from-ms` and `--to-ms` are on the start-up line's clock, milliseconds since the system created the process, so the marks of
+the same launch (`afterWindowDone` to `storesLoaded`, say) bound the window directly. The summary lists the functions that
+ran longest by themselves and with what they called, with their file and line, and the files and packages that spent the
+time; `(idle)` is the event loop waiting, not working. The profile also opens in DevTools (Performance, Load profile)
+and in speedscope. `scripts/first-start-probe.mjs --profile <folder>` asks each counted launch of a package for one
+(`scripts/ci/README.md` section Timing a start), and the Release and Cross-OS runs keep one per system.
 
 ---
 

@@ -8,7 +8,7 @@ import { openBeside } from './shell/open-beside.js'
 import { openedInFront } from './shell/redirect-capture.js'
 import { createShellServices } from './shell/shell-services.js'
 import { createShellSoftening, strictestTabOn } from './shell/shell-softening.js'
-import { runShellInstallers } from './shell/shell-installers.js'
+import { runShellAfterStart, runShellInstallers } from './shell/shell-installers.js'
 import { askQuestion } from './shell/question/ask-question.js'
 import { SHELL_PARTITION } from './shell/shell-session.js'
 import { attachExtensionShell } from './extensions/extension-host.js'
@@ -51,7 +51,9 @@ import { copyPrivatePicture } from './launch/private-picture.js'
 import { moveLongNamedPartitionFolders } from './launch/partition-folders.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { startFailureText } from './startup/start-failure.js'
-import { openWebContent } from './startup/web-ready.js'
+import { openWebContent, webContentReady } from './startup/web-ready.js'
+import { afterStart } from './startup/after-start.js'
+import { endStart, startTail } from './startup/window-first.js'
 import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
@@ -95,6 +97,7 @@ import { isDevEthName } from './dev/eth-resolver.js'
 import { needsNoVerifierHost } from './shell/app-session.js'
 import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
+import type { ShellWindowOptions } from './shell/window-options.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from './default-profile/profile-start.js'
 import { diagnostics as runningDiagnostics, recordFatal as recordFatalCrash, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
 import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
@@ -125,7 +128,7 @@ for (const flag of devOnlySwitches()) app.commandLine.appendSwitch(flag)
 disableDnsPrefetching(app.commandLine)
 
 // Subsystems register in subsystems.ts (the append point), never here.
-function report (failures: SubsystemFailure[]): void {
+function report (failures: readonly SubsystemFailure[]): void {
   // Loud, never silent. A subsystem that failed to start may be a capability
   // that is now enforcing nothing, and handle-contracts.md's "What the shim
   // must do" section (rule 2) makes it binding that error visibility in
@@ -136,6 +139,24 @@ function report (failures: SubsystemFailure[]): void {
     const detail = failureDetail(error)
     noteProblem({ area: 'startup', summary: `Part of Orivon did not start: ${name}`, code: phase, ...(detail === undefined ? {} : { detail }) })
   }
+}
+
+// A CRITICAL subsystem failing (today: the broker and the route) means the
+// capability layer or the routing is dark -- a browser that only looks like it
+// works is strictly worse than none: every orivon.* call from every app would be
+// silently unroutable, with only a main-process console line as evidence. Fail
+// loud instead (open-questions.md A51). True when it ended the start; checked
+// after `afterReady` and again when the tail has ended, where the gate on web
+// pages then never opens (startup/window-first.ts).
+function stopOnCritical (failures: readonly SubsystemFailure[], isPrivate: boolean): boolean {
+  const fatal = criticalFailureMessage([...failures])
+  if (fatal === null) return false
+  // The record the next start's bar offers a report for; app.exit skips the orderly quit that would clear the run marker.
+  recordFatalCrash('critical subsystem failed', new Error(fatal))
+  dialog.showErrorBox('Orivon failed to start', startFailureText(fatal, { isPrivate, kiosk: app.commandLine.hasSwitch(KIOSK_FLAG.slice(2)), diagnosticsRunning: runningDiagnostics() !== undefined }))
+  x11VulkanStartAborted()
+  app.exit(1)
+  return true
 }
 
 // A change made within the debounce window of the browser closing (a starred
@@ -245,28 +266,20 @@ export function boot (runtime: Runtime): void {
     const afterReadyFailures = await runAfterReady(subsystems, ctx, noteStartupHook)
     markStartup('afterReadyDone')
     report(afterReadyFailures)
-    const afterWindowFailures = await runAfterWindow(subsystems, ctx, noteStartupHook)
-    markStartup('afterWindowDone')
-    report(afterWindowFailures)
 
-    // A CRITICAL subsystem failing (today: only the broker) means the
-    // capability layer is dark -- opening a normal-looking shell window in
-    // that state is strictly worse than not opening one at all: every
-    // orivon.* call from every app would be silently unroutable, with only a
-    // main-process console line as evidence. Fail loud instead of booting a
-    // browser that only looks like it works (open-questions.md A51).
-    const fatal = criticalFailureMessage([...beforeReadyFailures, ...afterReadyFailures, ...afterWindowFailures])
-    if (fatal !== null) {
-      // The record the next start's bar offers a report for; app.exit skips the orderly quit that would clear the run marker.
-      recordFatalCrash('critical subsystem failed', new Error(fatal))
-      dialog.showErrorBox('Orivon failed to start', startFailureText(fatal, { isPrivate: runtime.isPrivate, kiosk: app.commandLine.hasSwitch(KIOSK_FLAG.slice(2)), diagnosticsRunning: runningDiagnostics() !== undefined }))
-      x11VulkanStartAborted()
-      app.exit(1)
-      return
-    }
-    // The route has set every session and every enabled extension is loaded: a web page may load from here.
-    openWebContent()
+    if (stopOnCritical([...beforeReadyFailures, ...afterReadyFailures], runtime.isPrivate)) return
 
+    // The slow tail (the route's first read of the system's settings, loading the extensions) starts here, where it always
+    // did, and is not awaited: the services, the stores and the window below are made while it runs, and the start ends
+    // when it has (startup/window-first.ts). Nothing from here to the first `await` below yields, so what the tail finds
+    // of the services is the same whenever it resumes (DESIGN.md in startup/ says why each interleaving is safe).
+    const tail = startTail({
+      afterWindow: async () => await runAfterWindow(subsystems, ctx, noteStartupHook),
+      report,
+      stopOnCritical: (failures) => stopOnCritical(failures, runtime.isPrivate),
+      openWebContent: async () => { openWebContent(); await webContentReady(); markStartup('webContentReady') },
+      mark: markStartup
+    })
     const shell = createShellServices(app.getPath('userData'), runtime, ctx)
     // Wires every window's tab lifecycle into the extensions library
     // (extensionsSubsystem.afterReady already constructed it, above) and
@@ -409,8 +422,7 @@ export function boot (runtime: Runtime): void {
       else if (key === 'web3.swarmNode') swarmSettingChanged()
       else if (key === 'network.tunnel.nodes') tunnelDefaultChanged()
     })
-    shell.history.prune()
-    startInternalPages(shell, ctx)
+    const internalPages = startInternalPages(shell, ctx)
     attachX11Vulkan(shell.settings, () => { shell.internalPages.publish('graphics.changed', undefined, ['settings']) })
     setPageClassifier((contents) => ({ internalPage: shell.internalPages.pageOf(contents), isTab: shell.windows.findTab(contents) !== null }))
     // The report counts a LanguageModel word under websites when its page is no registered Web3site: the broker exists now.
@@ -443,58 +455,76 @@ export function boot (runtime: Runtime): void {
         kiosk: shell.kiosk
       })
     }
-    // Marked started only once the first window exists, never before: a
-    // second launch arriving in the gap while this one is still choosing its
-    // first window's options (planIntro's await, below) would otherwise run
-    // the opener with no window open, creating one of its own -- two windows
-    // for one launch. The `finally` marks it started even if that throws,
-    // so a startup failure (already fatal via start.ts's unhandledRejection handler)
-    // does not also strand every second launch queued behind it.
-    if (runtime.isPrivate) {
-      try {
-        // A private session begins with the page that says what it does, and has no welcome screen: it is the person's own second browser.
-        // firstOfLaunch: true -- the ONLY createShellWindow call ORIVON_WINDOW_NO_FOCUS=1 may leave
-        // unfocused (window-options.ts's own doc); every other window this process opens always takes focus.
-        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: process.argv, packaged: app.isPackaged })
-        if (plan.localFiles === true) await fileProtocolFuse()
-        markStartup('firstWindowStart')
-        createShellWindow(ctx, shell, { ...plan, first: plan.first ?? ((tabs) => { tabs.openInternal('private') }), firstOfLaunch: true, shown: x11VulkanWindowShown, painted: x11VulkanWindowPainted })
-        markStartup('firstWindowCreated')
-      } finally {
-        markStarted()
+    // The launch's first window shows with the new-tab page (or the page a private session opens on) and nothing that loads
+    // a web page: what the plan opens in it waits for the gate on web pages, which the tail opens once the route has set
+    // every session and every enabled extension is loaded (startup/window-first.ts). Until then the window has no tab when
+    // the plan fills one, and the session file is held, so a start that ends early keeps the previous session.
+    const createFirstWindow = (plan: ShellWindowOptions, own: ShellWindowOptions, news: () => Promise<boolean>): { readonly fill: () => Promise<void> } => {
+      const { first: planned, after, ...rest } = plan
+      // A first tab that is a local file needs the binary's fuse read, which nothing else at start-up does: started now, read when the plan is filled.
+      const fuse = plan.localFiles === true ? fileProtocolFuse() : undefined
+      const release = planned === undefined ? undefined : shell.session.hold()
+      markStartup('firstWindowStart')
+      // firstOfLaunch: true -- the ONLY createShellWindow call ORIVON_WINDOW_NO_FOCUS=1 may leave
+      // unfocused (window-options.ts's own doc); every other window this process opens always takes focus.
+      const window = createShellWindow(ctx, shell, { ...rest, ...own, ...(planned === undefined ? {} : { first: () => {} }), firstOfLaunch: true, shown: x11VulkanWindowShown, painted: x11VulkanWindowPainted })
+      markStartup('firstWindowCreated')
+      const asked = news()
+      const fill = async (): Promise<void> => {
+        await fuse
+        const tabs = shell.windows.all().find((entry) => entry.window === window)?.tabs
+        // A window closed before it was filled is not refilled, and the hold stays: nothing of the previous session was opened, so the file keeps it.
+        if (tabs === undefined) return
+        try {
+          planned?.(tabs)
+          // With the plan's tabs in, the front one is the first tab (createShellWindow marks it when the window made one itself).
+          if (planned !== undefined) tabs.activeWebContents()?.once('did-stop-loading', () => { markStartup('firstTabLoaded') })
+          // The rest of a restored session, once the first window has its tabs and a second launch may be answered.
+          try { after?.(window) } catch (error) { console.error('[orivon] restoring the other windows failed:', error) }
+          // The first start of a newer version shows what it changed, once, in front of what the window opened on.
+          if (await asked) tabs.openInternal('about', '/whats-new')
+        } finally {
+          release?.()
+        }
       }
+      return { fill }
+    }
+    // Marked started only once the first window is filled, never before: a second launch arriving earlier would run the
+    // opener with a window that has none of its tabs yet, or with no window open, creating one of its own -- two windows for
+    // one launch. endStart marks it even when the window cannot be made, so a failure does not strand a second launch.
+    const begin = async (open: () => Promise<ReturnType<typeof createFirstWindow>>): Promise<void> => {
+      await endStart(tail, open(), markStarted)
+    }
+    if (runtime.isPrivate) {
+      await begin(async () => {
+        // A private session begins with the page that says what it does, and has no welcome screen: it is the person's own second browser.
+        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: process.argv, packaged: app.isPackaged })
+        return createFirstWindow(plan, plan.first === undefined ? { first: (tabs) => { tabs.openInternal('private') } } : {}, async () => false)
+      })
     } else {
-      let afterFirst: (() => void) | undefined
-      try {
+      await begin(async () => {
         // Only this first window can open on the welcome screen: the macOS
         // 'activate' below recreates a window in a process that has already shown it.
         // A package tagged for an app opens it, after the welcome screen, on the first run of a new profile.
         const afterWelcome = startFirstRunFlavour(shell, runtime.dir, runtime.launch.kind === 'default', process.argv, process.env, process.execPath)
         const plan = firstWindowOptions({ services: shell, isPrivate: false, argv: process.argv, packaged: app.isPackaged, displays: screen.getAllDisplays(), openWindow: (options) => { createShellWindow(ctx, shell, options) } })
-        // A first tab that is a local file needs the binary's fuse read, which nothing else at start-up does.
-        if (plan.localFiles === true) await fileProtocolFuse()
         const intro = afterWelcome.wrap(plan.intro ?? await planIntro(process.env['ORIVON_INTRO'], app.getPath('userData'), { offered: welcomeOffersTelemetry, renewal: telemetryRenewal, choose: async (on) => { await setTelemetryOn(on, 'welcome') } }))
-        markStartup('firstWindowStart')
-        const firstWindow = createShellWindow(ctx, shell, { ...plan, intro, firstOfLaunch: true, shown: x11VulkanWindowShown, painted: x11VulkanWindowPainted })
-        markStartup('firstWindowCreated')
+        const firstWindow = createFirstWindow(plan, { intro }, async () => await whatsNewDue(app.getPath('userData')))
         afterWelcome.windowOpened(intro)
-        const after = plan.after
-        // The first start of a newer version shows what it changed, once, in front of what the window opened on.
-        const news = await whatsNewDue(app.getPath('userData'))
-        afterFirst = after === undefined && !news ? undefined : () => {
-          after?.(firstWindow)
-          if (news) shell.windows.all().find((entry) => entry.window === firstWindow)?.tabs.openInternal('about', '/whats-new')
-        }
-      } finally {
-        markStarted()
-      }
-      // The rest of a restored session, once the first window exists and a second launch may be answered.
-      try { afterFirst?.() } catch (error) { console.error('[orivon] restoring the other windows failed:', error) }
+        // Registered as soon as the window exists: a macOS dock click before the tail has run opens a window of its own.
+        app.on('activate', () => {
+          if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell)
+        })
+        return firstWindow
+      })
       // What a previous run left in flight: a signature that is due is asked over the wallet's page in this window.
       resumePayments()
-      app.on('activate', () => {
-        if (BaseWindow.getAllWindows().length === 0) createShellWindow(ctx, shell)
-      })
     }
+    // Nothing the first window needs: it waits until the start has ended instead of delaying the window (startup/after-start.ts).
+    afterStart([
+      { name: 'launcher entries', run: () => { runShellAfterStart(app, shell, ctx, runtime) } },
+      { name: 'history retention', run: () => { shell.history.prune() } },
+      { name: 'orphaned app partitions', run: internalPages.cleanOrphanedAppPartitions }
+    ])
   }).catch((error: unknown) => { console.error('[main] starting up failed:', error) })
 }

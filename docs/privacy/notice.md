@@ -229,6 +229,10 @@ other problems it noticed since it started, which are not crashes, are held in m
 when it quits. The log names the site, never the full address, of a page that failed to load or stopped
 responding, also while history is off; in a private window it names no site. None of it leaves unless you send a report
 that includes it. A private window's records go when it closes.
+Orivon also writes a CPU profile of its start, which lists the names of the functions it ran and
+the paths of its own program files (the path of your home folder among them), only when you start
+it with the environment variable `ORIVON_STARTUP_PROFILE` naming a file, and only to that file: it
+is never part of a report, and it is not sent anywhere.
 
 ## Everything else the browser sends by itself
 

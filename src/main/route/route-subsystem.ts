@@ -51,6 +51,8 @@ import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
 import { createPacFetch } from './proxy-mirror/pac-fetch.js'
 import { createProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
+import { startSystemRead } from './proxy-mirror/early-read.js'
+import type { SettingsReader } from './proxy-mirror/early-read.js'
 import { settingsReader } from './proxy-mirror/settings-reader.js'
 import { rememberStartProxy, startedWithProxy } from './start-proxy.js'
 import { createSystemSessions } from './system-sessions.js'
@@ -102,6 +104,8 @@ const created: object[] = []
 let adopt: ((created: Session) => void) | undefined
 /** What `afterReady` leaves for `afterWindow`: the first read of the system's settings and the wait for the sessions to follow it. Set by `afterReady`, and undefined where that did not get this far. */
 let settleSessions: (() => Promise<void>) | undefined
+/** What `beforeReady` leaves for the mirror's first pass: the read of the computer's proxy settings, already started. Undefined where none was (a window held to a tunnel, or a source with nothing to read). */
+let systemRead: SettingsReader | undefined
 
 export const routeSubsystem: Subsystem = {
   name: 'route',
@@ -116,6 +120,8 @@ export const routeSubsystem: Subsystem = {
       if (adopt === undefined) created.push(made)
       else adopt(made)
     })
+    // The read waits on a program, not on a session: it runs beside Chromium's own start, and the first pass finds it done. A proxy the start names outranks the computer's, which is then not read.
+    systemRead = startedWithProxy() === undefined ? startSystemRead(process.platform, process.env, process.argv) : undefined
   },
   afterReady: async (ctx: SubsystemContext) => {
     await holdForFirstNameTable() // nothing the name router decides is applied before it has a table: the sessions stay held, and the requests with no session on the launch's dead end
@@ -250,7 +256,7 @@ export const routeSubsystem: Subsystem = {
     // Made now, so that the first question finds its proxy set.
     systemProxySession()
     const mirror = createProxyMirror({
-      ...settingsReader(process.platform, process.env, startProxy),
+      ...settingsReader(process.platform, process.env, startProxy, systemRead),
       ...(startProxy === undefined ? {} : { fallback: startProxy }),
       held: heldToNym,
       // The text of the script the system names is fetched direct by a session of its own; the system's session is made to read it again when the text changed.
