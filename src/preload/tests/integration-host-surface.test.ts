@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createHostRuntime, declaredEntry, declaredNetServers, declaredProvides, isDeclaredEntry, REQUEST_TIMEOUT_MS } from '../integration-host-surface.js'
 import type { ChannelEnd, HostBridge } from '../integration-host-surface.js'
+import { MAX_FAILURE_DETAIL } from '../../integrations/host-protocol.js'
 import type { FromIntegration } from '../../integrations/host-protocol.js'
 
 const PREFIX = '--orivon-integration-entry='
@@ -315,6 +316,29 @@ describe('a call from the browser', () => {
     port.arrive(call({ id: 5, code: 'B_0_1', fn: 'f' }))
     await flush()
     expect(port.sent.at(-1)).toEqual({ type: 'reply', id: 5, ok: false, code: 'unavailable' })
+  })
+
+  it('replies the words the function failed with, as one line cut to the length a log line may have, and none that are not text', async () => {
+    const runtime = createHostRuntime({ [CODE]: ['chainId'] })
+    const port = end()
+    runtime.accept(port)
+    const answers: unknown[] = [
+      { ok: false, code: 'denied', message: 'vitalik.og:\n  refused\tby the table' },
+      { ok: false, code: 'invalid', message: 'y'.repeat(MAX_FAILURE_DETAIL * 3) },
+      { ok: false, code: 'limit', message: 7 },
+      { ok: false, code: 'limit', message: '  \n ' }
+    ]
+    provideOne(runtime.bridge, CODE, async () => await Promise.resolve(answers.shift()))
+    for (const id of [1, 2, 3, 4]) {
+      port.arrive(call({ id }))
+      await flush()
+    }
+    expect(port.sent.slice(1)).toEqual([
+      { type: 'reply', id: 1, ok: false, code: 'denied', detail: 'vitalik.og: refused by the table' },
+      { type: 'reply', id: 2, ok: false, code: 'invalid', detail: 'y'.repeat(MAX_FAILURE_DETAIL) },
+      { type: 'reply', id: 3, ok: false, code: 'limit' },
+      { type: 'reply', id: 4, ok: false, code: 'limit' }
+    ])
   })
 
   it('replies unavailable for a code it did not provide and a function it did not give, and never runs either', async () => {

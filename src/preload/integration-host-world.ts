@@ -136,6 +136,14 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       } catch { /* a getter that throws is a failure like any other */ }
       return 'unavailable'
     }
+    /** What a function threw, as words for the browser's log: the message of an `Error` (or the text itself), cut to the host protocol's `MAX_FAILURE_DETAIL`, which this body cannot import. Nothing for any other value. */
+    const messageOf = (error: unknown): string | undefined => {
+      try {
+        const text = typeof error === 'string' ? error : (error as { message?: unknown } | null)?.message
+        return typeof text === 'string' ? text.slice(0, 2048) : undefined
+      } catch { /* a getter that throws leaves no words */ }
+      return undefined
+    }
     const isAsyncIterable = (value: unknown): value is AsyncIterable<unknown, unknown, undefined> =>
       typeof value === 'object' && value !== null && typeof (value as { [Symbol.asyncIterator]?: unknown })[Symbol.asyncIterator] === 'function'
     const dispatch = async (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[]): Promise<unknown> => {
@@ -157,7 +165,8 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
         }
         return { ok: true, value }
       } catch (error) {
-        return { ok: false, code: codeOf(error) }
+        const message = messageOf(error)
+        return message === undefined ? { ok: false, code: codeOf(error) } : { ok: false, code: codeOf(error), message }
       } finally {
         if (!streaming) running.delete(id)
       }

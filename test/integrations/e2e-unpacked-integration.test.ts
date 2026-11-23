@@ -7,14 +7,18 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-integration.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Locator, Page } from 'playwright'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
+import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
 import { runPhase } from '../support/e2e-helpers.js'
 import { chooseCode, openPlace, pressArmed, rowNamed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { launchShell } from '../support/qa-helpers.js'
 import { answerQuestion, nativeDialogsAsked, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs } from '../support/question-support.js'
+import { reportedLog } from '../support/report-log-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { seam } from './channel-support.js'
 import { addButton, bundleHashOf, cardButton, cardOf, headerSwitch, nodeFiles, openQuestion, openUnpacked, providerIdOf, readCard, showsBundle, siteFolder, turnSwitch, unpackedCount, writtenFolders } from '../support/unpacked-support.js'
 
 afterAll(async () => {
@@ -73,6 +77,7 @@ it('loads a folder through the install, reloads it through the update path, and 
       let card = cardOf(page, 'names-site')
       check('(e) a card for the folder is drawn', await waitFor(async () => await card.count() === 1, 60_000))
       const facts = await readCard(card)
+      check(`(e) it is titled with the integration's name, not the folder's (${facts.name})`, facts.name === 'Chain node' && facts.name !== folder.name)
       check(`(e) it shows the path (${facts.path})`, facts.path === `Unpacked · ${folder.path}`)
       check(`(e) it shows the bundle hash once (${facts.bundle})`, facts.bundle === `Bundle ${hash1}` && facts.bundle.split('sha256:').length === 2)
       check(`(e) it shows the host (${facts.host})`, facts.host.startsWith(`Host ${host}`))
@@ -139,6 +144,10 @@ it('loads a folder through the install, reloads it through the update path, and 
       // A folder with no manifest asks nothing: the view says why.
       nativeAsked.push(...await noNativeDialogs(app))
       await stubNativeDialogs(app, { open: [empty.path] })
+      // (o) A call the folder's integration refuses is written to the log where a developer reads it, under the host the card shows and the id the folder's manifest gives the integration; any other host stays cut.
+      const answered = await seam<{ ok: boolean, code?: string }>(app, 'routed', { code: 'ETH_NET_0_1', fn: 'getBalance', args: [NODE_ADDRESSES.refuse], provider: integrationPrincipal(folder.origin, 'node') ?? '' })
+      check(`(o) the asker is told unavailable, as for any failure (${JSON.stringify(answered)})`, !answered.ok && answered.code === 'unavailable')
+
       await addButton(page).click()
       const refusal = page.locator('.integrations-body .banner.error[role="alert"]:not(.blocked)')
       check('(refusal) the view says why nothing was loaded', await waitFor(async () => (await refusal.textContent().catch(() => null)) === NO_MANIFEST))
@@ -146,7 +155,7 @@ it('loads a folder through the install, reloads it through the update path, and 
       const refused = cardOf(page, 'empty-site')
       check('(refusal) no question was asked, and the folder has a card', await questionGone(app) && await waitFor(async () => await refused.count() === 1, 60_000))
       const refusedFacts = await readCard(refused)
-      check(`(refusal) the card says why, with no bundle line and no provider id (${JSON.stringify(refusedFacts)})`, refusedFacts.state === NO_MANIFEST && refusedFacts.bundle === '' && refusedFacts.ids.length === 0 && refusedFacts.path === `Unpacked \u00b7 ${empty.path}`)
+      check(`(refusal) the card says why, with no bundle line and no provider id (${JSON.stringify(refusedFacts)})`, refusedFacts.state === NO_MANIFEST && refusedFacts.bundle === '' && refusedFacts.ids.length === 0 && refusedFacts.path === `Unpacked \u00b7 ${empty.path}` && refusedFacts.name === 'empty-site')
       check(`(refusal) its buttons are Reload, Remove, Show folder, Copy log and Report this problem (${JSON.stringify(refusedFacts.buttons)})`, JSON.stringify(refusedFacts.buttons) === JSON.stringify(['Reload', 'Remove', 'Show folder', 'Copy log', 'Report this problem']))
       check('(refusal) nothing is written down for it, and the loaded folder keeps its card', writtenFolders(userData).length === 1 && await card.count() === 1)
       await cardButton(refused, 'Copy log').click()
@@ -186,6 +195,12 @@ it('loads a folder through the install, reloads it through the update path, and 
       check('(m) the view is the switch alone again', await waitFor(async () => await addButton(page).count() === 0 && await page.locator('.unpacked-card').count() === 0 && !(await headerSwitch(page).isChecked())))
       const after = await turnSwitch(app, chrome, false)
       check('(m) the Settings row reads off', !(await after.locator('#row-developer-unpacked input[type=checkbox]').isChecked()))
+
+      // (o) What the refused call left in the report's log, read last: the report opens in a tab of its own.
+      const logged = await reportedLog(app, chrome, (lines) => lines.some((line) => line.includes('this address is refused')))
+      const ofCall = logged.find((line) => line.includes('this address is refused')) ?? ''
+      check(`(o) the report's log says which integration, which call and the page's own words (${ofCall})`, ofCall.endsWith(`[integration-host] integration:https://${host}#node ETH_NET_0_1_READONLY.getBalance failed (invalid): this address is refused`))
+      check('(o) the folder\'s host is shown whole beside the card\'s host, and no host of the .invalid names is cut', logged.some((line) => line.includes(`https://${host}`)) && !logged.some((line) => line.includes('https://••••.invalid')))
 
       // (n) No native message box was opened.
       nativeAsked.push(...await noNativeDialogs(app))

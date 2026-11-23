@@ -12,6 +12,12 @@ export interface FolderEntry {
   readonly size: number
 }
 
+/** What a path of the content is and how large, answered from the node the path ends at and nothing deeper: a file's size is the one its own node states, a folder's is its cumulative size (its own block and the sizes its links state). */
+export interface EntryStat {
+  readonly kind: 'file' | 'directory'
+  readonly size: number
+}
+
 /** What a path of the content holds: a file, or a folder with the entries up to `MAX_FOLDER_ENTRIES`, and whether the folder has more than that. */
 export interface FolderEntries {
   readonly kind: 'file' | 'folder'

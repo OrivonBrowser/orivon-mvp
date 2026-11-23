@@ -118,7 +118,7 @@ describe('the commands of the Unpacked view while the setting is on', () => {
         basename: 'names',
         host: 'names-0a1b2c3d.unpacked.invalid',
         bundleHash: HASH,
-        declarations: [{ id: 'names', providerId: 'integration:abc#names' }],
+        declarations: [{ id: 'names', name: 'My names', providerId: 'integration:abc#names' }],
         state: { kind: 'loaded', count: 1 },
         lastOutcome: refused
       }]

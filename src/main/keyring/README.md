@@ -7,6 +7,9 @@ real `safeStorage` and exposes the result as a
 ([`ADR-0033`](../../../docs/decisions/ADR-0033-an-app-may-hold-an-origin-bound-secret-in-the-os-keyring.md)).
 No reachable keyring means a session-only seed, never plaintext on disk
 ([`security-model.md`](../../../docs/architecture/security-model.md) section Cross-platform note).
+A test build started with `ORIVON_TEST_PASSWORD_KEYRING=1` seals the seed with the stand-in keyring of
+[`../passwords/dev-password-storage.ts`](../passwords/dev-password-storage.ts), as it does the node key vaults, so a run with no
+system keyring keeps its identity across a relaunch; `ipc-subsystem.ts` chooses it, and this folder never imports it.
 
 **Tied to Electron.** `electron-keychain.ts` only; `seed-store.ts` takes a `SafeStorageLike` and
 is tested against a real temp directory.

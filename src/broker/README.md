@@ -93,7 +93,7 @@ dependencies, so `createBroker`'s shape and its stub tests do not change when on
 **The broker plans, grants and authorizes a code call; it never holds a router or asks the person.** `plan`
 reads the standards registry and the code-grant ledger and consults no provider, so the prompt a page
 causes is the same whether or not anything provides the code: an unknown code, a browser-only code, and a
-code none of whose groups survive the page's `groups` are one generic row. `handleFor` is told by main
+code none of whose groups survive the page's `groups` are one generic row. An Allow on a code no module defines is not asked again that visit, until a module defines it: an install made meanwhile makes the page's next ask a question. `handleFor` is told by main
 whether a provider exists (`provided`), so the null a page gets for "no provider" and for "not granted"
 cannot differ. `authorize` is where a call is stopped: a refusal for an ungranted group, an unknown
 function, an unknown code and a browser-only group is one `denied`, then argument shape (`invalid`), then

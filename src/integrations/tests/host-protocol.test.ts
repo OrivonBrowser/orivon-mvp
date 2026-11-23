@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUDGET_REASON } from '../../contracts/index.js'
-import { FORBIDDEN_FIELDS, budgetReasonOf, parseFromIntegration, parseToIntegration, replyCodeOf } from '../host-protocol.js'
+import { FORBIDDEN_FIELDS, MAX_FAILURE_DETAIL, budgetReasonOf, parseFromIntegration, parseToIntegration, replyCodeOf } from '../host-protocol.js'
 
 const CODE = 'ETH_NET_0_1_READONLY'
 
@@ -13,6 +13,20 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'call-code', id: 2, code: CODE, fn: 'chainId', args: [] })).toMatchObject({ ok: true })
     expect(parseFromIntegration({ type: 'call-code', id: 2, code: CODE, fn: 'chainId', args: [], serving: 5 })).toMatchObject({ ok: true, message: { serving: 5 } })
     expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: true })).toMatchObject({ ok: true })
+  })
+
+  it('reads a stream that did not open with the code and the words its opener gave, and drops either that is not one', () => {
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false })).toEqual({ ok: true, message: { type: 'tunnel-opened', id: 4, ok: false } })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false, failure: 'unavailable', detail: '  this tunnel\n holds no   network ' })).toEqual({ ok: true, message: { type: 'tunnel-opened', id: 4, ok: false, failure: 'unavailable', detail: 'this tunnel holds no network' } })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false, failure: 'oops', detail: 7 })).toEqual({ ok: true, message: { type: 'tunnel-opened', id: 4, ok: false } })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false, failure: 'constructor' })).toEqual({ ok: true, message: { type: 'tunnel-opened', id: 4, ok: false } })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false, detail: 'x'.repeat(MAX_FAILURE_DETAIL * 3) })).toMatchObject({ ok: true, message: { detail: 'x'.repeat(MAX_FAILURE_DETAIL) } })
+  })
+
+  it('refuses a stream that opened and still carries a failure, and any other field', () => {
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: true, failure: 'timeout' })).toMatchObject({ ok: false, id: 4 })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: true, detail: 'fine' })).toMatchObject({ ok: false, id: 4 })
+    expect(parseFromIntegration({ type: 'tunnel-opened', id: 4, ok: false, host: 'a.example' })).toMatchObject({ ok: false, id: 4 })
   })
 
   it('reads the end of a background run with the failure it ended in, or with none', () => {
@@ -60,6 +74,22 @@ describe('what the integration may say', () => {
     expect(parseFromIntegration({ type: 'plan', steps })).toMatchObject({ ok: false })
     expect(parseFromIntegration({ type: 'plan', id: 4, steps, approved: true })).toMatchObject({ ok: false, id: 4 })
     expect(parseFromIntegration({ type: 'plan', id: 4, steps, caller: 'x' })).toMatchObject({ ok: false, id: 4 })
+  })
+
+  it('keeps the words a failed reply carries for the log, as one clean line cut to the length of a text record, and leaves out words that are not text or are empty', () => {
+    const failed = (detail: unknown): unknown => parseFromIntegration({ type: 'reply', id: 3, ok: false, code: 'denied', detail })
+    expect(failed('the table has no such name')).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: false, code: 'denied', detail: 'the table has no such name' } })
+    expect(failed('a\nb\u0000c\t  d')).toMatchObject({ message: { detail: 'a b c d' } })
+    expect(failed('z'.repeat(MAX_FAILURE_DETAIL + 10))).toMatchObject({ message: { detail: 'z'.repeat(MAX_FAILURE_DETAIL) } })
+    expect(failed('z'.repeat(MAX_FAILURE_DETAIL * 50))).toMatchObject({ message: { detail: 'z'.repeat(MAX_FAILURE_DETAIL) } })
+    for (const given of [undefined, '', ' \n ', 7, null, { text: 'x' }, ['x']]) {
+      expect(failed(given), JSON.stringify(given)).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: false, code: 'denied' } })
+    }
+  })
+
+  it('refuses words on an answer that succeeded or a stream, which fail nothing', () => {
+    expect(parseFromIntegration({ type: 'reply', id: 3, ok: true, value: 1, detail: 'x' })).toMatchObject({ ok: false, id: 3 })
+    expect(parseFromIntegration({ type: 'reply', id: 3, ok: true, stream: true, detail: 'x' })).toMatchObject({ ok: false, id: 3 })
   })
 
   it('maps a code that is not one of the spellings to unavailable, and keeps the ones that are', () => {

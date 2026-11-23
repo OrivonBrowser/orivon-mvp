@@ -12,7 +12,7 @@ import type { NoteLogRead } from './log-reads.js'
 import type { NoteNameLookup } from './name-lookups.js'
 
 /** The host requests the built-in providers make: reads of Ethereum, the records of a name and the account it is paid to, IPFS (an IPNS name's content included) and Swarm, the content a record names, and the keeping of files. */
-export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNamePayTo' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpnsGet' | 'verifierIpnsResolve' | 'verifierIpfsFolder' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierSwarmFeedGet' | 'verifierRecordFetch'>
+export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNamePayTo' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpnsGet' | 'verifierIpnsResolve' | 'verifierIpfsFolder' | 'verifierIpfsStat' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierSwarmFeedGet' | 'verifierRecordFetch'>
 
 /** What the modules say a read of IPFS or Swarm may return. */
 export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
@@ -23,6 +23,8 @@ export interface BuiltinEnvironment {
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
   /** Whether `origin` is an installed app the person routed through a tunnel. The verifier host carries no app's route, so a read made for it would leave from this computer's own address. */
   readonly routedApp: (origin: string) => boolean
+  /** Whether the light client is switched off, by the person's setting or by a run started without it: the verifier host then answers every read `unavailable`. Absent, it is on. */
+  readonly lightClientOff?: () => boolean
   /** Remembers, for the person's Uses page, which source answered `caller`'s call of a group of `code`. */
   readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
   /** Notes how a read of logs over a range of blocks ended, for the report: a count by chain and outcome, nothing a caller asked. */

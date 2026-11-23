@@ -417,6 +417,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'ipfs-folder': return isCodeReply(value, isFolder)
     case 'ipns-get': return isCodeReply(value, isServedFile)
     case 'ipns-resolve': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']) && (reply['sequence'] === undefined || isCount(reply['sequence'])))
+    case 'ipfs-stat': return isCodeReply(value, (reply) => (reply['kind'] === 'file' || reply['kind'] === 'directory') && isCount(reply['size']))
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
     case 'ipfs-import': return isCodeReply(value, (reply) => isImported(reply['imported']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))

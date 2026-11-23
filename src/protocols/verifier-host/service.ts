@@ -46,7 +46,7 @@ import { DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
-import { codeOrderOf, ipfsFolder, ipfsGet, swarmGet } from './code-reads.js'
+import { codeOrderOf, ipfsFolder, ipfsGet, ipfsStat, swarmGet } from './code-reads.js'
 import { ipnsGet, ipnsResolve } from './ipns-reads.js'
 import type { NameSites } from './ipns-reads.js'
 import { createNameKeeper } from './ipns-keeping.js'
@@ -372,6 +372,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
       case 'ipns-get': return await ipnsGet(request, nameSites, cancelled)
       case 'ipns-resolve': return await ipnsResolve(request, nameSites, cancelled)
+      case 'ipfs-stat': return await ipfsStat(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
       case 'swarm-feed-get': return await swarmFeedGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)

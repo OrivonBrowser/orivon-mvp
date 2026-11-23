@@ -84,6 +84,23 @@ interface Relay {
 
 const closedError = (): Error => fail('closed', 'the connection through the tunnel is closed')
 
+/** What the document said when it did not open a stream: the code its opener refused with when it gave one of the spellings, and its words (cleaned and cut by `failureDetailOf`). */
+export interface DocumentRefusal {
+  readonly failure: OrivonErrorCode | undefined
+  readonly detail: string | undefined
+}
+
+/** The error of a stream the document would not open: `unreachable`, as it always was, carrying what the document said. */
+function refusedByDocument (said: DocumentRefusal): Error {
+  return Object.assign(fail('unreachable', 'the tunnel could not open the connection'), { refusal: said })
+}
+
+/** What the document said of the stream whose opening failed with `error`; undefined for a failure that is the browser's own (the host is gone, the open timed out, there are too many streams). */
+export function documentRefusalOf (error: unknown): DocumentRefusal | undefined {
+  const said = (error as { refusal?: unknown } | null)?.refusal
+  return typeof said === 'object' && said !== null && 'failure' in said && 'detail' in said ? said as DocumentRefusal : undefined
+}
+
 /** Bytes that structured clone copies whole: a view over a bigger buffer is copied out first, or each piece would carry its parent. */
 const owned = (bytes: Uint8Array): Uint8Array => bytes.byteLength < bytes.buffer.byteLength ? bytes.slice() : bytes
 
@@ -330,7 +347,7 @@ export function createTunnelBridge (deps: TunnelBridgeDeps): TunnelBridge {
     })
   }
 
-  function onOpened (message: { readonly id: number, readonly ok: boolean }): void {
+  function onOpened (message: { readonly id: number, readonly ok: boolean, readonly failure?: OrivonErrorCode, readonly detail?: string }): void {
     const stream = streams.get(message.id)
     if (stream === undefined || stream.state !== 'opening') {
       log(`[tunnel] ${deps.principal}: an answer to a stream that is not opening`)
@@ -338,7 +355,7 @@ export function createTunnelBridge (deps: TunnelBridgeDeps): TunnelBridge {
     }
     if (!message.ok) {
       end(stream)
-      stream.settle({ ok: false, error: fail('unreachable', 'the tunnel could not open the connection') })
+      stream.settle({ ok: false, error: refusedByDocument({ failure: message.failure, detail: message.detail }) })
       return
     }
     clearTimeout(stream.timer)

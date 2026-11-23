@@ -20,9 +20,11 @@ real path, so two folders never share an origin. `.invalid` is a name no site ca
 runs its own plan, checks, question and ordered writes over those files; only the lookup of a public address is not run, as
 for a pre-installed site, because a folder has none.
 
-- What runs is the copy the install pinned, never the live folder. Reload reads the folder again and goes through the
-  update path: a script that changed alone asks nothing, a declaration that asks for more asks the update question, and
-  files that fail a check leave what runs as it was.
+- What runs is the copy the install pinned, never the live folder. Reload reads the folder again and takes what it
+  declares now: an entry it no longer declares is removed once the person says so, the entries already loaded go through
+  the update path (a script that changed alone asks nothing, a declaration that asks for more asks the update question),
+  and an entry it gained goes through the install, which asks for those alone. Files that fail a check leave what runs
+  as it was.
 - The question names the source as a folder on this computer that no site publishes.
 - An integration loaded from a folder has the identity of any pinned install, `integration:<bundle hash>#<declaration id>`,
   with no provider rating it and no verified publisher. It never runs in a private window and the update watch never asks

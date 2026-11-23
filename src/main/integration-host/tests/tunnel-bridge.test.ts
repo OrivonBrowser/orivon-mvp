@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createTunnelBridge, TUNNEL_LIMITS } from '../tunnel-bridge.js'
+import { createTunnelBridge, documentRefusalOf, TUNNEL_LIMITS } from '../tunnel-bridge.js'
 import type { TunnelBridge, TunnelConnection } from '../tunnel-bridge.js'
 import { hostEnd, settle, tunnelRig } from './tunnel-fakes.js'
 import type { MemoryPorts } from './tunnel-fakes.js'
@@ -53,6 +53,28 @@ describe('opening a stream', () => {
     await expect(pending).rejects.toMatchObject({ code: 'unreachable' })
     expect(rig.delivered.get(1)?.closedByMain()).toBe(true)
     expect(rig.bridge.size()).toBe(0)
+  })
+
+  it('keeps what the document said when it refused: the code and the words, on an unreachable error', async () => {
+    const rig = rigWith()
+    const pending = rig.bridge.openThrough('example.test', 443, ISOLATION, new AbortController().signal)
+    await settle()
+    rig.bridge.receive({ type: 'tunnel-opened', id: 1, ok: false, failure: 'unavailable', detail: 'this tunnel holds no network' })
+    const error = await pending.then(() => undefined, (rejected: unknown) => rejected)
+    expect(error).toMatchObject({ code: 'unreachable' })
+    expect(documentRefusalOf(error)).toEqual({ failure: 'unavailable', detail: 'this tunnel holds no network' })
+  })
+
+  it('says the document gave no reason when it refused with none, and reads nothing as the document\'s from a failure of the browser\'s own', async () => {
+    const rig = rigWith()
+    const pending = rig.bridge.openThrough('example.test', 443, ISOLATION, new AbortController().signal)
+    await settle()
+    rig.bridge.receive({ type: 'tunnel-opened', id: 1, ok: false })
+    expect(documentRefusalOf(await pending.then(() => undefined, (rejected: unknown) => rejected))).toEqual({ failure: undefined, detail: undefined })
+    rig.bridge.close()
+    expect(documentRefusalOf(await rig.bridge.openThrough('example.test', 443, ISOLATION, new AbortController().signal).then(() => undefined, (rejected: unknown) => rejected))).toBeUndefined()
+    expect(documentRefusalOf(new Error('anything'))).toBeUndefined()
+    expect(documentRefusalOf(null)).toBeUndefined()
   })
 
   it('waits for the document to register its opener, and answers unavailable when it never does', async () => {

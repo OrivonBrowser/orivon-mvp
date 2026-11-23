@@ -69,7 +69,7 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
     entries: () => integrations.entries(),
     revocationOf: integrations.revocationOf,
     hasProvider: (code, caller) => ctx.standards?.router.hasProvider(code, caller) ?? false,
-    hosted: (principal) => ctx.integrationHost?.lifetime.conditionOf(principal),
+    hosted: (principal) => ctx.integrationHost?.lifetime.conditionOf(principal) ?? ctx.integrationHost?.tunnelHealth.conditionOf(principal),
     lacksOf: (principal) => ctx.integrationHost?.lifetime.lacksOf(principal) ?? [],
     keysHeldBack: (principal) => accountKeyPinsOf(ctx).heldBack(principal),
     stopOf: (principal) => integrations.grants.get(principal)?.stopped,
@@ -89,7 +89,8 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
         modelsSlot.get(ctx)?.onChange(listener) ?? (() => {}),
         claudeCodeSlot.get(ctx)?.onChange(listener) ?? (() => {}),
         paymentsFeed.onChange(listener),
-        ctx.integrationHost?.lifetime.onChange(listener) ?? (() => {})
+        ctx.integrationHost?.lifetime.onChange(listener) ?? (() => {}),
+        ctx.integrationHost?.tunnelHealth.onChange(listener) ?? (() => {})
       ]
       return () => { for (const stop of stops) stop() }
     }

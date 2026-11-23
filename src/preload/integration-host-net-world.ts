@@ -70,6 +70,18 @@ export function installHostNet (
   const connectSecure = async (opts: unknown): Promise<unknown> => await dial(bridge.netConnectSecure as never, opts)
   const lookup = async (opts: unknown): Promise<unknown> => await callRevived(bridge.netLookup(opts as { hostname: string }))
 
+  /** What an opener that threw told: the code and message it carried when they are text, as the page set them, and nothing when reading them throws. The isolated world cleans and cuts them before they leave. */
+  function refusalOf (error: unknown): { code?: string, words?: string } {
+    try {
+      const candidate = error as { code?: unknown, message?: unknown } | null
+      const code = candidate?.code
+      const message = candidate?.message
+      return { ...(typeof code === 'string' ? { code: code.slice(0, 64) } : {}), ...(typeof message === 'string' ? { words: message.slice(0, 4096) } : {}) }
+    } catch {
+      return {}
+    }
+  }
+
   /** A real `Error` from what the bridge threw: a plain object carrying the code. */
   function revive (error: unknown): Error {
     let code = 'invalid'
@@ -91,23 +103,27 @@ export function installHostNet (
       if (typeof open !== 'function') throw toOrivonError('invalid', { message: 'provideTunnel takes a function that opens a stream' })
       const opener = open as (target: unknown) => Promise<unknown>
       /** One connection: opens the page's stream over the browser's socket, then pipes the two together until either ends. */
-      const run = async (socket: Parameters<typeof streams.buildSocket>[0], target: { host: string, port: number, isolation: string }, opened: (ok: boolean) => void): Promise<void> => {
+      const run = async (socket: Parameters<typeof streams.buildSocket>[0], target: { host: string, port: number, isolation: string }, opened: (ok: boolean, code?: unknown, words?: unknown) => void): Promise<void> => {
         const tcp = streams.buildSocket(socket) as { readable: ReadableStream<Uint8Array>, writable: WritableStream<Uint8Array>, closed: Promise<void>, close: () => Promise<void> }
         let released: Promise<void> | undefined
         const release = async (): Promise<void> => { released ??= tcp.close().catch(() => {}); await released }
         let gone = false
         tcp.closed.then(() => { gone = true }, () => { gone = true })
         let stream = null as { readable?: unknown, writable?: unknown } | null
+        let refused: { code?: string, words?: string } | undefined
         try {
           stream = await opener(Object.freeze({ host: target.host, port: target.port, isolation: target.isolation })) as { readable?: unknown, writable?: unknown } | null
-        } catch { /* the page could not open it */ }
+        } catch (error) {
+          refused = refusalOf(error)
+        }
         const readable = stream?.readable
         const writable = stream?.writable
         if (gone || !(readable instanceof ReadableStream) || !(writable instanceof WritableStream)) {
           // A stream that came too late is cancelled, so the tunnel does not keep a connection nobody holds.
           if (readable instanceof ReadableStream) readable.cancel().catch(() => {})
           if (writable instanceof WritableStream) writable.abort().catch(() => {})
-          opened(false)
+          const told = refused ?? (gone ? {} : { words: 'the opener returned no stream' })
+          opened(false, told.code, told.words)
           await release()
           return
         }

@@ -184,6 +184,7 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
     name: HELIOS_NAME,
     where: 'this computer',
     codes: ['ETH_NET_0_1'],
+    ...(env.lightClientOff === undefined ? {} : { switchedOff: env.lightClientOff }),
     async call (_code, fn, args, context) {
       const read = Object.hasOwn(NET_FUNCTIONS, fn) ? NET_FUNCTIONS[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')

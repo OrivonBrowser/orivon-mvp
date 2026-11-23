@@ -44,6 +44,8 @@ import { createHostNet } from './net-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
 import { createTunnelBridge } from './tunnel-bridge.js'
 import type { TunnelBridge } from './tunnel-bridge.js'
+import { createTunnelConditions } from './tunnel-conditions.js'
+import type { TunnelConditions } from './tunnel-conditions.js'
 
 /** The pool, and the one way an installed integration's host is started. */
 export interface IntegrationHost extends HostPool {
@@ -59,6 +61,8 @@ export interface IntegrationHost extends HostPool {
   launch: () => Promise<void>
   /** The loopback SOCKS5 server of each tunnel integration that carries something now, over the streams its host opens. */
   readonly tunnels: IntegrationTunnels
+  /** Whether the connections a tunnel integration is asked to open are being refused, and why: what its row says while it is, read when the row's health is asked. */
+  readonly tunnelHealth: Pick<TunnelConditions, 'conditionOf' | 'onChange'>
   /** Sets how the functions a standard names for a code are read, which a component's host needs to know what to provide. The standards hand it over: this subsystem never reaches them. */
   functionsFrom: (read: FunctionsOf) => void
   /** Sets where the host of an integration its site brought for itself is read from, when the principal is not an installed one. The on-the-fly service hands it over: this subsystem never reaches it. */
@@ -102,6 +106,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         lookup: async (...args) => await liveNet().lookup(...args)
       }
       const limiter = createControlLimiter(() => Date.now())
+      const tunnelConditions = createTunnelConditions({ log: (message) => { console.warn(message) } })
       /** The reach each live host was started under, so a change of what the person holds ends a host whose `net` was fixed at its start. */
       const reachAtFork = new Map<Principal, string>()
       /** Whether each live host was started with Background execution, so switching it off or on later changes a host that is already up. */
@@ -154,7 +159,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, () => holdsEgress(integrations, spec.principal))
                   }
-                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net, createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) } })
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net, createPortPair: realPortPair, limiter, log: (message) => { console.warn(message) }, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
                 }
@@ -282,7 +287,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
           const bridge = bridges.get(started.adapter)
           if (bridge === undefined) throw fail('unreachable', 'this integration is not a tunnel')
           made.touch(principal)
-          return await bridge.openThrough(host, port, isolation, signal)
+          return await tunnelConditions.watch(principal, host, async () => await bridge.openThrough(host, port, isolation, signal))
         }
       })
       servers = tunnels
@@ -310,6 +315,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
             if (kind === undefined || specOf(principal) === null) {
               offSwitch.forget(principal)
               kept.forget(principal)
+              tunnelConditions.forget(principal)
             }
           }
         },
@@ -326,7 +332,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
           stateOf: kept.stateOf, failing: kept.failing, skipped: kept.skipped, conditionOf: kept.conditionOf, refusalOf: kept.refusalOf,
           strike: kept.strike, noteLack: kept.noteLack, lacksOf: kept.lacksOf, backgroundEnded: kept.backgroundEnded, outcomes: kept.outcomes, states: kept.states, onChange: kept.onChange
         },
-        tunnels
+        tunnels,
+        tunnelHealth: tunnelConditions
       })
     },
     beforeQuit: async () => {
