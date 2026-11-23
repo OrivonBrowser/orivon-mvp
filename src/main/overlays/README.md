@@ -45,6 +45,13 @@ stays right over it and under whatever the overlay after it draws. `OverlayWindo
 bounds and its page's zoom factor as the window holds them, so a placement is worked out from what main owns and not from a
 page's report, and `OverlayWindow.focusView` gives the keyboard back to the overlay's own page.
 
+**A page that caps its own card is told the room by main, never by its own view.** A view is as tall as the content its page reports, up
+to the room the window and the anchor leave it, so a page that capped its card at the height of its view would report that cap and never
+grow: the size it reports would chase itself. `OverlayWindow.room` is the most height the view can have now (`height.max` cut to the
+room, never under `height.min`), worked out from the window and the anchor alone; the question panel's handler sends it to its page when
+it shows and again from `moved`, and the page bounds its card by it (`--q-room`). A card taller than that scrolls its words and keeps the
+buttons that answer in view. The confirmation sheet does the same with `--cs-room`, which its own handler works out.
+
 **An exact place is the feature's own rectangle.** `{ kind: 'exact', radius }` takes the rectangle `show` or `reanchor` was given, rounded
 to pixels and as it is, and the radius is the view's corner radius (a dock and a pane have none). The host ignores the page's
 height reports for it: the feature, which knows the text and the pane, decides the size. It is for an overlay that is placed

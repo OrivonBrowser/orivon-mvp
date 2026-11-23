@@ -1,7 +1,13 @@
 /* The question panel: who is asking, the question, any detail, then the buttons. A question a page raised wears a
    plainer, dashed card and says "<site> says", so it can never pass for one the browser asks about itself. */
 
-body[data-overlay^='question'] .q { position: relative; padding: 14px 16px; outline: none; }
+/* The card is as tall as its words and answers need, up to the room main says the window leaves its view (--q-room, from the window alone: a bound from the
+   view's own height would make the size the page reports chase itself; until main says, the panel's largest height, `height.max` in
+   ../../../main/shell/question/question-overlay.ts). Past that the body scrolls and the answers under it stay in view. The body keeps a few pixels below its last line
+   for a focus ring to draw in, and the foot takes them back, so the card looks the same when it fits. */
+body[data-overlay^='question'] .q { position: relative; display: flex; flex-direction: column; box-sizing: border-box; max-height: var(--q-room, 680px); outline: none; }
+body[data-overlay^='question'] .q-body { flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 14px 16px 4px; }
+body[data-overlay^='question'] .q-foot { flex: none; margin-top: -4px; padding: 0 16px 14px; }
 body[data-overlay^='question'] .q-origin { margin: 0 0 6px; padding-right: 4px; overflow-wrap: anywhere; font-size: 13px; color: var(--wink-dim); }
 /* The head is the origin and the badge. A badge that does not fit beside the origin takes a line of its own, so the origin never gives its room to a long name. */
 body[data-overlay^='question'] .q-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; margin: 0 0 6px; }
@@ -70,9 +76,6 @@ body[data-overlay^='question'] .btn.pressed { outline: 2px solid var(--wwarn-mar
 /* A question with switches: a row per thing asked for, the way out as a plain link beside the one button that grants. */
 body[data-overlay^='question'] .q-choices { margin-top: 10px; }
 body[data-overlay^='question'] .q-choice-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
-/* The card is never taller than the panel's view (`height.max` in ../../../main/shell/question/question-overlay.ts): the lines around the rows keep their size and the rows give way and scroll, so the buttons stay in view. */
-body[data-overlay^='question'] .q-with-choices { display: flex; flex-direction: column; box-sizing: border-box; max-height: 680px; }
-body[data-overlay^='question'] .q-with-choices .q-choices { display: flex; flex-direction: column; min-height: 0; }
 body[data-overlay^='question'] .q-choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; background: var(--wsurface); }
 body[data-overlay^='question'] .q-choice.warning { background: var(--wwarn-wash); border: 1px solid color-mix(in srgb, var(--wwarn) 40%, transparent); }
 body[data-overlay^='question'] .q-choice .grant-icon { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }

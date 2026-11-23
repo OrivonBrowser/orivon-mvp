@@ -30,6 +30,25 @@ const ETH_ADDRESS_0 = '0x9858Ef…aEda94'
 const LEGACY_ADDRESS = '0xB8Fd42…45FD6A'
 const BTC_ADDRESS_0 = 'bc1qcr8t…306fyu'
 
+/** The wallet's offer for an Ethereum code: the address, an address of its own, and three lists the address may come from. */
+const ETH_WALLET: WalletAdditions = {
+  lines: [`Address: ${ETH_ADDRESS_0} (Main account)`],
+  separateLabel: 'Use a separate address for this site',
+  lists: {
+    selected: 'builtin:eth-metamask',
+    offers: [
+      { id: 'builtin:eth-metamask', label: 'Ethereum (MetaMask path)', address: ETH_ADDRESS_0 },
+      { id: 'builtin:eth-ledger-live', label: 'Ledger Live path', address: ETH_ADDRESS_0 },
+      { id: 'builtin:eth-legacy', label: 'Legacy path', address: LEGACY_ADDRESS }
+    ]
+  }
+}
+
+/** What a 1024 by 768 screen leaves a window: the 737 px of content a macOS frame has under a Dock. */
+const SHORT_WINDOW = { width: 1280, height: 737 }
+/** A window far shorter than any screen's, where the card has to give up much more than a few pixels. */
+const VERY_SHORT_WINDOW = { width: 1280, height: 480 }
+
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
 if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
@@ -53,6 +72,33 @@ async function panelFits (panel: Page): Promise<{ fits: boolean, detail: string 
     return { left: card.left, top: card.top, right: window.innerWidth - card.right, bottom: window.innerHeight - card.bottom, scrolls: root.scrollHeight > root.clientHeight || root.scrollWidth > root.clientWidth }
   })
   return { fits: m.left >= 0 && m.top >= 0 && m.right >= 0 && m.bottom >= 0 && !m.scrolls, detail: JSON.stringify(m) }
+}
+
+/** What the card shows of itself in the view it has: how tall both are, how far its words scroll, and which buttons cannot be pressed where they stand. */
+async function reach (panel: Page): Promise<{ view: number, card: number, scrolls: number, unreachable: string[] }> {
+  return await panel.evaluate(() => {
+    const view = window.innerHeight
+    const card = (document.querySelector('.q') as HTMLElement).getBoundingClientRect()
+    const body = document.querySelector('.q-body') as HTMLElement
+    const unreachable = [...document.querySelectorAll<HTMLElement>('.q .btn-row .btn')].filter((button) => {
+      const box = button.getBoundingClientRect()
+      if (box.top < 0 || box.bottom > view) return true
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      return hit === null || !button.contains(hit)
+    }).map((button) => button.textContent ?? '')
+    return { view, card: card.height, scrolls: body.scrollHeight - body.clientHeight, unreachable }
+  })
+}
+
+/** Scrolls the card's words to their end, and says whether the last line of them is whole inside the box that scrolls. */
+async function lastLineInReach (panel: Page): Promise<boolean> {
+  return await panel.evaluate(() => {
+    const body = document.querySelector('.q-body') as HTMLElement
+    body.scrollTop = body.scrollHeight
+    const last = body.lastElementChild?.getBoundingClientRect()
+    const box = body.getBoundingClientRect()
+    return last !== undefined && last.top >= box.top - 1 && last.bottom <= box.bottom + 1
+  })
 }
 
 /** The question a site is asked for one wallet code, as the prompt composes it from the rows of the plan and the wallet's offer. */
@@ -134,19 +180,7 @@ for (const scheme of SCHEMES) {
     try {
       await stubNativeDialogs(app)
       await runPhase('visual state of the wallet question with the lists the address may come from', async (check) => {
-        const wallet: WalletAdditions = {
-          lines: [`Address: ${ETH_ADDRESS_0} (Main account)`],
-          separateLabel: 'Use a separate address for this site',
-          lists: {
-            selected: 'builtin:eth-metamask',
-            offers: [
-              { id: 'builtin:eth-metamask', label: 'Ethereum (MetaMask path)', address: ETH_ADDRESS_0 },
-              { id: 'builtin:eth-ledger-live', label: 'Ledger Live path', address: ETH_ADDRESS_0 },
-              { id: 'builtin:eth-legacy', label: 'Legacy path', address: LEGACY_ADDRESS }
-            ]
-          }
-        }
-        await askDevQuestion(app, walletQuestion('ETH_0_1', 'Ethereum', 'Ethereum', wallet))
+        await askDevQuestion(app, walletQuestion('ETH_0_1', 'Ethereum', 'Ethereum', ETH_WALLET))
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
@@ -163,6 +197,58 @@ for (const scheme of SCHEMES) {
         })
         await answerQuestion(app, 'Not now')
         expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the card of the question for an Ethereum code stays inside a view the window shortens, scrolls its words and keeps its buttons where they can be pressed (${scheme})`, async () => {
+    const { app } = await launchShell({ scheme })
+    try {
+      await stubNativeDialogs(app)
+      await runPhase('visual state of the wallet question with the lists in windows too short for it', async (check) => {
+        await askDevQuestion(app, walletQuestion('ETH_0_1', 'Ethereum', 'Ethereum', ETH_WALLET))
+        const panel = await waitQuestion(app)
+        await panel.waitForSelector('.q:not(.arming)')
+        const whole = await reach(panel)
+        check('in the usual window the card shows all of its words: its body does not scroll and every button is in reach', whole.scrolls <= 0 && whole.unreachable.length === 0 && (await panelFits(panel)).fits, JSON.stringify(whole))
+
+        await prepareWindow(app, SHORT_WINDOW)
+        check('in a window as short as a 768 px screen leaves, the card settles inside its view', await waitFor(async () => (await panelFits(panel)).fits), JSON.stringify(await panelFits(panel)))
+        const short = await reach(panel)
+        check('there every button is in reach', short.unreachable.length === 0, JSON.stringify(short))
+        // A resize starts the guard over, and a guarded button looks dimmed until it ends: the picture is taken after it.
+        await panel.waitForSelector('.q:not(.arming)')
+        checkState(check, await captureState(app, `wallet-grant-prompt-lists-short-window-${scheme}`, {
+          expected: 'A window 737 px tall, as a 768 px screen leaves it. The question panel floats under the address pill and ends above the window\'s bottom edge with its own rounded border, whole. Its heading reads "shop.example wants to use your Ethereum", then the grey sentence, the grey address line, the two switch rows, "Addresses from" with its three radio rows, the dim note, the unticked checkbox "Use a separate address for this site", the red line "Press Only this time or Allow on this site twice: a high-risk row is on." and the buttons Not now, Only this time and Allow on this site at the bottom, all in view and all at full strength. The card is a few pixels taller than the room the window leaves it, so a thin scrollbar stands at the right edge of its words, which are everything above the red line; the red line and the buttons are not part of what scrolls.',
+          action: 'Asked the panel the question the wallet code prompt draws for one Ethereum code with three lists of addresses on, and made the window 737 px tall.',
+          pointer: 'keep'
+        }))
+
+        await prepareWindow(app, VERY_SHORT_WINDOW)
+        check('in a window 480 px tall the view is shorter than the card was, and the card still sits inside it', await waitFor(async () => { const now = await reach(panel); return now.view < whole.card && now.card <= now.view && (await panelFits(panel)).fits }), JSON.stringify(await reach(panel)))
+        const tiny = await reach(panel)
+        await panel.waitForSelector('.q:not(.arming)')
+        check('the words scroll by what the card is too tall for, and every button is still in reach', tiny.scrolls >= 100 && tiny.unreachable.length === 0, JSON.stringify(tiny))
+        checkState(check, await captureState(app, `wallet-grant-prompt-lists-very-short-window-${scheme}`, {
+          expected: 'A window 480 px tall. The question panel is as tall as the window leaves it and is whole inside its border: the words start at the top, "shop.example wants to use your Ethereum" and what follows it, and are cut by the bottom of their own box, where a thin scrollbar stands at the right edge. Under that box, never scrolled with it, the red line "Press Only this time or Allow on this site twice: a high-risk row is on." and the buttons Not now, Only this time and Allow on this site are in view, all at full strength.',
+          action: 'Made the window 480 px tall while the same question was up.',
+          pointer: 'keep'
+        }))
+        check('scrolling the words to their end shows the last line, the checkbox, and leaves the buttons where they were', await lastLineInReach(panel) && (await reach(panel)).unreachable.length === 0 && (await panelFits(panel)).fits)
+        await panel.waitForSelector('.q:not(.arming)')
+        checkState(check, await captureState(app, `wallet-grant-prompt-lists-very-short-window-scrolled-${scheme}`, {
+          expected: 'The same panel with its words scrolled to the end: the heading has gone up, and the last of them, the unticked checkbox "Use a separate address for this site", stands just above the red line "Press Only this time or Allow on this site twice: a high-risk row is on." and the buttons Not now, Only this time and Allow on this site, which have not moved.',
+          action: 'Scrolled the words of the same question to their end.',
+          pointer: 'keep'
+        }))
+
+        await prepareWindow(app, { width: 1280, height: 800 })
+        check('back in the usual window the card takes the whole of its height again, and its body no longer scrolls', await waitFor(async () => { const now = await reach(panel); return Math.abs(now.card - whole.card) <= 1 && now.scrolls <= 0 }), JSON.stringify({ now: await reach(panel), whole }))
+        await answerQuestion(app, 'Not now')
+        expect(await waitFor(async () => (await devQuestionResults(app)).length === 1)).toBe(true)
+        check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {
       await closeElectron(app)
