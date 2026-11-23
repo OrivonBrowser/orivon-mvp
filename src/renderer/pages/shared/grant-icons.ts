@@ -22,10 +22,13 @@ import { circle, line, path, rect, svg } from './svg-primitives.js'
 /** Every kind a grant row can represent: a capability, a picked file or
  * folder, or a site's remembered notification answer (permissions.ts's
  * `SiteNotificationRow`, the one row kind with no `CapabilityKind` at all). */
-export type GrantIconKind = CapabilityKind | PickedPathRow['kind'] | 'notifications' | CodeIconKind
+export type GrantIconKind = CapabilityKind | PickedPathRow['kind'] | 'notifications' | CodeIconKind | IntegrationIconKind
 
 /** The three rows of an `orivon.use` question: a network a site reads, a score it asks, a store of files it reaches. */
 export type CodeIconKind = 'code-network' | 'code-score' | 'code-storage'
+
+/** The two grants only an integration holds that no permission's glyph fits: running while the browser runs, and looking a name up. */
+export type IntegrationIconKind = 'grant-background' | 'grant-names'
 
 function monitorIcon (): SVGSVGElement {
   const el = svg('0 0 24 24')
@@ -174,6 +177,18 @@ function databaseIcon (): SVGSVGElement {
   return el
 }
 
+function activityIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(path('M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2', '2'))
+  return el
+}
+
+function searchIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(circle(11, 11, 8), path('m21 21-4.34-4.34', '2'))
+  return el
+}
+
 const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   // Outbound reach -- `earth`, reusing the existing globe glyph rather than
   // a second copy of the same path data (code-guidelines.md Rule 3).
@@ -203,7 +218,9 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   notifications: bellIcon,
   'code-network': networkIcon,
   'code-score': shieldCheckIcon,
-  'code-storage': databaseIcon
+  'code-storage': databaseIcon,
+  'grant-background': activityIcon,
+  'grant-names': searchIcon
 }
 
 /** The icon for one grant row's `kind`. Always a fresh element -- callers

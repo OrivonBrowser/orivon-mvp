@@ -9,7 +9,7 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { createUseCapability } from '../../capabilities/use.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
-import type { CodeGrantAnswer, CodeGrantPlan, UseCtx } from '../../use-contracts.js'
+import type { CodeGrantAnswer, CodeGrantPlan, StandardSwitch, UseCtx } from '../../use-contracts.js'
 import { handleControlRequest } from '../ipc.js'
 import type { ControlCtx } from '../control-ctx.js'
 import type { PayBegin, PayHost, PayStatusCall } from '../pay-host.js'
@@ -21,11 +21,11 @@ const ETH_TO = '0x52908400098527886E0F7030069857D2E4169EE7'
 const REQUEST: PaymentRequest = { amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: ETH_TO }] }
 const allow = (decision: CodeGrantAnswer['decision'] = 'remembered'): CodeGrantAnswer => ({ decision, groups: decision === 'not-now' ? [] : [{ code: 'PAY_0_1', groups: ['request'] }] })
 
-function world (ask: UseCtx['askCodeGrant'] = async () => allow()) {
+function world (ask: UseCtx['askCodeGrant'] = async () => allow(), standardSwitch?: StandardSwitch) {
   const calls: BrokerCall[] = []
   const ledger = new CodeGrantLedger({ now: Date.now })
   const registry = createStandardRegistry([...OFFICIAL_MODULES])
-  const real = createUseCapability({ ledger, standards: registry, now: Date.now, canonical: (origin) => origin })
+  const real = createUseCapability({ ledger, standards: registry, now: Date.now, canonical: (origin) => origin, ...(standardSwitch === undefined ? {} : { standardSwitch }) })
   const broker = stubBroker(calls, { use: real })
   const begun: PayBegin[] = []
   const polled: PayStatusCall[] = []
@@ -168,6 +168,23 @@ describe('the site\'s right to ask, drawn by the grant the host calls', () => {
     expect(grant?.signal.aborted).toBe(false)
     expect(w.ledger.revoke(APP, 'PAY_0_1', 'request')).toBe(true)
     expect(grant?.signal.aborted).toBe(true)
+    grant?.release()
+  })
+
+  it('tells the host whether the person has the payments standard switched off, as a state it reads: the right is held and the signal is not aborted', async () => {
+    const off = new Set<string>()
+    const w = world(undefined, { isOn: (moduleCode) => !off.has(moduleCode) })
+    await w.send('pay.request', { request: REQUEST })
+    const grant = await w.begun[0]?.grant()
+    expect(grant?.standardOff?.()).toBe(false)
+    off.add('PAY_0_1')
+    expect(grant?.standardOff?.()).toBe(true)
+    expect(grant?.signal.aborted).toBe(false)
+    expect(w.ledger.has(APP, 'PAY_0_1', 'request')).toBe(true)
+    off.delete('PAY_0_1')
+    expect(grant?.standardOff?.()).toBe(false)
+    off.add('NAMES_0_1')
+    expect(grant?.standardOff?.(), 'another standard is not this one').toBe(false)
     grant?.release()
   })
 

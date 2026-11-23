@@ -115,7 +115,7 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
 ```jsonc
 {
   "orivonApiVersion": 0,
-  "id": "app.orivon.torrent",        // reverse-DNS, informational; origin is the real key
+  "id": "com.example.torrent",       // the package name, reverse-DNS; see below. The origin is still the isolation key
   "name": "Orivon Torrent",
   "version": "0.1.0",
   "entry": "index.html",
@@ -176,6 +176,7 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
   "support": { "issues": "https://example.com/app/issues" },  // where a person reports a problem; see below
   "integrations": [{ "type": "dashboard", "id": "home", "name": "Home", "entry": "home.html" }],  // pieces the site
                                            // carries for the browser to use; see below. Absent in older Orivon: ignored
+  "package": { "summary": "Torrents", "gui": "gui.html" },  // how the package is described to a person; see below
   "standards": ["BTC_NET_0_1"],            // standard codes the site expects to ask for with orivon.use (16 at most)
   "widgets": [{ "id": "price", "name": "Price", "entry": "price.html" }]  // views a dashboard may place (8 at most)
 }
@@ -260,6 +261,29 @@ password, no whitespace or control character, and 2048 characters at most. The s
 "Report a problem" for any site whose manifest declares it, installed or not. A malformed `support` rejects the
 manifest with a reason naming `support.issues`; absence is allowed, and a key of `support` a build does not know is skipped.
 `mailto:` and `http:` are not accepted. It is **self-asserted**, like `name`.
+
+### `id` and `package`: the package an origin offers
+
+The origin that offers a manifest is one **package**, and `id` is its name, written as Android writes a package name: 2 to 8
+labels of lower-case letters, digits and hyphens, none starting or ending with a hyphen, at most 120 characters (`com.example.prices`).
+The manifest is read whatever `id` holds. An `id` that is not such a name (a title, upper case), that starts `orivon.`
+(the browser's own packages), or whose first label is a number (only an address or a port derives that) is replaced by the
+origin's host written backwards: `org.uniswap.app` for `app.uniswap.org`, `eth.vitalik` for `vitalik.eth`. An origin that is
+an address, a host with no dot, or a port other than the scheme's own starts that name with its port (`8080.1.0.0.127`), because
+no website's reversed host starts with a number. A name equal to the origin's reversed host, or under it, is **verified** when the
+origin is https; it says the name came from the origin it names and grants nothing. The origin keys storage, the session
+partition, the grant ledger entry and the derived identity key whatever the name is.
+
+On one browser a name belongs to the first origin that installs it, and only that origin installs or updates a package of the
+name: another origin that declares it is refused, with words that name the holder. Every page that shows a package shows its
+origin. Whether a name is unique across browsers is provisional, until a second community catalogue exists.
+
+`Manifest.package` is `{ summary?, description?, picture?, gui?, homepage? }`, and at least one member when present. `summary` is
+one line of 120 characters at most; `description` is plain text of 4000 characters at most, line breaks allowed; `picture` and `gui`
+are paths in the bundle checked as `entry` is, the picture an image of 512 KiB at most vetted by its content as an integration's
+icon is, the `gui` an HTML page shown at `orivon://integrations/GUI/<name>`; `homepage` is held to what `support.issues` is. A
+member of the block a build does not know is skipped, and an older Orivon ignores the whole field. A change to the block on an
+update asks nothing again.
 
 ### `version`: semver, ordering, and what an unparseable one costs
 
@@ -1246,8 +1270,8 @@ which anchors the site's DDOC off its host (`ADR-0029`).
 **The grant prompt must be origin-first.** Any origin can serve a manifest, and `name`/`id` are
 self-asserted, so a hostile site can present itself as "Orivon Torrent" with an identical
 prompt. Required layout: the **origin** is the largest, primary, non-app-controlled element;
-the app-supplied `name` is visibly subordinate and marked as claimed by the site; an `id`
-collision with an installed app is surfaced explicitly (`security-model.md` T18).
+the app-supplied `name` is visibly subordinate and marked as claimed by the site; a package name another
+origin already holds is refused with words that name the holder (section `id` and `package`).
 
 **Hosting note:** `/.well-known/` is host-scoped, so serving first-party apps from
 `<account>.github.io` puts them on **one origin shared with every other repo on that account**:

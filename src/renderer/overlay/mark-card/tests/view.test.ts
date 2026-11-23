@@ -36,6 +36,7 @@ describe('verdictWords', () => {
     ['not-judged', /No provider you use has judged it/],
     ['not-counted', /not at the address the page named/],
     ['no-grant', /not been allowed to read/],
+    ['standard-off', /Web3 Score is turned off in Settings/],
     ['over-cap', /more subjects than Orivon rates at once/],
     ['over-allowance', /asked for ratings too quickly/]
   ] as const)('says why a mark is Web? when the reason is %s', (why, words) => {

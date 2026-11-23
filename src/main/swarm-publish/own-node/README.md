@@ -1,6 +1,6 @@
 # `src/main/swarm-publish/own-node/`: the Swarm node the person runs, and how little of it is believed
 
-**What lives here.** The rules for a node the person names in Settings, Swarm storage, so that `upload`, `feedCreate`, `feedUpdate` and `batches`
+**What lives here.** The rules for a node the person names on the Swarm package page, so that `upload`, `feedCreate`, `feedUpdate` and `batches`
 of `SWARM_0_2`'s `publish` group can go through it (`../README.md`, Through a node of the person's own). Naming a node never chooses it: which node
 publishes is the person's choice alone.
 
@@ -14,9 +14,10 @@ publishes is the person's choice alone.
 | `bee-check.ts` | Whether what answers is a Bee node: `/health` with a version made of digits, and `/stamps` as a list, before the address is kept |
 | `read-back.ts` | What an upload or a feed manifest holds, read from the node's chunks and verified, and whether it is what was sent |
 | `store.ts` | The address and the choice, in a small file in the profile folder (none in a private session) |
-| `service.ts` | What Settings may do (check and keep, choose, forget) and the handle the publisher asks; keeps the token in the credential vault |
-| `domain.ts` | The internal-page domain Settings speaks to; nothing in it is private-window reachable |
+| `service.ts` | What the Swarm package page may do (check and keep, choose, forget) and the handle the publisher asks; keeps the token in the credential vault |
 | `words.ts` | The fixed sentences about the node: none repeats the address or the token, and no answer of a node is put into one |
+
+The internal-page domain the Swarm package page speaks to is the package's (`src/packages/swarm/main/own-node-domain.ts`), over `service.ts`; nothing in it is private-window reachable.
 
 ## Design notes
 

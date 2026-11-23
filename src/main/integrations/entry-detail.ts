@@ -17,9 +17,13 @@ import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import { protocolReachOf, serverOfNetGrant } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import type { CodeIcon } from '../consent/code-grant-words.js'
+import { useGroupWords } from '../consent/use-group-words.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
+import { grantIconOf } from './grant-icons.js'
+import type { IntegrationGrantIcon } from './grant-icons.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { siteOf } from './page-rows.js'
@@ -45,6 +49,8 @@ export interface LevelFact {
 export interface DetailFacts {
   /** The module title of a code ("Ethereum network"), or undefined for one nothing here describes. */
   readonly titleOf: (code: string) => string | undefined
+  /** The icon a code's rows are drawn with, as the site-info popup draws a site's rows of it; the network's when this is not given. */
+  readonly iconOf?: (code: string) => CodeIcon
   readonly healthOf: (entry: IntegrationEntry) => IntegrationHealth
   /** Orivon's level for what it ships, else what the score providers settled for the pinned content. */
   readonly connectionOf: (entry: IntegrationEntry) => Promise<ConnectionRating | 'not rated'>
@@ -52,6 +58,8 @@ export interface DetailFacts {
   readonly scoreOf?: (origin: string) => Promise<LevelFact | undefined>
   /** Every code grant held by a site now. */
   readonly siteGrants: () => readonly SiteCodeGrant[]
+  /** Whether the person switched off the standard that defines a code, read at each ask; absent, or while the registry that holds the switch cannot be read, no code is marked. */
+  readonly standardOff?: (code: string) => boolean
   /** Why Orivon turned the row off, if it did. */
   readonly revocationOf?: (entry: IntegrationEntry) => string | undefined
   /** Whether the router passes over the host of this principal now, because it keeps failing. */
@@ -90,6 +98,8 @@ export interface DetailGrant {
   readonly words: string
   /** What the grant has been used for so far, when that is worth a line: the USB devices the person approved. */
   readonly detail?: string
+  /** The glyph the page draws beside the words, the one the site-info popup gives the permission this grant most resembles. */
+  readonly icon: IntegrationGrantIcon
   readonly risk: number
   readonly optional: boolean
   readonly on: boolean
@@ -97,10 +107,17 @@ export interface DetailGrant {
 
 export type DetailOption = UseOption
 
-export type DetailUseGroup = UseGroupRow
+export interface DetailUseGroup extends UseGroupRow {
+  /** The row's words as the site-info popup words a site's row of the same group: the module's title and the group, "Ethereum network (read)". */
+  readonly rowWords: string
+}
 
 export interface DetailUse {
   readonly code: string
+  /** The module's title ("Ethereum network"), or the code itself when no module describes it. */
+  readonly title: string
+  /** The glyph of the code's rows. */
+  readonly icon: CodeIcon
   /** "Ethereum network (read)": the module's title and the groups the person granted. */
   readonly words: string
   readonly optional: boolean
@@ -121,11 +138,15 @@ export interface DetailUse {
   readonly notAnswering?: string
   /** Each group of the code the install question offered, on or off now, with the words and the risk the person was shown. Absent when the page cannot change them. */
   readonly groups?: readonly DetailUseGroup[]
+  /** Set when the integration holds a grant of the code and the person switched off the standard that defines it in Settings: the grant is kept and serves nothing until the switch is on. */
+  readonly standardOff?: true
 }
 
 export interface DetailSite {
   readonly site: string
   readonly grantedAt: number
+  /** Set when every grant the site holds that this integration answers is of a standard the person switched off: none of them serves now. */
+  readonly standardOff?: true
 }
 
 export interface DetailVerification {
@@ -253,8 +274,11 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
     const groups = grant?.uses.find((granted) => granted.code === fact.code)?.groups ?? []
     const listed = rows?.get(fact.code)
     const why = declared.find((each) => each.code === fact.code)?.why
+    const title = facts.titleOf(fact.code) ?? fact.code
     return {
       code: fact.code,
+      title,
+      icon: facts.iconOf?.(fact.code) ?? 'code-network',
       words: useWords(facts.titleOf(fact.code), fact.code, groups),
       optional: fact.optional,
       ...(why === undefined ? {} : { why }),
@@ -265,7 +289,9 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
       changeable: grant !== undefined && (fact.options.length > 1 || fact.chosen !== undefined),
       ...(fact.byBrowser ? { byBrowser: true as const } : {}),
       ...(fact.notAnswering === undefined ? {} : { notAnswering: fact.notAnswering.name }),
-      ...(listed === undefined ? {} : { groups: listed })
+      ...(listed === undefined ? {} : { groups: listed.map((group): DetailUseGroup => ({ ...group, rowWords: useGroupWords(title, group.id) })) }),
+      // Only a grant the record holds can stop serving: a built-in has none, and the browser's own calls are not gated by the switch.
+      ...(groups.length > 0 && facts.standardOff?.(fact.code) === true ? { standardOff: true as const } : {})
     }
   })
 }
@@ -299,8 +325,9 @@ function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined,
     const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : net?.why
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : hid !== undefined ? hidAccessRow(hid).words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === SHARE_GRANT_ID ? RESOURCE_SHARING_WORDS : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : hid !== undefined ? hidAccessRow(hid).words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
       ...(detail === undefined ? {} : { detail }),
+      icon: grantIconOf(item.id, first.type),
       risk: item.risk,
       optional: item.optional,
       on: item.on
@@ -309,13 +336,14 @@ function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined,
 }
 
 /** The sites holding a code grant that something this integration provides answers, one line for each site. */
-function sitesUsing (provided: readonly StandardCode[], grants: readonly SiteCodeGrant[]): DetailSite[] {
-  const earliest = new Map<string, number>()
+function sitesUsing (provided: readonly StandardCode[], grants: readonly SiteCodeGrant[], standardOff: (code: string) => boolean): DetailSite[] {
+  const earliest = new Map<string, { grantedAt: number, serving: boolean }>()
   for (const held of grants) {
     if (!provided.some((code) => satisfiesCode(code, held.code))) continue
-    earliest.set(held.origin, Math.min(earliest.get(held.origin) ?? held.grantedAt, held.grantedAt))
+    const before = earliest.get(held.origin)
+    earliest.set(held.origin, { grantedAt: Math.min(before?.grantedAt ?? held.grantedAt, held.grantedAt), serving: before?.serving === true || !standardOff(held.code) })
   }
-  return [...earliest].map(([origin, grantedAt]) => ({ site: siteOf(origin), grantedAt })).sort((a, b) => a.site < b.site ? -1 : a.site > b.site ? 1 : 0)
+  return [...earliest].map(([origin, { grantedAt, serving }]): DetailSite => ({ site: siteOf(origin), grantedAt, ...(serving ? {} : { standardOff: true as const }) })).sort((a, b) => a.site < b.site ? -1 : a.site > b.site ? 1 : 0)
 }
 
 const KEY_CHANGED = 'This Account answered a different key for an address it gave before; the new key was refused.'
@@ -379,7 +407,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     grants: grantsOf(first, grant, facts),
     uses: usesOf(first, all, grant, facts),
     budgets: first.principal === undefined ? [] : facts.budgets?.rowsFor(first.principal) ?? [],
-    usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
+    usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants(), facts.standardOff ?? (() => false)),
     update: { ...(first.declarationHash === undefined || first.builtIn ? {} : { hash: first.declarationHash }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension' && (first.origin === undefined || !isUnpackedOrigin(first.origin)), allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),

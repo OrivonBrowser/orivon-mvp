@@ -5,7 +5,7 @@
 // servers failed and that Orivon's are not asked instead, the report carries the choice and how many servers, and choosing Orivon's servers again
 // asks Orivon's and not the fixtures. The Ethereum choice is left alone throughout.
 //
-// The client itself is the build the manifest pins (resources/gnosis-light-client, put there by `npm run fetch-local-nodes`, or the folder
+// The client itself is the build the manifest pins (resources/gnosis-light-client, put there by `node scripts/fetch-local-nodes.mjs`, or the folder
 // ORIVON_GNOSIS_LIGHT_CLIENT_DIR names). A run without it still checks the rows, the refusal, the saved settings and the state row's words
 // about the missing files, and that nothing is asked of any server; the requests the client makes need the build.
 //

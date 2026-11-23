@@ -13,13 +13,14 @@ Those files transcribe this page; where they disagree, this page wins ([`src/con
 
 ## What a manifest may declare
 
-Three optional top-level fields. A browser that predates them ignores them and logs a warning naming
+Four optional top-level fields. A browser that predates them ignores them and logs a warning naming
 each, as it does for any unknown top-level field ([`capability-api.md`](capability-api.md), section
 Manifest). Declaring anything here grants nothing and installs nothing.
 
 | Field | What it holds |
 |---|---|
 | `integrations` | The integrations the site carries: at most 16 entries, each told apart by `type` |
+| `package` | How the package this site offers is described to a person: `summary`, `description`, `picture`, `gui` and `homepage`, each optional (section Packages) |
 | `standards` | Standard codes the site expects to ask for through `orivon.use`, so the browser can show them before the first call. At most 16, each with the grammar `orivon.use` checks (`NAME_MAJOR_MINOR[_PROFILE][@definer]`). Each is still asked for when `orivon.use` runs |
 | `widgets` | Small views the site offers a dashboard to place: at most 8, each `{ id, name, entry, minWidth?, minHeight? }`. A widget is part of the Dashboard type, so any site may offer one |
 
@@ -234,6 +235,12 @@ made only to remember such a choice goes when the choice is taken back, and an i
 idle; taking a choice back activates the scheme's first built-in. For every scheme, an integration added never becomes the active row by arriving: a scheme
 that has no built-in row gets 'Ask each time' when the first app declaring it is added.
 
+What a scheme's links do is one of three choices, read from its active row: 'Ask each time' (the row of that name, or no active row), 'Open
+through Orivon' (any other active row: an app chosen, an installed integration, the payment sheet) and "Don't open through Orivon", the
+scheme's second built-in row, whose links the gate hands straight to the system's app. The page's snapshot carries the choice and the rows that
+can open the scheme on each link-scheme group, and `setLinkChoice` sets it by moving that same active row. The system choice replaces only the
+question: the gate's press, grammar, window and one-at-a-time checks all apply before it, and a built-in that takes the scheme comes first.
+
 Every built-in is an integration like any other and can be replaced, reordered and switched. It can
 be turned off and is never removed. An installed integration runs in a private window only when its
 'Allow in private windows' switch is on; so does an Account, built in or not; any other built-in
@@ -409,7 +416,7 @@ need that node.
 
 A build can carry the files of a site, the ids of the integrations it adds from them, the bundle hash the files must have and the publisher
 the build read for the site (`src/main/preinstalled/sites.ts`; the files are in `resources/preinstalled-sites/`). Which sites a build carries is
-a decision of the build; this build lists `example-names.eth`, which adds its `example-names` name resolver for `.og`. Nothing about a row says it came from here.
+a decision of the build; this build lists none. Nothing about a row says it came from here.
 
 - **At the first start of a profile** the browser runs the install's own runner for each listed site, in the
   person's normal profile only. The runner reads the manifest and fetches the files from the snapshot through the loader's own path, so the
@@ -584,7 +591,7 @@ and the confirmation).
 such an entry; a declaration pinned elsewhere or run on the fly meets the same words) and each scheme that is reserved
 (`isReservedScheme` in `src/integrations/reserved.ts`, over the lists of `src/protocols/reserved-names.ts`): the schemes the
 browser already means something by (`http`, `https`, `file`, `data`, `blob`, `about`, `mailto`, `javascript` and the rest of the
-protocol layer's own list), every scheme starting `orivon`, Chromium's own (`chrome`, `chrome-*`, `devtools`, `view-source`), the
+protocol layer's own list), every scheme starting `orivon` or `orvint` (the scheme a website links into a package's GUI by, section Packages), Chromium's own (`chrome`, `chrome-*`, `devtools`, `view-source`), the
 schemes the external-link gate never hands to the system, the link schemes read with a grammar of their own (`magnet`,
 `bitcoin`, `nostr`), every scheme IANA lists as permanent (a pinned snapshot, `src/protocols/iana-uri-schemes.json`, refreshed from the
 registry's CSV as the list of top-level domains is), the schemes Orivon registers itself (`crx`), and the schemes of the built-in
@@ -817,8 +824,12 @@ is on for it.
 
 The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
 sidebar has one line for it, lit on every page of the section, with the amber dot when something needs the person. The section opens on an
-index: a row for each type, each with an icon of its own, how many integrations it holds and a chevron, then Loading, Models and Libraries among them in
-the registry's order, and Health last in a group of its own, with the dot when something needs the person. A row opens that place, which shows the
+index headed Play with Ownership: a search box, a shelf of packages, and the types as tiles. The search is client-side over the registry's rows and the package
+cards, and lists at most eight integrations with a count of the rest. The shelf is the `packages` answer of the `integrations` domain, asked with `pictures: false`
+because a package's picture can be 512 KiB: each card shows `hasPicture` until the card is in view, when the page asks `packagePicture` for that one name, once per page.
+A tile is a type with an icon of its own, how many integrations it holds and a chevron, then Loading, Models and Libraries among them in
+the registry's order, with the packages whose members include the type as mark chips (five, then a count), and Health last in a group of its own, with the dot when something needs the person.
+The look is scoped to the section's body (`--pwo-*` tokens, light and dark with the shell's own switch) and the condensed face is bundled, never fetched. A tile opens that place, which shows the
 chosen type with its rows under a heading for each key, in the person's order, across the full width, under a link "< Integrations" that returns to the
 index (the Back button does too). Every place is below the
 section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/models`, `/unpacked`), the bare address is the index, and `orivon://integrations/...` and
@@ -1024,6 +1035,53 @@ names a file it does not serve is refused as it is for `panel`.
 A catalogue feed entry has no icon: it names a site, and the icon is the one its declaration
 carries once the integration is offered ([`catalogue-feed.md`](catalogue-feed.md)).
 
+## Packages
+
+The origin that offers a manifest is one **package**, whatever types its integrations are: IPFS is a node, a
+Loader and a protocol, and is one package. The manifest's `id` is its name, written as Android writes one
+(`com.example.prices`: 2 to 8 lower-case reverse-DNS labels, 120 characters at most); an `id` that is not such a
+name, or that starts `orivon.` (the browser's own packages), is replaced by the origin's host written backwards
+(`org.uniswap.app`), as [`capability-api.md`](capability-api.md), section `id` and `package`, says. On one browser a
+name belongs to the first origin that installs it, and only that origin installs or updates it: a second origin that
+declares the name is refused before anything is asked or written, in words that name the first. The hold is read from
+what the registry holds, so it ends with the package: removing the last integration of a package frees its name, and
+nothing else removes it. The profile keeps beside the registry (`package-names.json`) what each origin's package is called,
+the title its manifest gave it and its `package` block, since an origin whose integrations all run from their declaration
+pins no manifest to read them from; a file that cannot be used as a whole stops every install until it is moved out of the
+profile folder. A name that is held is also refused to an update that would take it. A name equal to the
+origin's reversed host or under it is shown as verified, and every page that shows a package shows its origin.
+
+The Integrations page asks main for the packages as cards (`packages`) and for one package's Info page (`package`, with the
+description, the homepage, the member of each integration and the Web3 Score of the offering site). `packages` with `pictures: false` leaves
+every picture out and marks a card that has one with `hasPicture`; `packagePicture` answers the vetted `data:` URL of one package's picture, read from
+that package's origin alone, so the index draws every card at once and asks for a picture only when its card is in view. A built-in package is a line
+of [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which holds the rows of IPFS, Swarm, Ethereum and the rest and
+the always-on protocols (`ipfs://`, `.eth` names) as members that are no row and have no switch; an installed one is the rows of
+one origin. A row of the registry that is no integration of its own (the engine row of a group of name resolvers, a stand-in of
+the load order, the "ask each time" row of a link scheme) is in no package.
+
+`/integrations/packages` lists every package as the shelf's cards in a grid, with a chip for each type some package holds and the count; `/integrations/package/<name>`
+is a package's Info page. It reads `package`, then the `entry` of each member (forty at most), and draws the grants of the whole package as read-only rows,
+because an integration's own page is where a grant changes. An address whose name is no package name is the index, and a valid name that nothing holds says the
+package is not installed and links to its GUI address, where the catalogues' packages are listed. Settings' search has a row for All packages and one for each package by its title.
+
+**A website links into a package's GUI by `orvint://GUI/<name>`, and by nothing else.** A website cannot navigate to an `orivon://` page, and
+this is the one door it has instead: a click on a link, a script's `window.open` or the typed address opens the GUI page of the package it
+names, in front and beside the tab, with nothing passed but the name. The link is read as exactly `orvint://GUI/<name>` (the scheme and the
+word GUI in any case, one trailing slash, a name that is a package name); any other link of the scheme, with a query, a fragment, an escape
+or another place, does nothing and leaves a line in the report. A page opens one only for a press of the person (the input the browser
+process saw in that tab, in the last five seconds, once for each press), so a script that fires the link opens nothing. That press is one mark for the whole tab, so a
+frame of another site cannot use it: a click or navigation opens only when the page's own frame sent it, and a `window.open` only while no frame of another site is in the
+page. No integration
+claims `orvint`: a protocol or a link scheme that lists it, or a scheme that starts with it, is refused at install, and no program or app is
+offered a link of it. The page the link opens acts on nothing without a press of its own.
+
+`package.picture` is vetted as `icon` is, with the size cap `PACKAGE_LIMITS.pictureBytes` (512 KiB). `package.gui` is a page of
+the bundle, shown at `orivon://integrations/GUI/<name>` and linked from a website as `orvint://GUI/<name>`, a scheme
+kept apart from `orivon://`. The rules are in [`ADR-TBD`](../decisions/ADR-TBD-integrations-come-in-packages.md) and the
+threat in [`security-model.md`](security-model.md); the pure decisions (`isPackageName`, `packageNameOf`,
+`isVerifiedName`, `holdsName`) are in [`src/integrations/package-name.ts`](../../src/integrations/package-name.ts).
+
 ## What older and newer browsers do
 
 A browser that does not know a top-level field ignores it and logs a warning; one that does not know a type
@@ -1050,9 +1108,9 @@ on the Electron shell.
 | Part | Where |
 |---|---|
 | The types and their bounds | `src/contracts/integrations.ts`; the Account document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts` |
-| The manifest fields | `src/contracts/manifest.ts` (`integrations`, `standards`, `widgets`) |
+| The manifest fields | `src/contracts/manifest.ts` (`integrations`, `package`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
-| The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
-| The registry | `src/integrations/`: the entries and their changes, health, the grant record and the dependency graph; the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |
+| The loader | `src/loader/manifest/integrations.ts`, `package-info.ts`, `standards.ts` and `widgets.ts` validate those fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
+| The registry | `src/integrations/`: the entries and their changes, health, the grant record, the dependency graph and the package names (`package-name.ts`); the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |
 | The install plan | `src/main/integrations/install-plan.ts` builds it and exports `checkDeclaration`, the checks of one declaration that on-the-fly use runs too; `install-refusals.ts` holds the words, `reach-tables.ts` the reach classes and the verdict on each official function |
 | The kill switch | `src/integrations/revocations.ts` (the format, parsing, the newer list wins, what a list names), `revoked-rows.ts` (turning rows off) and `reserved.ts`; `src/main/integrations/revocation-feed.ts` (the daily fetch), `revocation-store.ts` (the profile's copy), `bundled-revocations.ts`, `revocation-subsystem.ts` and `revoked-standards.ts`; the list the build carries is `resources/integrations/revocations.json` |

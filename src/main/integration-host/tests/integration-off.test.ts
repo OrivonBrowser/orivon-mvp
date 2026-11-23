@@ -8,6 +8,7 @@ import type { HostPool, HostSpec } from '../host-pool.js'
 import { createOffSwitch, integrationNotOff } from '../integration-off.js'
 import type { OffSwitch } from '../integration-off.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
+import { ACCOUNT_CODE } from '../../../integrations/dependency-graph.js'
 import { NET, NODE, OTHER_NODE, answersOf, rig } from './channel-fakes.js'
 import { forkRig } from './host-fakes.js'
 
@@ -365,5 +366,46 @@ describe('the door of an AI agent\'s host', () => {
     forks.ports[0]?.arrive({ type: 'mode', id: 3 })
     await later()
     expect(answerTo(forks, 3)).toMatchObject({ id: 3, ok: false, code: 'denied' })
+  })
+})
+
+describe('the Account\'s door of a site\'s own integration, through the hub', () => {
+  it('reads the person\'s switch on the Account\'s standard: no handle and each call refused while it is off, the door answering again when it is on', async () => {
+    const off = new Set<string>()
+    const reached: string[] = []
+    const r = rig({ account: { offers: () => ['accountGetKey'], call: async () => ({}) }, standardSwitch: { isOn: (moduleCode) => !off.has(moduleCode) } })
+    const forks = forkRig()
+    const key = new Uint8Array(33).fill(2)
+    const hub = createChannelHub({
+      start: async () => ({ ok: false, reason: 'unknown' }),
+      principalOfPort: () => undefined,
+      broker: () => r.use,
+      router: () => r.router.forBroker,
+      declared: () => ({ provides: [NET], uses: [NET, ACCOUNT_CODE] }),
+      registry: { functionsFor: () => [] },
+      strike: () => {},
+      mayRun: () => true,
+      accountDoor: () => ({ offers: () => ['accountGetKey'], call: async (call) => { reached.push(call.fn); return { ok: true, publicKey: key } } })
+    })
+    const adapter = hub.attach(NODE, forks.fork(specOf(NODE)))
+    await adapter.opened
+    const ask = async (id: number, message: Record<string, unknown>): Promise<unknown> => {
+      forks.ports[0]?.arrive({ id, ...message })
+      await later()
+      await later()
+      return answerTo(forks, id)
+    }
+
+    expect(await ask(1, { type: 'use', codes: [ACCOUNT_CODE] })).toMatchObject({ ok: true, value: [{ code: ACCOUNT_CODE, functions: ['accountGetKey'] }] })
+    expect(await ask(2, { type: 'call-code', code: ACCOUNT_CODE, fn: 'accountGetKey', args: ['', { scheme: 'secp256k1', path: "m/44'/9999'/0'/0/0" }] })).toMatchObject({ ok: true })
+    expect(reached).toEqual(['accountGetKey'])
+
+    off.add(ACCOUNT_CODE)
+    expect(await ask(3, { type: 'use', codes: [ACCOUNT_CODE] })).toMatchObject({ ok: true, value: [null] })
+    expect(await ask(4, { type: 'call-code', code: ACCOUNT_CODE, fn: 'accountGetKey', args: ['', { scheme: 'secp256k1', path: "m/44'/9999'/0'/0/0" }] })).toMatchObject({ ok: false, code: 'unavailable' })
+    expect(reached).toEqual(['accountGetKey'])
+
+    off.delete(ACCOUNT_CODE)
+    expect(await ask(5, { type: 'call-code', code: ACCOUNT_CODE, fn: 'accountGetKey', args: ['', { scheme: 'secp256k1', path: "m/44'/9999'/0'/0/0" }] })).toMatchObject({ ok: true })
   })
 })

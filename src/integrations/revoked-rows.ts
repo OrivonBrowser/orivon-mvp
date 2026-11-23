@@ -31,7 +31,7 @@ export function turnOffRevoked (entries: readonly IntegrationEntry[], index: Rev
   let rows = entries
   for (const entry of entries) {
     if (entry.state === 'off' || revocationReasonOf(index, entry) === undefined) continue
-    const off = setState(rows, entry, 'off')
+    const off = setState(rows, entry, 'off', { enforced: true })
     if (!off.ok) continue
     rows = off.entries
     if (entry.state !== 'on' || groupOf(entry.type, entry.key) !== 'exclusive') continue

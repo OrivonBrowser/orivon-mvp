@@ -8,16 +8,17 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 | File | What it is |
 |---|---|
 | `announcer.ts` | `createAnnouncer`: the five calls, each as the ordered checks below over the node's requests, the check before publishing and the sheet |
-| `yes-sheet.ts` | The sheet that asks the person for their yes: pure over the content id, the asker's origin and the ways to be reached (the router's port, a relay) |
-| `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason in a run; waits on the node and the clock, never on the call. When the node says punching cannot work, it has the node started again to listen and tells the person only once the node listens and is still not reached |
-| `reach-source.ts` | `ReachSource`: what the announcer reads of the router and of how the node was started (where the router stands, a tunnel, the settle, the port, whether a hole is punched or a port mapped, and what to do when the node says no hole can be punched), filled by `index.ts` from the publish port |
+| `yes-sheet.ts` | The sheet that asks for the person's yes: pure over the content id, the asker's origin and the ways to be reached (the router's port, a relay) |
+| `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason; waits on the node and the clock, never on the call. When the node says punching cannot work, it has the node started again to listen and tells the person only once the node listens and is still not reached |
+| `reach-source.ts` | `ReachSource`: what the announcer reads of the router and how the node started (where the router stands, a tunnel, the port, whether a hole is punched or a port mapped), filled by `index.ts` from the publish port |
 | `reach-sheet.ts` | The notice that says visitors cannot open the site, why, and what the person can do, in order: pure over the reason and the port |
 | `yes-book.ts` | The yes answers kept per (caller, content id, network), and the pinning services the sheet of each named; `clear()` forgets them all |
 | `pin-after-announce.ts` | What the announcer asks of the person's pinning service: keep a folder once announced, let it go once withdrawn, and read what it holds of each |
+| `pin-port.ts`, `release-hook.ts` | The service as announce asks of it (types), and the hook a Delete calls to let go; the IPFS package fills both |
 | `stats.ts` | What the report and the log say of announcing |
 | `publishing-hold.ts` | `createPublishingHold`: keeps the IPFS node running while something is published, from the node's own answer; serves the report's block |
-| `publishing-record.ts` | The one-boolean record in the profile (`ipfs-publishing.json`) that says the node held something last time, and how it treats a file it cannot read |
-| `install-announcer.ts` | Builds the process's announcer over the verifier requests, the check and the question panel, and the hold, and acts on what a Delete and a clear of cached data tell it (`ForgetNotices`); the one file here that imports `electron`, through `../publish-scan/ask-in-tab.ts` |
+| `publishing-record.ts` | The one-boolean record in the profile (`ipfs-publishing.json`) that says the node held something last time, and how an unreadable file is treated |
+| `install-announcer.ts` | Builds the process's announcer over the verifier requests, the check, the question panel and the hold, and acts on what a Delete or a clear of cached data tells it; imports `electron` through `../publish-scan/ask-in-tab.ts` |
 
 ## The order
 
@@ -145,7 +146,7 @@ held|released|record-not-kept`). [`../diagnostics/publishing-hook.ts`](../diagno
 **Tied to Electron?** Only `install-announcer.ts`. The rest is durable: it takes the node's requests, the check, the function that asks, the node
 to hold, the record and the log, so a test hands it fakes.
 
-**What it depends on.** [`../pinning/`](../pinning/) (the types of the service it asks, and nothing of how it is reached), [`../publish-scan/`](../publish-scan/) (the check and the sheet's tab), [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts)
+**What it depends on.** `pin-port.ts` (the types of the service it asks, nothing of how it is reached), [`../publish-scan/`](../publish-scan/) (the check and the sheet's tab), [`../verifier/verifier-requests.ts`](../verifier/verifier-requests.ts)
 (the types of the pins and publish requests), [`../preview/preview-ports.ts`](../preview/preview-ports.ts) (the opener a sheet's link uses),
 [`../shell/question/`](../shell/question/) (the question's shape), [`../../protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (the canonical
 content id), [`../../protocols/verifier-host/keep-protocol.ts`](../../protocols/verifier-host/keep-protocol.ts) (the operations and their answers).

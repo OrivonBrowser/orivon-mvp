@@ -58,6 +58,7 @@ export type {
   GrantId,
   CapabilityKind,
   ConsentGranularity,
+  PackageInfo,
   Pattern
 } from './manifest.js'
 
@@ -93,7 +94,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export { INTEGRATION_TYPES, INTEGRATION_LIMITS } from './integrations.js'
+export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS } from './integrations.js'
 
 export type {
   AccountAlgorithm,

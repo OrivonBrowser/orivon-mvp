@@ -63,7 +63,7 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes 
   const log: string[] = []
   const ctx = {
     integrations: service,
-    broker: { use: { handleForPrincipal: () => null, authorizePrincipal: () => { throw new Error('not reached') }, checkResult: () => true } },
+    broker: { use: { handleForPrincipal: () => null, authorizePrincipal: () => { throw new Error('not reached') }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
     ...(options.routes === undefined ? {} : {
       routes: {
         hub: {

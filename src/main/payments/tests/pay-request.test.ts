@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { PayBegin, PayGrant } from '../../../broker/transport/pay-host.js'
 import type { PaymentReceipt, PaymentRequest } from '../../../contracts/index.js'
 import { PRIVATE_WORDS } from '../../wallet/bitcoin-link-plan.js'
-import { NO_SHEET_WORDS, createPayRequests } from '../pay-request.js'
+import { NO_SHEET_WORDS, PAYMENTS_OFF_WORDS, createPayRequests } from '../pay-request.js'
 import type { InternalBegin } from '../pay-request.js'
 import { readOffer } from '../pay-offer.js'
 import { MAX_POLLS_PER_ORIGIN, PAY_STATUS_POLL_MS } from '../pay-records.js'
@@ -43,6 +43,8 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
   /** What the gate asked to be told of in the tab, and a way to commit another document in it: the cross-document, main-frame commits the browser reports. */
   const listeners = new Set<() => void>()
   const commits = { watched: [] as unknown[], stopped: 0, listeners, commit: (): void => { for (const listener of Array.from(listeners)) listener() } }
+  /** The person's switches: whether the payments standard is off, what asked to be told of a change, and a way to turn it off or on and tell them. */
+  const switches = { off: false, listeners: new Set<() => void>(), turn (off: boolean): void { switches.off = off; for (const listener of Array.from(switches.listeners)) listener() } }
   const requests = createPayRequests({
     isTab: (sender) => sender === tab,
     watchDocument: (watched, onChange) => {
@@ -61,18 +63,19 @@ function setup (over: { privateSession?: boolean, noSheet?: boolean } = {}) {
     spendInput: () => { input.spent += 1; input.fresh = false; return () => { input.given += 1; input.fresh = true } },
     ...(over.noSheet === true ? {} : { sheet }),
     notify: async (_tab, _origin, words) => { notices.push(words); await new Promise<void>((resolve) => { noticesOpen.push(resolve) }) },
+    watchSwitches: (onChange) => { switches.listeners.add(onChange); return () => { switches.listeners.delete(onChange) } },
     privateSession: over.privateSession === true,
     now: () => 1_800_000_000_000,
     randomId: () => `pay_${++counter}`,
     log: () => {}
   })
   const aborted = new AbortController()
-  const granted = { signal: new AbortController().signal, release: vi.fn() } satisfies PayGrant
-  const grant = vi.fn(async () => granted)
+  const granted = { signal: new AbortController().signal, release: vi.fn(), standardOff: () => switches.off } satisfies PayGrant
+  const grant = vi.fn(async (): Promise<PayGrant> => granted)
   const begin = (over: Partial<PayBegin> = {}) => requests.begin({ origin: SITE, request: REQUEST, sender: tab, stillOn: () => true, grant, abandoned: aborted.signal, ...over })
   const close = (index = 0, result: PaymentSheetResult = { kind: 'closed' }): void => { next[index]?.resolve(result); for (const done of noticesOpen.splice(0)) done() }
   const reset = (): void => { next = [] }
-  return { tab, input, trust, commits, notices, shown, sheet, requests, grant, granted, begin, close, reset, aborted }
+  return { tab, input, trust, commits, switches, notices, shown, sheet, requests, grant, granted, begin, close, reset, aborted }
 }
 
 const status = async (w: ReturnType<typeof setup>, id: string, origin = SITE) => await w.requests.status({ origin, id, abandoned: new AbortController().signal })
@@ -416,6 +419,87 @@ describe('the answer comes before the sheet', () => {
     expect(w.shown[0]?.signal.aborted).toBe(false)
     revoked.abort()
     expect(w.shown[0]?.signal.aborted).toBe(true)
+  })
+})
+
+describe('a sheet while the person switches the payments standard off', () => {
+  it('withdraws the sheet that is open, unconfirmed, tells the person why, and leaves the right held and the payment unpaid', async () => {
+    const w = setup()
+    const started = await w.begin()
+    await tick()
+    expect(w.shown[0]?.signal.aborted).toBe(false)
+    w.switches.turn(true)
+    expect(w.shown[0]?.signal.aborted).toBe(true)
+    w.close()
+    await tick()
+    expect(w.notices).toEqual([PAYMENTS_OFF_WORDS])
+    await expect(status(w, started.id)).resolves.toEqual({ status: 'denied' })
+    expect(w.granted.release).toHaveBeenCalledTimes(1)
+    expect(w.granted.signal.aborted, 'a switch is no revoke: the right is kept').toBe(false)
+    expect(w.switches.listeners.size, 'the watch ended with the sheet').toBe(0)
+  })
+
+  it('withdraws at once a sheet that opens after the switch went off between the answer and the sheet, and tells the person', async () => {
+    const w = setup()
+    const started = await w.begin()
+    w.switches.off = true
+    await tick()
+    expect(w.shown[0]?.signal.aborted, 'a sheet is only ever drawn told that it has ended').toBe(true)
+    w.close()
+    await tick()
+    expect(w.notices).toEqual([PAYMENTS_OFF_WORDS])
+    await expect(status(w, started.id)).resolves.toEqual({ status: 'denied' })
+  })
+
+  it('ends nothing for a change of the switches that leaves the payments standard on, and a standard switched on again does not bring the sheet back', async () => {
+    const w = setup()
+    await w.begin()
+    await tick()
+    w.switches.turn(false)
+    expect(w.shown[0]?.signal.aborted).toBe(false)
+    w.switches.turn(true)
+    w.switches.turn(false)
+    expect(w.shown[0]?.signal.aborted).toBe(true)
+  })
+
+  it('does not watch a payment that rests on no right of a site, whose sheet a switch leaves as it is', async () => {
+    const w = setup()
+    w.grant.mockResolvedValueOnce({ signal: new AbortController().signal, release: vi.fn() })
+    await w.begin()
+    await tick()
+    expect(w.switches.listeners.size).toBe(0)
+    w.switches.turn(true)
+    expect(w.shown[0]?.signal.aborted).toBe(false)
+  })
+
+  it('goes on with a payment whose route the person confirmed before the switch went off', async () => {
+    const w = setup()
+    const started = await w.begin()
+    await tick()
+    w.close(0, { kind: 'confirmed', completion: new Promise<PaymentEnd>(() => {}) })
+    await tick()
+    w.switches.turn(true)
+    await expect(status(w, started.id)).resolves.toEqual({ status: 'paying' })
+    expect(w.notices).toEqual([])
+    expect(w.switches.listeners.size).toBe(0)
+  })
+
+  it('says nothing more in a private window, where the sheet is a notice already up, nor for a page that left', async () => {
+    const quiet = setup({ privateSession: true })
+    await quiet.begin()
+    await tick()
+    quiet.switches.turn(true)
+    quiet.close()
+    await tick()
+    expect(quiet.notices).toEqual([PRIVATE_WORDS])
+    const left = setup()
+    await left.begin()
+    await tick()
+    left.switches.turn(true)
+    left.commits.commit()
+    left.close()
+    await tick()
+    expect(left.notices).toEqual([])
   })
 })
 

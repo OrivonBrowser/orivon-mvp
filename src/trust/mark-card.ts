@@ -13,9 +13,9 @@ export const CARD_WARNINGS = 6
 const MAX_LINE = 160
 
 /** Why a mark is neutral, in the words the card uses; `judged` is not neutral. */
-export type CardWhy = 'judged' | 'no-provider' | 'names-nothing' | 'not-judged' | 'not-counted' | 'no-grant' | 'over-cap' | 'over-allowance'
+export type CardWhy = 'judged' | 'no-provider' | 'names-nothing' | 'not-judged' | 'not-counted' | 'no-grant' | 'standard-off' | 'over-cap' | 'over-allowance'
 
-const WHYS: readonly unknown[] = ['judged', 'no-provider', 'names-nothing', 'not-judged', 'not-counted', 'no-grant', 'over-cap', 'over-allowance']
+const WHYS: readonly unknown[] = ['judged', 'no-provider', 'names-nothing', 'not-judged', 'not-counted', 'no-grant', 'standard-off', 'over-cap', 'over-allowance']
 const GRADES: readonly unknown[] = ['web3', 'web25', 'web2', 'unscored']
 
 export interface MarkCard {

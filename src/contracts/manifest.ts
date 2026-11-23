@@ -60,10 +60,19 @@ export interface Manifest {
   /** 0 means UNSTABLE: breaking changes are permitted until it reaches 1. */
   readonly orivonApiVersion: 0
   /**
-   * Reverse-DNS, and INFORMATIONAL ONLY. The origin is the real isolation key
-   * -- it keys storage, the session partition, the grant ledger entry and the
-   * derived identity key. An `id` collision with an installed app is surfaced
-   * explicitly to the user (security-model.md T18).
+   * The package name, written as Android writes one (`com.example.prices`):
+   * `PACKAGE_LIMITS.nameMinLabels` to `nameMaxLabels` labels of lower-case
+   * letters, digits and hyphens, none starting or ending with a hyphen, at
+   * most `PACKAGE_LIMITS.nameLength` characters. The origin that offers this
+   * manifest is one package, and this is its name. On one browser a name
+   * belongs to the first origin that installs it, and only that origin updates
+   * it. Names that start `orivon.` are the browser's own, and an `id` that is
+   * not a usable name (a display title, upper case, a reserved or an
+   * address-derived name) is replaced by the origin's host, reversed
+   * (`org.uniswap.app` for `app.uniswap.org`). A name equal to or under the
+   * origin's reversed host is shown as verified. The name never keys anything
+   * the origin keys: storage, the session partition, the grant ledger entry and
+   * the derived identity key stay the origin's.
    */
   readonly id: string
   /**
@@ -146,6 +155,8 @@ export interface Manifest {
    * most `INTEGRATION_LIMITS.declarations`.
    */
   readonly integrations?: readonly Integration[]
+  /** How the package this manifest names (`id`) is described to a person: `PackageInfo`. An Orivon that predates the field ignores it. */
+  readonly package?: PackageInfo
   /**
    * Standard codes this site expects to ask for with `orivon.use`, so the
    * browser can show them before the first call. Every code is still asked
@@ -159,6 +170,27 @@ export interface Manifest {
    * `INTEGRATION_LIMITS.widgets`.
    */
   readonly widgets?: readonly IntegrationWidget[]
+}
+
+/**
+ * What a person reads about a package before and after adding it. Every member
+ * is self-asserted, like `Manifest.name`, and optional; the block is not empty
+ * when present. Changing it on an update is not a widening and asks nothing again.
+ */
+export interface PackageInfo {
+  /** One line of at most `PACKAGE_LIMITS.summaryLength` characters. */
+  readonly summary?: string
+  /** Plain text, line breaks allowed, at most `PACKAGE_LIMITS.descriptionLength` characters. */
+  readonly description?: string
+  /**
+   * An image drawn on the package's card, as a path in the bundle: PNG, WebP or ICO, or SVG, at most
+   * `PACKAGE_LIMITS.pictureBytes`. The browser vets the file by its content as it does `IntegrationBase.icon`, and draws a mark of its own when it refuses it.
+   */
+  readonly picture?: string
+  /** The package's own page, an HTML file in the bundle: shown at `orivon://integrations/GUI/<name>`, and linked from a site as `orvint://GUI/<name>`. */
+  readonly gui?: string
+  /** One absolute `https:` URL, as `support.issues` is. */
+  readonly homepage?: string
 }
 
 export interface Capabilities {

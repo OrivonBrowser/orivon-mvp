@@ -16,6 +16,7 @@ import type { Integration } from '../../src/contracts/index.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { builtIn, describeBuiltIns, installRow, openIntegrations, installedRow, seedInstalled } from '../support/integrations-page-support.js'
+import { loadRowMode, showRows } from '../support/load-order-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
@@ -51,6 +52,7 @@ function keptOrder (userData: string): string[] {
 
 /** Presses on the grip of the row `id`, moves past the drag threshold and on to the upper edge of the row `onto`, and returns before the release. */
 async function dragAbove (page: Page, id: string, onto: string): Promise<void> {
+  if (!await showRows(page, [id, onto])) throw new Error(`${id} and ${onto} do not stand in the window together`)
   const grip = await page.locator(`${PLACES}[data-id="${id}"] .drag-grip`).boundingBox()
   const target = await page.locator(`${PLACES}[data-id="${onto}"]`).boundingBox()
   if (grip === null || target === null) throw new Error('the list is not drawn')
@@ -107,9 +109,11 @@ it('draws a row for each record type nobody gathers, and its Find one lists what
     expect(await page.locator(SOURCES).count()).toBe(8)
     expect(await placesOf(page)).toEqual(NEW_PROFILE)
     expect(await gaps(page)).toEqual(['arw', 'magnet'])
-    expect(await page.locator(`${EMPTY}[data-record-type="arw"]`).textContent()).toBe('ArweaveNo source yetFind one')
-    expect(await page.locator(`${EMPTY}[data-record-type="magnet"]`).textContent()).toBe('TorrentNo source yetFind one')
-    expect(await page.locator(`${EMPTY} .segmented`).count()).toBe(0)
+    for (const [type, badge] of [['arw', 'Arweave'], ['magnet', 'Torrent']] as const) {
+      const place = page.locator(`${EMPTY}[data-record-type="${type}"]`)
+      expect([await place.locator('.lo-badge').textContent(), await place.locator('.lo-source').textContent(), await place.locator('.lo-find').textContent()]).toEqual([badge, 'No source yet', 'Find one'])
+    }
+    expect(await page.locator(`${EMPTY} .lo-switch`).count()).toBe(0)
     expect(await page.locator(`${EMPTY} .drag-grip`).evaluateAll((grips) => grips.map((grip) => grip.getAttribute('aria-label')))).toEqual(['Move Arweave, no source yet', 'Move Torrent, no source yet'])
     expect(await page.locator(`${EMPTY}[data-record-type="arw"] .lo-find`).getAttribute('aria-label')).toBe('Find one for Arweave records')
 
@@ -221,7 +225,7 @@ it('keeps the place of a record type nobody gathers where the person puts it, an
     await installRow(app, installedRow(arweave, 'arw'))
     const installed = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https://site.example#arweave-gateway', 'web3', 'https', 'gap:magnet', 'http']
     expect(await waitFor(async () => (await placesOf(page)).join() === installed.join()), `the Arweave source took the row's place: ${(await placesOf(page)).join()}`).toBe(true)
-    expect(await page.locator(`${SOURCES}[data-id="https://site.example#arweave-gateway"] .segmented [aria-pressed="true"]`).textContent()).toBe('On')
+    expect(await loadRowMode(page, 'https://site.example#arweave-gateway')).toBe('on')
     expect(await gaps(page)).toEqual(['magnet'])
     expect(keptOrder(profileDirOf(app) as string)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'gap:arw', 'web3', 'https', 'gap:magnet', 'http'])
   } finally {

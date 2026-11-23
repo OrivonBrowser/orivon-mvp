@@ -22,9 +22,21 @@ describe('codeUseRows', () => {
   it('has a row for each group a site holds: the module and group in words, the code, who answers it and how long it lasts', () => {
     const rows = codeUseRows([grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'store', 'this-time')], useFactsOf(services()))
     expect(rows).toEqual([
-      { code: 'ETH_NET_0_1', group: 'read', icon: 'code-network', words: 'Ethereum network (read)', detail: 'Read the Ethereum blockchain: balances, transactions and contract data', tag: 'ETH_NET_0_1', provider: 'Helios (this computer)', duration: 'remembered', on: true },
-      { code: 'IPFS_0_1', group: 'store', icon: 'code-storage', words: 'IPFS (store)', detail: 'Keep files on this computer through IPFS', tag: 'IPFS_0_1', provider: "Orivon's IPFS node (this computer)", duration: 'this-time', on: true }
+      { code: 'ETH_NET_0_1', group: 'read', icon: 'code-network', words: 'Ethereum network (read)', detail: 'Read the Ethereum blockchain: balances, transactions and contract data', risk: 'low', tag: 'ETH_NET_0_1', provider: 'Helios (this computer)', duration: 'remembered', on: true },
+      { code: 'IPFS_0_1', group: 'store', icon: 'code-storage', words: 'IPFS (store)', detail: 'Keep files on this computer through IPFS', risk: 'medium', tag: 'IPFS_0_1', provider: "Orivon's IPFS node (this computer)", duration: 'this-time', on: true }
     ])
+  })
+
+  it('marks the rows of a code whose standard the person switched off, and no other, by the code a site asked with', () => {
+    const rows = codeUseRows([grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'store')], useFactsOf(services()), () => undefined, () => undefined, (code) => code === 'ETH_NET_0_1')
+    expect(rows.map((row) => [row.code, row.standardOff])).toEqual([['ETH_NET_0_1', true], ['IPFS_0_1', undefined]])
+    expect(rows[0]).toMatchObject({ on: true })
+    expect(Object.hasOwn(rows[1] ?? {}, 'standardOff')).toBe(false)
+  })
+
+  it('carries the level the question draws each group at, raised to its section\'s floor: a group that signs for an Account is high', () => {
+    const rows = codeUseRows([grant('ETH_0_1', 'sign'), grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'store')], useFactsOf(services()))
+    expect(rows.map((row) => `${row.code} ${row.group} ${row.risk}`)).toEqual(['ETH_0_1 sign high', 'ETH_NET_0_1 read low', 'IPFS_0_1 store medium'])
   })
 
   it('adds the source that served the site\'s last call to the provider, when one was noted', () => {
@@ -46,8 +58,8 @@ describe('codeUseRows', () => {
   it('lists a code or group this browser no longer describes, so it can still be switched off', () => {
     const rows = codeUseRows([grant('XMR_0_1', 'send'), grant('ETH_NET_0_1', 'gone')], useFactsOf(services()))
     expect(rows).toEqual([
-      { code: 'ETH_NET_0_1', group: 'gone', icon: 'code-network', words: 'A standard this browser does not describe', tag: 'ETH_NET_0_1', provider: 'No provider yet', duration: 'remembered', on: true },
-      { code: 'XMR_0_1', group: 'send', icon: 'code-network', words: 'A standard this browser does not describe', tag: 'XMR_0_1', provider: 'No provider yet', duration: 'remembered', on: true }
+      { code: 'ETH_NET_0_1', group: 'gone', icon: 'code-network', words: 'A standard this browser does not describe', risk: 'medium', tag: 'ETH_NET_0_1', provider: 'No provider yet', duration: 'remembered', on: true },
+      { code: 'XMR_0_1', group: 'send', icon: 'code-network', words: 'A standard this browser does not describe', risk: 'medium', tag: 'XMR_0_1', provider: 'No provider yet', duration: 'remembered', on: true }
     ])
   })
 

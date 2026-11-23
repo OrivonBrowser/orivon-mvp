@@ -11,7 +11,7 @@ import { NODE_WORDS } from './own-node/words.js'
 import type { NodeKind } from './ports.js'
 
 export const REFUSED = 'the request was refused'
-export const TO_SETTINGS = 'Open Settings, Swarm storage'
+export const TO_PACKAGE = 'Open the Swarm package in Integrations'
 
 export function refused (): never {
   throw fail('invalid', REFUSED)
@@ -39,11 +39,11 @@ export function asOrivonError (error: unknown): OrivonError {
 export function feedFailedWords (because: PostFailure, node: NodeKind = 'builtin'): string {
   if (node === 'own') return ownFailedWords(because, 'update')
   switch (because) {
-    case 'refused': return `The node refused the update: the storage cannot take it. ${TO_SETTINGS} to see the batch.`
+    case 'refused': return `The node refused the update: the storage cannot take it. ${TO_PACKAGE} to see the batch.`
     case 'too-big': return 'The node could not take the update.'
     case 'no-peer': return 'No peer took the update in time. Nothing was lost: try again in a while.'
     case 'ceiling': return 'The update did not finish in the time a call is given. Try again in a while; it carries on from where the feed ends.'
-    case 'unreachable': return `Orivon's Swarm node did not answer. Check Settings, Swarm storage, then try again.`
+    case 'unreachable': return `Orivon's Swarm node did not answer. Check the Swarm package in Integrations, then try again.`
     case 'unauthorized': return 'The node refused the update.'
     case 'unverified': return 'The node answered, but not as it was asked to, so Orivon did not accept it.'
   }

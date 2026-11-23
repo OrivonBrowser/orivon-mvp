@@ -1,5 +1,5 @@
 // Publishing through a Swarm node the person runs, from a real page in the real shell against a stand-in for a Bee API that keeps what it is given and
-// records every request with its headers. The person names the node in Settings, Swarm storage, and the browser asks it whether it is a Bee node before
+// records every request with its headers. The person names the node on the Swarm package page, and the browser asks it whether it is a Bee node before
 // it keeps the address: a server that answers as something else is refused in words, and a node in restricted mode is asked for its token, which is sealed
 // and reaches the node only as a header. With the person's node chosen, a kept site is scanned, the sheet names their node, Publish uploads there under
 // their batch and the upload is read back, and a feed made and updated through it is signed by the key the browser holds. The browser's own node is not
@@ -21,7 +21,7 @@ import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNative
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { openSettings } from '../support/web3sites-kept-support.js'
+import { openPackagePage } from '../support/package-gui-support.js'
 import { openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer, StepOutcome } from './code-support.js'
 import { BATCH, closeKeeping, GRANTS, keepFolder, startWorld } from './swarm-publish-support.js'
@@ -93,7 +93,7 @@ const textOf = async (page: Page, selector: string): Promise<string> => (await p
 const pressed = async (page: Page, selector: string): Promise<boolean> => (await page.locator(selector).getAttribute('aria-pressed')) === 'true'
 
 it('[app:swarm-own-node-named-in-settings] checks that what answers at the address is a Swarm node before keeping it, refuses something else in words, asks a node in restricted mode for its token, and keeps the token sealed', async () => {
-  const settings = await openSettings(app, chrome, '/swarm-storage')
+  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
   await settings.waitForSelector('#own-node-state')
   expect(await textOf(settings, '#own-node-state')).toMatch(/No node of yours is named/)
   expect(await pressed(settings, '#own-node-use-builtin')).toBe(true)
@@ -164,7 +164,7 @@ async function updateAt (chunks: Map<string, Uint8Array>, owner: string, topic: 
 type Made = { owner: string, topic: string, manifest: string, sealed: boolean }
 
 it('[app:swarm-own-node-publishes] uploads a kept site through the node the person chose, under their batch, after a sheet that names that node, reads it back, and signs the feed updates with the browser\'s key; the browser\'s own node is asked for none of it, and the same feed is updated from either', async () => {
-  const settings = await openSettings(app, chrome, '/swarm-storage')
+  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
   await settings.waitForSelector('#own-node-state')
   await choose(settings, 'own')
   const start = await reading()
@@ -200,7 +200,7 @@ it('[app:swarm-own-node-publishes] uploads a kept site through the node the pers
   expect(uploaded.ownNode.readBacks).toMatchObject({ verified: 1 })
 
   // Settings says it went through their node, with no reference or content id.
-  const listing = await openSettings(app, chrome, '/swarm-storage')
+  const listing = await openPackagePage(app, chrome, 'orivon.swarm')
   await listing.waitForSelector('#storage-uploads li')
   const row = await textOf(listing, '#storage-uploads')
   expect(row).toMatch(/Published to Swarm through your own node/)
@@ -229,7 +229,7 @@ it('[app:swarm-own-node-publishes] uploads a kept site through the node the pers
   expect(world.node.posts('/soc')).toHaveLength(0)
 
   // The same feed is updated from either node: the key and the label make it, not the node.
-  await choose(await openSettings(app, chrome, '/swarm-storage'), 'builtin')
+  await choose(await openPackagePage(app, chrome, 'orivon.swarm'), 'builtin')
   // An address no other tab shows, so the page found is the one in front: a sheet for a tab behind waits for its tab.
   const again = await visit(app, chrome, `${site.origin}/?again`)
   expect(await callOnce(site, again, 'feedCreate', ['my-site'])).toEqual({ ok: true, value: feed })
@@ -250,7 +250,7 @@ it('[app:swarm-own-node-publishes] uploads a kept site through the node the pers
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload failed, and Settings why, when the node holds something other than what it was given, sends nothing while the node says it is not ready, and says in words when it refuses the token', async () => {
-  const settings = await openSettings(app, chrome, '/swarm-storage')
+  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
   await settings.waitForSelector('#own-node-state')
   await choose(settings, 'own')
   const { site, view } = await newSite('swarm-own-node-lies')
@@ -291,7 +291,7 @@ it('[app:swarm-own-node-answers-are-not-believed] tells the page the upload fail
   expect(world.node.posts('/bzz')).toHaveLength(0)
 
   // The folder the node got wrong is not listed as published, and no reference of the node's is shown.
-  const listing = await openSettings(app, chrome, '/swarm-storage')
+  const listing = await openPackagePage(app, chrome, 'orivon.swarm')
   await listing.waitForSelector('#storage-uploads li')
   const rows = await listing.locator('#storage-uploads li').allTextContents()
   expect(rows.filter((each) => /Published/.test(each))).toHaveLength(1)
@@ -347,7 +347,7 @@ it('[app:swarm-own-node-named-in-settings] keeps the node, the choice and the se
   try {
     expect(await verifierListening(second.app)).toBe(true)
     const before = bee.seen.length
-    const settings = await openSettings(second.app, second.chrome, '/swarm-storage')
+    const settings = await openPackagePage(second.app, second.chrome, 'orivon.swarm')
     await settings.waitForSelector('#own-node-state')
     expect(await textOf(settings, '#own-node-state')).toMatch(/has not been asked since Orivon started/)
     expect(await settings.locator('#own-node-address').inputValue()).toBe(bee.origin)

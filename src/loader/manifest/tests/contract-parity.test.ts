@@ -12,6 +12,7 @@ import type {
   Manifest,
   MediaCapability,
   NetCapability,
+  PackageInfo,
   TcpCapability,
   UdpCapability,
   TrustCapability,
@@ -34,8 +35,9 @@ import type {
 
 type Full<T> = Required<T>
 
-type FullManifest = Omit<Full<Manifest>, 'capabilities' | 'widgets'> & {
+type FullManifest = Omit<Full<Manifest>, 'capabilities' | 'widgets' | 'package'> & {
   readonly widgets: ReadonlyArray<Full<IntegrationWidget>>
+  readonly package: Full<PackageInfo>
   // The per-type members of an integration are covered by manifest/tests/integrations.test.ts, one
   // sample of each type. 'clipboard' (ADR-0032) has no app door and 'secrets' (ADR-0033) has no
   // fields, so a kitchen-sink manifest naming them would fail the round-trip
@@ -72,6 +74,7 @@ const KITCHEN_SINK: FullManifest = {
   crossOriginIsolated: true,
   domain: 'kitchen-sink.example.com',
   integrations: [{ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html', hosting: 'page', onTheFly: true, background: true, panel: 'panel.html', uses: [{ code: 'BTC_0_1', optional: true, why: 'Show a balance.' }] }],
+  package: { summary: 'Every field', description: 'Every member of the block.\nTwo lines.', picture: 'banner.png', gui: 'gui.html', homepage: 'https://kitchen-sink.example/' },
   standards: ['BTC_NET_0_1'],
   widgets: [{ id: 'price', name: 'Price', entry: 'widgets/price.html', minWidth: 200, minHeight: 100 }],
   support: { issues: 'https://github.com/example/kitchen-sink/issues/new?template=problem.yml&app=Kitchen%20Sink' },

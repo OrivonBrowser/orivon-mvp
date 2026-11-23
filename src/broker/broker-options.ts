@@ -4,7 +4,7 @@
 import type { CodeGrantStorage } from './grants/code-grant-storage.js'
 import type { MeterStorage } from './grants/meter-storage.js'
 import type { LedgerStorage } from './grants/ledger-storage.js'
-import type { StandardRegistryView } from './use-contracts.js'
+import type { StandardRegistryView, StandardSwitch } from './use-contracts.js'
 import type { Resolver } from './policy/connect.js'
 import type { RouteBrokerOptions } from './route/provider.js'
 import type { BrokerFs, PickPath } from './fs-contracts.js'
@@ -65,6 +65,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly meterStorage?: MeterStorage
   /** The standards a page may ask for with `orivon.use`. Omitted, every code is unknown and a call is `unavailable`. */
   readonly standards?: StandardRegistryView
+  /** The person's switch on each standard. Omitted, every standard is on, which is only a test's broker: the shell always gives it. */
+  readonly standardSwitch?: StandardSwitch
   readonly webContextHost?: WebContextHost
   /** The picker guard's real inputs beyond `fs.dataRoot()`: every other profile directory, and where private sessions live and how to recognise one by name. Both called fresh per pick, not once at broker creation, so one created after startup is covered like an existing one (./transport/picker-guard-wiring.ts). */
   readonly additionalProtectedRoots?: () => readonly string[]

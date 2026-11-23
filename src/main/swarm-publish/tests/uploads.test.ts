@@ -95,7 +95,7 @@ describe('a running upload', () => {
   })
 })
 
-describe('what Settings is shown of the uploads', () => {
+describe('what the Swarm package page is shown of the uploads', () => {
   it('lists the newest first with words and the site, and never a content id, a reference or a batch', async () => {
     const time = clock()
     const jobs = new UploadJobs({ now: time.now })
@@ -169,7 +169,7 @@ describe('an upload through the node the person named', () => {
     expect(failed?.words).not.toMatch(/credit|wallet|built-in/i)
   })
 
-  it('never shows a reference or a batch in the words it leaves for Settings', async () => {
+  it('never shows a reference or a batch in the words it leaves for the Swarm package page', async () => {
     const jobs = new UploadJobs({ now: clock().now })
     const upload = pending()
     const job = jobs.start('k', OWN, upload.run)

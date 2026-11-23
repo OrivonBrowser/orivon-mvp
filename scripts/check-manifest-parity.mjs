@@ -103,6 +103,7 @@ export const PARITY_MAP = [
   ...Object.entries(INTEGRATION_INTERFACES).map(([interfaceName, { arrayName, contractFile = INTEGRATIONS_CONTRACT_FILE }]) =>
     ({ interfaceName, loaderFile: INTEGRATIONS_LOADER_FILE, arrayName, contractFile })),
   { interfaceName: 'IntegrationWidget', loaderFile: 'src/loader/manifest/widgets.ts', arrayName: 'WIDGET_KEYS', contractFile: INTEGRATIONS_CONTRACT_FILE },
+  { interfaceName: 'PackageInfo', loaderFile: 'src/loader/manifest/package-info.ts', arrayName: 'PACKAGE_INFO_KEYS' },
   // The contracts a name resolver declares are read by their own file.
   ...Object.entries({ NameCallContract: 'NAME_CALL_CONTRACT_KEYS', NameCallFunction: 'NAME_CALL_FUNCTION_KEYS', NameCallRead: 'NAME_CALL_READ_KEYS' }).map(([interfaceName, arrayName]) =>
     ({ interfaceName, loaderFile: 'src/loader/manifest/name-call-contracts.ts', arrayName, contractFile: INTEGRATIONS_CONTRACT_FILE }))

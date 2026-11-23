@@ -143,7 +143,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   const trust = createTrustCapability({ ledger, canonical })
   // orivon.fetch's grant check, the count of reads open at once and the handle that ends a body (./capabilities/fetch.ts).
   const fetch = createFetchCapability({ handleTable, ledger, canonical, limits: LIMITS })
-  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, now: deps.now, canonical, meter })
+  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, standardSwitch: deps.standardSwitch, now: deps.now, canonical, meter })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
   // (ADR-0016) plus queue item 2.1's mkdir/readdir/stat/rm/rename. Lifted to

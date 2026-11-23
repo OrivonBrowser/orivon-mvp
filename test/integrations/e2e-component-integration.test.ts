@@ -67,7 +67,7 @@ const relay = async (app: ElectronApplication, text: string): Promise<Answer> =>
 /** The component's site with its glue edited by hand to name a socket, and only the integration that runs it. */
 function editedSite (): Record<string, string | Uint8Array> {
   const integration = componentLogicIntegrations().find((declaration) => (declaration as { type: string }).type === 'crypto')
-  const files = componentLogicSiteFiles({ integrations: [integration as object] })
+  const files = componentLogicSiteFiles({ appId: 'component.edited.example', integrations: [integration as object] })
   const glue = new TextDecoder().decode(componentLogicFiles()[GLUE])
   return { ...files, [GLUE]: `${glue}\nconst reach = imports['wasi:sockets/tcp']` }
 }

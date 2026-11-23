@@ -1,5 +1,5 @@
 import type { Section } from '../model.js'
-import { ipfsNodeInUse, loadOrderSummary } from '../../shared/load-order-view.js'
+import { ipfsNodeInUse, loadOrderSummary } from '../../shared/load-order-model.js'
 import { endpointListControl } from '../controls/endpoint-list.js'
 
 export const web3: Section = {

@@ -2,7 +2,7 @@
 // provider tree the journey site's score integration is published at, and the pages the journey reads (the chip, the site info, Integrations).
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { chooseCode, codeLine, openIntegrations } from '../support/integrations-page-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { bucketFile, bucketOf, shippedSourceFiles } from '../web3/score-provider-support.js'
 
@@ -61,10 +61,17 @@ export async function loadedFromText (app: ElectronApplication, chrome: Page): P
   return text
 }
 
-/** The names a type's page of Integrations lists, in order. */
-export async function namesOfType (app: ElectronApplication, chrome: Page, type: string): Promise<string[]> {
+/**
+ * The names a type's page of Integrations lists, in order. The Nodes page draws the providers of one code at a time, so for it `code` is the code
+ * whose providers are read; nothing is listed under a code the page has no line for.
+ */
+export async function namesOfType (app: ElectronApplication, chrome: Page, type: string, code?: string): Promise<string[]> {
   const page = await openIntegrations(app, chrome, `/type/${type}`)
   await page.waitForSelector('.irow .row-name')
+  if (code !== undefined) {
+    if (await codeLine(page, code).count() === 0) return []
+    await chooseCode(page, code)
+  }
   return (await page.locator('.irow .row-name').allTextContents()).map((name) => name.trim())
 }
 
