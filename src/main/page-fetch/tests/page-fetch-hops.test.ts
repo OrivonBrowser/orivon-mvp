@@ -12,7 +12,7 @@ import { MAX_REDIRECTS } from '../page-fetch.js'
 import { page, PUBLIC, redirectTo, rejection, silent, text, world } from './page-fetch-world.test-helpers.js'
 
 vi.mock('../../dev/eth-resolver.js', () => ({ isDevEthName: () => false }))
-vi.mock('../../shell/app-session.js', () => ({ runsAsWebsite: () => false, appSessionPartition: (origin: string) => origin === 'https://routedapp.example' ? 'orivon-app-partition' : undefined }))
+vi.mock('../../shell/app-session.js', () => ({ runsAsWebsite: () => false, appSessionPartition: (origin: string) => origin === 'https://routedapp.example' || origin === 'https://routedapp.eth' ? 'orivon-app-partition' : undefined }))
 vi.mock('../../route/outside-dns.js', () => ({ isNameOutsideDns: (host: string) => host.endsWith('.alt') }))
 
 beforeEach(() => {
@@ -183,6 +183,31 @@ describe('the route of the session of an installed app', () => {
     web.names['routedapp.example'] = ['192.168.1.1']
     expect(await rejection(web.pageFetch({ input: 'routedapp.example' }))).toEqual({ code: 'unavailable' })
     expect(web.sent).toEqual([])
+  })
+
+  it('is no route yet while the app is routed and its session is not pointed at its front: nothing is sent, so nothing leaves as the system does', async () => {
+    const web = world(() => page('the app\'s server saw the person\'s own address'))
+    web.unpointed.add('orivon-app-partition')
+    web.names['routedapp.example'] = [PUBLIC]
+    expect(await rejection(web.pageFetch({ input: 'routedapp.example' }))).toEqual({ code: 'unavailable' })
+    expect(web.sent).toEqual([])
+    expect(web.roads).toEqual([])
+  })
+
+  it('is the same for a name on the integration path: the front is not asked, and nothing is sent', async () => {
+    const web = world(() => page('the app\'s server saw the person\'s own address'))
+    web.unpointed.add('orivon-app-partition')
+    expect(await rejection(web.pageFetch({ input: 'routedapp.eth' }))).toEqual({ code: 'unavailable' })
+    expect(web.sent).toEqual([])
+    expect(web.decided).toEqual([])
+  })
+
+  it('is read as a tab reads it once the session is pointed, and a session of another partition is not held back by it', async () => {
+    const web = world(() => page('through the app\'s tunnel'))
+    web.tunnelled.add('orivon-app-partition')
+    expect((await web.pageFetch({ input: 'routedapp.example' })).head.status).toBe(200)
+    web.unpointed.add('orivon-app-partition')
+    expect((await web.pageFetch({ input: 'example.com' })).head.status).toBe(200)
   })
 })
 

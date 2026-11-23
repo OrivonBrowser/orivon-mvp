@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { createRouteHub } from '../../route/route-hub.js'
 import type { RouteHub } from '../../route/route-hub.js'
 import { RouteStore } from '../../route/route-store.js'
-import { hasRouteOfItsOwn } from '../own-route.js'
+import { hasRouteOfItsOwn, isOffItsRoute } from '../own-route.js'
 
 const SITE = 'https://site.example'
 const OTHER_SITE = 'https://other.example'
@@ -52,5 +52,33 @@ describe('a caller with a route of its own', () => {
     expect(hasRouteOfItsOwn(everywhere.hub, APP)).toBe(true)
     everywhere.store.setEntry(APP, 'off')
     expect(hasRouteOfItsOwn(everywhere.hub, APP)).toBe(false)
+  })
+})
+
+describe('an installed app whose session is not pointed at its front', () => {
+  it('is one that is routed, by an entry of its own or by the whole browser, and whose session the controller does not say leaves by a tunnel', () => {
+    const own = setup(false)
+    own.store.setEntry(APP, 'socks5')
+    expect(isOffItsRoute(own.hub, APP, () => false)).toBe(true)
+    expect(isOffItsRoute(own.hub, APP, () => true)).toBe(false)
+    const everywhere = setup(true)
+    expect(isOffItsRoute(everywhere.hub, APP, () => false)).toBe(true)
+  })
+
+  it('is not an app that is not routed, which follows the system as its tab does, nor a website, whose session is the shared one or a profile\'s', () => {
+    const own = setup(false)
+    expect(isOffItsRoute(own.hub, APP, () => false)).toBe(false)
+    const everywhere = setup(true)
+    everywhere.store.setEntry(APP, 'off')
+    expect(isOffItsRoute(everywhere.hub, APP, () => false)).toBe(false)
+    expect(isOffItsRoute(everywhere.hub, SITE, () => false)).toBe(false)
+  })
+
+  it('does not ask whether the session is pointed for an origin that cannot be off its route', () => {
+    const { hub } = setup(false)
+    const asked: string[] = []
+    expect(isOffItsRoute(hub, APP, () => { asked.push('app'); return false })).toBe(false)
+    expect(isOffItsRoute(hub, SITE, () => { asked.push('site'); return false })).toBe(false)
+    expect(asked).toEqual([])
   })
 })

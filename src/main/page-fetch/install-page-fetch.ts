@@ -25,7 +25,7 @@ import { partitionForTab } from '../shell/tab-partition.js'
 import { tabSessionFor } from '../shell/tab-session.js'
 import { settledDecision } from '../verifier/partition-stamp.js'
 import { decisionOnSession } from '../verifier/session-decision.js'
-import { hasRouteOfItsOwn } from './own-route.js'
+import { hasRouteOfItsOwn, isOffItsRoute } from './own-route.js'
 import { createPageFetch } from './page-fetch.js'
 import { sessionRoute } from './session-route.js'
 import type { PageFetch } from '../../broker/transport/control-ctx.js'
@@ -52,6 +52,7 @@ export function installPageFetch (ctx: SubsystemContext, settings: GatewaySettin
     choiceOf: tabChoiceOfContents,
     hasOwnRoute: (origin) => ctx.routes !== undefined && hasRouteOfItsOwn(ctx.routes.hub, origin),
     sessionFor: (url, choice) => tabSessionFor(url, choice, false),
+    offItsRoute: ({ session: target, url }) => ctx.routes !== undefined && isOffItsRoute(ctx.routes.hub, url.origin, () => ctx.routes?.controller.tunnelOf(target) !== undefined),
     requestIn,
     decisionOf: (target, host) => decisionOnSession(NAME_ROUTER, askRouteOf, target, host),
     decideBeforeSend: async (target, host) => (await settledDecision(target, askRouteOf, host)).decision,

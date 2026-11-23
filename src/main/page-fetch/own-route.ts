@@ -11,3 +11,12 @@ export function hasRouteOfItsOwn (hub: Pick<RouteHub, 'isApp' | 'isRouted' | 'pr
   const profile = hub.profileFor(origin)
   return profile !== undefined && profile !== 'direct'
 }
+
+/**
+ * An installed app that is routed whose own session is not pointed at its front (`pointed` is `RouteController.tunnelOf`): the session is not made ready yet, or the app was routed a moment ago and the
+ * session is still being stopped. A request there leaves as the system does, outside the route the person gave the app, and its server sees the person's own address; a tab never sends from it, since an
+ * app's partition is served only after its session was pointed (or stopped, when it could not be), and a read does not wait for the app to start.
+ */
+export function isOffItsRoute (hub: Pick<RouteHub, 'isApp' | 'isRouted'>, origin: string, pointed: () => boolean): boolean {
+  return hub.isApp(origin) && hub.isRouted(origin) && !pointed()
+}
