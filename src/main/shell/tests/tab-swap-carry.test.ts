@@ -14,7 +14,7 @@ interface FakeWebContents extends EventEmitter {
   navigationHistory: { entries: string[], active: number, [key: string]: unknown }
   setWindowOpenHandler: ReturnType<typeof vi.fn>
   ipc: { on: ReturnType<typeof vi.fn> }
-  close: ReturnType<typeof vi.fn>
+  close: ReturnType<typeof vi.fn<() => void>>
   setAudioMuted: ReturnType<typeof vi.fn>
   isCurrentlyAudible: ReturnType<typeof vi.fn>
   send: ReturnType<typeof vi.fn>
