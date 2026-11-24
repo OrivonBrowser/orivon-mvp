@@ -185,6 +185,8 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
         // Only the confirmation on screen that still waits for its answer can be asked a question, and only one at a time.
         return id === shownId && entry?.phase === 'ask' ? await strips.open(id, spec) : null
       },
+      // The band over the panel is the only place the camera's state is shown, and only main's word moves it.
+      camera: (id, on) => { if (id === shownId) send({ type: 'camera', id, on }) },
       gone: (noRoom) => {
         if (shownId === null) return
         send({ type: 'no-panel', id: shownId, ...(noRoom ? { noRoom: true } : {}) })

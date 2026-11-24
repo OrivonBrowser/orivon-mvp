@@ -26,6 +26,8 @@ export interface PanelPlacementDeps {
   readonly gone: (noRoom: boolean) => void
   /** The panel's integration asks to connect to a USB device in the confirmation shown under `id`: the strip above the panel, answered with the device connected or null. */
   readonly chooseDevice: (id: string, spec: DeviceChoice) => Promise<string | null>
+  /** The panel's camera went on or off in the confirmation shown under `id`: the band over the panel says so. */
+  readonly camera: (id: string, on: boolean) => void
   /** Where the panel's source is read from; the registered one by default. */
   readonly source?: () => ConfirmPanelSource | null
 }
@@ -108,6 +110,7 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
         context: target.spec.setup === true ? null : { code: target.spec.code, facts: target.spec.facts, operationId: target.spec.operationId ?? target.id },
         hooks: {
           chooseDevice: async (spec) => current === target ? await deps.chooseDevice(target.id, spec) : null,
+          camera: (on) => { if (current === target) deps.camera(target.id, on) },
           key: () => { if (current === target) deps.rearm() },
           leave: () => { if (current === target) deps.leave() },
           reject: (reason) => {

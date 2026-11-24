@@ -37,7 +37,7 @@ A host:
   loopback bypass taken away, checked with `resolveProxy` before the first load, so a preconnect, WebRTC over TCP or a lookup
   reaches nothing, the verifier and the local nodes included. WebRTC is limited to proxied UDP, so with the discard proxy it reaches nothing, the spellchecker is off with its dictionary
   address on the same dead port, and a service worker's script is refused.
-- **Shows nothing and asks nothing.** Navigation away, popups, dialogs (`print()` included, by the sandbox every answer carries, which also drops the page's opener policy, so a host is never cross-origin isolated), downloads, every permission and every device are refused.
+- **Shows nothing and asks nothing.** Navigation away, popups, dialogs (`print()` included, by the sandbox every answer carries, which also drops the page's opener policy, so a host is never cross-origin isolated), downloads, every permission and every device are refused, except what an installed Account holds a grant for (a USB device it was approved, and the camera for its panel alone: see Panels).
 - **Is never attributed to a site the person browses.** Its session is no site's session, so the site's grants and the control
   channel never reach it, and the shell's own windows, history, zoom and shortcuts never see its view.
 - **Starts empty.** Removing the integration ends its host and clears every kind of data its session holds, so a later integration
@@ -89,7 +89,7 @@ Which hosts run, and when:
 A hosted integration may draw a page of its own inside the browser's window, such as the runner of a network node (`runner` in its
 declaration). A panel is never a tab and never its site's page. It is a view attached over the window,
 in the session of the integration's own host, loading a page of the pinned bundle that the host's handler answers. It therefore has
-the host's seal (the integration's origin only, the discard proxy, no permission, no device, no download) and its storage, and it
+the host's seal (the integration's origin only, the discard proxy, no permission, no device, no download; an installed Account's panel is the one exception, below) and its storage, and it
 reaches the hosted document of the same declaration through a `BroadcastChannel`, which is not a new surface. It has no
 `window.orivonIntegration`, cannot navigate or open a window, and is not counted as an open page of its site. Only the browser draws
 the frame around it and decides where the panel goes; a placement that is not whole pixels inside the window, or smaller than 64
@@ -117,6 +117,28 @@ be loaded in its session. When it declares a background instance it still has a 
 ("Running in the background", or "Failing" with the reason) over the words "This node runs as a component and has no page of its own". A
 component without a background instance offers no runner. A short window shrinks the sheet down to 320 pixels high; a window too short for
 a usable body hides the page and the sheet asks for a larger window. The sheet closes when the tab it covers navigates.
+
+### An Account's panel and the camera
+
+An installed Account may declare the camera (`camera` in its declaration, a grant of its own that the install question shows as a red
+row and the person can switch off on its page). A panel that an Account's sheet shows (a signature's, or the Account's setup) may then
+open the camera with `getUserMedia({ video })`, and only from that panel: the Account's hidden host holds the same grant and is still
+refused, because there is no sheet to say the camera is on. No question is asked when it opens, because the grant the person gave at
+install is the consent. The session answers a camera request or check yes only when all of these hold at that moment, each read again
+at every question and never remembered from an earlier one:
+
+- the session is an installed Account's and its record holds the camera grant now;
+- the question comes from the top frame of a panel that the sheet has placed and shows, so a frame inside the panel, a panel the
+  sheet has hidden or closed, and the hidden host are refused;
+- the request asks for video alone: any audio, the screen or an empty request refuses the whole request; and
+- the origin still leaves the Account a panel (it holds nothing an Account's origin may not).
+
+The band above the panel reads "Shown by <Account>" and, from the moment the browser answers the panel's camera request until the panel
+is closed or hidden, "Shown by <Account>, camera on". The words come from main, never from the panel's page, so the page cannot
+draw them away or forge them, and the camera words are a separate element that a long Account name cannot cut off. A panel the sheet
+hides while the camera is on is ended, so the line never says the camera is off while a track runs. Switching the row off closes an
+open panel and ends the host, as the USB row does, and a private window's copy follows the profile's. A request made before the sheet
+has placed the panel is refused: a panel asks on a press of its own or asks again.
 
 ### Sharing resources
 

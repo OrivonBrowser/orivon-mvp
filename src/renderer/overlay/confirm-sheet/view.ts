@@ -112,9 +112,20 @@ export function isConfirmView (value: unknown): value is ConfirmView {
 /** The line under the red Unprotected mark of a sheet whose asker's files nothing checked. */
 export const UNPROTECTED_LINE = 'This page\'s files came over plain HTTP from a server nothing could check, so anyone on the network could have changed what it asks you to pay.'
 
-/** The line over an Account's panel, so the person knows whose words they are reading. The origin is the part the browser vouches for. */
-export const shownByParts = (name: string, origin: string): { readonly name: string, readonly origin: string } => ({ name: `Shown by ${name}`, origin: `(${origin})` })
-export const shownByText = (name: string, origin: string): string => { const parts = shownByParts(name, origin); return `${parts.name} ${parts.origin}` }
+/**
+ * The line over an Account's panel, so the person knows whose words they are reading. The origin is the part the browser vouches for, and so
+ * is `camera`, which main turns on when it has answered the panel's camera request: it is a part of its own, so a long name cannot cut it.
+ */
+export const shownByParts = (name: string, origin: string, cameraOn = false): { readonly name: string, readonly camera?: string, readonly origin: string } =>
+  ({ name: `Shown by ${name}`, ...(cameraOn ? { camera: ', camera on' } : {}), origin: `(${origin})` })
+export const shownByText = (name: string, origin: string, cameraOn = false): string => { const parts = shownByParts(name, origin, cameraOn); return `${parts.name}${parts.camera ?? ''} ${parts.origin}` }
+
+/** `{ type: 'camera', id, on }` as main sends it when the panel's camera goes on or off, or undefined. */
+export function asCamera (event: unknown): { readonly id: string, readonly on: boolean } | undefined {
+  if (!isRecord(event) || event['type'] !== 'camera' || Object.keys(event).length !== 3) return undefined
+  const { id, on } = event
+  return typeof id === 'string' && typeof on === 'boolean' ? { id, on } : undefined
+}
 
 /** The caption of the box that holds an AI agent's reason for a call, and the line when it gave none. */
 export const AGENT_CAPTION = 'The AI agent says (its words, not the browser\'s)'

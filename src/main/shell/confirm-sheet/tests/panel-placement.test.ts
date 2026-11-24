@@ -37,6 +37,7 @@ function setup (options: { source?: ConfirmPanelSource | null, room?: boolean } 
   const leave = vi.fn()
   const gone = vi.fn()
   const chooseDevice = vi.fn(async (_id: string, _spec: unknown): Promise<string | null> => '0')
+  const camera = vi.fn()
   const placement = createPanelPlacement({
     parent: {} as never,
     viewBounds: () => sheet,
@@ -46,9 +47,10 @@ function setup (options: { source?: ConfirmPanelSource | null, room?: boolean } 
     reject,
     gone,
     chooseDevice,
+    camera,
     source: () => options.source === null ? null : source
   })
-  return { placement, sheet, opened, rearm, reject, leave, gone, gate, room, chooseDevice }
+  return { placement, sheet, opened, rearm, reject, leave, gone, gate, room, chooseDevice, camera }
 }
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
@@ -185,6 +187,20 @@ describe('the panel in the sheet', () => {
     chooseDevice.mockClear()
     expect(await opened[0]?.opening.hooks.chooseDevice(spec)).toBeNull()
     expect(chooseDevice).not.toHaveBeenCalled()
+  })
+
+  it('passes the panel\'s camera going on and off to the sheet under the id of the confirmation it is in, and to nobody once that sheet is over', async () => {
+    const { placement, opened, camera } = setup()
+    placement.begin('a', SPEC_WITH_PANEL)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_PANEL).top) }, 'a')
+    await settle()
+    opened[0]?.opening.hooks.camera(true)
+    opened[0]?.opening.hooks.camera(false)
+    expect(camera.mock.calls).toEqual([['a', true], ['a', false]])
+    placement.end()
+    camera.mockClear()
+    opened[0]?.opening.hooks.camera(true)
+    expect(camera).not.toHaveBeenCalled()
   })
 
   it('ends with the sheet, and a panel that finishes opening after it ended is closed at once', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { viewOf } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
-import { explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, UNPROTECTED_LINE, waitingWords } from '../view.js'
+import { asCamera, explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, shownByParts, shownByText, UNPROTECTED_LINE, waitingWords } from '../view.js'
 
 const VIEW = {
   id: 'c1',
@@ -181,5 +181,20 @@ describe('the words of a failed sheet', () => {
     expect(isConfirmView({ ...VIEW, phase: 'failed', failure: 'x', failureKind: 'browser' })).toBe(true)
     expect(isConfirmView({ ...VIEW, phase: 'failed', failure: 'x', failureKind: 'sign' })).toBe(false)
     expect(isConfirmView({ ...VIEW, phase: 'failed', failure: 'x', failureKind: 7 })).toBe(false)
+  })
+})
+
+describe('the line over an Account\'s panel', () => {
+  it('names the Account and the origin the browser vouches for, with the camera as a part of its own only while it is on', () => {
+    expect(shownByParts('Signer', 'https://signer.example')).toEqual({ name: 'Shown by Signer', origin: '(https://signer.example)' })
+    expect(shownByParts('Signer', 'https://signer.example', true)).toEqual({ name: 'Shown by Signer', camera: ', camera on', origin: '(https://signer.example)' })
+    expect(shownByText('Signer', 'https://signer.example')).toBe('Shown by Signer (https://signer.example)')
+    expect(shownByText('Signer', 'https://signer.example', true)).toBe('Shown by Signer, camera on (https://signer.example)')
+  })
+
+  it('takes the camera event main sends and nothing else', () => {
+    expect(asCamera({ type: 'camera', id: 'c1', on: true })).toEqual({ id: 'c1', on: true })
+    expect(asCamera({ type: 'camera', id: 'c1', on: false })).toEqual({ id: 'c1', on: false })
+    for (const bad of [null, 'camera', {}, { type: 'camera', id: 'c1' }, { type: 'camera', id: 1, on: true }, { type: 'camera', id: 'c1', on: 'yes' }, { type: 'camera', id: 'c1', on: true, extra: 1 }, { type: 'strip', id: 'c1', on: true }]) expect(asCamera(bad)).toBeUndefined()
   })
 })
