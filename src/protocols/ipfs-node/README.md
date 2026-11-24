@@ -29,11 +29,10 @@ site's partition only. It does not serve other peers or provide content to the n
 announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
-branch `parity-node` at `191e138` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR whole or in parts, publishes with sealed keys for a lifetime a caller names, punches holes, and on every start answers the routes that make and list keys, put a record somebody else signed, keep it, say who provides a content id and say that a name has no record only when it looked; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
+branch `parity-node` at `191e138` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys, punches holes and answers the key and name routes on every start; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
 (`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
 (`STORE_CAP_BYTES`, 8 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 512 MiB) only when `pin` is named: a node built without pinning refuses
-flags it does not know. The pins of all sites together may hold half the store, so one site's cap is an eighth of that
-budget and no one site can take it from the rest. The verifier
+flags it does not know. The verifier
 host does not trust the manifest for this. It reads `x-orivon-node-features` on the node's `/health` before each add or
 pin and answers `unavailable` when the running node does not advertise it ([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
 
@@ -50,28 +49,19 @@ arguments does not start and so does not read either. `nodeArguments` passes `--
 (`publishPlanOf` in [`config.ts`](config.ts)). The two port flags are never given together, which the node refuses; a node that follows a tunnel is given neither, because it listens and punches nowhere,
 and a build that does not declare `punch` is given `--p2p-port` as before. A relay the person names counts toward the node's two relay reservations. A build without both features
 is started as before, because a build that does not seal would keep the keys in plain. The pinned build declares both. The manifest's words are Orivon's own and say which flags a build is given
-(`publish` for `--publish`, `sealed-keys`, `punch` for `--punch-port`); the node's header says which requests it answers (`provide`, `ipns`, `sealed-keys`, `addresses`, `ipns-lifetime`, `providers`, `ipns-put`, `ipns-put-once`, `ipns-put-background`, `ipns-not-found-checked`, `relay`, `punch`). The two lists are
+(`publish` for `--publish`, `sealed-keys`, `punch` for `--punch-port`); the node's header says which requests it answers (`provide`, `ipns`, `sealed-keys`, `relay`, `punch`). The two lists are
 not compared in code: both come from the pinned build, so a manifest that names `punch` is a build that accepts `--punch-port`, and the unit test of the manifest pins the list. The verifier host reads `x-orivon-node-features` for `provide` (a root), and for `ipns` and `sealed-keys` (a key) before each announce or name and answers
 `unavailable` when the running node lacks it ([`../verifier-host/ipfs-publish.ts`](../verifier-host/ipfs-publish.ts)). The node announces
 a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, lists what a partition announces (`/orivon/provided`; each root may carry `origins`, the addresses it can be fetched from, which a pinning service is handed as a hint; the node of this build does not send them yet), makes
 and lists a site's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`): a root is checked in one site's
 partition and a key in the site's key scope (below), and a root or key of another site is refused as one never made.
 
-**A start without `--publish` still answers what only dials out.** The routes that make, list and use a key (`/orivon/ipns/keys`, `/orivon/ipns/publish`), put and keep a record somebody else signed
-(`/orivon/ipns/put`, `/orivon/ipns/kept`), say who provides a content id (`/orivon/providers/<cid>`) and report the node's state (`/orivon/publishing`) need no listener and no way to be reached, so the pinned
-build answers them on every start, and a lookup of a name's record answers 404 only when the lookup finished (`ipns-not-found-checked`). The routes that announce a root, list what is announced and say where
-the node can be dialled (`provide`, `provided`, `addresses`) stay on a node started with `--publish`, which is a start with a way to be reached and the person's yes to publishing. The words the node
-advertises differ with the start, and the host reads them from `x-orivon-node-features` before each request and answers `unavailable` for a request whose words are missing ([`../verifier-host/ipfs-publish.ts`](../verifier-host/ipfs-publish.ts), `ipfs-keep.ts`),
-so a call that needs an announce and reaches a node started without `--publish` is `unavailable` with no request made.
-
-**A node's keys are sealed, kept apart from the cache, and in a scope that clearing the cache does not change; every start of a build that seals them has them, publishing or not.** The node keeps its
+**A node's keys are sealed, kept apart from the cache, and in a scope that clearing the cache does not change.** The node keeps its
 IPNS keys and its own identity in `keys.db` beside `blocks.db`, each sealed under a secret main hands it at the start as `--key-secret <hex>` (32 to 128
-hexadecimal characters; `KEY_SECRET` in [`config.ts`](config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a node that keeps keys
-takes exactly one of the two, and `nodeArguments` gives it to every start of a build that names `sealed-keys`, with `--publish` or without (`keyedStartOf`), because the key routes answer
-on a node started without `--publish` too: a site that makes a key, lists its keys or names a folder before the person has said yes to publishing anything is answered, and the key it made is the one a later start opens, whether it publishes or not, when the secret store keeps the secret.
-The start is not given it while the person has switched announcing off. `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which main sets from the credential vault
+hexadecimal characters; `KEY_SECRET` in [`config.ts`](config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a start that keeps keys
+takes exactly one of the two, and every start of a build that names `sealed-keys` is one unless announcing is off (`keyedStartOf`). `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which main sets from the credential vault
 ([`../../main/verifier/ipfs-node-subsystem.ts`](../../main/verifier/ipfs-node-subsystem.ts), `ipfs-node-key-launch.ts`); the secret reaches the arguments of
-this start and nowhere else, and main asks the secret store for the starts that keep keys and no others (`ipfsNodeSecret` decides it by the same function, so the two cannot disagree), which is every start of the pinned build, so the first start of the node, not the first publish, is the first time the system's secret store is asked. The key routes need a second header, `x-orivon-keys`
+this start and nowhere else, and main asks the secret store for those starts only. The key routes need a second header, `x-orivon-keys`
 (`KEYS_HEADER`): a scope of 1 to 128 characters of `[A-Za-z0-9_-]` that the verifier host makes from the unhashed name of the site's partition at
 generation 0 and a salt of its own ([`../verifier-host/partition-key.ts`](../verifier-host/partition-key.ts) `keyScopeOf`), because the partition's key changes with every clear
 of cached data and every Delete. The key file's lock directory is removed at each start like the cache's (`prepareDataDir`). A key file the secret does not open is

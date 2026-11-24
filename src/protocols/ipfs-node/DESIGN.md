@@ -9,3 +9,17 @@ provisional, to be settled by measuring what a person's pins need; a different b
 **[`dialable-addresses.ts`](dialable-addresses.ts) passes on only the addresses a peer can dial, on purpose.** The node lists every address it listens on, loopback and private ones included, which say
 nothing to a peer and would tell a page how the computer is networked. What is kept is the public ones and the relay ones, at most sixteen of at most 512 characters, each naming the node's peer id, so a
 page is never handed a list of the node's choosing without limit.
+
+**Every start of a build that seals keys is given its key argument, publishing or not, on purpose.** The routes that make, list and use a key (`/orivon/ipns/keys`, `/orivon/ipns/publish`), put and keep a
+record somebody else signed (`/orivon/ipns/put`, `/orivon/ipns/kept`), say who provides a content id (`/orivon/providers/<cid>`) and report the node's state (`/orivon/publishing`) need no listener and no way to be
+reached, and the pinned build answers them on a start without `--publish`; a lookup of a name's record answers 404 only when the lookup finished (`ipns-not-found-checked`). So a site that makes a key, lists
+its keys or puts a name before the person has said yes to publishing is answered by a node that already holds its keys, and the key it made is the one a later start opens, publishing or not, when the secret store
+keeps the secret. `keyedStartOf` in [`config.ts`](config.ts) decides it from the manifest's `sealed-keys` and the person's announce switch, and `ipfsNodeSecret` in `src/main/verifier/ipfs-node-subsystem.ts` asks
+the secret store by the same function, so the two cannot disagree. The cost is that the system's secret store is asked at the node's first start, not at the first publish; a start with announcing switched off is
+given no key argument and asks nothing.
+
+**The words the node advertises depend on the start, and the host reads them before each request.** A start without `--publish` advertises `add`, `pin`, `car`, `ipns`, `sealed-keys`, `providers`, `ipns-put`,
+`ipns-not-found-checked`, `ipns-put-once`, `ipns-put-background` and `ipns-lifetime`; `--publish` adds `provide` and `addresses`, and `--punch-port` adds `punch`. The routes that announce a root, list what is
+announced and say where the node can be dialled stay on a start with `--publish`, which is a start with a way to be reached and the person's yes. The verifier host reads `x-orivon-node-features` before
+each request and answers `unavailable` for one whose words are missing ([`../verifier-host/ipfs-publish.ts`](../verifier-host/ipfs-publish.ts), `ipfs-keep.ts`), so a call that needs an announce and reaches
+a node started without `--publish` is `unavailable` with no request made.

@@ -62,9 +62,8 @@ Announcing cannot be taken back, so the order of the checks is the design.
 
 A call that ends while a step waits (the page closed, the deadline passed) is `unavailable`, and a step that ended after it does not go on.
 `namePublish(label, cid, lifetime?)` runs the same refusal rules (the label is a key the caller made, the content id one it keeps, the lifetime 1 s to a year, `name-lifetime.ts`), and, when the
-folder is not yet announced (a node that was not started to announce says nothing is), a way to be reached and the same check and yes, because naming a folder is the first word of it on the network;
-a folder already announced is named with none of them. `keyCreate(label)` makes a key in the
-node under the caller's key scope, one key per label, with no way to be reached needed: the node keeps keys on every start. `published()` lists what the caller keeps, where it is held, whether it
+folder is not yet announced, the same check and yes, because naming a folder is the first word of it on the network. `keyCreate(label)` makes a key in the
+node under the caller's key scope, one key per label. `published()` lists what the caller keeps, where it is held, whether it
 is announced or named, whether a relay is set, whether the node can be reached by peers, and who can open the sites (`reach`: `direct`, `punch`, `relay`, `checking`,
 `unreachable` or `off`, with a `reason` for `unreachable`; `punch` is the node's word that a hole is punched in a router that maps no port, and `no-public-relay` and
 `symmetric-nat` are its words for a hole that cannot be, read from `GET /orivon/provided` by [`reach.ts`](../../protocols/ipfs-node/reach.ts) each time and so following it with no
@@ -129,7 +128,7 @@ not put it to sleep, and releasing it gives it the ten minutes again. Holding st
 
 ## What a page can learn
 
-`provide` is `unavailable` when there is no way to be reached (the port switched off and no relay named), as is `namePublish` of a folder not yet announced, and every call when announcing is switched off; the router fixes the words of an error by its code, so
+`provide` is `unavailable` when there is no way to be reached (the port switched off and no relay named), and every call when announcing is switched off; the router fixes the words of an error by its code, so
 `published().relay` and `published().reach` are how a page finds out why. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
 
 ## The report
