@@ -29,7 +29,8 @@ const PROTOCOL_SITE = 'fetchbodygc.eth'
 const BODY = 'fixproto://hello/big'
 const CONCURRENT_FETCHES = 16
 const CONTROL_ROUNDS = 40
-const FREE_WITHIN_MS = 90_000
+/** Below the 30 s a page call may take, so a place that never frees ends the call with `free: false` and a failed check, never a timeout. */
+const FREE_WITHIN_MS = 20_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
