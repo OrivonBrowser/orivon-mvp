@@ -66,6 +66,22 @@ describe('"Showing the page" with the files the page asked for', () => {
     expect(showing(rest)).toMatchObject({ by: 'Orivon', detail: '5 of 7 files fetched, 2 failed; the page is starting up' })
   })
 
+  it('leaves the files the page\'s own client cancelled out of every number, so a reload never reads as a failure', () => {
+    const { waiting: _waiting, ...rest } = counts({ asked: 12, served: 7, cancelled: 5, bytes: 120_000 })
+    expect(showing(rest)).toMatchObject({ by: 'Orivon', detail: 'All 7 files fetched (117 KB); the page is starting up' })
+    expect(showing(counts({ asked: 12, served: 5, cancelled: 5 }))?.detail).toBe('Waiting for 2 of 7 files: /assets/index-5f3a.js')
+    const { waiting: _other, ...withFailure } = counts({ asked: 12, served: 6, failed: 1, cancelled: 5 })
+    expect(showing(withFailure)?.detail).toBe('6 of 7 files fetched, 1 failed; the page is starting up')
+    expect(showing(counts({ asked: 3, served: 0, cancelled: 2, waiting: '/c.js' }))?.detail).toBe('Waiting for 1 of 1 file: /c.js')
+  })
+
+  it('says no line when every file asked was cancelled, as when none was asked', () => {
+    const { waiting: _waiting, ...allLeft } = counts({ asked: 4, served: 0, cancelled: 4 })
+    const step = showing(allLeft)
+    expect(step).not.toHaveProperty('detail')
+    expect(step?.by).toBe('Orivon')
+  })
+
   it('takes the row of the last page step, else Orivon', () => {
     const first: LoadStep = { ...PAGE, by: 'Gateway one', label: 'Fetching /one' }
     const last: LoadStep = { ...PAGE, by: 'Gateway two', label: 'Fetching /two' }
