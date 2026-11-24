@@ -27,7 +27,7 @@ afterEach(() => { setProblemNoter(() => undefined) })
 async function door (): Promise<{ fixture: WalletFixture, call: (scheme: string, payloadType: string) => Promise<unknown> }> {
   const fixture = await walletFixture()
   fixture.auto.answer = 'confirm'
-  fixture.newTab(7)
+  fixture.newTab(7, SITE)
   const grants = createAccountSpecificGrants(null)
   grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: MNEMONIC_ACCOUNT_ID, accountId: fixture.accountId, label: 'Main account' }, duration: 'remembered' })
   const seat = createAccountSpecificSeat({
