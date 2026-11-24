@@ -37,7 +37,7 @@ describe('startupDomain', () => {
 
   it('lists the web pages open in the asking window, leaving out the shell\'s own pages and the new tab page', () => {
     const { handle } = domain([
-      tab('https://a.example/'), tab('orivon://settings/startup', { isInternal: true }), tab('', { isNewTab: true }),
+      tab('https://a.example/'), tab('orivon://settings/behavior', { isInternal: true }), tab('', { isNewTab: true }),
       tab('http://b.example/'), tab('ipfs://bafy/'), tab('https://a.example/')
     ])
     expect(handle({ type: 'currentPages' })).toEqual(['https://a.example/', 'http://b.example/'])

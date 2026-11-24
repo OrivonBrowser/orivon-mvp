@@ -38,6 +38,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--wink-dim);
+  scroll-margin-top: 24px;
 }
 .section > .intro + .group-label,
 .section > h2 + .group-label { margin-top: 14px; }

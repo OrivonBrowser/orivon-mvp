@@ -35,9 +35,9 @@ describe('the group of each code', () => {
 
 describe('the facts of a row', () => {
   it('are drawn from the row and the package that holds it', () => {
-    const card = { name: 'orivon.standards', title: 'Orivon Standards', builtIn: true, verified: false, hasGui: false, members: [{ type: 'standard', name: 'x', entry: 'builtin:std-ETH_0_1' }] } as PackageCard
+    const card = { name: 'orivon.components', title: 'Orivon Components', builtIn: true, verified: false, hasGui: false, members: [{ type: 'standard', name: 'x', entry: 'builtin:std-ETH_0_1' }] } as PackageCard
     const [fact] = facts([row('ETH_0_1')], [card])
-    expect(fact).toMatchObject({ code: 'ETH_0_1', group: 'Networks', meaning: 'Meaning of ETH_0_1', origin: 'Built in', on: true, locked: false, status: 'On', package: { name: 'orivon.standards', title: 'Orivon Standards' } })
+    expect(fact).toMatchObject({ code: 'ETH_0_1', group: 'Networks', meaning: 'Meaning of ETH_0_1', origin: 'Built in', on: true, locked: false, status: 'On', package: { name: 'orivon.components', title: 'Orivon Components' } })
   })
 
   it('leave the package unknown until the packages are read, and for a row no package holds', () => {
