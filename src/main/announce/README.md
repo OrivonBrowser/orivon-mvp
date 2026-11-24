@@ -12,6 +12,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 | `reach-watch.ts` | `createReachWatch`: after an announce, looks every 15 seconds, up to ten minutes, at who can open the site, records it for the report and shows the notice once per reason; waits on the node and the clock, never on the call. When the node says punching cannot work, it has the node started again to listen and tells the person only once the node listens and is still not reached |
 | `reach-source.ts` | `ReachSource`: what the announcer reads of the router and how the node started (where the router stands, a tunnel, the port, whether a hole is punched or a port mapped), filled by `index.ts` from the publish port |
 | `reach-sheet.ts` | The notice that says visitors cannot open the site, why, and what the person can do, in order: pure over the reason and the port |
+| `stops.ts` | How a call ends without an answer and is counted: `stop`, `failedWith` (a closed word of the node's reason is kept) |
 | `yes-book.ts` | The yes answers kept per (caller, content id, network), and the pinning services the sheet of each named; `clear()` forgets them all |
 | `pin-after-announce.ts` | What the announcer asks of the person's pinning service: keep a folder once announced, let it go once withdrawn, and read what it holds of each |
 | `pin-port.ts`, `release-hook.ts` | The service as announce asks of it (types), and the hook a Delete calls to let go; the IPFS package fills both |
@@ -27,7 +28,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 1. The text is a base32 CIDv1, there is a way to be reached and the person keeps published sites announced (`web3.ipfsKeepAnnounced`). A way is the
    router's port (`web3.ipfsOpenPort`, on by default) or a relay the person named (`web3.ipfsPublishRelay`, no default). With neither the call is
    `unavailable` and nothing is asked, counted as `no-way` in the report; with announcing switched off it is `unavailable` too, counted as `paused`
-   instead, and announcing is checked first. Each says why in its own words (`NO_WAY_WORDS`, `PAUSED_WORDS`).
+   instead, and announcing is checked first.
 2. The content id is a root the caller keeps in its own space. One it never imported, one another site keeps and text that is no content id
    are all `invalid`, the answer for a folder never imported, so a site cannot probe another's space. A node that cannot say what the caller
    keeps is `unavailable`, never "not kept".
@@ -54,11 +55,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 7. After a successful announce the node is watched for who can open the site (`reach-watch.ts`): every 15 seconds, up to ten minutes, the browser reads the router's
    answer and the node's (`reach.ts`), and once the node has run long enough (two minutes) and still no visitor can dial it, a sheet says so, why, and what can be
    done, in order (`reach-sheet.ts`). It is shown once per reason in a run, and it is a notice, never a question: nothing waits on it.
-   A node that says punching cannot work (`symmetric-nat` or `no-public-relay`), whether the watch or a read of `published` hears it, is started again to listen on its
-   port (`ReachSource.punchFailed`, answered by the publish port, once per run). The watch then waits for the node to run again (`settled` says false until it has) and
-   reads it as any listening node: reached, it says nothing; still not, it shows the notice of the word the node said, now with the steps that need a port it listens
-   on, after the relay: the router, a relay, the TCP port by hand, IPv6, a pinning service. The router's own two readings of a node that listens on a port nothing
-   forwards (`no-port-mapping`, `router-not-public`) are not told again after it.
+   A node that says punching cannot work is started again to listen on a port, once per run, and the notice then names the steps that need one ([`DESIGN.md`](DESIGN.md)).
 
 A call that ends while a step waits (the page closed, the deadline passed) is `unavailable`, and a step that ended after it does not go on.
 `namePublish(label, cid)` runs the same refusal rules (the label is a key the caller made, the content id one it keeps), and, when the folder is
@@ -128,20 +125,14 @@ not put it to sleep, and releasing it gives it the ten minutes again. Holding st
 
 ## What a page can learn
 
-The page is told `unavailable` when there is no way to be reached (the port switched off and no relay named), announcing is switched off, or the node cannot do what was asked.
-The router fixes the words of an error by its code, except the closed set of [`keep-words.ts`](../../protocols/verifier-host/keep-words.ts) (`../standards/page-words.ts`):
-the two switches above, no IPFS node to read from, a node that is not running, the shared space full, and content the node could not fetch in time to keep.
-The host gives each as the reason of its failure and the announcer passes a reason on only when it is exactly one of them, or begins with the words of a node that is
-down, so the node's own detail, a path, an address or a content id never reaches a page. `published().relay` and `published().reach` say the rest.
-
-`published()` is never `unavailable` for a node that runs. Until the person's first yes the node is started to add and keep content and not to announce (it advertises
-no `provide` in `x-orivon-node-features`; `../verifier/publish-port.ts` starts it to publish at the yes), so it has nothing announced to list and no keys: every folder the
-caller keeps is `held: 'this-computer'`, `announced: 'no'`, and the report counts the list as `idle`, with no reach recorded for it. A node that does not answer is still
-`unavailable`. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
+The page is told `unavailable` when there is no way to be reached, announcing is switched off, or the node cannot do what was asked, in the closed set of words of
+[`keep-words.ts`](../../protocols/verifier-host/keep-words.ts) and never the node's own detail (`../standards/page-words.ts` passes them on); `published().relay` and
+`.reach` say the rest. `published()` is never `unavailable` for a node that runs: until the first yes it is not started to publish, so each folder the caller keeps reads
+`held: 'this-computer'`, `announced: 'no'`, and the report counts the list `idle`. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
 
 ## The report
 
-`orivon://report` states the announces, withdrawals, key makings and name publishes by outcome (`paused` is announcing switched off), the lists by outcome (`idle` is a list answered while the node was not started to announce), the verdicts by
+`orivon://report` states the announces, withdrawals, key makings and name publishes by outcome (`paused` is announcing switched off), the lists by outcome (`idle`: the node was not started to announce), the verdicts by
 kind, the sheet's answers, whether a relay is set and who can open the sites (whether the port switch is on, where the router stands, `reach`, and its reason): counts and fixed words. A `keeping` block says whether announcing is on, where the secret that
 seals the node's keys stands, how the node said it keeps them, whether a plain key is left, whether the node is held, the counts of roots and names
 and the renewals by outcome, as of the node's last answer, without starting it. Only the fixed words and whole counts of an answer are carried
