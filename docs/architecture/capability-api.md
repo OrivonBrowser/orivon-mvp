@@ -1026,7 +1026,7 @@ rules, and it reaches only what the page's origin is allowed to reach. The membe
 grant (below); it is not the routed `fetch` of the section above, which reaches hosts an
 `https.connect` grant names.
 
-**The input.** A string of at most 2,048 characters, one of:
+**The input.** A string of at most 2,048 characters (a `URL` or a `Request` is not one and is `invalid`), one of:
 
 - a bare domain: `vitalik.eth`, `example.com`;
 - an `https:` or `http:` address on a name;
@@ -1036,9 +1036,11 @@ grant (below); it is not the routed `fetch` of the section above, which reaches 
 A scheme written asks that protocol. A domain with no scheme is decided as the address bar decides
 it, by the person's Name resolution priority: an integration the person placed above the built-in
 engine reads the name, and one placed below it does not. Text the address bar would search for is
-`invalid`; the read never searches. `init` takes `method` (`'GET'`, the default, or `'HEAD'`),
-`signal`, and `headers`, which may hold one key, `range`: a single byte range (`bytes=0-99`,
-`bytes=100-`, `bytes=-500`). Any other key is `invalid`.
+`invalid`; the read never searches. `init` takes `method` (exactly `'GET'`, the default, or
+`'HEAD'`; `'get'` is `invalid`), `signal`, and `headers`, a plain object whose only key is the
+lowercase `range`: a single byte range (`bytes=0-99`, `bytes=100-`, `bytes=-500`). A `Headers`
+object, a list of pairs, `Range` written with a capital and any other key are `invalid`. Only own
+data properties are read: an accessor in `init` or `headers` is `invalid` and is never run.
 
 **One pipeline.** `orivon.fetch` has no resolution, scheme, routing or verification logic of its
 own. Each step calls the function a tab calls for the same step, never a copy of it:
@@ -1056,9 +1058,11 @@ A later change to how a tab loads therefore reaches this member with no edit to 
 holds the two to the same answers.
 
 **What a read carries.** No cookies, sent or stored; no credentials; no referrer; no origin of the
-page; and no header but `range`, when the page gave one. The HTTP cache is not used. No CORS check
-is made: a site that forbids other sites to read it is read all the same. The request never asks
-the person and never shows a sheet; the grant is the decision.
+page; no protocol scope; and no header but `range`, when the page gave one. A scheme an integration
+serves only to the pages of its own scheme therefore answers `unavailable` with `platformCode`
+`opens-only`, from a page of that scheme as well. The HTTP cache is not used. No CORS check is made:
+a site that forbids other sites to read it is read all the same. The request never asks the person
+and never shows a sheet; the grant is the decision.
 
 **What it never reaches.** This computer, and the person's local network, whether named by a
 literal in any spelling or by a name that resolves there. A written `localhost`, a literal that is
@@ -1071,16 +1075,25 @@ answer; the grant's question says so.
 **The `Response`.** A web `Response`, with these meanings:
 
 - `status`, `statusText` and `headers` are as answered, except that `set-cookie`, `set-cookie2`
-  and every `x-orivon-*` header are removed.
+  and every `x-orivon-*` header are removed. `statusText` is the server's reason phrase when a
+  `Response` can carry it, else empty.
 - `body` is a stream the page reads at its own pace, and the browser sends no more than the page
   has taken. It is `null` for a HEAD read and for status 204, 205 and 304. `type` is `'default'`.
+  The browser sends at most `LIMITS.readWindowBytes` ahead of what the page has read, so a body it
+  still holds bytes of keeps its place among `LIMITS.concurrentFetches` until the page reads it to
+  its end, cancels it, or drops it and it is collected; one the browser has sent whole frees its
+  place unread.
 - `url` is the final address in page terms: `ipfs://<cid>/p`, `https://vitalik.eth/x`, an
   integration's `fixproto://hello/`. `redirected` is true only when the read followed a redirect
   the server or the scheme's integration made; a scheme endpoint's canonicalising redirect does not
   count.
 - `checked` is true only when Orivon checked the bytes against the content address the name or the
-  scheme named. An integration's own scheme and a Web2 site are never checked: `false` says nothing
-  was checked, never that a check failed, and a failed check is never answered as a `Response`.
+  scheme named: every byte the body delivers was checked before it was delivered. A check that
+  fails before the head rejects the call. A file too large for the browser to hold is checked block
+  by block as it streams, after the head, so a block that fails its check, or cannot be fetched,
+  ends the body's stream with `reset`, never a short body that reads as whole. An integration's own
+  scheme and a Web2 site are never checked: `false` says nothing was checked, never that a check
+  failed.
 - A path the content does not hold, under a name or a content address whose content was found, is
   an answer: status 404, `checked` true, no body. It is not a rejection. A Web2 server's own 404 is
   answered as the server sent it, body included, with `checked` false.
@@ -1093,13 +1106,13 @@ answer; the grant's question says so.
 |---|---|
 | `denied` | No live `fetch` grant. Asks nothing and carries no `platformCode`. |
 | `invalid` | `input` is not a string or is longer than 2,048 characters; text the address bar would search; a value that is not an address; `file:`, `data:`, `blob:`, `javascript:`, `about:` or one of the shell's own schemes; credentials in the address; a written `localhost` or a literal that is not public; a port other than the scheme's default on a name the built-in engine decides; a bad `init` (method, key, `range`, `signal`); a name the verifier called not a valid name. |
-| `unavailable` | A scheme-shaped input no installed integration serves (installing one may make it work); a page the verifier answered in place of the content, with `platformCode` the kind of page (`not-synced`, `unavailable`, `unverifiable`, `unsupported`, a `held` kind, `no-integration`, `opens-only`, or `not-found` for a name with no content to read); a name that resolves to nothing or to an inside address, and every refusal of the fences above, with no `platformCode`; more than 20 redirects; a redirect to a scheme no installed integration serves; a call from a routed app (one the person sent through its own proxy or tunnel). |
-| `unreachable` | The connection, the TLS handshake or the name lookup failed for a public address. `platformCode` is the network error. |
-| `reset` | The peer reset the connection after the head arrived. |
+| `unavailable` | A scheme-shaped input no installed integration serves (installing one may make it work); a page the verifier answered in place of the content, with `platformCode` the kind of page (`not-synced`, `unavailable`, `unverifiable`, `unsupported`, a `held` kind, `no-integration`, `opens-only`, or `not-found` for a name with no content to read); a name that resolves to nothing or to an inside address, and every refusal of the fences above, with no `platformCode`; a name on the integration path whose connection its front refused or could not make, with no `platformCode`; more than 20 redirects; a redirect to a scheme no installed integration serves; a call made by a caller that has a route of its own (an installed app that is routed, or a website with a tunnel entry of its own; a website routed only because the whole browser is has none); a read of an installed app's address while that app's session is not yet on its route, with no `platformCode`; any call made in a Worker, a forked child or the child host, which reads nothing. |
+| `unreachable` | The connection, the TLS handshake or the name lookup failed for a public address other than such a name. `platformCode` is the network error. |
+| `reset` | The peer reset the connection after the head arrived, or the body ended before its length: a block of a streamed file failed its check or could not be fetched after the head. |
 | `timeout` | No head within `LIMITS.fetchHeadMs`, or a body that sent nothing for `LIMITS.fetchBodyIdleMs`. |
 | `closed` | `signal` aborted, before the head or in the middle of the body, whose stream then errors with it. The closed set has no `AbortError`. |
 | `limit` | More than `LIMITS.concurrentFetches` reads of the origin hold an open head or body, or the control channel refused for rate. |
-| `revoked` | The grant was withdrawn while a body was open; the stream errors with it. |
+| `revoked` | The grant was withdrawn while the head was pending, which rejects the call, or while a body was open, which errors the stream with it. |
 
 **Limits** (`limits.ts`, each *provisional*): `concurrentFetches` 16, the reads of one origin with
 an open head or body; `fetchHeadMs` 90 seconds, which covers the 30 seconds the browser may hold a
@@ -1119,9 +1132,11 @@ being read by other sites, never reach this computer or the local network, and l
 which names the person's resolvers answer. The call checks what was granted, not what the manifest
 declares.
 
-**What this build leaves out.** A call from a routed app answers `unavailable`, since a read made
-for it through a tab's session would leave outside the route the person gave that app.
-Workers and the child host have no `fetch` member. Methods other than GET and HEAD, and request
+**What this build leaves out.** A call from a caller that has a route of its own answers
+`unavailable`, since a read made for it through a tab's session would leave outside that route.
+`orivon.fetch` is a call of the page's own: in a Worker, in a child process the page forked and in
+the child host it is present but always rejects `unavailable` at once, reads nothing and carries no
+`platformCode`, as `orivon.pay` does from a forked child. Methods other than GET and HEAD, and request
 headers other than `range`, are not offered. The person's choice to load a held name anyway is
 never applied to a read: the name answers `unavailable` with the kind `held`. A name under a domain
 found for a proxy answers `unavailable` off that proxy. A port other than 80 for `http:` and 443 for
