@@ -14,6 +14,7 @@ import type { FixtureServer } from '../support/qa-helpers.js'
 import { startIngest } from '../support/telemetry-ingest.js'
 import type { Ingest } from '../support/telemetry-ingest.js'
 import { delay, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { readReportPreview } from '../support/report-preview.js'
 
 const SHOTS_DIR = process.env['ORIVON_UI_SHOTS_DIR']
 const TOP_LEVEL = ['schema', 'reportId', 'description', 'contact', 'version', 'crash', 'diagnostics', 'log', 'page', 'dump']
@@ -58,7 +59,7 @@ async function shoot (page: Page, name: string): Promise<void> {
   }
 }
 
-const previewOf = async (page: Page): Promise<Record<string, unknown>> => JSON.parse(await page.locator('#report-preview').textContent() ?? '{}') as Record<string, unknown>
+const previewOf = async (page: Page): Promise<Record<string, unknown>> => (await readReportPreview(page)).report ?? {}
 
 /** Waits until the preview, which main rebuilds shortly after each change, satisfies `ok`. */
 async function previewWhere (page: Page, ok: (report: Record<string, unknown>) => boolean): Promise<Record<string, unknown>> {

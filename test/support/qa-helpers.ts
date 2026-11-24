@@ -33,7 +33,7 @@ export async function startServer (handler: (req: IncomingMessage, res: ServerRe
  * and the panel wraps the path onto another line when it is long. */
 export function systemTempFolder (prefix: string): string {
   const root = process.platform !== 'win32' && existsSync('/tmp') ? '/tmp' : tmpdir()
-  return realpathSync(mkdtempSync(join(root, prefix)))
+  return realpathSync.native(mkdtempSync(join(root, prefix)))
 }
 
 export function html (res: ServerResponse, body: string, status = 200): void {

@@ -123,9 +123,10 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       const entered = await waitForTab(chrome, { address: `ipfs://${partialRoot}/`, title: 'Partial app' }, 60_000)
       check(`the app opened (${JSON.stringify(entered.info)})`, entered.ok)
       check(`the capability switched on is granted (${JSON.stringify(savedGrants(userData, partialOrigin))})`, await waitFor(() => JSON.stringify(savedGrants(userData, partialOrigin)) === '["fs"]', 20_000))
-      await waitFor(() => savedCodeGrants(userData, partialOrigin).length > 0, 20_000)
+      // The code grants are saved after the capability ones, so a read the moment the capability shows is read too early.
+      const savedAny = await waitFor(() => savedCodeGrants(userData, partialOrigin).length > 0, 20_000)
       const kept = savedCodeGrants(userData, partialOrigin)
-      check(`only the score group is granted, remembered and marked as asked at install (${JSON.stringify(kept)})`, kept.length === 1 && kept[0]?.row.startsWith('WEB3_SCORE_0_1/') === true && kept[0].askedAtInstall)
+      check(`only the score group is granted, remembered and marked as asked at install (${JSON.stringify(kept)})`, savedAny && kept.length === 1 && kept[0]?.row.startsWith('WEB3_SCORE_0_1/') === true && kept[0].askedAtInstall)
       const url = `${partialOrigin}/`
       await startUse(running, url, ['WEB3_SCORE_0_1'])
       const granted = await useOutcome(running, url)
@@ -148,8 +149,9 @@ it('[app:first-visit-declared-codes] asks for the groups of the codes a site dec
       await answerQuestion(running, 'Grant all')
       const allEntered = await waitForTab(chrome, { address: `ipfs://${allRoot}/`, title: 'All app' }, 60_000)
       check(`Grant all lets the app in (${JSON.stringify(allEntered.info)})`, allEntered.ok)
+      const savedAll = await waitFor(() => savedCodeGrants(userData, allOrigin).length === rows.length - 1, 20_000)
       const everything = savedCodeGrants(userData, allOrigin)
-      check(`every group of both codes is granted and remembered (${JSON.stringify(everything)})`, await waitFor(() => savedCodeGrants(userData, allOrigin).length === rows.length - 1, 20_000) && everything.every((grant) => grant.askedAtInstall))
+      check(`every group of both codes is granted and remembered (${JSON.stringify(everything)})`, savedAll && everything.every((grant) => grant.askedAtInstall))
       const allUrl = `${allOrigin}/`
       await startUse(running, allUrl, STANDARDS)
       const all = await useOutcome(running, allUrl)

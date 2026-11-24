@@ -162,7 +162,8 @@ describe('a manual proxy', () => {
     expect(world.applied).toBe(0)
     expect(mirror.config()).toEqual({ mode: 'system' })
     expect(mirror.status()).toEqual({ source: 'gnome', mode: 'manual', state: 'system', reason: 'disagrees' })
-    expect(lines).toEqual(['[route] system proxy: left to the system (gnome, manual, disagrees)'])
+    expect(lines.filter((line) => !line.startsWith('[route] check differs'))).toEqual(['[route] system proxy: left to the system (gnome, manual, disagrees)'])
+    expect(lines.filter((line) => line.startsWith('[route] check differs (gnome, manual, plain copy'))).toHaveLength(2)
     mirror.stop()
   })
 

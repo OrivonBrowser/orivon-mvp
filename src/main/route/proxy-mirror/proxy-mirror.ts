@@ -16,10 +16,11 @@ import { within } from '../within.js'
 import { bridgeCarries, bridgeConfigFor } from './bridge-mode.js'
 import { BASE_CANARIES, baseCanaries, exceptionCanaries } from './canaries.js'
 import { createDiscoveredScript } from './discovered-script.js'
+import { CALL_MS, createMirrorChecker } from './mirror-check.js'
 import { mirroredConfig, mirroredScriptConfig } from './mirrored-config.js'
 import { STAY_REASON, statusWords } from './mirror-status.js'
 import type { MirrorCheck, MirrorConfigKind, MirrorProbe, MirrorStatus } from './mirror-status.js'
-import type { ConfigFacts, Decision, MirrorPass, ProxyMirror, ProxyMirrorDeps, Verdict } from './mirror-types.js'
+import type { ConfigFacts, Decision, MirrorPass, ProxyMirror, ProxyMirrorDeps } from './mirror-types.js'
 import { leftToComputer } from './name-routing.js'
 import type { NameRouting } from './name-routing.js'
 import { createNameComposer } from './name-script.js'
@@ -40,8 +41,6 @@ export const ANSWERS_QUIET_MS = 2 * READ_EVERY_MS
 export const PROBE_FRESH_MS = 5 * ANSWER_EVERY_MS
 /** How long the first read and check may hold the start of the browser. */
 export const START_BOUND_MS = 6_000
-/** How long one question to a session, or one set of the check session, may take. */
-const CALL_MS = 5_000
 /** How long a fetched script is used before it is fetched again: Chromium notices an edit of a script at the same address very late, if ever. */
 export const SCRIPT_EVERY_MS = 30 * 60_000
 /** The least time between two fetches that a change in Chromium's answers, or a failed fetch, starts. */
@@ -107,13 +106,9 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   let stopped = false
   let timers: Array<ReturnType<typeof setInterval>> = []
 
-  const ask = async (question: (url: string) => Promise<string>, url: string): Promise<string | undefined> => {
-    try {
-      return (await within(question(url), CALL_MS, 'a session did not answer')).trim()
-    } catch {
-      return undefined
-    }
-  }
+  /** Judges a candidate config against Chromium's own answer, and says in the log each check that found a difference. */
+  const checker = createMirrorChecker({ source: deps.source, systemAnswer: deps.systemAnswer, check: deps.check, stopped: () => stopped, log })
+  const { ask, check } = checker
 
   /** Chromium's own answer for the ordinary addresses, kept as the probe when no read has come in since it was asked. */
   async function sample (): Promise<string> {
@@ -132,19 +127,6 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   function published (): MirrorStatus {
     const current = interim ?? status
     return current.mode === 'detect' ? { ...current, probe: probeNow() } : current
-  }
-
-  /** How a session set to `config` answers beside Chromium's own for `urls`. A real difference outweighs a question that got no answer. */
-  async function check (config: SystemProxyConfig, urls: readonly string[]): Promise<Verdict> {
-    if (stopped) return 'unanswered'
-    try {
-      await within(deps.check.set(config), CALL_MS, 'the check session was not set')
-    } catch {
-      return 'unanswered'
-    }
-    const pairs = await Promise.all(urls.map(async (url) => await Promise.all([ask(deps.systemAnswer, url), ask(deps.check.answer, url)])))
-    if (pairs.some(([system, copy]) => system !== undefined && copy !== undefined && system !== copy)) return 'differs'
-    return pairs.some(([system, copy]) => system === undefined || copy === undefined) ? 'unanswered' : 'agrees'
   }
 
   /** What a script of Orivon's own would be made from for `settings`, or undefined where nothing is composed: no name front, settings that cannot be carried, a search for a script that may find one, a script not fetched. */
@@ -184,8 +166,12 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   async function decide (settings: SystemSettings, read: () => Promise<SystemSettings>, keepable: boolean): Promise<Decision> {
     let current = settings
     let checked: MirrorCheck = 'skipped'
+    checker.begin()
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (attempt === 1) current = await read()
+      if (attempt === 1) {
+        current = await read()
+        checker.rechecking()
+      }
       if (current.kind === 'unreadable' && attempt === 0 && keepable) return 'kept'
       // A difference that stays means Chromium's session may hold another text than the fetch did: it is made to read the script again.
       if (current.kind === 'script' && attempt === 1) {
@@ -195,14 +181,16 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       const own = composed(current)
       if (own === undefined && (current.kind === 'manual' || current.kind === 'script') && composerRefuses(current)) return { config: SYSTEM, reason: 'unsupported', mode: current.kind, facts: { ...SYSTEM_FACTS, check: checked } }
       if (own !== undefined) {
-        const verdict = await check(own.config, own.urls)
+        const verdict = await check(own.config, own.urls, { mode: current.kind, candidate: 'composed' })
         checked = verdict
         if (verdict === 'agrees') return { config: own.config, reason: 'copied', mode: current.kind, facts: { config: 'composed', composedFrom: own.from, check: verdict, bytes: composer.sizeOf(own.config) ?? 0 }, base: own.base, ...(current.kind === 'manual' ? { copy: mirroredConfig(current) as SystemProxyConfig } : {}) }
         if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
-        // A composed script that does not agree is not kept for a setting that has no copy to fall back on: the next pass tries it again. Where the bridge listens, a manual or script setting whose script still differs after a fresh read is the bridge's, never the plain copy that has no name front in it.
-        const bridgeUp = deps.bridgePort?.() !== undefined
-        if ((current.kind !== 'manual' && current.kind !== 'script') || (bridgeUp && attempt === 1)) return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict } }
-        if (bridgeUp) continue
+        // A composed script whose answers differ is checked once more after a fresh read, since the settings may have moved between the read and the question. Where it differs again it is not kept for a setting that has no plain copy to fall back on (the next pass tries it again), and where the bridge listens a manual or script setting is the bridge's, never the plain copy that has no name front in it.
+        const plainCopyNext = (current.kind === 'manual' || current.kind === 'script') && deps.bridgePort?.() === undefined
+        if (!plainCopyNext) {
+          if (attempt === 1) return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict } }
+          continue
+        }
       }
       if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind, facts: { ...SYSTEM_FACTS, check: checked } }
       const config = current.kind === 'manual' ? mirroredConfig(current) : scriptConfig(current.url)
@@ -210,7 +198,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
         if (current.kind === 'script') return { config: SYSTEM, reason: 'unfetched', mode: 'script', facts: { ...SYSTEM_FACTS, check: checked } }
         continue
       }
-      const verdict = await check(config, [...BASE_CANARIES, ...exceptionCanaries(current.kind === 'manual' ? current.exceptions : [])])
+      const verdict = await check(config, [...BASE_CANARIES, ...exceptionCanaries(current.kind === 'manual' ? current.exceptions : [])], { mode: current.kind, candidate: 'copied' })
       if (verdict === 'agrees') return { config, reason: 'copied', mode: current.kind, facts: { config: 'copied', check: checked === 'skipped' ? verdict : checked } }
       checked = verdict
       if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
@@ -313,7 +301,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   function bridgeNow (): SystemProxyConfig | undefined {
     const port = deps.bridgePort?.()
     if (port === undefined) return undefined
-    const hosts = deps.developerHosts?.() ?? []
+    const hosts = [...new Set([...deps.developerHosts?.() ?? [], ...deps.launchMapped?.() ?? []])]
     const key = JSON.stringify([port, hosts])
     if (bridge?.key !== key) {
       bridge = { key, config: bridgeConfigFor(port, hosts) }
@@ -386,7 +374,9 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       await retryApply()
       return answers
     }
-    const outcome = viaBridge(await decide(settings, read, applied !== SYSTEM && answers === lastAnswers), JSON.stringify([settings, scriptVersion]))
+    const decision = await decide(settings, read, applied !== SYSTEM && answers === lastAnswers)
+    checker.report()
+    const outcome = viaBridge(decision, JSON.stringify([settings, scriptVersion]))
     if (stopped) return undefined
     if (outcome === 'kept') {
       // Nothing was decided, and a router that moved has been followed: a pass that is kept must not start again at once for it.

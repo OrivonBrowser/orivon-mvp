@@ -25,10 +25,10 @@ import { join, resolve } from 'node:path'
 import { attachCollectors, holdEvidence } from './qa-evidence.mjs'
 import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitForChromeView } from './smoke-helpers.mjs'
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
-import { noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal } from './launch-env.mjs'
+import { largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal } from './launch-env.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
 
-export { noFocusDefault, visibleDesktopRefusal }
+export { largerThanScreenDefault, noFocusDefault, visibleDesktopRefusal }
 
 /**
  * The minimal shape registerLaunchForTeardown/closeElectron actually call --
@@ -243,6 +243,10 @@ export async function launchElectron ({
   // someone who runs them without xvfb-run, on a platform with no virtual
   // display at all (docs/development/setup.md).
   if (env['ORIVON_WINDOW_NO_FOCUS'] === undefined) env['ORIVON_WINDOW_NO_FOCUS'] = noFocusDefault(process.platform, env)
+  // On macOS the window may be taller than the screen, as it already can be elsewhere: a runner's display is 768 high, and
+  // the 800 the specs ask of `prepareWindow` would be cut to about 737 there. A caller that wants the real cap sets '0'.
+  const larger = largerThanScreenDefault(process.platform)
+  if (env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] === undefined && larger !== undefined) env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] = larger
   // The same for the Ethereum light client: off unless a caller turns it on,
   // so no test run contacts a mainnet RPC or beacon API. Every real `.eth`
   // name then fails closed; fixture names still load in a test build.

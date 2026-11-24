@@ -8,8 +8,32 @@ describe('the suffixes of a DNS domain', () => {
     expect(devolved('example.com')).toEqual(['example.com'])
   })
 
-  it('are the domain alone where it is one label', () => {
+  it('are the domain alone where it is one label, even when that label is a suffix of its own', () => {
     expect(devolved('corp')).toEqual(['corp'])
+    expect(devolved('lan')).toEqual(['lan'])
+  })
+
+  it('stop before a parent that is a public suffix, a private one included, so nobody can register the name a script is fetched from', () => {
+    // An Azure machine's primary suffix: `cloudapp.net` is a private suffix of the public suffix list, so `wpad.cloudapp.net` is registrable by anyone.
+    expect(devolved('abcdefghijklmnopqrstuvwxyz.jx.internal.cloudapp.net')).toEqual([
+      'abcdefghijklmnopqrstuvwxyz.jx.internal.cloudapp.net', 'jx.internal.cloudapp.net', 'internal.cloudapp.net'
+    ])
+    expect(devolved('internal.cloudapp.net')).toEqual(['internal.cloudapp.net'])
+    // An ICANN suffix of two labels.
+    expect(devolved('corp.example.co.uk')).toEqual(['corp.example.co.uk', 'example.co.uk'])
+    expect(devolved('example.co.uk')).toEqual(['example.co.uk'])
+    // A site-hosting suffix.
+    expect(devolved('team.github.io')).toEqual(['team.github.io'])
+  })
+
+  it('keep the domain the computer names even when it is a public suffix, and say nothing of its parents', () => {
+    expect(devolved('cloudapp.net')).toEqual(['cloudapp.net'])
+    expect(devolved('co.uk')).toEqual(['co.uk'])
+  })
+
+  it('keep a corporate parent that is the registrable domain, not a suffix', () => {
+    expect(devolved('dept.corp.example.com')).toEqual(['dept.corp.example.com', 'corp.example.com', 'example.com'])
+    expect(devolved('ad.corp.example.co.uk')).toEqual(['ad.corp.example.co.uk', 'corp.example.co.uk', 'example.co.uk'])
   })
 
   it('are written in lower case without the dots at its ends', () => {
@@ -33,6 +57,12 @@ describe('where a proxy script is looked for', () => {
       'http://wpad.dept.corp.example.com/wpad.dat', 'http://wpad.corp.example.com/wpad.dat', 'http://wpad.example.com/wpad.dat'
     ])
     expect(wpadCandidates({ dhcp: [], domains: ['dept.corp.example.com'], devolve: false })).toEqual(['http://wpad.dept.corp.example.com/wpad.dat'])
+  })
+
+  it('never asks for wpad under a public suffix, not even where the system devolves', () => {
+    expect(wpadCandidates({ dhcp: [], domains: ['abcdefghijklmnopqrstuvwxyz.jx.internal.cloudapp.net'], devolve: true })).toEqual([
+      'http://wpad.abcdefghijklmnopqrstuvwxyz.jx.internal.cloudapp.net/wpad.dat', 'http://wpad.jx.internal.cloudapp.net/wpad.dat', 'http://wpad.internal.cloudapp.net/wpad.dat'
+    ])
   })
 
   it('is each domain in turn, with an address named twice looked for once', () => {

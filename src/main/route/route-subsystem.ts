@@ -78,6 +78,7 @@ import { RouteStore } from './route-store.js'
 import { profileIsolationSecret } from './isolation-secret.js'
 import { startDeadEnd } from './dead-end.js'
 import { launchedDeadEnd, releaseAppRequests, setLaunchDeadEnd } from './launch-dead-end.js'
+import { launchMappedHosts } from './launch-mapped-hosts.js'
 import { holdForFirstNameTable } from './first-name-table.js'
 import { createProxiedLookup, providerFor } from './name-relay/proxied-lookup.js'
 import { setNameLookupForgetter } from './name-relay/lookup-forget.js'
@@ -257,7 +258,8 @@ export const routeSubsystem: Subsystem = {
       check: { set: async (config) => { await systemCheckSession().setProxy(config) }, answer: async (url) => await systemCheckSession().resolveProxy(url) },
       apply: async () => await routes.controller.systemChanged(),
       routing: nameRouting, environment: process.env,
-      bridgePort: () => integrationFronts.bridge()?.port, developerHosts: () => devEthNames().names
+      bridgePort: () => integrationFronts.bridge()?.port, developerHosts: () => devEthNames().names,
+      launchMapped: () => launchMappedHosts(app.commandLine.getSwitchValue('host-resolver-rules'))
     })
     setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds(), bridge: integrationFronts.bridgeReading() }))
     // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.

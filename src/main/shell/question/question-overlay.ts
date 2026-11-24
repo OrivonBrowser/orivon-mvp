@@ -162,7 +162,7 @@ function idOf (payload: unknown): string | undefined {
 }
 
 export function createQuestionPanel (name: string, now: () => number = Date.now): (win: OverlayWindow) => OverlayHandler {
-  return ({ window, close, send }) => {
+  return ({ window, close, send, room }) => {
     let shownId: string | null = null
     // The guard counts from the page drawing the question, never from the show: the page loads cold, so the show can come long before anything is on screen.
     let shownAt: number | null = null
@@ -192,8 +192,10 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         const view = viewOf(entry.id, entry.spec)
         const { switched, picked, amounts } = entry
         const live = liveDoublePress(entry.spec, switched)
+        const roomNow = room?.()
         return {
           ...view,
+          ...(roomNow === undefined ? {} : { room: roomNow }),
           doublePress: live,
           doubleNote: doublePressNote(entry.spec, live),
           ...(view.choices === undefined || (switched === undefined && amounts === undefined) ? {} : { choices: view.choices.map((choice) => ({ ...choice, ...(switched === undefined ? {} : { on: choice.fixed === true || switched.has(choice.id) }), ...(choice.amount === undefined || !amounts?.has(choice.id) ? {} : { amount: { ...choice.amount, value: amounts.get(choice.id) ?? null } }) })) }),
@@ -292,8 +294,10 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         return undefined
       },
 
-      // A resize or a layout change moves the panel under the person's pointer: the guard starts over.
+      // A resize or a layout change moves the panel under the person's pointer: the guard starts over, and the page is told the room the window now leaves it.
       moved: () => {
+        const roomNow = room?.()
+        if (shownId !== null && roomNow !== undefined) send({ type: 'room', room: roomNow })
         if (shownId === null || shownAt === null) return
         shownAt = now()
         disarm()
