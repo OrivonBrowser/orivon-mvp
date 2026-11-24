@@ -1,15 +1,15 @@
-/* The palette and the face of the Play with Ownership look: `--pwo-*` tokens in both themes, switched by the same OS-level setting as the shell's
-   (tokens.css), and the bundled condensed face. They are declared on the two places that draw the look, the Integrations section's body
-   (pages/integrations/play.css) and Settings' sidebar (pages/settings/sidebar.css), so neither keeps a copy of the values. Every other part of
-   Settings keeps the shell's tokens. The face is bundled (assets/fonts/) and used for titles, headings and tile names only: body text stays the
-   shell's font. */
+/* The Play with Ownership look of the Integrations section's body: a palette of `--pwo-*` tokens in both themes, switched by the same OS-level setting as the
+   shell's (tokens.css), declared on `.integrations-body` only; every other part of Settings, the sidebar included, keeps the shell's tokens. The condensed
+   face is bundled (assets/fonts/) and used for titles, headings and tile names only: `--pwo-cond` names it for that body and for the group headings of
+   Settings' sidebar (pages/settings/sidebar.css). Body text stays the shell's font. */
 
 @font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 500; font-display: swap; src: url('../../assets/fonts/barlow-semi-condensed-latin-500-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url('../../assets/fonts/barlow-semi-condensed-latin-600-normal.woff2') format('woff2'); }
 @font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url('../../assets/fonts/barlow-semi-condensed-latin-700-normal.woff2') format('woff2'); }
 
-.integrations-body, .sidebar {
-  --pwo-side: #d6e0ea;
+.integrations-body, .sidebar { --pwo-cond: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif; }
+
+.integrations-body {
   --pwo-panel: #f6f9fc;
   --pwo-raised: #ffffff;
   --pwo-well: #e2e9f1;
@@ -20,17 +20,13 @@
   --pwo-onacc: #ffffff;
   --pwo-play: #18b98c;
   --pwo-onplay: #04211a;
-  /* The amber of an item that needs attention: deepened in the light theme, where the plain amber is under 3:1 on the sidebar. */
-  --pwo-amber: #c2610a;
   --pwo-glow: rgba(10, 95, 184, 0.3);
   --pwo-hover: rgba(10, 95, 184, 0.09);
   --pwo-shadow: 0 12px 28px rgba(22, 44, 78, 0.22);
-  --pwo-cond: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
-  .integrations-body, .sidebar {
-    --pwo-side: #0b121b;
+  .integrations-body {
     --pwo-panel: #172231;
     --pwo-raised: #1d2a3b;
     --pwo-well: #0e1621;
@@ -41,7 +37,6 @@
     --pwo-onacc: #04111f;
     --pwo-play: #2bd4a4;
     --pwo-onplay: #04211a;
-    --pwo-amber: #f5a524;
     --pwo-glow: rgba(62, 166, 255, 0.42);
     --pwo-hover: rgba(62, 166, 255, 0.1);
     --pwo-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);

@@ -9,10 +9,11 @@ import { BodyHost, pageTitle } from './body-host.js'
 import type { Row, Section } from './model.js'
 import { attentionDot, groupLabelFor, NAV_ICON } from './nav.js'
 import { packageRowSections } from './package-rows.js'
-import { pathFor, placeFor, rowFromHash } from './router.js'
+import { pathFor, placeFor, rowFromHash, sectionFor } from './router.js'
 import { renderRow } from './rows.js'
 import { searchRows } from './search.js'
 import { sectionsFor } from './sections/index.js'
+import { mountSidebarResize } from './sidebar-resize.js'
 import { SettingsState } from './state.js'
 
 const state = new SettingsState()
@@ -34,6 +35,8 @@ const bodies = new BodyHost(content, {
 let sections: readonly Section[] = []
 let current: Section = { id: '', title: '', rows: [] }
 let highlight: string | null = null
+// The group heading to bring into view when the page next draws a section: the address asked for one (a moved section's old name).
+let revealGroup: string | null = null
 
 /** A section's rows, one `.card` per group when its rows carry one (a muted
  * heading above each card, reading the way the sidebar's own group labels
@@ -150,6 +153,11 @@ function render (): void {
     row?.classList.add('flash')
     highlight = null
   }
+  if (revealGroup !== null) {
+    const heading = [...content.querySelectorAll<HTMLElement>('.group-label')].find((each) => each.textContent === revealGroup)
+    heading?.scrollIntoView({ block: 'start' })
+    revealGroup = null
+  }
 }
 
 /** Shows a section, optionally scrolled to and marking one of its rows, or at a place of its own when it has a body. */
@@ -162,7 +170,7 @@ function go (section: Section, rowId?: string, rest = ''): void {
   bodies.arrive(section, rest)
   highlight = rowId ?? null
   render()
-  if (rowId === undefined || section.body !== undefined) content.scrollTop = 0
+  if ((rowId === undefined && revealGroup === null) || section.body !== undefined) content.scrollTop = 0
 }
 
 /** An address ending `#<row id>` (Clear browsing data's shortcut) shows that row, marks it and gives it the keyboard. The hash is then dropped, so asking for the same row again is a new navigation. */
@@ -181,11 +189,14 @@ async function start (): Promise<void> {
   sections = sectionsFor(state)
   for (const section of sections) section.watchAttention?.((needs) => { bodies.watch(section, needs) }, () => bodies.shows(section))
   state.onShowSection((id, rest) => {
-    const section = sections.find((each) => each.id === id)
-    if (section !== undefined) go(section, undefined, rest)
+    const asked = sectionFor(id, sections)
+    if (asked === undefined) return
+    revealGroup = asked.group
+    go(asked.section, undefined, rest)
   })
   const first = placeFor(location.pathname, sections, location.search, location.hash)
   current = first.section
+  revealGroup = first.group
   bodies.arrive(first.section, first.rest)
   search.addEventListener('input', render)
   search.addEventListener('keydown', (event) => {
@@ -204,6 +215,7 @@ async function start (): Promise<void> {
   window.addEventListener('popstate', () => {
     const back = placeFor(location.pathname, sections, location.search, location.hash)
     current = back.section
+    revealGroup = back.group
     bodies.arrive(back.section, back.rest)
     search.value = ''
     render()
@@ -251,13 +263,13 @@ async function start (): Promise<void> {
 
   if (first.canonicalPath !== null) history.replaceState(null, '', first.canonicalPath)
 
-  document.getElementById('app')?.append(
-    h('div', { className: 'layout' },
-      h('nav', { className: 'sidebar' },
-        h('div', { className: 'sidebar-head' }, gearIcon(), h('h1', { textContent: 'Settings' })),
-        h('label', { className: 'sfield' }, searchGlassIcon(), search),
-        h('div', { className: 'nav-scroll' }, nav)),
-      content))
+  const sidebar = h('nav', { className: 'sidebar' },
+    h('div', { className: 'sidebar-head' }, gearIcon(), h('h1', { textContent: 'Settings' })),
+    h('label', { className: 'sfield' }, searchGlassIcon(), search),
+    h('div', { className: 'nav-scroll' }, nav))
+  const layout = h('div', { className: 'layout' }, sidebar, content)
+  mountSidebarResize(layout, sidebar)
+  document.getElementById('app')?.append(layout)
   render()
   showRowFromHash()
   window.addEventListener('hashchange', showRowFromHash)

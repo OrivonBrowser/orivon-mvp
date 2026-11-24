@@ -119,7 +119,7 @@ it('turns the Home button on and off from Settings with no restart, and refuses 
   const { app, chrome } = await launchShell({ seedProfile: settingsJson({ 'home.url': `${server.origin}/home`, 'toolbar.home': true }) })
   try {
     expect(await waitFor(async () => await homeShown(chrome))).toBe(true)
-    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/startup') })
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/behavior') })
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
     await settings.waitForSelector('#row-home-url input.text')
