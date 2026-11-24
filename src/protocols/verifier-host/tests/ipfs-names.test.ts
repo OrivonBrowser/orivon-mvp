@@ -73,6 +73,13 @@ function put (reply: Reply): Extract<IpfsPublished, { readonly op: 'name-put' }>
   return reply.published
 }
 
+/** The answer to a put that was taken: the verdict `ok` and what it carries. */
+function taken (reply: Reply): Extract<IpfsPublished, { readonly op: 'name-put', readonly verdict: 'ok' }> {
+  const answer = put(reply)
+  if (answer.verdict !== 'ok') throw new Error('expected the put to be taken')
+  return answer
+}
+
 function failure (reply: Reply): { failure: string, reason: string } {
   if (reply.ok) throw new Error('expected a failure')
   return reply
@@ -101,7 +108,7 @@ describe('putting a record a site signed', () => {
   it('puts it once and keeps nothing when no period is asked, and says what the node did', async () => {
     const { host, node, network } = await started()
     const { name, record } = await signed(4)
-    const answer = put(await ask(host, { op: 'name-put', name, record }))
+    const answer = taken(await ask(host, { op: 'name-put', name, record }))
     expect(answer).toMatchObject({ verdict: 'ok', sequence: 4, checked: 'network', put: 'done', peers: 1 })
     expect(answer.validUntil).toBeGreaterThan(Date.now() + 47 * HOUR)
     expect(node.puts).toEqual([{ name, sequence: 4, republishSeconds: 0, background: true }])
@@ -125,7 +132,7 @@ describe('putting a record a site signed', () => {
     const { host, node } = await started()
     node.setPending(true)
     const { name, record } = await signed(2)
-    const answer = put(await ask(host, { op: 'name-put', name, record, every: 7200 }))
+    const answer = taken(await ask(host, { op: 'name-put', name, record, every: 7200 }))
     expect(answer).toMatchObject({ verdict: 'ok', put: 'pending' })
     expect(answer.peers).toBeUndefined()
     const before = await ask(host, { op: 'name-kept' })
