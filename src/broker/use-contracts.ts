@@ -188,7 +188,7 @@ export interface UseAuthorization {
   readonly caller: Principal
   readonly code: string
   readonly fn: string
-  /** Milliseconds since the epoch: now plus the function's own deadline, never more than `USE_LIMITS.maxCallMs`. */
+  /** Milliseconds since the epoch: now plus the function's own deadline, never more than `USE_LIMITS.maxCallMs`; `NO_DEADLINE` (`Infinity`) for a function that declares none. */
   readonly deadlineAt: number
   /** False once the group was revoked, so a result that arrives late can still be refused. */
   stillGranted (): boolean

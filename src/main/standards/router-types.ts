@@ -17,6 +17,7 @@ import type { Billing } from './who-pays.js'
  */
 export interface ProviderContext {
   readonly depth: number
+  /** Milliseconds since the epoch at which the call is over; `NO_DEADLINE` (`Infinity`) for a function of an Account that declares none, which no timer may be armed from. */
   readonly deadlineAt: number
   readonly signal: AbortSignal
   /**

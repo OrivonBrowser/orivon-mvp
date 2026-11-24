@@ -78,7 +78,6 @@
         "kind": "bytes",
         "maxBytes": 65
       },
-      "deadlineMs": 60000,
       "effect": "account"
     },
     "signTypedData": {
@@ -96,7 +95,6 @@
         "kind": "bytes",
         "maxBytes": 65
       },
-      "deadlineMs": 60000,
       "effect": "account"
     },
     "signTransaction": {
@@ -170,7 +168,6 @@
         "kind": "bytes",
         "maxBytes": 66560
       },
-      "deadlineMs": 60000,
       "effect": "account"
     },
     "signTransactions": {
@@ -223,7 +220,6 @@
         },
         "maxItems": 256
       },
-      "deadlineMs": 60000,
       "effect": "account"
     },
     "sendSeries": {
@@ -406,7 +402,6 @@
           }
         }
       },
-      "deadlineMs": 60000,
       "effect": "account"
     },
     "seriesStatus": {

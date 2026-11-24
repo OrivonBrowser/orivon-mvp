@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chainReader } from '../chain-reader.js'
+import { chainReader, readMs } from '../chain-reader.js'
 import type { ChainReaderDeps } from '../chain-reader.js'
 import type { ProvenRead } from '../../standards/builtin-providers/eth-net.js'
 
@@ -91,5 +91,27 @@ describe('the reads of one judgement', () => {
     expect(reply).toEqual({ kind: 'lookup', proven: false })
     expect(seen[0]?.[0]).toMatchObject({ from: '0x2222222222222222222222222222222222222222' })
     expect(seen[0]?.[2]).toEqual({ ccipRead: false })
+  })
+})
+
+describe('how long one read may take', () => {
+  it('is what the call has left, never more than the longest a read may take, and at least one millisecond', () => {
+    expect(readMs(10_000, 4_000)).toBe(6_000)
+    expect(readMs(60_000, 0)).toBe(15_000)
+    expect(readMs(100, 500)).toBe(1)
+  })
+
+  it('is the longest a read may take for a call that has no deadline, never an infinite wait', () => {
+    expect(readMs(Number.POSITIVE_INFINITY, 1_000_000)).toBe(15_000)
+  })
+
+  it('is what every read of a judgement is asked with, for a call that has no deadline too', async () => {
+    const asked: Array<number | undefined> = []
+    const read = chainReader({
+      provenRead: async (_fn, _args, options) => { asked.push(options.deadlineMs); return answered(500) },
+      now: () => 1_000, root: 'https://site.example', deadlineAt: Number.POSITIVE_INFINITY, signal: new AbortController().signal
+    })
+    await read({ to: TO, data: DATA })
+    expect(asked).toEqual([15_000])
   })
 })

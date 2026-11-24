@@ -1,7 +1,6 @@
 // An EthFS series takes its nonces through the door a site's own transaction uses, so it never signs at a nonce a payment holds and a payment never signs at one of its nonces.
 import { describe, expect, it, vi } from 'vitest'
 import { ETHFS_PRINCIPAL } from '../../../broker/policy/principal.js'
-import { USE_LIMITS } from '../../../contracts/standards.js'
 import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
 import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import { planWrite, signable } from '../../../protocols/ethfs/write.js'
@@ -351,12 +350,11 @@ describe('the room the door keeps when uploads follow one another on other addre
 })
 
 describe('how long a site can take to sign', () => {
-  it('is less than the time the door holds an address for a sheet, since a series member that is not signed yet is held for that long alone', () => {
+  it('is not bounded by the standard, which gives the functions that sign no deadline: the time the door holds an address for a sheet is not set against one', () => {
     const eth = OFFICIAL_MODULES.find((module) => module.code === 'ETH_0_1')
     for (const fn of ['signTransaction', 'signTransactions']) {
-      const allowed = eth?.functions[fn]?.deadlineMs
-      expect(allowed, fn).toBeDefined()
-      expect(Math.min(allowed ?? Infinity, USE_LIMITS.maxCallMs), fn).toBeLessThan(UNCONFIRMED_HOLD_MS)
+      expect(eth?.functions[fn], fn).toMatchObject({ effect: 'account' })
+      expect(eth?.functions[fn], fn).not.toHaveProperty('deadlineMs')
     }
   })
 })
