@@ -9,7 +9,7 @@ import { integrationWideningFrom } from '../../loader/update-route.js'
 import type { IntegrationWidening } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { netGrantId } from '../../standards/net-need.js'
-import { BACKGROUND_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
+import { BACKGROUND_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
 import type { UnreadHold } from './entry-codec.js'
 import { runFilesOf, runnableRefusal } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, PlanItem, PlannedGrant, PlannedUse, Refusal } from './install-plan.js'
@@ -95,6 +95,7 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(widening.reach === true ? ['It now reaches an address it did not reach before'] : []),
     ...(widening.keys === true ? ['It now holds keys it did not hold before'] : []),
     ...(widening.hid === true ? ['It now lists a device filter it did not list before'] : []),
+    ...(widening.camera === true ? ['It now asks for the camera'] : []),
     ...(net.length === 0 ? [] : [`It now reaches ${net.slice(0, MOST_LISTED).join(', ')}${net.length > MOST_LISTED ? ' and more' : ''}`]),
     ...(widening.anyServer === true ? ['It now reaches any public server on the internet'] : []),
     ...(widening.panel === true ? ['It now draws a panel inside confirmations'] : []),
@@ -124,7 +125,7 @@ function itemOf (held: InstalledRow, offered: InstallPlan): UpdateItem {
     ...base,
     kind: 'widened',
     widening,
-    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.net ?? []).some((server) => grant.id === netGrantId(server))),
+    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.camera === true && grant.id === CAMERA_GRANT_ID) || (widening.net ?? []).some((server) => grant.id === netGrantId(server))),
     uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
     facts: factsOf(held.declaration, next.declaration, widening, 'widened')
   }

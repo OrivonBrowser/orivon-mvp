@@ -178,6 +178,11 @@ function newDeviceFilter (old: Integration, declaration: Integration): boolean {
   return declaration.hid.some((filter) => !was.has(hidFilterToPattern(filter)))
 }
 
+/** An account that declares the camera where the old declaration did not. */
+function newCamera (old: Integration, declaration: Integration): boolean {
+  return declaration.type === 'account' && declaration.camera === true && !(old.type === 'account' && old.camera === true)
+}
+
 /**
  * The servers `declaration` names as a protocol that `old` did not name, or named only as optional while it now requires them. A protocol that named no
  * list reached any public server, so a list it now names narrows its reach and is no widening: nothing is new in it.
@@ -252,7 +257,7 @@ function newKeys (old: Integration, declaration: Integration): boolean {
 
 /**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
- * run, another way of running, a code newly used or made mandatory, a device filter, a server newly named by a protocol or one that drops its list of servers, a code, namespace,
+ * run, another way of running, a code newly used or made mandatory, a device filter, the camera, a server newly named by a protocol or one that drops its list of servers, a code, namespace,
  * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel,
  * a standard whose definition changed.
  * `null` when it asks for nothing more, a rename or a narrowing included. `'removed'` and `'type-changed'`
@@ -280,6 +285,7 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
     ...(effectiveHosting(next) !== effectiveHosting(installed) && { hosting: true as const }),
     ...(newCodes.length > 0 && { uses: newCodes }),
     ...(newDeviceFilter(installed, next) && { hid: true as const }),
+    ...(newCamera(installed, next) && { camera: true as const }),
     ...(servers.length > 0 && { net: servers }),
     ...(dropsServerList(installed, next) && { anyServer: true as const }),
     ...(provides.length > 0 && { provides }),

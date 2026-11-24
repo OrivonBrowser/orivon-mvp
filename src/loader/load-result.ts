@@ -20,6 +20,8 @@ export interface IntegrationWidening {
   readonly uses?: readonly string[]
   /** An account now lists a device filter it did not. */
   readonly hid?: true
+  /** An account now declares the camera, which it did not. */
+  readonly camera?: true
   /** The servers a protocol newly names, or that were optional and are now required. */
   readonly net?: readonly string[]
   /** A protocol that named the servers it reaches now names none, which is every public server. */

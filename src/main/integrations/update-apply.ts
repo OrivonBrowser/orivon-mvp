@@ -9,7 +9,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { Integration } from '../../contracts/index.js'
 import { NET_GRANT_PREFIX, netGrantId } from '../../standards/net-need.js'
-import { HID_GRANT_ID, netServerRow } from '../../standards/risk-table.js'
+import { CAMERA_GRANT_ID, HID_GRANT_ID, netServerRow } from '../../standards/risk-table.js'
 import { updateDeclaration } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
@@ -70,6 +70,11 @@ export function withoutDroppedHid (grants: readonly IntegrationGrantItem[], decl
   return filters.length > 0 ? grants : grants.filter((grant) => grant.id !== HID_GRANT_ID)
 }
 
+/** A `camera` row stays only while the declaration still declares the camera: a row for a grant the Account no longer asks for would be a switch the person cannot explain. */
+export function withoutDroppedCamera (grants: readonly IntegrationGrantItem[], declaration: Integration): readonly IntegrationGrantItem[] {
+  return declaration.type === 'account' && declaration.camera === true ? grants : grants.filter((grant) => grant.id !== CAMERA_GRANT_ID)
+}
+
 /**
  * A protocol's net grants after an update: the grant of a server the declaration no longer names is dropped, each that remains takes the
  * declaration's word on whether it is optional, a required one on, and a server the declaration names that the record holds no grant for (the list of a
@@ -104,7 +109,7 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     type: next.declaration.type,
     scope: next.declaration.type === 'tunnel' ? scopeOfKey(next.entries[0]?.key ?? BROWSER_SCOPE) : BROWSER_SCOPE,
     declarationHash: next.declarationHash,
-    grants: typeChanged ? given?.grants ?? [] : netGrantsAfter(withoutDroppedHid(mergedGrants(held.grants, given?.grants ?? []), next.declaration), next.declaration),
+    grants: typeChanged ? given?.grants ?? [] : netGrantsAfter(withoutDroppedCamera(withoutDroppedHid(mergedGrants(held.grants, given?.grants ?? []), next.declaration), next.declaration), next.declaration),
     uses: typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? []),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
     ...(report === undefined ? {} : { conformance: { ...report, at } }),

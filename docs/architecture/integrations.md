@@ -76,7 +76,7 @@ lower-case hexadecimal digits.
 
 | Type | Supplies | Members beyond the common ones | Default hosting |
 |---|---|---|---|
-| `account` | Key holding and signing | `descriptors` (required), `hid?` | `page` |
+| `account` | Key holding and signing | `descriptors` (required), `hid?`, `camera?` | `page` |
 | `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
 | `address-list` | Addresses for a crypto code | `codes` | `page` |
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
@@ -103,7 +103,16 @@ An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`
 the key is held elsewhere) and `context` (`chain?`, `network?`, `maxPayloadSize`). Its `hid` lists
 the USB devices it may be offered, each a filter written as for `Capabilities.devices.hid`
 (`vendorId`, and `productId`, `usagePage` and `usage` to narrow it), which is a grant of its own;
-each device is still asked.
+each device is still asked. Its `camera`, which is `true` or left out, asks for the camera as a grant of
+its own: the panel of the Account, in a signing sheet or in the Account's setup, may read what it is
+shown (a code on another screen, for an Account whose device shows and reads QR codes), and nothing else
+of the Account can. An Account that declares it keeps every key `here` or on a `device`, uses no code and
+reaches no network, so what the camera shows has no way out; it may declare `hid` as well. The install
+question has a row for it, `Use the camera in its panel`, at the risk an app's `media.camera` row has,
+which the person can switch off on the Account's page and keep the Account; an update that starts
+declaring it asks again, and one that stops drops the row. A private window's copy loses the row when the
+profile's does. What the camera is answered at run time is in
+[`ADR-TBD`](../decisions/ADR-TBD-an-account-that-reaches-no-network-may-use-the-camera-in-its-panel.md).
 
 An `ai-agent` entry has no members of its own. It is a logic type (section Reach in
 [`integration-hosting.md`](integration-hosting.md)), so it has no network: everything it does outside its own

@@ -166,6 +166,14 @@ export function hidAccessRow (filters: ReadonlyArray<{ readonly vendorId: number
   return { risk: BROAD_RISK, words: named.length === 0 ? 'Use USB devices' : `Use USB devices that match: ${named.join(', ')}${more}` }
 }
 
+/** The id of the grant to use the camera in an Account's panel; it is asked beside the grant of the type and switched on its own. */
+export const CAMERA_GRANT_ID = 'camera'
+
+/** The grant to use the camera, for an Account that declares it: the risk an app's camera row has, since the camera is the same device whoever asks. */
+export function cameraAccessRow (): IntegrationGrantRow {
+  return { risk: capabilityRisk('media.camera', []), words: 'Use the camera in its panel' }
+}
+
 /**
  * Provisional until the first integration of each type is installed from a real site; the account, crypto, address-list and payment rows are refined here.
  * The AI agent is high and not broad: its own grant is the ability to ask, and everything it does outside its storage is a call to a code, under that

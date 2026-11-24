@@ -24,7 +24,7 @@ const ACCOUNT_ALGORITHM_KEYS = ['mode', 'scheme', 'capabilities']
 const ACCOUNT_KEY_KEYS = ['keyList', 'held', 'transport']
 const ACCOUNT_CONTEXT_KEYS = ['chain', 'network', 'maxPayloadSize']
 const ACCOUNT_DESCRIPTOR_KEYS = ['algorithm', 'key', 'context']
-const ACCOUNT_INTEGRATION_KEYS = ['type', 'descriptors', 'hid']
+const ACCOUNT_INTEGRATION_KEYS = ['type', 'descriptors', 'hid', 'camera']
 const CRYPTO_INTEGRATION_KEYS = ['type', 'codes']
 const ADDRESS_LIST_INTEGRATION_KEYS = ['type', 'codes']
 const PAYMENT_INTEGRATION_KEYS = ['type', 'legs']
@@ -324,6 +324,15 @@ function readAccount (entry: Fields, path: string): Fields {
   const hid = present(entry, 'hid')
   return compact({
     descriptors: raw.map((descriptor: unknown, index) => readDescriptor(descriptor, `${path}.descriptors[${String(index)}]`)),
-    hid: hid === undefined ? undefined : readDevices({ hid }, path).hid
+    hid: hid === undefined ? undefined : readDevices({ hid }, path).hid,
+    camera: readCamera(entry, path)
   })
+}
+
+/** Presence is the ask, as for `capabilities.media`: the flag is `true` or absent, and `false` would read as a declaration that declares nothing. */
+function readCamera (entry: Fields, path: string): true | undefined {
+  const camera = present(entry, 'camera')
+  if (camera === undefined) return undefined
+  if (camera !== true) reject(`${path}.camera must be true or omitted, got ${describeValue(camera)}`)
+  return true
 }
