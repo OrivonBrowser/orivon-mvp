@@ -6,6 +6,7 @@
 
 import { createHash } from 'node:crypto'
 import { readCapped } from '../gateways/gateways.js'
+import type { Fetch } from '../gateways/gateways.js'
 import { carRoot } from '../ipfs/car-root.js'
 import { PARTITION_HEADER } from '../ipfs-node/protocol.js'
 import { Slots } from '../resolution/slots.js'
@@ -19,13 +20,13 @@ import { allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { IPFS_NOT_TUNNELLED } from './tunnel-protocols.js'
 
-/** The node's answer to `GET /health` names what it can do beyond reading, in this header: `add,pin,car`, and `provide,ipns,sealed-keys` after them when it was started to publish, then `ipns-lifetime` when a name's record may be made valid for the time the caller names, `ipns-put` when the node keeps and puts again a record somebody else signed (with `ipns-put-once` when it puts one and keeps nothing, and `ipns-put-background` when it answers before the put has finished), and `addresses` when it says where it can be dialled. */
+/** The node's answer to `GET /health` names what it can do beyond reading, in this header: `add,pin,car`, and `provide,ipns,sealed-keys` after them when it was started to publish, then `ipns-lifetime` when a name's record may be made valid for the time the caller names, `ipns-put` when the node keeps and puts again a record somebody else signed (with `ipns-put-once` when it puts one and keeps nothing, and `ipns-put-background` when it answers before the put has finished), `addresses` when it says where it can be dialled, `providers` when it looks up who provides a content id, and `ipns-not-found-checked` when a 404 it answers for a name means it looked and found no record. */
 export const FEATURES_HEADER = 'x-orivon-node-features'
 /** The most a node's answer to a keep request is read to. */
 const MAX_ANSWER_BYTES = 1024 * 1024
 const KEEP_DEADLINE_MS = 120_000
 
-export type Feature = 'add' | 'pin' | 'car' | 'provide' | 'ipns' | 'sealed-keys' | 'ipns-lifetime' | 'ipns-put' | 'ipns-put-once' | 'ipns-put-background' | 'addresses'
+export type Feature = 'add' | 'pin' | 'car' | 'provide' | 'ipns' | 'sealed-keys' | 'ipns-lifetime' | 'ipns-put' | 'ipns-put-once' | 'ipns-put-background' | 'addresses' | 'providers' | 'ipns-not-found-checked'
 
 /**
  * The node pins one DAG at a time for every partition and answers 429 to a second, so a site that loops pins of content nobody serves would keep
@@ -82,17 +83,27 @@ const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes)
 
 export interface Prepared {
   readonly endpoint: string
+  /** What every request to the node carries: the key of the partition, and nothing when the caller asked for none. */
   readonly headers: Readonly<Record<string, string>>
   readonly signal: AbortSignal
   /** Sends a request to the node's endpoint that changes, or lists, what it holds. */
   readonly write: WebFetch
+  /** Every word the node advertised in `x-orivon-node-features`: what a caller that answers more of a node that can say more asks of it. */
+  readonly advertised: readonly string[]
+  /** Reads from the node's endpoint with `headers` added to each request; a read that finds the node gone asks for it again once, as a mount does. */
+  readonly read: Fetch
+}
+
+export interface PrepareOptions {
+  /** The request is a question to the network and no site's: the node is sent no partition, so it keeps nothing under one. */
+  readonly anonymous?: true
 }
 
 /** The time a request may take: what its caller was given, and never more than the host waits for the node. */
 const deadlineOf = (asked: number | undefined): number => asked !== undefined && Number.isFinite(asked) && asked > 0 ? Math.min(asked, KEEP_DEADLINE_MS) : KEEP_DEADLINE_MS
 
 /** The node, up and able to do every one of `features`, or the reply that says it is not. `deadlineMs` is the time the caller was given, when it said. Every request made through the result ends when that time passes or `cancelled` fires. */
-export async function prepare (deps: KeepDeps, partition: string, route: TunnelRoute | undefined, features: Feature | readonly Feature[], cancelled: AbortSignal | undefined, deadlineMs?: number): Promise<Prepared | CodeReply<never>> {
+export async function prepare (deps: KeepDeps, partition: string, route: TunnelRoute | undefined, features: Feature | readonly Feature[], cancelled: AbortSignal | undefined, deadlineMs?: number, options: PrepareOptions = {}): Promise<Prepared | CodeReply<never>> {
   if (!CODE_PARTITION.test(partition)) return fail('refused', 'a node keeps content only in the partition of the code that asks')
   const { node } = deps
   if (node === undefined) return fail('unavailable', 'IPFS is read from public gateways, which keep nothing: adding and keeping content need the IPFS node Orivon runs on this computer')
@@ -100,20 +111,24 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
   if (refusal !== undefined) return fail('unavailable', refusal)
   const timeout = AbortSignal.timeout(deadlineOf(deadlineMs))
   const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
+  let advertised: readonly string[]
   try {
     await deps.link.ensure(signal)
     const health = await deps.link.reading(async (url, init) => await deps.send(url, init))(`${node.endpoint}/health`, { headers: {}, signal })
     await health.body?.cancel()
-    const advertised = (health.headers.get(FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
+    advertised = (health.headers.get(FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
     const missing = health.ok ? [features].flat().find((feature) => !advertised.includes(feature)) : [features].flat()[0]
     if (missing !== undefined) return fail('unavailable', `this IPFS node cannot ${FEATURE_VERBS[missing]}: it does not advertise that in ${FEATURES_HEADER}`)
+    if (!health.ok) return fail('unavailable', `the IPFS node answered ${String(health.status)} to its health check`)
   } catch (error) {
     return codeFailure(error)
   }
-  return { endpoint: node.endpoint, headers: { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }, signal, write: deps.link.writing(deps.send) }
+  const headers = options.anonymous === true ? {} : { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }
+  const read = deps.link.reading(async (url, init) => await deps.send(url, { ...init, headers: { ...init.headers, ...headers } }))
+  return { endpoint: node.endpoint, headers, signal, write: deps.link.writing(deps.send), advertised, read }
 }
 
-const FEATURE_VERBS: Readonly<Record<Feature, string>> = { add: 'add content', pin: 'keep content', car: 'import a folder', provide: 'announce content', ipns: 'publish a name', 'sealed-keys': 'keep keys sealed', 'ipns-lifetime': 'make a name valid longer than its default', 'ipns-put': 'keep a record somebody else signed', 'ipns-put-once': 'put a record once and keep nothing', 'ipns-put-background': 'answer a put before it has finished', addresses: 'say where it can be dialled' }
+const FEATURE_VERBS: Readonly<Record<Feature, string>> = { add: 'add content', pin: 'keep content', car: 'import a folder', provide: 'announce content', ipns: 'publish a name', 'sealed-keys': 'keep keys sealed', 'ipns-lifetime': 'make a name valid longer than its default', 'ipns-put': 'keep a record somebody else signed', 'ipns-put-once': 'put a record once and keep nothing', 'ipns-put-background': 'answer a put before it has finished', addresses: 'say where it can be dialled', providers: 'look up who provides content', 'ipns-not-found-checked': 'say that a name has no record' }
 
 export const isFailure = (value: Prepared | CodeReply<never>): value is CodeReply<never> => 'ok' in value
 

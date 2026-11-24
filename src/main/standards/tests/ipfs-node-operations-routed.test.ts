@@ -1,6 +1,6 @@
-// The operations IPFS_0_3 gained that the node's own provider does not answer yet (block, providers, nameRecord) have none: the router answers each
-// `unavailable`, the built-in providers ask the node and the announcer nothing for it, and IPFS_0_2 and IPFS_0_1 never held them. The announcer answers namePut, nameKept,
-// nameUnkeep, keys and peerAddresses (`ipfs-announce-names.test.ts`); the vectors of the arguments below keep covering them.
+// Every function IPFS_0_3 gained for a site's own node (block, providers, nameRecord, namePut, nameKept, nameUnkeep, keys, peerAddresses) has a built-in provider: the router hands each call
+// to the node's provider (the reads) or to the announcing provider (the names and the addresses), never answering `unavailable` for want of one, and IPFS_0_2 and IPFS_0_1 never held any of them.
+// What each provider answers is in `ipfs-node-reads-provider.test.ts` and `ipfs-announce-names.test.ts`.
 import { describe, expect, it } from 'vitest'
 import { topLevel } from '../../../standards/call-context.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -17,18 +17,21 @@ const CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 const NAME = 'k51qzi5uqu5dh9ihj3pzdy9b88njuiyxo2gj0luujl4g1mv4rhtvqsr5hjpyl5'
 const never = new AbortController().signal
 
-/** Every function the node's own operations added, with arguments that fit its shape, so each call reaches the providers. */
-const ADDED: ReadonlyArray<readonly [string, unknown[]]> = [
-  ['block', [CID]], ['block', [CID, { network: true }]], ['providers', [CID]], ['providers', [CID, { timeoutMs: 1000, max: 1 }]], ['nameRecord', [NAME]]
+/** The functions the announcing provider answers, with arguments that fit their shape, so each call reaches the provider. */
+const NAMES: ReadonlyArray<readonly [string, unknown[]]> = [
+  ['namePut', [NAME, new Uint8Array(10)]], ['namePut', [NAME, new Uint8Array(10), { every: 3600 }]], ['nameKept', []], ['nameUnkeep', [NAME]], ['keys', []], ['peerAddresses', []]
 ]
+/** The reads the node's provider answers. */
+const READS: ReadonlyArray<readonly [string, unknown[]]> = [['block', [CID]], ['block', [CID, { network: true }]], ['providers', [CID]], ['providers', [CID, { timeoutMs: 1000, max: 1 }]], ['nameRecord', [NAME]]]
+const ADDED: ReadonlyArray<readonly [string, unknown[]]> = [...READS, ...NAMES]
 
-/** An object that records every member asked of it and answers each with a function that fails: the node and the announcer, which no call here may reach. */
+/** An object that records every member asked of it and answers each with a function that fails: the node and the announcer, so what a call asked of them is what it reached. */
 function untouched (): { object: never, touched: string[] } {
   const touched: string[] = []
   const object = new Proxy({}, {
     get: (_target, name) => {
       if (typeof name === 'symbol') return undefined
-      return () => { touched.push(name); throw new Error(`${name} was asked for a function that has no provider yet`) }
+      return () => { touched.push(name); throw new Error(`${name} was asked of an object that answers nothing`) }
     }
   })
   return { object: object as never, touched }
@@ -56,17 +59,20 @@ async function failure (promise: Promise<unknown>): Promise<string> {
   }
 }
 
-describe('the operations a node offers that nothing answers yet', () => {
-  it('are unavailable through the router, whichever provider is asked', async () => {
-    const { ask } = build()
-    for (const [fn, args] of ADDED) expect(await failure(ask('IPFS_0_3', fn, args)), fn).toBe('unavailable')
-  })
-
-  it('ask the node and the announcer for nothing: a function no provider has ends at the provider, never at a request', async () => {
+describe('the operations a node offers', () => {
+  it('reach the provider that answers each, never ending at the router for want of one', async () => {
     const { ask, node, announcer } = build()
-    for (const [fn, args] of ADDED) await failure(ask('IPFS_0_3', fn, args))
-    expect(node.touched).toEqual([])
+    for (const [fn, args] of READS) {
+      const before = node.touched.length
+      await failure(ask('IPFS_0_3', fn, args))
+      expect(node.touched.length, fn).toBeGreaterThan(before)
+    }
     expect(announcer.touched).toEqual([])
+    for (const [fn, args] of NAMES) {
+      const before = announcer.touched.length
+      await failure(ask('IPFS_0_3', fn, args))
+      expect(announcer.touched.length, fn).toBeGreaterThan(before)
+    }
   })
 
   it('are no function of IPFS_0_2 or IPFS_0_1, which refuse each as not theirs before any provider is asked', async () => {

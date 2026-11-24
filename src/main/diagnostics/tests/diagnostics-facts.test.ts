@@ -14,7 +14,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'settings', 'ownServers', 'logReads', 'ipfsReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -306,6 +306,15 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameLookups: wider } })
     expect(Object.keys(report.browser.nameLookups)).toEqual(['answered', 'refusedOffchain', 'failed'])
     expect(JSON.stringify(report.browser.nameLookups)).not.toMatch(/site\.eth|gateway/)
+  })
+
+  it('states how the reads of the IPFS node ended as one count for each ending of each function, and nothing else', () => {
+    expect(diagnostics.browser.ipfsReads.block).toEqual({ answered: 4, none: 0, ended: 0, refused: 1, notFound: 2, limit: 0, unverifiable: 1, unavailable: 0 })
+    const wider = { ...FACTS.browser.ipfsReads, cid: 'bafy', block: { ...FACTS.browser.ipfsReads.block, peer: '12D3KooWabc', name: 'k51qzi5' } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, ipfsReads: wider as typeof FACTS.browser.ipfsReads } })
+    expect(Object.keys(report.browser.ipfsReads)).toEqual(['block', 'providers', 'nameRecord'])
+    expect(Object.keys(report.browser.ipfsReads.block)).toEqual(['answered', 'none', 'ended', 'refused', 'notFound', 'limit', 'unverifiable', 'unavailable'])
+    expect(JSON.stringify(report.browser.ipfsReads)).not.toMatch(/bafy|12D3|k51/)
   })
 
   it('states what became of the question a site\'s spent daily limit raises as one count for each ending, and nothing else', () => {

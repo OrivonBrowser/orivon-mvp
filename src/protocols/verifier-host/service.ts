@@ -19,7 +19,7 @@ import { createSchemeRows } from './scheme-rows.js'
 import { ResolutionError } from '../resolution/records.js'
 import { loopbackAllowed } from './record-source.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
-import { startProtocols } from './protocols.js'
+import { nodeRouteOf, startProtocols } from './protocols.js'
 import { createEthNodes } from './eth-nodes.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
@@ -46,12 +46,14 @@ import { DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
-import { codeOrderOf, ipfsFolder, ipfsGet, swarmGet } from './code-reads.js'
+import { codeOrderOf, ipfsFolder, ipfsGet, ipfsStat, swarmGet } from './code-reads.js'
 import { ipnsGet, ipnsResolve } from './ipns-reads.js'
 import type { NameSites } from './ipns-reads.js'
 import { createNameKeeper } from './ipns-keeping.js'
 import { swarmFeedGet } from './feed-reads.js'
 import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
+import { createNodeReads, ipfsBlock, ipfsProviders } from './ipfs-reads.js'
+import { ipnsRecord } from './ipns-record-reads.js'
 import { ipfsPublish } from './ipfs-publish.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
@@ -320,6 +322,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   }
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), nodeGatherer)
+  const nodeReads = createNodeReads(keep, nodeRouteOf(config, route))
   /** Keeps the names a page's read proved findable through the node (`ipns-keeping.ts`), unless the person switched it off. */
   const nameKeeper = createNameKeeper(keep, stores.ipnsRecords, { on: config.ipfsNode?.keepReadNames !== false, ...(config.ipfsNode?.siteNames !== undefined && { siteNames: config.ipfsNode.siteNames }), changed: (count) => { deps.post({ type: 'names-kept', count }) }, heldChanged: (held) => { deps.post({ type: 'names-held', held }) } })
   // A host that has just started keeps none, whatever the one before it said.
@@ -375,6 +378,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
       case 'ipns-get': return await ipnsGet(request, nameSites, cancelled)
       case 'ipns-resolve': return await ipnsResolve(request, nameSites, cancelled)
+      case 'ipfs-stat': return await ipfsStat(request, codeSites, cancelled)
+      case 'ipfs-block': return await ipfsBlock(request, nodeReads, cancelled)
+      case 'ipfs-providers': return await ipfsProviders(request, nodeReads, cancelled)
+      case 'ipns-record': return await ipnsRecord(request, nodeReads, stores.ipnsSequences, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
       case 'swarm-feed-get': return await swarmFeedGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)

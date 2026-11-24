@@ -21,6 +21,8 @@ import { logReadsStated } from './light-client-facts.js'
 import type { LogReads, OwnServers } from './light-client-facts.js'
 import { nameChangesStated, nameJudgementsStated } from './name-change-hook.js'
 import type { NameChanges, NameJudgements } from './name-change-hook.js'
+import { ipfsReadsStated } from './ipfs-read-hook.js'
+import type { IpfsReads } from './ipfs-read-hook.js'
 import { nameLookupsStated } from './name-lookup-hook.js'
 import { siteLimitStated, type SiteLimitCounts } from './site-limit-hook.js'
 import { nameRouterStated } from './name-router-hook.js'
@@ -306,6 +308,8 @@ export interface DiagnosticsFacts {
     readonly ownServers: OwnServers
     /** How the reads of logs over a range of blocks ended in this run, by chain: counts only, never an address, a topic or a range. */
     readonly logReads: LogReads
+    /** How the reads of the IPFS node a page asked for ended in this run (a block, who provides a content id, the record of a name): counts only, never a content id, a name, a record or a peer. */
+    readonly ipfsReads: IpfsReads
     /** How the changes of where a name points ended in this run: counts only, never a name, an address, a value or a transaction. */
     readonly nameChanges: NameChanges
     /** What the judgement of a name found when a change was asked: counts of fixed words, never a name, an address or a resolver. */
@@ -429,7 +433,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), walletSends: sendsStated(facts.browser.walletSends) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, ipfsReads: ipfsReadsStated(facts.browser.ipfsReads), nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), siteLimits: siteLimitStated(facts.browser.siteLimits), walletSends: sendsStated(facts.browser.walletSends) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(modelReadingStated),

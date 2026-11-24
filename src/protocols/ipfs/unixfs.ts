@@ -19,14 +19,14 @@ import { readFileRange } from './file-reader.js'
 
 const INDEX = 'index.html'
 
-function failureOf (error: unknown, path: string): ResolutionError {
+export function failureOf (error: unknown, path: string): ResolutionError {
   if (error instanceof ResolutionError) return error
   const code = (error as { code?: unknown }).code
   if (code === 'ERR_NOT_FOUND' || code === 'ERR_BAD_PATH' || code === 'ERR_NO_PROP') return new ResolutionError('not-found', `${path} is not in this site`)
   return new ResolutionError('unsupported', `${path}: ${error instanceof Error ? error.message : String(error)}`)
 }
 
-async function entryAt (root: CID, segments: readonly string[], store: ReturnType<typeof blockstoreFor>, signal: AbortSignal): Promise<UnixFSEntry> {
+export async function entryAt (root: CID, segments: readonly string[], store: ReturnType<typeof blockstoreFor>, signal: AbortSignal): Promise<UnixFSEntry> {
   return await exporter([root.toString(), ...segments].join('/'), store, { signal })
 }
 

@@ -15,6 +15,7 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { createNameRoutes } from './name-routes.mjs'
 import { pinnedBlocks } from './pinned-blocks.mjs'
+import { createProviderRoutes } from './provider-routes.mjs'
 
 const HOST = '127.0.0.1'
 /** The address a provided root says it can be fetched from, as the node names one (a circuit through the relay the person set). */
@@ -140,6 +141,7 @@ export async function startFixtureGateway (sites, options = {}) {
   const calls = []
   const { network } = options
   const names = createNameRoutes({ network, features: () => features })
+  const providers = createProviderRoutes()
   /** What `GET /orivon/provided` says of being dialled: a node on a shared network is reached, unless a suite says otherwise. */
   let reachable = options.reachable ?? network !== undefined
   /** What a node started with `--punch-port` says of punching: `off` for one that was not. */
@@ -189,6 +191,7 @@ export async function startFixtureGateway (sites, options = {}) {
       json(200, { keys: keysLocked ? 'locked' : 'memory', plainLeft: false, roots, names, republishes: { ok: 0, 'no-peer': 0, failed: 0, skipped: 0 }, ...(punch === 'off' ? {} : { punch: { state: punch, ...punchCounts } }) })
       return
     }
+    if (features.includes('providers') && await providers.answer(req.method, url, json)) return
     // The key routes work on the scope and need no partition to list or make a key; naming one points it at a root pinned in the partition.
     // `ipns-put` keeps records somebody else signed: no key scope and no partition, as the node's own route takes none.
     if ((features.includes('ipns-put') && /^\/orivon\/ipns\/(put|kept)(\/|$)/.test(url.pathname)) || (features.includes('addresses') && url.pathname === '/orivon/addresses')) {
@@ -428,6 +431,14 @@ export async function startFixtureGateway (sites, options = {}) {
     finishPuts: names.finishPuts,
     setAddresses: names.setAddresses,
     forgetNames: names.forgetAll,
+    /** The peers `GET /orivon/providers/<cid>` lists for `cid` from now on (the answer's `count` is how many are listed, and `complete` whether the lookup ran to its end). */
+    setProviders: providers.set,
+    /** From now on the providers route answers 429, as a node whose two places for lookups are taken does. */
+    setProvidersBusy: providers.setBusy,
+    /** Holds every lookup of providers from now on until the function this returns is called. */
+    holdProviders: providers.hold,
+    /** Serves `record` (its signed bytes) as the record of `name` from now on, whoever signed it: a record that has ended, or one signed by another key. */
+    serveRecord: (name, record) => { ipnsRecords.set(name, record) },
     /** The next `/orivon/add` answers `cid` whatever bytes it was given. */
     lieOnNextAdd: (cid) => { nextAddLie = cid },
     /** From now on `GET /orivon/provided` says whether peers can reach the node, as one behind a router with no open port says not. */
