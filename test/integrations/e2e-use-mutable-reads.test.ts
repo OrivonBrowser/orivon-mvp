@@ -79,7 +79,7 @@ it('[app:ipfs-code-name-read] reads the file an IPNS key points at now and the c
     { fn: 'nameGet', args: [nobodys, 'note.txt'] },
     { fn: 'add', args: [{ $hex: '00' }] }
   ], READ)
-  expect(before.functions?.slice().sort()).toEqual(['get', 'nameGet', 'resolve', 'stat'])
+  expect(before.functions?.slice().sort()).toEqual(['block', 'get', 'nameGet', 'nameRecord', 'providers', 'resolve', 'stat'])
   const [note, inner, resolved, byId, dns, leaving, nobody, add] = before.steps
   expect(note?.ok && textOf(note.value)).toBe('the first note')
   expect(inner?.ok && textOf(inner.value)).toBe('inside the first folder')
