@@ -2,7 +2,7 @@
 
 **What lives here.** A third `front.ts` beside the name front and a tunnel profile's front. The sessions whose proxy setting the mirror
 ([`../proxy-mirror/`](../proxy-mirror/README.md)) cannot write as a script of its own, or whose copy Chromium's answers rejected, are set to it
-(`fixed_servers` to its loopback port, bypassing `<-loopback>` and a developer run's names, which the launch's own rules carry to loopback), so that it decides every other host they ask for, as the computer's own setting
+(`fixed_servers` to its loopback port, bypassing `<-loopback>` and the names the launch's rules map to a non-public address), so that it decides every other host they ask for, as the computer's own setting
 would. A host the name table puts on the integration path goes to the opener the name front uses (`createNameFrontOpen`), so the name chain is asked
 on the route the bridge travels and the computer's proxy is never asked about it; a found name and every other name the verifier serves or is to
 serve are refused before anything is asked; every other host is carried as the system says for its URL: through the proxy it names, handed the name as
