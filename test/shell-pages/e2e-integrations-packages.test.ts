@@ -69,13 +69,13 @@ it('opens every package as a grid of the shelf\'s cards from "See all packages",
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('groups what the browser ships by the job it does: the search engines, the nodes, the extensions and the parts of Orivon\'s own are one package each, and only the extensions have a GUI', async () => {
+it('groups what the browser ships by the job it does: the search engines, the Bitcoin, Chainlink and Gnosis nodes, the extensions and the parts of Orivon\'s own are one package each, and only the extensions have a GUI', async () => {
   const { app, chrome } = await launchShell()
   try {
     const page = await openIntegrations(app, chrome, '/packages')
     await card(page, 'orivon.ipfs').waitFor()
     const shipped = await page.locator('.pwo-grid .pwo-cap').evaluateAll((cards) => cards.flatMap((each) => each.getAttribute('data-package') ?? []).filter((name) => name.startsWith('orivon.') && !name.startsWith('orivon.model-')))
-    expect(shipped).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
+    expect(shipped).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
     expect(await card(page, 'orivon.components').locator('.pwo-cname').textContent()).toBe('Orivon Components')
     expect(await card(page, 'orivon.components').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
     expect(await card(page, 'orivon.extensions').getByRole('link', { name: 'Open GUI of Default Extensions' }).getAttribute('href')).toBe('orivon://integrations/GUI/orivon.extensions')
@@ -94,7 +94,10 @@ it('groups what the browser ships by the job it does: the search engines, the no
 
     const nodes = await openIntegrations(app, chrome, '/package/orivon.nodes')
     await nodes.locator('.pwo-grp').first().waitFor()
-    expect(await nodes.locator('div.pwo-irow', { hasText: 'eth://' }).textContent()).toContain('Always on')
+    expect(await nodes.locator('.pwo-irow').count()).toBe(3)
+    const ethfs = await openIntegrations(app, chrome, '/package/orivon.ethfs')
+    await ethfs.locator('.pwo-grp').first().waitFor()
+    expect(await ethfs.locator('div.pwo-irow', { hasText: 'eth://' }).textContent()).toContain('Always on')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

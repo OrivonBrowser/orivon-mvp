@@ -1093,7 +1093,7 @@ that package's origin alone, so the index draws every card at once and asks for 
 of [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which holds the rows of IPFS, Swarm, Ethereum and the rest and
 the always-on protocols (`ipfs://`, `.eth` names) as members that are no row and have no switch; an installed one is the rows of
 one origin. The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
-(Bitcoin through mempool.space, Chainlink, Gnosis, THORChain, Boltz and EthFS, with the `ethfs://` protocol; *provisional*, one list in the table that confirming which nodes a person expects there settles), Uniswap, Default search (every search engine),
+(the Bitcoin node of mempool.space, Chainlink prices and the Gnosis Chain light client), EthFS, THORChain, Boltz, Uniswap, Default search (every search engine),
 Default Extensions (uBlock Origin, which opens its details page as its GUI), SQLite and Orivon Components (how a site is loaded, the new tab and Featured, the SOCKS5
 proxy, the Orivon agent, Attila and every standard Orivon defines). The standards are one row each, made from the standard modules the build holds, so
 Orivon Components names them by the prefix of their ids and no list. Orivon Components has no page of its own: the agent's page is the

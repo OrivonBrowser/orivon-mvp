@@ -48,7 +48,6 @@ describe('the packages this build ships', () => {
     for (const each of BUILTIN_PACKAGES) {
       expect(each.title.length, each.name).toBeGreaterThan(0)
       if (each.mark !== undefined) expect(MARK_IDS, each.name).toContain(each.mark)
-      for (const mark of Object.values(each.protocolMarks ?? {})) expect(MARK_IDS, each.name).toContain(mark)
     }
   })
 
@@ -68,13 +67,16 @@ describe('the packages this build ships', () => {
     expect(BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined).map((each) => each.name)).toEqual(['orivon.components'])
   })
 
-  it('gather every search engine in Default search and the nodes, services and EthFS in Default nodes', () => {
+  it('gather every search engine in Default search and the Bitcoin, Chainlink and Gnosis nodes in Default nodes, the other services keeping a package each', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
     const engines = rows.filter((row) => row.type === 'search').map((row) => row.id)
     expect(engines.length).toBeGreaterThan(1)
     for (const id of engines) expect(of(id), id).toBe('orivon.search')
-    for (const id of ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client', 'builtin:thornode', 'builtin:thorchain', 'builtin:boltz', 'builtin:boltz-swap', 'builtin:ethfs', 'builtin:load-ethfs']) expect(of(id), id).toBe('orivon.nodes')
-    expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.nodes')?.protocols).toEqual(['ethfs'])
+    for (const id of ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client']) expect(of(id), id).toBe('orivon.nodes')
+    expect(of('builtin:thornode')).toBe('orivon.thorchain')
+    expect(of('builtin:boltz')).toBe('orivon.boltz')
+    expect(of('builtin:load-ethfs')).toBe('orivon.ethfs')
+    expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.nodes')?.protocols).toBeUndefined()
   })
 
   it('put the rows the brief names where it says', () => {
@@ -87,8 +89,8 @@ describe('the packages this build ships', () => {
     expect(of('builtin:ens')).toBe('orivon.ens')
     expect(of('builtin:payment-sheet')).toBe('orivon.wallet')
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
-    expect(of('builtin:boltz-swap')).toBe('orivon.nodes')
-    expect(of('builtin:thornode')).toBe('orivon.nodes')
+    expect(of('builtin:boltz-swap')).toBe('orivon.boltz')
+    expect(of('builtin:thornode')).toBe('orivon.thorchain')
     expect(of('builtin:search-duckduckgo')).toBe('orivon.search')
     expect(of('builtin:ublock')).toBe('orivon.extensions')
     expect(of('builtin:std-IPFS_0_1')).toBe('orivon.components')

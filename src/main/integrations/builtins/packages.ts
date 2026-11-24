@@ -23,8 +23,6 @@ export interface BuiltinPackage {
   readonly rowPrefix?: string
   /** The ids of the always-on protocols of `src/protocols/builtin.ts` the package stands for: members that are no row, and no switch. */
   readonly protocols?: readonly string[]
-  /** The mark a protocol of `protocols` shows when it is not the package's own: a package that groups several services shows each one's. */
-  readonly protocolMarks?: Readonly<Record<string, string>>
   /** The package has a page of its own, at `orivon://integrations/GUI/<name>`. */
   readonly gui?: true
 }
@@ -55,20 +53,14 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   {
     name: 'orivon.nodes',
     title: 'Default nodes',
-    summary: 'The nodes and services the browser reads chains, prices and swaps from.',
+    summary: 'The nodes the browser reads Bitcoin, Chainlink prices and Gnosis Chain from.',
     mark: 'orivon',
-    // A node moves in or out of this package by moving its rows (and its protocol, for one the browser always serves).
-    rows: [
-      'builtin:esplora',
-      'builtin:chainlink-prices',
-      'builtin:gnosis-light-client',
-      'builtin:thornode', 'builtin:thorchain',
-      'builtin:boltz', 'builtin:boltz-swap',
-      'builtin:ethfs', 'builtin:load-ethfs'
-    ],
-    protocols: ['ethfs'],
-    protocolMarks: { ethfs: 'ethereum' }
+    // A node moves in or out of this package by moving its row.
+    rows: ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client']
   },
+  { name: 'orivon.ethfs', title: 'EthFS', mark: 'ethereum', rows: ['builtin:ethfs', 'builtin:load-ethfs'], protocols: ['ethfs'] },
+  { name: 'orivon.thorchain', title: 'THORChain', mark: 'thorchain', rows: ['builtin:thornode', 'builtin:thorchain'] },
+  { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz', 'builtin:boltz-swap'] },
   single('builtin:uniswap', 'orivon.uniswap', 'Uniswap'),
   {
     name: 'orivon.search',

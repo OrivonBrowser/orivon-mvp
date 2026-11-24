@@ -112,10 +112,7 @@ function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], i
   const protocols = input.protocols.filter((descriptor) => each.protocols?.includes(descriptor.id) === true)
   const members = [
     ...membersOf(ordered, (row) => row.icon),
-    ...protocols.map((descriptor): PackageMember => {
-      const mark = each.protocolMarks?.[descriptor.id] ?? each.mark
-      return { type: 'protocol', name: protocolWords(descriptor), ...(mark === undefined ? {} : { mark }), alwaysOn: true }
-    })
+    ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true }))
   ]
   if (members.length === 0) return undefined
   const levelMark = markOfRows(ordered, input)
