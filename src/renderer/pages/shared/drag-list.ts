@@ -1,6 +1,7 @@
 // Dragging the rows of a vertical list with pointer events (HTML drag and drop would hand the rows to the operating
 // system). A count badge follows the pointer, a line shows the gap a row would land in and a ring shows a row or
-// element it would land inside. Escape, a lost focus or a cancelled pointer leaves everything where it was. The page
+// element it would land inside. A pointer held at the top or bottom edge of what the person can see scrolls the box that
+// scrolls the list, moving or still. Escape, a lost focus or a cancelled pointer leaves everything where it was. The page
 // owns what a row is, what moves and what a drop does; this owns the gesture.
 import { h } from './dom.js'
 import { dropAt } from './drop-target.js'
@@ -13,7 +14,7 @@ export type DropTarget =
   | { readonly kind: 'between', readonly index: number }
 
 export interface ListDragHost {
-  /** The scrolling box the rows are in: the drop line is placed inside it. */
+  /** The box the rows are in: the drop line is placed inside it. It need not scroll: the page scrolls it, or the nearest box above it that scrolls (`scrollerOf`). */
   readonly pane: HTMLElement
   rows: () => HTMLElement[]
   idOf: (row: HTMLElement) => string
@@ -42,16 +43,50 @@ export interface ListDragHost {
 }
 
 const THRESHOLD = 5
+/** How far from the edge of what the person sees a pointer starts to scroll, the step it scrolls by and how often. */
 const EDGE = 32
 const SCROLL_STEP = 14
+const SCROLL_MS = 16
+const SCROLLS = /^(auto|scroll|overlay)$/
+
+export interface Box { readonly left: number, readonly right: number, readonly top: number, readonly bottom: number }
+
+/** What moves the list when a drag waits at an edge: the list itself or the nearest box above it that overflows and scrolls (a page's content column, a narrow window's frame), else the page. */
+export function scrollerOf (pane: HTMLElement): HTMLElement {
+  for (let box: HTMLElement | null = pane; box !== null && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+    if (SCROLLS.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight) return box
+  }
+  return (document.scrollingElement ?? document.documentElement) as HTMLElement
+}
+
+/** `box` as far as a window of this size shows it: the edge a person reaches is the window's, not that of a box that runs on below it. */
+export function visibleIn (box: Box, width: number, height: number): Box {
+  return { left: Math.max(box.left, 0), right: Math.min(box.right, width), top: Math.max(box.top, 0), bottom: Math.min(box.bottom, height) }
+}
+
+/** Which way a pointer scrolls: -1 up, 1 down, 0 neither. Past an edge counts as in its band, so an overshoot keeps scrolling; sideways the pointer must stay over the box. */
+export function edgeDirection (x: number, y: number, seen: Box): -1 | 0 | 1 {
+  if (x < seen.left || x > seen.right) return 0
+  const fromTop = y - seen.top
+  const fromBottom = seen.bottom - y
+  if (fromTop < EDGE && fromTop <= fromBottom) return -1
+  return fromBottom < EDGE ? 1 : 0
+}
+
+const seenOf = (scroller: HTMLElement): Box => {
+  const page = scroller === document.scrollingElement || scroller === document.documentElement || scroller === document.body
+  const box = page ? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight } : scroller.getBoundingClientRect()
+  return visibleIn(box, window.innerWidth, window.innerHeight)
+}
 
 export function installListDrag (host: ListDragHost): () => void {
-  interface Active { ids: string[], badge: HTMLElement | null, line: HTMLElement, rows: HTMLElement[] }
+  interface Active { ids: string[], badge: HTMLElement | null, line: HTMLElement, rows: HTMLElement[], scroller: HTMLElement, x: number, y: number }
   let start: { x: number, y: number, id: string } | null = null
   let active: Active | null = null
   let target: DropTarget | null = null
   let marked: HTMLElement | null = null
   let grabbed = false
+  let scrolling: ReturnType<typeof setInterval> | undefined
 
   const letGo = (): void => {
     if (!grabbed) return
@@ -79,9 +114,8 @@ export function installListDrag (host: ListDragHost): () => void {
     const outside = host.over?.(x, y, state.ids)
     if (outside !== undefined) { aim(outside); return }
     const pane = host.pane.getBoundingClientRect()
-    if (x < pane.left || x > pane.right || y < pane.top || y > pane.bottom) return
-    if (y < pane.top + EDGE) host.pane.scrollTop -= SCROLL_STEP
-    else if (y > pane.bottom - EDGE) host.pane.scrollTop += SCROLL_STEP
+    const seen = seenOf(state.scroller)
+    if (x < pane.left || x > pane.right || y < Math.max(pane.top, seen.top) || y > Math.min(pane.bottom, seen.bottom)) return
     const boxes: RowBox[] = host.rows().map((row) => {
       const box = row.getBoundingClientRect()
       return { id: host.idOf(row), top: box.top, bottom: box.bottom, folder: host.folder?.(row) ?? false }
@@ -98,9 +132,32 @@ export function installListDrag (host: ListDragHost): () => void {
     aim({ kind: 'between', index: drop.index })
   }
 
+  const stopScrolling = (): void => {
+    clearInterval(scrolling)
+    scrolling = undefined
+  }
+
+  /** One step toward the edge the pointer is at, then the drop is worked out again: the rows have moved under a pointer that has not. */
+  const scrollOn = (): void => {
+    const state = active
+    const way = state === null ? 0 : edgeDirection(state.x, state.y, seenOf(state.scroller))
+    if (state === null || way === 0) { stopScrolling(); return }
+    const before = state.scroller.scrollTop
+    state.scroller.scrollTop = before + way * SCROLL_STEP
+    if (state.scroller.scrollTop === before) { stopScrolling(); return }
+    over(state.x, state.y, state)
+  }
+
+  /** Keeps scrolling while the pointer is in a band, whether it moves or not; a move out of the band, a drop or a cancel ends it. */
+  const watchEdge = (state: Active): void => {
+    if (edgeDirection(state.x, state.y, seenOf(state.scroller)) === 0) stopScrolling()
+    else scrolling ??= setInterval(scrollOn, SCROLL_MS)
+  }
+
   const finish = (): void => {
     const ended = active
     start = null
+    stopScrolling()
     if (ended === null) { letGo(); return }
     clearMarks()
     ended.badge?.remove()
@@ -144,14 +201,17 @@ export function installListDrag (host: ListDragHost): () => void {
       document.body.classList.add('dragging')
       const lifted = host.rows().filter((row) => ids.includes(host.idOf(row)))
       for (const row of lifted) row.classList.add('drag-lifted')
-      active = { ids, badge, line, rows: lifted }
+      active = { ids, badge, line, rows: lifted, scroller: scrollerOf(host.pane), x: event.clientX, y: event.clientY }
       host.onStart?.(ids)
     }
     if (active.badge !== null) {
       active.badge.style.left = `${String(event.clientX + 14)}px`
       active.badge.style.top = `${String(event.clientY + 14)}px`
     }
+    active.x = event.clientX
+    active.y = event.clientY
     over(event.clientX, event.clientY, active)
+    watchEdge(active)
   }
 
   const onPointerUp = (): void => {

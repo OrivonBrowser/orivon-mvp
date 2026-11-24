@@ -111,11 +111,12 @@ for (const scheme of SCHEMES) {
         await settings.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
         await settings.mouse.down()
         await settings.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 12, { steps: 3 })
-        await settings.mouse.move(grip.x + grip.width / 2, above.y + 6, { steps: 8 })
+        // The upper half of the Swarm row and clear of the window's top band: a pointer held in that band scrolls the page, and this state is one that holds still.
+        await settings.mouse.move(grip.x + grip.width / 2, above.y + above.height * 0.4, { steps: 8 })
         check('the HTTPS row is lifted and a drop line is drawn', await waitFor(async () => await settings.locator(`${ROWS}.drag-lifted`).count() === 1 && await settings.locator('.lo-list .drop-line:not([hidden])').count() === 1))
         await state(check, app, `integrations-loading-dragging-${scheme}`, {
           expected: 'The ladder scrolled so steps 3 to 9 are in the window, with step 9, "The site\'s server" with the chip "HTTPS", lifted: it is a white card with a soft shadow that sits above its neighbours. A thin line in the accent colour marks the gap above step 3, "Orivon\'s Swarm node", between step 2 and step 3; the Swarm step, which the pointer is over, is tinted blue-grey. The other steps stay where they were, each with its ringed number on the rail, its mark tile, its name and grey "Web?" mark, its status line, its "Serves" line, its grey note, a switch and two arrows; the two quieter "No source yet" steps, 7 and 8 ("Arweave" and "Torrent"), have dashed grey numbers, a "Find one" button and the arrows, and no switch. Nothing overlaps. The pointer is the grabbing hand.',
-          action: 'Pressed the HTTPS row\'s grip, moved it up to the top edge of the Swarm row and held the button.'
+          action: 'Pressed the HTTPS row\'s grip, moved it up into the upper half of the Swarm row and held the button.'
         })
         await settings.keyboard.press('Escape')
         await settings.mouse.up()
