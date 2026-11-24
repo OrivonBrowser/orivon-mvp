@@ -259,6 +259,9 @@ export const accountMixed = (): Refusal =>
 export const accountDeviceReach = (): Refusal =>
   refusal('account-reach', 'An Account that uses USB devices keeps every key on the device and reaches no network.')
 
+export const accountCameraReach = (): Refusal =>
+  refusal('account-reach', 'An Account that uses the camera keeps its keys on this computer or on a device and reaches no network.')
+
 /** `codes` are the transports the Account's keys name, or the one a use went past. */
 export const accountReach = (codes: readonly StandardCode[]): Refusal =>
   refusal('account-reach', `An Account may reach only the one transport its keys need (${codes.join(', ')}).`)

@@ -178,6 +178,33 @@ describe('the row for the USB devices of an Account', () => {
   })
 })
 
+describe('the row for the camera of an Account', () => {
+  const signer: PromptItem = {
+    id: 'https://signer.example#signer',
+    name: 'Signer Account',
+    type: 'account',
+    grants: [
+      { id: 'account', risk: 10, words: 'Holds your keys and signs for you', optional: false },
+      { id: 'camera', risk: 5, words: 'Use the camera in its panel', optional: true }
+    ],
+    uses: [],
+    titles: {},
+    conformance: undefined
+  }
+
+  it('is its own sentence with the camera icon, a switch that starts on, and where the camera can be used', () => {
+    const { question } = describeInstall(model([signer]))
+    const row = question.choices?.[1]
+    expect(row).toMatchObject({ icon: 'media.camera', message: 'Use the camera in its panel', on: true })
+    expect(row?.detail).toBe('Only the panel you see in a signing sheet or in the Account\'s setup can use it. This Account reaches no network.')
+  })
+
+  it('is kept in the answer as a grant that is off when the person leaves its switch off, and the Account is still added', () => {
+    const answer = readInstallAnswer(describeInstall(model([signer])), pressed(ADD_TO_BROWSER, []))
+    expect(answer).toMatchObject({ accepted: true, items: [{ grants: [{ id: 'account', on: true }, { id: 'camera', on: false }] }] })
+  })
+})
+
 describe('the question of a third-party Account', () => {
   const account: PromptItem = {
     id: 'https://acct.example#acct',
