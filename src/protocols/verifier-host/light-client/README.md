@@ -1,11 +1,10 @@
 # `src/protocols/verifier-host/light-client/`: proving a `.eth` name
 
 **What lives here.** `light-client.ts` (Helios, behind one EIP-1193 provider), `helios-errors.ts`,
-`rpc-failover.ts` (asking execution RPCs in turn, hedging a slow one, giving up on one that hangs, asking a failed one last, waiting out a rate limit, and keeping why each failed), `server-pacing.ts` (a rate-limited server's share of requests), `pinned-reads.ts` (a proof, a code or an access list asked at a block named by its hash, asked of the servers once) and `server-troubles.ts` (each server's trouble in one read), `single-send.ts` (a signed transaction, sent once), `server-ask.ts` (the servers' list of logs), `clock.ts` (a computer whose clock
-is behind or ahead of the chain), `client-factories.ts` (each chain's client), `gnosis-build.ts` (Gnosis Chain's: the pinned files of Orivon's Helios build, wrapped in a provider), `rpc-form.ts` (a balance and a count written as the JSON-RPC writes them), and five files about the servers' addresses: `lane-names.ts` (the names Helios is given and the
+`rpc-failover.ts` (asking execution RPCs in turn, hedging, giving up on one that hangs, waiting out a rate limit, and keeping why each failed), `server-pacing.ts` (a rate-limited server's share of requests), `pinned-reads.ts` (what a block hash fixes, asked once) and `server-troubles.ts` (each server's trouble in one read), `single-send.ts` (a signed transaction, sent once), `server-ask.ts` (the servers' list of logs), `clock.ts` (a clock behind or ahead of the chain), `client-factories.ts` (each chain's client), `gnosis-build.ts` (Gnosis Chain's: the pinned files of Orivon's Helios build in a provider), `rpc-form.ts` (a balance and a count written as the JSON-RPC writes them), and five files about the servers' addresses: `lane-names.ts` (the names Helios is given and the
 words it says back), `lane-fetch.ts` (which fetch carries a request to which server), `endpoint-mask.ts` (an address shown masked)
 and `chain-check.ts` (a server that is not of the chain the client follows), and `server-address.ts` (what an address the person types may be, and why one is
-refused: pure code, which the settings store and the Settings page apply before the host ever sees an address, and which holds
+refused: pure code, which the settings store and the Settings page apply before the host sees an address, and holds
 the one rule for a name that could be on the internet that `egress.ts` shares).
 
 **What it depends on.** [`../egress.ts`](../egress.ts), [`../protocol.ts`](../protocol.ts), [`../chain-params.ts`](../chain-params.ts), [`../pace.ts`](../pace.ts) (the pace of a client given none),
