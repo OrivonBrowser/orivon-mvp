@@ -6,12 +6,13 @@ import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import { fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { buildSite } from '../../../../test/apps/swarm-gateway/encode.mjs'
-import type { FolderEntries } from '../../resolution/folder.js'
+import type { EntryStat, FolderEntries } from '../../resolution/folder.js'
+import type { SiteSource } from '../serve/sites.js'
 import { MAX_CODE_READ_BYTES } from '../protocol.js'
 import type { CodeReply, FromHost, HostConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
-import { canonicalCid, codeOrderOf, pathRefusal } from '../code-reads.js'
+import { canonicalCid, codeOrderOf, ipfsStat, pathRefusal } from '../code-reads.js'
 import { DEFAULT_LOAD_ORDER, ipfsSourceOf, moveRow, setMode, withIpfsSource } from '../../resolution/load-order.js'
 import { IPFS_NOT_TUNNELLED } from '../tunnel-protocols.js'
 
@@ -22,7 +23,8 @@ const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
 
 const file = await buildDag({ 'a.txt': 'hello' }, { wrapWithDirectory: false })
 const folder = await buildDag({ 'a.txt': 'hello', 'docs/b.txt': 'bee', 'big.bin': new Uint8Array(2000).fill(7) })
-const blocks = new Map([...file.blocks, ...folder.blocks])
+const site = await buildDag({ 'index.html': '<h1>site</h1>', 'docs/b.txt': 'bee' })
+const blocks = new Map([...file.blocks, ...folder.blocks, ...site.blocks])
 
 const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
@@ -188,6 +190,53 @@ describe('an IPFS folder listing for a principal\'s code', () => {
       expect(await list(host, fields)).toMatchObject({ ok: false, failure: 'refused' })
     }
     expect(gw.requests).toEqual([])
+  })
+})
+
+type Stat = CodeReply<EntryStat>
+const statted = async (host: RunningHost, fields: { cid?: string, path?: string, partition?: string }): Promise<Stat> =>
+  await host.answer({ kind: 'ipfs-stat', cid: fields.cid ?? folder.root.toString(), ...(fields.path !== undefined && { path: fields.path }), partition: fields.partition ?? PARTITION }) as Stat
+const sizeOfDag = (blocksOf: Map<string, Uint8Array>): number => [...blocksOf.values()].reduce((sum, block) => sum + block.length, 0)
+
+describe('an IPFS stat for a principal\'s code', () => {
+  it('says a folder is a folder with its cumulative size, whether it holds an index.html or not, and a file is a file with its size', async () => {
+    const { host } = await started()
+    expect(await statted(host, {})).toEqual({ ok: true, kind: 'directory', size: sizeOfDag(folder.blocks) })
+    expect(await statted(host, { cid: site.root.toString() })).toEqual({ ok: true, kind: 'directory', size: sizeOfDag(site.blocks) })
+    expect(await statted(host, { cid: site.root.toString(), path: '/index.html' })).toEqual({ ok: true, kind: 'file', size: 13 })
+    expect(await statted(host, { path: 'big.bin' })).toEqual({ ok: true, kind: 'file', size: 2000 })
+    expect(await statted(host, { cid: file.root.toString() })).toEqual({ ok: true, kind: 'file', size: 5 })
+    const docs = await statted(host, { path: '/docs' })
+    expect(docs.ok && docs.kind).toBe('directory')
+  })
+
+  it('says a missing path is not found, and a block that fails its hash is the source lying', async () => {
+    const { host } = await started()
+    expect(await statted(host, { path: 'nothing' })).toMatchObject({ ok: false, failure: 'not-found' })
+    const lied = await started()
+    lied.gw.tamper(folder.root.toString())
+    expect(await statted(lied.host, {})).toMatchObject({ ok: false, failure: 'unverifiable' })
+  })
+
+  it('asks in the principal\'s own partition, and refuses a partition a website could be in, a CID that is not base32 CIDv1 and a path with a dot segment, before any source is asked', async () => {
+    const { host, gw } = await started()
+    expect((await statted(host, { partition: 'code:nym:app.example' })).ok).toBe(true)
+    const name = `${folder.root.toString()}.ipfs.orivon`
+    expect(await host.answer({ kind: 'provenance', host: name, partition: `https://${name}` })).toBeNull()
+    gw.requests.length = 0
+    for (const fields of [{ partition: 'https://app.example' }, { cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG' }, { path: 'docs/../a.txt' }, { path: 'docs//b.txt' }]) {
+      expect(await statted(host, fields)).toMatchObject({ ok: false, failure: 'refused' })
+    }
+    expect(gw.requests).toEqual([])
+  })
+
+  it('measures a file by reading it where the mount cannot say, and refuses a folder it can only list', async () => {
+    const body = new TextEncoder().encode('seven b')
+    const open = async (path: string) => path === '/' ? { servedPath: '/', size: 0, listing: true as const, body: (async function * () { yield new Uint8Array(0) })() } : { servedPath: path, size: body.length, body: (async function * () { yield body })() }
+    const sites = { get: async () => ({ site: { open } }) } as unknown as SiteSource
+    const request = (path?: string) => ({ kind: 'ipfs-stat' as const, cid: folder.root.toString(), ...(path !== undefined && { path }), partition: PARTITION })
+    expect(await ipfsStat(request('docs/b.txt'), sites)).toEqual({ ok: true, kind: 'file', size: 7 })
+    expect(await ipfsStat(request(), sites)).toMatchObject({ ok: false, failure: 'refused', reason: expect.stringContaining('folder') })
   })
 })
 

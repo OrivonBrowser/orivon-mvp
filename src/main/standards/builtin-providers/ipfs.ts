@@ -68,11 +68,11 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
       const origin = routeOriginOf(parties)
       switch (fn) {
         case 'get': return await read(args, caller, ms, origin, context.signal, sender)
-        // The host has no stat of its own: a file is measured by reading it. A folder, or a file past the read limit, this provider cannot measure, and the next provider in the person's order may.
+        // A path is a file or a folder by its own node: the host reads no file and walks no folder. What a mount cannot say (a folder it cannot read, a file it can only measure past the read limit) this provider cannot answer, and the next provider in the person's order may.
         case 'stat': {
           if (typeof args[0] !== 'string' || canonicalCid(args[0]) === undefined) throw fail('invalid', 'the request was refused')
-          const reply = await verifier.verifierIpfsGet(caller, args[0], args[1] as string | undefined, MAX_READ_BYTES, ms, origin, context.signal, sender)
-          if (reply.ok) return { size: reply.bytes.byteLength, kind: 'file' }
+          const reply = await verifier.verifierIpfsStat(caller, args[0], args[1] as string | undefined, ms, origin, context.signal, sender)
+          if (reply.ok) return { size: reply.size, kind: reply.kind }
           return failedWith(reply.failure === 'refused' || reply.failure === 'limit' ? 'unavailable' : codeFailureCode(reply.failure))
         }
         case 'add': {

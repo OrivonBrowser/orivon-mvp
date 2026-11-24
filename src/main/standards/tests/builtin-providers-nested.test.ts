@@ -28,7 +28,7 @@ function verifierOf (): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn>
   const ethOk: EthRpcReply = { ok: true, result: '0x1', answeredBy: { provider: 'helios', proven: true } }
   const bytes = { ok: true as const, bytes: new Uint8Array([1]) }
   return {
-    verifierEthRpc: vi.fn(async () => ethOk), verifierIpfsGet: vi.fn(async () => bytes), verifierIpfsAdd: vi.fn(async () => ({ ok: true as const, cid: CID })),
+    verifierEthRpc: vi.fn(async () => ethOk), verifierIpfsGet: vi.fn(async () => bytes), verifierIpfsStat: vi.fn(async () => ({ ok: true as const, kind: 'file' as const, size: 1 })), verifierIpfsAdd: vi.fn(async () => ({ ok: true as const, cid: CID })),
     verifierIpfsPin: vi.fn(async () => ({ ok: true as const, pin: { cid: CID } })), verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
     verifierSwarmGet: vi.fn(async () => bytes), verifierSwarmFeedGet: vi.fn(async () => bytes), verifierIpnsGet: vi.fn(async () => bytes),
     verifierIpnsResolve: vi.fn(async () => ({ ok: true as const, cid: CID, sequence: 1 })), verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]), identity: `arw:${TXID}` })),
@@ -51,7 +51,7 @@ function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment
   const ipfs: CodeProvider = createIpfsProvider(verifier, env)
   return [
     { name: 'ipfs get', run: async () => await ipfs.call('IPFS_0_1', 'get', [CID], ctx), host: verifier.verifierIpfsGet, origin: at(5) },
-    { name: 'ipfs stat', run: async () => await ipfs.call('IPFS_0_1', 'stat', [CID], ctx), host: verifier.verifierIpfsGet, origin: at(5) },
+    { name: 'ipfs stat', run: async () => await ipfs.call('IPFS_0_1', 'stat', [CID], ctx), host: verifier.verifierIpfsStat, origin: at(4) },
     { name: 'ipfs add', run: async () => await ipfs.call('IPFS_0_1', 'add', [new Uint8Array([1])], ctx), host: verifier.verifierIpfsAdd, origin: at(3) },
     { name: 'ipfs pin', run: async () => await ipfs.call('IPFS_0_1', 'pin', [CID], ctx), host: verifier.verifierIpfsPin, origin: at(4) },
     { name: 'ipfs unpin', run: async () => await ipfs.call('IPFS_0_1', 'unpin', [CID], ctx), host: verifier.verifierIpfsPin, origin: at(4) },
