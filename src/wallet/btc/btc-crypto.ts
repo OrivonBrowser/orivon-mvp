@@ -1,16 +1,20 @@
 // The Crypto for BTC_0_1. It holds no key: it turns a public key into an address, a site's call into a request the
 // Account can sign, and the signature back into the answer. The facts a person confirms are never produced here.
 import { base64, hex } from '@scure/base'
+import { schnorr } from '@noble/curves/secp256k1'
 import type { AddressRequest, CryptoOperation, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
 import type { SignRequest } from '../account.js'
 import { BTC_PSBT, BTC_BIP322, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { decodeAddress, encodeAddress, networkAccepts, scriptKind, scriptOfKey, type BtcNetwork } from './btc-address.js'
 import { BTC_CODE, parseFormat, swapRefundPath, type BtcFormat } from './btc-address-lists.js'
+import { verifySimple } from './bip322.js'
 import { buildTransaction, MAX_DATA_BYTES, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg, type RecipientArg } from './btc-build.js'
 import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, schemeOfPurpose } from './btc-paths.js'
-import { messagePayload } from './message-frame.js'
+import { messagePayload, readMessagePayload } from './message-frame.js'
+import { ownScripts } from './own-scripts.js'
+import { checkPsbtAnswer } from './psbt-answer.js'
 import { attachProof, derivationsOf, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from './psbt-inspect.js'
-import { inspectSwapRefund, withRefundPayee } from './swap-refund.js'
+import { finishRefund, inspectSwapRefund, refundDigest, withRefundPayee } from './swap-refund.js'
 
 export { BTC_CODE }
 
@@ -80,6 +84,50 @@ function buildInputOf (args: readonly PlainValue[], network: BtcNetwork): BuildI
   return { recipients, data, feeRate, coins: parsed as CoinArg[] }
 }
 
+/** What `finish` of a transaction needs of `prepare`: the PSBT the Account was asked to sign and the scripts the person owns for the request. */
+function transactionCarry (carry: PlainValue | undefined): { readonly psbt: Uint8Array, readonly owned: readonly Uint8Array[] } | null {
+  if (!isRecord(carry) || !(carry.psbt instanceof Uint8Array) || !Array.isArray(carry.owned)) return null
+  const owned = carry.owned as readonly PlainValue[]
+  return owned.every((script) => script instanceof Uint8Array) ? { psbt: carry.psbt, owned: owned as readonly Uint8Array[] } : null
+}
+
+function finishTransaction (carry: PlainValue | undefined, answer: Uint8Array): FinishResult {
+  const asked = transactionCarry(carry)
+  if (asked === null) return refuse('failed')
+  const judged = checkPsbtAnswer(asked.psbt, asked.owned, answer)
+  return judged.ok ? { ok: true, result: { psbt: judged.psbt, txHex: judged.txHex } } : refuse('failed')
+}
+
+/** The proof of control of the address the request named, which is the answer when it verifies for that address and message. */
+function finishMessage (carry: PlainValue | undefined, signature: Uint8Array): FinishResult {
+  const frame = carry instanceof Uint8Array ? readMessagePayload(carry) : null
+  return frame !== null && verifySimple(frame.address, frame.message, signature) ? { ok: true, result: base64.encode(signature) } : refuse('failed')
+}
+
+/** Whether `signature` is the Schnorr signature of the refund digest by the leaf's key: the one thing of the answer that is used. */
+function refundSignatureHolds (signature: Uint8Array, digest: Uint8Array, refundKey: Uint8Array): boolean {
+  try {
+    return signature.length === 64 && schnorr.verify(signature, digest, refundKey.subarray(1))
+  } catch {
+    return false
+  }
+}
+
+/** The refund finished from the signature of the Account's answer, over the refund this Crypto asked for: nothing else of the answer is kept. */
+function finishSwapRefund (carry: PlainValue | undefined, answer: Uint8Array): FinishResult {
+  if (!isRecord(carry) || !(carry.payload instanceof Uint8Array) || !(carry.refundKey instanceof Uint8Array)) return refuse('failed')
+  const read = inspectSwapRefund(carry.payload, carry.refundKey)
+  const answered = readPsbt(answer)
+  const signature = answered?.getInput(0).finalScriptWitness?.[0]
+  if (!read.ok || signature === undefined || !refundSignatureHolds(signature, refundDigest(read), carry.refundKey)) return refuse('failed')
+  const psbt = finishRefund(read, signature)
+  let txHex: string | null = null
+  try {
+    txHex = hex.encode(read.tx.extract())
+  } catch { /* the refund is final once its witness is written; a library refusal leaves the PSBT for the caller */ }
+  return { ok: true, result: { psbt, txHex } }
+}
+
 function formatFor (request: AddressRequest): BtcFormat | null {
   const parts = parseBtcPath(request.path)
   if (parts === null) return null
@@ -135,7 +183,11 @@ export function createBtcCrypto (deps: BuildDeps): BtcCrypto {
     if (tx === null) return refuse('bad-arguments')
     await fillProofs(tx)
     const named = refundIndexesNamedBy(tx, from)
-    return { ok: true, request: { scheme: schemeFor(from), path: from.path, payloadType: BTC_PSBT, payload: tx.toPSBT(0), context: contextFor(network), ...(named.length === 0 ? {} : { ownIndexes: named }) } }
+    const parts = parseBtcPath(from.path)
+    if (parts === null) return refuse('bad-arguments')
+    const payload = tx.toPSBT(0)
+    const owned = await ownScripts(parts, (scheme, path) => deps.publicKey(scheme, path).catch(() => null), named)
+    return { ok: true, request: { scheme: schemeFor(from), path: from.path, payloadType: BTC_PSBT, payload, context: contextFor(network), ...(named.length === 0 ? {} : { ownIndexes: named }) }, carry: { psbt: payload, owned } }
   }
 
   /**
@@ -163,7 +215,8 @@ export function createBtcCrypto (deps: BuildDeps): BtcCrypto {
     if (payeeKey === null) return refuse('failed')
     const script = scriptOfKey(payeeKey, KIND_OF_PURPOSE[parts.purpose])
     if (script === null || hex.encode(script) !== hex.encode(read.payScript)) return refuse('bad-arguments')
-    return { ok: true, request: { scheme: ECDSA_SCHEME, path, payloadType: BTC_SWAP_REFUND, payload: withRefundPayee(read, parts, payeeKey), context: contextFor(network) } }
+    const payload = withRefundPayee(read, parts, payeeKey)
+    return { ok: true, request: { scheme: ECDSA_SCHEME, path, payloadType: BTC_SWAP_REFUND, payload, context: contextFor(network) }, carry: { payload, refundKey: key } }
   }
 
   const prepareMessage = (args: readonly PlainValue[], from: SigningSource, network: BtcNetwork): PrepareResult => {
@@ -171,7 +224,8 @@ export function createBtcCrypto (deps: BuildDeps): BtcCrypto {
     if (args.length !== 1 || typeof message !== 'string') return refuse('bad-arguments')
     const bytes = new TextEncoder().encode(message)
     if (bytes.length > MAX_MESSAGE_BYTES) return refuse('bad-arguments')
-    return { ok: true, request: { scheme: schemeFor(from), path: from.path, payloadType: BTC_BIP322, payload: messagePayload(from.address, bytes), context: contextFor(network) } }
+    const payload = messagePayload(from.address, bytes)
+    return { ok: true, request: { scheme: schemeFor(from), path: from.path, payloadType: BTC_BIP322, payload, context: contextFor(network) }, carry: payload }
   }
 
   return {
@@ -196,17 +250,14 @@ export function createBtcCrypto (deps: BuildDeps): BtcCrypto {
       }
     },
 
-    async finish (operation, _carry, signature): Promise<FinishResult> {
+    async finish (operation, carry, signature): Promise<FinishResult> {
       if (!(signature instanceof Uint8Array) || signature.length === 0) return refuse('failed')
-      if (operation.name === 'signMessage') return { ok: true, result: base64.encode(signature) }
-      if (operation.name !== 'signTransaction' && operation.name !== 'signSwapRefund') return refuse('unsupported-operation')
-      const tx = readPsbt(signature)
-      if (tx === null) return refuse('failed')
-      let txHex: string | null = null
-      try {
-        txHex = hex.encode(tx.extract())
-      } catch { /* not every input is signed yet */ }
-      return { ok: true, result: { psbt: signature, txHex } }
+      switch (operation.name) {
+        case 'signTransaction': return finishTransaction(carry, signature)
+        case 'signMessage': return finishMessage(carry, signature)
+        case 'signSwapRefund': return finishSwapRefund(carry, signature)
+        default: return refuse('unsupported-operation')
+      }
     },
 
     async build (args, from) {
