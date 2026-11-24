@@ -94,7 +94,7 @@ const request = async (page: Page, command: object): Promise<unknown> =>
   await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
 
 it('shows who an installed integration is, what it earned at install, what it may do and what it uses, and lets the person give it a provider of its own', async () => {
-  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir, { version: '0.1.0' }) } })
   try {
     await addSpareProvider(app)
     const page = await openEntry(app, chrome, DESK_ID)
@@ -111,7 +111,8 @@ it('shows who an installed integration is, what it earned at install, what it ma
     expect(await page.locator('#section-provides .verification').textContent()).toBe('Verified implementation · 12 tests passed at install')
     expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration not rated')
     expect(await page.locator('.health-words').textContent()).toBe('Working')
-    expect(await page.locator('#section-updates p').textContent()).toMatch(/^Version [0-9a-f]{8} · added \d{1,2} \w{3} \d{4}$/)
+    // The version the site's manifest wrote, with the day it was added, over the declaration the person accepted.
+    expect(await texts(page, '#section-updates p')).toEqual([expect.stringMatching(/^Version 0\.1\.0 · added \d{1,2} \w{3} \d{4}$/), expect.stringMatching(/^Declaration [0-9a-f]{8}$/)])
     expect(await texts(page, '#section-used-by p')).toEqual(['No site uses it yet.'])
 
     // Its grants: the one it cannot do without is labelled, the other is a switch that reaches its record.
@@ -163,6 +164,17 @@ it('shows who an installed integration is, what it earned at install, what it ma
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('says the declaration alone, with the day, for an integration whose record kept no manifest version, and never an empty Version', async () => {
+  const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
+  try {
+    const page = await openEntry(app, chrome, DESK_ID)
+    expect(await texts(page, '#section-updates p')).toEqual([expect.stringMatching(/^Declaration [0-9a-f]{8} · added \d{1,2} \w{3} \d{4}$/)])
+    expect(await page.locator('#section-updates').textContent()).not.toContain('Version')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
 
 it('says on the row in the list what the page of the integration says it uses: the code, the integration chosen for it alone, and a chosen one that stopped answering', async () => {
   const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir, { providerOverrides: { [READ]: 'builtin:spare-node' } }) } })
