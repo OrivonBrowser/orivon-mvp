@@ -9,8 +9,8 @@ export const STRIKE_WINDOW_MS = 10 * 60_000
 /** A failing integration is skipped this long after its last strike; then a call is let through to find out whether it recovered. */
 export const RETRY_AFTER_MS = 60_000
 
-/** A deadline missed, a reply that is not what the standard defines, a host that stopped and was started again, operators that named different vaults for a chain. */
-export type StrikeKind = 'deadline' | 'malformed' | 'crash' | 'disagreement'
+/** A deadline missed, a reply that is not what the standard defines, a host that stopped and was started again, operators that named different vaults for a chain, a connection a tunnel's code would not open. */
+export type StrikeKind = 'deadline' | 'malformed' | 'crash' | 'disagreement' | 'refused'
 
 export interface Failing {
   /** When the strike that made it failing came (milliseconds since the epoch). */
@@ -71,6 +71,7 @@ const COUNT_WORDS: Readonly<Record<Failing['kind'], (times: string) => string>> 
   malformed: (times) => `answered in a shape the standard does not allow ${times}`,
   crash: (times) => `stopped ${times}`,
   disagreement: (times) => `the operators differed on the vault ${times}`,
+  refused: (times) => `refused a connection ${times}`,
   mixed: (times) => `failed ${times}`
 }
 

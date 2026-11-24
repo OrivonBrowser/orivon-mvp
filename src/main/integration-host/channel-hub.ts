@@ -98,6 +98,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       functionsOf: awaited?.functionsOf ?? ((code) => deps.registry.functionsFor(code)),
       moduleOf: moduleCodeOf,
       strike: (reason) => { deps.strike(principal, reason) },
+      ...(deps.log === undefined ? {} : { log: deps.log }),
       backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
       lacks: (code, missing) => { deps.lacks?.(principal, code, missing) },
       connected: adapter.opened,

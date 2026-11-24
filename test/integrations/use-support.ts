@@ -142,14 +142,55 @@ export async function callHeld (server: AppServer, view: Page, fn: string, args:
 
 const findSiteInfo = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed())
 
-/** Opens the site info popover with the key button and waits until its main page is drawn. */
+/** How many rounds the popover is given to open and draw: a round is a press of the key button, or, while the shell shows the popover and Playwright lists no page for it yet, a wait. */
+const SITE_INFO_ROUNDS = 3
+
+/** How long an opened popover must be seen open, after its page is drawn, before it counts as open: it closes itself like a click away when another view takes the keyboard, and the person's next press opens it again. */
+const SITE_INFO_STAYS_OPEN_MS = 400
+
+/** Whether the shell itself has the popover on screen, whether or not Playwright lists its page yet (`popoverShown` needs both). */
+const siteInfoShownByShell = async (app: ElectronApplication): Promise<boolean> => await app.evaluate(({ webContents }) => {
+  const target = webContents.getAllWebContents().find((contents) => contents.getURL().includes('/site-info/'))
+  const shown = (globalThis as { __orivonDevPopoverShown?: Set<number> }).__orivonDevPopoverShown
+  return target !== undefined && shown !== undefined && shown.has(target.id)
+})
+
+/** The popover's page once it is drawn and has stayed open, or `undefined` when it closed or never showed. A page that stays open and never draws is a failure, not a close. */
+async function drawnSiteInfo (app: ElectronApplication): Promise<Page | undefined> {
+  if (!await waitFor(async () => await popoverShown(app, '/site-info/'))) return undefined
+  const popup = findSiteInfo(app)
+  if (popup === undefined) return undefined
+  try {
+    await popup.waitForSelector('#main-page .site-header')
+  } catch (error) {
+    if (popup.isClosed() || !await popoverShown(app, '/site-info/')) return undefined
+    throw error
+  }
+  const until = Date.now() + SITE_INFO_STAYS_OPEN_MS
+  while (Date.now() < until) {
+    if (popup.isClosed() || !await popoverShown(app, '/site-info/')) return undefined
+    await delay(50)
+  }
+  return popup
+}
+
+/**
+ * Opens the site info popover with the key button and waits until its main page is drawn and has stayed open. A popover that closes first, or
+ * never shows, is pressed for again once it is gone and a press is a request to open: the shell closes it when another view takes the keyboard.
+ * A popover the shell shows is never pressed for again, since the press would close it.
+ */
 export async function openSiteInfo (app: ElectronApplication, chrome: Page): Promise<Page> {
   await chrome.waitForSelector('#site-permissions-btn:not([hidden])')
   await chrome.click('#site-permissions-btn')
-  if (!await waitFor(async () => await popoverShown(app, '/site-info/'))) throw new Error('the site info popover did not open')
-  const popup = findSiteInfo(app) as Page
-  await popup.waitForSelector('#main-page .site-header')
-  return popup
+  for (let round = 1; round <= SITE_INFO_ROUNDS; round++) {
+    const popup = await drawnSiteInfo(app)
+    if (popup !== undefined) return popup
+    if (round === SITE_INFO_ROUNDS) break
+    if (await siteInfoShownByShell(app)) continue
+    await delay(PRESS_SKEW_MS)
+    await chrome.click('#site-permissions-btn')
+  }
+  throw new Error(`the site info popover did not open and stay open in ${String(SITE_INFO_ROUNDS)} rounds${await siteInfoShownByShell(app) ? ': the shell shows it and Playwright lists no page for it' : ''}`)
 }
 
 /**

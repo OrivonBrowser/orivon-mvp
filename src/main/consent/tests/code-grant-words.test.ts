@@ -124,6 +124,43 @@ describe('describeCodeGrant rows', () => {
     expect(content.rows).toEqual([{ code: 'XMR_0_1', group: undefined }, { code: 'ZZZ_9_9', group: undefined }])
   })
 
+  describe('a code the asking site defines itself', () => {
+    const OWN = 'QUOTE_0_1@bisq.eth'
+    const defined = (name: string): boolean => name === OWN
+    const own = (...codes: PlanCode[]) => describeCodeGrant('bisq.eth', plan(...codes), factsOf, plain, 'site', defined)
+
+    it('says the site defines it, that the browser holds no definition so nothing answers it, and what to add', () => {
+      const content = own(code(OWN, []))
+      expect(content.choices).toMatchObject([{
+        message: `Use ${OWN}, a standard bisq.eth defines`,
+        detail: 'Your browser does not hold bisq.eth\'s definition of it, so nothing answers it yet.\nAdd the integrations bisq.eth brings to define and answer it: one that runs only for bisq.eth cannot.',
+        risk: 'medium',
+        tag: OWN,
+        on: true
+      }])
+      expect(content.rows).toEqual([{ code: OWN, group: undefined }])
+    })
+
+    it('leaves the generic words to a code the site does not define, and to a question asked with no way to tell', () => {
+      const other = describeCodeGrant('bisq.eth', plan(code('XMR_0_1@evil.eth', [])), factsOf, plain, 'site', defined)
+      expect(other.choices[0]?.message).toBe('Use XMR_0_1@evil.eth, a standard this browser does not describe')
+      const blind = describeCodeGrant('bisq.eth', plan(code(OWN, [])), factsOf, plain, 'site')
+      expect(blind.choices[0]?.message).toBe(`Use ${OWN}, a standard this browser does not describe`)
+      expect(blind.choices[0]?.detail).toBe('Nothing answers it yet.')
+    })
+
+    it('words a code the browser describes by its module as it always did, whoever defined it', () => {
+      const described = describeCodeGrant('bisq.eth', plan(code('ETH_NET_0_1', [group('read', 2)])), factsOf, plain, 'site', () => true)
+      expect(described.choices[0]?.message).toBe('words of read')
+    })
+
+    it('puts the code ahead of the words when it is too long to be a tag', () => {
+      const long = 'A_VERY_LONG_STANDARD_NAME_FOR_A_SITE_0_1@a-long-site-name.eth'
+      const content = describeCodeGrant('a-long-site-name.eth', plan(code(long, [])), factsOf, plain, 'site', (name) => name === long)
+      expect(content.choices[0]?.detail?.startsWith(`${long}\nYour browser does not hold`)).toBe(true)
+    })
+  })
+
   it('treats a code the plan knows but the facts do not as an unknown one, not as a row with no words', () => {
     const content = describe_(plan(code('GONE_0_1', [group('read', 2)])))
     expect(content.choices).toHaveLength(1)

@@ -491,7 +491,9 @@ name itself, and the router reads the namespace (`.eth`, `.sol`, and others) fro
 result holds the owner's default record (null when there is none), up to 16 other records of type
 `contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `ethfs`, `https`, `http` or `ddoc` (`NAMES_0_2` and `NAMES_0_3` also `web3`), and the
 provenance: who answered, whether the answer was proven and, when it was, at which block. The `ethfs` type carries the `content.ethfs` key of
-an ENS name, written as `eth://` and the pointer of the file. The `web3` type carries the `contentcontract` key of an ENS name (ERC-6821):
+an ENS name, written as `eth://` and the pointer of the file. The `contentHash` type of a resolver's answer carries a contenthash as the chain stores
+it, `0x` and its bytes in hexadecimal, which the browser decodes as it decodes an ENS name's (the table of what a resolver may answer is in
+[`integrations.md`](integrations.md) section Name resolution). The `web3` type carries the `contentcontract` key of an ENS name (ERC-6821):
 the contract that serves the name's website, written as `web3://` and its address, with a colon and the chain after it when the contract is not
 on Ethereum; `NAMES_0_1` is told of no such record, and `NAMES_0_2` has a `READONLY` profile that keeps its `resolve` group. The `ddoc` type carries the `content.ddoc`
 key of an ENS name and the `DDOC=` TXT value of a DNS name.

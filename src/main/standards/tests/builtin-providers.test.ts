@@ -6,7 +6,7 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { BUILTIN_CONNECTION, connectionLine, rateBuiltins } from '../builtin-providers/builtin-connection.js'
 import { createEthNetProvider, ETH_NET_PROVIDER_ID } from '../builtin-providers/eth-net.js'
-import { GNOSIS_NET_PROVIDER_ID } from '../builtin-providers/gnosis-net.js'
+import { createGnosisNetProvider, GNOSIS_NET_PROVIDER_ID } from '../builtin-providers/gnosis-net.js'
 import { createEnsNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createIpfsProvider, IPFS_PROVIDER_ID } from '../builtin-providers/ipfs.js'
@@ -189,6 +189,17 @@ describe('ETH_NET_0_1 over the light client', () => {
     expect(await answer('not hex')).toBe('invalid')
     expect(await answer('0xffffffffffffffff')).toBe('invalid')
     expect(await answer(null)).toBe('invalid')
+  })
+
+  it('says it is switched off while the browser says the light client is, and is never read as off when the browser says nothing', () => {
+    let off = true
+    const provider = createEthNetProvider(verifierOf(), { ...env, lightClientOff: () => off })
+    expect(provider.switchedOff?.()).toBe(true)
+    off = false
+    expect(provider.switchedOff?.()).toBe(false)
+    expect(createEthNetProvider(verifierOf(), env).switchedOff).toBeUndefined()
+    expect(createGnosisNetProvider(verifierOf(), { ...env, lightClientOff: () => true }).switchedOff?.()).toBe(true)
+    expect(createGnosisNetProvider(verifierOf(), env).switchedOff).toBeUndefined()
   })
 
   it('answers unavailable for a call whose context it did not get from the router', async () => {

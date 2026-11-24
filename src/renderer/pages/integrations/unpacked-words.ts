@@ -23,6 +23,14 @@ export const EMPTY_AFTER = ' and installs it as a site would be.'
 /** What follows the host on a card: where a code the folder defines must end. */
 export const HOST_HINT = 'a code you define yourself ends in @ this host while the folder is loaded'
 
+/** What the first press of a card's Remove says; the Integrations pages say it the same way everywhere ("Press again to remove"). */
+export const REMOVE_WORDS = 'Remove'
+export const REMOVE_ARMED_WORDS = 'Press again to remove'
+
+/** What a card's Reload and Remove say while they work, which takes seconds: the folder is read, the install's checks and tests run, and the host starts. */
+export const RELOADING_WORDS = 'Reloading...'
+export const REMOVING_WORDS = 'Removing...'
+
 export const COPIED = 'Copied'
 export const COPY_FAILED = 'Orivon could not copy the log to the clipboard.'
 

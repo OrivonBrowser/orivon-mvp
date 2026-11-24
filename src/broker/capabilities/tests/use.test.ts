@@ -151,6 +151,71 @@ describe('use.grant', () => {
     expect(use.plan(SITE, [NET, 'XMR_0_1']).unasked).toBe(true)
   })
 
+  describe('a code nothing defined when the answer was given', () => {
+    const QUOTE = 'QUOTE_0_1@bisq.eth'
+    const quote = (): StandardModule => {
+      const { profiles: _profiles, ...rest } = moduleJson()
+      return { ...rest, code: QUOTE } as StandardModule
+    }
+
+    it('is asked about again once a module defines it, with no end of the visit between', () => {
+      const { use, ledger, registry } = build()
+      use.grant(SITE, use.plan(SITE, [QUOTE]), allow('remembered', [QUOTE, ['read']]))
+      expect(use.plan(SITE, [QUOTE]).unasked, 'nothing defines it, so one answer is enough for the visit').toBe(false)
+      expect(registry.install(quote()).ok).toBe(true)
+      const plan = use.plan(SITE, [QUOTE])
+      expect(plan.unasked).toBe(true)
+      expect(plan.codes[0]).toMatchObject({ code: QUOTE, known: true, declined: false })
+      expect(plan.codes[0]?.groups.map((group) => [group.id, group.alreadyGranted])).toEqual([['read', false], ['broadcast', false]])
+      use.grant(SITE, plan, allow('remembered', [QUOTE, ['read']]))
+      expect(ledger.has(SITE, QUOTE, 'read')).toBe(true)
+      expect(use.handleFor(SITE, QUOTE, { provided: true })).toEqual({ code: QUOTE, functions: ['getBlockHeight', 'getUTXOs'] })
+    })
+
+    it('is declined again when the definition goes away, as before it came', () => {
+      const { use, registry } = build()
+      use.grant(SITE, use.plan(SITE, [QUOTE]), allow('remembered', [QUOTE, ['read']]))
+      registry.install(quote())
+      expect(use.plan(SITE, [QUOTE]).unasked).toBe(true)
+      registry.uninstall(QUOTE)
+      expect(use.plan(SITE, [QUOTE]).unasked).toBe(false)
+    })
+
+    it('stays declined after a Not now, which ends all asking for the visit whatever the registry gains', () => {
+      const { use, registry } = build()
+      use.grant(SITE, use.plan(SITE, [QUOTE]), allow('not-now'))
+      registry.install(quote())
+      const plan = use.plan(SITE, [QUOTE])
+      expect(plan.unasked).toBe(false)
+      expect(plan.codes[0]).toMatchObject({ known: true, declined: true })
+    })
+
+    it('does not lift what a code that was already defined was declined for', () => {
+      const { use } = build()
+      use.declineFor(SITE, NET)
+      expect(use.plan(SITE, [NET]).unasked).toBe(false)
+    })
+
+    it('is a question for the site that was answered and for no other', () => {
+      const { use, registry } = build()
+      use.grant(SITE, use.plan(SITE, [QUOTE]), allow('remembered', [QUOTE, ['read']]))
+      registry.install(quote())
+      expect(use.plan('https://other.eth', [QUOTE]).unasked).toBe(true)
+      expect(use.plan(SITE, [QUOTE]).unasked).toBe(true)
+    })
+
+    it('ends with the visit like any answer', () => {
+      const { use, ledger, registry } = build()
+      use.grant(SITE, use.plan(SITE, [QUOTE]), allow('remembered', [QUOTE, ['read']]))
+      ledger.dropOrigin(SITE)
+      expect(use.plan(SITE, [QUOTE]).unasked).toBe(true)
+      use.grant(SITE, use.plan(SITE, [QUOTE]), allow('remembered', [QUOTE, ['read']]))
+      ledger.forgetOrigin(SITE)
+      registry.install(quote())
+      expect(use.plan(SITE, [QUOTE]).unasked).toBe(true)
+    })
+  })
+
   it('does not decline a known code the answer left nothing on', () => {
     const { use, ledger } = build()
     use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, []]))

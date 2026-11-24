@@ -9,6 +9,7 @@ import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { prepareWindow } from '../support/qa-visual.js'
 import { backLink, openIntegrations } from '../support/integrations-page-support.js'
 import { loadRowModes, savedLoadOrder, setLoadRowMode, showRows } from '../support/load-order-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
@@ -29,6 +30,9 @@ const modesOf = loadRowModes
 
 async function openTable (): Promise<{ app: ElectronApplication, chrome: Page, page: Page }> {
   const { app, chrome } = await launchShell()
+  // A drag from the HTTPS row to the Swarm row needs both on screen, and four steps of the ladder lie between them: the window is
+  // 1280 by 800 (724 high below the chrome), as it opens on a display that size, not the 692 or 661 a 768 high display leaves.
+  await prepareWindow(app)
   const page = await openIntegrations(app, chrome, '/loading')
   await page.waitForSelector(ROWS)
   // The pointer reaches only what is on screen: the whole table is brought up under the top of the page.

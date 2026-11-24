@@ -3,7 +3,7 @@ import type { ChoiceOptions, Row, Section } from '../model.js'
 import type { SettingsState } from '../state.js'
 import { h } from '../../shared/dom.js'
 import { nymReason, nymStatusWords } from '../../shared/nym-words.js'
-import { installedTunnelLabel, ownRequestsWords, removedTunnelWords } from '../../shared/tunnel-words.js'
+import { failingTunnelWords, installedTunnelLabel, ownRequestsWords, removedTunnelWords } from '../../shared/tunnel-words.js'
 import type { RoutePart } from '../route-part.js'
 import { renderTunnelList } from './route-list-row.js'
 import { renderTunnelTest } from './route-test-row.js'
@@ -61,6 +61,12 @@ export function installedTunnelNote (state: SettingsState): HTMLElement | null {
   return removed !== null && thirdParty === null && chosen ? h('p', { className: 'muted', role: 'status', textContent: removedTunnelWords(removed) }) : null
 }
 
+/** The tunnel integration that is active cannot open the connections it is given: its name and why, where the error page of a tab that went through it sends the person. */
+export function failingTunnelNote (state: SettingsState): HTMLElement | null {
+  const { thirdParty, thirdPartyFailing } = part(state)
+  return thirdParty === null || thirdPartyFailing === null ? null : h('p', { className: 'problem', role: 'status', id: 'route-installed-failing', textContent: failingTunnelWords(thirdParty.name, thirdPartyFailing) })
+}
+
 /** The default tunnel is the installed one and the whole browser is not on it yet: turning this on makes Orivon's own requests depend on it, said before the switch is pressed. */
 function everywhereAsksFirst (state: SettingsState): HTMLElement | null {
   const { thirdParty } = part(state)
@@ -76,7 +82,7 @@ const rows: readonly Row[] = [
     help: 'The tunnel for everything that has no choice of its own: what Orivon sends for itself and the whole browser when you send all of it through a tunnel, and the Ethereum and IPFS nodes Orivon runs when they follow it. Each site can use any of the tunnels whatever this says: you choose for a tab from the tunnel button in the address bar and keep it for a website with Always use for this site, and for a site kept offline under Web3sites; until you do, nothing goes through a tunnel. Nym is a mixnet built into Orivon: each site gets a tunnel of its own, and the sites it reaches see an exit address, not this computer. Your own proxy is a SOCKS5 address, such as Tor\'s. A tunnel you installed from a site is a third choice while it is the active one, named with the site it came from.',
     keywords: ['tunnel', 'proxy', 'socks', 'socks5', 'tor', 'route', 'vpn', 'anonymous', 'network', 'apps', 'sites', 'websites', 'nym', 'mixnet', 'built in', 'installed', 'integration', 'third-party'],
     group: TUNNEL,
-    below: (state) => heldLine(state) ?? installedTunnelNote(state),
+    below: (state) => heldLine(state) ?? installedTunnelNote(state) ?? failingTunnelNote(state),
     control: { type: 'choice', key: KIND, options: defaultTunnelChoices, intercept: askBeforeInstalled, locked: held(KIND) }
   },
   {

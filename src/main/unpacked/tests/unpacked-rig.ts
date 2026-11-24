@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { vi } from 'vitest'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { slugOf, unpackedOrigin } from '../../../integrations/unpacked-origin.js'
-import { COMPONENT_NODE_STANDARD, componentNodeIntegrations, componentNodeSiteFiles, componentNodeStandard } from '../../../../test/apps/integrations/component-node/site.mjs'
+import { componentNodeFilesAt } from '../../../../test/apps/integrations/component-node/site.mjs'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import type { NodeHosting } from '../../integrations/node-hosting.js'
 import { removeIntegration } from '../../integrations/remove-integration.js'
@@ -51,17 +51,8 @@ export const nodesAnswering = (invoke: ConformanceInvoke): NodeHosting => ({
   start: async () => ({ ok: true, invokeFor: () => invoke, end: async () => undefined })
 })
 
-/** The files of the calculator node's site with the code it defines named for `host`: a standard may be defined only by the site whose name it ends in. */
-export function calculatorFolder (host: string, wrong = false): Files {
-  const code = `CALC_0_1@${host}`
-  const standard = JSON.parse(new TextDecoder().decode(componentNodeStandard(wrong))) as { code: string }
-  standard.code = code
-  const bytes = new TextEncoder().encode(JSON.stringify(standard, null, 2))
-  const integrations = (componentNodeIntegrations({ wrong }) as Record<string, unknown>[]).map((declaration) => declaration['type'] === 'standard' ? { ...declaration, code, hash: sha256(bytes) } : { ...declaration, codes: [code] })
-  const files = componentNodeSiteFiles({ wrong, integrations }) as Files
-  const manifest = JSON.parse(files['.well-known/orivon.json'] as string) as Record<string, unknown>
-  return { ...files, [COMPONENT_NODE_STANDARD]: bytes, '.well-known/orivon.json': JSON.stringify({ ...manifest, standards: [code] }) }
-}
+/** The files of the calculator node's site with the code it defines named for `host`. */
+export const calculatorFolder = (host: string, wrong = false): Files => componentNodeFilesAt(host, { wrong }) as Files
 
 /** The folder's own name for a folder made in a temporary directory: the part after the last separator. */
 export const nameOf = (folder: string): string => folder.split(/[\\/]/).pop() ?? folder

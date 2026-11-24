@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defaultTunnelChoices, installedTunnelNote, tunnels } from '../settings/sections/tunnels.js'
+import { defaultTunnelChoices, failingTunnelNote, installedTunnelNote, tunnels } from '../settings/sections/tunnels.js'
 import { toggleState } from '../settings/rows.js'
 import { RoutePart } from '../settings/route-part.js'
 import { SettingsState } from '../settings/state.js'
-import { ownRequestsWords, removedOf, removedTunnelWords, thirdPartyOf } from '../shared/tunnel-words.js'
+import { failingReasonOf, failingTunnelWords, ownRequestsWords, removedOf, removedTunnelWords, thirdPartyOf } from '../shared/tunnel-words.js'
 import type { Control, Row } from '../settings/model.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
@@ -124,5 +124,32 @@ describe('the notice under the default tunnel', () => {
     stubDocument()
     const { state } = await loaded({ kind: 'integration', status: { removed: { name: 'Tor', builtIn: 'nym' }, thirdParty: TOR } })
     expect(installedTunnelNote(state)).toBeNull()
+  })
+
+  const REASON = 'the tunnel\'s code tried to connect to a local network, and a tunnel reaches public addresses only'
+
+  it('is named with why, under the default tunnel, where the error page of a tab that used it sends the person', async () => {
+    stubDocument()
+    const { state } = await loaded({ status: { thirdParty: TOR, thirdPartyFailing: REASON } })
+    expect(textOf(row('route-kind').below?.(state))).toBe(failingTunnelWords('Tor', REASON))
+    expect(failingTunnelWords('Tor', REASON)).toContain(`Tor is failing: ${REASON}.`)
+  })
+
+  it('says nothing while the tunnel works, or when no tunnel is active, or when the reason is not text', async () => {
+    stubDocument()
+    expect(failingTunnelNote((await loaded({ status: { thirdParty: TOR } })).state)).toBeNull()
+    expect(failingTunnelNote((await loaded({ status: { thirdPartyFailing: REASON } })).state), 'a reason for a tunnel that is not there').toBeNull()
+    expect(failingTunnelNote((await loaded({ status: { thirdParty: TOR, thirdPartyFailing: 7 } })).state)).toBeNull()
+    expect(failingReasonOf('')).toBeNull()
+    expect(failingReasonOf(undefined)).toBeNull()
+    expect(failingReasonOf(REASON)).toBe(REASON)
+  })
+
+  it('gives way to the question before the installed tunnel is made the default', async () => {
+    stubDocument()
+    const { state } = await loaded({ status: { thirdParty: TOR, thirdPartyFailing: REASON } })
+    await choice().intercept?.('integration', state)
+    const asking = row('route-kind').below?.(state) as unknown as Fake
+    expect(textOf(asking.children[0]), 'the question is the confirmation group, whose first line is the words').toBe(ownRequestsWords('Tor'))
   })
 })

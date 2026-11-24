@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answerWords, canReport, detailOf, lastWords, readUnpackedList } from '../unpacked-model.js'
+import { answerWords, canReport, detailOf, lastWords, readUnpackedList, titleOf } from '../unpacked-model.js'
 import type { UnpackedFolder } from '../unpacked-model.js'
 import { stateWords } from '../unpacked-words.js'
 
@@ -60,10 +60,11 @@ describe('what a card says of its state', () => {
 })
 
 describe('the last try of a folder', () => {
-  it('has words of its own only when it changed nothing and the folder is as loaded: the files were as loaded, or the person kept what ran', () => {
+  it('has words of its own only when the folder is as loaded: the files were as loaded, the person kept what ran, or a reload added, updated or removed entries', () => {
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'unchanged', words: 'Nothing changed since the last load.' } })).toBe('Nothing changed since the last load.')
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'cancelled', words: 'You kept what ran.' } })).toBe('You kept what ran.')
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'loaded', words: 'Loaded.' } })).toBeUndefined()
+    expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'loaded', words: 'Loaded 3 integrations. Added A and B.', changes: 'Added A and B.' } })).toBe('Added A and B.')
     expect(lastWords({ ...FOLDER, lastOutcome: { kind: 'refused', words: 'No.' } })).toBeUndefined()
     expect(lastWords(FOLDER)).toBeUndefined()
   })
@@ -104,5 +105,20 @@ describe('answerWords', () => {
     expect(answerWords({ ok: false })).toBe('That could not be done.')
     expect(answerWords(undefined)).not.toBeNull()
     expect(answerWords(null)).not.toBeNull()
+  })
+})
+
+describe('what a card is titled', () => {
+  it('is the name the folder\'s integration has, which every SDK project\'s folder does not tell apart', () => {
+    expect(titleOf({ ...FOLDER, declarations: [{ id: 'node', name: 'Chain node' }] })).toBe('Chain node')
+  })
+
+  it('lists the names of several integrations once each, in the order the folder loaded them', () => {
+    expect(titleOf({ ...FOLDER, declarations: [{ id: 'a', name: 'Beta' }, { id: 'b', name: 'Alpha' }, { id: 'c', name: 'Beta' }] })).toBe('Beta, Alpha')
+  })
+
+  it('falls back to the folder\'s own name for a folder that loaded nothing, or whose answer carries no name', () => {
+    expect(titleOf({ ...FOLDER, declarations: [] })).toBe('site')
+    expect(titleOf({ ...FOLDER, declarations: [{ id: 'node' }, { id: 'other', name: '' }] })).toBe('site')
   })
 })

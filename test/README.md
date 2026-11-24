@@ -59,6 +59,11 @@ The product binds `Mod` to Command on macOS and to Control elsewhere, and some c
 tooltip or Settings row shows for a binding is `shownBinding(bindingOf('tab.new'))` or `keyCapsOf(binding)`. In
 Playwright, `ControlOrMeta` stands for `Mod` in a click or a key typed into a text field.
 
+macOS differs from Linux and Windows in two places a spec can trip on. ArrowDown or ArrowUp on a closed `<select>` opens its popup there and changes nothing, so a
+spec steps a closed select with `selectOption`, or with a letter typed on it (type-ahead, which changes the option on every system). And macOS holds only 127.0.0.1
+and `::1` on its loopback: a request to 127.0.0.2 or another 127.x address is not refused but waits out the connect, so a spec that asks such an address from a
+page bounds the request (an `AbortController`) and asks it only where the system delivers.
+
 ## `support/launch-electron.mjs` — the only correct way to start Electron in this repo
 
 **This machine has `ELECTRON_RUN_AS_NODE=1` set in the ambient shell.** It makes the Electron
@@ -91,6 +96,9 @@ runs, never a command-line match -- `pgrep -f node_modules/electron/dist/electro
 argv too). The process list comes from `support/process-table.mjs`: `/proc` on Linux, `ps` on macOS and
 PowerShell's `Win32_Process` on Windows, where an orphan keeps its dead parent's pid, so a process that
 started before the parent it names is not counted as its child.
+
+`test/vitest.e2e.config.ts` gives every hook 60 s (`hookTimeout`), because a teardown that falls back to the kill can take two of those races and the wait
+after them, which is longer than vitest's 10 s default; a hook that needs more passes its own limit.
 
 `support/launch-electron-teardown.test.ts` unit-tests all of this against plain `node` child processes,
 never a real Electron launch -- see its own header for exactly what that approach can and cannot

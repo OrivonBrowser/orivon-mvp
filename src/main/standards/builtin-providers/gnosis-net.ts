@@ -35,6 +35,7 @@ export function createGnosisNetProvider (verifier: BuiltinVerifier, env: Builtin
     name: GNOSIS_LIGHT_CLIENT_NAME,
     where: 'this computer',
     codes: [GNOSIS_NET_CODE],
+    ...(env.lightClientOff === undefined ? {} : { switchedOff: env.lightClientOff }),
     async call (_code, fn, args, context) {
       const read = FUNCTIONS.has(fn) ? NET_FUNCTIONS[fn] : undefined
       if (read === undefined) throw fail('unavailable', 'no provider can answer this call now')

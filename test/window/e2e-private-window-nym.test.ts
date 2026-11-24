@@ -60,9 +60,12 @@ async function launchHeld (failStart: boolean, filesMissing = false): Promise<Wo
   writeFileSync(logFile, '')
   const configFile = join(dir, 'fake.json')
   writeFileSync(configFile, JSON.stringify({ failStart, log: logFile, targets: { [`${NAME}:${String(decoy.port)}`]: { host: '127.0.0.1', port: real.port } } }))
+  // Without the stand-in the build looks for the real module in the checkout's resources, where an install that fetched it
+  // leaves it; naming an empty folder makes this a build without the files wherever it runs.
+  const emptyDir = join(dir, 'no-module')
+  mkdirSync(emptyDir)
   const { app, chrome } = await launchShell({
-    // With the module's files missing there is no stand-in: the build holds none, as a package whose Nym files were removed.
-    env: filesMissing ? {} : { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: filesMissing ? { ORIVON_NYM_TUNNEL_DIR: emptyDir } : { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
     args: ['--orivon-private', FLAG, `--host-resolver-rules=MAP ${NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify(CONTRARY)) }
   })

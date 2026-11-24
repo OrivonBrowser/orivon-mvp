@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { RESERVED_TOP_LEVEL_DOMAINS } from '../../protocols/reserved-names.js'
 import { RESERVED_HOST, isReservedOrigin } from '../reserved-origin.js'
-import { UNPACKED_HOST, isUnpackedOrigin, slugOf, unpackedOrigin } from '../unpacked-origin.js'
+import { UNPACKED_HOST, isUnpackedHost, isUnpackedOrigin, slugOf, unpackedOrigin } from '../unpacked-origin.js'
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex')
 const slugFor = (path: string): string => slugOf(path, sha256(path))
@@ -88,5 +88,26 @@ describe('the origin of a folder', () => {
     expect(isReservedOrigin(origin)).toBe(false)
     expect(isReservedOrigin(`https://${UNPACKED_HOST}`)).toBe(false)
     expect(isUnpackedOrigin(`https://web3.${RESERVED_HOST}`)).toBe(false)
+  })
+})
+
+describe('the host of a folder', () => {
+  it('is the host unpackedOrigin makes, in either case and with a closing dot', () => {
+    const host = new URL(unpackedOrigin(slugFor('/work/names-site'))).hostname
+    expect(isUnpackedHost(host)).toBe(true)
+    expect(isUnpackedHost(host.toUpperCase())).toBe(true)
+    expect(isUnpackedHost(`${host}.`)).toBe(true)
+  })
+
+  it('is no host that only lies under the unpacked name', () => {
+    expect(isUnpackedHost(UNPACKED_HOST)).toBe(false)
+    expect(isUnpackedHost(`.${UNPACKED_HOST}`)).toBe(false)
+    expect(isUnpackedHost(`names-site.${UNPACKED_HOST}`)).toBe(false)
+    expect(isUnpackedHost(`a.names-site-0a1b2c3d.${UNPACKED_HOST}`)).toBe(false)
+    expect(isUnpackedHost(`names-site-0a1b2c3d.${UNPACKED_HOST}.example`)).toBe(false)
+    expect(isUnpackedHost(`NAMES_SITE-0a1b2c3d.${UNPACKED_HOST}`)).toBe(false)
+    expect(isUnpackedHost(`${'a'.repeat(60)}-0a1b2c3d.${UNPACKED_HOST}`)).toBe(false)
+    expect(isUnpackedHost('names-site-0a1b2c3d.unpacked.invalid.example.org')).toBe(false)
+    expect(isUnpackedHost('names-site-0a1b2c3d.notunpacked.invalid')).toBe(false)
   })
 })

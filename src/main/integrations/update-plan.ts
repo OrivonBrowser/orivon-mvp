@@ -92,9 +92,9 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
   const lines = [
     ...(widening.hosting === true ? ['It now runs another way'] : []),
     ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
-    ...(widening.reach === true ? ['It now reaches an address it did not'] : []),
-    ...(widening.keys === true ? ['It now holds keys it did not'] : []),
-    ...(widening.hid === true ? ['It now lists a device filter it did not'] : []),
+    ...(widening.reach === true ? ['It now reaches an address it did not reach before'] : []),
+    ...(widening.keys === true ? ['It now holds keys it did not hold before'] : []),
+    ...(widening.hid === true ? ['It now lists a device filter it did not list before'] : []),
     ...(net.length === 0 ? [] : [`It now reaches ${net.slice(0, MOST_LISTED).join(', ')}${net.length > MOST_LISTED ? ' and more' : ''}`]),
     ...(widening.anyServer === true ? ['It now reaches any public server on the internet'] : []),
     ...(widening.panel === true ? ['It now draws a panel inside confirmations'] : []),

@@ -340,6 +340,42 @@ describe('the question handler', () => {
     expect(r.results).toEqual([])
   })
 
+  describe('the room the window leaves the card', () => {
+    /** A handler whose window says how tall its view can be now. */
+    function roomRig (room: { height: number }): ReturnType<typeof rig> {
+      const r = rig()
+      const window = r.window
+      const send = r.send
+      const handler = createQuestionPanel(QUESTION_OVERLAY, () => r.clock.now)({ window, close: r.close, send, room: () => room.height } as unknown as OverlayWindow)
+      return { ...r, handler }
+    }
+
+    it('is in what the page is shown, so the card is bounded from its first drawing', () => {
+      const r = roomRig({ height: 665 })
+      expect(r.handler.show?.({ id: r.id })).toMatchObject({ id: r.id, room: 665 })
+    })
+
+    it('is left out when the window cannot say, and the page keeps the panel\'s largest height', () => {
+      const r = rig()
+      expect(r.handler.show?.({ id: r.id })).not.toHaveProperty('room')
+    })
+
+    it('is sent again to the page when the window moves it, whether or not the question has been drawn yet', () => {
+      const room = { height: 665 }
+      const r = roomRig(room)
+      r.handler.show?.({ id: r.id })
+      room.height = 480
+      r.handler.moved?.()
+      expect(r.send).toHaveBeenCalledWith({ type: 'room', room: 480 })
+    })
+
+    it('is told to no page while nothing is shown', () => {
+      const r = roomRig({ height: 665 })
+      r.handler.moved?.()
+      expect(r.send).not.toHaveBeenCalled()
+    })
+  })
+
   it('starts the guard over when moved, and tells the page', () => {
     const r = rig()
     r.handler.show?.({ id: r.id })

@@ -3,9 +3,9 @@
 // remove, show and report it. Main draws no card: the list is asked of `unpacked.list` and drawn from the last answer, and the folders are read again at every new look at the registry.
 import { h, replaceChildren } from '../../shared/dom.js'
 import type { PageContext, PageView, Snapshot } from '../types.js'
-import { answerWords, canReport, detailOf, lastWords, readUnpackedList } from '../unpacked-model.js'
+import { answerWords, canReport, detailOf, lastWords, readUnpackedList, titleOf } from '../unpacked-model.js'
 import type { UnpackedFolder, UnpackedList } from '../unpacked-model.js'
-import { ADD_FOLDER, COPIED, COPY_FAILED, EMPTY_AFTER, EMPTY_BEFORE, EMPTY_FILE, HOST_HINT, NOT_IN_THIS_BUILD, NOT_IN_THIS_WINDOW, UNPACKED_BLURB, UNPACKED_LABEL, UNPACKED_TITLE, stateWords } from '../unpacked-words.js'
+import { ADD_FOLDER, COPIED, COPY_FAILED, EMPTY_AFTER, EMPTY_BEFORE, EMPTY_FILE, HOST_HINT, NOT_IN_THIS_BUILD, NOT_IN_THIS_WINDOW, RELOADING_WORDS, REMOVE_ARMED_WORDS, REMOVE_WORDS, REMOVING_WORDS, UNPACKED_BLURB, UNPACKED_LABEL, UNPACKED_TITLE, stateWords } from '../unpacked-words.js'
 import { isArmed, press } from './two-press.js'
 
 const DETAIL_ID = 'unpacked-switch-detail'
@@ -17,8 +17,8 @@ let held: { readonly snapshot: Snapshot | null, readonly list: UnpackedList } | 
 let latest = 0
 /** Whether a folder is being added: the question is open, and a second Add folder would open another. */
 let adding = false
-/** The folders a reload or a removal is waiting on. */
-const busy = new Set<string>()
+/** The folders a reload or a removal is waiting on, and which of the two: that button says it is working, and the card's others wait. */
+const busy = new Map<string, 'reload' | 'remove' | 'other'>()
 /** The folder whose Copy log reads Copied, and the timer that puts the words back. */
 let copied: string | null = null
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
@@ -37,7 +37,7 @@ function ask (ctx: PageContext): void {
 
 /** Sends `type` for a folder, says why when main refused it, and reads the registry again. */
 function run (ctx: PageContext, folder: UnpackedFolder, type: string, done: (answer: unknown) => void = () => {}): void {
-  busy.add(folder.origin)
+  busy.set(folder.origin, type === 'unpacked.reload' ? 'reload' : type === 'unpacked.remove' ? 'remove' : 'other')
   ctx.say(null)
   ctx.repaint()
   void ctx.request<unknown>(type, { origin: folder.origin }).then((answer) => {
@@ -59,16 +59,19 @@ function copyLog (folder: UnpackedFolder, ctx: PageContext): void {
     }
     ctx.say(null)
     copied = folder.origin
-    ctx.announce(`${COPIED}: log of ${folder.basename}`)
+    ctx.announce(`${COPIED}: log of ${titleOf(folder)}`)
     ctx.repaint()
     if (copiedTimer !== undefined) clearTimeout(copiedTimer)
     copiedTimer = setTimeout(() => { copied = null; ctx.repaint() }, COPIED_MS)
   })
 }
 
-function button (folder: UnpackedFolder, name: string, className: string, label: string, onclick: () => void): HTMLButtonElement {
-  const made = h('button', { className, type: 'button', textContent: label, onclick, disabled: busy.has(folder.origin) })
-  made.setAttribute('aria-label', `${label}: ${folder.basename}`)
+/** One of a card's buttons. While the card works, every button waits, and the one that was pressed says what it is doing in its place (`working`). */
+function button (folder: UnpackedFolder, name: string, className: string, label: string, onclick: () => void, working?: string): HTMLButtonElement {
+  const pressed = busy.get(folder.origin) === name && working !== undefined
+  const made = h('button', { className, type: 'button', textContent: pressed ? working : label, onclick, disabled: busy.has(folder.origin) })
+  made.setAttribute('aria-label', `${pressed ? working : label}: ${titleOf(folder)}`)
+  if (pressed) made.setAttribute('aria-busy', 'true')
   made.dataset['focus'] = `${folder.origin}:${name}`
   made.dataset['action'] = name
   return made
@@ -77,9 +80,9 @@ function button (folder: UnpackedFolder, name: string, className: string, label:
 function actions (folder: UnpackedFolder, ctx: PageContext): HTMLElement {
   const removeKey = `unpacked-remove:${folder.origin}`
   const armed = isArmed(removeKey)
-  const remove = button(folder, 'remove', armed ? 'btn danger small armed' : 'btn danger small', armed ? 'Press again to remove' : 'Remove', () => { press(removeKey, () => { run(ctx, folder, 'unpacked.remove') }) })
+  const remove = button(folder, 'remove', armed ? 'btn danger small armed' : 'btn danger small', armed ? REMOVE_ARMED_WORDS : REMOVE_WORDS, () => { press(removeKey, () => { run(ctx, folder, 'unpacked.remove') }) }, REMOVING_WORDS)
   return h('div', { className: 'card-actions' },
-    button(folder, 'reload', 'btn small', 'Reload', () => { run(ctx, folder, 'unpacked.reload') }),
+    button(folder, 'reload', 'btn small', 'Reload', () => { run(ctx, folder, 'unpacked.reload') }, RELOADING_WORDS),
     remove,
     button(folder, 'show', 'btn small', 'Show folder', () => { run(ctx, folder, 'unpacked.showFolder') }),
     button(folder, 'copy', 'btn small', copied === folder.origin ? COPIED : 'Copy log', () => { copyLog(folder, ctx) }),
@@ -90,7 +93,7 @@ function card (folder: UnpackedFolder, ctx: PageContext): HTMLElement {
   const detail = detailOf(folder)
   const last = lastWords(folder)
   return h('li', { className: 'unpacked-card' },
-    h('h3', { className: 'unpacked-name', textContent: folder.basename }),
+    h('h3', { className: 'unpacked-name', textContent: titleOf(folder) }),
     h('p', { className: 'unpacked-line unpacked-path', textContent: `${UNPACKED_LABEL} · ${folder.path}` }),
     folder.bundleHash === undefined ? null : h('p', { className: 'unpacked-line unpacked-bundle', textContent: `Bundle ${folder.bundleHash}` }),
     h('p', { className: 'unpacked-line unpacked-host' }, `Host ${folder.host}`, h('span', { className: 'muted unpacked-hint', textContent: ` · ${HOST_HINT}` })),
