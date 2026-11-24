@@ -8,7 +8,7 @@ import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
 import type { CodeProvider } from '../standard-router.js'
 import { ImportBook, IMPORT_CHUNK_BYTES } from './ipfs-imports.js'
-import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { MAX_READ_BYTES, codeFailureCode, failedWith, keepFailedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const IPFS_PROVIDER_ID = 'builtin-ipfs'
 
@@ -36,7 +36,7 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
       const reply = await verifier.verifierIpfsImport(caller, car, ms, origin, signal, sender)
       if (!reply.ok) {
         imports.close(caller, id, { refused: `the node side answered ${reply.failure}` })
-        return failedWith(codeFailureCode(reply.failure))
+        return keepFailedWith(reply)
       }
       imports.close(caller, id, { kept: { bytes: reply.imported.bytes, blocks: reply.imported.blocks } })
       return { cid: reply.imported.cid, bytes: reply.imported.bytes }
@@ -67,20 +67,20 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
         }
         case 'add': {
           const reply = await verifier.verifierIpfsAdd(caller, args[0] as Uint8Array, ms, origin, context.signal, sender)
-          return reply.ok ? { cid: reply.cid } : failedWith(codeFailureCode(reply.failure))
+          return reply.ok ? { cid: reply.cid } : keepFailedWith(reply)
         }
         case 'pin': {
           const reply = await verifier.verifierIpfsPin(caller, args[0] as string, false, ms, origin, context.signal, sender)
-          return reply.ok ? { cid: reply.pin.cid, bytes: reply.pin.bytes ?? 0 } : failedWith(codeFailureCode(reply.failure))
+          return reply.ok ? { cid: reply.pin.cid, bytes: reply.pin.bytes ?? 0 } : keepFailedWith(reply)
         }
         case 'unpin': {
           const reply = await verifier.verifierIpfsPin(caller, args[0] as string, true, ms, origin, context.signal, sender)
           if (!reply.ok && reply.failure === 'not-found') return false
-          return reply.ok ? true : failedWith(codeFailureCode(reply.failure))
+          return reply.ok ? true : keepFailedWith(reply)
         }
         case 'pins': {
           const reply = await verifier.verifierIpfsPins(caller, ms, origin, context.signal, sender)
-          return reply.ok ? reply.pins.map((pin) => pin.cid) : failedWith(codeFailureCode(reply.failure))
+          return reply.ok ? reply.pins.map((pin) => pin.cid) : keepFailedWith(reply)
         }
         case 'importBegin': case 'importChunk': case 'importEnd': {
           if (code !== 'IPFS_0_2') throw fail('unavailable', 'no provider can answer this call now')

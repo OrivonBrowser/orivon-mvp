@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest'
+import { KEEP_PAGE_WORDS, NODE_DOWN_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, NO_WAY_WORDS, PAUSED_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../keep-words.js'
+
+describe('the words a page may be told of the node that keeps its folders', () => {
+  it('are the six of the set, and the host tells four of them as its reason', () => {
+    for (const words of [NO_NODE_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_DOWN_WORDS]) expect(keepWordsOf(words)).toBe(words)
+    expect(KEEP_PAGE_WORDS).toEqual([NO_WAY_WORDS, PAUSED_WORDS, NO_NODE_WORDS, NODE_DOWN_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS])
+  })
+
+  it('leave the two the announcer says of its own switches out of what a host reason may carry', () => {
+    expect(keepWordsOf(NO_WAY_WORDS)).toBeUndefined()
+    expect(keepWordsOf(PAUSED_WORDS)).toBeUndefined()
+  })
+
+  it('tell only the beginning of a reason that begins with those of a node that is down, never its detail', () => {
+    expect(keepWordsOf(`${NODE_DOWN_WORDS}: connect ECONNREFUSED 127.0.0.1:4001`)).toBe(NODE_DOWN_WORDS)
+  })
+
+  it('tell nothing of any other reason, of the words of a node that lacks a feature or of the words with more after them', () => {
+    expect(keepWordsOf('the node answered 503 to the list')).toBeUndefined()
+    expect(keepWordsOf(lacksWords('provide'))).toBeUndefined()
+    expect(keepWordsOf(`${SPACE_FULL_WORDS} (97%)`)).toBeUndefined()
+    expect(keepWordsOf('')).toBeUndefined()
+  })
+
+  it('name what a node lacks, for each feature a request needs, apart from one another', () => {
+    const lacks = (['add', 'pin', 'car', 'provide', 'ipns', 'sealed-keys'] as const).map(lacksWords)
+    expect(new Set(lacks).size).toBe(6)
+    expect(lacksWords('provide')).toContain('announce content')
+  })
+})
