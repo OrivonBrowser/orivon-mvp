@@ -475,7 +475,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
       caller: principal,
       code,
       fn,
-      deadlineAt: topLevel(principal, now(), spec?.[fn]?.deadlineMs ?? USE_LIMITS.maxCallMs).deadlineAt,
+      deadlineAt: topLevel(principal, now(), spec?.[fn]?.deadlineMs).deadlineAt,
       stillGranted: () => ledger.has(principal, code, group) && !turnedOff(code),
       signal: held.controller.signal,
       release () {

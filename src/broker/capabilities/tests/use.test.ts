@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { USE_LIMITS } from '../../../contracts/index.js'
+import { NO_DEADLINE } from '../../../standards/call-context.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { keyedModuleJson, moduleJson, streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { StandardModule } from '../../../standards/module-format.js'
@@ -465,6 +466,21 @@ describe('use.authorize', () => {
     built.registry.install(long as StandardModule)
     built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
     expect(built.use.authorize(SITE, NET, 'getBlockHeight', []).deadlineAt).toBeLessThanOrEqual(USE_LIMITS.maxCallMs)
+  })
+
+  it('gives no deadline to a function of an Account whose module declares none, and the deadline it declared to every other', () => {
+    const built = build({ now: 5000 })
+    const account = moduleJson()
+    account.functions.getBlockHeight.effect = 'account'
+    delete account.functions.getBlockHeight.deadlineMs
+    built.registry.install(account as StandardModule)
+    built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    const open = built.use.authorize(SITE, NET, 'getBlockHeight', [])
+    expect(open.deadlineAt).toBe(NO_DEADLINE)
+    open.release()
+    const bounded = built.use.authorize(SITE, NET, 'getUTXOs', [new Uint8Array(2)])
+    expect(bounded.deadlineAt).toBe(5000 + 20000)
+    bounded.release()
   })
 
   it('says denied for an ungranted group, an unknown function, an unknown code and a browser-only group, all alike', () => {

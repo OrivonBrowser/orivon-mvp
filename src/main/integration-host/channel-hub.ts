@@ -2,6 +2,7 @@
 // host exits, so the first message the document sends is already read. No Electron. The broker's doors and the router are given as
 // functions and read when a channel is made, because the broker is published after the standards.
 import { fail } from '../../broker/errors.js'
+import { USE_LIMITS } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
@@ -29,7 +30,7 @@ export interface ChannelHubDeps {
   readonly router: () => UseRouter | undefined
   /** What the pinned declaration of the integration provides and uses; undefined for one that is not installed. */
   readonly declared: (principal: Principal) => ChannelDeps['declared'] | undefined
-  readonly registry: Pick<StandardRegistryView, 'functionsFor'>
+  readonly registry: Pick<StandardRegistryView, 'functionsFor' | 'lookup'>
   /** Whether the integration may use the browser now: one of its rows is on. A host that was told to leave still sends requests until it has exited, and they are refused. */
   readonly mayRun: (principal: Principal) => boolean
   readonly strike: (principal: Principal, reason: string) => void
@@ -59,6 +60,15 @@ export interface ChannelHub {
 interface Expected {
   readonly declared: NonNullable<ReturnType<ChannelHubDeps['declared']>>
   readonly functionsOf: ((code: string) => readonly string[]) | undefined
+}
+
+/**
+ * The deadline the standard declares for `fn` of `code`: undefined only for a function of an Account that declares none. A function the standard
+ * does not hold is given the longest a call may take, so a call the registry cannot describe is never left without an end.
+ */
+export function declaredDeadlineMs (registry: Pick<StandardRegistryView, 'lookup'>, code: string, fn: string): number | undefined {
+  const functions = registry.lookup(code)?.functions
+  return functions !== undefined && Object.hasOwn(functions, fn) ? functions[fn]?.deadlineMs : USE_LIMITS.maxCallMs
 }
 
 export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
@@ -96,6 +106,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       },
       declared,
       functionsOf: awaited?.functionsOf ?? ((code) => deps.registry.functionsFor(code)),
+      deadlineMsOf: (code, fn) => declaredDeadlineMs(deps.registry, code, fn),
       moduleOf: moduleCodeOf,
       strike: (reason) => { deps.strike(principal, reason) },
       ...(deps.log === undefined ? {} : { log: deps.log }),

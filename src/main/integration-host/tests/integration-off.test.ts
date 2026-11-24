@@ -60,7 +60,7 @@ function world (seed: (rows: Row[]) => void = () => {}): World {
     broker: () => r.use,
     router: () => r.router.forBroker,
     declared: () => ({ provides: [NET], uses: [NET] }),
-    registry: { functionsFor: () => [] },
+    registry: { functionsFor: () => [], lookup: () => null },
     strike: () => {},
     mayRun: isOn
   })
@@ -255,7 +255,7 @@ describe('the channel of a node an install is testing', () => {
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => undefined,
-      registry: { functionsFor: () => [] },
+      registry: { functionsFor: () => [], lookup: () => null },
       strike: () => {},
       mayRun: () => false
     })
@@ -321,7 +321,7 @@ describe('the door of an AI agent\'s host', () => {
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => ({ provides: [NET], uses: [NET] }),
-      registry: { functionsFor: () => [] },
+      registry: { functionsFor: () => [], lookup: () => null },
       strike: () => {},
       mayRun: () => true,
       agent: () => door
@@ -349,7 +349,7 @@ describe('the door of an AI agent\'s host', () => {
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => ({ provides: [NET], uses: [NET] }),
-      registry: { functionsFor: () => [] },
+      registry: { functionsFor: () => [], lookup: () => null },
       strike: () => {},
       mayRun: () => on,
       agent: () => door
@@ -382,7 +382,7 @@ describe('the Account\'s door of a site\'s own integration, through the hub', ()
       broker: () => r.use,
       router: () => r.router.forBroker,
       declared: () => ({ provides: [NET], uses: [NET, ACCOUNT_CODE] }),
-      registry: { functionsFor: () => [] },
+      registry: { functionsFor: () => [], lookup: () => null },
       strike: () => {},
       mayRun: () => true,
       accountDoor: () => ({ offers: () => ['accountGetKey'], call: async (call) => { reached.push(call.fn); return { ok: true, publicKey: key } } })

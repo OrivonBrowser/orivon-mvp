@@ -65,7 +65,8 @@ Which hosts run, and when:
   the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
   leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for
   every other call until that one ends. Calls that were in flight when a node stalled count as one missed deadline, and a refusal that
-  came well before the deadline counts for nothing. A host that struck out is started again when its strikes age out if its
+  came well before the deadline counts for nothing. A call that has no deadline, which a function of an Account may, never counts as a
+  missed one, whatever code it ends in. A host that struck out is started again when its strikes age out if its
   integration has Background execution, and a background host that did not start is tried again each minute. Switching Background
   execution off ends the host that ran under it. In an ordered
   group the next row answers; in an exclusive group the built-in does, or the call ends `unavailable`. The Health view and a card
@@ -155,7 +156,7 @@ checked against the module's shape:
 (context: { depth: number; deadlineAt: number; signal: AbortSignal; use: OrivonUse; progress: (detail: string, fraction?: number) => void }, ...args) => result
 ```
 
-`depth` is 1 for a call a site or the browser made and one more for each call made inside it. Apart from `progress`, which carries words out and nothing in, this is everything the router hands any provider (`ProviderContext`). The integration is told neither
+`depth` is 1 for a call a site or the browser made and one more for each call made inside it. `deadlineAt` is `Infinity` when the function declares no deadline, as a function of an Account may: the call then has no time limit, and `deadlineAt` is never passed to a timer. Apart from `progress`, which carries words out and nothing in, this is everything the router hands any provider (`ProviderContext`). The integration is told neither
 the site, nor whom the chain serves, nor the code as the asker wrote it, so it learns what its own call
 carries and nothing of what the person browses. The browser checks the result against the shape the
 module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw (the kind a component returned, for a component), as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`. The words a function gave when it failed (the message of its `refuse(...)` or of the error it threw) travel beside the code, as a bounded text, to the browser's debugging log, where a developer reads why a call failed; the same line names a `use` that came back null and says whether the grant is not held or nothing answers the code. They are never part of what the asker is answered.
@@ -318,6 +319,7 @@ is dropped and its ports are closed. The types and their validators are in
   answering now; any other value, one that ended, one never sent or one another host is answering, makes a call on the integration's
   own behalf: depth 1, a fresh deadline, no party. A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
   one hop, never more than its own function allows, and serves the root of the chain: whom the asker's call served, or the asker.
+  Inside a call that has no deadline it has the deadline of its own function, and none when its function declares none.
 - **The broker's check wraps every call.** The code must be one the entry declares in `uses`; the integration's own grant is
   checked, its in-flight slot is held until the call ends, and the grant is checked again when the answer arrives. A slot of a
   nested call belongs to the integration and the root of the chain, as the router's meter does, so one site's flood of requests
@@ -368,8 +370,9 @@ is dropped and its ports are closed. The types and their validators are in
   person's, under saturation and only then. A flag on the call, which would tell it on every call, is not given:
   it would hand the integration a history of what the person opens, and the split view the context's rule against naming the request exists to prevent. The
   figures are provisional.
-- **Every wait ends.** A call to the document has a timer at its deadline; a request of the integration is withdrawn when the
-  call it serves ends; at most 32 calls are in flight each way, and a call to the document that serves a page the person asked to open may take any
+- **Every wait ends.** A call to the document has a timer at its deadline, and none when its function declares no deadline: such a call
+  ends when the document answers, when its asker leaves (the document is sent `cancel`) or when the host exits; a request of the
+  integration is withdrawn when the call it serves ends; at most 32 calls are in flight each way, and a call to the document that serves a page the person asked to open may take any
   of them, where every other call to it stops at 24; the integration's requests are metered with a burst of 128 and 64 a second;
   and when the host exits every call in either direction ends. A reply to a call that has ended is dropped, and one to an id never
   issued is struck. Strikes are logged; the integration's health record is what they are meant to feed (provisional).
@@ -423,7 +426,9 @@ code of the rejection, unchanged.
 **One call at a time.** A component has one instance, and a call that waits on `uses.call` leaves memory mid-call, so the host
 document queues calls and sends the next only when the last has answered. A call that passes its deadline cannot be stopped from
 inside (a loop in WebAssembly never yields), so the Worker is terminated, the call is `'timeout'`, and the next call starts a
-fresh Worker; a queued call whose deadline passes is dropped unsent. `serving` on `uses.call` names the call being served: it is
+fresh Worker; a queued call whose deadline passes is dropped unsent. A call that has no deadline is told that the largest whole number of
+milliseconds JavaScript holds exactly remains, has no timer, and ends `'unavailable'` when its asker leaves, the Worker terminated as for a
+call past its deadline; one still queued when its asker leaves is dropped unsent. `serving` on `uses.call` names the call being served: it is
 answered through the `use` bound to that call, and any other value is `'invalid'`.
 
 **Sockets.** A component of a type that reaches the network (a network node, data gathering) is given `wasi:sockets` only while
@@ -460,5 +465,5 @@ ends both instances. The two instances are Workers of one document, so they are 
 
 The errors are `OrivonError`'s: `'invalid'` for a malformed `provide` or `use`, `'denied'` for a code
 the integration did not declare in `uses`, `'unavailable'` for a call
-before `provide`, a function that throws or a failure a component returns, `'timeout'` past the deadline in the context, `'limit'` for
+before `provide`, a function that throws or a failure a component returns, `'timeout'` past the deadline in the context when it has one, `'limit'` for
 the in-flight bounds of `USE_LIMITS`.

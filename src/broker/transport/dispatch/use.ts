@@ -8,6 +8,7 @@ import { isUseCallParams, isUseCancelParams, isUseNextParams, isUseRequestParams
 import type { UseCallParams, UseRequestParams } from '../use-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
 import type { ControlEvent, PortTransport } from '../relay/port-transport.js'
+import { armIn } from '../../../standards/call-context.js'
 import { principalKind } from '../../policy/principal.js'
 import { senderCaller } from '../sender-caller.js'
 import { cancelOpenStream, nextOfStream, openStream } from './use-stream.js'
@@ -242,15 +243,16 @@ export async function call (
 /**
  * Runs `work` with a signal that aborts at the deadline or when any of `ends` does, and settles with the first of its
  * answer, `timeout` at the deadline and `closed` on a withdrawal -- so the caller's slot is freed even by a router that
- * ignores its signal.
+ * ignores its signal. A call with no deadline passes `Infinity` for `remainingMs` (a `NO_DEADLINE` less the time now), and
+ * no timer is armed for it: only `ends` and the work itself end it.
  */
 export async function untilEnded (remainingMs: number, ends: ReadonlyArray<AbortSignal | undefined>, work: (stop: AbortSignal) => Promise<unknown>): Promise<unknown> {
   const controller = new AbortController()
   const cleanup: Array<() => void> = []
   const ended = new Promise<never>((_resolve, reject) => {
     const end = (error: Error): void => { reject(error); controller.abort() }
-    const timer = setTimeout(() => { end(fail('timeout', 'the call passed its deadline')) }, Math.max(0, remainingMs))
-    timer.unref()
+    const timer = armIn(remainingMs, () => { end(fail('timeout', 'the call passed its deadline')) })
+    timer?.unref()
     cleanup.push(() => { clearTimeout(timer) })
     for (const signal of ends) {
       if (signal === undefined) continue

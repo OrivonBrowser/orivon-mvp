@@ -171,6 +171,20 @@ describe('a site\'s own budget, spent', () => {
     expect(asked.asks).toHaveLength(0)
   })
 
+  it('waits for the person as long as they take when the call has no deadline: only their answer or the asker leaving ends the question', async () => {
+    const asked = asker()
+    const built = build(asked.ask)
+    built.meter.add(SITE, CODE, 'spend', 100)
+    const unbounded = { ...topLevel(SITE, Date.now(), undefined, undefined, TAB), code: CODE, fn: 'answer', args: [REQUEST] }
+    const pending = outcome(built.router.forBroker.call(unbounded, never))
+    await flush()
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+    expect(asked.asks[0]?.signal.aborted, 'no deadline ended the wait').toBe(false)
+    built.use.budgets.change(SITE, CODE, 'spend', 400)
+    asked.answer(true)
+    expect(await pending).toEqual({ text: 'ok', usage: { inputTokens: 5, outputTokens: 5 } })
+  })
+
   it('ends the wait when the asker leaves', async () => {
     const asked = asker()
     const built = build(asked.ask)

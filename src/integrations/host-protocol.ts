@@ -39,7 +39,10 @@ export function failureDetailOf (value: unknown): string | undefined {
  */
 export const TUNNEL_STREAM = { windowBytes: 256 * 1024, frameBytes: 64 * 1024 } as const
 
-/** The browser asks the integration to answer a call, to stop one, hands back an answer to a request of its own, or opens a tunnel stream. */
+/**
+ * The browser asks the integration to answer a call, to stop one, hands back an answer to a request of its own, or opens a tunnel stream. A `call` carries
+ * `deadlineAt` as the moment it must be answered by, or `Infinity` when the browser sets no time for it (a function of an Account that declares no deadline).
+ */
 export type ToIntegration =
   | { readonly type: 'call', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly depth: number, readonly deadlineAt: number }
   | { readonly type: 'cancel', readonly id: number }
@@ -266,7 +269,7 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       if (extra !== undefined) return refuse(id, extra)
       const { code, fn, args, depth, deadlineAt } = data
       if (typeof code !== 'string' || parseStandardCode(code) === null || !isUsableName(fn) || !isArgs(args)) return refuse(id, 'call names a code, a function and a list of arguments')
-      if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !Number.isFinite(deadlineAt)) return refuse(id, 'call carries its depth and its deadline')
+      if (typeof depth !== 'number' || !Number.isSafeInteger(depth) || depth < 1 || typeof deadlineAt !== 'number' || !(Number.isFinite(deadlineAt) || deadlineAt === Number.POSITIVE_INFINITY)) return refuse(id, 'call carries its depth and its deadline')
       return { ok: true, message: { type, id, code, fn, args: [...args], depth, deadlineAt } }
     }
     case 'cancel':

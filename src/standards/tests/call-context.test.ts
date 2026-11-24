@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { USE_LIMITS } from '../../contracts/index.js'
-import { HOP_MARGIN_MS, MAX_CALL_DEPTH, nested, topLevel } from '../call-context.js'
+import { HOP_MARGIN_MS, MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, armIn, hasDeadline, nested, topLevel } from '../call-context.js'
 
 const SITE = 'https://bisq.eth'
 const NODE = 'integration:https://node.example#bitcoin'
@@ -84,5 +84,61 @@ describe('nested', () => {
       if (result.ok) context = result.context
     }
     expect(nested(context, NODE, 1_000_000)).toEqual({ ok: false, code: 'limit' })
+  })
+})
+
+describe('a call with no deadline', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('is topLevel with no deadline given, and says it has none', () => {
+    const context = topLevel(SITE, 1000, undefined)
+    expect(context.deadlineAt).toBe(NO_DEADLINE)
+    expect(hasDeadline(context.deadlineAt)).toBe(false)
+    expect(hasDeadline(topLevel(SITE, 1000, 5000).deadlineAt)).toBe(true)
+  })
+
+  it('passes none down a chain: a nested call is never refused for time, however late it is made', () => {
+    let context = topLevel(SITE, 0, undefined)
+    for (let hop = 2; hop <= MAX_CALL_DEPTH; hop += 1) {
+      const result = nested(context, NODE, 10 ** 15)
+      expect(result.ok).toBe(true)
+      if (!result.ok) return
+      expect(result.context.deadlineAt).toBe(NO_DEADLINE)
+      context = result.context
+    }
+    expect(nested(context, NODE, 0)).toEqual({ ok: false, code: 'limit' })
+  })
+
+  it('arms a timer at a deadline and arms nothing for a call with none', () => {
+    vi.useFakeTimers()
+    const fired = vi.fn()
+    const timer = armDeadline(60_000, 0, fired)
+    expect(timer).toBeDefined()
+    vi.advanceTimersByTime(59_999)
+    expect(fired).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(fired).toHaveBeenCalledTimes(1)
+
+    const never = vi.fn()
+    expect(armDeadline(NO_DEADLINE, 0, never)).toBeUndefined()
+    expect(vi.getTimerCount()).toBe(0)
+    vi.advanceTimersByTime(10 ** 10)
+    expect(never).not.toHaveBeenCalled()
+  })
+
+  it('arms a delay as given, and none for an infinite one, which a timer would fire at once', () => {
+    vi.useFakeTimers()
+    const fired = vi.fn()
+    expect(armIn(500, fired)).toBeDefined()
+    expect(armIn(-5, fired)).toBeDefined()
+    vi.advanceTimersByTime(0)
+    expect(fired).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(500)
+    expect(fired).toHaveBeenCalledTimes(2)
+    const never = vi.fn()
+    expect(armIn(Number.POSITIVE_INFINITY, never)).toBeUndefined()
+    expect(armDeadline(6000, 9000, never)).toBeDefined()
+    vi.advanceTimersByTime(0)
+    expect(never).toHaveBeenCalledTimes(1)
   })
 })

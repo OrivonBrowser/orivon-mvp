@@ -96,6 +96,7 @@ function world (options: { readonly standInFirst?: boolean, readonly standInAnsw
       },
       declared: { provides: principal === HELPER ? ['SWARM_0_2'] : [], uses: CODES },
       functionsOf: (code) => view.functionsFor(code),
+      deadlineMsOf: (code, fn) => view.lookup(code)?.functions[fn]?.deadlineMs,
       moduleOf: moduleCodeOf,
       strike: () => {},
       ...(withDoor === undefined ? {} : { agent: withDoor }),
