@@ -27,7 +27,7 @@ Announcing cannot be taken back, so the order of the checks is the design, and a
 1. The text is a base32 CIDv1, there is a way to be reached and the person keeps published sites announced (`web3.ipfsKeepAnnounced`). A way is the
    router's port (`web3.ipfsOpenPort`, on by default) or a relay the person named (`web3.ipfsPublishRelay`, no default). With neither the call is
    `unavailable` and nothing is asked, counted as `no-way` in the report; with announcing switched off it is `unavailable` too, counted as `paused`
-   instead, and announcing is checked first.
+   instead, and announcing is checked first. Each says why in its own words (`NO_WAY_WORDS`, `PAUSED_WORDS`).
 2. The content id is a root the caller keeps in its own space. One it never imported, one another site keeps and text that is no content id
    are all `invalid`, the answer for a folder never imported, so a site cannot probe another's space. A node that cannot say what the caller
    keeps is `unavailable`, never "not kept".
@@ -128,12 +128,20 @@ not put it to sleep, and releasing it gives it the ten minutes again. Holding st
 
 ## What a page can learn
 
-The page is told `unavailable` when there is no way to be reached (the port switched off and no relay named) or announcing is switched off; the router fixes the words of an error by its code, so
-`published().relay` and `published().reach` are how a page finds out why. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
+The page is told `unavailable` when there is no way to be reached (the port switched off and no relay named), announcing is switched off, or the node cannot do what was asked.
+The router fixes the words of an error by its code, except the closed set of [`keep-words.ts`](../../protocols/verifier-host/keep-words.ts) (`../standards/page-words.ts`):
+the two switches above, no IPFS node to read from, a node that is not running, the shared space full, and content the node could not fetch in time to keep.
+The host gives each as the reason of its failure and the announcer passes a reason on only when it is exactly one of them, or begins with the words of a node that is
+down, so the node's own detail, a path, an address or a content id never reaches a page. `published().relay` and `published().reach` say the rest.
+
+`published()` is never `unavailable` for a node that runs. Until the person's first yes the node is started to add and keep content and not to announce (it advertises
+no `provide` in `x-orivon-node-features`; `../verifier/publish-port.ts` starts it to publish at the yes), so it has nothing announced to list and no keys: every folder the
+caller keeps is `held: 'this-computer'`, `announced: 'no'`, and the report counts the list as `idle`, with no reach recorded for it. A node that does not answer is still
+`unavailable`. A verdict carries paths and kinds, never a match, and the content id in the sheet is the short form.
 
 ## The report
 
-`orivon://report` states the announces, withdrawals, key makings and name publishes by outcome (`paused` is announcing switched off), the verdicts by
+`orivon://report` states the announces, withdrawals, key makings and name publishes by outcome (`paused` is announcing switched off), the lists by outcome (`idle` is a list answered while the node was not started to announce), the verdicts by
 kind, the sheet's answers, whether a relay is set and who can open the sites (whether the port switch is on, where the router stands, `reach`, and its reason): counts and fixed words. A `keeping` block says whether announcing is on, where the secret that
 seals the node's keys stands, how the node said it keeps them, whether a plain key is left, whether the node is held, the counts of roots and names
 and the renewals by outcome, as of the node's last answer, without starting it. Only the fixed words and whole counts of an answer are carried
