@@ -170,15 +170,10 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
   /** Whether visitors have a way to reach this computer: a relay the person named, or the router's port. */
   const hasWay = (): boolean => deps.relaySet() || deps.portOpens?.() === true
 
-  /** Throws `unavailable`, in words that name the switch, once the request is known to be well formed and before anything else is asked of anyone: what a key and a name need, which reach no one by themselves. */
-  function needSwitch (): void {
-    if (!announcing()) stop('paused', 'unavailable', PAUSED_WORDS)
-  }
-
-  /** The same, and in words that name the missing way first: what an announce needs, since it is for visitors to reach this computer. */
+  /** Throws `unavailable`, in words that name the missing way or the switch, once the request is known to be well formed and before anything else is asked of anyone. The names a site puts and keeps (`name-keeping.ts`) are not held to a way: a put only dials out. */
   function needWay (): void {
     if (!hasWay()) stop('no-way', 'unavailable', NO_WAY_WORDS)
-    needSwitch()
+    if (!announcing()) stop('paused', 'unavailable', PAUSED_WORDS)
   }
 
   async function ofNode (call: AnnounceCall, publish: IpfsPageOp): Promise<IpfsPublished> {
@@ -437,7 +432,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     async keyCreate (call, label) {
       try {
         if (!KEY_LABEL.test(label)) return refused()
-        needSwitch()
+        needWay()
         const answer = await ofNode(call, { op: 'key-create', label })
         if (answer.op !== 'key-create') return failedWith('unavailable')
         stats.keyed('made')
@@ -455,7 +450,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const cid = canonicalCid(raw) ?? refused()
         const lifetimeSeconds = lifetimeAsked(lifetime)
         if (lifetimeSeconds === 'invalid') return refused()
-        needSwitch()
+        needWay()
         // Only the caller's own key, and only a folder in its own space: anything else is as unknown as one never made or imported.
         if (!(await keysOf(call)).some((key) => key.label === label)) return refused()
         if (!await keeps(call, cid)) return refused()

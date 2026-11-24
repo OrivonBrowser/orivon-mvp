@@ -411,16 +411,14 @@ describe('keyCreate', () => {
     expect(stats.reading().keys).toMatchObject({ paused: 1, made: 0 })
   })
 
-  it('refuses a label that is none as invalid, before anything is sent', async () => {
+  it('refuses a label that is none as invalid, before anything is sent, and says a relay is needed when none is set', async () => {
     const { announcer, sent } = setup()
     for (const label of ['', 'a b', 'x'.repeat(65), '../up']) expect((await rejection(announcer.keyCreate(callOf(), label))).code).toBe('invalid')
     expect(sent).toEqual([])
-  })
-
-  it('makes a key with no relay and no port: a key reaches no one, so it waits for no way to be reached, as a node run by the site itself would', async () => {
-    const { announcer, sent } = setup({ relay: false, port: false })
-    expect(await announcer.keyCreate(callOf(), 'site')).toMatchObject({ label: 'site' })
-    expect(sent.map(({ op }) => op.op)).toEqual(['key-create'])
+    const without = setup({ relay: false })
+    const error = await rejection(without.announcer.keyCreate(callOf(), 'site'))
+    expect(error).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
+    expect(without.sent).toEqual([])
   })
 })
 
@@ -449,12 +447,10 @@ describe('namePublish: the same order of checks, and only for the caller\'s own 
     }
   })
 
-  it('needs no relay and no port to name a folder: the yes of the person is asked as for any folder not announced yet, and that yes is what opens the port', async () => {
-    const { announcer, events } = setup({ relay: false, port: false })
-    expect(await announcer.namePublish(callOf(), 'site', CID)).toMatchObject({ verdict: 'ok' })
-    const order = ['check', 'ask', 'open-port', 'node:name-publish'].map((event) => events.indexOf(event))
-    expect(order.every((index) => index >= 0)).toBe(true)
-    expect(order).toEqual([...order].sort((first, second) => first - second))
+  it('answers unavailable in words that name the relay when none is set, and names nothing', async () => {
+    const { announcer, sent } = setup({ relay: false })
+    expect(await rejection(announcer.namePublish(callOf(), 'site', CID))).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
+    expect(sent).toEqual([])
   })
 
   it('names nothing while announcing is switched off, in the words of that', async () => {

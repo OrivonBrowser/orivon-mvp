@@ -7,9 +7,10 @@ nothing and holds no key, so a put can only replace a record with one the same k
 `address` grant's words say, which is the person's yes. The one gate is the switch for announcing (checked first, counted as `paused`), then the shape of the name and the record, then the
 node ([`name-keeping.ts`](name-keeping.ts)).
 
-**None of them needs a relay, a port or the person's first yes to publishing a folder, on purpose.** Until that yes the node runs without the routes of an announce, and a site that signs its
-own records has no reason to wait for it: it can put and keep a name before it has published anything. `keyCreate` and `namePublish` are held to the switch alone for the same reason;
-`provide` still needs a way to be reached, because announcing a folder is what a way is for. A node that cannot announce yet is not a failure of `peerAddresses`: it answers none.
+**None of them needs a relay, a port or the person's first yes to publishing a folder, on purpose.** A put only dials out, so a site that signs its own records has no reason to wait for a way to be
+reached or for a yes: it can put and keep a name before it has published anything, on a node that advertises the words of a put. `keyCreate`, `namePublish` and `provide` still need a way, as before: a
+key is made for a name a folder will be published under. What a node that was not started to publish lacks (the words of its keys and of where it can be dialled) is asked of it and refused plainly,
+never assumed; a node that cannot announce yet is not a failure of `peerAddresses`: it answers none.
 
 **`peerAddresses` answers only a caller that announces a folder now, and only while the node is reached, on purpose.** The peer id is one identifier every site would read, and the addresses
 are this computer's public internet address. A caller that announces a folder has already put both in front of every peer that looks the folder up, so telling it adds nothing; telling a

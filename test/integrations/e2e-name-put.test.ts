@@ -97,9 +97,14 @@ async function newSite (id: string, groups: readonly string[] = GROUPS): Promise
   return opened
 }
 
+/** The tab shows one site at a time: a site opened after this one has taken the tab, so the site is shown again before it is asked anything. */
+async function pageOf (site: AppServer, view: Page): Promise<Page> {
+  return view.url().startsWith(site.origin) ? view : await visit(app, chrome, `${site.origin}/`)
+}
+
 /** One call of the page's handle. */
 async function call (site: AppServer, view: Page, fn: string, args: unknown[] = []): Promise<StepOutcome> {
-  return (await runCode(site, view, CODE, [{ fn, args }], { groups: GROUPS })).steps[0] as StepOutcome
+  return (await runCode(site, await pageOf(site, view), CODE, [{ fn, args }], { groups: GROUPS })).steps[0] as StepOutcome
 }
 
 /** A folder the site keeps in its own space, imported through the page's own calls, and its content id. */
@@ -108,7 +113,7 @@ async function keeps (site: AppServer, view: Page, files: Record<string, string>
   const car = carOfDag(dag)
   const chunks: Uint8Array[] = []
   for (let at = 0; at < car.length; at += CHUNK) chunks.push(car.subarray(at, at + CHUNK))
-  const run = await runCode(site, view, CODE, [
+  const run = await runCode(site, await pageOf(site, view), CODE, [
     { fn: 'importBegin', args: ['folder', car.length] },
     ...chunks.map((chunk) => ({ fn: 'importChunk', args: ['folder', bytesOf(chunk)] })),
     { fn: 'importEnd', args: ['folder'] }
