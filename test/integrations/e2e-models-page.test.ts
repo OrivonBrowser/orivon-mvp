@@ -322,11 +322,13 @@ it('[app:models-page-chooses-a-model-and-an-effort-for-an-api-key] a connected k
   await answered()
   expect(lastSent().output_config, 'it is sent none').toBeUndefined()
 
-  // A key on a keyboard: the arrow keys step through the models, each is kept, and the keyboard stays where it was.
+  // A key on a keyboard: a letter typed on the closed select steps to the next model that starts with it, each is kept, and the keyboard stays where it was. The
+  // arrow keys step the same way on every system but macOS, where ArrowDown on a closed select opens its popup and changes nothing until a row is picked from it.
+  // The select is drawn again after each choice, so each press is a fresh type-ahead: from Claude Fixture, "c" goes to Claude Sonnet 5.5 and then to Claude Opus 4.8.
   await model.focus()
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('c')
   expect(await waitFor(async () => (await choiceOf(id)).model === THINKS)).toBe(true)
-  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('c')
   expect(await waitFor(async () => (await choiceOf(id)).model === OPUS)).toBe(true)
   expect(await waitFor(async () => (await shownIn(modelSelectOf(page, ANTHROPIC))) === 'Claude Opus 4.8')).toBe(true)
   expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset['focus'])).toMatch(/:model$/)

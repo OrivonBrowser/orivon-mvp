@@ -10,7 +10,7 @@ import type { FetchRoute } from '../../protocols/verifier-host/protocol.js'
 
 const STEP_KEYS: ReadonlySet<string> = new Set(['stage', 'by', 'label', 'state', 'detail', 'fraction', 'startedMs', 'endedMs', 'limitMs'])
 const STEPS_KEYS: ReadonlySet<string> = new Set(['startedAt', 'steps', 'folded', 'ended', 'files'])
-const FILES_KEYS: ReadonlySet<string> = new Set(['asked', 'served', 'failed', 'bytes', 'waiting', 'lastEndedMs'])
+const FILES_KEYS: ReadonlySet<string> = new Set(['asked', 'served', 'failed', 'cancelled', 'bytes', 'waiting', 'lastEndedMs'])
 const MESSAGE_KEYS: ReadonlySet<string> = new Set(['type', 'host', 'partition', 'route', 'steps'])
 /** How a load's fetches leave: direct, or through one of the tunnels. */
 export const LOAD_ROUTES: ReadonlySet<unknown> = new Set<FetchRoute>(['direct', 'nym', 'socks5', 'integration'])
@@ -42,11 +42,11 @@ function isStep (step: unknown): step is Record<string, unknown> {
     isDuration(step['startedMs']) && (step['limitMs'] === undefined || isDuration(step['limitMs']))
 }
 
-/** The files a page asked for after its document: counts (a file is served or failed once, so the two never exceed what was asked), and the path of the latest one still being sent. */
+/** The files a page asked for after its document: counts (a file is served, failed or cancelled once, so the three never exceed what was asked), and the path of the latest one still being sent. */
 function isPageFiles (value: unknown): boolean {
   if (!isRecord(value) || !hasOnly(value, FILES_KEYS)) return false
-  const { asked, served, failed, bytes, waiting, lastEndedMs } = value
-  return isCount(asked) && isCount(served) && isCount(failed) && isCount(bytes) && asked > 0 && served + failed <= asked &&
+  const { asked, served, failed, cancelled, bytes, waiting, lastEndedMs } = value
+  return isCount(asked) && isCount(served) && isCount(failed) && (cancelled === undefined || isCount(cancelled)) && isCount(bytes) && asked > 0 && served + failed + (cancelled ?? 0) <= asked &&
     (waiting === undefined || isLine(waiting, MAX_STEP_LABEL)) && (lastEndedMs === undefined || isDuration(lastEndedMs))
 }
 
@@ -104,6 +104,7 @@ function copyOfFiles (files: PageFiles): PageFiles {
     asked: files.asked,
     served: files.served,
     failed: files.failed,
+    ...(files.cancelled !== undefined && { cancelled: files.cancelled }),
     bytes: files.bytes,
     ...(files.waiting !== undefined && { waiting: files.waiting }),
     ...(files.lastEndedMs !== undefined && { lastEndedMs: files.lastEndedMs })

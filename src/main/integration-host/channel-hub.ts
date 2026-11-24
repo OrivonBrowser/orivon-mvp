@@ -10,7 +10,7 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { createChannel } from './channel.js'
 import type { ChannelAgentDoor } from './channel-agent.js'
-import type { ChannelDeps, IntegrationChannel } from './channel.js'
+import type { ChannelDeps, HostLogSink, IntegrationChannel } from './channel.js'
 import type { AcquireResult, HostPool } from './host-pool.js'
 import type { HostProcessAdapter } from './host-process.js'
 
@@ -24,7 +24,7 @@ export interface ChannelHubDeps {
   /** Starts the host of an installed integration, or finds it live. */
   readonly start: (principal: Principal) => Promise<AcquireResult>
   readonly principalOfPort: HostPool['principalOfPort']
-  readonly log?: (message: string) => void
+  readonly log?: HostLogSink
   readonly broker: () => Pick<BrokerUseMethods, 'handleForPrincipal' | 'authorizePrincipal' | 'checkResult' | 'standardOff' | 'requireStandardOn'> | undefined
   readonly router: () => UseRouter | undefined
   /** What the pinned declaration of the integration provides and uses; undefined for one that is not installed. */
@@ -99,6 +99,8 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       moduleOf: moduleCodeOf,
       strike: (reason) => { deps.strike(principal, reason) },
       ...(deps.log === undefined ? {} : { log: deps.log }),
+      // Only an install's test of a node or a data source is expected before any row of it exists.
+      ...(awaited === undefined ? {} : { installCheck: true as const }),
       backgroundEnded: (failure) => { deps.backgroundEnded?.(principal, failure) },
       lacks: (code, missing) => { deps.lacks?.(principal, code, missing) },
       connected: adapter.opened,

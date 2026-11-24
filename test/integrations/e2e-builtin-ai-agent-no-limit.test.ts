@@ -11,6 +11,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { readReportPreview } from '../support/report-preview.js'
 import { say } from './builtin-agent-support.js'
 import { LIMIT_ROW, cardIn, finalStep, openLimitPage, queueScripts, setDailyLimit, startAgent, toolStep } from './builtin-agent-task-support.js'
 import type { Script } from './builtin-agent-task-support.js'
@@ -84,8 +85,8 @@ it('[app:builtin-ai-agent-has-no-limit-on-a-task-unless-set] a task that uses mo
       await report.waitForSelector('#report-what')
       let metered: Array<Record<string, unknown>> = []
       check('and states the agent\'s use with no limit beside it, a refusal counted, and that the person set it', await waitFor(async () => {
-        const body = JSON.parse((await report.locator('#report-preview').textContent()) ?? '{}') as { diagnostics?: { browser?: { metered?: Array<Record<string, unknown>> } } | null }
-        metered = body.diagnostics?.browser?.metered ?? []
+        const { report: body } = await readReportPreview<{ diagnostics?: { browser?: { metered?: Array<Record<string, unknown>> } } | null }>(report)
+        metered = body?.diagnostics?.browser?.metered ?? []
         return metered.some((entry) => entry['kind'] === 'integration' && entry['budget'] === 'no limit' && entry['refused'] === 1 && entry['figure'] === 'set' && typeof entry['used'] === 'number' && entry['used'] > tokens)
       }, 30_000), JSON.stringify(metered))
       check('no native message box was opened', (await noNativeDialogs(launched.app)).length === 0)

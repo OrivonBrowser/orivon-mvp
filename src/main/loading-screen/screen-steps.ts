@@ -7,8 +7,13 @@ import { bytesText } from '../../protocols/resolution/progress-words.js'
 const ORIVON = 'Orivon'
 const SHOWING: Pick<LoadStep, 'stage' | 'label' | 'state'> = { stage: 'page', label: 'Showing the page', state: 'running' }
 
-/** What the step says of the files the page asked for after its document, or nothing when it asked for none. The path comes last, so a cut takes it and never the counts. */
-function filesDetail ({ asked, served, failed, bytes, waiting }: PageFiles): string | undefined {
+/**
+ * What the step says of the files the page asked for after its document, or nothing when it asked for none. The path comes last, so a cut takes it and never the counts.
+ * A file its client cancelled (the tab reloaded and asked again) is not one the page asked for as far as a person reads: it is in none of the numbers.
+ */
+function filesDetail ({ asked: requested, served, failed, cancelled = 0, bytes, waiting }: PageFiles): string | undefined {
+  const asked = requested - cancelled
+  if (asked <= 0) return undefined
   const files = asked === 1 ? 'file' : 'files'
   const pending = asked - served - failed
   if (pending > 0) return lineOf(`Waiting for ${String(pending)} of ${String(asked)} ${files}${waiting === undefined ? '' : `: ${waiting}`}`, MAX_STEP_DETAIL)
@@ -24,7 +29,7 @@ export function stepsForScreen (steps: LoadSteps): LoadSteps {
   if (steps.ended !== 'loaded') return steps
   const startedMs = steps.steps.reduce((latest, step) => Math.max(latest, step.endedMs ?? step.startedMs), 0)
   const detail = steps.files === undefined ? undefined : filesDetail(steps.files)
-  const sending = steps.files !== undefined && steps.files.served + steps.files.failed < steps.files.asked
+  const sending = steps.files !== undefined && steps.files.served + steps.files.failed + (steps.files.cancelled ?? 0) < steps.files.asked
   const by = sending ? steps.steps.findLast((step) => step.stage === 'page')?.by ?? ORIVON : ORIVON
   return { ...steps, steps: [...steps.steps, { ...SHOWING, by, startedMs, ...(detail !== undefined && { detail }) }] }
 }

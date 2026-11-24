@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BROWSER_SCOPE, OTHER_NAMES_KEY } from '../../../../integrations/registry-model.js'
-import { BROWSER_TUNNEL_GROUP, NO_ANSWER_WORDS, OTHER_NAMES_GROUP, exclusivePath, loadingPath, orderedPath, pathOfGroup, searchPath } from '../path-model.js'
+import { NYM_ID, SOCKS5_ID } from '../../../../main/integrations/builtins/tunnels.js'
+import { BROWSER_TUNNEL_GROUP, NO_ANSWER_WORDS, NO_TUNNEL_WORDS, OTHER_NAMES_GROUP, exclusivePath, loadingPath, orderedPath, pathOfGroup, searchPath } from '../path-model.js'
 import type { PathChip, PathCause } from '../path-model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from '../types.js'
 
@@ -44,6 +45,14 @@ describe('the path of a group tried in order', () => {
     const path = orderedPath(cause, [row('a', 0, 'network-node', 'BTC_0_1', { turnedOff: 'revoked' }), row('b', 1, 'network-node', 'BTC_0_1')])
     expect(path.chips[1]).toMatchObject({ look: 'skipped', title: 'A was turned off by Orivon' })
     expect(path.chips.at(-1)?.text).toBe('B')
+  })
+
+  it('treats a row whose provider is switched off as skipped, so the next row answers, and says so on its chip', () => {
+    const path = orderedPath(cause, [row('a', 0, 'network-node', 'BTC_0_1', { switchedOff: true }), row('b', 1, 'network-node', 'BTC_0_1')])
+    expect(read(path.chips)).toEqual(['cause: A site asks for BTC_0_1', 'skipped: A: skipped', 'first: B', 'answer: answered by B'])
+    expect(path.chips[1]?.title).toBe('A is switched off')
+    expect(path.words).toBe('A site asks for BTC_0_1, answered by B.')
+    expect(orderedPath(cause, [row('a', 0, 'network-node', 'BTC_0_1', { switchedOff: true, state: 'off' })]).chips[1]?.title).toBe('A is off')
   })
 
   it('names a row that asks first, which still answers', () => {
@@ -106,14 +115,13 @@ describe('the path of a group with one row chosen', () => {
     expect(chosen('protocol', 'web3', [row('a', 0, 'protocol', 'web3')])).toEqual(['cause: You open a web3:// address', 'first: A', 'answer: it serves the pages'])
   })
 
-  it('reads a tunnel for the whole browser and for one site', () => {
-    expect(chosen('tunnel', 'browser', [row('a', 0, 'tunnel', 'browser')])).toEqual(['cause: You open any site', 'first: A', 'answer: your traffic goes through it'])
+  it('reads a tunnel for one site', () => {
     expect(chosen('tunnel', 'https://site.example', [row('a', 0, 'tunnel', 'https://site.example')])).toEqual(['cause: You open site.example', 'first: A', 'answer: your traffic goes through it'])
   })
 
   it('says nothing answers when no row is on, with the words of the type', () => {
     expect(chosen('crypto', 'BTC_0_1', [row('a', 0, 'crypto', 'BTC_0_1', { state: 'idle' })])).toEqual(['cause: A site asks for BTC_0_1', `miss: ${NO_ANSWER_WORDS}`])
-    expect(chosen('tunnel', 'browser', [row('a', 0, 'tunnel', 'browser', { state: 'idle' })])).toEqual(['cause: You open any site', 'miss: no tunnel is on'])
+    expect(chosen('tunnel', 'https://site.example', [row('a', 0, 'tunnel', 'https://site.example', { state: 'idle' })])).toEqual(['cause: You open site.example', 'miss: no tunnel is on'])
   })
 
   it('says the AI agents are off when the switch is off, though an agent is chosen', () => {
@@ -189,6 +197,46 @@ describe('the path of an address-bar search', () => {
     expect(read(named.chips)).toEqual(['cause: You type uniswap', 'first: Web3', 'step: EXPLORE: none on', 'answer: ipfs://x.eth/#/s?q=uniswap'])
     expect(named.words).toBe('You type uniswap, searched on the Web3, where no engine is on, so EXPLORE searches and opens ipfs://x.eth/#/s?q=uniswap.')
     expect(named.chips[2]?.title).toBe('No Web3 engine is on, so EXPLORE searches')
+  })
+})
+
+describe('the path of a site that has no tunnel of its own', () => {
+  const nym = row(NYM_ID, 0, 'tunnel', 'browser', { name: 'Nym mixnet' })
+  const proxy = row(SOCKS5_ID, 1, 'tunnel', 'browser', { name: 'Your proxy', state: 'idle' })
+  const acme = (extra: Partial<IntegrationRow> = {}): IntegrationRow => row('https://acme.example#relay', 2, 'tunnel', 'browser', { name: 'Acme tunnel', builtIn: false, state: 'idle', ...extra })
+  const browserPath = (rows: IntegrationRow[], extra: Partial<Snapshot>): ReturnType<typeof pathOfGroup> => {
+    const browser = group('tunnel', 'browser', 'exclusive')
+    return pathOfGroup(snapshot(rows, [browser], extra), browser)
+  }
+
+  it('is no tunnel while the whole browser is not sent through one, whichever row is marked Default', () => {
+    for (const rows of [[nym, proxy], [{ ...nym, state: 'idle' as const }, proxy, acme({ state: 'on' })]]) {
+      const path = browserPath(rows, { browserTunnel: { everywhere: false, kind: 'nym' } })
+      expect(read(path?.chips ?? [])).toEqual(['cause: You open any site', `miss: ${NO_TUNNEL_WORDS}`])
+      expect(path?.words).toBe(`You open any site, ${NO_TUNNEL_WORDS}.`)
+    }
+    expect(read(browserPath([nym, proxy], {})?.chips ?? [])).toEqual(['cause: You open any site', `miss: ${NO_TUNNEL_WORDS}`])
+  })
+
+  it('goes through the default tunnel the setting names once the whole browser is sent through a tunnel', () => {
+    expect(read(browserPath([nym, proxy], { browserTunnel: { everywhere: true, kind: 'nym' } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Nym mixnet', 'answer: your traffic goes through it'])
+    expect(read(browserPath([{ ...nym, state: 'idle' }, { ...proxy, state: 'on' }], { browserTunnel: { everywhere: true, kind: 'socks5' } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Your proxy', 'answer: your traffic goes through it'])
+  })
+
+  it('reads the installed tunnel only while the setting names it, and the built-in one the setting names while the installed one is only switched on', () => {
+    const switchedOn = [{ ...nym, state: 'idle' as const }, proxy, acme({ state: 'on' })]
+    expect(read(browserPath(switchedOn, { browserTunnel: { everywhere: true, kind: 'integration' } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Acme tunnel', 'answer: your traffic goes through it'])
+    expect(read(browserPath(switchedOn, { browserTunnel: { everywhere: true, kind: 'nym' } })?.chips ?? [])).toEqual(['cause: You open any site', 'first: Nym mixnet', 'answer: your traffic goes through it'])
+  })
+
+  it('does not draw a failing tunnel as carrying, nor one Orivon turned off, nor a default no row stands for', () => {
+    const failing = acme({ state: 'on', health: { status: 'failing', reason: 'the exit is full' } })
+    const path = browserPath([nym, proxy, failing], { browserTunnel: { everywhere: true, kind: 'integration' } })
+    expect(read(path?.chips ?? [])).toEqual(['cause: You open any site', 'step: Acme tunnel', 'miss: Acme tunnel is failing'])
+    expect(path?.words).toBe('You open any site, Acme tunnel is failing.')
+    expect(path?.chips.map((chip) => chip.lit)).toEqual([true, false, false])
+    expect(read(browserPath([nym, proxy, acme({ state: 'on', turnedOff: 'revoked' })], { browserTunnel: { everywhere: true, kind: 'integration' } })?.chips ?? [])).toEqual(['cause: You open any site', 'miss: no tunnel is on'])
+    expect(read(browserPath([nym, proxy], { browserTunnel: { everywhere: true, kind: 'integration' } })?.chips ?? [])).toEqual(['cause: You open any site', 'miss: no tunnel is on'])
   })
 })
 

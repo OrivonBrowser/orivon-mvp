@@ -65,6 +65,11 @@ describe('the question an update asks about a server', () => {
     expect(update.asks).toBe(true)
   })
 
+  it('gives the reason of each new server as the integration\'s own words, led by its name', async () => {
+    const { update } = await updateOf(protocol(need(A, true)), protocol(need(A, true), need(B, true), need('c.example:443')))
+    expect(update.items[0]?.grants.map((grant) => grant.detail)).toEqual([`Off until you turn it on. Fix says: "Reaches ${B}."`, 'Fix says: "Reaches c.example:443."'])
+  })
+
   it('says in a line under the question that it now reaches a server it did not', async () => {
     const { deps, update } = await updateOf(protocol(need(B, true)), protocol(need(B, true), need(A, true)))
     expect(update.items[0]?.facts).toEqual([`It now reaches ${A}`])

@@ -67,6 +67,8 @@ export interface OverlayWindow extends WindowContext {
   returnFocusToChrome?: () => void
   /** Where this overlay's own view sits in the window, and its page's zoom factor; null when it has no view. For a handler that places a view of its own over it. The host always supplies it; a test's fake window may leave it out. */
   viewBounds?: () => { readonly bounds: { readonly x: number, readonly y: number, readonly width: number, readonly height: number }, readonly zoom: number } | null
+  /** The tallest this overlay's view can be now: its `height.max`, cut to the room the window and the anchor leave it, and never under its `height.min`. It comes from the window alone, never from the page's height reports, so a page that bounds its own card by it does not make the height it reports chase itself. The host always supplies it; a test's fake window may leave it out. */
+  room?: () => number
 }
 
 /** A key press seen by an overlay's own page before the page does. */

@@ -276,9 +276,16 @@ describe('isFromHost load-progress: the files a page asked for', () => {
     expect(isFromHost({ type: 'load-progress', host: 'vitalik.eth', partition: 'https://vitalik.eth', route: 'direct', steps: progress.snapshot() })).toBe(true)
   })
 
-  it('refuses a count that is not a non-negative safe integer, in any of the four', () => {
-    for (const field of ['asked', 'served', 'failed', 'bytes'] as const) {
-      for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, '3', null, undefined]) {
+  it('accepts the count of files the page\'s own client cancelled, and refuses one that makes more files than were asked', () => {
+    expect(isFromHost(withFiles({ ...FILES, cancelled: 2 }))).toBe(true)
+    expect(isFromHost(withFiles({ ...FILES, cancelled: 0 }))).toBe(true)
+    expect(isFromHost(withFiles({ ...FILES, cancelled: 3 }))).toBe(false)
+  })
+
+  it('refuses a count that is not a non-negative safe integer, in any of the five', () => {
+    for (const field of ['asked', 'served', 'failed', 'cancelled', 'bytes'] as const) {
+      // The count of cancelled files is the one a load may not tell at all.
+      for (const bad of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53, '3', null, ...(field === 'cancelled' ? [] : [undefined])]) {
         expect(isFromHost(withFiles({ ...FILES, [field]: bad })), `${field}: ${String(bad)}`).toBe(false)
       }
     }
@@ -318,6 +325,8 @@ describe('isFromHost load-progress: the files a page asked for', () => {
     expect(Object.keys(copy.files ?? {}).sort()).toEqual(['asked', 'bytes', 'failed', 'lastEndedMs', 'served', 'waiting'])
     const bare = copyOfLoadSteps({ startedAt: 1, steps: [], files: { asked: 1, served: 1, failed: 0, bytes: 5 } })
     expect(Object.keys(bare.files ?? {}).sort()).toEqual(['asked', 'bytes', 'failed', 'served'])
+    const left = copyOfLoadSteps({ startedAt: 1, steps: [], files: { asked: 3, served: 1, failed: 0, cancelled: 2, bytes: 5 } })
+    expect(left.files).toEqual({ asked: 3, served: 1, failed: 0, cancelled: 2, bytes: 5 })
     expect(copyOfLoadSteps({ startedAt: 1, steps: [] })).not.toHaveProperty('files')
   })
 })

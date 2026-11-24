@@ -49,7 +49,7 @@ export const DEV_MARKERS = [
   '__orivonDevNetworkService', 'ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS', 'ORIVON_TEST_NETWORK_SERVICE_HOLD_BOUND_MS',
   'ORIVON_TEST_NAME_RELAY_DOH_URL', '__orivonDevProxySetDelayMs', '__orivonDevBridgePrimingDelayMs', 'ORIVON_TEST_NAME_FRONT_LOOPBACK', 'ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT', '__orivonDevFrontEndpoints', 'ORIVON_TEST_SYSTEM_LINK_APPS',
   '__orivonDevFoundDomains', '__orivonDevNameRouterProbe', 'ORIVON_TEST_NAME_ROUTER_FEED_DELAY_MS', 'ORIVON_TEST_NAME_ROUTER_PROBE_HOST', 'ORIVON_TEST_NAME_ROUTER_PROBE_CHILD', 'ORIVON_TEST_PREINSTALLED_SITES', '__orivonDevStartup', 'ORIVON_TEST_WEB_READY_DELAY_MS', 'ORIVON_TEST_NO_PAINT_HOLD',
-  '__orivonDevWindowSystemEnd'
+  '__orivonDevWindowSystemEnd', 'ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'
 ]
 
 /** Retained as the single-marker name earlier callers import. */

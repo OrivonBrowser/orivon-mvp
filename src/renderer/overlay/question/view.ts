@@ -21,10 +21,13 @@ export function isQuestionView (value: unknown): value is QuestionView {
     (focus === 'dialog' || typeof focus === 'number') && typeof guardMs === 'number' && typeof value['warning'] === 'boolean' &&
     optionalString(value['title']) && optionalString(value['detail']) && optionalString(value['origin']) && optionalString(value['checkboxLabel']) &&
     (input === undefined || (isRecord(input) && typeof input['initial'] === 'string' && typeof input['max'] === 'number')) &&
-    optionalString(value['choicesNote']) && optionalString(value['optionsLabel']) && optionalString(value['link']) && optionalString(value['icon']) && isChoiceList(value['choices']) &&
+    optionalString(value['choicesNote']) && optionalString(value['optionsLabel']) && optionalString(value['link']) && optionalString(value['icon']) && isChoiceList(value['choices']) && isRoom(value['room']) &&
     (value['risk'] === undefined || RISKS.includes(value['risk'])) && isBadge(value['badge']) &&
     Array.isArray(value['facts']) && value['facts'].every((fact) => typeof fact === 'string') && isOptionList(value['options'])
 }
+
+/** The room the window leaves the card: a height in pixels, or nothing. */
+export const isRoom = (value: unknown): value is number | undefined => value === undefined || (typeof value === 'number' && Number.isFinite(value) && value > 0)
 
 function isBadge (value: unknown): boolean {
   return value === undefined || (isRecord(value) && (value['level'] === null || LEVELS.includes(value['level'])) && optionalString(value['by']))

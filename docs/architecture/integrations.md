@@ -65,7 +65,7 @@ widget `name` has the same 60-character bound as an integration's.
 | `module`, `hash`, `export` | A component's WebAssembly file, its SHA-256, and the interface it exports for the browser to call |
 | `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs; a protocol serves its scheme for the pages the site opens |
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
-| `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install |
+| `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install and again when an update adds it, with its `why` quoted as the integration's own words under the first row of the code (led by the integration's name, so it never reads as the browser's), and on the integration's page |
 | `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
 | `icon` | An image drawn beside the name, as a path in the site's bundle (section The icon) |
 
@@ -183,7 +183,7 @@ an empty list is a protocol that connects to no server; its rows say "connects o
 is a grant of its own, `net:<server>`, recorded beside the grant of the type:
 
 - A required need is a row marked Required, on from the install.
-- An optional need is a row the install question draws as "Off until you turn it on: <why>", and accepting the install never turns it on.
+- Every need is a row whose second line gives its `why` as the integration's own words, `<name> says: "<why>"` as a `uses` row does, so it never reads as the browser's. An optional need's line leads with `Off until you turn it on.`, and accepting the install never turns it on.
 - On the integration's page in Settings (section What it may do) each optional need is a switch, as Background and a device filter are.
 
 What a protocol that declares `net` reaches is the servers of the needs it holds and nothing else: a secure connection (`connectSecure`) to the exact name and
@@ -361,7 +361,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:thorchain` | Payment (additive), `payment` | provides nothing, uses the Ethereum and Bitcoin codes of the direct transfer and `THORNODE_NET_0_1` | its row in the registry |
-| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
+| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels and Make default on these rows both write, through the settings store |
 | `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs` and `builtin:load-web3`, which use `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
@@ -861,6 +861,10 @@ section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/mo
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a move above the engine row of a group the internet answers asks first), and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
+On the Tunnel type, Default is the default tunnel: `network.route.kind`, the setting Settings > Tunnels sets, so Make default on a row writes it through the settings store, the function Settings calls (`default-tunnel.ts`), and a choice made
+in Settings shows on the rows at once. A built-in row is written and nothing else. An installed tunnel is asked about first, in the words Settings asks, and is switched on as well, so the tunnel button, the tunnel page of a site and Settings offer
+it. One that is switched on while Settings chose another tunnel reads Make default, keeps its own health, and is still offered. The default tunnel is what a request with no choice of its own goes through while `network.tunnel.everywhere` is on.
+The type's PATH draws that, and no more: no tunnel until a site is sent through one, then the default tunnel, and a tunnel that is failing is drawn as failing.
 
 Unpacked folders have a view of their own, `/integrations/unpacked`, with a line in the index after Libraries that counts the folders while the switch is on. The view opens
 with the switch (the same setting as the Developer row of Settings) and, with it on, the button 'Add folder...' and a card for each folder: its name and path, the bundle

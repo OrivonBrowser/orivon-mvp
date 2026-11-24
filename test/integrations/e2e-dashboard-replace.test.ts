@@ -189,7 +189,11 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
         check(`it names the site and says what is shown (${String(words)})`, words !== null && words.includes(SITE) && words.includes('Showing Orivon\'s new tab'))
         renameSync(`${home}.away`, home)
         for (const each of newTabPages(app)) {
-          if (await each.locator('#dashboard-notice').isVisible().catch(() => false)) { await each.locator('#dashboard-notice-again').click(); break }
+          if (await each.locator('#dashboard-notice').isVisible().catch(() => false)) {
+            // The press replaces this very page with the dashboard's, so the click may end with the page gone: only a click that failed on a page still there is a failure.
+            await each.locator('#dashboard-notice-again').click().catch((error: unknown) => { if (!each.isClosed()) throw error })
+            break
+          }
         }
         check('Try again opens the page', await waitFor(() => showsPage(app!), 30_000))
         const again = await dashboardFacts(app, chrome)

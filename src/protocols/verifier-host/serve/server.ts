@@ -36,6 +36,7 @@ import type { ErrorPage, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
+import { clientLeft, cutOff, watchResponse } from './client-left.js'
 import { isPageFile } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf } from './leaf-check.js'
@@ -316,6 +317,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   const shownNow = (): string => registry.addresses.displayOrigin(`https://${host}`)
   // Whatever this request set going stops when its client leaves.
   const left = new AbortController()
+  watchResponse(res)
   res.once('close', () => { left.abort(new Error('the client went away')) })
   let file: GatheredFile
   let root: string | undefined
@@ -463,18 +465,21 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   } catch (error) {
     failed = true
     page?.failed(error instanceof Error ? error.message : 'the document could not be read')
-    if (res.headersSent) res.destroy()
+    if (res.headersSent) cutOff(res)
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
       sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by)
     }
   } finally {
-    if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode, res.statusCode === protocolStatus && expectedLeaf === undefined))
+    const unsent = failed || res.statusCode >= 400
+    if (unsent) page?.failed(unsentWord(res.statusCode, res.statusCode === protocolStatus && expectedLeaf === undefined))
     page?.done()
-    if (failed || res.statusCode >= 400) counted?.failed()
+    // A file the client closed the request for before it was sent whole (a reload of the tab asks again for what it needs) did not fail: it is left out of the page's counts.
+    if (unsent && clientLeft(res)) counted?.cancelled()
+    else if (unsent) counted?.failed()
     else counted?.done()
-    if (!redirected) loading?.end(failed || res.statusCode >= 400 ? 'failed' : 'loaded')
+    if (!redirected) loading?.end(unsent ? 'failed' : 'loaded')
   }
 }
 

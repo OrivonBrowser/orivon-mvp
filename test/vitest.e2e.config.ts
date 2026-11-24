@@ -21,6 +21,9 @@ export default defineConfig({
     // fail to bind STATIC_PORT and fail electron.launch() with ETXTBSY.
     // Separate port ranges would not fix it: concurrent launches still race.
     fileParallelism: false,
+    // A hook that closes Electron (closeElectron) may take two races of APP_CLOSE_RACE_MS (test/support/launch-electron.mjs: the graceful steps, then app.close())
+    // and the wait for the killed tree, which is more than vitest's 10 s default for a hook; a hook with its own limit still keeps it.
+    hookTimeout: 60_000,
     // Failure evidence for every spec; see test/support/qa-evidence.mjs.
     globalSetup: ['test/support/qa-global-setup.ts'],
     setupFiles: ['test/support/qa-setup.ts']

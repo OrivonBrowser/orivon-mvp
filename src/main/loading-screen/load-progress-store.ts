@@ -44,14 +44,14 @@ function readingOf (host: string, steps: LoadSteps, shownMs?: number): LoadReadi
     outcome: steps.ended ?? 'failed',
     ms: Math.round(total),
     steps: steps.steps.map((step) => ({ stage: step.stage, by: BUILT_IN_BY.has(step.by) ? step.by : INSTALLED, state: step.state, ms: Math.round(Math.max(0, (step.endedMs ?? total) - step.startedMs)) })),
-    ...(files !== undefined && { files: { asked: files.asked, served: files.served, failed: files.failed, bytes: files.bytes, ...(files.lastEndedMs !== undefined && { lastMs: Math.round(files.lastEndedMs) }) } }),
+    ...(files !== undefined && { files: { asked: files.asked, served: files.served, failed: files.failed, ...(files.cancelled !== undefined && { cancelled: files.cancelled }), bytes: files.bytes, ...(files.lastEndedMs !== undefined && { lastMs: Math.round(files.lastEndedMs) }) } }),
     ...(shownMs !== undefined && { shownMs })
   }
 }
 
 /** Whether a count of `now` is lower than the one `before` told: the host's counts only grow, so such a message is an older one arriving late. */
 const wentDown = (before: PageFiles | undefined, now: PageFiles): boolean =>
-  before !== undefined && (now.asked < before.asked || now.served < before.served || now.failed < before.failed || now.bytes < before.bytes)
+  before !== undefined && (now.asked < before.asked || now.served < before.served || now.failed < before.failed || (now.cancelled ?? 0) < (before.cancelled ?? 0) || now.bytes < before.bytes)
 
 export class LoadProgressStore {
   /** In the order each load was last told, longest ago first. */
