@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-// The colours of the index and of Settings' sidebar are tokens in shared/play-tokens.css, in both themes. Every pair of text and background the stylesheets put together is
-// held to 4.5:1 (3:1 for a glyph), so a token changed later cannot make a word unreadable in one theme and go unnoticed.
+// The colours of the index are tokens in shared/play-tokens.css, in both themes. Every pair of text and background the stylesheet puts together is held to 4.5:1 (3:1 for a
+// glyph), so a token changed later cannot make a word unreadable in one theme and go unnoticed. Settings' sidebar draws in the shell's tokens, held to the same bar below.
 const PLAY = readFileSync(new URL('../play.css', import.meta.url), 'utf8')
 const SIDEBAR = readFileSync(new URL('../../settings/sidebar.css', import.meta.url), 'utf8')
 const TOKENS = readFileSync(new URL('../../shared/play-tokens.css', import.meta.url), 'utf8')
@@ -25,7 +25,7 @@ function blockOf (css: string, opener: string): string {
   throw new Error(`${opener} is not closed`)
 }
 
-const SCOPE = '.integrations-body, .sidebar {'
+const SCOPE = '.integrations-body {'
 const light = { ...declared(blockOf(SHELL, ':root {')), ...declared(blockOf(TOKENS, SCOPE)) }
 const darkOf = (css: string, selector: string): Record<string, string> => declared(blockOf(blockOf(css, '@media (prefers-color-scheme: dark)'), selector))
 const dark = { ...light, ...darkOf(SHELL, ':root {'), ...darkOf(TOKENS, SCOPE) }
@@ -45,13 +45,13 @@ const ratio = (a: [number, number, number], b: [number, number, number]): number
 const over = (top: [number, number, number], alpha: number, under: [number, number, number]): [number, number, number] =>
   top.map((value, at) => Math.round(value * alpha + (under[at] as number) * (1 - alpha))) as [number, number, number]
 
-describe.each([['light', light], ['dark', dark]] as const)('the colours of the index and of the sidebar in the %s theme', (_name, theme) => {
+describe.each([['light', light], ['dark', dark]] as const)('the colours of the index in the %s theme', (_name, theme) => {
   const token = (name: string): [number, number, number] => {
     const value = theme[name]
     if (value === undefined || !/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`${name} is not a six-digit colour: ${String(value)}`)
     return rgb(value)
   }
-  const surfaces = ['--pwo-panel', '--pwo-raised', '--pwo-well', '--pwo-side']
+  const surfaces = ['--pwo-panel', '--pwo-raised', '--pwo-well']
   const page = ['--wbg', '--wbg-2']
 
   it.each(surfaces)('reads text, dim text and the accent on %s', (surface) => {
@@ -76,8 +76,19 @@ describe.each([['light', light], ['dark', dark]] as const)('the colours of the i
     for (const background of page) expect(ratio(token('--pwo-acc'), token(background)), background).toBeGreaterThanOrEqual(3)
   })
 
-  it('shows the amber dot of a section that needs attention on the sidebar and on the open section, at 3:1', () => {
-    for (const surface of ['--pwo-side', '--pwo-raised']) expect(ratio(token('--pwo-amber'), token(surface)), surface).toBeGreaterThanOrEqual(3)
+  /** A token as the colour it shows over `surface`: a six-digit colour, or the shell's ink, a black or white with an alpha. */
+  const shown = (name: string, surface: [number, number, number]): [number, number, number] => {
+    const alpha = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(theme[name] ?? '')
+    return alpha === null ? token(name) : over([Number(alpha[1]), Number(alpha[2]), Number(alpha[3])], Number(alpha[4]), surface)
+  }
+
+  it('reads the sidebar\'s words, its group headings and its open section on its column, and shows its attention dot, in the shell\'s tokens', () => {
+    // The column is the panel at 82% over the page, so the panel, the page and the search field's surface bound what it can be.
+    for (const surfaceName of ['--wpanel', '--wbg', '--wbg-2', '--wsurface']) {
+      const surface = token(surfaceName)
+      for (const ink of ['--wink', '--wink-dim', '--waccent-text']) expect(ratio(shown(ink, surface), surface), `${ink} on ${surfaceName}`).toBeGreaterThanOrEqual(4.5)
+    }
+    for (const surface of ['--wpanel', '--wbg']) expect(ratio(token('--wwarn-mark'), token(surface)), `--wwarn-mark on ${surface}`).toBeGreaterThanOrEqual(3)
   })
 })
 
@@ -92,6 +103,12 @@ describe('where the tokens are declared', () => {
   it('carries the face the sidebar\'s group headings and the index\'s titles read', () => {
     for (const weight of ['500', '600', '700']) expect(TOKENS).toContain(`barlow-semi-condensed-latin-${weight}-normal.woff2`)
     expect(SIDEBAR).toContain('font-family: var(--pwo-cond)')
+    expect(TOKENS).toContain('.integrations-body, .sidebar { --pwo-cond:')
+  })
+
+  it('gives the sidebar the face and none of the palette, which is the index\'s alone', () => {
+    expect(TOKENS).not.toMatch(/\.sidebar[^{]*\{[^}]*--pwo-(?!cond)/)
+    expect(SIDEBAR).not.toMatch(/var\(--pwo-(?!cond)/)
   })
 })
 

@@ -13,6 +13,8 @@ export interface PackageMember {
   readonly mark?: string
   /** The registry id; absent for an always-on protocol, which has no row and no switch. */
   readonly entry?: string
+  /** The Web3 mark the integration's row wears, which the Info page draws beside its name; absent for an always-on protocol and when no verdict was given. */
+  readonly levelMark?: IntegrationMark
   readonly alwaysOn?: true
 }
 
@@ -29,7 +31,7 @@ export interface PackageCard {
   /** The name is the site's own reversed host or under it, and the site is https. */
   readonly verified: boolean
   readonly mark?: string
-  /** The Web3 mark of the package's weakest integration (`levelMark` of `PackageCard` in `src/main/integrations/packages.ts`); absent when none is judged at all. */
+  /** The Web3 mark of a package whose integrations that wear a mark are all at Level 4 (`levelMark` of `PackageCard` in `src/main/integrations/packages.ts`); absent for any other package. */
   readonly levelMark?: IntegrationMark
   /** The `data:` URL of the picture the package's manifest names, vetted by main. */
   readonly picture?: string

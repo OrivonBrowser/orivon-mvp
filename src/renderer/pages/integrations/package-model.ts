@@ -17,6 +17,10 @@ export const infoPathOf = (name: string): string => pathFor({ view: 'package', n
 /** The address of a package's own page, which main serves. */
 export const guiAddressOf = (name: string): string => `orivon://integrations/GUI/${encodeURIComponent(name)}`
 
+/** The page main serves a package's own page as, and the place in it that names the package: what `ctx.openPage` is asked for. */
+export const GUI_PAGE = 'package-gui'
+export const guiPlaceOf = (name: string): string => `/GUI/${encodeURIComponent(name)}`
+
 /** A mark to draw: the address of a bundled mark or of the icon main vetted, or none, when the letter of `name` is drawn. */
 export interface MarkRef {
   readonly src?: string
@@ -30,10 +34,10 @@ export const MAX_PAIRS = 6
 /** Most providers a tile shows as chips; the rest are counted. */
 export const MAX_CHIPS = 5
 
-/** A package's name as a chip says it: the browser's own packages need no "Orivon" in front of each. */
+/** A package's name as a chip says it: the browser's own packages need no "Orivon" or "Default" in front of each. */
 export function shortTitle (title: string): string {
-  const rest = title.replace(/^Orivon\s+/i, '')
-  return rest === '' ? title : rest
+  const rest = title.replace(/^(?:Orivon|Default)\s+/i, '')
+  return rest === '' ? title : `${rest.charAt(0).toUpperCase()}${rest.slice(1)}`
 }
 
 /** The colour of the field behind a package's mark, for the cards of the browser's own packages the colour of the service. */
@@ -44,9 +48,6 @@ const BRAND_TINTS: Readonly<Record<string, string>> = {
   'orivon.ens': '#3b82f6',
   'orivon.wallet': '#4f46e5',
   'orivon.nym': '#1f2937',
-  'orivon.mempool': '#f97316',
-  'orivon.chainlink': '#2563eb',
-  'orivon.gnosis': '#0f766e',
   'orivon.thorchain': '#0891b2',
   'orivon.boltz': '#7c3aed',
   'orivon.uniswap': '#db2777'
@@ -95,6 +96,12 @@ export function pairsOf (card: PackageCard, icons: Readonly<Record<string, strin
   return { pairs: all.slice(0, MAX_PAIRS), more: Math.max(0, all.length - MAX_PAIRS) }
 }
 
+/** A card with the Web3 marks it carries left out, its own and each integration's: the part of a card a verdict that lands never changes. */
+export function withoutMarks (card: PackageCard): Omit<PackageCard, 'levelMark' | 'members'> & { readonly members: ReadonlyArray<Omit<PackageMember, 'levelMark'>> } {
+  const { levelMark: _mark, members, ...rest } = card
+  return { ...rest, members: members.map(({ levelMark: _own, ...member }) => member) }
+}
+
 /** Whether the package is a folder on this computer loaded for testing: no site offers it, so it is named by its folder and linked nowhere. */
 export const isUnpackedCard = (card: Pick<PackageCard, 'origin'>): boolean => card.origin !== undefined && isUnpackedOrigin(card.origin)
 
@@ -117,7 +124,7 @@ export interface ShelfCard {
   readonly guiLabel: string
   readonly infoLabel: string
   readonly mark: MarkRef
-  /** What the card wears beside its name: the Web3 mark of its weakest integration, as main sent it (read again where it is drawn). */
+  /** What the card wears beside its name: the Web3 mark of a package that is Web3 all through, as main sent it (read again where it is drawn); none for any other. */
   readonly levelMark?: IntegrationMark
   readonly hasPicture: boolean
   readonly pairs: readonly Pair[]

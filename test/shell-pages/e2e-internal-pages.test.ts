@@ -62,19 +62,16 @@ it('opens Settings at its first section, applies a change at once and keeps it, 
       'Appearance',
       'Search',
       'Default browser',
-      'On start-up',
-      'Page content',
-      'Accessibility',
-      'Tabs and windows',
+      'Behavior',
       'Downloads',
-      'Profiles',
-      'Privacy and data',
-      'Tunnels',
-      'Site settings',
-      'Passwords',
-      'Web3sites',
       'Integrations',
+      'Web3sites',
+      'Tunnels',
+      'Privacy and data',
+      'Profiles',
+      'Passwords',
       'Web3',
+      'Site settings',
       'Performance',
       'Keyboard shortcuts',
       'Developer',
@@ -120,9 +117,9 @@ it('keeps one tab per page, and opens the page for an address typed in the addre
     await openSettings(app, chrome)
     expect(await tabIds(chrome)).toHaveLength(afterFirst)
 
-    await clickAddressBarRetrying(chrome, 'orivon://settings/tabs')
+    await clickAddressBarRetrying(chrome, 'orivon://settings/privacy')
 
-    expect((await waitForTab(chrome, { address: 'orivon://settings/tabs' })).ok).toBe(true)
+    expect((await waitForTab(chrome, { address: 'orivon://settings/privacy' })).ok).toBe(true)
     expect(await tabIds(chrome)).toHaveLength(afterFirst)
     expect(internalPages(app)).toHaveLength(1)
   } finally {

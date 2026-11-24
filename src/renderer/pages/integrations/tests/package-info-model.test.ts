@@ -45,6 +45,19 @@ describe('the integrations of a package, by type', () => {
     expect(always?.entryPath).toBeUndefined()
   })
 
+  it('carries each integration\'s registry id and its own Web3 mark, and neither for a protocol the browser always serves', () => {
+    const marked = card('orivon.ipfs', 'IPFS', [
+      member('network-node', 'IPFS node', { entry: 'node', levelMark: { level: 4, by: 'Attila' } }),
+      member('network-node', 'Other node', { entry: 'other' }),
+      member('protocol', 'ipfs:// and ipns://', { alwaysOn: true, levelMark: { level: 4, by: 'Attila' } })
+    ])
+    const [nodes, protocols] = groupsOf(marked, {}, TYPES, new Map())
+    expect(nodes?.members.map((each) => [each.entry, each.levelMark])).toEqual([['node', { level: 4, by: 'Attila' }], ['other', undefined]])
+    expect(nodes?.members[1]).not.toHaveProperty('levelMark')
+    expect(protocols?.members[0]).not.toHaveProperty('entry')
+    expect(protocols?.members[0]).not.toHaveProperty('levelMark')
+  })
+
   it('encodes an id that is not plain in the page\'s address', () => {
     const installed = card('com.example.a', 'A', [member('search', 'Finder', { entry: 'https://a.example#finder/1' })])
     expect(groupsOf(installed, {}, TYPES, new Map())[0]?.members[0]?.entryPath).toBe(`/integrations/entry/${encodeURIComponent('https://a.example#finder/1')}`)

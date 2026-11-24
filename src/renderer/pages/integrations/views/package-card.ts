@@ -1,10 +1,11 @@
 // The capsule card of a package, which the shelf and the list of every package both draw: its field is its picture, or its mark on the package's tint, fading
-// into its name, with the Web3 mark of the package's weakest integration beside the name; under the name are the pairs of a type's glyph and a mark, one for each kind of integration the package holds, and below, Open GUI (only for
+// into its name, with the Web3 mark beside the name when all of the package is Web3; under the name are the pairs of a type's glyph and a mark, one for each kind of integration the package holds, and below, Open GUI (only for
 // a package that has a page), Info, and where the package comes from. A card is drawn with no picture; `watchPictures` asks for one when its card comes into view.
 import { h } from '../../shared/dom.js'
 import { badgeCheckIcon } from '../../shared/integration-icons.js'
 import { showMark } from '../../shared/integration-mark-view.js'
 import { playIcon } from '../../shared/icons.js'
+import { GUI_PAGE, guiPlaceOf } from '../package-model.js'
 import type { ShelfCard } from '../package-model.js'
 import type { TypeFacts } from '../index-model.js'
 import type { PackagesFeed } from '../packages-feed.js'
@@ -23,6 +24,16 @@ export interface PendingPicture {
 export function link (className: string, href: string, key: string, ...children: Array<Node | string>): HTMLAnchorElement {
   const a = h('a', { className, href }, ...children)
   a.dataset['focus'] = key
+  return a
+}
+
+/**
+ * A link to the page of the package `name`, as `link` makes one, that opens it through main. The page that draws it stays on its own place and never loads another of the
+ * browser's pages by itself, so the address in its `href` is for reading and copying, and a press asks main to open the package's page (`ctx.openPage`).
+ */
+export function guiLink (className: string, name: string, address: string, key: string, ctx: PageContext, ...children: Array<Node | string>): HTMLAnchorElement {
+  const a = link(className, address, key, ...children)
+  a.addEventListener('click', (event) => { event.preventDefault(); ctx.openPage(GUI_PAGE, guiPlaceOf(name)) })
   return a
 }
 
@@ -67,7 +78,7 @@ export function cardView (card: ShelfCard, ctx: PageContext, types: ReadonlyMap<
     h('div', { className: 'pwo-scrim' }),
     h('div', { className: 'pwo-cover' }, h('div', { className: 'pwo-cn1' }, h('h3', { className: 'pwo-cname', textContent: card.title }), web3), pairs))
   const gui = card.hasGui
-    ? link('pwo-play', card.guiAddress, key(`${card.name}:gui`), playIcon(), 'Open GUI')
+    ? guiLink('pwo-play', card.name, card.guiAddress, key(`${card.name}:gui`), ctx, playIcon(), 'Open GUI')
     : null
   gui?.setAttribute('aria-label', card.guiLabel)
   const info = link('pwo-info', card.infoPath, key(`${card.name}:info`), 'Info')

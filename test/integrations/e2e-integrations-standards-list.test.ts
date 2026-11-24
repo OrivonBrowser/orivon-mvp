@@ -30,7 +30,7 @@ it('lists every code the browser defines in its group, and turns each on or off 
     expect(await waitFor(async () => (await page.locator('.std-row').count()) === OFFICIAL)).toBe(true)
     expect(await decided(page)).toBe(`${String(OFFICIAL)} of ${String(OFFICIAL)} on`)
     expect(await page.locator('.std-gb b').allTextContents()).toEqual(['Networks', 'Names', 'Money', 'Accounts', 'Storage', 'Data and agents'])
-    expect((await page.locator('.std-row').first().locator('.std-td').allTextContents()).slice(0, 5)).toEqual(['Networks', 'BOLTZ_NET_0_1', 'Boltz swaps', 'Orivon Standards', 'Built in'])
+    expect((await page.locator('.std-row').first().locator('.std-td').allTextContents()).slice(0, 5)).toEqual(['Networks', 'BOLTZ_NET_0_1', 'Boltz swaps', 'Orivon Components', 'Built in'])
     expect(await page.locator('.std-row .web3-mark').count()).toBe(0)
 
     const price = rowOf(page, 'ETH_PRICE_0_1')
@@ -89,7 +89,7 @@ it('opens a standard\'s own page from its code, and its package\'s Info page fro
     expect(await waitFor(async () => (await page.locator('.std-row').count()) === OFFICIAL)).toBe(true)
     await page.locator('.std-pk').first().waitFor()
     await page.locator('.std-pk').first().click()
-    expect(await waitFor(async () => page.url().endsWith('/integrations/package/orivon.standards'))).toBe(true)
+    expect(await waitFor(async () => page.url().endsWith('/integrations/package/orivon.components'))).toBe(true)
     const again = await openIntegrations(app, chrome, '/type/standard')
     await again.waitForSelector('.std-row')
     await rowOf(again, 'IPFS_0_1').locator('.std-cd').click()

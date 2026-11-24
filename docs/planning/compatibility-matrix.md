@@ -873,7 +873,7 @@ the reference set, and whether this build has it.
 | Feature | Orivon | Note |
 |---|---|---|
 | Custom new-tab page | ✅ | A dashboard replacing `about:blank` (`src/renderer/newtab/`) |
-| Homepage setting | ✅ | `home.url` (Settings, On start-up): any address the address bar would load; empty means the new tab page (`src/main/shell/home.ts`) |
+| Homepage setting | ✅ | `home.url` (Settings, Behavior): any address the address bar would load; empty means the new tab page (`src/main/shell/home.ts`) |
 | Startup pages ("open these pages") | ✅ | `startup.mode` "Open specific pages" and `startup.pages`: up to eight addresses, each checked as the address bar checks one (`src/main/startup/`, `src/renderer/pages/settings/controls/page-list.ts`) |
 | Continue where you left off | ✅ | `startup.mode` "Continue where you left off" reopens the last session's windows, tabs, pins and places from `session.json`; the addresses on the command line open in front (`src/main/startup/startup-plan.ts`) |
 | First-launch welcome/intro screen | ✅ | Shown once per profile (`intro-view.ts`, `intro-state.ts`) |
@@ -1156,7 +1156,7 @@ the reference set, and whether this build has it.
 | Feature | Orivon | Note |
 |---|---|---|
 | Screen reader support | ➖ | Manual ARIA labelling, not a dedicated subsystem and not tested with a screen reader: the toolbar and the tab strip carry a role and a name, a group chip has `aria-expanded`, and a live region announces the pane entered and the tab reached (`src/renderer/chrome/panes.ts`) |
-| Caret browsing | ✅ | `caret.toggle` (`F7`) or Settings > Accessibility turns it on for every tab of the profile, asking first by default; F7 goes to an app's own tab instead (`src/main/focus/caret-runner.ts`, overlay `caret-confirm`) |
+| Caret browsing | ✅ | `caret.toggle` (`F7`) or Settings > Behavior turns it on for every tab of the profile, asking first by default; F7 goes to an app's own tab instead (`src/main/focus/caret-runner.ts`, overlay `caret-confirm`) |
 | High contrast mode | ❌ | Beyond the system light/dark theme choice |
 | Live captions | ❌ | Not found |
 | UI zoom (browser chrome zoom, not page zoom) | ❌ | `zoom.*` shortcuts affect page zoom only |
