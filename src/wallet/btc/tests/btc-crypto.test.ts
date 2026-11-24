@@ -81,7 +81,8 @@ describe('signTransaction', () => {
     const prepared = await provider.prepare(op('signTransaction', built.bytes), source(BIP84(0)))
     expect(prepared.ok).toBe(true)
     if (!prepared.ok) return
-    expect(Object.keys(prepared).sort()).toEqual(['ok', 'request'])
+    expect(Object.keys(prepared).sort()).toEqual(['carry', 'ok', 'request'])
+    expect(structuredClone(prepared.carry)).toEqual(prepared.carry)
     expect(prepared.request).toMatchObject({ scheme: ECDSA_SCHEME, path: BIP84(0), payloadType: BTC_PSBT, context: { chain: BTC_CHAIN, network: 'mainnet' } })
     expect(readPsbt(prepared.request.payload)).not.toBeNull()
   })
@@ -176,7 +177,7 @@ describe('signTransaction', () => {
     expect(await provider.prepare(op('buildTransaction'), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
   })
 
-  it('gives back the signed PSBT and the transaction once every input is signed, and no transaction before', async () => {
+  it('gives back the carried PSBT with the checked signature written in and the transaction once every input is signed, and no signature, no answer', async () => {
     const { provider } = crypto()
     const built = buildPsbt([spend(0, true)], [{ script: destination, amount: 90_000n }])
     const prepared = await provider.prepare(op('signTransaction', built.bytes), source(BIP84(0)))
@@ -187,10 +188,10 @@ describe('signTransaction', () => {
     expect(done.ok).toBe(true)
     if (!done.ok) return
     const result = done.result as { psbt: Uint8Array, txHex: string }
-    expect(result.psbt).toEqual(signed.signature)
+    expect(readPsbt(result.psbt)?.getInput(0).finalScriptWitness).toHaveLength(2)
+    expect(result.txHex).toBe(hex.encode(readPsbt(signed.signature)?.extract() ?? new Uint8Array()))
     expect(Transaction.fromRaw(hex.decode(result.txHex), { allowUnknownOutputs: true }).getOutput(0).amount).toBe(90_000n)
-    const unsigned = await provider.finish(op('signTransaction', built.bytes), undefined, built.bytes)
-    expect(unsigned).toMatchObject({ ok: true, result: { txHex: null } })
+    expect(await provider.finish(op('signTransaction', built.bytes), prepared.carry, built.bytes)).toEqual({ ok: false, reason: 'failed' })
     expect(structuredClone(done.result)).toEqual(done.result)
   })
 

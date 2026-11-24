@@ -1,0 +1,15 @@
+# `src/wallet/btc/`: why the code has its shape
+
+This page holds why the Bitcoin folder is built as it is, and is read only when changing a decision here. [`README.md`](README.md) is the map.
+
+**`finish` judges every answer, because the Account is not trusted with the outcome.** An Account may be a device or a program the person cannot inspect, so what it returns is a claim about a signature, never a result. The Crypto that asked is the one that knows what it asked, so it keeps that in `carry` and checks the answer against it; the core checks nothing of a signature. `signTransaction` is judged by [`psbt-answer.ts`](psbt-answer.ts), `signMessage` by `verifySimple`, `signSwapRefund` by a Schnorr check of the one signature it uses. Any rule broken refuses the whole answer, never a part of it.
+
+**The result of a transaction is the carried PSBT with the checked signatures written in.** Nothing else of the answer passes on: not an output, not a prevout, not a key origin, not an unknown field, not the `tapInternalKey` the built-in signer adds. A field the answer adds is dropped, not refused, because the rebuild makes it harmless and the built-in signer itself adds one: refusing would turn away an honest Account for what changes nothing. The same rebuild is why a signature the answer finalized and one it left partial give the same transaction.
+
+**A signature counts only on an input of the person's that the carried PSBT named a key for.** Without that, a signature that verifies is still not the person's to give: `SIGHASH_NONE` lets anyone redirect the payment, and an input of another party's is not for this request to sign. The scripts that are the person's are read from the Account (`own-scripts.ts`), the same set the sheet counts as the person's own, and not from the PSBT. The key origin must be on the PSBT the Crypto prepared, and a page's PSBT has its other inputs' origins taken off before it gets there (`psbt-screen.ts`), so a page that named some inputs to sign gets no signature on the rest.
+
+**Hash types are the built-in signer's, not looser.** P2WPKH takes ALL and a Taproot key path takes the default (64 bytes) or ALL (65 bytes ending `0x01`), and when the input names a type the signature has that type. A signature that commits to less than the whole transaction is refused whatever it verifies against. DER is read by the library, which refuses every non-canonical form (the tests pin which); a high S is refused here.
+
+**Amounts are the carried PSBT's, proven or not.** A BIP-143 digest commits to its own input's amount and a BIP-341 digest to every input's, so a signature is checked against the amounts the carried PSBT states. A false amount makes the signature invalid on the network, so it spends nothing; the sheet already says that a fee over an unproven amount cannot be checked. A Taproot signature needs every input's script and amount and is refused when one is missing.
+
+**Only the kinds Orivon builds are accepted.** A new signature on a P2PKH, P2SH or script-path input refuses the answer: no list asks for them, and a kind that has no asker gets no rule that was never run.
