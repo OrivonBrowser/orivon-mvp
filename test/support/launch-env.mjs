@@ -32,6 +32,20 @@ export function noFocusDefault (platform, env) {
 }
 
 /**
+ * Whether a launch lets the window grow past the screen: on macOS only. AppKit keeps a window's height inside the
+ * screen's visible frame, so on a runner whose display is 1024 by 768 a window asked for 800 high is cut to about 737
+ * (661 below the chrome), where Windows and Linux hold the 800 (724 below it). The page-level specs and the visual
+ * states are written against the 800, so a macOS launch asks the test build for `enableLargerThanScreen`
+ * (ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN, src/main/shell/window-frame.ts), which Electron takes only at construction.
+ * Nothing is set elsewhere, where the option does not exist.
+ * @param {NodeJS.Platform} platform
+ * @returns {'1' | undefined}
+ */
+export function largerThanScreenDefault (platform) {
+  return platform === 'darwin' ? '1' : undefined
+}
+
+/**
  * Why a launch must not start, or undefined when it may. On a Linux desktop a window only stays off the
  * owner's screen when the launch runs under scripts/run-headless.mjs (a virtual display, the desktop's
  * Wayland socket hidden), which marks its child with ORIVON_RUN_HEADLESS. A driver script that launches

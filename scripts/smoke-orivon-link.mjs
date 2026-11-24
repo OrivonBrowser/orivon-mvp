@@ -15,7 +15,7 @@ import { devToolsPort, evaluate, shellTarget, stop, waitForShell } from './smoke
 const NAME = 'orivon-link-smoke.eth'
 export const LINK = `orivon:open?u=${NAME}/page`
 export const REFUSED_LINK = 'orivon:open?u=https://example.com/refused'
-const OPENED_ADDRESS = `https://${NAME}/page`
+const OPENED_ADDRESS = `${NAME}/page`
 const STARTUP_TIMEOUT_MS = 300_000
 const REACH_TIMEOUT_MS = 60_000
 const REFUSAL_SETTLE_MS = 8_000
