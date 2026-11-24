@@ -131,7 +131,8 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       check(`and it runs (${JSON.stringify(await loadedExtensions(app!))})`, await waitFor(async () => (await loadedExtensions(app!)).includes(`${NAME}@1.0.0`)))
       const reopened = await openSiteInfo(app, chrome)
       if (await reopened.locator('#uses-summary').count() > 0) await reopened.click('#uses-summary')
-      check('and the row is gone from what the site brings', await reopened.locator('#brings-list .brings-row').count() === 0)
+      const addedRow = reopened.locator('#brings-list .brings-row')
+      check('and the row reads Added, which cannot be pressed, with an Open link', await addedRow.count() === 1 && await addedRow.locator('.brings-add').textContent() === 'Added' && await addedRow.locator('.brings-add').isDisabled() && await addedRow.locator('.brings-open').textContent() === 'Open')
       await closeSiteInfo(app, reopened)
       const installedAt = first?.updater.kind === 'site' ? first.updater.lastCheckedAt ?? 0 : 0
       await call(app, 'update', ORIGIN)

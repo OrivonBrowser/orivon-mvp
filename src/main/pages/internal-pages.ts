@@ -99,6 +99,11 @@ export function extensionsPath (rest = '/'): string {
   return under(EXTENSIONS_PATH, rest)
 }
 
+/** The path inside Settings of the page of one integration, by its registry id (`<origin>#<id>`). */
+export function integrationEntryPath (id: string): string {
+  return `${INTEGRATIONS_PATH}/entry/${encodeURIComponent(id)}`
+}
+
 /**
  * `orivon://<name>/<rest>` for a name in `MOVED_PAGES`, answered as the place it moved to; null for any other name. `/GUI/<name>` of `integrations` is the exception, answered here so that every caller
  * (the address bar, a link a page carries, an `orvint://` address) gets the package's page and never Settings: it is the page of the package, or the page a built-in package already has.

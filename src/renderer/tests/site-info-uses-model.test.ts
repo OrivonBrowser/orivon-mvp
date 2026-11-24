@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CodeUseRow } from '../../main/permissions/site-uses.js'
 import type { BudgetRow } from '../../main/standards/budget-rows.js'
 import { STANDARD_OFF_WORDS } from '../pages/shared/grant-rows.js'
-import { addLabel, BUDGET_NOT_SET, bringsWords, budgetKeyOf, budgetShown, notAddedWords, ONCE_BUDGET_WORDS, summaryWords, switchLabel, usesOn } from '../site-info/uses-model.js'
+import { addedLabel, addLabel, ADDED_LABEL, BUDGET_NOT_SET, bringsWords, budgetKeyOf, budgetShown, notAddedWords, ONCE_BUDGET_WORDS, OPEN_LABEL, openLabel, summaryWords, switchLabel, usesOn } from '../site-info/uses-model.js'
 
 // The words of the Uses page; the DOM is covered by the end-to-end spec that switches a use off and on.
 
@@ -55,6 +55,16 @@ describe('the words of what a site brings', () => {
 
   it('names the code and where it runs on the button of a row that runs on the site alone', () => {
     expect(addLabel({ id: 'price', name: 'Price feed', typeWords: 'network node', addable: true, onTheFly: { code: 'BTC_PRICE_0_1' } })).toBe('Add to browser: Price feed, BTC_PRICE_0_1, runs only on this site')
+  })
+
+  it('says Added in place of the button, and names the integration and its type for a screen reader as the button did', () => {
+    expect(ADDED_LABEL).toBe('Added')
+    expect(addedLabel({ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: false, added: true })).toBe('Added: Site score, Web3 Score')
+  })
+
+  it('names the integration on the Open link of an added row, which leads to its card in Integrations', () => {
+    expect(OPEN_LABEL).toBe('Open')
+    expect(openLabel({ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: false, added: true })).toBe('Open Site score in Integrations')
   })
 
   it('says why an integration was not added in the install\'s words, or the browser\'s own', () => {
