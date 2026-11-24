@@ -108,6 +108,12 @@ function isCoreAnswered (module: StandardModule, fn: FunctionSpec): boolean {
   return module.coreAnswered === true || module.groups[fn.group]?.coreAnswered === true
 }
 
+/**
+ * How long a vector waits for `fn`: its declared deadline, and for a function that declares none (one that reaches an Account, where the browser sets no time)
+ * the longest a call may take, because a vector has no person at a device and a check that never ends is no check.
+ */
+const checkMsOf = (fn: FunctionSpec): number => fn.deadlineMs ?? USE_LIMITS.maxCallMs
+
 /** A reason a vector fails that is not an error the implementation raised. */
 class Mismatch extends Error {}
 
@@ -133,7 +139,7 @@ async function runVector (vector: BehaviourVector, fn: FunctionSpec, invoke: Con
   if (vector.expect.kind === 'equals' && streams) return 'a function that streams has no one value to equal'
   let result: unknown
   try {
-    result = streams ? await collect(vector.fn, fn, args, invoke, timer) : await withDeadline(Promise.resolve(invoke(vector.fn, args)), fn.deadlineMs, timer)
+    result = streams ? await collect(vector.fn, fn, args, invoke, timer) : await withDeadline(Promise.resolve(invoke(vector.fn, args)), checkMsOf(fn), timer)
   } catch (error) {
     if (error instanceof Mismatch) return error.message
     const code = (error as { code?: unknown } | null)?.code
@@ -160,7 +166,7 @@ async function runVector (vector: BehaviourVector, fn: FunctionSpec, invoke: Con
 async function collect (name: string, fn: FunctionSpec, args: readonly unknown[], invoke: ConformanceInvoke, timer: ConformanceTimer): Promise<Streamed> {
   const checker = streamChecker(fn)
   if (checker === null) throw new Mismatch('not a function that streams')
-  const answer = await withDeadline(Promise.resolve(invoke(name, args)), fn.deadlineMs, timer)
+  const answer = await withDeadline(Promise.resolve(invoke(name, args)), checkMsOf(fn), timer)
   if (typeof answer !== 'object' || answer === null || typeof (answer as AsyncIterable<unknown>)[Symbol.asyncIterator] !== 'function') {
     throw new Mismatch('answered one plain value, and the function streams its result')
   }
@@ -168,7 +174,7 @@ async function collect (name: string, fn: FunctionSpec, args: readonly unknown[]
   const read = async (): Promise<Streamed> => {
     const items: unknown[] = []
     for (;;) {
-      const step = await withDeadline(iterator.next(), fn.deadlineMs, timer)
+      const step = await withDeadline(iterator.next(), checkMsOf(fn), timer)
       const checked = step.done === true ? checker.final(step.value) : checker.item(step.value)
       if (!checked.ok) throw new Mismatch(`the ${step.done === true ? 'final value' : 'item'} breaks the declared shape: ${checked.reason}`)
       if (step.done === true) return { items, final: step.value }

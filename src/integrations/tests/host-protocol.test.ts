@@ -138,6 +138,13 @@ describe('what the browser may say, as the host document reads it', () => {
     expect(parseToIntegration({ type: 'tunnel-open', id: 1, host: 'example.test', port: 443, isolation: 'ab12' })).toEqual({ ok: true, message: { type: 'tunnel-open', id: 1, host: 'example.test', port: 443, isolation: 'ab12' } })
   })
 
+  it('reads a call that has no deadline, which the browser says as an infinite one, and refuses a deadline that is minus infinity or not a number', () => {
+    expect(parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: Infinity })).toMatchObject({ ok: true, message: { depth: 1, deadlineAt: Infinity } })
+    expect(parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: -Infinity })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: null })).toMatchObject({ ok: false })
+    expect(parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: '1000' })).toMatchObject({ ok: false })
+  })
+
   it('carries no caller, origin, declaration or party: a call that names one is refused', () => {
     for (const field of ['caller', 'origin', 'declarationId', 'onBehalfOf']) {
       const refused = parseToIntegration({ type: 'call', id: 1, code: CODE, fn: 'chainId', args: [], depth: 1, deadlineAt: 1000, [field]: 'x' })

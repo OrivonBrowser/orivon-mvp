@@ -96,6 +96,15 @@ never exceeds the longest a call may take (`USE_LIMITS.maxCallMs`). A result is 
 and each after, and never exceeds `USE_LIMITS.streamIdleMs`; the stream as a whole is bound by
 `USE_LIMITS.maxStreamMs`, which no module changes.
 
+A function whose effect is `account` and that does not stream may leave the deadline out. The browser
+then sets none for a call of it: no timer ends the call, no strike counts it against the integration
+and a provider is never told it ran out of time. The person, the page that asked (it leaves or
+cancels), the Account (it answers or refuses by its own logic) and the browser closing end such a call,
+and nothing else does. The deadline is required for every other effect and for every function that
+streams, and when it is present it is bound as above. A function that reads an Account without
+asking anything of the person (the lists of its types and of its Accounts) keeps its deadline. The reasons and the rules for a nested call are in
+[`ADR-TBD`](../decisions/ADR-TBD-a-wallet-operation-has-no-browser-deadline.md).
+
 **Names.** A function, argument or object field name starts with a lower case letter, holds letters and
 digits only and is at most 64 characters. These are refused whatever their shape, because a handle or
 a copied object would treat them as more than data: `then`, `catch`, `finally`, `constructor`,
@@ -242,7 +251,7 @@ answers it, so nothing third-party may explain it.
 A different format; a code that does not parse or names a profile; an unknown field anywhere; a reserved
 or malformed name; a group no function uses; a function in a group that does not exist; a risk outside
 0 to 10; a deadline above the longest a call may take (above `USE_LIMITS.streamIdleMs` for a function that
-streams); a stream with no `item` or no `final`, or that holds another stream; a string, byte string or array with no bound;
+streams), or a missing one on a function whose effect is not `account` or that streams; a stream with no `item` or no `final`, or that holds another stream; a string, byte string or array with no bound;
 nesting beyond 6; a string `format` that is not on the list, or a `quantity` whose `maxLength` is not 3 to 66; a `keyedBy` argument missing from a page-visible function; a wasm decoder without a
 SHA-256 or without vectors, or on a core-answered module or group; a decoder file outside the bundle; a
 vector naming a function the module does not have or a number of arguments outside what the function
@@ -299,9 +308,12 @@ items left of the total, not to the size of one item.
 
 An integration that needs another's work calls it through the browser, and the call carries a context:
 who is calling, whom the whole chain serves (kept for the status line), how deep it is and when it must be
-over. A page's call is depth 1 and its deadline is the function's `deadlineMs`. A nested call is one level
+over. A page's call is depth 1 and its deadline is the function's `deadlineMs`, or none when the function
+declares none: the context then holds an infinite deadline, which no timer is armed from. A nested call is one level
 deeper, serves the same party, and gets what is left of its caller's deadline less 250 milliseconds for the
-answer to come back. A chain deeper than 4 is refused `'limit'`, and a call with no time left `'timeout'`;
+answer to come back, or the deadline of its own function when its caller has none; a nested call of a function
+that declares none has none, and one inside a call that has a deadline gets what is left of it. A chain
+deeper than 4 is refused `'limit'`, and a call with no time left `'timeout'`;
 the install-time check that refuses a cycle in what integrations declare is separate, and this limit stops
 whatever it missed.
 
@@ -329,14 +341,16 @@ rated" otherwise).
 - **Browser-only.** A call from a page, an integration or anything else that comes through `orivon.use` is refused
   `'denied'` for a browser-only function, even when its principal reads as an internal one. The browser's own
   code calls through a separate door, `callInternal`, which takes a principal on the internal list, the
-  function's own deadline (or what is left of a parent call's, if that is less), no grant, and optionally the one provider to ask,
+  function's own deadline (none when it declares none, or what is left of a parent call's, if that is less), no grant, and optionally the one provider to ask,
   with no fallback. The router handed to the broker has no such door.
 - **Depth, deadline, abandon.** A call deeper than 4 is refused `'limit'`, one with no time left `'timeout'`.
   A provider that outlives the deadline is cut off with `'timeout'`, and one whose caller left with `'closed'`;
   either way the provider's signal fires. A call that stops being waited for does not always stop the provider's
   work, so the router counts each provider call until the work ends: a page's by principal and code, and the
   browser's own by internal principal and code, each at `USE_LIMITS.inFlightPerCode` and refused `'limit'` beyond it.
-  A provider that never ends is let go one longest call after the call's deadline. The built-in providers pass the
+  A provider that never ends is let go one longest call after the call's deadline, or after its asker left when the
+  call has none. A call with no deadline is not cut off while its asker waits, however long the provider takes, and
+  a failure it ends in counts as no missed deadline whatever its code. The built-in providers pass the
   signal on to the verifier host, which stops the work and answers when it has, so a cancelled call frees its place then.
 - **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
   sixty sites at a time) that refills at 8 a second, and a call with the
@@ -420,7 +434,8 @@ A vector's arguments are checked against the declared shape first, exactly as th
 call, and a vector that breaks it never reaches the implementation: it passes if it expects `invalid`
 and fails otherwise. So an integration does not have to re-check what the core refuses. Each call is
 held to the function's `deadlineMs`: a call that has not settled by then counts as rejected with
-`timeout`.
+`timeout`. A function with no deadline is held to the longest a call may take, since a vector has no person
+at a device to wait for.
 
 A function that streams answers an async iterable. Each wait for an item, and the wait for the iterable
 itself, is held to `deadlineMs` and the whole stream to `USE_LIMITS.maxStreamMs`; an item or final value
