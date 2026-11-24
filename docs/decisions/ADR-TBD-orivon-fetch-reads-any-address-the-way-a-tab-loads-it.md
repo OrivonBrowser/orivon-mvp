@@ -43,8 +43,10 @@ file, `src/contracts/fetch.ts`; the specification is `capability-api.md`'s secti
   | The address shown | one `schemeAddressOf(url)` the address bar's display calls too; it is `Response.url` |
 
   Because the session is chosen by that lookup, the route, the tunnel, the proxy script and the person's resolver priority
-  all come from the session, so a later change to core behaviour reaches fetch with no edit to fetch code. An equivalence
-  test holds the two paths to the same answers, and is the guard of this rule.
+  all come from the session, so a later change to core behaviour reaches fetch with no edit to fetch code. The fences take
+  the route of that same session, never one derived again from the target's origin: the shared session goes as the whole
+  browser goes, a tunnel profile's session by its tunnel, and an installed app's own session by the route the route
+  controller pointed it at. An equivalence test holds the two paths to the same answers, and is the guard of this rule.
 - **What a read carries.** No cookies (none sent, none stored), no credentials, no referrer, no origin, no header but
   `range`, and no use of the HTTP cache. No CORS check. It never asks the person and shows no sheet: the grant is the
   decision.
@@ -52,16 +54,23 @@ file, `src/contracts/fetch.ts`; the specification is `capability-api.md`'s secti
   length, `localhost`, a literal that is not public in any spelling, and on a name the built-in engine decides a port other
   than the default) and one for the connection the session reports, both shared with `WEB_FETCH_0_1` and not rewritten. A
   refusal of a name or a connection carries no `platformCode`, so a page cannot map a network by what is refused.
-- **The `Response`.** Status, status text and headers as answered, minus `set-cookie`, `set-cookie2` and every `x-orivon-*`
-  header; a stream body, `null` for HEAD and for 204, 205 and 304; `url` the final address in page terms; `redirected`
-  true only for a redirect the server or the scheme's integration made; `checked` true only when Orivon checked the bytes
-  against the content address the name or the scheme named. A name that resolves to no path is a real 404 `Response` with
-  `checked` true. `clone()` keeps status, headers and body only.
+- **The `Response`.** Status and headers as answered, and the server's reason phrase when a `Response` can carry one,
+  minus `set-cookie`, `set-cookie2` and every `x-orivon-*` header; a stream body, `null` for HEAD and for 204, 205 and
+  304; `url` the final address in page terms; `redirected` true only for a redirect the server or the scheme's
+  integration made; `checked` true only when Orivon checked the bytes against the content address the name or the scheme
+  named. Every byte a checked body delivers was checked before it was delivered: a file streamed through the verifier
+  whose block fails its check after the head ends the body with `reset`, never a short body. The verifier's marks on an
+  answer are trusted only when the host's decision is `content` both when the read is sent and when its head arrives, so
+  neither a Web2 server nor a resolver that moves a name in between can make `checked` true. A name that resolves to no
+  path is a real 404 `Response` with `checked` true. `clone()` keeps status, headers and body only.
 - **The body travels on a port of its own**, one `MessagePort` per body with the read credit window that sockets use, so
-  large bodies and ranges have backpressure and bulk bytes never cross request and reply IPC.
+  large bodies and ranges have backpressure and bulk bytes never cross request and reply IPC. A body holds its place
+  among `LIMITS.concurrentFetches` until it is read to its end, cancelled, or dropped unread and collected.
 - **The errors** are the closed set: `denied`, `invalid`, `unavailable` (a scheme no integration serves, any verifier page
-  in place of content with its kind as `platformCode`, an inside or unresolved name, more than 20 redirects, a routed app),
-  `unreachable`, `reset`, `timeout`, `closed` (an aborted `signal`, which is not an `AbortError`), `limit` and `revoked`.
+  in place of content with its kind as `platformCode`, an inside or unresolved name, a name on the integration path whose
+  front refused the connection, more than 20 redirects, a caller with a route of its own, an installed app whose session
+  is not on its route yet), `unreachable`, `reset`, `timeout`, `closed` (an aborted `signal`, which is not an
+  `AbortError`), `limit` and `revoked` (a grant withdrawn while the head is pending or the body open).
   `capability-api.md` carries the table.
 - **The grant.** Kind `fetch`, no patterns, risk 5, which is below broad, so a held grant is not asked again before a
   server's files load. It is asked as any other kind: on visit, under `consentGranularity`, or by
@@ -73,9 +82,13 @@ file, `src/contracts/fetch.ts`; the specification is `capability-api.md`'s secti
 - **Limits, each *provisional*:** `LIMITS.concurrentFetches` 16 reads of one origin with an open head or body; a head
   within `LIMITS.fetchHeadMs` 90 s (the 30 s a name decision may hold, then a read through a verifier); a body idle for
   `LIMITS.fetchBodyIdleMs` 300 s. What would settle them is in `limits.ts`.
-- **What this build leaves out:** a routed app (`unavailable`), Workers and the child host, methods beyond GET and HEAD,
-  request headers beyond `range`, the person's choice to load a held name anyway, a name under a domain found for a proxy
-  (off that proxy), and a port other than the default on a name the built-in engine decides.
+- **What this build leaves out:** a caller with a route of its own, an installed app or a website with a tunnel entry
+  of its own (`unavailable`: a read made in a tab's session would leave outside that route; an installed app routed
+  only because the whole browser is is refused too, conservatively); Workers and the child host (`unavailable`);
+  methods beyond GET and HEAD; request headers beyond `range`; a protocol scope, so a scheme an integration serves only
+  to the pages of its own scheme answers `unavailable` with `opens-only`, from such a page too; the person's choice to
+  load a held name anyway; a name under a domain found for a proxy (off that proxy); and a port other than the default on
+  a name the built-in engine decides.
 
 ## Context
 
