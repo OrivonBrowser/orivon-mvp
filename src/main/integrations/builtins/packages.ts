@@ -23,6 +23,8 @@ export interface BuiltinPackage {
   readonly rowPrefix?: string
   /** The ids of the always-on protocols of `src/protocols/builtin.ts` the package stands for: members that are no row, and no switch. */
   readonly protocols?: readonly string[]
+  /** The mark a protocol of `protocols` shows when it is not the package's own: a package that groups several services shows each one's. */
+  readonly protocolMarks?: Readonly<Record<string, string>>
   /** The package has a page of its own, at `orivon://integrations/GUI/<name>`. */
   readonly gui?: true
 }
@@ -64,7 +66,8 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
       'builtin:boltz', 'builtin:boltz-swap',
       'builtin:ethfs', 'builtin:load-ethfs'
     ],
-    protocols: ['ethfs']
+    protocols: ['ethfs'],
+    protocolMarks: { ethfs: 'ethereum' }
   },
   single('builtin:uniswap', 'orivon.uniswap', 'Uniswap'),
   {
@@ -77,7 +80,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
       'builtin:search-startpage', 'builtin:search-mojeek', 'builtin:search-qwant', 'builtin:search-ecosia'
     ]
   },
-  single('builtin:ublock', 'orivon.extensions', 'Default Extensions', { gui: true }),
+  single('builtin:ublock', 'orivon.extensions', 'Default Extensions', { summary: 'The extensions a new profile starts with: uBlock Origin, which blocks ads and trackers.', gui: true }),
   single('builtin:sqlite3', 'orivon.sqlite', 'SQLite'),
   {
     name: 'orivon.components',

@@ -96,7 +96,7 @@ describe('the built-in packages', () => {
     const nodes = named(list, 'orivon.nodes')
     expect(nodes?.title).toBe('Default nodes')
     expect(nodes?.members.map((member) => member.entry)).toEqual(expect.arrayContaining(['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client', 'builtin:thornode', 'builtin:boltz', 'builtin:ethfs']))
-    expect(nodes?.members.some((member) => member.alwaysOn === true)).toBe(true)
+    expect(nodes?.members.find((member) => member.alwaysOn === true)).toMatchObject({ type: 'protocol', mark: 'ethereum' })
     const extensions = named(list, 'orivon.extensions')
     expect(extensions).toMatchObject({ title: 'Default Extensions', hasGui: true })
     expect(extensions?.members.map((member) => member.entry)).toEqual(['builtin:ublock'])

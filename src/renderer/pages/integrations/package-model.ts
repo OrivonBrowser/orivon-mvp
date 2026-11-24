@@ -30,10 +30,10 @@ export const MAX_PAIRS = 6
 /** Most providers a tile shows as chips; the rest are counted. */
 export const MAX_CHIPS = 5
 
-/** A package's name as a chip says it: the browser's own packages need no "Orivon" in front of each. */
+/** A package's name as a chip says it: the browser's own packages need no "Orivon" or "Default" in front of each. */
 export function shortTitle (title: string): string {
-  const rest = title.replace(/^Orivon\s+/i, '')
-  return rest === '' ? title : rest
+  const rest = title.replace(/^(?:Orivon|Default)\s+/i, '')
+  return rest === '' ? title : `${rest.charAt(0).toUpperCase()}${rest.slice(1)}`
 }
 
 /** The colour of the field behind a package's mark, for the cards of the browser's own packages the colour of the service. */

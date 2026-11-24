@@ -48,6 +48,7 @@ describe('the packages this build ships', () => {
     for (const each of BUILTIN_PACKAGES) {
       expect(each.title.length, each.name).toBeGreaterThan(0)
       if (each.mark !== undefined) expect(MARK_IDS, each.name).toContain(each.mark)
+      for (const mark of Object.values(each.protocolMarks ?? {})) expect(MARK_IDS, each.name).toContain(mark)
     }
   })
 

@@ -8,11 +8,14 @@ const card = (name: string, title: string, members: readonly PackageMember[], ex
 const ICON = 'data:image/png;base64,AAAA'
 
 describe('shortTitle', () => {
-  it('drops the "Orivon" the browser\'s own packages share, and keeps a title that is only that', () => {
+  it('drops the "Orivon" or "Default" the browser\'s own packages share, and keeps a title that is only that', () => {
     expect(shortTitle('Orivon Wallet')).toBe('Wallet')
     expect(shortTitle('IPFS')).toBe('IPFS')
     expect(shortTitle('Orivon')).toBe('Orivon')
     expect(shortTitle('Orivon Components')).toBe('Components')
+    expect(shortTitle('Default nodes')).toBe('Nodes')
+    expect(shortTitle('Default Extensions')).toBe('Extensions')
+    expect(shortTitle('Default')).toBe('Default')
   })
 })
 

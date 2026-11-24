@@ -10,7 +10,7 @@ import type { Place } from './router.js'
 import type { DetailGrant, EntryDetail, IntegrationType, LevelFact, PackageCard } from './types.js'
 
 /** The most integrations whose pages the Info page asks for: a package of more still lists them all, and says where the grants stop. */
-export const MAX_DETAILED = 40
+export const MAX_DETAILED = 64
 /** The most values of one kind (codes, schemes) a package's details list before they are counted. */
 export const MAX_VALUES = 12
 
