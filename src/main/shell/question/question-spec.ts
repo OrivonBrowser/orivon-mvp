@@ -115,6 +115,8 @@ export interface QuestionView {
   readonly options: readonly QuestionOption[] | undefined
   readonly optionsLabel?: string
   readonly link?: string
+  /** The tallest the card may be: the room the window leaves the view (`OverlayWindow.room`). The page bounds its card by it, so a card taller than that scrolls its body and keeps its answers in view; absent, the panel's own largest height holds. */
+  readonly room?: number
   readonly guardMs: number
 }
 

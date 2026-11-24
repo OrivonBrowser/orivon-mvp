@@ -9,7 +9,7 @@ import type { Overlay, OverlayPage } from '../kit.js'
 import type { QuestionView } from '../../../main/shell/question/question-spec.js'
 import { createArrival } from './arrival.js'
 import { amountControl, factLines, heldBy, linkRow, optionList, riskChip, scoreBadge, titleIcon, type AmountControl, type OptionList } from './rows.js'
-import { displayOrder, isPageQuestion, isQuestionView, primaryIndex } from './view.js'
+import { displayOrder, isPageQuestion, isQuestionView, isRoom, primaryIndex } from './view.js'
 import './question.css'
 
 /** What a double-press button says once it has been pressed and waits for the second press. */
@@ -76,6 +76,12 @@ export const questionPage: OverlayPage = {
       }
     }
 
+    /** The tallest the card may be, as main works it out from the window; without one, the panel's own largest height (question.css). */
+    function setRoom (room: number | undefined): void {
+      if (room === undefined) root.style.removeProperty('--q-room')
+      else root.style.setProperty('--q-room', `${String(Math.floor(room))}px`)
+    }
+
     /** A double-press button shows its own label again: no second press came in time, or the pointer left. */
     function restoreLabel (index: number): void {
       clearTimeout(pressedTimer)
@@ -103,6 +109,10 @@ export const questionPage: OverlayPage = {
         showDoubleNote(note)
       }
       if (kind === 'hint') showHint(HINT)
+      if (kind === 'room') {
+        const { room } = event as { room?: unknown }
+        if (typeof room === 'number' && isRoom(room)) setRoom(room)
+      }
       if (kind === 'pressed') {
         const { button: index, ms } = event as { button?: unknown, ms?: unknown }
         const button = typeof index === 'number' ? buttonFor(index) : null
@@ -248,25 +258,29 @@ export const questionPage: OverlayPage = {
         if (watched.includes(index)) watchArrival(view.id, index, button)
         return button
       })
+      setRoom(view.room)
       root.className = `q ${page ? 'q-page' : 'q-browser'}${view.warning ? ' q-warning' : ''}${view.choices === undefined ? '' : ' q-with-choices'}`
       root.dataset['kind'] = view.kind
       root.setAttribute('aria-labelledby', 'q-message')
       root.setAttribute('aria-describedby', 'q-detail')
+      // The words scroll when the card is taller than the room the window leaves it; the answers under them never do.
       replaceChildren(root,
-        h('div', { className: 'q-head' }, h('p', { className: 'origin q-origin' }, page ? `${view.origin ?? 'This page'} says` : view.origin ?? ''), view.badge === undefined || page ? undefined : scoreBadge(view.badge)),
-        titleRow(view, page),
-        view.risk === undefined ? h('p', { className: 'q-message', id: 'q-message' }, view.message) : h('div', { className: 'q-message-row' }, h('p', { className: 'q-message', id: 'q-message' }, view.message), riskChip(view.risk)),
-        factLines(view.facts),
-        view.link === undefined ? undefined : linkRow(view.link, () => { if (!root.classList.contains('arming')) void overlay.request({ type: 'link', id: view.id }) }),
-        choiceRows(view),
-        options !== undefined && view.optionsLabel !== undefined && h('p', { className: 'q-options-label' }, view.optionsLabel),
-        options?.element,
-        view.detail !== undefined && h('p', { className: 'q-detail', id: 'q-detail' }, view.detail),
-        text,
-        tick !== undefined && h('label', { className: 'check q-check' }, tick, h('span', null, view.checkboxLabel ?? '')),
-        watched.length > 0 && h('p', { className: 'q-double', role: 'status' }, view.doubleNote),
-        h('div', { className: 'btn-row' }, ...buttons),
-        watched.length > 0 && h('p', { className: 'q-detail q-hint', role: 'status' }))
+        h('div', { className: 'q-body' },
+          h('div', { className: 'q-head' }, h('p', { className: 'origin q-origin' }, page ? `${view.origin ?? 'This page'} says` : view.origin ?? ''), view.badge === undefined || page ? undefined : scoreBadge(view.badge)),
+          titleRow(view, page),
+          view.risk === undefined ? h('p', { className: 'q-message', id: 'q-message' }, view.message) : h('div', { className: 'q-message-row' }, h('p', { className: 'q-message', id: 'q-message' }, view.message), riskChip(view.risk)),
+          factLines(view.facts),
+          view.link === undefined ? undefined : linkRow(view.link, () => { if (!root.classList.contains('arming')) void overlay.request({ type: 'link', id: view.id }) }),
+          choiceRows(view),
+          options !== undefined && view.optionsLabel !== undefined && h('p', { className: 'q-options-label' }, view.optionsLabel),
+          options?.element,
+          view.detail !== undefined && h('p', { className: 'q-detail', id: 'q-detail' }, view.detail),
+          text,
+          tick !== undefined && h('label', { className: 'check q-check' }, tick, h('span', null, view.checkboxLabel ?? ''))),
+        h('div', { className: 'q-foot' },
+          watched.length > 0 && h('p', { className: 'q-double', role: 'status' }, view.doubleNote),
+          h('div', { className: 'btn-row' }, ...buttons),
+          watched.length > 0 && h('p', { className: 'q-detail q-hint', role: 'status' })))
       if (!page && view.origin === undefined) root.querySelector('.q-origin')?.remove()
       if (root.querySelector('.q-head')?.childElementCount === 0) root.querySelector('.q-head')?.remove()
       holdAnswers()

@@ -77,7 +77,7 @@ export interface SiteFolder {
 /** A folder named `name` holding `files`, in a directory of its own made fresh under the system's temp root; `at` makes it under that directory instead, a path that does not change between runs. */
 export function siteFolder (name: string, files: Files, at?: string): SiteFolder {
   if (at !== undefined) mkdirSync(at, { recursive: true })
-  const parent = at === undefined ? systemTempFolder('orivon-unpacked-') : realpathSync(at)
+  const parent = at === undefined ? systemTempFolder('orivon-unpacked-') : realpathSync.native(at)
   const path = join(parent, name)
   const put = (next: Files): void => {
     mkdirSync(path, { recursive: true })
@@ -181,7 +181,7 @@ export async function unpackedCount (page: Page): Promise<string | null> {
 
 /** A folder another tool made (the SDK's `init`), described as `siteFolder` describes one it made: its real path, its name and where it is served once loaded. Nothing here writes to it. */
 export function folderAt (path: string): Pick<SiteFolder, 'path' | 'name' | 'origin' | 'host'> {
-  const real = realpathSync(path)
+  const real = realpathSync.native(path)
   const origin = unpackedOrigin(slugOf(real, sha256(real)))
   return { path: real, name: basename(real), origin, host: new URL(origin).hostname }
 }

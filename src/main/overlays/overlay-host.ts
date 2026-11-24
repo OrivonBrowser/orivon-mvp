@@ -106,13 +106,13 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
 
   const openSlots = (): Slot[] => [...openOrder]
 
-  function boundsFor (slot: Slot): Electron.Rectangle {
+  function boundsFor (slot: Slot, contentHeight: number = slot.height): Electron.Rectangle {
     const { width, height } = deps.win.getContentBounds()
     const limits = { min: slot.def.height?.min ?? DEFAULT_HEIGHT.min, max: slot.def.height?.max ?? DEFAULT_HEIGHT.max }
     const { placement } = slot.def
     const inPane = placement.kind === 'area' || (placement.kind === 'pane' && placement.scope !== 'tab-area')
     const area = inPane ? deps.paneArea?.() ?? deps.area() : deps.area()
-    const rect = overlayBounds(slot.def.placement, slot.anchor, { width, height, area }, slot.height, limits)
+    const rect = overlayBounds(slot.def.placement, slot.anchor, { width, height, area }, contentHeight, limits)
     // An opaque cover as wide as the window leaves its last pixel column uncovered; a clear one, which blocks input, does not: see README.md's Design notes.
     return slot.def.layer === 'cover' && slot.def.surface !== 'clear' && rect.width >= width ? { ...rect, width: rect.width - COVER_GAP } : rect
   }
@@ -130,6 +130,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
         const view = slot.view
         return view === null || view.isDestroyed() ? null : { bounds: view.getBounds(), zoom: view.zoomFactor() }
       },
+      room: () => boundsFor(slot, slot.def.height?.max ?? DEFAULT_HEIGHT.max).height,
       returnFocusToChrome: () => {
         const chrome = (deps.context().window.chrome as Partial<WebContentsView> | undefined)?.webContents
         if (slot.open && chrome !== undefined) slot.returnTo = chrome

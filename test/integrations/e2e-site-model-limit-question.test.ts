@@ -12,6 +12,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, pressQuestionLink, questionGone, readAmounts, readQuestion, stubNativeDialogs, typeFixedAmount, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
+import { readReportPreview } from '../support/report-preview.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { openSite } from './code-support.js'
@@ -215,8 +216,8 @@ it('[app:site-model-limit-report-counts] orivon://report states how many limit q
   await page.waitForSelector('#report-what')
   let counts: Record<string, number> | undefined
   expect(await waitFor(async () => {
-    const report = JSON.parse(await page.locator('#report-preview').textContent() ?? '{}') as { diagnostics?: { browser?: { siteLimits?: Record<string, number> } } | null }
-    counts = report.diagnostics?.browser?.siteLimits
+    const { report } = await readReportPreview<{ diagnostics?: { browser?: { siteLimits?: Record<string, number> } } | null }>(page)
+    counts = report?.diagnostics?.browser?.siteLimits
     return counts !== undefined
   })).toBe(true)
   expect(Object.keys(counts ?? {}), 'a count for each thing that can happen, nothing else').toEqual(['shown', 'kept', 'raised', 'settings', 'closed', 'notApplied', 'wentOn'])

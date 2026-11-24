@@ -20,6 +20,7 @@ import { selfSigned } from '../support/self-signed.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { readReportPreview } from '../support/report-preview.js'
 import { startModelServer } from './model-server.js'
 import type { ModelServer } from './model-server.js'
 import { FIXTURE_KEY, KEYRING_ENV, addConnection, hook, placeFirst, profileFile } from './model-provider-support.js'
@@ -196,8 +197,8 @@ it('[app:model-provider-report-states-the-thinking-given-back] orivon://report s
   await page.waitForSelector('#report-what')
   let readings: Array<Record<string, any>> = []
   expect(await waitFor(async () => {
-    const report = JSON.parse(await page.locator('#report-preview').textContent() ?? '{}') as { diagnostics?: { models?: Array<Record<string, any>> } | null }
-    readings = report.diagnostics?.models ?? []
+    const { report } = await readReportPreview<{ diagnostics?: { models?: Array<Record<string, any>> } | null }>(page)
+    readings = report?.diagnostics?.models ?? []
     return readings.some((reading) => reading['kind'] === 'anthropic' && reading['thinking'] !== undefined)
   })).toBe(true)
   const thinking = readings.find((reading) => reading['kind'] === 'anthropic')?.['thinking']

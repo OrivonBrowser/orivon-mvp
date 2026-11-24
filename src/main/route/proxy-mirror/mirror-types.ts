@@ -44,6 +44,8 @@ export interface ProxyMirrorDeps {
   readonly bridgePort?: () => number | undefined
   /** The exact hosts a developer run maps to loopback in the launch rules, lower-case: the bridge's config bypasses them, so that Chromium resolves them itself and the launch rules carry them. None in an ordinary run. */
   readonly developerHosts?: () => readonly string[]
+  /** The exact hosts the launch's own resolver rules send to an address that is not public (`../launch-mapped-hosts.ts`): bypassed by the bridge's config as a developer run's names are, since the bridge would refuse such a name and the launch's rule, not a lookup, put it there. */
+  readonly launchMapped?: () => readonly string[]
   readonly log?: (line: string) => void
 }
 

@@ -26,6 +26,12 @@ const HOSTS = ['127.0.0.2', '127.1.2.3', '[::1]', '[::]', '[::ffff:7f00:2]', '0.
 /** The hosts a page is known to reach where the system delivers: the rest are cancelled or blocked by the page platform for reasons of their own. */
 const PAGE_REACHES = ['127.0.0.2', '127.1.2.3', '[::1]']
 
+/**
+ * How long a page waits for a request before it counts as having no answer. A request the gate cancels fails at once; one to an address the system does not hold
+ * on its loopback (macOS has only 127.0.0.1 and ::1) is not refused but waits for the connect to time out, which would take the whole test with it.
+ */
+const ATTEMPT_LIMIT_MS = 6_000
+
 let app: ElectronApplication
 let chrome: Page
 let world: World
@@ -75,26 +81,36 @@ it('[app:swarm-own-node-closed-on-every-address-of-this-computer] cancels a page
     expect((await waitForTab(chrome, { title: 'own node everywhere fixture' })).ok).toBe(true)
     const view = findViewShowing(app, chrome, `http://127.0.0.1:${String(pagePort)}/`)
     if (view === undefined) throw new Error('no view shows the fixture page')
-    const attempt = async (url: string): Promise<'answered' | 'failed'> => await view.evaluate(async (target: string) => {
+    const attempt = async (url: string): Promise<'answered' | 'failed' | 'no answer'> => await view.evaluate(async ({ target, limit }: { target: string, limit: number }) => {
+      const controller = new AbortController()
+      const timer = setTimeout(() => { controller.abort() }, limit)
       try {
-        await fetch(target, { mode: 'no-cors', cache: 'no-store' })
+        await fetch(target, { mode: 'no-cors', cache: 'no-store', signal: controller.signal })
         return 'answered'
       } catch {
-        return 'failed'
+        return controller.signal.aborted ? 'no answer' : 'failed'
+      } finally {
+        clearTimeout(timer)
       }
-    }, url)
+    }, { target: url, limit: ATTEMPT_LIMIT_MS })
 
     // Which of the hosts reach a listener on every interface from outside the browser: the page can be shown to be stopped only where the system would deliver.
     const delivered = (await Promise.all(HOSTS.map(async (host) => ({ host, node: await answersAt(host, bee.port), control: await answersAt(host, controlPort) })))).filter((each) => each.node && each.control).map((each) => each.host)
     expect(delivered).toContain(process.platform === 'darwin' ? '[::1]' : '127.0.0.2')
 
     const seenBefore = bee.seen.length
-    const results: Record<string, { control: string, node: string }> = {}
-    for (const host of HOSTS) results[host] = { control: await attempt(`http://${host}:${String(controlPort)}/`), node: await attempt(`http://${host}:${String(bee.port)}/health`) }
+    // The node is asked at every host, delivered or not: the gate cancels the request before it connects, so each answers 'failed' at once, and a request the gate let through
+    // to an address this system does not hold would end as 'no answer' and fail below. Another server is asked only where the system delivers, the only place its answer says anything.
+    const compared = delivered.filter((each) => PAGE_REACHES.includes(each))
+    const results: Record<string, { control?: string, node: string }> = {}
+    for (const host of HOSTS) {
+      results[host] = { node: await attempt(`http://${host}:${String(bee.port)}/health`) }
+      if (compared.includes(host)) results[host].control = await attempt(`http://${host}:${String(controlPort)}/`)
+    }
     await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
 
-    for (const host of HOSTS) expect(results[host]?.node, `the node at ${host}`).toBe('failed')
-    for (const host of delivered.filter((each) => PAGE_REACHES.includes(each))) expect(results[host]?.control, `another server at ${host}: ${JSON.stringify(results)}`).toBe('answered')
+    for (const host of HOSTS) expect(results[host]?.node, `the node at ${host}: ${JSON.stringify(results)}`).toBe('failed')
+    for (const host of compared) expect(results[host]?.control, `another server at ${host}: ${JSON.stringify(results)}`).toBe('answered')
     expect(bee.seen.length).toBe(seenBefore)
 
     // The browser's own request to the node is not a page's: it leaves from the main process, and it still answers.

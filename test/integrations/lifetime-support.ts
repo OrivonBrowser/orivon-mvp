@@ -122,6 +122,19 @@ export const startHost = async (app: ElectronApplication, principal: string): Pr
 export const liveHosts = async (app: ElectronApplication): Promise<string[]> => await seam<string[]>(app, 'live')
 export const hostPids = async (app: ElectronApplication): Promise<number[]> => (await seam<Array<{ pid: number }>>(app, 'hosts')).map((host) => host.pid)
 
+/**
+ * The pid of a host's renderer once it is a process of the system. A host's web contents answers pid 0 while its renderer is being made and after it ended,
+ * so a bare "a pid that is not the old one" takes a dying host for the one that was started again, and `process.kill(0)` signals the whole process group.
+ */
+export async function liveHostPid (app: ElectronApplication, ms = 15_000): Promise<number | undefined> {
+  let found: number | undefined
+  await waitFor(async () => {
+    found = (await hostPids(app)).find((pid) => pid > 0)
+    return found !== undefined
+  }, ms)
+  return found
+}
+
 export type { IntegrationHostSeam }
 
 export const lifetimes = async (app: ElectronApplication): Promise<LifetimeFacts[]> => await seam<LifetimeFacts[]>(app, 'lifetime')

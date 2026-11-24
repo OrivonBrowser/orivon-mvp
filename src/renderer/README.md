@@ -82,8 +82,8 @@ behaviour yet ships `disabled` with an honest `title`, never omitted or silently
 (A32).
 
 **One drag engine serves every vertical list on the shell's pages.** `pages/shared/drag-list.ts`
-(`installListDrag`) owns the gesture: pointer events past a 5 px threshold, edge auto-scroll, the drop
-line, a count badge, `body.dragging`, Escape, blur and `pointercancel` leaving everything in place, and the
+(`installListDrag`) owns the gesture: pointer events past a 5 px threshold, the drop
+line, edge auto-scroll (the nearest box that scrolls, held while the pointer rests at an edge of what the window shows), a count badge, `body.dragging`, Escape, blur and `pointercancel` leaving everything in place, and the
 click after a drop swallowed. The page owns what a row is, what moves and what a drop does, through the host
 it passes: `rows`, `idOf`, `grab`, `drop`, and optionally a `handle` selector (a grip, `gripIcon()` with
 `.drag-grip`; without it any press on a row outside a button, input or link starts a drag), `folder` and
