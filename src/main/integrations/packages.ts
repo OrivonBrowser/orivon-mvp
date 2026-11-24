@@ -26,6 +26,8 @@ export interface PackageMember {
   readonly mark?: string
   /** The registry id of the integration; absent for an always-on protocol, which has no row and no switch. */
   readonly entry?: string
+  /** The Web3 mark the integration's row wears (`PackagesInput.markOf`), so the Info page draws each member with its own; absent for an always-on protocol and when the verdicts were not given. */
+  readonly levelMark?: IntegrationMark
   readonly alwaysOn?: true
 }
 
@@ -43,10 +45,10 @@ export interface PackageCard {
   /** The id of the bundled mark a built-in package shows. */
   readonly mark?: string
   /**
-   * The Web3 mark the card wears beside its name: the mark of the package's weakest integration, from the verdicts the integrations' rows wear, so a package is never
-   * shown safer than its weakest part. A member at Level 1 makes the package Level 1; else a member no provider judged makes it Web?, since it could be at any level;
-   * else it is the lowest judged level. It is that member's mark whole (the provider that judged it, its look, why it is unjudged), and keeps a warning any member
-   * carries. An always-on protocol and a row that is no integration's code (an engine row) are not counted; absent when no member is, or when the verdicts were not given.
+   * The Web3 mark the card wears beside its name, only when all of the package is Web3: every integration that wears a mark is at Level 4 (`web3PackageMark`), from the
+   * verdicts the integrations' rows wear. A member no provider judged (Web?) or one at a lower level leaves the card with no mark at all, since a package is a grouping and is
+   * never judged as a whole. It is the first member's mark whole (the provider that judged it, its look) and keeps a warning any member carries. An always-on protocol and a row
+   * that is no integration's code (an engine row) are not counted; absent when no member wears one, or when the verdicts were not given.
    */
   readonly levelMark?: IntegrationMark
   /** The `data:` URL of the picture the package's manifest names, once vetted by its content; absent when it names none or the file was refused. */
@@ -91,14 +93,15 @@ function protocolWords (descriptor: Pick<ProtocolDescriptor, 'schemes' | 'topLev
 }
 
 /** The integrations of `rows`, one member for each registry id, in the order the rows stand in. */
-function membersOf (rows: readonly IntegrationEntry[], mark: (row: IntegrationEntry) => string | undefined): PackageMember[] {
+function membersOf (rows: readonly IntegrationEntry[], mark: (row: IntegrationEntry) => string | undefined, input: PackagesInput): PackageMember[] {
   const seen = new Set<string>()
   const members: PackageMember[] = []
   for (const row of rows) {
     if (seen.has(row.id)) continue
     seen.add(row.id)
     const icon = mark(row)
-    members.push({ type: row.type, name: row.name, ...(icon === undefined ? {} : { mark: icon }), entry: row.id })
+    const levelMark = input.markOf?.(row)
+    members.push({ type: row.type, name: row.name, ...(icon === undefined ? {} : { mark: icon }), entry: row.id, ...(levelMark === undefined ? {} : { levelMark }) })
   }
   return members
 }
@@ -111,7 +114,7 @@ function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], i
   const ordered = [...rows].sort((a, b) => (own.get(a.id) ?? 0) - (own.get(b.id) ?? 0))
   const protocols = input.protocols.filter((descriptor) => each.protocols?.includes(descriptor.id) === true)
   const members = [
-    ...membersOf(ordered, (row) => row.icon),
+    ...membersOf(ordered, (row) => row.icon, input),
     ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true }))
   ]
   if (members.length === 0) return undefined
@@ -186,7 +189,7 @@ function installedPackages (input: PackagesInput): PackageDetail[] {
         ...(info?.summary === undefined ? {} : { summary: info.summary }),
         ...(info?.description === undefined ? {} : { description: info.description }),
         ...(info?.homepage === undefined ? {} : { homepage: info.homepage }),
-        members: byType(membersOf(rows, () => undefined)),
+        members: byType(membersOf(rows, () => undefined, input)),
         hasGui: info?.gui !== undefined
       }]
     })

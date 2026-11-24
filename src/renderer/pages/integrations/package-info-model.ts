@@ -7,6 +7,7 @@ import { memberMarkOf } from './package-model.js'
 import type { MarkRef } from './package-model.js'
 import { pathFor } from './router.js'
 import type { Place } from './router.js'
+import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { DetailGrant, EntryDetail, IntegrationType, LevelFact, PackageCard } from './types.js'
 
 /** The most integrations whose pages the Info page asks for: a package of more still lists them all, and says where the grants stop. */
@@ -22,6 +23,10 @@ export interface InfoMember {
   /** The codes the integration answers, when its page was read. */
   readonly detail?: string
   readonly mark: MarkRef
+  /** The registry id of the integration; absent for a protocol the browser always serves. */
+  readonly entry?: string
+  /** The Web3 mark the integration's row wears, drawn beside its name; absent for a protocol the browser always serves. */
+  readonly levelMark?: IntegrationMark
   /** The integration's own page; absent for a protocol the browser always serves. */
   readonly entryPath?: string
   readonly alwaysOn: boolean
@@ -62,6 +67,8 @@ export function groupsOf (
       name: member.name,
       ...(codes === undefined ? {} : { detail: codes }),
       mark: memberMarkOf(card, member, icons),
+      ...(member.entry === undefined || member.alwaysOn === true ? {} : { entry: member.entry }),
+      ...(member.levelMark === undefined || member.alwaysOn === true ? {} : { levelMark: member.levelMark }),
       ...(member.entry === undefined || member.alwaysOn === true ? {} : { entryPath: pathFor({ view: 'entry', id: member.entry }) }),
       alwaysOn: member.alwaysOn === true
     })
