@@ -77,6 +77,9 @@ leaves room is arithmetic, provisional until a Windows run passes those specs; t
 The macOS runner's screen is 1024x768 and AppKit keeps a window's height inside the screen less the menu bar and the
 Dock, so the workflow hides the Dock before `smoke`: a window gets the height a Mac without a Dock gives it, not 677 px.
 The screen's visible frame is in `cross-os/screen.txt` of the evidence.
+A launch of the test build, the one the specs make, also lets the window pass the screen (`ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN`,
+which `launchElectron` sets on macOS), so the 1280 by 800 window `prepareWindow` asks for is held there as on Windows and Linux; `smoke`
+runs the ordinary build, which has no such seam and keeps the real cap.
 
 ### Live sessions
 
