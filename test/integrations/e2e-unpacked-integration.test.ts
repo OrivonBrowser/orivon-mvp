@@ -103,6 +103,7 @@ it('loads a folder through the install, reloads it through the update path, and 
       check(`(g) installed.json names the unpacked origin (${entries.map((entry) => entry.id).join(',')})`, entries.length === 1 && entries.every((entry) => entry.origin?.endsWith('.unpacked.invalid') === true && entry.id.startsWith(`${folder.origin}#`)))
       const grants = readStoredGrants(userData).filter((record) => record.origin === folder.origin)
       check(`(g) grants.json holds its record, pinned to the bundle (${JSON.stringify(grants.map((record) => record.bundleHash))})`, grants.length === 1 && grants.every((record) => record.bundleHash === hash1))
+      check(`(g) and keeps the version the folder's manifest wrote, which the card of the integration names (${JSON.stringify(grants.map((record) => record.version))})`, grants.every((record) => record.version === '1.0.0'))
       check('(g) unpacked.json has the folder', JSON.stringify(writtenFolders(userData).map((each) => [each.origin, each.path, each.bundleHash])) === JSON.stringify([[folder.origin, folder.path, hash1]]))
 
       // (h) A code-only change reloads with no question.

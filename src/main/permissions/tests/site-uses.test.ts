@@ -212,9 +212,18 @@ describe('bringsRows', () => {
     expect(bringsRows(ORIGIN, [score, search], new Set(), true, undefined, undefined, everything).some((row) => row.held !== undefined)).toBe(false)
   })
 
-  it('leaves out what is installed from this site already, and not what another site installed under the same id', () => {
-    expect(bringsRows(ORIGIN, [score, search], new Set([`${ORIGIN}#score`]), true).map((row) => row.id)).toEqual(['search'])
-    expect(bringsRows(ORIGIN, [score], new Set(['https://other.example#score']), true).map((row) => row.id)).toEqual(['score'])
+  it('marks as added what is installed from this site already, keeping its place and none of the words of a row that runs on the fly, and not what another site installed under the same id', () => {
+    expect(bringsRows(ORIGIN, [score, search], new Set([`${ORIGIN}#score`]), true)).toEqual([
+      { id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: false, added: true },
+      { id: 'search', name: 'Site search', typeWords: 'search', addable: true }
+    ])
+    expect(bringsRows(ORIGIN, [score], new Set(['https://other.example#score']), true)).toEqual([{ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: true }])
+    const price = { type: 'network-node', id: 'price', name: 'Price feed', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true } as const
+    expect(bringsRows(ORIGIN, [price], new Set([`${ORIGIN}#price`]), true, undefined, () => 'Main account', () => 'A record holds it.')).toEqual([{ id: 'price', name: 'Price feed', typeWords: 'network node', addable: false, added: true }])
+  })
+
+  it('marks an added row the same in a private window, where the rows that are not added cannot be', () => {
+    expect(bringsRows(ORIGIN, [score, search], new Set([`${ORIGIN}#score`]), false).map((row) => [row.id, row.addable, row.added])).toEqual([['score', false, true], ['search', false, undefined]])
   })
 
   it('offers no link handler under the id Orivon keeps for the row of a chosen app, which an install skips, and whatever row has that id', () => {
@@ -225,12 +234,12 @@ describe('bringsRows', () => {
     expect(bringsRows(ORIGIN, [{ ...score, id: 'links-score' }], new Set(), true).map((row) => row.id)).toEqual(['links-score'])
   })
 
-  it('offers an extension, with its type in words, until an installed extension came from the declaration', () => {
+  it('offers an extension, with its type in words, as added once an installed extension came from the declaration', () => {
     const blocker = { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: 'a'.repeat(64) } as const
     expect(bringsRows(ORIGIN, [blocker], new Set(), true)).toEqual([{ id: 'blocker', name: 'Blocker', typeWords: 'extension', addable: true }])
     const sources = [{ kind: 'site', origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, { kind: 'site', origin: 'https://other.example', declarationId: 'blocker', crxPath: 'b.crx', hash: 'b'.repeat(64) }, { kind: 'store', storeId: 'x' }] as const
     expect(carriedIds(ORIGIN, sources)).toEqual([`${ORIGIN}#blocker`])
-    expect(bringsRows(ORIGIN, [blocker], new Set(carriedIds(ORIGIN, sources)), true)).toEqual([])
+    expect(bringsRows(ORIGIN, [blocker], new Set(carriedIds(ORIGIN, sources)), true)).toEqual([{ id: 'blocker', name: 'Blocker', typeWords: 'extension', addable: false, added: true }])
   })
 
   it('lists a declaration once, and nothing for a manifest that declares none', () => {
@@ -256,8 +265,11 @@ describe('bringsRows', () => {
       expect(bringsRows(ORIGIN, undefined, new Set(), true, [weather]).map((row) => row.id)).toEqual(['widget:weather'])
     })
 
-    it('leave out the one that is added from this site, and not the one another site added', () => {
-      expect(bringsRows(ORIGIN, undefined, new Set([`${ORIGIN}#widget:weather`]), true, [weather, clock]).map((row) => row.id)).toEqual(['widget:clock'])
+    it('mark as added the one that is added from this site, and not the one another site added', () => {
+      expect(bringsRows(ORIGIN, undefined, new Set([`${ORIGIN}#widget:weather`]), true, [weather, clock])).toEqual([
+        { id: 'widget:weather', name: 'Weather', typeWords: 'Widget', addable: false, added: true, widget: true },
+        { id: 'widget:clock', name: 'Clock', typeWords: 'Widget', addable: true, widget: true }
+      ])
       expect(bringsRows(ORIGIN, undefined, new Set(['https://other.example#widget:weather']), true, [weather]).map((row) => row.id)).toEqual(['widget:weather'])
     })
 

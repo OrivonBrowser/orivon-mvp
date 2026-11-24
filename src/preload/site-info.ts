@@ -76,6 +76,10 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'addIntegration', id } satisfies SiteInfoCommand)
       return (result ?? null) as AddIntegrationResult | null
     },
+    /** Opens the card, in Settings, of an integration this site brings that the browser holds, and closes the popup. Main refuses an id the popup did not list as added; false then. */
+    openIntegration: async (id: string): Promise<boolean> => {
+      return (await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openIntegration', id } satisfies SiteInfoCommand)) === true
+    },
     /** Takes the update offered to this origin; main refuses any `cid` but the pending offer's. */
     applyUpdate: async (cid: string): Promise<ApplyOutcome> => {
       const result: unknown = await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'applyUpdate', cid } satisfies SiteInfoCommand)

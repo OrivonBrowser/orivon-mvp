@@ -240,6 +240,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
       providerOverrides: {},
       declarationHash: item.declarationHash,
       ...(bundleHash === undefined ? {} : { bundleHash }),
+      version: plan.read.manifest.version,
       ...(report === undefined ? {} : { conformance: { ...report, at } }),
       ...(pins === undefined ? {} : { listPins: pins }),
       // A read that was not proven records nothing and stops the integration until the person accepts who publishes it.

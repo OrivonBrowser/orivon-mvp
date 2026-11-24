@@ -453,7 +453,7 @@ export interface EntryDetail {
   /** The metered groups the integration holds, with today's use; absent from an older answer. */
   readonly budgets?: readonly BudgetRow[]
   readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number, readonly standardOff?: true }>
-  readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
+  readonly update: { readonly hash?: string, readonly version?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   readonly turnedOffByOrivon?: string
   readonly removable: boolean
