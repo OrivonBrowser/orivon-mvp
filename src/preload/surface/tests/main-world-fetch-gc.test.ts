@@ -12,8 +12,8 @@ setFlagsFromString('--expose-gc')
 const collect = runInNewContext('gc') as () => void
 
 /** Forces collections and lets finalization callbacks run between them. */
-async function collectGarbage (): Promise<void> {
-  for (let i = 0; i < 4; i++) {
+async function collectGarbage (rounds = 4): Promise<void> {
+  for (let i = 0; i < rounds; i++) {
     collect()
     await new Promise((resolve) => setTimeout(resolve, 5))
   }
@@ -75,7 +75,7 @@ describe('orivon.fetch -- a body the page dropped unread', () => {
 
     for (let sent = 0; sent < 4 * WINDOW; sent += 300) {
       read.data(new Uint8Array(300).fill(97))
-      await collectGarbage()
+      await collectGarbage(1)
     }
     read.end()
 
