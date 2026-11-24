@@ -8,6 +8,9 @@
 body[data-overlay^='question'] .q { position: relative; display: flex; flex-direction: column; box-sizing: border-box; max-height: var(--q-room, 680px); outline: none; }
 body[data-overlay^='question'] .q-body { flex: 0 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; padding: 14px 16px 4px; }
 body[data-overlay^='question'] .q-foot { flex: none; margin-top: -4px; padding: 0 16px 14px; }
+/* A card with switches lays its words out as a column, so each line of them, the checkbox's too, is a box of its own with no line box's room under its text; none of them shrinks, the body scrolls instead. */
+body[data-overlay^='question'] .q-with-choices .q-body { display: flex; flex-direction: column; }
+body[data-overlay^='question'] .q-with-choices .q-body > * { flex: none; }
 body[data-overlay^='question'] .q-origin { margin: 0 0 6px; padding-right: 4px; overflow-wrap: anywhere; font-size: 13px; color: var(--wink-dim); }
 /* The head is the origin and the badge. A badge that does not fit beside the origin takes a line of its own, so the origin never gives its room to a long name. */
 body[data-overlay^='question'] .q-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; margin: 0 0 6px; }
