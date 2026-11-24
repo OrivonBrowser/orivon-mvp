@@ -11,6 +11,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, answeringWith, noNativeDialogs, questionGone, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, waitFor } from '../support/smoke-helpers.mjs'
+import { readReportPreview } from '../support/report-preview.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
 import { METER_CODE, callMeter, launchMeter } from './meter-support.js'
@@ -117,8 +118,8 @@ it('orivon://report states how many budgets were set for each kind of holder, an
   await page.waitForSelector('#report-what')
   let browser: { budgetChanges?: unknown } | undefined
   expect(await waitFor(async () => {
-    const report = JSON.parse(await page.locator('#report-preview').textContent() ?? '{}') as { diagnostics?: { browser?: { budgetChanges?: unknown } } | null }
-    browser = report.diagnostics?.browser
+    const { report } = await readReportPreview<{ diagnostics?: { browser?: { budgetChanges?: unknown } } | null }>(page)
+    browser = report?.diagnostics?.browser
     return browser?.budgetChanges !== undefined
   })).toBe(true)
   const changes = browser?.budgetChanges as Array<Record<string, unknown>>
