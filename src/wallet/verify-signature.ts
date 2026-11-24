@@ -7,7 +7,7 @@ import { decodeAddress, scriptKind, scriptOfKey } from './btc/btc-address.js'
 import { verifySimple } from './btc/bip322.js'
 import { readMessagePayload } from './btc/message-frame.js'
 import { DIGEST_BYTES } from './keys/secp256k1.js'
-import { DIGEST_ECDSA, DIGEST_SCHNORR } from './sign-payloads/digest.js'
+import { DIGEST_ECDSA, DIGEST_ECDSA_SIGNATURE_BYTES, DIGEST_SCHNORR, DIGEST_SCHNORR_SIGNATURE_BYTES, ecdsaSignatureHolds, schnorrSignatureHolds } from './sign-payloads/digest.js'
 import { ethDigest, isEthPayloadType } from './sign-payloads/eth.js'
 import { BTC_BIP322 } from './sign-payloads/btc.js'
 import { NOSTR_EVENT, nostrEventDigest } from './sign-payloads/nostr.js'
@@ -18,7 +18,7 @@ export const SCHNORR_SCHEME = 'secp256k1-schnorr'
 /** The length of a public key in the form each scheme gives it: compressed for ECDSA, x-only for Schnorr. */
 export const PUBLIC_KEY_BYTES: Readonly<Record<string, number>> = { [ECDSA_SCHEME]: 33, [SCHNORR_SCHEME]: 32 }
 /** The length of a signature of each scheme: r, s and the recovery id for ECDSA, BIP-340 for Schnorr. */
-export const SIGNATURE_BYTES: Readonly<Record<string, number>> = { [ECDSA_SCHEME]: 65, [SCHNORR_SCHEME]: 64 }
+export const SIGNATURE_BYTES: Readonly<Record<string, number>> = { [ECDSA_SCHEME]: DIGEST_ECDSA_SIGNATURE_BYTES, [SCHNORR_SCHEME]: DIGEST_SCHNORR_SIGNATURE_BYTES }
 
 export type Verdict = 'valid' | 'invalid' | 'unverifiable'
 
@@ -37,28 +37,6 @@ export function isPublicKey (scheme: string, key: unknown): key is Uint8Array {
     if (scheme === ECDSA_SCHEME) secp256k1.ProjectivePoint.fromHex(key).assertValidity()
     else schnorr.utils.lift_x(schnorr.utils.bytesToNumberBE(key))
     return true
-  } catch {
-    return false
-  }
-}
-
-function verifyEcdsa (digest: Uint8Array, publicKey: Uint8Array, signature: Uint8Array): boolean {
-  const recovery = signature[64]
-  if (signature.length !== SIGNATURE_BYTES[ECDSA_SCHEME] || (recovery !== 0 && recovery !== 1)) return false
-  try {
-    const compact = signature.slice(0, 64)
-    if (!secp256k1.verify(compact, digest, publicKey, { prehash: false, lowS: true })) return false
-    const recovered = secp256k1.Signature.fromCompact(compact).addRecoveryBit(recovery).recoverPublicKey(digest).toRawBytes(true)
-    return recovered.length === publicKey.length && recovered.every((byte, at) => byte === publicKey[at])
-  } catch {
-    return false
-  }
-}
-
-function verifySchnorr (digest: Uint8Array, publicKey: Uint8Array, signature: Uint8Array): boolean {
-  if (signature.length !== SIGNATURE_BYTES[SCHNORR_SCHEME]) return false
-  try {
-    return schnorr.verify(signature, digest, publicKey)
   } catch {
     return false
   }
@@ -99,5 +77,5 @@ export async function verifySignature (input: VerifyInput): Promise<Verdict> {
     digest = ecdsa ? ethDigest(payloadType, payload) : null
   }
   if (digest === null) return 'invalid'
-  return (ecdsa ? verifyEcdsa(digest, publicKey, signature) : verifySchnorr(digest, publicKey, signature)) ? 'valid' : 'invalid'
+  return (ecdsa ? ecdsaSignatureHolds(digest, publicKey, signature) : schnorrSignatureHolds(digest, publicKey, signature)) ? 'valid' : 'invalid'
 }

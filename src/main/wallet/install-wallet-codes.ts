@@ -84,6 +84,13 @@ function provenReadOver (verifier: WalletCodesDeps['verifier']): ReturnType<type
   return verifier === undefined ? async () => { throw fail('unavailable', 'no provider can answer this call now') } : createEthProvenRead(verifier)
 }
 
+/** Counts a lie against the integration behind `principal`, which is only logged when the integration host is not running. */
+function strikeIntegration (ctx: SubsystemContext, principal: string, reason: string): void {
+  const lifetime = ctx.integrationHost?.lifetime
+  if (lifetime === undefined) console.warn(`[integration-host] ${principal}: ${reason}`)
+  else lifetime.strike(principal as never, 'malformed', reason)
+}
+
 /** Adds the providers and keeps them in step with the Accounts, and makes the handler of `bitcoin:` links. Throws when the standards have not started. */
 export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps): WalletInstall {
   const { standards, integrations } = ctx
@@ -118,6 +125,10 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     siteScore: deps.siteScore,
     entryOf: (entryId) => integrations.entries().find((entry) => entry.id === entryId && entry.type === 'account'),
     log: wallet.signingLog,
+    strike: (entryId, reason) => {
+      const principal = integrations.entries().find((entry) => entry.id === entryId && entry.type === 'account' && !entry.builtIn)?.principal
+      if (principal !== undefined) strikeIntegration(ctx, principal, reason)
+    },
     now
   }
   const reads = createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) })
@@ -172,11 +183,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     notice: async (ask) => { await walletNotice(whyUnavailable(ctx), ask.origin, ask.caller, ask.signal) },
     loadedUnder: loadedUnderOrigin,
     confirmUse: confirmAccountUse({ onPlainHttp, source: uncheckedSourceNow }),
-    strike: (principal, reason) => {
-      const lifetime = ctx.integrationHost?.lifetime
-      if (lifetime === undefined) console.warn(`[integration-host] ${principal}: ${reason}`)
-      else lifetime.strike(principal as never, 'malformed', reason)
-    }
+    strike: (principal, reason) => { strikeIntegration(ctx, principal, reason) }
   }))
   seatCryptoReplace(createCryptoReplace({
     service: integrations,

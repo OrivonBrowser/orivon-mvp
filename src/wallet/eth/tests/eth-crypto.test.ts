@@ -12,7 +12,7 @@ import { ethDigest, ethPayload, ETH_SCHEME } from '../../sign-payloads/eth.js'
 import { signEthPayload } from '../../sign-payloads/eth-sign.js'
 import { conformanceKey, ethConformanceInvoke } from '../conformance.js'
 import { ETH_ADDRESS_LISTS } from '../eth-address-lists.js'
-import { createEthCrypto, ETH_REQUIRES, MAX_GAS, MAX_NET_READS } from '../eth-crypto.js'
+import { createEthCrypto, ethAnswerHolds, ETH_REQUIRES, MAX_GAS, MAX_NET_READS } from '../eth-crypto.js'
 import type { EthNetCall } from '../eth-crypto.js'
 import { readEthPayload } from '../eth-decoder.js'
 import { addressOfKey, unsignedOf, vectors } from './vector-rows.js'
@@ -221,6 +221,46 @@ describe('the Crypto of ETH_0_1 finishing', () => {
     const made = await prepared()
     const full = signEthPayload(made.request.payloadType, made.request.payload, KEY) as Uint8Array
     expect(await crypto.finish(operation('signTransaction'), made.carry, full)).toEqual({ ok: false, reason: 'failed' })
+  })
+})
+
+describe('the check of an Account\'s answer to an Ethereum request', () => {
+  const crypto = createEthCrypto({ net: netOf(1) })
+  const OTHER_KEY = hexToBytes('11'.repeat(32))
+
+  it('holds for the signature of the payload\'s digest by the key of the address, whichever Crypto prepared the request, and is the one check finish makes', async () => {
+    const call = operation('signMessage', new TextEncoder().encode('Hello World'))
+    const made = await crypto.prepare(call, FROM)
+    if (!made.ok) throw new Error(made.reason)
+    const signature = signEthPayload(made.request.payloadType, made.request.payload, KEY) as Uint8Array
+    expect(ethAnswerHolds(made.request, ADDRESS, signature)).toBe(true)
+    expect(ethAnswerHolds(made.request, ADDRESS, signature.subarray(0, 64))).toBe(true)
+    const other = signEthPayload(made.request.payloadType, made.request.payload, OTHER_KEY) as Uint8Array
+    expect(ethAnswerHolds(made.request, ADDRESS, other)).toBe(false)
+    expect((await crypto.finish(call, made.carry, other)).ok).toBe(false)
+  })
+
+  it('refuses another address, another payload, a wrong length and a high s', async () => {
+    const made = await crypto.prepare(operation('signMessage', new TextEncoder().encode('Hello World')), FROM)
+    if (!made.ok) throw new Error(made.reason)
+    const signature = signEthPayload(made.request.payloadType, made.request.payload, KEY) as Uint8Array
+    const highS = Uint8Array.from(signature)
+    highS.set(hexToBytes((secp256k1.CURVE.n - BigInt(`0x${bytesToHex(signature.subarray(32, 64))}`)).toString(16).padStart(64, '0')), 32)
+    expect(ethAnswerHolds(made.request, PEER, signature)).toBe(false)
+    expect(ethAnswerHolds({ ...made.request, payload: ethPayload('eth-personal-message', new TextEncoder().encode('another')) }, ADDRESS, signature)).toBe(false)
+    for (const bad of [signature.subarray(0, 63), new Uint8Array(66), new Uint8Array(256 * 1024), new Uint8Array(), highS, Uint8Array.from([...signature.subarray(0, 64), 5])]) {
+      expect(ethAnswerHolds(made.request, ADDRESS, bad)).toBe(false)
+    }
+  })
+
+  it('refuses a payload type that is not an Ethereum one, a payload that is not of its type and an address that is not one', async () => {
+    const made = await crypto.prepare(operation('signMessage', new TextEncoder().encode('Hello World')), FROM)
+    if (!made.ok) throw new Error(made.reason)
+    const signature = signEthPayload(made.request.payloadType, made.request.payload, KEY) as Uint8Array
+    expect(ethAnswerHolds({ ...made.request, payloadType: 'nostr-event' }, ADDRESS, signature)).toBe(false)
+    expect(ethAnswerHolds({ ...made.request, payload: new Uint8Array() }, ADDRESS, signature)).toBe(false)
+    expect(ethAnswerHolds(made.request, '', signature)).toBe(false)
+    expect(ethAnswerHolds(made.request, 'not an address', signature)).toBe(false)
   })
 })
 

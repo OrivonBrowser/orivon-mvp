@@ -8,6 +8,7 @@ import type { AccountSpecificAsk, AccountSpecificPrompt } from '../consent/accou
 import type { AccountDoorSeat } from '../integration-host/channel-hub.js'
 import type { ConfirmFacts } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
+import { finishingAsGiven } from './answer-finish.js'
 import { createAccountSpecificDoor } from './account-specific-door.js'
 import type { AccountCandidate, DoorSignJob, RunningOnTheFly } from './account-specific-door.js'
 import type { AccountSpecificGrants, GrantedUnder } from './account-specific-grant.js'
@@ -98,10 +99,13 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
     }
     const context: ProviderContext = { depth: serves.depth, deadlineAt: serves.deadlineAt, signal }
     // No decoder of a site's own coin is run at the moment of a signature, so the request is rated severe and its bytes are shown as they are.
-    return await confirmAndSign(
+    // The site's own code receives the answer, so the wallet judges it first: a signature of the digest by the key read above, and nothing else.
+    const signature = await confirmAndSign(
       { ...deps.flow, decode: async () => ({ ok: false, reason: 'unavailable' }) },
-      { session, context, code: job.code, verb: SIGN_VERB, request, style: 'sentences', unreadable: UNREADABLE_COMMUNITY_FACTS, notes: [{ label: 'Payload', value: hexOf(request.payload) }] }
+      { session, context, code: job.code, verb: SIGN_VERB, request, style: 'sentences', finish: finishingAsGiven(request, session), unreadable: UNREADABLE_COMMUNITY_FACTS, notes: [{ label: 'Payload', value: hexOf(request.payload) }] }
     )
+    if (!(signature instanceof Uint8Array)) throw fail('unavailable', 'no provider can answer this call now')
+    return signature
   }
 
   const { confirmUse } = deps

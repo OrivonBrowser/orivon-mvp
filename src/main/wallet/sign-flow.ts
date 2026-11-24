@@ -6,10 +6,12 @@ import { fail } from '../../broker/errors.js'
 import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS } from '../../broker/policy/principal.js'
 import type { AccountRefusal, CipherRequest, CipherResult, SignRequest } from '../../wallet/account.js'
 import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
+import type { PlainValue } from '../../wallet/crypto.js'
 import type { EthDecoderContext } from '../../wallet/eth/eth-decoder.js'
 import { screenPayload } from '../../wallet/policy/sign-screening.js'
 import type { SigningLogEntry } from '../../wallet/signing-log-entry.js'
 import { riskLevelOf } from '../consent/risk-scale.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { AnchoredConfirmation, AskAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
 import type { Confirmation } from '../shell/confirm-sheet/ask-confirmation.js'
 import type { OpenForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
@@ -17,6 +19,7 @@ import type { ConfirmBody, ConfirmExplained, ConfirmFacts, ConfirmRow, ConfirmSp
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
+import type { Finish, Judged } from './answer-finish.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
 import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
@@ -43,6 +46,8 @@ export interface SignFlowDeps {
   /** The registry row of an Account provider, whose panel the sheet may draw. */
   readonly entryOf: (entryId: string) => IntegrationEntry | undefined
   readonly log: { append: (entry: SigningLogEntry) => boolean }
+  /** Counts a lie against the installed Account of the registry row `entryId`, in the fixed words `reason`; the built-in Account has no one to count it against. */
+  readonly strike: (entryId: string, reason: string) => void
   /** Writes a line to the main log, which a report carries; the console's warning when left out. */
   readonly say?: (line: string) => void
   readonly now: () => number
@@ -62,6 +67,8 @@ export interface Common {
 
 export interface SignJob extends Common {
   readonly request: SignRequest
+  /** Judges what the Account answered while the sheet is still open: the wallet's check of the payload type, then the Crypto's finish. */
+  readonly finish: Finish
   readonly style: FactsStyle
   /** What only the wallet knows about a Bitcoin payment. */
   readonly btc?: BtcDecoderContext
@@ -136,7 +143,28 @@ const SEND_ENDED_LINE = 'wallet: a send the person confirmed had ended before it
 /** What the sheet says by default while a send's name is read again, which can take as long as a lookup. */
 export const READING_AGAIN = 'Reading the name again...'
 
+const BAD_ANSWER_LINE = 'wallet: an Account answered a signature that does not match its key, so nothing was signed'
+const BAD_ANSWER_STRIKE = 'answered a signature that does not match its key'
+const REFUSED_ANSWER_LINE = 'wallet: a Crypto refused an answer that passed the wallet\'s check, so nothing was signed'
+
 const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => deps.say ?? ((line) => { console.warn(line) })
+
+/**
+ * What the sheet waits on once the Account answered: the answer's result, or the words for the party that was wrong. An answer the wallet's check refused is the Account's lie, so it leaves a
+ * line, a note for a report and a strike on an installed Account (never the built-in one); a Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing.
+ */
+export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike' | 'entryOf'>, session: Pick<Session, 'address'>, judged: Judged): { readonly ok: true, readonly value: PlainValue } | { readonly ok: false, readonly reason: AccountRefusal } {
+  if (judged.ok) return { ok: true, value: judged.value }
+  if (judged.fault === 'crypto') {
+    saying(deps)(REFUSED_ANSWER_LINE)
+    noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'crypto-refused-answer', detail: 'a Crypto refused an answer that passed the wallet\'s check' })
+    return { ok: false, reason: 'failed' }
+  }
+  saying(deps)(BAD_ANSWER_LINE)
+  noteProblem({ area: 'wallet', summary: refusalWords('bad-signature'), code: 'account-bad-signature', detail: 'the wallet\'s check refused the answer of an Account' })
+  if (deps.entryOf(session.address.accountEntryId)?.builtIn === false) deps.strike(session.address.accountEntryId, BAD_ANSWER_STRIKE)
+  return { ok: false, reason: 'bad-signature' }
+}
 
 const ENDED = Symbol('the call ended')
 
@@ -286,12 +314,12 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   }
 }
 
-/** The signature of a prepared request, once the person confirmed it. */
-export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise<Uint8Array> {
+/** What the Crypto made of the signature of a prepared request (the signature itself for a request no Crypto of the wallet made), once the person confirmed it and the wallet judged the Account's answer. */
+export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise<PlainValue> {
   const { session, context, request } = job
   const reading = await readRequest(deps, job)
   const { spec, place } = await frame(deps, job, reading.facts, reading.risk, reading.score, reading.explained)
-  const signature = await confirmed(deps, {
+  return await confirmed(deps, {
     session,
     context,
     spec,
@@ -302,10 +330,9 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
     ...(job.stillHeld === undefined ? {} : { stillHeld: job.stillHeld }),
     act: async () => {
       const result = await session.account.accountOperate(session.address.accountId, request, { serving: context })
-      return result.ok ? { ok: true, value: result.signature } : result
+      return result.ok ? answered(deps, session, await job.finish(result.signature)) : result
     }
   })
-  return signature
 }
 
 /** The result of a prepared private-message call, once the person confirmed it. The log line holds neither text. */
