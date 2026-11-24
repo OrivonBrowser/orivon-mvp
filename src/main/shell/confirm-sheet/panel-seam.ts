@@ -36,6 +36,8 @@ export interface PanelHooks {
    * resolves to the id of the one the person connected, or null. At most one strip is open per sheet; a second asked while it is open is cancelled.
    */
   readonly chooseDevice: (spec: DeviceChoice) => Promise<string | null>
+  /** The browser has answered the panel's camera request (true), or the camera ended with the panel (false): the band over the panel says so, in the shell's own words. */
+  readonly camera: (on: boolean) => void
   readonly key: () => void
   /** The keyboard goes back to the sheet's own frame. */
   readonly leave: () => void

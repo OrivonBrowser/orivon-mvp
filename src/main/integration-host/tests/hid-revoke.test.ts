@@ -43,4 +43,21 @@ describe('ending what a device grant opened', () => {
     revocation.settle()
     expect(end).toHaveBeenCalledTimes(2)
   })
+
+  it('serves each grant on its own: an Account that loses its camera and keeps its devices is ended once, by the camera\'s revocation alone', () => {
+    let usb: string[] = [LEDGER]
+    let camera: string[] = [LEDGER]
+    const endUsb = vi.fn()
+    const endCamera = vi.fn()
+    const usbRevocation = createHidRevocation({ holding: () => usb, end: endUsb })
+    const cameraRevocation = createHidRevocation({ holding: () => camera, end: endCamera })
+    camera = []
+    for (const revocation of [usbRevocation, cameraRevocation]) revocation.settle()
+    expect(endUsb).not.toHaveBeenCalled()
+    expect(endCamera).toHaveBeenCalledExactlyOnceWith(LEDGER)
+    usb = []
+    for (const revocation of [usbRevocation, cameraRevocation]) revocation.settle()
+    expect(endUsb).toHaveBeenCalledExactlyOnceWith(LEDGER)
+    expect(endCamera).toHaveBeenCalledTimes(1)
+  })
 })

@@ -356,7 +356,7 @@ mac:
   # The reason macOS shows when a page first asks for the camera or microphone; without one
   # the system ends the process at the request.
   extendInfo:
-    NSCameraUsageDescription: A website or app you open in Orivon is asking to use your camera.
+    NSCameraUsageDescription: A website, app or account you use in Orivon is asking to use your camera.
     NSMicrophoneUsageDescription: A website or app you open in Orivon is asking to use your microphone.
 
 dmg:

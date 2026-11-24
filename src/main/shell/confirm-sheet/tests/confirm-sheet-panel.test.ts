@@ -99,7 +99,7 @@ describe('the sheet with an Account\'s panel in its body', () => {
     opened[0]?.opening.hooks.reject('no')
     expect(answers).toEqual(['reject'])
     expect(closes).toHaveLength(1)
-    expect(Object.keys(opened[0]?.opening.hooks ?? {}).sort()).toEqual(['chooseDevice', 'height', 'key', 'leave', 'reject'])
+    expect(Object.keys(opened[0]?.opening.hooks ?? {}).sort()).toEqual(['camera', 'chooseDevice', 'height', 'key', 'leave', 'reject'])
   })
 
   it('gives the keyboard to the sheet\'s own page when the person leaves the panel', async () => {
@@ -175,6 +175,31 @@ describe('the sheet with an Account\'s panel opened to set the Account up', () =
     void opened[0]?.opening.hooks.chooseDevice({ name: 'Ledger', items: [{ id: '0', title: 'Nano X', sub: 'USB' }] }) // orivon:floating-ok -- the test ends the sheet
     expect(sent.some((message) => message.type === 'strip')).toBe(true)
     handler.closed?.('request')
+  })
+})
+
+describe('the camera a panel turns on', () => {
+  it('is sent to the page under the id of the sheet on screen, on and off, in a signature and in a setup', async () => {
+    for (const spec of [WITH_PANEL, SETUP]) {
+      const { handler, id, opened, sent } = setup(true, spec)
+      handler.request({ type: 'drawn', id })
+      handler.request(REPORT(id))
+      await settle()
+      opened[0]?.opening.hooks.camera(true)
+      opened[0]?.opening.hooks.camera(false)
+      expect(sent.filter((message) => message.type === 'camera')).toEqual([{ type: 'camera', id, on: true }, { type: 'camera', id, on: false }])
+      handler.closed?.('request')
+    }
+  })
+
+  it('is not sent once the sheet is over, so a panel that ends late tells nobody', async () => {
+    const { handler, id, opened, sent } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    handler.closed?.('request')
+    opened[0]?.opening.hooks.camera(true)
+    expect(sent.some((message) => message.type === 'camera')).toBe(false)
   })
 })
 

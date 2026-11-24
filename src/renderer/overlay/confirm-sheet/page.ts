@@ -13,7 +13,7 @@ import { explainBlock } from './explain-view.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { seriesBody } from './series-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asStrip, confirmButtonText, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -101,6 +101,13 @@ function factsStrip (view: ConfirmView): HTMLElement {
   return strip
 }
 
+/** Draws the line over an Account's panel: whose it is, whether its camera is on, and the origin the browser vouches for. */
+function paintBand (band: HTMLElement, name: string, origin: string, cameraOn: boolean): void {
+  const parts = shownByParts(name, origin, cameraOn)
+  band.title = shownByText(name, origin, cameraOn)
+  replaceChildren(band, h('span', { className: 'cs-shownby-name' }, parts.name), parts.camera === undefined ? null : h('span', { className: 'cs-shownby-camera' }, parts.camera), h('span', { className: 'cs-shownby-origin' }, parts.origin))
+}
+
 const WAITING_FOR_PANEL = 'Details from your account appear here when they are ready.'
 const SETUP_NOTE = 'Nothing is signed here.'
 const SETUP_GONE = 'This page could not be shown. Close this and try again.'
@@ -149,6 +156,9 @@ export const confirmSheetPage: OverlayPage = {
     let showing: ConfirmView | undefined
     let slot: HTMLElement | undefined
     let stripHost: HTMLElement | undefined
+    let band: HTMLElement | undefined
+    /** Main has answered the shown panel's camera request and the panel has not ended. Only main's word sets it. */
+    let cameraOn = false
     let stripEl: HTMLElement | undefined
     let stripTimer: ReturnType<typeof setTimeout> | undefined
     let slotObserver: ResizeObserver | undefined
@@ -279,6 +289,7 @@ export const confirmSheetPage: OverlayPage = {
       slotObserver = undefined
       slot = undefined
       stripHost = undefined
+      band = undefined
       clearStrip()
       root.className = 'cs'
       root.dataset['phase'] = view.phase
@@ -307,13 +318,13 @@ export const confirmSheetPage: OverlayPage = {
         root.style.setProperty('--cs-label', `${String(panel.label)}px`)
         root.style.setProperty('--cs-foot', `${String(panel.foot)}px`)
         root.style.setProperty('--cs-height', `${String(panel.height)}px`)
-        const label = shownByText(panel.name, view.body.origin)
-        const parts = shownByParts(panel.name, view.body.origin)
+        band = h('p', { className: 'cs-shownby' })
+        paintBand(band, panel.name, view.body.origin, cameraOn)
         slot = h('div', { className: 'cs-body-slot' }, h('p', { className: 'cs-body-wait' }, WAITING_FOR_PANEL))
         stripHost = h('div', { className: 'cs-strip-host' })
         replaceChildren(root,
           h('div', { className: 'cs-top' }, ...top()),
-          h('p', { className: 'cs-shownby', title: label }, h('span', { className: 'cs-shownby-name' }, parts.name), h('span', { className: 'cs-shownby-origin' }, parts.origin)),
+          band,
           panelBody(view, slot, stripHost),
           footer(view, view.phase, view.failure))
         slotObserver = new ResizeObserver(reportFrame)
@@ -358,9 +369,15 @@ export const confirmSheetPage: OverlayPage = {
           bound(room)
         }
       }
+      const camera = asCamera(event)
+      if (camera !== undefined && camera.id === showing.id && showing.panel !== undefined && showing.body.kind === 'integration') {
+        cameraOn = camera.on
+        if (band !== undefined) paintBand(band, showing.panel.name, showing.body.origin, cameraOn)
+      }
       if (type === 'no-panel') {
         const { id, noRoom } = event as { id?: unknown, noRoom?: unknown }
         if (id === showing.id && showing.panel !== undefined) {
+          cameraOn = false
           const { panel: _gone, ...rest } = showing
           draw({ ...rest, body: { kind: 'shell' }, ...(noRoom === true ? { noRoom: true as const } : {}) })
         }
@@ -384,6 +401,8 @@ export const confirmSheetPage: OverlayPage = {
     return {
       shown (payload) {
         if (!isConfirmView(payload)) { overlay.close(); return }
+        // A show opens the panel afresh, and a panel opens with its camera off.
+        cameraOn = false
         draw(payload)
       }
     }
