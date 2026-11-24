@@ -17,10 +17,12 @@ import type { FindingKind } from '../publish-scan/types.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import type { AnnounceStats, VerdictKind } from './stats.js'
-import { failedWith, outcomeOf, refused, stop, stopped } from './call-end.js'
+import { PAUSED_WORDS, failedWith, outcomeOf, refused, stop, stopped } from './call-end.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
 import type { PinningSide } from './pin-after-announce.js'
 import { lifetimeAsked } from './name-lifetime.js'
+import { createNameKeeping } from './name-keeping.js'
+import type { NameKeeping } from './name-keeping.js'
 import { sendBack } from './reach-source.js'
 import type { ReachSource } from './reach-source.js'
 import { createReachWatch } from './reach-watch.js'
@@ -29,8 +31,7 @@ import { YesBook } from './yes-book.js'
 
 /** What the announcer says of a call it stopped because visitors have no way to reach this computer. A page is told only `unavailable`: the router fixes an error's words by its code. */
 export const NO_WAY_WORDS = 'publishing needs a way to be reached: turn on Open a port for published sites in Settings, under Web3, or set a relay there'
-/** What the announcer says of a call it stopped because the person switched announcing off. A page is told only `unavailable`: the router fixes an error's words by its code. */
-export const PAUSED_WORDS = 'announcing is switched off: turn on Keep published sites announced in Settings, under Web3'
+export { PAUSED_WORDS } from './call-end.js'
 /** How long the preview a sheet's link opens may take to open. */
 const PREVIEW_MS = 15_000
 /** The most paths a verdict names, and the longest path: what the standard declares. */
@@ -121,7 +122,7 @@ export interface AnnouncerDeps {
   readonly pinning?: PinningSide | undefined
 }
 
-export interface Announcer {
+export interface Announcer extends NameKeeping {
   provide: (call: AnnounceCall, cid: string) => Promise<Announced>
   unprovide: (call: AnnounceCall, cid: string) => Promise<boolean>
   published: (call: AnnounceCall) => Promise<PublishedList>
@@ -129,7 +130,7 @@ export interface Announcer {
    * The addresses this computer published for `call.caller`, to be told apart from one it did not: `ipns://` for each key it made and `ipfs://` for each folder it announced.
    * Not counted in the report: a name change that finds none shows its warning and goes on.
    */
-  addresses: (call: AnnounceCall) => Promise<readonly string[]>
+  publishedAddresses: (call: AnnounceCall) => Promise<readonly string[]>
   keyCreate: (call: AnnounceCall, label: string) => Promise<{ readonly label: string, readonly name: string }>
   /** `lifetime` is the seconds the record stays valid, when the page named one: the node's default when it did not. */
   namePublish: (call: AnnounceCall, label: string, cid: string, lifetime?: number) => Promise<Named>
@@ -169,10 +170,15 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
   /** Whether visitors have a way to reach this computer: a relay the person named, or the router's port. */
   const hasWay = (): boolean => deps.relaySet() || deps.portOpens?.() === true
 
-  /** Throws `unavailable`, in words that name the missing way or the switch, once the request is known to be well formed and before anything else is asked of anyone. */
+  /** Throws `unavailable`, in words that name the switch, once the request is known to be well formed and before anything else is asked of anyone: what a key and a name need, which reach no one by themselves. */
+  function needSwitch (): void {
+    if (!announcing()) stop('paused', 'unavailable', PAUSED_WORDS)
+  }
+
+  /** The same, and in words that name the missing way first: what an announce needs, since it is for visitors to reach this computer. */
   function needWay (): void {
     if (!hasWay()) stop('no-way', 'unavailable', NO_WAY_WORDS)
-    if (!announcing()) stop('paused', 'unavailable', PAUSED_WORDS)
+    needSwitch()
   }
 
   async function ofNode (call: AnnounceCall, publish: IpfsPageOp): Promise<IpfsPublished> {
@@ -319,6 +325,8 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     })
   }
 
+  const nameKeeping = createNameKeeping({ ofNode, providedBy, announcing, changed, stats })
+
   const watchReach = createReachWatch({
     hasWay: () => deps.reach !== undefined && hasWay(),
     settled: () => deps.reach?.settled() ?? true,
@@ -334,6 +342,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
 
   return {
     yes,
+    ...nameKeeping,
 
     async provide (call, raw) {
       try {
@@ -417,7 +426,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
       }
     },
 
-    async addresses (call) {
+    async publishedAddresses (call) {
       const keys = await keysOf(call)
       const pins = await deps.verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
       const roots = pins.ok ? pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES) : []
@@ -428,7 +437,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     async keyCreate (call, label) {
       try {
         if (!KEY_LABEL.test(label)) return refused()
-        needWay()
+        needSwitch()
         const answer = await ofNode(call, { op: 'key-create', label })
         if (answer.op !== 'key-create') return failedWith('unavailable')
         stats.keyed('made')
@@ -446,7 +455,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const cid = canonicalCid(raw) ?? refused()
         const lifetimeSeconds = lifetimeAsked(lifetime)
         if (lifetimeSeconds === 'invalid') return refused()
-        needWay()
+        needSwitch()
         // Only the caller's own key, and only a folder in its own space: anything else is as unknown as one never made or imported.
         if (!(await keysOf(call)).some((key) => key.label === label)) return refused()
         if (!await keeps(call, cid)) return refused()

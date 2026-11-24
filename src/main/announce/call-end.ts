@@ -15,6 +15,9 @@ export function stop (outcome: ThrownOutcome, code: OrivonError['code'], message
   throw error
 }
 
+/** What the announcer says of a call it stopped because the person switched announcing off. A page is told only `unavailable`: the router fixes an error's words by its code. */
+export const PAUSED_WORDS = 'announcing is switched off: turn on Keep published sites announced in Settings, under Web3'
+
 export const refused = (): never => stop('invalid', 'invalid', 'the request was refused')
 export const stopped = (): never => stop('stopped', 'unavailable', 'the call ended before anything was announced')
 

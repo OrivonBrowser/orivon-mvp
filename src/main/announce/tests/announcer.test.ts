@@ -378,15 +378,15 @@ describe('addresses', () => {
     state.provided[SITE] = [{ cid: CID, announced: 1_700_000_000_000 }, { cid: OTHER, announced: null }]
     state.keys[SITE] = [{ label: 'site', name: NAME, cid: null, sequence: null, published: null }]
     state.keys[OTHER_SITE] = [{ label: 'other', name: 'k51qzi5uqu5dh1111111111111111111111111111111111111111111', cid: null, sequence: null, published: null }]
-    expect(await announcer.addresses(callOf())).toEqual([`ipns://${NAME}`, `ipfs://${CID}`, `ipfs://${OTHER}`])
+    expect(await announcer.publishedAddresses(callOf())).toEqual([`ipns://${NAME}`, `ipfs://${CID}`, `ipfs://${OTHER}`])
   })
 
   it('does not list a folder that is kept but not announced, and asks the node nothing about announcing while no relay is set', async () => {
     const { announcer, state, sent } = setup()
     state.pins[SITE] = [CID]
-    expect(await announcer.addresses(callOf())).toEqual([`ipns://${NAME}`])
+    expect(await announcer.publishedAddresses(callOf())).toEqual([`ipns://${NAME}`])
     const without = setup({ relay: false })
-    expect(await without.announcer.addresses(callOf())).toEqual([`ipns://${NAME}`])
+    expect(await without.announcer.publishedAddresses(callOf())).toEqual([`ipns://${NAME}`])
     expect(without.sent.map((item) => item.op.op)).toEqual(['keys'])
     expect(sent.map((item) => item.op.op)).toEqual(['keys', 'provided'])
   })
@@ -394,7 +394,7 @@ describe('addresses', () => {
   it('answers unavailable when the node cannot say', async () => {
     const { announcer, state } = setup()
     state.nodeFailure = 'unavailable'
-    expect((await rejection(announcer.addresses(callOf()))).code).toBe('unavailable')
+    expect((await rejection(announcer.publishedAddresses(callOf()))).code).toBe('unavailable')
   })
 })
 
@@ -411,14 +411,16 @@ describe('keyCreate', () => {
     expect(stats.reading().keys).toMatchObject({ paused: 1, made: 0 })
   })
 
-  it('refuses a label that is none as invalid, before anything is sent, and says a relay is needed when none is set', async () => {
+  it('refuses a label that is none as invalid, before anything is sent', async () => {
     const { announcer, sent } = setup()
     for (const label of ['', 'a b', 'x'.repeat(65), '../up']) expect((await rejection(announcer.keyCreate(callOf(), label))).code).toBe('invalid')
     expect(sent).toEqual([])
-    const without = setup({ relay: false })
-    const error = await rejection(without.announcer.keyCreate(callOf(), 'site'))
-    expect(error).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
-    expect(without.sent).toEqual([])
+  })
+
+  it('makes a key with no relay and no port: a key reaches no one, so it waits for no way to be reached, as a node run by the site itself would', async () => {
+    const { announcer, sent } = setup({ relay: false, port: false })
+    expect(await announcer.keyCreate(callOf(), 'site')).toMatchObject({ label: 'site' })
+    expect(sent.map(({ op }) => op.op)).toEqual(['key-create'])
   })
 })
 
@@ -447,10 +449,12 @@ describe('namePublish: the same order of checks, and only for the caller\'s own 
     }
   })
 
-  it('answers unavailable in words that name the relay when none is set, and names nothing', async () => {
-    const { announcer, sent } = setup({ relay: false })
-    expect(await rejection(announcer.namePublish(callOf(), 'site', CID))).toMatchObject({ code: 'unavailable', message: NO_WAY_WORDS })
-    expect(sent).toEqual([])
+  it('needs no relay and no port to name a folder: the yes of the person is asked as for any folder not announced yet, and that yes is what opens the port', async () => {
+    const { announcer, events } = setup({ relay: false, port: false })
+    expect(await announcer.namePublish(callOf(), 'site', CID)).toMatchObject({ verdict: 'ok' })
+    const order = ['check', 'ask', 'open-port', 'node:name-publish'].map((event) => events.indexOf(event))
+    expect(order.every((index) => index >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((first, second) => first - second))
   })
 
   it('names nothing while announcing is switched off, in the words of that', async () => {

@@ -28,6 +28,11 @@ export function createIpfsAnnounceProvider (announcer: Announcer, env: BuiltinEn
         case 'keyCreate': return await announcer.keyCreate(call, args[0] as string)
         // Only IPFS_0_3 takes the options of a name's record: IPFS_0_2's module has two arguments and stays as it was.
         case 'namePublish': return await announcer.namePublish(call, args[0] as string, args[1] as string, code === 'IPFS_0_3' ? (args[2] as { readonly lifetime?: number } | undefined)?.lifetime : undefined)
+        case 'namePut': return await announcer.namePut(call, args[0] as string, args[1] as Uint8Array, (args[2] as { readonly every?: number } | undefined)?.every)
+        case 'nameKept': return await announcer.nameKept(call)
+        case 'nameUnkeep': return await announcer.nameUnkeep(call, args[0] as string)
+        case 'keys': return await announcer.keys(call)
+        case 'peerAddresses': return await announcer.peerAddresses(call)
         default: throw fail('unavailable', 'no provider can answer this call now')
       }
     }

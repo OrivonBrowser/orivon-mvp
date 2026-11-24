@@ -23,6 +23,7 @@ import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isProtocolAsk } from './protocol-call-check.js'
 import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
+import { isHeldNames } from './held-names-check.js'
 import { isNamePayToAnswer } from './name-pay-to-reply.js'
 import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
@@ -450,6 +451,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'
     case 'names-kept': return isCount(message['count'])
+    case 'names-held': return isHeldNames(message['held'])
     case 'shell-serves-applied': return isCount(message['seq'])
     case 'node-traffic': return typeof message['node'] === 'string' && isCount(message['active']) && isCount(message['bytes'])
     case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])

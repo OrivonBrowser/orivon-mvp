@@ -25,6 +25,7 @@ import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { installNameRecords } from '../names/install-name-records.js'
 import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
 import type { PortWay } from '../announce/install-announcer.js'
+import { keptNames } from '../announce/kept-names-store.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
 import { installIpfsPackage } from '../../packages/ipfs/main/index.js'
@@ -130,6 +131,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   }
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier, retirementsOf, answeredByMode)
+  // The names sites keep put again are read before the host starts and handed to it, so a start puts them once the node is ready.
+  keptNames.open(profileFolder, ctx.privateSession)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
   const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.

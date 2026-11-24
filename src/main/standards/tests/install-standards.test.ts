@@ -131,9 +131,11 @@ describe('installing the standards', () => {
     const cid = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
     expect(standards.useRouter.hasProvider('IPFS_0_2', SITE)).toBe(true)
     expect(await code(standards.useRouter.call(call('IPFS_0_2', 'provide', [cid]), never))).toBe('unavailable')
-    expect(await code(standards.useRouter.call(call('IPFS_0_2', 'keyCreate', ['site']), never))).toBe('unavailable')
     expect(await code(standards.useRouter.call(call('IPFS_0_2', 'provide', ['not a content id']), never))).toBe('invalid')
     expect(verifier.verifierIpfsPublish).not.toHaveBeenCalled()
+    // A key reaches no one, so it waits for no way to be reached: the node is asked to make it, and nothing is announced.
+    await code(standards.useRouter.call(call('IPFS_0_2', 'keyCreate', ['site']), never))
+    expect(vi.mocked(verifier.verifierIpfsPublish).mock.calls.map((made) => made[1])).toEqual([{ op: 'key-create', label: 'site' }])
   })
 
   it('refuses to run before the standards have started, and a second time', () => {

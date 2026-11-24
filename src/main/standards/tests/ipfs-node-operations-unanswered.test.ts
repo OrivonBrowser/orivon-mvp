@@ -1,5 +1,6 @@
-// The operations IPFS_0_3 gained (block, providers, nameRecord, namePut, nameKept, nameUnkeep, keys, peerAddresses) have no provider yet: the router answers each
-// `unavailable`, the built-in providers ask the node and the announcer nothing for it, and IPFS_0_2 and IPFS_0_1 never held them.
+// The operations IPFS_0_3 gained that the node's own provider does not answer yet (block, providers, nameRecord) have none: the router answers each
+// `unavailable`, the built-in providers ask the node and the announcer nothing for it, and IPFS_0_2 and IPFS_0_1 never held them. The announcer answers namePut, nameKept,
+// nameUnkeep, keys and peerAddresses (`ipfs-announce-names.test.ts`); the vectors of the arguments below keep covering them.
 import { describe, expect, it } from 'vitest'
 import { topLevel } from '../../../standards/call-context.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -18,8 +19,7 @@ const never = new AbortController().signal
 
 /** Every function the node's own operations added, with arguments that fit its shape, so each call reaches the providers. */
 const ADDED: ReadonlyArray<readonly [string, unknown[]]> = [
-  ['block', [CID]], ['block', [CID, { network: true }]], ['providers', [CID]], ['providers', [CID, { timeoutMs: 1000, max: 1 }]], ['nameRecord', [NAME]],
-  ['namePut', [NAME, new Uint8Array(10)]], ['namePut', [NAME, new Uint8Array(10), { every: 3600 }]], ['nameKept', []], ['nameUnkeep', [NAME]], ['keys', []], ['peerAddresses', []]
+  ['block', [CID]], ['block', [CID, { network: true }]], ['providers', [CID]], ['providers', [CID, { timeoutMs: 1000, max: 1 }]], ['nameRecord', [NAME]]
 ]
 
 /** An object that records every member asked of it and answers each with a function that fails: the node and the announcer, which no call here may reach. */
@@ -57,7 +57,7 @@ async function failure (promise: Promise<unknown>): Promise<string> {
 }
 
 describe('the operations a node offers that nothing answers yet', () => {
-  it('are unavailable through the router, in the read group the node answers and in the address and publish groups the announcer does', async () => {
+  it('are unavailable through the router, whichever provider is asked', async () => {
     const { ask } = build()
     for (const [fn, args] of ADDED) expect(await failure(ask('IPFS_0_3', fn, args)), fn).toBe('unavailable')
   })

@@ -3,7 +3,7 @@
 
 import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import type { MappingState, PunchFailure, PunchState } from '../../../protocols/ipfs-node/reach.js'
-import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
+import type { IpfsKept, IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
 import type { CodeFailure, HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { PreviewAsk } from '../../preview/preview-ports.js'
 import type { GateContext, PublishVerdict } from '../../publish-scan/gate.js'
@@ -16,6 +16,7 @@ import { NOT_NOW, PUBLISH } from '../yes-sheet.js'
 export const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 export const OTHER = 'bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy'
 export const NAME = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+export const PEER = '12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 export const SITE = 'site:https://a.example'
 export const OTHER_SITE = 'site:https://b.example'
 
@@ -72,6 +73,12 @@ export interface Setup {
     /** What each caller has announced, with when a peer took the record. */
     provided: Record<string, IpfsProvided[]>
     keys: Record<string, IpfsKey[]>
+    /** The names each caller keeps put again, as the host lists them. */
+    kept: Record<string, IpfsKept[]>
+    /** What the host answers a put of a record: a put that is done, with two peers, unless a test says otherwise. */
+    putAnswer: Extract<IpfsPublished, { readonly op: 'name-put' }> | undefined
+    /** The node's peer id and the addresses it can be dialled at, as the host answers them. */
+    peer: { peer: string, addresses: string[] }
     pinsFailure: CodeFailure | undefined
     nodeFailure: CodeFailure | undefined
     askBefore: boolean
@@ -114,6 +121,9 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     pins: { [SITE]: [CID], [OTHER_SITE]: [CID, OTHER] },
     provided: {},
     keys: { [SITE]: [{ label: 'site', name: NAME, cid: null, sequence: null, published: null }] },
+    kept: {},
+    putAnswer: undefined,
+    peer: { peer: PEER, addresses: [`/ip4/93.184.216.34/tcp/4821/p2p/${PEER}`] },
     pinsFailure: undefined,
     nodeFailure: undefined,
     askBefore: true,
@@ -150,6 +160,22 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
         if (key === undefined) return failed('not-found')
         return published({ op: 'name-publish', name: key.name, cid: op.cid, sequence: 1, peers: 2 })
       }
+      case 'name-put': {
+        const answer: Extract<IpfsPublished, { readonly op: 'name-put' }> = state.putAnswer ?? { op: 'name-put', verdict: 'ok', sequence: 4, validUntil: 1_900_000_000_000, checked: 'network', put: 'done', peers: 2 }
+        if (answer.verdict === 'ok' && op.every !== undefined) {
+          const rows = state.kept[caller] ?? (state.kept[caller] = [])
+          rows.splice(0, rows.length, ...rows.filter((row) => row.name !== op.name), { name: op.name, value: '/ipfs/' + CID, validUntil: answer.validUntil, every: op.every, ...(answer.sequence !== undefined && { sequence: answer.sequence }) })
+        }
+        return published(answer)
+      }
+      case 'name-kept': return published({ op: 'name-kept', kept: [...(state.kept[caller] ?? [])] })
+      case 'name-unkeep': {
+        const rows = state.kept[caller] ?? []
+        const had = rows.some((row) => row.name === op.name)
+        state.kept[caller] = rows.filter((row) => row.name !== op.name)
+        return published({ op: 'name-unkeep', kept: had })
+      }
+      case 'peer-addresses': return published({ op: 'peer-addresses', ...state.peer })
     }
   }
   const announcer = createAnnouncer({

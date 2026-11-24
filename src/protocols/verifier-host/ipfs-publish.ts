@@ -12,6 +12,9 @@ import type { PunchState } from '../ipfs-node/reach.js'
 import { KEYS_HEADER } from '../ipfs-node/protocol.js'
 import { CODE_PARTITION, canonicalCid, codeFailure } from './code-reads.js'
 import { fail, isCount, isFailure, jsonOf, prepare, statusFailure } from './ipfs-keep.js'
+import { ipfsNames, isNameOp } from './ipfs-names.js'
+import type { NameOp } from './ipfs-names.js'
+import type { SiteNames } from './ipns-keeping.js'
 import type { Feature, KeepDeps, Prepared } from './ipfs-keep.js'
 import { KEY_LABEL, KEY_MODES, MAX_KEYS, MAX_NAME_LIFETIME_SECONDS, MAX_ORIGIN, MAX_ORIGINS, MAX_PROVIDED } from './keep-protocol.js'
 import type { IpfsKey, IpfsProvided, IpfsPublishOp, IpfsPublished, IpfsPublishing, IpfsPunching, KeyMode } from './keep-protocol.js'
@@ -118,7 +121,7 @@ function listOf<T> (items: unknown, read: (item: unknown) => T | undefined, max:
 }
 
 /** Sends one operation to the node and reads its answer. `ready` is the node, up and able to do what the operation needs. */
-async function send (publish: IpfsPublishOp, ready: Prepared): Promise<CodeReply<{ published: IpfsPublished }>> {
+async function send (publish: Exclude<IpfsPublishOp, NameOp>, ready: Prepared): Promise<CodeReply<{ published: IpfsPublished }>> {
   const get = async (path: string): Promise<Response> => await ready.write(`${ready.endpoint}${path}`, { method: 'GET', headers: ready.headers, signal: ready.signal })
   const post = async (path: string, body: unknown): Promise<Response> => await ready.write(`${ready.endpoint}${path}`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ready.signal })
   switch (publish.op) {
@@ -205,10 +208,11 @@ function headersOf (request: Publish, ready: Prepared, deps: KeepDeps): Readonly
   return salt === undefined ? undefined : { ...ready.headers, [KEYS_HEADER]: keyScopeOf(salt, request.keys) }
 }
 
-export async function ipfsPublish (request: Publish, deps: KeepDeps, cancelled?: AbortSignal): Promise<CodeReply<{ published: IpfsPublished }>> {
+export async function ipfsPublish (request: Publish, deps: KeepDeps, cancelled?: AbortSignal, names?: SiteNames): Promise<CodeReply<{ published: IpfsPublished }>> {
   const { publish } = request
   const refused = refusal(request)
   if (refused !== undefined) return fail('refused', refused)
+  if (isNameOp(publish)) return await ipfsNames(request, deps, names, cancelled)
   const ready = await prepare(deps, request.partition, request.route, needs(publish), cancelled, request.deadlineMs)
   if (isFailure(ready)) return ready
   const headers = headersOf(request, ready, deps)

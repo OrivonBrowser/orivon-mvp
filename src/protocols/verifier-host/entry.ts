@@ -109,6 +109,10 @@ function main (): void {
       host?.then((running) => { running.ipfsKeepNames(message.on) }, () => {})
       return
     }
+    if (message.type === 'ipfs-site-names') {
+      host?.then((running) => { running.ipfsSiteNames(message.on) }, () => {})
+      return
+    }
     if (message.type === 'name-schemes') {
       host?.then((running) => { running.nameSchemes(message.schemes) }, () => {})
       return

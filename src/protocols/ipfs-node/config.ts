@@ -28,10 +28,10 @@ export const KEY_SECRET = /^(?:[0-9a-f]{2}){16,64}$/
 export const DELEGATED_ROUTERS = ['https://delegated-ipfs.dev/routing/v1', 'https://cid.contact/routing/v1'] as const
 
 /** The size of the node's block store, in bytes. The pins of every partition together may hold half of it, which is the budget `PIN_CAP_BYTES` is a share of. */
-export const STORE_CAP_BYTES = 1024 * 1024 * 1024
+export const STORE_CAP_BYTES = 8 * 1024 * 1024 * 1024
 
-/** What one partition's pins may hold, in bytes: a sixteenth of the budget all partitions' pins share, so one site that keeps as much as it may leaves room for fifteen others. A node only has the flag when it advertises pinning. */
-export const PIN_CAP_BYTES = 32 * 1024 * 1024
+/** What one partition's pins may hold, in bytes: an eighth of the budget all partitions' pins share, so one site that keeps as much as it may leaves room for seven others. A node only has the flag when it advertises pinning. */
+export const PIN_CAP_BYTES = 512 * 1024 * 1024
 
 /** The mode a config names; a start that names none, or one this build does not know, asks the network only: the choice that tells no service anything. */
 export function routingModeOf (options: LocalNodeConfig['options']): RoutingMode {
