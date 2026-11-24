@@ -83,6 +83,22 @@ describe('what an integration\'s page reads of the browser', () => {
     }
   })
 
+  it('says a row is switched off when the provider that answers for it says so, the fact the consent sheet reads, and for no other row', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    service.seedBuiltIns([builtIn('helios', 'network-node', 'ETH_NET_0_1_READONLY', { provides: ['ETH_NET_0_1_READONLY'] })])
+    expect(service.install(installed(nodeDeclaration('mine', ['ETH_NET_0_1_READONLY']), 'ETH_NET_0_1_READONLY')).ok).toBe(true)
+    const [helios, mine] = service.entries()
+    let off = true
+    const provider = (id: string, switchedOff?: () => boolean) => ({ id, codes: ['ETH_NET_0_1'], ...(switchedOff === undefined ? {} : { switchedOff }) })
+    const held = [provider(providerIdOf(helios as never), () => off), provider(providerIdOf(mine as never))]
+    const providers = { held: (code: string) => code === 'ETH_NET_0_1' ? held : [] }
+    const facts = detailFactsOf(sources({ standards: { ...sources().standards, providers } as unknown as DetailFactsSources['standards'] }))
+    expect(facts.switchedOff?.(helios as never)).toBe(true)
+    expect(facts.switchedOff?.(mine as never)).toBe(false)
+    off = false
+    expect(facts.switchedOff?.(helios as never)).toBe(false)
+  })
+
   it('has no score to ask for without the lookup, and no site grants before the broker starts', () => {
     const facts = detailFactsOf(sources())
     expect(facts.scoreOf).toBeUndefined()

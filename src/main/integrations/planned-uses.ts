@@ -53,6 +53,13 @@ export interface PlannedUse {
 }
 
 /**
+ * An integration's own reason for a row of the install and update questions, led by its name and quoted, so it never reads as the browser's
+ * words. One form for a code's use and a server's need. The declaration's text has been read as one clean line (`loader/manifest/integrations.ts`)
+ * and the question cleans it again with the rest of the row (`cleanText`). Empty for a reason that is blank.
+ */
+export const integrationSays = (name: string, why: string): string => why.trim() === '' ? '' : `${name} says: "${why}"`
+
+/**
  * Whether a group only reads. The core asks nothing of an AI agent that calls a group of such a section (`AGENT_FLOORS` is `free`: it does not
  * write, share, spend or reach an Account), and the functions of the group are known to put nothing on a network. A read that can send what it
  * read out (`sends`) still only reads; a group the browser has no verdict on is not known to.

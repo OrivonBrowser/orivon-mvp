@@ -115,6 +115,30 @@ describe('the names of a developer run, where the bridge carries the setting', (
   })
 })
 
+describe('the names the launch\'s own resolver rules map to an address that is not public, where the bridge carries the setting', () => {
+  it('are bypassed by the bridge\'s config beside a developer run\'s names, each once', async () => {
+    const { mirror } = setup({ kind: 'unsupported' }, { source: 'kde', developerHosts: ['app.eth'], launchMapped: ['plain.test', 'app.eth', 'other.test'] })
+    await mirror.start()
+    expect(mirror.config()).toEqual({ ...BRIDGE, proxyBypassRules: '<-loopback>;app.eth;plain.test;other.test' })
+    expect(mirror.isBridge(mirror.config())).toBe(true)
+    mirror.stop()
+  })
+
+  it('are listed in the bypass only as plain hosts, so that nothing of the list\'s own syntax rides in on one', async () => {
+    const { mirror } = setup({ kind: 'unsupported' }, { source: 'kde', launchMapped: ['plain.test', '*.test', 'a;b.test', '<local>', 'host.test:8080'] })
+    await mirror.start()
+    expect(mirror.config()).toEqual({ ...BRIDGE, proxyBypassRules: '<-loopback>;plain.test' })
+    mirror.stop()
+  })
+
+  it('leave an ordinary run\'s config as it is, the loopback alone', async () => {
+    const { mirror } = setup({ kind: 'unsupported' }, { source: 'kde', launchMapped: [] })
+    await mirror.start()
+    expect(mirror.config()).toEqual(BRIDGE)
+    mirror.stop()
+  })
+})
+
 describe('switching between the copy and the bridge', () => {
   it('moves the sessions to the bridge when a setting the mirror copied turns into one it does not, and back when it can be copied again', async () => {
     const { mirror, world } = setup(MANUAL, { answer: PROXY })

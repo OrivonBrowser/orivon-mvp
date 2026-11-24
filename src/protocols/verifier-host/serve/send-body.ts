@@ -9,6 +9,7 @@ import type { GatheredFile } from '../../resolution/providers.js'
 import { DDOC_MISMATCH, FAILURE_HEADER } from '../../../loader/fetch/content-root.js'
 import { MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import type { BufferBudget } from './buffer-budget.js'
+import { cutOff } from './client-left.js'
 import { checkLeaf, sliceChunks } from './leaf-check.js'
 import { readWithRetries } from './retry.js'
 import type { RoutePace } from '../../route-pace.js'
@@ -97,7 +98,7 @@ async function writeChunks (res: ServerResponse, chunks: Iterable<Uint8Array> | 
  */
 async function writeBufferedChunks (res: ServerResponse, chunks: Uint8Array[], deadlineMs: number): Promise<boolean> {
   const timer = setTimeout(() => {
-    res.destroy(new Error('the client did not finish reading this response within the deadline'))
+    cutOff(res, new Error('the client did not finish reading this response within the deadline'))
   }, deadlineMs)
   timer.unref()
   try {
@@ -153,7 +154,7 @@ export async function sendBody (res: ServerResponse, status: number, headers: Re
   try {
     return await writeChunks(res, file.body, bytes)
   } catch (error) {
-    res.destroy(error instanceof Error ? error : new Error(String(error)))
+    cutOff(res, error instanceof Error ? error : new Error(String(error)))
     return false
   }
 }

@@ -157,7 +157,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   const extensions = ctx.extensions
   if (ctx.integrations === undefined) throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   const integrations = ctx.integrations
-  const replaceUses = replaceUsesFor(ctx, integrations)
+  // The default tunnel Make default sets is written through the settings store, the function the Settings page's own control calls.
+  const replaceUses = replaceUsesFor(ctx, integrations, (kind) => services.settings.set('network.route.kind', kind))
   const health = ctx.integrationHealth
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings', 'package-gui']) }
   const publishToPages = (topic: string, payload: unknown, pages: readonly InternalPageId[]): void => { services.internalPages.publish(topic, payload, pages) }
@@ -281,6 +282,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec),
       scoreMix: { get: () => services.settings.get('web3.scoreMix'), set: (on) => services.settings.set('web3.scoreMix', on).ok },
       agentSwitch: { get: () => services.settings.get('ai.agent'), set: (on) => services.settings.set('ai.agent', on).ok },
+      browserTunnel: () => ({ everywhere: routes.everywhere(), kind: routes.defaultKind() }),
       scoreFilters: {
         isOn: (id) => !filterOffIds(services.settings.get(FILTER_OFF_SETTING)).has(id),
         set: (id, on) => {
@@ -422,8 +424,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   // What the page lists or says of a row follows each of these, the domains found for a proxy included.
   for (const source of [integrations, integrations.grants, services.hidIntegrationDevices, health, foundDomains()]) source?.onChange(integrationsChanged)
   watchWallet(services, ctx)
-  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list; the AI agent list shows `ai.agent`, and the Unpacked view shows `developer.unpackedIntegrations`.
-  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === 'ai.agent' || change.key === 'developer.unpackedIntegrations' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
+  // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list; the AI agent list shows `ai.agent`, the Unpacked view shows `developer.unpackedIntegrations`, and the Tunnel list's path reads the browser's tunnel setting.
+  services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === 'ai.agent' || change.key === 'developer.unpackedIntegrations' || change.key === 'network.tunnel.everywhere' || change.key === 'network.route.kind' || change.key === FILTER_OFF_SETTING) integrationsChanged() })
   services.scoreFilters.onChange(integrationsChanged)
   onVerifierChange(() => { services.internalPages.publish('web3.changed', verifierView(), ['settings']) })
   watchLoadOrder(integrations, () => { services.internalPages.publish('web3.loadOrder', loadOrderFacts(integrations.entries()), ['settings']) })

@@ -106,7 +106,8 @@ it('[app:claude-code-streams-an-answer] an integration that declares LLM_0_1 rea
   expect(fixture.starts()).toHaveLength(1)
   expect(start?.args).toEqual(expect.arrayContaining(['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--strict-mcp-config', '--no-session-persistence']))
   expect(start?.envNames.filter((name) => /^(ANTHROPIC|CLAUDE|AWS|AZURE|GOOGLE|OPENAI|GITHUB|NODE_OPTIONS|ELECTRON)/.test(name)), 'no credential or runtime variable of the browser reaches the program').toEqual([])
-  expect(start?.configMode, 'the file that holds the bridge token is the person\'s alone').toBe(0o600)
+  // Windows has no owner, group and other bits to read back: it reports 0o666 for any file it can write, and a file's access there is its ACL.
+  if (process.platform !== 'win32') expect(start?.configMode, 'the file that holds the bridge token is the person\'s alone').toBe(0o600)
   const entry = (await calls()).at(-1)
   expect(entry).toMatchObject({ provider: CLAUDE_CODE_ID, model: CLAUDE_MODELS[0]?.id, destination: CLAUDE_API_ORIGIN, outcome: 'end' })
 }, QA_TEST_TIMEOUT_MS)
@@ -256,6 +257,7 @@ it('[app:claude-code-slash-commands-never-reach-the-program] a message that begi
 
 it('[app:claude-code-cancel-ends-the-process-and-its-children] an integration that leaves its stream ends the program and the program it started, on this system, and the connection is not marked as failing', async () => {
   fixture.forget()
+  const recorded = (await calls()).length
   const left = await run.chat(asker, 'script:hang', { stopAfter: 1 })
   expect(left.items).toEqual([{ type: 'text', text: 'Starting' }])
   const pid = fixture.starts()[0]?.pid ?? 0
@@ -264,6 +266,8 @@ it('[app:claude-code-cancel-ends-the-process-and-its-children] an integration th
   const child = pidOf(fixture.grandchild)
   expect(await gone(pid), 'the program is gone').toBe(true)
   expect(await gone(child), 'what the program started is gone too').toBe(true)
+  // The call is entered in the ledger once the program is dropped, which ends it on this system and so comes after both are gone.
+  expect(await waitFor(async () => (await calls()).length > recorded), 'the call is entered in the ledger').toBe(true)
   expect((await calls()).at(-1)).toMatchObject({ provider: CLAUDE_CODE_ID, outcome: 'cancelled' })
   expect((await status())?.state, 'the person ending a call says nothing against the connection').toBe('connected')
 }, QA_TEST_TIMEOUT_MS)

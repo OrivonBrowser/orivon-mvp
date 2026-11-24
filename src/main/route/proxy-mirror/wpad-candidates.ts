@@ -2,6 +2,8 @@
 // Windows alone), then `http://wpad.<domain>/wpad.dat` for the DNS domain the computer is in, which Chromium reaches by resolving
 // the one label `wpad` and letting the operating system add its search domains. Pure.
 
+import { getPublicSuffix } from 'tldts'
+
 /** Most addresses one search tries: each is a fetch, in order, until one gives a script. */
 export const MOST_CANDIDATES = 8
 
@@ -14,12 +16,23 @@ function normalised (domain: string): string[] | undefined {
   return domain.length <= 248 && labels.every((label) => LABEL.test(label)) ? labels : undefined
 }
 
-/** The domain and each parent that keeps two labels, as the Windows DNS client devolves its primary suffix; the domain alone where it has one label. Nothing for a text that is no domain. */
+/** Whether anyone may register a name directly under `suffix`: an ICANN suffix or a private one such as `cloudapp.net`. */
+const isPublicSuffix = (suffix: string): boolean => getPublicSuffix(suffix, { allowPrivateDomains: true }) === suffix
+
+/**
+ * The domain, then each parent that keeps two labels, as the Windows DNS client devolves its primary suffix, stopping before a parent that is a public suffix:
+ * `wpad.cloudapp.net` is a name anyone can register, and a script served there would be fetched from an Azure machine whose own suffix ends in `internal.cloudapp.net`.
+ * The domain itself always stays, as the computer names it, so one label is the domain alone. Nothing for a text that is no domain.
+ */
 export function devolved (domain: string): string[] {
   const labels = normalised(domain)
   if (labels === undefined) return []
-  const suffixes: string[] = []
-  for (let from = 0; from < Math.max(labels.length - 1, 1); from += 1) suffixes.push(labels.slice(from).join('.'))
+  const suffixes = [labels.join('.')]
+  for (let from = 1; from < labels.length - 1; from += 1) {
+    const parent = labels.slice(from).join('.')
+    if (isPublicSuffix(parent)) break
+    suffixes.push(parent)
+  }
   return suffixes
 }
 
@@ -39,7 +52,7 @@ export interface WpadFacts {
   readonly dhcp: readonly string[]
   /** The DNS domains the computer is in, in the order the operating system tries them. */
   readonly domains: readonly string[]
-  /** Whether the operating system also tries each parent of a domain that keeps two labels (Windows does, macOS and Linux try the list as it stands). */
+  /** Whether the operating system also tries each parent of a domain that keeps two labels (Windows does, macOS and Linux try the list as it stands); a parent that is a public suffix is never tried. */
   readonly devolve: boolean
 }
 

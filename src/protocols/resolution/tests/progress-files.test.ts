@@ -29,6 +29,25 @@ describe('LoadProgress: the page\'s own files', () => {
     expect(progress.snapshot().files).toEqual({ asked: 2, served: 1, failed: 1, bytes: 0, lastEndedMs: 500 })
   })
 
+  it('counts a file its client closed as cancelled: neither served nor failed, no longer waited for, and its bytes kept', () => {
+    const time = clock()
+    const progress = new LoadProgress(time.now)
+    const left = progress.file('/left.js')
+    const stays = progress.file('/stays.js')
+    left.received(400)
+    time.tick(100)
+    left.cancelled()
+    expect(progress.snapshot().files).toEqual({ asked: 2, served: 0, failed: 0, cancelled: 1, bytes: 400, waiting: '/stays.js', lastEndedMs: 100 })
+    stays.done()
+    expect(progress.snapshot().files).toEqual({ asked: 2, served: 1, failed: 0, cancelled: 1, bytes: 400, lastEndedMs: 100 })
+  })
+
+  it('lists no count of cancelled files while none was cancelled', () => {
+    const progress = new LoadProgress(clock().now)
+    progress.file('/a.js').done()
+    expect(progress.snapshot().files).not.toHaveProperty('cancelled')
+  })
+
   it('counts the files of a load that ended loaded, and keeps its steps as they were', () => {
     const time = clock()
     const progress = new LoadProgress(time.now)
@@ -139,7 +158,9 @@ describe('LoadProgress: the page\'s own files', () => {
     const other = progress.file('/b.js')
     other.failed()
     other.done()
+    other.cancelled()
     expect(progress.snapshot().files).toMatchObject({ asked: 2, served: 1, failed: 1 })
+    expect(progress.snapshot().files).not.toHaveProperty('cancelled')
   })
 
   it('tracks at most 256 files open at once: past it a file is still counted, but never named as waiting', () => {
@@ -157,18 +178,20 @@ describe('LoadProgress: the page\'s own files', () => {
     expect(progress.snapshot().files?.served).toBe(3)
   })
 
-  it('never lets served and failed add up to more than asked', () => {
+  it('never lets served, failed and cancelled add up to more than asked', () => {
     const progress = new LoadProgress(clock().now)
     const handles = Array.from({ length: 400 }, (_, index) => progress.file(`/f${String(index)}.js`))
     for (const [index, handle] of handles.entries()) {
-      if (index % 2 === 0) handle.done()
-      else handle.failed()
+      if (index % 3 === 0) handle.done()
+      else if (index % 3 === 1) handle.failed()
+      else handle.cancelled()
       handle.done()
       handle.failed()
+      handle.cancelled()
     }
     const files = progress.snapshot().files
-    expect(files).toMatchObject({ asked: 400, served: 200, failed: 200 })
-    expect((files?.served ?? 0) + (files?.failed ?? 0)).toBeLessThanOrEqual(files?.asked ?? 0)
+    expect(files).toMatchObject({ asked: 400, served: 134, failed: 133, cancelled: 133 })
+    expect((files?.served ?? 0) + (files?.failed ?? 0) + (files?.cancelled ?? 0)).toBeLessThanOrEqual(files?.asked ?? 0)
   })
 
   it('tells the listeners at each change of the counts and at none that changes nothing', () => {
@@ -203,6 +226,8 @@ describe('openFile', () => {
     const progress = new LoadProgress(clock().now)
     openFile(progress, '/a.js')?.done()
     expect(progress.snapshot().files).toMatchObject({ asked: 1, served: 1 })
+    openFile(progress, '/b.js')?.cancelled()
+    expect(progress.snapshot().files).toMatchObject({ asked: 2, cancelled: 1 })
   })
 
   it('never lets a load that throws change what the server answers', () => {
@@ -211,9 +236,9 @@ describe('openFile', () => {
     }
     expect(() => openFile(new Broken(), '/a.js')?.done()).not.toThrow()
     class BrokenHandle extends LoadProgress {
-      override file (): ReturnType<LoadProgress['file']> { return { received: () => { throw new Error('x') }, done: () => { throw new Error('x') }, failed: () => { throw new Error('x') } } }
+      override file (): ReturnType<LoadProgress['file']> { return { received: () => { throw new Error('x') }, done: () => { throw new Error('x') }, failed: () => { throw new Error('x') }, cancelled: () => { throw new Error('x') } } }
     }
     const handle = openFile(new BrokenHandle(), '/a.js')
-    expect(() => { handle?.received(1); handle?.done(); handle?.failed() }).not.toThrow()
+    expect(() => { handle?.received(1); handle?.done(); handle?.failed(); handle?.cancelled() }).not.toThrow()
   })
 })

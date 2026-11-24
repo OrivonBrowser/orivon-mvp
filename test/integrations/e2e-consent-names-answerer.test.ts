@@ -1,6 +1,6 @@
 // The question a page's first call of `ETH_NET_0_1_READONLY` opens names the provider that would answer it now. The browser's own Ethereum light client is turned off for this run
 // (`ORIVON_ETH_LIGHT_CLIENT=off`, which Integrations shows as "Turned off for this run") and a node loaded from a folder on this computer (test/apps/integrations/eth-node-page/)
-// answers the code, so the question names the folder's node and never the light client that cannot answer.
+// answers the code, so the question and the path over the group's rows name the folder's node and never the light client that cannot answer.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-consent-names-answerer.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -37,6 +37,11 @@ it('[consent-names-answerer] the question for a code names the provider that ans
       check('the node is listed as working', await waitFor(async () => ((await rowNamed(page, 'Chain node').first().locator('.row-health').textContent().catch(() => null)) ?? '').includes('Working')))
       const helios = rowNamed(page, 'Helios').first()
       check(`the light client reads as turned off for this run (${String(await helios.locator('.row-health').textContent().catch(() => null))})`, await waitFor(async () => ((await helios.locator('.row-health').textContent().catch(() => null)) ?? '').includes('Turned off for this run')))
+
+      // The path over the group reads the same fact as the question: the light client is skipped and the folder's node answers.
+      const strip = page.locator('.nodes > .path-strip')
+      check(`the path names the node that answers (${String(await strip.getAttribute('aria-label'))})`, await waitFor(async () => ((await strip.getAttribute('aria-label')) ?? '').endsWith('answered by Chain node.')))
+      check('and says the light client is switched off', await strip.locator('.path-chip.skipped').first().getAttribute('title') === 'Helios is switched off')
 
       await registerBareSite(app, site.origin, 'names-answerer')
       const view = await visit(app, chrome, `${site.origin}/`)

@@ -47,11 +47,13 @@ export interface LoadStep {
 
 /** What the page asked for after its document, counted on the load that served the document. Counts of files, never a list of them. */
 export interface PageFiles {
-  /** Files asked for. Each is served or failed once; `served + failed <= asked`. */
+  /** Files asked for. Each is served, failed or cancelled once; `served + failed + cancelled <= asked`. */
   readonly asked: number
   readonly served: number
   readonly failed: number
-  /** Bytes sent of them, those of a file that failed included. */
+  /** Files whose client closed the request before the body was sent whole (the tab reloaded and asked again): neither served nor failed, and left out of every number a person is shown. Absent while none was. */
+  readonly cancelled?: number
+  /** Bytes sent of them, those of a file that failed or was cancelled included. */
   readonly bytes: number
   /** The path of the latest file asked for that is still being sent. 1-80 characters; absent when none is, or when more than `MAX_OPEN_FILES` are. */
   readonly waiting?: string
@@ -92,7 +94,10 @@ export interface FileHandle {
   /** The bytes sent of the file so far, in all. */
   received: (totalBytes: number) => void
   done: () => void
+  /** The file could not be served: a block missing or not matching its address, a path the site does not hold, a read that timed out. */
   failed: () => void
+  /** The client closed the request before the body was sent whole: nothing about the file failed. */
+  cancelled: () => void
 }
 
 interface Slot {
@@ -136,7 +141,7 @@ const isEnded = (slot: Slot): boolean => slot.state === 'done' || slot.state ===
 const UNNAMED = { by: 'Orivon', label: 'Working' }
 
 const NO_HANDLE: StepHandle = { report: () => {}, done: () => {}, failed: () => {}, skipped: () => {}, asking: () => {}, setLimit: () => {} }
-const NO_FILE: FileHandle = { received: () => {}, done: () => {}, failed: () => {} }
+const NO_FILE: FileHandle = { received: () => {}, done: () => {}, failed: () => {}, cancelled: () => {} }
 
 /** One load's steps. The clock is injected; a listener is told after each change (the caller coalesces), and one that throws is ignored. */
 export class LoadProgress {
@@ -146,7 +151,7 @@ export class LoadProgress {
   private result: 'loaded' | 'failed' | undefined
   private endedAt = 0
   private readonly listeners = new Set<() => void>()
-  private readonly counts = { asked: 0, served: 0, failed: 0, bytes: 0 }
+  private readonly counts = { asked: 0, served: 0, failed: 0, cancelled: 0, bytes: 0 }
   /** The files named as still being sent, the latest asked last. */
   private readonly waiting = new Map<object, string>()
   private lastFileEndedMs: number | undefined
@@ -206,7 +211,7 @@ export class LoadProgress {
     this.changed()
     let sent = 0
     let over = false
-    const end = (how: 'served' | 'failed'): void => {
+    const end = (how: 'served' | 'failed' | 'cancelled'): void => {
       if (over) return
       over = true
       this.waiting.delete(token)
@@ -223,7 +228,8 @@ export class LoadProgress {
         this.changed()
       },
       done: () => { end('served') },
-      failed: () => { end('failed') }
+      failed: () => { end('failed') },
+      cancelled: () => { end('cancelled') }
     }
   }
 
@@ -254,8 +260,10 @@ export class LoadProgress {
 
   private filesSnapshot (): PageFiles {
     const waiting = [...this.waiting.values()].at(-1)
+    const { cancelled, ...counts } = this.counts
     return {
-      ...this.counts,
+      ...counts,
+      ...(cancelled > 0 && { cancelled }),
       ...(waiting !== undefined && { waiting }),
       ...(this.lastFileEndedMs !== undefined && { lastEndedMs: this.lastFileEndedMs })
     }
@@ -394,7 +402,7 @@ export function openFile (progress: LoadProgress | undefined, path: string): Fil
       // The count of files is not the page's load.
     }
   }
-  return { received: (total) => { quietly(() => { handle.received(total) }) }, done: () => { quietly(() => { handle.done() }) }, failed: () => { quietly(() => { handle.failed() }) } }
+  return { received: (total) => { quietly(() => { handle.received(total) }) }, done: () => { quietly(() => { handle.done() }) }, failed: () => { quietly(() => { handle.failed() }) }, cancelled: () => { quietly(() => { handle.cancelled() }) } }
 }
 
 /** A `LoadProgress` for a mount nobody watches (an update check, a cross-check, a page's own fetch of a record): it takes every call and keeps nothing. */

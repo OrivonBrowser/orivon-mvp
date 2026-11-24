@@ -61,6 +61,7 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes 
   const started: Principal[] = []
   const lacks: Array<{ principal: Principal, code: string, missing: readonly string[] }> = []
   const log: string[] = []
+  const levels: string[] = []
   const ctx = {
     integrations: service,
     broker: { use: { handleForPrincipal: () => null, authorizePrincipal: () => { throw new Error('not reached') }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
@@ -86,9 +87,9 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes 
       principalOfPort: () => 'ownerOfPort' in options ? options.ownerOfPort : PRINCIPAL
     }
   } as unknown as SubsystemContext
-  const hosted = createHostedProviders(ctx, standards, (message) => { log.push(message) })
+  const hosted = createHostedProviders(ctx, standards, (message, level) => { log.push(message); levels.push(level ?? 'warn') })
   const row = (id: string) => service.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
-  return { hosted, standards, doc, observers, started, lacks, log, row, service }
+  return { hosted, standards, doc, observers, started, lacks, log, levels, row, service }
 }
 
 describe('the providers of integrations that run in a host of their own', () => {
@@ -202,6 +203,29 @@ describe('the channel of a node an install is testing', () => {
     unnamed.observers[0]?.(TESTED, unnamed.doc.adapter)
     unnamed.doc.deliver({ type: 'ready', provides: [READ] })
     await expect(call(unnamed.hosted)).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('writes what its functions refuse as the install\'s check, and the refusals of the installed integration as failures', async () => {
+    const refuse = async (principal: Principal, expected: boolean) => {
+      const { hosted, doc, observers, log, levels } = setup({ ownerOfPort: principal })
+      const fn = 'chainId'
+      if (expected) hosted.hub.expecting(principal, { provides: [READ], uses: [] })
+      observers[0]?.(principal, doc.adapter)
+      doc.deliver({ type: 'ready', provides: [READ] })
+      const asked = hosted.hub.channelFor(principal).then(async (channel) => await channel.call({ code: 'ETH_NET_0_1', fn, args: [], depth: 1, deadlineAt: Date.now() + 1_000, signal: new AbortController().signal, serves: { caller: 'https://asker.test', depth: 1, deadlineAt: Date.now() + 1_000 } }))
+      asked.catch(() => {})
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      const call = doc.sent.find((message) => (message as { type?: unknown }).type === 'call') as { id: number } | undefined
+      doc.deliver({ type: 'reply', id: call?.id ?? 0, ok: false, code: 'invalid' })
+      await expect(asked).rejects.toMatchObject({ code: 'invalid' })
+      return { log, levels, fn }
+    }
+    const checked = await refuse(TESTED, true)
+    expect(checked.log.filter((line) => line.includes('refused'))).toEqual([`[integration-host] ${TESTED} (install check) ${READ}.${checked.fn} refused (invalid)`])
+    expect(checked.levels.at(-1)).toBe('log')
+    const installedOne = await refuse(PRINCIPAL, false)
+    expect(installedOne.log.filter((line) => line.includes('failed'))).toEqual([`[integration-host] ${PRINCIPAL} ${READ}.${installedOne.fn} failed (invalid)`])
+    expect(installedOne.levels.at(-1)).toBe('warn')
   })
 
   it('leaves the declaration of an installed integration to the registry, and a later expectation of the same principal alone', () => {

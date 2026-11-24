@@ -91,8 +91,9 @@ const UNDESCRIBED = 'A standard this browser does not describe'
 const UNDESCRIBED_RISK: RiskLevel = riskLevelOf(UNDESCRIBED_CODE_RISK)
 const TUNNEL_NAMES = { nym: 'Nym', socks5: 'Your proxy' } as const
 
-export function useFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>): UseFactsOf {
-  const facts = codeFactsOf(standards)
+/** The facts of a group for `origin`: who answers it is read as the router reads it for that site, so the integration the site runs for itself alone is named while it answers. */
+export function useFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>, origin?: string): UseFactsOf {
+  const facts = codeFactsOf(standards, undefined, origin)
   return (code, group) => {
     const described = standards.view.describe(code)
     const entry = facts(code)

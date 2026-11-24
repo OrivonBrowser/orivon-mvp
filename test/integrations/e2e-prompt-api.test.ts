@@ -11,6 +11,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { answerQuestion, answeringWith, questionGone, readAmounts, readQuestion, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+import { readReportPreview } from '../support/report-preview.js'
 import { openSite, readRows } from './code-support.js'
 import { MODEL_CODE, ORIGIN, launchModels, modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
@@ -246,8 +247,9 @@ it('orivon://report states how many sessions were made through LanguageModel and
   let reading: (Tally & { websites: Tally }) | undefined
   let text = ''
   expect(await waitFor(async () => {
-    text = await page.locator('#report-preview').textContent() ?? '{}'
-    reading = (JSON.parse(text) as { diagnostics?: { browser?: { promptApi?: typeof reading } } | null }).diagnostics?.browser?.promptApi
+    const read = await readReportPreview<{ diagnostics?: { browser?: { promptApi?: typeof reading } } | null }>(page)
+    text = read.text
+    reading = read.report?.diagnostics?.browser?.promptApi
     return reading !== undefined
   })).toBe(true)
   expect(Object.keys(reading ?? {}).sort()).toEqual(['prompts', 'refused', 'sessions', 'websites'])

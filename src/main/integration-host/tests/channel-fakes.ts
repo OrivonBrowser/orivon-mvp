@@ -33,6 +33,8 @@ export interface Rig {
   readonly strikes: string[]
   /** The lines the channel wrote to the log about a call that failed. */
   readonly logged: string[]
+  /** The level of each line of `logged`: `warn` unless the channel said it is ordinary news. */
+  readonly levels: string[]
   /** The failure of each ending of the component's background instance the document reported (undefined: it returned). */
   readonly backgroundEnds: Array<string | undefined>
   /** The code and the functions each `lacks` message the document sent named. */
@@ -51,6 +53,8 @@ const canonical = (origin: string): string => {
 
 export interface RigOptions {
   readonly principal?: string
+  /** The host is the one an install tests the integration with. */
+  readonly installCheck?: true
   readonly granted?: boolean
   readonly declared?: ChannelDeps['declared']
   readonly provideWaitMs?: number
@@ -94,6 +98,7 @@ export function rig (options: RigOptions = {}): Rig {
   const sent: ToIntegration[] = []
   const strikes: string[] = []
   const logged: string[] = []
+  const levels: string[] = []
   const backgroundEnds: Array<string | undefined> = []
   const lacks: Rig['lacks'] = []
   const channel = createChannel({
@@ -111,7 +116,8 @@ export function rig (options: RigOptions = {}): Rig {
     functionsOf: (code) => view.functionsFor(code),
     moduleOf: moduleCodeOf,
     strike: (reason) => { strikes.push(reason) },
-    log: (message) => { logged.push(message) },
+    log: (message, level) => { logged.push(message); levels.push(level ?? 'warn') },
+    ...(options.installCheck === true ? { installCheck: true as const } : {}),
     backgroundEnded: (failure) => { backgroundEnds.push(failure) },
     lacks: (code, missing) => { lacks.push({ code, missing }) },
     ...(options.provideWaitMs === undefined ? {} : { provideWaitMs: options.provideWaitMs }),
@@ -120,7 +126,7 @@ export function rig (options: RigOptions = {}): Rig {
     ...(options.agent === undefined ? {} : { agent: options.agent })
   })
   if (options.provide !== false) channel.receive({ type: 'ready', provides: [NET] })
-  return { channel, router, sent, strikes, logged, backgroundEnds, lacks, seen, use, ledger, answerWith: (next) => { answer = next } }
+  return { channel, router, sent, strikes, logged, levels, backgroundEnds, lacks, seen, use, ledger, answerWith: (next) => { answer = next } }
 }
 
 /** The calls the document was sent, in order. */

@@ -1,6 +1,7 @@
 // An integration a site runs for itself alone, with no install: the integrations of its manifest marked `onTheFly` that answer a
 // code the browser has nobody for. The person chooses one in the missing-provider sheet; the choice is remembered for the site, and
-// the integration's host starts on the first call of the site and ends with the site's last page. Nothing here answers anyone but
+// the integration's host starts when the person presses Continue (`startChosen`) or on the first call of the site, whichever comes
+// first, and ends with the site's last page. Nothing here answers anyone but
 // the site (and its own on-the-fly integrations): `providersFor` is the one door the router reads, and it hands a provider out only
 // to a caller in the choice's scope. No Electron: the loader, the pool, the page count and the bundle store come in as functions.
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
@@ -68,6 +69,8 @@ export interface OnTheFlyDeps {
   readonly accountUseOf?: () => readonly Principal[]
   /** The provider that answers for a choice, over the channel of its host. */
   readonly providerFor: (choice: OnTheFlyChoice) => CodeProvider
+  /** Starts the host of `principal` as a call of its site does (`prepare`, then the pool): what `startChosen` runs. Absent, a choice starts nothing until the site's first call. */
+  readonly start?: (principal: Principal) => Promise<void>
   /** What the page of a declaration may provide: each code it declares with the functions the browser lets a page answer. The host fails closed without it. */
   readonly provides: (declaration: Integration) => NonNullable<HostSpec['provides']>
   readonly levelOf: (origin: string) => Promise<ScoreLevel | null | undefined>
@@ -79,6 +82,8 @@ export interface OnTheFly {
   offersFor: (origin: string, code: string) => Promise<readonly OnTheFlyOffer[]>
   /** Remembers the choice of `offer` for `origin`. False when the store did not keep it (the file is left as it is, holds an entry for the site that this build cannot read, or a forget of the site's choices is not finished): the choice then does not stand, and whoever asked must say so; `refused` is told why. */
   choose: (origin: string, offer: OnTheFlyOffer, refused?: (why: string) => void) => boolean
+  /** Starts the host of the integration just chosen, so the site's next call finds it starting or running. Never throws or waits: a failed start is logged once and the next call starts the host as it would have. */
+  startChosen: (origin: string, declarationId: string) => void
   /** Whether the person's choice of `declarationId` for `origin` is kept for exactly the declaration `declarationHash` stands for. */
   chosen: (origin: string, declarationId: string, declarationHash: string) => boolean
   /**
@@ -387,6 +392,11 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
 
     choose (origin, offer, refused) {
       return deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) }, refused)
+    },
+
+    startChosen (origin, declarationId) {
+      const principal = integrationPrincipal(origin, declarationId)
+      if (principal !== null) deps.start?.(principal).catch((error: unknown) => { log(`[on-the-fly] ${principal} did not start when it was chosen, so the site's next call starts it: ${error instanceof Error ? error.message : String(error)}`) })
     },
 
     chosen: (origin, declarationId, declarationHash) => deps.choices.get(origin, declarationId)?.declarationHash === declarationHash,

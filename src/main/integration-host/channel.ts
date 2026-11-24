@@ -22,7 +22,7 @@ import type { CallLines } from './channel-progress.js'
 import { createInboundStream, createOutboundStreams, failureOf } from './channel-streams.js'
 import type { InboundStream, PreparedStream } from './channel-streams.js'
 import type { ChannelAccountDoor, ChannelDeps, InboundCall, IntegrationChannel } from './channel-types.js'
-export type { ChannelAccountDoor, ChannelDeps, ChannelDoors, InboundCall, IntegrationChannel } from './channel-types.js'
+export type { ChannelAccountDoor, ChannelDeps, ChannelDoors, HostLogSink, InboundCall, IntegrationChannel } from './channel-types.js'
 
 /** Calls to the integration, and requests from it, in flight at once. */
 export const MAX_IN_FLIGHT = 32
@@ -57,7 +57,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const agentSteps = createAgentSteps(principal, deps.agent, deps.agentOf, closing.signal, now)
   const waiters = new Set<() => void>()
   const turns = createPostingWindow()
-  const failures = createFailureLog(principal, deps.log, now)
+  const failures = createFailureLog(principal, deps.log, now, deps.installCheck === true)
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
   let provides: readonly string[] = []
@@ -92,14 +92,25 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const providedFor = (code: string, fn: string): string | undefined =>
     provides.find((candidate) => deps.moduleOf(candidate) === code && deps.functionsOf(candidate).includes(fn))
 
-  /** Waits for the document to provide the code, only while the host is young: a later call finds it provided or answers `unavailable`. */
-  async function awaitProvided (code: string, fn: string, deadlineAt: number): Promise<string | undefined> {
-    while (!closed && providedFor(code, fn) === undefined && now() < Math.min(deadlineAt, youngUntil)) {
+  /** Whether the document provided every code its declaration names for the module `code`, so that no later `provide` can add a function of it. */
+  const holdsCode = (code: string): boolean => {
+    const named = declared.provides.filter((candidate) => deps.moduleOf(candidate) === code)
+    return named.length > 0 && named.every((candidate) => provides.includes(candidate))
+  }
+
+  /**
+   * Waits for the document to provide the code, only while the host is young and the asker still wants the answer: a later call finds it provided or is refused. The wait ends at the call's
+   * deadline, when the asker leaves, when the document provides, and when the host is gone; what ended it is read from the call by `notProvided`.
+   */
+  async function awaitProvided (code: string, fn: string, request: InboundCall): Promise<string | undefined> {
+    const { deadlineAt, signal } = request
+    while (!closed && !signal.aborted && !holdsCode(code) && now() < Math.min(deadlineAt, youngUntil)) {
       const until = Math.min(deadlineAt, youngUntil)
       await new Promise<void>((resolve) => {
-        const wake = (): void => { clearTimeout(timer); waiters.delete(wake); resolve() }
+        const wake = (): void => { clearTimeout(timer); signal.removeEventListener('abort', wake); waiters.delete(wake); resolve() }
         const timer = setTimeout(wake, Math.min(until - now(), 2 ** 31 - 1))
         timer.unref?.()
+        signal.addEventListener('abort', wake, { once: true })
         waiters.add(wake)
       })
     }
@@ -109,9 +120,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   function call (request: InboundCall): Promise<unknown> {
     return (async () => {
       if (closed) throw fail('unavailable', 'the host is gone')
-      const target = await awaitProvided(request.code, request.fn, request.deadlineAt)
+      const target = await awaitProvided(request.code, request.fn, request)
       if (closed) throw fail('unavailable', 'the host is gone')
-      if (target === undefined) throw failures.ended(`${request.code}.${request.fn}`, 'unavailable', 'the integration has not provided this code: its document did not call provide for it', 'the integration has not provided this code')
+      if (target === undefined) throw failures.notProvided(`${request.code}.${request.fn}`, request, holdsCode(request.code) ? 'holds-the-code' : youngUntil === Infinity ? 'starting' : 'silent')
       if (request.signal.aborted) throw fail('closed', 'the call is no longer wanted')
       if (pending.size + turns.waiting() >= placesFor(request.lane, MAX_IN_FLIGHT)) throw failures.ended(`${target}.${request.fn}`, 'limit', 'too many calls in flight on this host', 'too many calls in flight on this host')
       let id = 0
