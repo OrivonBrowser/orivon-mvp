@@ -24,7 +24,7 @@ import { promptApiReading } from './prompt-api-hook.js'
 import { buildDiagnostics, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings } from './metered-readings.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
-import { currentChannel, diagnostics } from './diagnostics-runner.js'
+import { currentChannel, diagnostics, mainStalls } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
 import { logReadReading } from './log-read-hook.js'
@@ -130,6 +130,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       privateSession: services.isPrivate,
       tunnels: { tabs: tabChoiceCounts(services.windows) },
       networkService: networkServiceRestart.counts(),
+      mainStalls: mainStalls(),
       systemProxy: mirrorStatus(),
       nameRelay: currentNameRelayStatus(),
       nameRouter: nameRouterReading(),
