@@ -12,7 +12,7 @@ vi.mock('electron', () => ({
   })
 }))
 
-const { createWindowFrame, showWhenReady } = await import('../window-frame.js')
+const { createWindowFrame, showWhenReady, windowMayExceedScreen } = await import('../window-frame.js')
 
 function fakeWindow (): { win: never, order: string[], ready: () => void } {
   const order: string[] = []
@@ -48,6 +48,41 @@ describe('createWindowFrame', () => {
   it('centres at the default size, over which a saved place wins', () => {
     expect(createWindowFrame('/out/main').initialBounds).toEqual({ x: 320, y: 140, width: 1280, height: 800 })
     expect(createWindowFrame('/out/main', { x: 5, y: 6, width: 700, height: 500 }).initialBounds).toEqual({ x: 5, y: 6, width: 700, height: 500 })
+  })
+})
+
+describe('a window taller than the screen', () => {
+  const VARIABLE = 'ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'
+
+  it('is never asked for in a build without the test seams, whatever the variable says', () => {
+    expect(windowMayExceedScreen({ [VARIABLE]: '1' })).toBe(false)
+    process.env[VARIABLE] = '1'
+    try {
+      createWindowFrame('/out/main')
+      expect(created.at(-1)).not.toHaveProperty('enableLargerThanScreen')
+    } finally {
+      delete process.env[VARIABLE]
+    }
+  })
+
+  it('is asked for by a test build when the variable is 1, and by nothing else', async () => {
+    vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
+    vi.resetModules()
+    const seamed = await import('../window-frame.js')
+    try {
+      expect(seamed.windowMayExceedScreen({ [VARIABLE]: '1' })).toBe(true)
+      expect(seamed.windowMayExceedScreen({ [VARIABLE]: '0' })).toBe(false)
+      expect(seamed.windowMayExceedScreen({})).toBe(false)
+      process.env[VARIABLE] = '1'
+      seamed.createWindowFrame('/out/main')
+      expect(created.at(-1)).toMatchObject({ enableLargerThanScreen: true })
+      process.env[VARIABLE] = '0'
+      seamed.createWindowFrame('/out/main')
+      expect(created.at(-1)).not.toHaveProperty('enableLargerThanScreen')
+    } finally {
+      delete process.env[VARIABLE]
+      vi.unstubAllGlobals()
+    }
   })
 })
 
