@@ -1,5 +1,25 @@
-# Design notes: the loopback TLS server
+# `src/protocols/verifier-host/serve/`: design notes
 
-Why the code here has its shape. Read it only when changing one of these decisions; [README.md](README.md) is the map.
+Why things here are as they are. The map of the directory is [`README.md`](README.md); a decision is read here only when it is being changed.
 
-**Every page the verifier writes in place of content says so in `x-orivon-verifier-page`, and nothing else does.** [`error-pages.ts`](error-pages.ts)'s `errorPageHeaders` is the one place the headers of such a page are made (every error page, and the page that says a scheme opens only from a site), and [`gateway-offer.ts`](gateway-offer.ts)'s `answerConsent` sets the same header, as `consent`, on both of its answers. The value is the page's kind, so a reader that is not a tab (`orivon.fetch`) tells a page from a site's content, and the interstitial's kind with it. A site cannot write it: an integration's answer passes `protocol-answer.ts`'s allow-list, which drops every header it does not name, and a file of an app the shell serves has headers the shell chose. The plain-text refusals of the connection itself (`400`, `405`, `409`, `421`, `500`, `503`, and the `403` for a worker script) and the redirects that move an address to its origin carry none: they are statuses, not pages, and a reader takes them as the status they are.
+## Every page the verifier writes in place of content says so in `x-orivon-verifier-page`, and nothing else does
+
+[`error-pages.ts`](error-pages.ts)'s `errorPageHeaders` is the one place the headers of such a page are made (every error page, and the page that says a scheme opens only from a site), and [`gateway-offer.ts`](gateway-offer.ts)'s `answerConsent` sets the same header, as `consent`, on both of its answers. The value is the page's kind, so a reader that is not a tab (`orivon.fetch`) tells a page from a site's content, and the interstitial's kind with it. A site cannot write it: an integration's answer passes `protocol-answer.ts`'s allow-list, which drops every header it does not name, and a file of an app the shell serves has headers the shell chose. The plain-text refusals of the connection itself (`400`, `405`, `409`, `421`, `500`, `503`, and the `403` for a worker script) and the redirects that move an address to its origin carry none: they are statuses, not pages, and a reader takes them as the status they are.
+
+## A page's file its client closed is cancelled, never failed
+
+The files a page asks for after its document are counted on the load of that document ([`page-files.ts`](page-files.ts) says which requests they are), and each ends served, failed or cancelled, once. A tab that reloads (the reload that follows a first visit's grant) closes the requests it still had open, and nothing about those files went wrong. Counted failed, they put "5 failed" on the loading cover of a site where nothing failed, at the moment the person decides whether to trust it.
+
+[`server.ts`](server.ts) therefore counts a file as cancelled when the client closed the connection before the answer was sent whole and this server did not cut it first. [`client-left.ts`](client-left.ts) holds the two halves of that: `cutOff` marks every connection this side ends (a client that does not take a buffered body within the deadline, a streamed body that breaks), and `clientLeft` reads a closed connection that was not marked and whose answer did not finish. A response that ended after its connection was destroyed reads as finished to Node (`writableFinished` is true), so `watchResponse` notes the `finish` event itself.
+
+The rule looks at who closed the request, not at whether the body was complete:
+
+- A path the site does not hold, a block that does not match its address, a read that timed out and a response its client never read before the deadline stay failed.
+- A failure found while the client was still there stays failed, whatever the client does after.
+- A failure found after the client had gone is the client's: nothing was waiting for the answer, and what the read did to fail is not known to be the site's.
+
+A cancelled file is counted apart (`PageFiles.cancelled`) rather than taken out of `asked`, because the counts of a load only grow: main drops a message in which one went down, as an older one arriving late. The words of the loading cover and the counts of a report leave cancelled files out of every number, so a reload reads as neither fetched nor failed.
+
+## The certificate is DER-encoded here
+
+[`certificate.ts`](certificate.ts) is about sixty lines over `node:crypto`; Chromium accepts the certificate by fingerprint alone. `@peculiar/x509` would need a process-global `reflect-metadata` polyfill, in the process that holds every untrusted parser.

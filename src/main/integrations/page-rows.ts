@@ -15,6 +15,7 @@ import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
 import { loadsFromSource } from './builtins/loading.js'
+import { defaultTunnelRow, shownTunnelState } from './builtins/tunnels.js'
 import { codeOfStandardId } from './builtins/standards.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import { linkChoiceOf, linkOpeners } from './link-scheme-rows.js'
@@ -97,6 +98,8 @@ export interface PageRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did: such a row cannot be switched on or made the default. */
   readonly turnedOff?: string
+  /** Set when the provider that answers for the row is switched off now, by the person or by the run: the row stays on, and the router walks past it. */
+  readonly switchedOff?: true
   /** A widget a site offers, kept as a row of the dashboard type: it is never a dashboard a new tab can open. */
   readonly widget?: true
   /** A few words on the row: the node a built-in works through, where an Account keeps its keys, the path an Address list derives. */
@@ -224,6 +227,14 @@ export interface PageGap {
   readonly icon?: string
 }
 
+/** What the Tunnel list reads of the browser's own tunnel setting: whether the whole browser is sent through a tunnel, and which one carries what has no choice of its own. */
+export interface BrowserTunnelFacts {
+  /** `network.tunnel.everywhere`. */
+  readonly everywhere: boolean
+  /** The default tunnel as the routes read it now: an installed tunnel only while one is switched on, else a built-in one. */
+  readonly kind: 'nym' | 'socks5' | 'integration'
+}
+
 export interface PageList {
   readonly rows: readonly PageRow[]
   readonly groups: readonly PageGroup[]
@@ -232,6 +243,8 @@ export interface PageList {
   readonly scoreMix?: boolean
   /** `ai.agent`, when this build has the switch: whether an AI agent may run. Set by the domain, not by `pageList`. */
   readonly agentsOn?: boolean
+  /** The browser's tunnel setting, when this build has it. Set by the domain, not by `pageList`. */
+  readonly browserTunnel?: BrowserTunnelFacts
   /** The vetted icon of each installed integration that has a good one, as a `data:` URL, by row id: one copy for the rows of an integration that lists several keys. Set by the domain, not by `pageList`. */
   readonly icons?: Readonly<Record<string, string>>
   /** The sites records this version cannot read are kept for, with the words that say what they hold and the way out. Set by the domain; absent when none is kept. */
@@ -389,9 +402,11 @@ export function pageList (
   modules: readonly ModuleFacts[],
   healthOf: (entry: IntegrationEntry) => IntegrationHealth = defaultHealth,
   turnedOffOf: (entry: IntegrationEntry) => string | undefined = () => undefined,
-  usesSource: UsesSource = { grantOf: () => undefined }
+  usesSource: UsesSource = { grantOf: () => undefined },
+  tunnelKind?: string
 ): PageList {
   const entries = all.filter((entry) => entry.placeholder !== true)
+  const defaultTunnel = tunnelKind === undefined ? undefined : defaultTunnelRow(entries, tunnelKind)?.id
   const seen = new Map<string, { type: IntegrationType, key: string }>()
   for (const entry of entries) seen.set(`${entry.type}\n${entry.key}`, { type: entry.type, key: entry.key })
   for (const type of INTEGRATION_TYPES) {
@@ -401,8 +416,11 @@ export function pageList (
   const claimed = new Set(claimedSchemes(entries, turnedOffOf).map((claim) => claim.scheme))
   const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed))
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
-    const health = healthOf(entry)
+    // A built-in tunnel is as much in use as the default tunnel says; an installed one is as its own switch left it, so it keeps its own health.
+    const state = shownTunnelState(entry, defaultTunnel)
+    const health = healthOf(entry.builtIn ? { ...entry, state } : entry)
     const turnedOff = turnedOffOf(entry)
+    const switchedOff = usesSource.browser?.switchedOff?.(entry) === true
     const note = entry.note ?? accountKeyWords(entry.declaration)
     const code = standardCodeOf(entry)
     const search = searchFactsOf(entry)
@@ -423,13 +441,14 @@ export function pageList (
       ...(entry.engine === true ? { engine: true as const } : {}),
       ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
       ...(entry.declaration?.type === 'data-gathering' && entry.declaration.endpoint !== undefined && { endpoint: entry.declaration.endpoint }),
-      state: entry.state,
+      state,
       order: entry.order,
       isDefault: entry.isDefault === true,
       health: pageHealth(health),
       privateWindows: allowedInPrivateWindows(entry),
       ...(entry.widget === undefined ? {} : { widget: true as const }),
       ...(turnedOff === undefined ? {} : { turnedOff }),
+      ...(switchedOff ? { switchedOff: true as const } : {}),
       ...(note === undefined ? {} : { note }),
       ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}),
       ...(code === undefined ? {} : { code }),
@@ -439,4 +458,13 @@ export function pageList (
   })
   const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order, ...(entry.icon === undefined ? {} : { icon: entry.icon }) }))
   return { rows, groups: underTheirKinds(groups), gaps }
+}
+
+/** The settings the list carries beside its rows, each only when this build has it: the Web3 Score mix, the AI agent switch and the browser's tunnel setting. */
+export function listSettings (deps: { readonly scoreMix?: { readonly get: () => boolean }, readonly agentSwitch?: { readonly get: () => boolean }, readonly browserTunnel?: () => BrowserTunnelFacts }): Pick<PageList, 'scoreMix' | 'agentsOn' | 'browserTunnel'> {
+  return {
+    ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
+    ...(deps.agentSwitch === undefined ? {} : { agentsOn: deps.agentSwitch.get() }),
+    ...(deps.browserTunnel === undefined ? {} : { browserTunnel: deps.browserTunnel() })
+  }
 }

@@ -21,7 +21,7 @@ import { moduleJson } from '../../src/standards/tests/module-fixture.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase, shownOnIpfs } from '../support/e2e-helpers.js'
-import { answerAccepting, answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerAccepting, answerQuestion, noNativeDialogs, questionGone, readChoiceDetails, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { eventually, launchPhase, pinOf, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -142,6 +142,8 @@ it('[app:integration-update-reasks] [app:integration-update-keeps-old] [app:inte
       check(`one question names the two integrations that ask for more (${asked.title})`, asked.title.startsWith('Update 2 integrations from ') && asked.title.includes(SITE))
       check(`it says what happened (${asked.message})`, asked.message.includes('has a new version of these integrations that asks for more'))
       check(`it lists the new rows only, under the names they belong to (${JSON.stringify(asked.choices)})`, asked.choices.some((row) => row.includes('Runs while the browser runs')) && asked.choices.length === 2 && !asked.choices.some((row) => row.startsWith('Web3 Score provider') || row.startsWith('Search engine')))
+      const reason = (await readChoiceDetails(page)).find((row) => row.message.startsWith('Ethereum network'))
+      check(`the code it newly reads says the integration's own reason as the last line under its row (${JSON.stringify(reason?.lines)})`, reason?.lines.at(-1) === 'Site score says: "To read the contracts a site is built on."')
       check(`and has the two buttons (${JSON.stringify(asked.buttons)})`, JSON.stringify(asked.buttons) === JSON.stringify(['Keep the old version', 'Update']))
       await answerQuestion(app, 'Keep the old version')
       check('keeping the old version is an outcome of kept', (await last(app, 'updated', 1)).outcome === 'kept')

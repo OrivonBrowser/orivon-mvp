@@ -281,7 +281,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const standards = ctx.standards
       // The row says a standard is off only when the registry that holds the switch can be read: it is a display, and the broker refuses whatever the row says.
       const off = standards === undefined ? () => false : standardOffShown(standards.view, () => ctx.integrations)
-      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards), (code, group) => standards?.served.of(origin, code, group), budgets.of(origin), off)
+      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards, origin), (code, group) => standards?.served.of(origin, code, group), budgets.of(origin), off)
     } catch {
       return []
     }

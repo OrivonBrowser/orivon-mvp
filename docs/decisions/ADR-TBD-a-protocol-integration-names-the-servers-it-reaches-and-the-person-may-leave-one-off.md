@@ -33,7 +33,7 @@ refused for it, and an empty list holds no server.
 - The row of the type says which of the two it is: "connects to any public server on the internet" with no `net`, "connects
   only to the servers named below" with one, "connects to no server" with an empty one.
 - A required need is a row marked Required, on from the install.
-- An optional need is a row that starts off, saying "Off until you turn it on: <why>". Accepting the install never turns
+- Each need gives its `why` under the row as the integration's own words, `<name> says: "<why>"`, and an optional need is a row that starts off, its line leading with `Off until you turn it on.` Accepting the install never turns
   it on.
 - On the integration's page in Settings each optional need is a switch, as `background` and a device filter are. Turning
   it on grants the need and turning it off withdraws it.

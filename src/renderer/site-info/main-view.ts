@@ -266,7 +266,7 @@ export function renderMainPage (
   if (info.capabilityRows.length === 0 && permissions === null && info.uses.length === 0 && brings === 0) {
     const empty = document.createElement('p')
     empty.className = 'empty-state'
-    empty.textContent = isFile ? "This file hasn't been allowed to use Orivon permissions." : "This site hasn't asked for any permissions."
+    empty.textContent = isFile ? "This file hasn't been allowed to use Orivon permissions." : 'No permissions are set for this site.'
     container.append(empty)
   } else {
     const list = document.createElement('ul')

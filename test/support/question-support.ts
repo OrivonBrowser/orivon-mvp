@@ -122,6 +122,14 @@ export async function readQuestion (page: Page): Promise<QuestionText> {
   })
 }
 
+/** What each row of the panel says under its words, by its words: the lines of its detail as drawn, and how many elements it holds (none when it is text alone). */
+export async function readChoiceDetails (page: Page): Promise<Array<{ message: string, lines: string[], elements: number }>> {
+  return await page.evaluate(() => Array.from(document.querySelectorAll('.q .q-choice')).map((row) => {
+    const detail = row.querySelector('.q-choice-detail')
+    return { message: row.querySelector('.q-choice-message')?.textContent ?? '', lines: (detail?.textContent ?? '').split('\n').filter((line) => line !== ''), elements: detail?.querySelectorAll('*').length ?? 0 }
+  }))
+}
+
 /** The number boxes of the rows that ask one (a daily budget): the choice each belongs to, the words around the box, what it holds and whether it is greyed. */
 export async function readAmounts (page: Page): Promise<Array<{ choice: string, before: string, value: string, after: string, disabled: boolean }>> {
   return await page.evaluate(() => Array.from(document.querySelectorAll('.q .q-choice')).flatMap((row) => {

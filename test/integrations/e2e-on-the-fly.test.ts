@@ -345,6 +345,8 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       await popup.waitForSelector('#brings-list')
       const rows = await popup.locator('#brings-list .brings-row').evaluateAll((list) => list.map((each) => [each.querySelector('.brings-name')?.textContent ?? '', each.querySelector('.brings-type')?.textContent ?? '', each.querySelector('.brings-scope')?.textContent ?? '', each.querySelector('.brings-add')?.textContent ?? ''].join('|')))
       check(`the row names the feed, its code and where it runs, beside a node that is not marked (${JSON.stringify(rows)})`, rows.join('/') === 'Site price feed| · BTC_PRICE_0_1| · runs only on this site|Add to browser/Site Bitcoin node| · network node||Add to browser')
+      const answering = await popup.locator(`.use-row[data-code="${PRICE}"] .use-provider`).allTextContents()
+      check(`and its Uses row names the feed as what answers, never no provider (${JSON.stringify(answering)})`, answering.length === 1 && answering[0]?.startsWith('Site price feed (a hidden page of ') === true)
       await closeSiteInfo(running, popup)
 
       // 8. Clearing site data ends the host and clears what it stored: the feed starts again with nothing.
