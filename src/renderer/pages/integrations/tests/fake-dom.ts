@@ -9,7 +9,8 @@ export class Node {
   readonly classes = new Set<string>()
   readonly classList = {
     add: (name: string): void => { this.classes.add(name) },
-    toggle: (name: string, force?: boolean): void => { if (force ?? !this.classes.has(name)) this.classes.add(name); else this.classes.delete(name) }
+    toggle: (name: string, force?: boolean): void => { if (force ?? !this.classes.has(name)) this.classes.add(name); else this.classes.delete(name) },
+    remove: (name: string): void => { this.classes.delete(name) }
   }
   readonly styles: Record<string, string> = {}
   readonly style = { setProperty: (name: string, value: string): void => { this.styles[name] = value }, removeProperty: (name: string): void => { delete this.styles[name] }, width: '', left: '' }

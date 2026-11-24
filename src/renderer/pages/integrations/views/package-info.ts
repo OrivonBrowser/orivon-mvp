@@ -1,20 +1,21 @@
-// One package's Info page: a hero with its mark or picture, its title, its name, the Web3 mark of its weakest integration (the card's), where it comes from and, when its site has one, its Web3 Score; then what it
+// One package's Info page: a hero with its mark or picture, its title, its name, the Web3 mark of the package when all of it is Web3 (the card's), where it comes from and, when its site has one, its Web3 Score; then what it
 // is (the manifest's own words, as text), what its integrations may do (the grants of all of them, read-only: each integration's own page is where they
-// change), its integrations by type, and at the side its details. The package comes from the `package` request and each integration's grants from its
+// change), its integrations by type, each with the Web3 mark of its own beside its name, and at the side its details. The package comes from the `package` request and each integration's grants from its
 // `entry`, asked together; the last answer stays drawn while a change of the registry is read again.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { grantRow, stateBadge } from '../../shared/grant-rows.js'
 import { chevronRightIcon, playIcon } from '../../shared/icons.js'
+import { showMark } from '../../shared/integration-mark-view.js'
 import { typeFacts } from '../index-model.js'
 import type { TypeFacts } from '../index-model.js'
 import { vettedIcon } from '../../shared/service-icon.js'
 import { groupsOf, grantsOf, integrationCountWords, levelWords, linesOf, MAX_DETAILED, NOT_INSTALLED, orvintLinkOf, plainLink, providedOf, UNAVAILABLE_WORDS } from '../package-info-model.js'
 import type { InfoGroup, InfoMember } from '../package-info-model.js'
-import { guiAddressOf, isUnpackedCard, markOf, originWords, tintOf } from '../package-model.js'
+import { guiAddressOf, isUnpackedCard, markOf, originWords, tintOf, withoutMarks } from '../package-model.js'
 import { isCard, vettedIcons } from '../packages-feed.js'
 import type { EntryDetail, IndexItem, IntegrationType, LevelFact, PackageAnswer, PackageDetail, PageContext, PageView, Reply, Snapshot } from '../types.js'
 import { markView } from './mark-view.js'
-import { link, markSlot, pictureField, verifiedMark } from './package-card.js'
+import { guiLink, link, markSlot, pictureField, verifiedMark } from './package-card.js'
 
 type EntryAnswer = Reply | { readonly ok: true, readonly entry: EntryDetail }
 
@@ -26,6 +27,15 @@ type Outcome =
 
 /** An outcome as one string, its integrations' pages in order: a read that finds what the page shows draws nothing again. */
 const outcomeKey = (outcome: Outcome): string => JSON.stringify(outcome.kind === 'found' ? { ...outcome, entries: [...outcome.entries] } : outcome)
+
+/** An outcome as one string with every Web3 mark it carries left out: two outcomes that differ in no more than that are told apart from a change of the page's words. */
+const layoutKey = (outcome: Outcome): string => JSON.stringify(outcome.kind === 'found' ? { ...outcome, detail: withoutMarks(outcome.detail), entries: [...outcome.entries] } : outcome)
+
+/** The slots the page drew the Web3 marks in: the package's, in the hero, and each integration's by registry id. A verdict that lands changes the chip in a slot and replaces no node. */
+interface MarkSlots {
+  hero: HTMLElement | null
+  readonly members: Map<string, HTMLElement>
+}
 
 const WORDS = {
   reading: 'Reading the package...',
@@ -80,16 +90,17 @@ function originView (detail: PackageDetail): HTMLElement {
   return origin
 }
 
-function hero (detail: PackageDetail, level: LevelFact | undefined, icons: Readonly<Record<string, string>>): HTMLElement {
+function hero (detail: PackageDetail, level: LevelFact | undefined, icons: Readonly<Record<string, string>>, ctx: PageContext, slots: MarkSlots): HTMLElement {
   const mark = markOf(detail, icons)
   const picture = vettedIcon(detail.picture)
   const score = level === undefined ? null : levelWords(level)
+  slots.hero = markSlot(detail.levelMark)
   const meta = h('div', { className: 'pwo-hmeta' },
-    markSlot(detail.levelMark),
+    slots.hero,
     h('code', { className: 'mono', textContent: detail.name }),
     originView(detail),
     score === null ? null : h('span', { className: 'pwo-level', title: 'The Web3 Score of the site that offers this package', textContent: `${score.level} \u00b7 ${score.by}` }))
-  const play = detail.hasGui ? link('pwo-play', guiAddressOf(detail.name), infoKey('gui'), playIcon(), 'Open GUI') : null
+  const play = detail.hasGui ? guiLink('pwo-play', detail.name, guiAddressOf(detail.name), infoKey('gui'), ctx, playIcon(), 'Open GUI') : null
   play?.setAttribute('aria-label', `Open GUI of ${detail.title}`)
   const section = h('section', { className: 'pwo-hero' },
     pictureField(picture),
@@ -126,9 +137,18 @@ function grantsCard (entries: ReadonlyMap<string, EntryDetail>, unread: number, 
     leftWords === null ? null : h('p', { className: 'muted pwo-intro', textContent: leftWords }))
 }
 
-function memberRow (member: InfoMember, ctx: PageContext): HTMLElement {
+/** The place of an integration's own Web3 mark beside its name; hidden while the integration wears none. */
+function memberMarkSlot (value: unknown): HTMLElement {
+  const slot = h('span', { className: 'pwo-mm' })
+  showMark(slot, value)
+  return slot
+}
+
+function memberRow (member: InfoMember, ctx: PageContext, slots: MarkSlots): HTMLElement {
   const detail = member.alwaysOn ? WORDS.alwaysOn : member.detail
-  const text = h('span', { className: 'pwo-it' }, h('b', { textContent: member.name }), detail === undefined ? null : h('span', { className: member.alwaysOn ? '' : 'mono', textContent: detail }))
+  const chip = member.alwaysOn || member.entry === undefined ? null : memberMarkSlot(member.levelMark)
+  if (chip !== null && member.entry !== undefined) slots.members.set(member.entry, chip)
+  const text = h('div', { className: 'pwo-it' }, h('div', { className: 'pwo-itn' }, h('b', { textContent: member.name }), chip), detail === undefined ? null : h('span', { className: member.alwaysOn ? '' : 'mono', textContent: detail }))
   const body: Node[] = [h('span', { className: 'pwo-imk' }, markView(member.mark, 'pwo-imi')), text]
   const path = member.entryPath
   if (path === undefined) return h('div', { className: 'pwo-irow' }, ...body)
@@ -139,7 +159,7 @@ function memberRow (member: InfoMember, ctx: PageContext): HTMLElement {
   return row
 }
 
-function groupView (group: InfoGroup, types: ReadonlyMap<IntegrationType, TypeFacts>, ctx: PageContext): HTMLElement {
+function groupView (group: InfoGroup, types: ReadonlyMap<IntegrationType, TypeFacts>, ctx: PageContext, slots: MarkSlots): HTMLElement {
   const place = group.place
   const more = place === undefined ? null : link('pwo-glink', place, infoKey(`type:${group.type}`), group.linkWords ?? '', chevronRightIcon())
   more?.addEventListener('click', (event) => { event.preventDefault(); ctx.navigate(place as string) })
@@ -148,7 +168,7 @@ function groupView (group: InfoGroup, types: ReadonlyMap<IntegrationType, TypeFa
       h('span', { className: 'pwo-tg' }, types.get(group.type)?.icon()),
       h('span', { className: 'pwo-gl cond' }, group.label, h('span', { className: 'pwo-bdg', textContent: String(group.members.length) })),
       more),
-    ...group.members.map((member) => memberRow(member, ctx)))
+    ...group.members.map((member) => memberRow(member, ctx, slots)))
 }
 
 function sideCard (detail: PackageDetail, entries: ReadonlyMap<string, EntryDetail>): HTMLElement {
@@ -171,20 +191,20 @@ function sideCard (detail: PackageDetail, entries: ReadonlyMap<string, EntryDeta
       detail.hasGui ? term('Link to it', h('span', { className: 'mono', textContent: orvintLinkOf(detail.name) })) : null)))
 }
 
-function found (outcome: Extract<Outcome, { kind: 'found' }>, types: ReadonlyMap<IntegrationType, TypeFacts>, ctx: PageContext): HTMLElement {
+function found (outcome: Extract<Outcome, { kind: 'found' }>, types: ReadonlyMap<IntegrationType, TypeFacts>, ctx: PageContext, slots: MarkSlots): HTMLElement {
   const { detail, entries } = outcome
   const groups = groupsOf(detail, outcome.icons, types, entries)
   return h('div', { className: 'pwo-pkg' },
-    hero(detail, outcome.level, outcome.icons),
+    hero(detail, outcome.level, outcome.icons, ctx, slots),
     h('div', { className: 'pwo-cols' },
       h('div', { className: 'pwo-colL' },
         h('div', { className: 'pwo-duo' }, aboutCard(detail), grantsCard(entries, outcome.unread, outcome.left)),
-        card(WORDS.members, ...groups.map((group) => groupView(group, types, ctx)))),
+        card(WORDS.members, ...groups.map((group) => groupView(group, types, ctx, slots)))),
       sideCard(detail, entries)))
 }
 
-function missing (name: string): HTMLElement {
-  const look = link('pwo-glink', guiAddressOf(name), infoKey('catalogue'), NOT_INSTALLED.lookFor, chevronRightIcon())
+function missing (name: string, ctx: PageContext): HTMLElement {
+  const look = guiLink('pwo-glink', name, guiAddressOf(name), infoKey('catalogue'), ctx, NOT_INSTALLED.lookFor, chevronRightIcon())
   return h('div', { className: 'pwo-pkg' }, card(NOT_INSTALLED.title, h('p', { className: 'muted', textContent: NOT_INSTALLED.words(name) }), look))
 }
 
@@ -195,15 +215,30 @@ export function packageInfoView (items: ReadonlyArray<IndexItem | 'separator'>):
   let held: { readonly name: string, readonly snapshot: Snapshot, readonly outcome: Outcome } | null = null
   /** The package the page is drawn for and the context it was drawn with. */
   let shown: { readonly name: string, readonly ctx: PageContext } | null = null
+  /** The slots of the Web3 marks in what is drawn. */
+  let slots: MarkSlots = { hero: null, members: new Map() }
+
+  /** Puts the marks `detail` carries in the slots that stand, as a verdict that lands has changed them and nothing else. */
+  function showMarks (detail: PackageDetail): void {
+    if (slots.hero !== null) showMark(slots.hero, detail.levelMark)
+    for (const member of detail.members) {
+      const slot = member.entry === undefined ? undefined : slots.members.get(member.entry)
+      if (slot !== undefined) showMark(slot, member.levelMark)
+    }
+  }
 
   function load (name: string, ctx: PageContext): void {
     const turn = ++latest
     const asked = ctx.snapshot
     void read(name, ctx).then((outcome) => {
       if (turn !== latest) return
-      const same = held !== null && held.name === name && outcomeKey(held.outcome) === outcomeKey(outcome)
+      const before = held !== null && held.name === name ? held.outcome : undefined
+      const same = before !== undefined && outcomeKey(before) === outcomeKey(outcome)
+      const marksOnly = !same && before !== undefined && layoutKey(before) === layoutKey(outcome)
       held = { name, snapshot: asked, outcome }
-      if (!same) ctx.repaint()
+      if (same) return
+      if (marksOnly && outcome.kind === 'found') showMarks(outcome.detail)
+      else ctx.repaint()
     })
   }
 
@@ -215,18 +250,18 @@ export function packageInfoView (items: ReadonlyArray<IndexItem | 'separator'>):
       if (current === null || current.snapshot !== ctx.snapshot) load(place.name, ctx)
       const outcome = current?.outcome
       if (outcome === undefined) replaceChildren(root, h('p', { className: 'muted', textContent: WORDS.reading }))
-      else if (outcome.kind === 'found') replaceChildren(root, found(outcome, types, ctx))
-      else if (outcome.kind === 'missing') replaceChildren(root, missing(place.name))
+      else if (outcome.kind === 'found') { slots = { hero: null, members: new Map() }; replaceChildren(root, found(outcome, types, ctx, slots)) }
+      else if (outcome.kind === 'missing') replaceChildren(root, missing(place.name, ctx))
       else replaceChildren(root, h('p', { className: 'muted', textContent: UNAVAILABLE_WORDS }))
     },
-    // A verdict that lands changes the mark of a row and nothing else in the registry. It can change the package's Web3 level, so the package is read
-    // again, and the page is drawn again only when what it shows changed: verdicts land one after another as the browser starts, and a press on the
-    // page is never cut by a node replaced for nothing.
+    // A verdict that lands changes the mark of a row and nothing else in the registry. It can change the package's Web3 mark and an integration's, so the
+    // package is read again, and the page is drawn again only when its words changed: verdicts land one after another as the browser starts, and a press
+    // on the page is never cut by a node replaced for a chip. A read that differs only in marks changes the chips where they stand.
     remark: () => {
       if (shown === null) return false
       load(shown.name, shown.ctx)
       return true
     },
-    leave: () => { held = null; shown = null; latest += 1 }
+    leave: () => { held = null; shown = null; latest += 1; slots = { hero: null, members: new Map() } }
   }
 }
