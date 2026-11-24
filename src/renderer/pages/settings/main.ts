@@ -268,8 +268,8 @@ async function start (): Promise<void> {
     h('label', { className: 'sfield' }, searchGlassIcon(), search),
     h('div', { className: 'nav-scroll' }, nav))
   const layout = h('div', { className: 'layout' }, sidebar, content)
-  mountSidebarResize(layout, sidebar)
   document.getElementById('app')?.append(layout)
+  mountSidebarResize(layout, sidebar)
   render()
   showRowFromHash()
   window.addEventListener('hashchange', showRowFromHash)

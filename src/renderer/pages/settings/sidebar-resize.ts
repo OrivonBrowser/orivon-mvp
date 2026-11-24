@@ -10,6 +10,8 @@ const store = (): WidthStore | null => window.localStorage
 
 /** Puts the separator right after `sidebar` in `layout` (so the keyboard reaches it after the sidebar's links) and gives the sidebar the width last kept. */
 export function mountSidebarResize (layout: HTMLElement, sidebar: HTMLElement): HTMLElement {
+  /** The room the sidebar and the content column share: the layout's own width, which leaves out the gutter the page keeps for its scrollbar. */
+  const room = (): number => layout.clientWidth > 0 ? layout.clientWidth : document.documentElement.clientWidth
   const handle = h('div', { className: 'sidebar-resizer', tabIndex: 0, title: 'Drag to resize; double-click to reset' })
   handle.setAttribute('role', 'separator')
   handle.setAttribute('aria-orientation', 'vertical')
@@ -19,15 +21,15 @@ export function mountSidebarResize (layout: HTMLElement, sidebar: HTMLElement): 
   let drag: { startX: number, startWidth: number } | null = null
 
   const apply = (): number => {
-    const width = clampWidth(wanted, window.innerWidth)
+    const width = clampWidth(wanted, room())
     layout.style.setProperty('--sidebar-width', `${String(width)}px`)
     handle.setAttribute('aria-valuenow', String(width))
     handle.setAttribute('aria-valuemin', String(MIN_WIDTH))
-    handle.setAttribute('aria-valuemax', String(maxWidthFor(window.innerWidth)))
+    handle.setAttribute('aria-valuemax', String(maxWidthFor(room())))
     return width
   }
   const set = (width: number): void => {
-    wanted = clampWidth(width, window.innerWidth)
+    wanted = clampWidth(width, room())
     apply()
   }
   apply()
@@ -58,7 +60,7 @@ export function mountSidebarResize (layout: HTMLElement, sidebar: HTMLElement): 
   })
   handle.addEventListener('keydown', (event) => {
     if (event.altKey || event.ctrlKey || event.metaKey) return
-    const next = widthFromKey(event.key, apply(), window.innerWidth, event.shiftKey)
+    const next = widthFromKey(event.key, apply(), room(), event.shiftKey)
     if (next === null) return
     event.preventDefault()
     set(next)
