@@ -12,7 +12,8 @@ export type VerdictKind = 'ok' | 'exclude' | 'ask-agent' | 'dismissed' | 'unscan
 export type AnnounceOutcome = VerdictKind | 'declined' | ThrownOutcome
 export type WithdrawOutcome = 'withdrawn' | 'not-announced' | ThrownOutcome
 export type KeyOutcome = 'made' | ThrownOutcome
-export type ListOutcome = 'listed' | ThrownOutcome
+/** `idle`: listed while the node ran without having been started to publish, so nothing was announced to list. */
+export type ListOutcome = 'listed' | 'idle' | ThrownOutcome
 export type SheetAnswer = 'asked' | 'publish' | 'not-now' | 'remembered' | 'switched-off' | 'previewed'
 
 export interface AnnouncingReading {
@@ -35,7 +36,7 @@ const VERDICT: readonly VerdictKind[] = ['ok', 'exclude', 'ask-agent', 'dismisse
 const ANNOUNCE: readonly AnnounceOutcome[] = [...VERDICT, 'declined', ...THROWN]
 const WITHDRAW: readonly WithdrawOutcome[] = ['withdrawn', 'not-announced', ...THROWN]
 const KEY: readonly KeyOutcome[] = ['made', ...THROWN]
-const LIST: readonly ListOutcome[] = ['listed', ...THROWN]
+const LIST: readonly ListOutcome[] = ['listed', 'idle', ...THROWN]
 const SHEET: readonly SheetAnswer[] = ['asked', 'publish', 'not-now', 'remembered', 'switched-off', 'previewed']
 
 export class AnnounceStats {
