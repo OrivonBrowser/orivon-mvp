@@ -25,13 +25,13 @@ export const shortHash = (hash: string): string => hash.slice(0, 8)
 
 /**
  * The lines of the Updates card: 'Version 0.1.0 · added 3 Oct 2026' (the manifest's own version) over 'Declaration 3fa9c01d' (what the person accepted).
- * A record that kept no version says 'Declaration 3fa9c01d · added 3 Oct 2026' alone; a built-in has no version of its own.
+ * A record that kept no version says 'Declaration 3fa9c01d' over 'Added 3 Oct 2026'; a built-in has no version of its own.
  */
 export function updateLines (update: EntryDetail['update']): readonly string[] {
   if (update.hash === undefined) return ['Ships with Orivon']
-  const added = `added ${dayWords(update.installedAt)}`
+  const day = dayWords(update.installedAt)
   const declaration = `Declaration ${shortHash(update.hash)}`
-  return update.version === undefined || update.version === '' ? [`${declaration} · ${added}`] : [`Version ${update.version} · ${added}`, declaration]
+  return update.version === undefined || update.version === '' ? [declaration, `Added ${day}`] : [`Version ${update.version} · added ${day}`, declaration]
 }
 
 /** Why a newer version of the site is not applied, or undefined when none is held back. */

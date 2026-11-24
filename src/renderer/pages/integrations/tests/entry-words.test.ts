@@ -23,10 +23,10 @@ describe('the words around the detail of an integration', () => {
     expect(updateLines({ hash: '3fa9c01d77aa51b0c2', version: '0.1.0', installedAt })).toEqual(['Version 0.1.0 · added 3 Oct 2026', 'Declaration 3fa9c01d'])
   })
 
-  it('says the declaration alone, with the day, for a record that kept no version, and never an empty Version', () => {
+  it('says the declaration over the day it was added for a record that kept no version, and never an empty Version', () => {
     const installedAt = new Date(2026, 9, 3).getTime()
-    expect(updateLines({ hash: '3fa9c01d77aa51b0c2', installedAt })).toEqual(['Declaration 3fa9c01d · added 3 Oct 2026'])
-    expect(updateLines({ hash: '3fa9c01d77aa51b0c2', version: '', installedAt })).toEqual(['Declaration 3fa9c01d · added 3 Oct 2026'])
+    expect(updateLines({ hash: '3fa9c01d77aa51b0c2', installedAt })).toEqual(['Declaration 3fa9c01d', 'Added 3 Oct 2026'])
+    expect(updateLines({ hash: '3fa9c01d77aa51b0c2', version: '', installedAt })).toEqual(['Declaration 3fa9c01d', 'Added 3 Oct 2026'])
   })
 
   it('says a built-in ships with Orivon, whatever else the answer holds', () => {

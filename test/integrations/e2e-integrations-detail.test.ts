@@ -165,11 +165,11 @@ it('shows who an installed integration is, what it earned at install, what it ma
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('says the declaration alone, with the day, for an integration whose record kept no manifest version, and never an empty Version', async () => {
+it('says the declaration over the day it was added for an integration whose record kept no manifest version, and never an empty Version', async () => {
   const { app, chrome } = await launch({ seedProfile: (dir: string) => { seedDesk(dir) } })
   try {
     const page = await openEntry(app, chrome, DESK_ID)
-    expect(await texts(page, '#section-updates p')).toEqual([expect.stringMatching(/^Declaration [0-9a-f]{8} · added \d{1,2} \w{3} \d{4}$/)])
+    expect(await texts(page, '#section-updates p')).toEqual([expect.stringMatching(/^Declaration [0-9a-f]{8}$/), expect.stringMatching(/^Added \d{1,2} \w{3} \d{4}$/)])
     expect(await page.locator('#section-updates').textContent()).not.toContain('Version')
   } finally {
     await closeElectron(app)
