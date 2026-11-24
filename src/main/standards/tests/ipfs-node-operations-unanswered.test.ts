@@ -1,5 +1,6 @@
-// The operations IPFS_0_3 gained (block, providers, nameRecord, namePut, nameKept, nameUnkeep, keys, peerAddresses) have no provider yet: the router answers each
-// `unavailable`, the built-in providers ask the node and the announcer nothing for it, and IPFS_0_2 and IPFS_0_1 never held them.
+// The operations IPFS_0_3 gained for keeping names and addresses (namePut, nameKept, nameUnkeep, keys, peerAddresses) have no provider yet: the router answers each
+// `unavailable`, the built-in providers ask the node and the announcer nothing for it. The reads it gained (block, providers, nameRecord) are answered by the node's
+// provider (`ipfs-node-reads-provider.test.ts`), and IPFS_0_2 and IPFS_0_1 never held any of them.
 import { describe, expect, it } from 'vitest'
 import { topLevel } from '../../../standards/call-context.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
@@ -16,11 +17,13 @@ const CID = 'bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354'
 const NAME = 'k51qzi5uqu5dh9ihj3pzdy9b88njuiyxo2gj0luujl4g1mv4rhtvqsr5hjpyl5'
 const never = new AbortController().signal
 
-/** Every function the node's own operations added, with arguments that fit its shape, so each call reaches the providers. */
-const ADDED: ReadonlyArray<readonly [string, unknown[]]> = [
-  ['block', [CID]], ['block', [CID, { network: true }]], ['providers', [CID]], ['providers', [CID, { timeoutMs: 1000, max: 1 }]], ['nameRecord', [NAME]],
+/** Every function the node's own operations added that no provider answers yet, with arguments that fit its shape, so each call reaches the providers. */
+const UNANSWERED: ReadonlyArray<readonly [string, unknown[]]> = [
   ['namePut', [NAME, new Uint8Array(10)]], ['namePut', [NAME, new Uint8Array(10), { every: 3600 }]], ['nameKept', []], ['nameUnkeep', [NAME]], ['keys', []], ['peerAddresses', []]
 ]
+/** The reads the node's provider answers, which IPFS_0_2 and IPFS_0_1 never held either. */
+const READS: ReadonlyArray<readonly [string, unknown[]]> = [['block', [CID]], ['block', [CID, { network: true }]], ['providers', [CID]], ['providers', [CID, { timeoutMs: 1000, max: 1 }]], ['nameRecord', [NAME]]]
+const ADDED: ReadonlyArray<readonly [string, unknown[]]> = [...READS, ...UNANSWERED]
 
 /** An object that records every member asked of it and answers each with a function that fails: the node and the announcer, which no call here may reach. */
 function untouched (): { object: never, touched: string[] } {
@@ -57,14 +60,14 @@ async function failure (promise: Promise<unknown>): Promise<string> {
 }
 
 describe('the operations a node offers that nothing answers yet', () => {
-  it('are unavailable through the router, in the read group the node answers and in the address and publish groups the announcer does', async () => {
+  it('are unavailable through the router, in the address and publish groups the announcer answers', async () => {
     const { ask } = build()
-    for (const [fn, args] of ADDED) expect(await failure(ask('IPFS_0_3', fn, args)), fn).toBe('unavailable')
+    for (const [fn, args] of UNANSWERED) expect(await failure(ask('IPFS_0_3', fn, args)), fn).toBe('unavailable')
   })
 
   it('ask the node and the announcer for nothing: a function no provider has ends at the provider, never at a request', async () => {
     const { ask, node, announcer } = build()
-    for (const [fn, args] of ADDED) await failure(ask('IPFS_0_3', fn, args))
+    for (const [fn, args] of UNANSWERED) await failure(ask('IPFS_0_3', fn, args))
     expect(node.touched).toEqual([])
     expect(announcer.touched).toEqual([])
   })

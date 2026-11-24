@@ -23,6 +23,7 @@ import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isProtocolAsk } from './protocol-call-check.js'
 import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
+import { isIpfsReadShape } from './ipfs-read-reply-shape.js'
 import { isNamePayToAnswer } from './name-pay-to-reply.js'
 import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
@@ -417,7 +418,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'ipfs-folder': return isCodeReply(value, isFolder)
     case 'ipns-get': return isCodeReply(value, isServedFile)
     case 'ipns-resolve': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']) && (reply['sequence'] === undefined || isCount(reply['sequence'])))
-    case 'ipfs-stat': return isCodeReply(value, (reply) => (reply['kind'] === 'file' || reply['kind'] === 'directory') && isCount(reply['size']))
+    case 'ipfs-stat': case 'ipfs-block': case 'ipfs-providers': case 'ipns-record': return isCodeReply(value, (reply) => isIpfsReadShape(kind, reply))
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
     case 'ipfs-import': return isCodeReply(value, (reply) => isImported(reply['imported']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
