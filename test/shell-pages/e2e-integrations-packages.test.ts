@@ -82,7 +82,12 @@ it('shows IPFS on its Info page: its integrations by type each linking to its ow
     expect(await page.locator('.pwo-hmeta code').textContent()).toBe('orivon.ipfs')
     expect(await page.locator('.pwo-origin').textContent()).toBe('Built in')
     expect(await page.locator('.pwo-level').count()).toBe(0)
-    expect(await page.locator('.pwo-hmeta .pwo-wm .web3-mark').count()).toBe(1)
+    // Each integration of the package wears its own Web3 mark beside its name; a protocol the browser always serves wears none. The hero wears one only when every integration is at Level 4.
+    const chips = await page.locator('a.pwo-irow.linked .pwo-mm .web3-mark').evaluateAll((marks) => marks.map((mark) => mark.getAttribute('aria-label') ?? ''))
+    expect(chips.length).toBeGreaterThan(0)
+    expect(chips.every((words) => words.startsWith('Integration level ') || words.startsWith('No Web3 Score provider has judged'))).toBe(true)
+    expect(await page.locator('div.pwo-irow .pwo-mm').count()).toBe(0)
+    expect(await page.locator('.pwo-hmeta .pwo-wm .web3-mark').count()).toBe(chips.length === await page.locator('a.pwo-irow.linked').count() && chips.every((words) => words.startsWith('Integration level 4')) ? 1 : 0)
     expect(await page.locator('.integrations-head').isHidden()).toBe(true)
     const play = page.locator('.pwo-hero').getByRole('link', { name: 'Open GUI' })
     expect(await play.getAttribute('href')).toBe('orivon://integrations/GUI/orivon.ipfs')

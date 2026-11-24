@@ -21,8 +21,9 @@ import { ORIGIN_A, ORIGIN_B, SITE_A, SITE_B } from './protocol-support.js'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 20 + APP_CLOSE_RACE_MS * 2 + 240_000
 const PACKAGE_NAME = 'com.example.fixture.shelf'
 
-interface Member { readonly type: string, readonly name: string, readonly entry?: string }
-interface Card { readonly name: string, readonly title: string, readonly origin?: string, readonly builtIn: boolean, readonly members: readonly Member[], readonly levelMark?: { readonly level: number | null, readonly by?: string, readonly why?: string } }
+interface Mark { readonly level: number | null, readonly by?: string, readonly why?: string }
+interface Member { readonly type: string, readonly name: string, readonly entry?: string, readonly levelMark?: Mark }
+interface Card { readonly name: string, readonly title: string, readonly origin?: string, readonly builtIn: boolean, readonly members: readonly Member[], readonly levelMark?: Mark }
 type Listed = { readonly ok: true, readonly packages: readonly Card[] }
 type Info = { readonly ok: true, readonly package: Card & { readonly description?: string } } | { readonly ok: false, readonly reason: string }
 
@@ -42,8 +43,8 @@ function offeringTwo (): Record<string, string> {
 const request = async (page: Page, command: object): Promise<unknown> =>
   await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
 
-/** The shelf with the marks the cards wear left out: a verdict lands when a provider answers, which no install changes, so a mark may differ between two reads of the same shelf. */
-const withoutMarks = (reply: Listed): string => JSON.stringify({ ...reply, packages: reply.packages.map(({ levelMark: _mark, ...card }) => card) })
+/** The shelf with the marks the cards and their members wear left out: a verdict lands when a provider answers, which no install changes, so a mark may differ between two reads of the same shelf. */
+const withoutMarks = (reply: Listed): string => JSON.stringify({ ...reply, packages: reply.packages.map(({ levelMark: _mark, members, ...card }) => ({ ...card, members: members.map(({ levelMark: _own, ...member }) => member) })) })
 
 const typeOrder = (type: string): number => (INTEGRATION_TYPES as readonly string[]).indexOf(type)
 
@@ -75,9 +76,10 @@ it('[app:integration-package-groups-by-origin] [app:integration-package-name-hel
         members.length === 2 && members.map((member) => member.type).sort().join() === 'protocol,search' && members.every((member, at) => at === 0 || typeOrder(members[at - 1]?.type ?? '') <= typeOrder(member.type)))
       check('every member names the registry id of an integration the site added', members.every((member) => member.entry?.startsWith(`${ORIGIN_A}#`) === true) && rowIds(userData).length === 2)
       check('the built-in packages are listed too, before the installed ones', listed.packages[0]?.builtIn === true && listed.packages.findIndex((card) => card.origin === ORIGIN_A) > 0)
+      const marked = (mark: Mark | undefined): boolean => mark !== undefined && (mark.level === null ? typeof mark.why === 'string' : mark.level >= 1 && mark.level <= 4 && typeof mark.by === 'string')
+      check(`every member carries the mark its own row wears: a level of 1 to 4 with the provider that gave it, or none with why (${JSON.stringify(members.map((member) => member.levelMark))})`, members.every((member) => marked(member.levelMark)))
       const worn = shelf[0]?.levelMark
-      check(`the card wears the mark of its weakest member: a level of 1 to 4 with the provider that gave it, or none with why (${JSON.stringify(worn)})`,
-        worn !== undefined && (worn.level === null ? typeof worn.why === 'string' : worn.level >= 1 && worn.level <= 4 && typeof worn.by === 'string'))
+      check(`the card wears a mark only when every member is at Level 4 (${JSON.stringify(worn)})`, worn === undefined ? members.some((member) => member.levelMark?.level !== 4) : marked(worn) && members.every((member) => member.levelMark?.level === 4))
 
       const info = await request(page, { type: 'package', name: PACKAGE_NAME }) as Info
       check(`the package request answers the Info detail, with the description the manifest gave (${JSON.stringify(info)})`, info.ok && info.package.description === 'A protocol and a search engine.' && info.package.members.length === 2)
