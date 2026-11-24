@@ -69,6 +69,38 @@ it('opens every package as a grid of the shelf\'s cards from "See all packages",
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('groups what the browser ships by the job it does: the search engines, the nodes, the extensions and the parts of Orivon\'s own are one package each, and only the extensions have a GUI', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome, '/packages')
+    await card(page, 'orivon.ipfs').waitFor()
+    const shipped = await page.locator('.pwo-grid .pwo-cap').evaluateAll((cards) => cards.flatMap((each) => each.getAttribute('data-package') ?? []).filter((name) => name.startsWith('orivon.') && !name.startsWith('orivon.model-')))
+    expect(shipped).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
+    expect(await card(page, 'orivon.components').locator('.pwo-cname').textContent()).toBe('Orivon Components')
+    expect(await card(page, 'orivon.components').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
+    expect(await card(page, 'orivon.extensions').getByRole('link', { name: 'Open GUI of Default Extensions' }).getAttribute('href')).toBe('orivon://integrations/GUI/orivon.extensions')
+
+    await card(page, 'orivon.search').getByRole('link', { name: 'Info about Default search' }).click()
+    expect(await waitFor(() => page.url() === infoOf('orivon.search'))).toBe(true)
+    await page.locator('.pwo-grp').first().waitFor()
+    expect(await groupLabels(page)).toEqual(['Search'])
+    expect(await page.locator('a.pwo-irow.linked').count()).toBeGreaterThan(1)
+
+    const components = await openIntegrations(app, chrome, '/package/orivon.components')
+    await components.locator('.pwo-grp').first().waitFor()
+    expect(await groupLabels(components)).toEqual(expect.arrayContaining(['Standards', 'Loading', 'Scores', 'AI agent', 'Dashboard', 'Catalogue', 'Tunnel']))
+    expect(await components.locator('.pwo-hero').getByRole('link', { name: 'Open GUI' }).count()).toBe(0)
+    expect(await components.locator('.pwo-card', { hasText: 'What it may do' }).textContent()).not.toContain('Only the first')
+
+    const nodes = await openIntegrations(app, chrome, '/package/orivon.nodes')
+    await nodes.locator('.pwo-grp').first().waitFor()
+    expect(await nodes.locator('div.pwo-irow', { hasText: 'eth://' }).textContent()).toContain('Always on')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('shows IPFS on its Info page: its integrations by type each linking to its own page, the one the browser always serves as "Always on", Open GUI, and a way back to where the person came from', async () => {
   const { app, chrome } = await launchShell()
   try {
