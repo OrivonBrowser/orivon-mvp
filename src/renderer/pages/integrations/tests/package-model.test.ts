@@ -12,7 +12,7 @@ describe('shortTitle', () => {
     expect(shortTitle('Orivon Wallet')).toBe('Wallet')
     expect(shortTitle('IPFS')).toBe('IPFS')
     expect(shortTitle('Orivon')).toBe('Orivon')
-    expect(shortTitle('Orivon Standards')).toBe('Standards')
+    expect(shortTitle('Orivon Components')).toBe('Components')
   })
 })
 

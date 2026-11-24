@@ -9,7 +9,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { ProtocolDescriptor } from '../../protocols/protocol.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
-import { BUILTIN_ORDER, BUILTIN_PACKAGES, STANDARDS_PACKAGE, packagesHolding } from './builtins/packages.js'
+import { BUILTIN_ORDER, BUILTIN_PACKAGES, packagesHolding } from './builtins/packages.js'
 import type { BuiltinPackage } from './builtins/packages.js'
 import { packageMarkOf } from './package-mark.js'
 import { nameOfOrigin } from './package-names.js'
@@ -141,7 +141,7 @@ function builtInPackages (input: PackagesInput): PackageDetail[] {
     held.set(each.name, { package: each, rows })
   }
   // A package of the table stands even when none of its rows is there, if the browser serves a protocol for it.
-  for (const each of [...BUILTIN_PACKAGES, STANDARDS_PACKAGE]) {
+  for (const each of BUILTIN_PACKAGES) {
     if (!held.has(each.name) && input.protocols.some((descriptor) => each.protocols?.includes(descriptor.id) === true)) held.set(each.name, { package: each, rows: [] })
   }
   const position = (name: string): number => { const at = BUILTIN_ORDER.indexOf(name); return at < 0 ? BUILTIN_ORDER.length : at }

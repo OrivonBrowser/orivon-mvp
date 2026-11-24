@@ -44,11 +44,6 @@ const BRAND_TINTS: Readonly<Record<string, string>> = {
   'orivon.ens': '#3b82f6',
   'orivon.wallet': '#4f46e5',
   'orivon.nym': '#1f2937',
-  'orivon.mempool': '#f97316',
-  'orivon.chainlink': '#2563eb',
-  'orivon.gnosis': '#0f766e',
-  'orivon.thorchain': '#0891b2',
-  'orivon.boltz': '#7c3aed',
   'orivon.uniswap': '#db2777'
 }
 

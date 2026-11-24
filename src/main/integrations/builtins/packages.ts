@@ -1,11 +1,13 @@
 // The packages this build ships: which built-in rows, and which always-on protocols that are no row, make up IPFS, Swarm, Ethereum and the rest. A
 // package is the name (`orivon.<x>`, which only a built-in may take: `RESERVED_PACKAGE_PREFIX`), a title, the mark its card shows, and its members.
 // A row that is not listed is one of two kinds: a row that is no integration of its own (the engine row of a group of name resolvers, a stand-in of
-// the load order, the "ask each time" and the "don't open through Orivon" rows of a link scheme), which no package holds, or one of a family named below. A unit test lists every row
+// the load order, the "ask each time" and the "don't open through Orivon" rows of a link scheme), which no package holds, or one of a family a package
+// names by `rowPrefix` (the rows of the standards). A unit test lists every row
 // this build describes and fails for one that no package holds or two do, so a feature that ships a built-in adds its row here with it.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 import { markOf } from './marks.js'
+import { STANDARD_ID_PREFIX } from './standards.js'
 
 export interface BuiltinPackage {
   /** `orivon.<x>`. */
@@ -17,6 +19,8 @@ export interface BuiltinPackage {
   readonly mark?: string
   /** The registry's rows of the package, by id: an integration with several keys is one member. */
   readonly rows: readonly string[]
+  /** Every row whose id starts with this belongs to the package too, whatever the build defines: the rows made one for each standard module, which no table can list. */
+  readonly rowPrefix?: string
   /** The ids of the always-on protocols of `src/protocols/builtin.ts` the package stands for: members that are no row, and no switch. */
   readonly protocols?: readonly string[]
   /** The package has a page of its own, at `orivon://integrations/GUI/<name>`. */
@@ -46,35 +50,44 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     gui: true
   },
   single('builtin:nym', 'orivon.nym', 'Nym'),
-  single('builtin:socks5', 'orivon.socks5', 'SOCKS5'),
-  single('builtin:esplora', 'orivon.mempool', 'Bitcoin'),
-  single('builtin:chainlink-prices', 'orivon.chainlink', 'Chainlink'),
-  single('builtin:gnosis-light-client', 'orivon.gnosis', 'Gnosis'),
-  { name: 'orivon.ethfs', title: 'EthFS', mark: 'ethereum', rows: ['builtin:ethfs', 'builtin:load-ethfs'], protocols: ['ethfs'] },
-  { name: 'orivon.thorchain', title: 'THORChain', mark: 'thorchain', rows: ['builtin:thornode', 'builtin:thorchain'] },
-  { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz', 'builtin:boltz-swap'] },
+  {
+    name: 'orivon.nodes',
+    title: 'Default nodes',
+    summary: 'The nodes and services the browser reads chains, prices and swaps from.',
+    mark: 'orivon',
+    // A node moves in or out of this package by moving its rows (and its protocol, for one the browser always serves).
+    rows: [
+      'builtin:esplora',
+      'builtin:chainlink-prices',
+      'builtin:gnosis-light-client',
+      'builtin:thornode', 'builtin:thorchain',
+      'builtin:boltz', 'builtin:boltz-swap',
+      'builtin:ethfs', 'builtin:load-ethfs'
+    ],
+    protocols: ['ethfs']
+  },
   single('builtin:uniswap', 'orivon.uniswap', 'Uniswap'),
-  single('builtin:attila', 'orivon.attila', 'Attila'),
-  single('builtin:orivon-agent', 'orivon.agent', 'Orivon Agent', { gui: true }),
-  single('builtin:ublock', 'orivon.ublock', 'uBlock Origin', { gui: true }),
-  single('builtin:search-web3-explore', 'orivon.explore', 'Web3 Explore'),
-  single('builtin:search-duckduckgo', 'orivon.duckduckgo', 'DuckDuckGo'),
-  single('builtin:search-brave', 'orivon.brave', 'Brave Search'),
-  single('builtin:search-google', 'orivon.google', 'Google'),
-  single('builtin:search-bing', 'orivon.bing', 'Bing'),
-  single('builtin:search-startpage', 'orivon.startpage', 'Startpage'),
-  single('builtin:search-mojeek', 'orivon.mojeek', 'Mojeek'),
-  single('builtin:search-qwant', 'orivon.qwant', 'Qwant'),
-  single('builtin:search-ecosia', 'orivon.ecosia', 'Ecosia'),
+  {
+    name: 'orivon.search',
+    title: 'Default search',
+    summary: 'The search engines the address bar can use, Web3 Explore among them.',
+    mark: 'explore',
+    rows: [
+      'builtin:search-web3-explore', 'builtin:search-duckduckgo', 'builtin:search-brave', 'builtin:search-google', 'builtin:search-bing',
+      'builtin:search-startpage', 'builtin:search-mojeek', 'builtin:search-qwant', 'builtin:search-ecosia'
+    ]
+  },
+  single('builtin:ublock', 'orivon.extensions', 'Default Extensions', { gui: true }),
   single('builtin:sqlite3', 'orivon.sqlite', 'SQLite'),
-  single('builtin:newtab', 'orivon.newtab', 'New tab'),
-  single('builtin:featured', 'orivon.featured', 'Featured'),
-  { name: 'orivon.web', title: 'Web', summary: 'Loads a site from its own server, or from the address its owner chose.', mark: 'orivon', rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http'] }
+  {
+    name: 'orivon.components',
+    title: 'Orivon Components',
+    summary: 'What every Orivon is made of: how it loads a site, its start pages, proxy, agent and scores, and the codes sites ask for things with.',
+    mark: 'orivon',
+    rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:newtab', 'builtin:featured', 'builtin:socks5', 'builtin:attila', 'builtin:orivon-agent'],
+    rowPrefix: STANDARD_ID_PREFIX
+  }
 ]
-
-/** The package every standard of Orivon's own belongs to: one row for each standard, whatever the build defines. */
-export const STANDARDS_PACKAGE: BuiltinPackage = { name: 'orivon.standards', title: 'Orivon Standards', summary: 'The codes Orivon defines, which sites use to ask for things.', mark: 'orivon', rows: [] }
-const STANDARD_ROW_PREFIX = 'builtin:std-'
 
 /** The rows of a model connection the person made: `builtin:model-<12 hex>`, each a package of its own, named by its id. */
 const MODEL_ROW = /^builtin:(model-[a-f0-9]{12})$/
@@ -100,13 +113,13 @@ export function modelPackageOf (row: Described): BuiltinPackage | undefined {
 export function packagesHolding (row: Described): readonly BuiltinPackage[] {
   if (isNoPackageRow(row)) return []
   const listed = BY_ROW.get(row.id) ?? []
-  const standard = row.id.startsWith(STANDARD_ROW_PREFIX) ? [STANDARDS_PACKAGE] : []
+  const prefixed = BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined && row.id.startsWith(each.rowPrefix))
   const model = modelPackageOf(row)
-  return [...listed, ...standard, ...(model === undefined ? [] : [model])]
+  return [...listed, ...prefixed, ...(model === undefined ? [] : [model])]
 }
 
 /** The name of the package that holds the row `row`, or undefined when it holds none. */
 export const packageNameOfRow = (row: Described): string | undefined => packagesHolding(row)[0]?.name
 
-/** The order a package stands in: the shelf's, then the standards, then the connections the person made. */
-export const BUILTIN_ORDER: readonly string[] = [...BUILTIN_PACKAGES.map((each) => each.name), STANDARDS_PACKAGE.name]
+/** The order a package stands in: the shelf's, then the connections the person made. */
+export const BUILTIN_ORDER: readonly string[] = BUILTIN_PACKAGES.map((each) => each.name)
