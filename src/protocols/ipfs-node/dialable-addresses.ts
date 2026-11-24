@@ -4,7 +4,7 @@
 const PRIVATE_V4 = [/^10\./, /^127\./, /^169\.254\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^0\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./, /^(22[4-9]|2[3-5]\d)\./, /^198\.1[89]\./, /^192\.0\.0\./]
 const PRIVATE_V6 = [/^::1?$/, /^f[cd][0-9a-f]{2}:/, /^fe[89ab][0-9a-f]:/, /^ff[0-9a-f]{2}:/]
 /** Names under these are this network's own or no one's (RFC 6761, 6762, 8375 and the ones networks use for themselves); a name with no dot is a name on this network. */
-const OWN_SUFFIXES = ['localhost', 'local', 'lan', 'home', 'home.arpa', 'internal', 'intranet', 'corp', 'private', 'localdomain', 'invalid', 'test', 'example', 'onion', 'alt']
+const OWN_SUFFIXES = ['localhost', 'local', 'lan', 'home', 'home.arpa', 'internal', 'intranet', 'corp', 'private', 'localdomain', 'invalid', 'test', 'example', 'alt']
 
 const publicV4 = (host: string): boolean => !PRIVATE_V4.some((pattern) => pattern.test(host))
 
