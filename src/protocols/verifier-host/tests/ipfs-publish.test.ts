@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { unmarshalIPNSRecord } from 'ipns'
-import { createFixtureNetwork, FIXTURE_ORIGIN, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
+import { createFixtureNetwork, FIXTURE_ORIGIN, PLAIN_START_FEATURES, PUBLISHING_START_FEATURES, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import type { CodeReply, HostConfig } from '../protocol.js'
 import { INTERNAL_PARTITION } from '../keep-protocol.js'
 import type { IpfsPublishOp, IpfsPublished } from '../keep-protocol.js'
@@ -211,6 +211,48 @@ describe('making a key and naming a root with it', () => {
     const plain = await started({ features: 'add,pin,car,provide' })
     expect(failure(await ask(plain.host, { op: 'key-create', label: 'site' }))).toMatchObject({ failure: 'unavailable' })
     expect(failure(await ask(plain.host, { op: 'keys' }))).toMatchObject({ failure: 'unavailable' })
+  })
+})
+
+describe('a node started without --publish, which advertises no announce route (a person who has not said yes to publishing)', () => {
+  it('makes a key, lists it, names a root with it and lists the name, all of which need the words of its keys and none of the announce routes', async () => {
+    const network = createFixtureNetwork()
+    const { host } = await started({ network, features: PLAIN_START_FEATURES })
+    const cid = await keeps(host)
+    const made = succeeded(await ask(host, { op: 'key-create', label: 'site' })) as { name: string }
+    expect(made).toMatchObject({ op: 'key-create', label: 'site', name: expect.stringMatching(/^k[0-9a-z]{40,80}$/) })
+    expect(succeeded(await ask(host, { op: 'keys' }))).toMatchObject({ keys: [{ label: 'site', name: made.name, cid: null }] })
+    expect(succeeded(await ask(host, { op: 'name-publish', label: 'site', cid }))).toMatchObject({ op: 'name-publish', name: made.name, cid, sequence: 1 })
+    expect(unmarshalIPNSRecord(network.records.get(made.name) ?? new Uint8Array()).value).toBe(`/ipfs/${cid}`)
+    expect(succeeded(await ask(host, { op: 'keys' }))).toMatchObject({ keys: [{ label: 'site', name: made.name, cid, sequence: 1 }] })
+    expect(succeeded(await ask(host, { op: 'keys' }, OTHER))).toEqual({ op: 'keys', keys: [] })
+  })
+
+  it('makes a name last as long as a page asked, since the node says it can', async () => {
+    const network = createFixtureNetwork()
+    const { host } = await started({ network, features: PLAIN_START_FEATURES })
+    const cid = await keeps(host)
+    await ask(host, { op: 'key-create', label: 'site' })
+    expect(succeeded(await ask(host, { op: 'name-publish', label: 'site', cid, lifetimeSeconds: 30 * 24 * 60 * 60 }))).toMatchObject({ op: 'name-publish', sequence: 1 })
+  })
+
+  it('answers unavailable to every announce operation, without sending the node a request that would be answered 404', async () => {
+    const { host, node } = await started({ network: createFixtureNetwork(), features: PLAIN_START_FEATURES })
+    const cid = await keeps(host)
+    const before = node.requests.length
+    for (const publish of [{ op: 'provide', cid }, { op: 'unprovide', cid }, { op: 'provided' }] as const) {
+      expect(failure(await ask(host, publish)), publish.op).toMatchObject({ failure: 'unavailable' })
+    }
+    expect(node.requests.filter((request) => request.startsWith('/orivon/provide')).length).toBe(0)
+    expect(node.requests.slice(before).every((request) => request === '/health')).toBe(true)
+  })
+
+  it('announces once the same node is started with --publish, which advertises the announce routes too', async () => {
+    const network = createFixtureNetwork()
+    const { host } = await started({ network, features: PUBLISHING_START_FEATURES })
+    const cid = await keeps(host)
+    expect(succeeded(await ask(host, { op: 'provide', cid }))).toMatchObject({ op: 'provide', cid })
+    expect(network.announced.has(cid)).toBe(true)
   })
 })
 

@@ -89,6 +89,17 @@ describe('the secret that seals the IPFS node\'s keys, with a secret store behin
     expect((await ipfsNodeSecret({ ...PUBLISHING, ...keepAnnouncedOptions(true) }))?.value).toBe(first?.value)
   })
 
+  it('gives the secret to a start that has no way to be reached and no yes to publishing, since the key routes answer on every start of a build that seals its keys, and to no build that does not', async () => {
+    configured()
+    const plain = featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys', 'punch'])
+    const secret = await ipfsNodeSecret(plain)
+    expect(secret).toMatchObject({ kept: true })
+    expect(KEY_SECRET.test(secret?.value ?? '')).toBe(true)
+    expect((await ipfsNodeSecret(PUBLISHING))?.value).toBe(secret?.value)
+    expect(await ipfsNodeSecret(featureOptions(['add', 'pin', 'car', 'publish']))).toBeUndefined()
+    expect(await ipfsNodeSecret({})).toBeUndefined()
+  })
+
   it('does not touch a file beside the keys that looks like the Swarm node\'s plain password: that is not this node\'s to move', async () => {
     mkdirSync(dataDir, { recursive: true })
     const stray = join(dataDir, PLAIN_PASSWORD_FILE)
@@ -140,15 +151,18 @@ describe('the same secret with no secret store', () => {
 })
 
 describe('when the secret store is asked', () => {
-  it('only for a start that publishes, so a person who never publishes is never asked by their keyring', async () => {
+  it('only for a start that keeps keys, so a build that seals none and a person who switched announcing off are never asked by their keyring', async () => {
     const vault = { persistent: vi.fn(async () => true), has: vi.fn(() => false), get: vi.fn(async () => undefined), put: vi.fn(async () => true) }
     configured(vault)
     expect(await ipfsNodeSecret({})).toBeUndefined()
-    expect(await ipfsNodeSecret({ ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']) })).toBeUndefined()
     expect(await ipfsNodeSecret({ ...featureOptions(['add', 'pin', 'car']), ...relayOptions(RELAY) })).toBeUndefined()
     expect(await ipfsNodeSecret({ ...featureOptions(['add', 'pin', 'car', 'publish']), ...relayOptions(RELAY) })).toBeUndefined()
+    expect(await ipfsNodeSecret({ ...PUBLISHING, ...keepAnnouncedOptions(false) })).toBeUndefined()
     expect(vault.persistent).not.toHaveBeenCalled()
     expect(ipfsNodeKeyStorage()).toBe('unused')
+    // A build that seals its keys has them on every other start, with no relay and no yes to publishing.
+    expect(await ipfsNodeSecret({ ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']) })).toBeDefined()
+    expect(vault.persistent).toHaveBeenCalledTimes(1)
   })
 
   it('and hands none before the secret store is known, so the node keeps its keys in memory', async () => {

@@ -315,7 +315,7 @@ travels in the start's options as `punchPort` under the same conditions as `publ
 arguments name it (`--punch-port`) only for a start that follows the router's answer that it maps no port: `publish-port.ts` marks that start with the option `publishPunch`, and `config.ts` in
 [`../../protocols/ipfs-node/`](../../protocols/ipfs-node/README.md) turns it into the flag only when the pinned build declares `punch`.
 The IPFS node's keys are sealed the same way by a secret of their own: `createNodeKeySeal` takes the vault name (`ipfs-node-keys`), no plain file and the shape the node takes,
-`ipfs-node-subsystem.ts` asks it only for a start that publishes and says where the keys stand (`ipfsNodeKeyStorage`), and [`ipfs-node-key-launch.ts`](ipfs-node-key-launch.ts)
+`ipfs-node-subsystem.ts` asks it for every start that keeps keys, which is every start of a build that seals them while the person keeps announcing on, publishing or not, and says where the keys stand (`ipfsNodeKeyStorage`), and [`ipfs-node-key-launch.ts`](ipfs-node-key-launch.ts)
 is the part that imports `electron` (the vault file is `ipfs-node-key.json` in the profile). The scope those keys are kept under comes from `VerifierStore.keyScopeSalt`
 (`key-scope-salt` in the verifier folder), a salt that nothing replaces, so it survives `rotatePartitionSalt` and every clear; `buildHostConfig` hands it to the host beside the partition salt, and a profile
 whose file cannot be read starts the host without it (no key is then made or used).

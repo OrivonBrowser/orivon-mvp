@@ -170,10 +170,15 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
   /** Whether visitors have a way to reach this computer: a relay the person named, or the router's port. */
   const hasWay = (): boolean => deps.relaySet() || deps.portOpens?.() === true
 
-  /** Throws `unavailable`, in words that name the missing way or the switch, once the request is known to be well formed and before anything else is asked of anyone. The names a site puts and keeps (`name-keeping.ts`) are not held to a way: a put only dials out. */
+  /** Throws `unavailable`, in words that name the switch, once the request is known to be well formed and before anything else is asked of anyone. Every call of a site that makes or uses a key or a name stops here when announcing is off. */
+  function needSwitch (): void {
+    if (!announcing()) stop('paused', 'unavailable', PAUSED_WORDS)
+  }
+
+  /** Throws `unavailable`, in words that name the missing way or the switch. Only an announce needs a way: the names a site puts and keeps (`name-keeping.ts`) and the keys it makes (`keyCreate`) are not held to one, since a node answers them before it has been started to publish and a put only dials out. */
   function needWay (): void {
     if (!hasWay()) stop('no-way', 'unavailable', NO_WAY_WORDS)
-    if (!announcing()) stop('paused', 'unavailable', PAUSED_WORDS)
+    needSwitch()
   }
 
   async function ofNode (call: AnnounceCall, publish: IpfsPageOp): Promise<IpfsPublished> {
@@ -195,6 +200,16 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
   async function providedBy (call: AnnounceCall): Promise<{ readonly provided: readonly IpfsProvided[] } & NodeReach> {
     const answer = await ofNode(call, { op: 'provided' })
     return answer.op === 'provided' ? answer : failedWith('unavailable')
+  }
+
+  /** The roots the caller announces now, none from a node that was not started to announce: it has no routes for it and so announces nothing, which is no failure of a call that asks only whether one root is announced. */
+  async function announcedRoots (call: AnnounceCall): Promise<readonly IpfsProvided[]> {
+    try {
+      return (await providedBy(call)).provided
+    } catch (error) {
+      if (!call.signal.aborted && (error as { code?: unknown } | null)?.code === 'unavailable') return []
+      throw error
+    }
   }
 
   /** The host of the pinning service set now, or undefined for none, and for one that cannot be read: the announce goes on without a copy. */
@@ -432,7 +447,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     async keyCreate (call, label) {
       try {
         if (!KEY_LABEL.test(label)) return refused()
-        needWay()
+        needSwitch()
         const answer = await ofNode(call, { op: 'key-create', label })
         if (answer.op !== 'key-create') return failedWith('unavailable')
         stats.keyed('made')
@@ -450,12 +465,13 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const cid = canonicalCid(raw) ?? refused()
         const lifetimeSeconds = lifetimeAsked(lifetime)
         if (lifetimeSeconds === 'invalid') return refused()
-        needWay()
+        needSwitch()
         // Only the caller's own key, and only a folder in its own space: anything else is as unknown as one never made or imported.
         if (!(await keysOf(call)).some((key) => key.label === label)) return refused()
         if (!await keeps(call, cid)) return refused()
-        // A name for a folder not announced yet is the first word of it on the network: it goes through the same check and the same yes.
-        if (!(await providedBy(call)).provided.some((item) => item.cid === cid)) {
+        // A name for a folder not announced yet is the first word of it on the network: it goes through the same check and the same yes, and so needs a way to be reached.
+        if (!(await announcedRoots(call)).some((item) => item.cid === cid)) {
+          if (!hasWay()) stop('no-way', 'unavailable', NO_WAY_WORDS)
           const held = await permitted(call, cid)
           if (held !== undefined) {
             stats.named(held.verdict)

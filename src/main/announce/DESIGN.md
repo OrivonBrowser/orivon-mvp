@@ -8,9 +8,10 @@ nothing and holds no key, so a put can only replace a record with one the same k
 node ([`name-keeping.ts`](name-keeping.ts)).
 
 **None of them needs a relay, a port or the person's first yes to publishing a folder, on purpose.** A put only dials out, so a site that signs its own records has no reason to wait for a way to be
-reached or for a yes: it can put and keep a name before it has published anything, on a node that advertises the words of a put. `keyCreate`, `namePublish` and `provide` still need a way, as before: a
-key is made for a name a folder will be published under. What a node that was not started to publish lacks (the words of its keys and of where it can be dialled) is asked of it and refused plainly,
-never assumed; a node that cannot announce yet is not a failure of `peerAddresses`: it answers none.
+reached or for a yes: it can put and keep a name before it has published anything, on a node that advertises the words of a put. `keyCreate` needs a way no more than they do, since the node keeps its keys on every
+start and a key is only made; `namePublish` needs one only for a folder that is not announced yet, because naming it is the first word of it on the network and goes through the same check and yes as `provide`, and a
+folder already announced has one. `provide` needs a way, as before. What a node that was not started to publish lacks (the announce routes and where it can be dialled) is asked of it and refused plainly,
+never assumed; a node that cannot announce yet is not a failure of `peerAddresses`: it answers none, and it announces no root, which `namePublish` reads as "not announced".
 
 **`peerAddresses` answers only a caller that announces a folder now, and only while the node is reached, on purpose.** The peer id is one identifier every site would read, and the addresses
 are this computer's public internet address. A caller that announces a folder has already put both in front of every peer that looks the folder up, so telling it adds nothing; telling a

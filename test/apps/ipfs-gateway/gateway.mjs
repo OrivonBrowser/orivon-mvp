@@ -22,6 +22,16 @@ const HOST = '127.0.0.1'
 export const FIXTURE_ORIGIN = '/ip4/203.0.113.7/tcp/4001/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja/p2p-circuit/p2p/12D3KooWRBhwfeP2Y4TCx1SvPqJGdfPpDGPZy1BnrrHKYCbPAYuR'
 
 /**
+ * What Orivon's IPFS node advertises in `x-orivon-node-features` on a start without `--publish` and with a key argument, which is every start of its pinned build: it
+ * adds, pins and imports, keeps keys sealed and names with them, keeps a record somebody else signed, says who provides a content id and that a name has no record
+ * only when it looked, and makes a record valid for a lifetime. It has no announce routes and cannot be dialled, so it names neither `provide` nor `addresses`.
+ */
+export const PLAIN_START_FEATURES = 'add,pin,car,ipns,sealed-keys,providers,ipns-put,ipns-not-found-checked,ipns-put-once,ipns-put-background,ipns-lifetime'
+
+/** What the same node advertises once it is started with `--publish` (and, to punch a hole, `--punch-port`): the words above and the announce routes, the address it can be dialled at and `punch`. */
+export const PUBLISHING_START_FEATURES = `${PLAIN_START_FEATURES},provide,addresses,punch`
+
+/**
  * The part of the network a published site reaches, as one object that several fixture nodes share: the blocks of every root a node announces
  * and the IPNS records it publishes. A node given `network` serves what another announced, as a peer that found it through the relay would;
  * a node with none has no peer to announce to, as a node with no relay has none.
