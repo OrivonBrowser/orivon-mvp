@@ -65,12 +65,14 @@ export const NO_ANSWER_WORDS = 'no answer'
  */
 export const OTHER_NAMES_GROUP = '*'
 export const BROWSER_TUNNEL_GROUP = 'browser'
+/** The ids of the two tunnels Orivon ships, which the whole-browser tunnel's path finds by the default tunnel's kind. */
+const BUILT_IN_TUNNEL_ID = { nym: 'builtin:nym', socks5: 'builtin:socks5' } as const
 
 const chipWords = (chip: { readonly pre?: string | undefined, readonly text: string, readonly post?: string | undefined }): string =>
   [chip.pre, chip.text, chip.post].filter((part) => part !== undefined).join(' ')
 
 /** What a path reads of a step: any row of a list, or a loader of the load order, which the page maps to these. */
-export type PathRow = Pick<IntegrationRow, 'name' | 'state' | 'turnedOff' | 'icon' | 'iconUrl'>
+export type PathRow = Pick<IntegrationRow, 'name' | 'state' | 'turnedOff' | 'switchedOff' | 'icon' | 'iconUrl'>
 
 const markOf = (row: PathRow): PathMark => ({
   kind: 'row',
@@ -79,8 +81,8 @@ const markOf = (row: PathRow): PathMark => ({
   ...(row.iconUrl === undefined ? {} : { iconUrl: row.iconUrl })
 })
 
-/** A row the request can reach: one that is on (or asks first). One that is off, idle in a group of one choice, or that Orivon turned off, is skipped. */
-export const isTried = (row: Pick<PathRow, 'state' | 'turnedOff'>): boolean => (row.state === 'on' || row.state === 'ask') && row.turnedOff === undefined
+/** A row the request can reach: one that is on (or asks first). One that is off, idle in a group of one choice, that Orivon turned off, or whose provider is switched off, is skipped: the router goes past it. */
+export const isTried = (row: Pick<PathRow, 'state' | 'turnedOff' | 'switchedOff'>): boolean => (row.state === 'on' || row.state === 'ask') && row.turnedOff === undefined && row.switchedOff === undefined
 
 function causeChip (cause: PathCause, lit: boolean): PathChip {
   return {
@@ -99,7 +101,8 @@ function stepChip (row: PathRow, look: 'step' | 'first' | 'skipped', lit: boolea
   const tag = look === 'skipped' ? 'skipped' : row.state === 'ask' ? 'asks first' : undefined
   const title = row.turnedOff !== undefined
     ? `${row.name} was turned off by Orivon`
-    : row.state === 'off' ? `${row.name} is off` : row.state === 'ask' ? `${row.name} asks you first` : row.name
+    : row.state === 'off' ? `${row.name} is off`
+    : row.switchedOff !== undefined ? `${row.name} is switched off` : row.state === 'ask' ? `${row.name} asks you first` : row.name
   return { look, mark: markOf(row), text: row.name, ...(tag === undefined ? {} : { tag }), title, lit }
 }
 
@@ -142,6 +145,31 @@ export interface ExclusiveOutcome {
 
 /** The row an exclusive group has chosen: the one that is on. */
 export const chosenRow = (rows: readonly IntegrationRow[]): IntegrationRow | undefined => rows.find(isTried)
+
+/** What a tunnel's path says when a tunnel carries the request, when no tunnel is on, and while nothing is sent through a tunnel (a tunnel carries a site only once the person sends it, or everything). */
+const TUNNEL_CARRIES_WORDS = 'your traffic goes through it'
+const NO_TUNNEL_ON_WORDS = 'no tunnel is on'
+export const NO_TUNNEL_WORDS = 'no tunnel until you send a site through one'
+
+/**
+ * The path of a site that has no tunnel of its own, as the browser's tunnel setting makes it. A tab or a site goes through a tunnel only once the person sends it through one,
+ * and everything goes through the default tunnel only while the whole browser is sent through a tunnel, so with that off the path ends in no tunnel, whichever row is marked Default.
+ * With it on, the default tunnel carries it: the installed tunnel only while the setting names it, else Nym or the person's proxy. A tunnel that is failing does not carry it.
+ */
+function browserTunnelPath (snapshot: Snapshot, rows: readonly IntegrationRow[]): RequestPath {
+  const cause: PathCause = { glyph: 'request', pre: 'You open', text: 'any site' }
+  const facts = snapshot.browserTunnel
+  if (facts?.everywhere !== true) return pathOf([causeChip(cause, true), missChip(NO_TUNNEL_WORDS)], cause, NO_TUNNEL_WORDS)
+  const builtIn = facts.kind === 'integration' ? undefined : BUILT_IN_TUNNEL_ID[facts.kind]
+  const carrier = builtIn === undefined ? rows.find((row) => !row.builtIn && row.state === 'on') : rows.find((row) => row.id === builtIn)
+  if (carrier === undefined || carrier.turnedOff !== undefined) return pathOf([causeChip(cause, true), missChip(NO_TUNNEL_ON_WORDS)], cause, NO_TUNNEL_ON_WORDS)
+  if (carrier.health.status === 'failing') {
+    const why = `${carrier.name} is failing`
+    return pathOf([causeChip(cause, true), stepChip(carrier, 'step', false), missChip(why)], cause, why)
+  }
+  const end: PathChip = { look: 'answer', mark: { kind: 'glyph', glyph: 'done' }, text: TUNNEL_CARRIES_WORDS, title: `${carrier.name}: ${TUNNEL_CARRIES_WORDS}`, lit: false }
+  return pathOf([causeChip(cause, true), stepChip(carrier, 'first', true), end], cause, `${carrier.name}, ${TUNNEL_CARRIES_WORDS}`)
+}
 
 /** The path of a group where one row is chosen: the cause, the chosen row, and what it makes happen. */
 export function exclusivePath (cause: PathCause, chosen: IntegrationRow | undefined, outcome: ExclusiveOutcome, snapshot: Snapshot): RequestPath {
@@ -270,8 +298,8 @@ interface ExclusiveWords extends ExclusiveOutcome {
 const EXCLUSIVE_WORDS: Readonly<Partial<Record<IntegrationType, ExclusiveWords>>> = {
   tunnel: {
     cause: (group) => ({ glyph: 'request', pre: 'You open', text: group.key === BROWSER_TUNNEL_GROUP ? 'any site' : siteOf(group.key) }),
-    done: () => 'your traffic goes through it',
-    none: 'no tunnel is on'
+    done: () => TUNNEL_CARRIES_WORDS,
+    none: NO_TUNNEL_ON_WORDS
   },
   crypto: {
     cause: (group) => ({ glyph: 'request', pre: 'A site asks for', ...mono(group.key) }),
@@ -345,6 +373,7 @@ export function pathOfGroup (snapshot: Snapshot, group: IntegrationGroup): Reque
   if (group.kind === 'exclusive') {
     const words = EXCLUSIVE_WORDS[group.type]
     if (words === undefined) return null
+    if (group.type === 'tunnel' && group.key === BROWSER_TUNNEL_GROUP) return browserTunnelPath(snapshot, rows)
     return exclusivePath(words.cause(group), chosenRow(rows), words, snapshot)
   }
   return null

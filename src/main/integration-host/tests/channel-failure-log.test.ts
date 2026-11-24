@@ -122,6 +122,56 @@ describe('what the log says of a call to an integration that failed', () => {
   })
 })
 
+describe('what the log says of the install\'s own check of an integration', () => {
+  it('writes what a function refuses a vector with as ordinary news that says it is the install\'s check, with the words for a folder loaded for testing', async () => {
+    const r = rig({ principal: FOLDER, installCheck: true })
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'invalid', detail: 'not a .og name' })
+    await expect(settled).rejects.toMatchObject({ code: 'invalid' })
+    expect(r.logged).toEqual([`[integration-host] ${FOLDER} (install check) ${NET}.getBlockHeight refused (invalid): not a .og name`])
+    expect(r.levels).toEqual(['log'])
+  })
+
+  it('gives the words of any other integration\'s refusal to nobody, as a call of an installed one does not', async () => {
+    const principal = integrationPrincipal('https://node.example', 'node') ?? ''
+    const r = rig({ principal, installCheck: true })
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'invalid', detail: 'alice.eth is not a .og name' })
+    await expect(settled).rejects.toMatchObject({ code: 'invalid' })
+    expect(r.logged).toEqual([`[integration-host] ${principal} (install check) ${NET}.getBlockHeight refused (invalid)`])
+    expect(r.levels).toEqual(['log'])
+  })
+
+  it('still warns of what the browser ended: a deadline the check\'s call missed is a real failure of the integration', async () => {
+    const r = rig({ installCheck: true })
+    const { settled } = await ask(r, { deadlineAt: Date.now() + 5_000 })
+    await settle(5_000)
+    await expect(settled).rejects.toMatchObject({ code: 'timeout' })
+    expect(r.logged).toEqual([`[integration-host] ${NODE} ${NET}.getBlockHeight failed (timeout): the integration did not answer before the call's deadline`])
+    expect(r.levels).toEqual(['warn'])
+  })
+
+  it('keeps an installed integration\'s refusals as failures, in warnings', async () => {
+    const r = rig({ principal: FOLDER })
+    const { id, settled } = await ask(r)
+    r.channel.receive({ type: 'reply', id, ok: false, code: 'invalid', detail: 'not a .og name' })
+    await expect(settled).rejects.toMatchObject({ code: 'invalid' })
+    expect(r.logged).toEqual([`[integration-host] ${FOLDER} ${NET}.getBlockHeight failed (invalid): not a .og name`])
+    expect(r.levels).toEqual(['warn'])
+  })
+
+  it('has the allowance of its own, and says in its own words that the rest are left out', async () => {
+    const r = rig({ principal: FOLDER, installCheck: true })
+    for (let line = 0; line < HOST_CONSOLE_LINES_PER_MINUTE + 5; line += 1) {
+      const { id } = await ask(r)
+      r.channel.receive({ type: 'reply', id, ok: false, code: 'invalid', detail: `vector ${String(line)}` })
+    }
+    expect(r.logged).toHaveLength(HOST_CONSOLE_LINES_PER_MINUTE + 1)
+    expect(r.logged.at(-1)).toBe(`more lines about the install's check of ${FOLDER} are left out until the minute ends`)
+    expect(new Set(r.levels)).toEqual(new Set(['log']))
+  })
+})
+
 describe('what the log says of a request an integration made that was refused', () => {
   it('says a use that came back null, and why when the browser knows: nothing answers the code, or it is not granted', async () => {
     const none = rig({ granted: false })

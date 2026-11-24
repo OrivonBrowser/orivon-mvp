@@ -51,7 +51,7 @@ export function renderSitePermissions (model: PermissionsModel, callbacks: Permi
   const { listed, more } = splitRows(model.view, model.touched)
   const section = h('section', { className: 'permissions' }, h('p', { className: 'section-heading', textContent: 'Permissions' }))
   section.setAttribute('aria-label', 'Permissions')
-  if (listed.length === 0) section.append(h('p', { className: 'empty-state', textContent: 'This site has not asked for anything.' }))
+  if (listed.length === 0) section.append(h('p', { className: 'empty-state', textContent: 'No permissions are set for this site.' }))
   else section.append(rowList(listed, callbacks))
   if (more.length > 0) {
     const toggle = h('button', { type: 'button', className: `nav-row add-permission${model.moreOpen ? ' open' : ''}`, onclick: callbacks.onToggleMore }, h('span', { textContent: 'Add a permission…' }), chevronIcon())

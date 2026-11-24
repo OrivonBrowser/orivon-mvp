@@ -116,6 +116,8 @@ interface Entry {
   adapter: HostProcessAdapter | undefined
   lastUsed: number
   stopping: boolean
+  /** The code the last host of this entry exited with, read by the supervisor's own exit line, which comes after it. */
+  exitCode: number | undefined
   readonly exitWaiters: Array<() => void>
 }
 
@@ -177,6 +179,7 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
       adapter: undefined,
       lastUsed: now(),
       stopping: false,
+      exitCode: undefined,
       exitWaiters: [],
       supervisor: new HostSupervisor({
         fork: () => {
@@ -191,7 +194,8 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
           const adapter = deps.fork(fresh)
           entry.adapter = adapter
           // Registered before the supervisor's own, so the supervisor restarting a host finds this entry already without its old process.
-          adapter.on('exit', () => {
+          adapter.on('exit', (code: number) => {
+            entry.exitCode = code
             if (entry.adapter === adapter) entry.adapter = undefined
             for (const wake of entry.exitWaiters.splice(0)) wake()
             deps.onEvent?.(entry.spec.principal, { kind: 'exit' })
@@ -202,7 +206,9 @@ export function createHostPool (deps: HostPoolDeps): HostPool {
         config: () => ({}),
         events: {
           down: (reason, restarting) => {
-            deps.log?.(`[integration-host] ${entry.spec.principal}: ${reason}${restarting ? '; it will be started again' : ''}`)
+            // A test host the pool ended once the install's check was done leaves with code 0: that is the check finishing, not a host that stopped. One that crashed still says so.
+            const checkDone = entry.spec.kind === 'install-check' && entry.stopping && entry.exitCode === 0
+            if (!checkDone) deps.log?.(`[integration-host] ${entry.spec.principal}: ${reason}${restarting ? '; it will be started again' : ''}`)
             deps.onEvent?.(entry.spec.principal, { kind: 'down', reason, restarting })
           },
           message: (message) => { deps.onMessage?.(entry.spec.principal, message) }

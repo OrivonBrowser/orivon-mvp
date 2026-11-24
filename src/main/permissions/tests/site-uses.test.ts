@@ -55,6 +55,16 @@ describe('codeUseRows', () => {
     expect(rows.map((row) => row.provider)).toEqual(['No provider yet', 'My node (a hosted service)'])
   })
 
+  it('names the provider the router gives the site alone, such as the integration it runs for itself, and no provider to any other site', () => {
+    const service = createStandardsService()
+    const own = provider('own', ['ETH_NET_0_1'], 'Acme node', 'a hidden page of bisq.eth')
+    service.providers.govern({ providersFor: (_code, caller) => caller === SITE ? [own] : [], coreFor: () => [] })
+    const rows = (origin?: string) => codeUseRows([grant('ETH_NET_0_1', 'read')], useFactsOf(service, origin)).map((row) => row.provider)
+    expect(rows(SITE)).toEqual(['Acme node (a hidden page of bisq.eth)'])
+    expect(rows('https://other.example')).toEqual(['No provider yet'])
+    expect(rows()).toEqual(['No provider yet'])
+  })
+
   it('lists a code or group this browser no longer describes, so it can still be switched off', () => {
     const rows = codeUseRows([grant('XMR_0_1', 'send'), grant('ETH_NET_0_1', 'gone')], useFactsOf(services()))
     expect(rows).toEqual([

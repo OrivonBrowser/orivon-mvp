@@ -6,11 +6,16 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
 import { MAX_FAILURE_DETAIL, failureDetailOf } from '../../integrations/host-protocol.js'
 import { isUnpackedHost } from '../../integrations/unpacked-origin.js'
+import type { HostLogSink } from './channel-types.js'
 import { failureOf } from './channel-streams.js'
 import { createHostConsoleLimit } from './host-console.js'
 
 /** What the log says of a call the browser's deadline ended. */
 export const DEADLINE_WORDS = 'the integration did not answer before the call\'s deadline'
+/** What the log says of a call whose deadline came while it waited for the document to provide the code, before the host had connected: the host's start took the call's time. */
+export const STARTING_WORDS = 'the call\'s deadline came while the integration\'s host was still starting'
+/** What the log says of the same call after the host connected: the document had not called `provide` for the code yet. */
+export const NOT_YET_PROVIDED_WORDS = 'the call\'s deadline came before the integration\'s document called provide for this code'
 /** A call the router gives up on at its deadline reaches the channel as an abandoned one a few milliseconds either side of `deadlineAt`; one abandoned this near it was ended by the deadline. */
 const DEADLINE_SLACK_MS = 50
 
@@ -29,6 +34,9 @@ export function isLoadedForTesting (principal: Principal): boolean {
   }
 }
 
+/** What a host was doing when a call's wait for its document's `provide` ended: still starting (not connected), connected and without the code, or holding the code without the function asked for. */
+export type ProvideState = 'starting' | 'silent' | 'holds-the-code'
+
 export interface FailureLog {
   /** One line about a call that failed: who, which call, the code it ended with and, when there are any, the browser's own words for it. */
   readonly note: (what: string, code: OrivonErrorCode, words: string | undefined) => void
@@ -42,16 +50,35 @@ export interface FailureLog {
   readonly withdrawn: (what: string, deadlineAt: number) => void
   /** Writes the line for a failure the browser ruled itself and returns the error that ends the call with `message`. */
   readonly ended: (what: string, code: OrivonErrorCode, words: string, message: string) => Error
+  /**
+   * The failure of a call whose wait for the document's `provide` ended with the function not provided, said as what ended the wait and as its asker is told it: a timeout when the call's deadline came
+   * (the router tells the asker `timeout` at that moment), nothing when the asker had left before it, and `unavailable` when the document let the window of a young host pass, or provided the code
+   * without the function. `state` says what the host was doing: not connected yet, connected and silent, or holding the code.
+   */
+  readonly notProvided: (what: string, call: { readonly deadlineAt: number, readonly signal: AbortSignal }, state: ProvideState) => Error
 }
 
-/** A log for `principal`'s calls. The integration's own text reaches it for a folder loaded for testing only: what a resolver refuses with may hold the name the person looked up. A document that fails in a loop costs twenty lines a minute, as a page that writes to its console does; the line is long enough for the words of a failure and what names the call. Without `write` nothing is written. */
-export function createFailureLog (principal: Principal, write: ((message: string) => void) | undefined, now: () => number): FailureLog {
-  const say = createHostConsoleLimit((text) => { write?.(text) }, now, { messageLimit: MAX_FAILURE_DETAIL + 512, leftOut: `more lines about the calls of ${principal} are left out until the minute ends` })
-  const note: FailureLog['note'] = (what, code, words) => { say(`[integration-host] ${principal} ${what} failed (${code})${words === undefined ? '' : `: ${words}`}`) }
+/**
+ * A log for `principal`'s calls. The integration's own text reaches it for a folder loaded for testing only: what a resolver refuses with may hold the name the person looked up. A document that fails in a loop costs twenty lines a minute, as a page that writes to its console does; the line is long enough for the words of a failure and what names the call. Without `write` nothing is written.
+ * `installCheck` is a host an install tests the integration with: the vectors that expect a refusal are the check working, so what its functions refuse is written as ordinary news, in a budget of its own, and says it is the install's check.
+ */
+export function createFailureLog (principal: Principal, write: HostLogSink | undefined, now: () => number, installCheck = false): FailureLog {
+  const limit = { messageLimit: MAX_FAILURE_DETAIL + 512 }
+  const say = createHostConsoleLimit((text) => { write?.(text) }, now, { ...limit, leftOut: `more lines about the calls of ${principal} are left out until the minute ends` })
+  const sayCheck = createHostConsoleLimit((text) => { write?.(text, 'log') }, now, { ...limit, leftOut: `more lines about the install's check of ${principal} are left out until the minute ends` })
+  const words = (what: string, verb: string, code: OrivonErrorCode, said: string | undefined): string => `${what} ${verb} (${code})${said === undefined ? '' : `: ${said}`}`
+  const note: FailureLog['note'] = (what, code, said) => { say(`[integration-host] ${principal} ${words(what, 'failed', code, said)}`) }
   const ownText = isLoadedForTesting(principal)
+  const ended: FailureLog['ended'] = (what, code, said, message) => {
+    note(what, code, said)
+    return fail(code, message)
+  }
   return {
     note,
-    replied: (what, code, detail) => { note(what, code, ownText ? detail : undefined) },
+    replied: (what, code, detail) => {
+      if (installCheck) sayCheck(`[integration-host] ${principal} (install check) ${words(what, 'refused', code, ownText ? detail : undefined)}`)
+      else note(what, code, ownText ? detail : undefined)
+    },
     refused: (what, error) => {
       const failure = failureOf(error)
       if (failure.code !== 'closed') note(what, failure.code, failureDetailOf(error instanceof Error ? error.message : undefined))
@@ -63,9 +90,11 @@ export function createFailureLog (principal: Principal, write: ((message: string
       return spec
     },
     withdrawn: (what, deadlineAt) => { if (now() + DEADLINE_SLACK_MS >= deadlineAt) note(what, 'timeout', DEADLINE_WORDS) },
-    ended: (what, code, words, message) => {
-      note(what, code, words)
-      return fail(code, message)
+    ended,
+    notProvided: (what, call, state) => {
+      if (state !== 'holds-the-code' && now() + DEADLINE_SLACK_MS >= call.deadlineAt) return ended(what, 'timeout', state === 'silent' ? NOT_YET_PROVIDED_WORDS : STARTING_WORDS, 'the call took too long')
+      if (call.signal.aborted) return fail('closed', 'the call is no longer wanted')
+      return ended(what, 'unavailable', 'the integration has not provided this code: its document did not call provide for it', 'the integration has not provided this code')
     }
   }
 }

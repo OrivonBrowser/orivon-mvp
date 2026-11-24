@@ -29,6 +29,9 @@ export interface ChannelAccountDoor {
   readonly call: (call: { readonly fn: string, readonly args: readonly unknown[], readonly serves: CallContext | undefined, readonly signal: AbortSignal }) => Promise<unknown>
 }
 
+/** Where a host's log line is written: as a warning, unless it says it is ordinary news (`'log'`). */
+export type HostLogSink = (message: string, level?: 'log') => void
+
 export interface ChannelDeps extends ChannelAgentDeps {
   readonly principal: Principal
   /** Posts a message to the document: a plain structured clone, no transfer list. */
@@ -44,7 +47,9 @@ export interface ChannelDeps extends ChannelAgentDeps {
   readonly moduleOf: (code: string) => string | undefined
   readonly strike: (reason: string) => void
   /** Where a line about a call that failed goes, for the person who reads the log: one line for each, within the allowance of `createHostConsoleLimit`. Without it nothing is written. */
-  readonly log?: (message: string) => void
+  readonly log?: HostLogSink
+  /** The host is the one an install tests the integration with before anything of it is kept: what its functions refuse the install's vectors for is no failure, and is written as the install's check. */
+  readonly installCheck?: true
   /** The component's background instance ended by itself, in this failure or by returning. */
   readonly backgroundEnded?: (failure: OrivonErrorCode | undefined) => void
   /** The document's implementation of a declared code lacks functions the standard defines: the code was refused whole and nothing is routed to it. Told with no functions each time a document provides the code, so a note an earlier host left is taken back. */

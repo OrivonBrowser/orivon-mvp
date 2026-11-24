@@ -332,6 +332,14 @@ describe('pageList', () => {
     expect('turnedOff' in (list.rows[0] ?? {})).toBe(false)
   })
 
+  it('marks the row whose provider the browser says is switched off, and no other', () => {
+    const source: Parameters<typeof pageList>[4] = { grantOf: () => undefined, browser: { switchedOff: (entry) => entry.id === 'builtin:ens' } }
+    const list = pageList(entries, MODULES, defaultHealth, undefined, source)
+    expect(list.rows.map((row) => [row.id, row.switchedOff])).toEqual([['builtin:ipfs-node', undefined], ['https://other.example#mynode', undefined], ['builtin:ens', true]])
+    expect('switchedOff' in (list.rows[0] ?? {})).toBe(false)
+    expect('switchedOff' in (pageList(entries, MODULES).rows[2] ?? {})).toBe(false)
+  })
+
   it('takes a row\'s health from the caller, else from its state', () => {
     const off = entries.map((entry) => entry.id === 'builtin:ens' ? { ...entry, state: 'off' as const } : entry)
     expect(pageList(off, MODULES).rows.find((row) => row.id === 'builtin:ens')?.health).toEqual({ status: 'off' })

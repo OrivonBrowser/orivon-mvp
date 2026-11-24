@@ -3,7 +3,9 @@
 // no definition of the code, the question says who defines it and why nothing answers, Allow on this site leaves the page `null`, and
 // asking again in the same visit draws no question; once the person adds what the site brings, the next ask draws the real question
 // and the page is given a handle that answers, with no restart. A node marked to run on the fly does not change that: the code has
-// no definition in the browser, so nothing is offered to run for the site alone, and nothing is chosen or started.
+// no definition in the browser, so nothing is offered to run for the site alone, and nothing is chosen or started. A call that starts the
+// site's own node waits for the node's page to call `provide`; one whose deadline comes before that is a timeout for the page and in the log.
+// Continue on the sheet starts that node at once, so the page's first call finds it already starting or ready.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-site-defined-code.test.ts
 import { existsSync } from 'node:fs'
@@ -13,7 +15,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { ownCodeOf, ownCodeSiteFiles } from '../apps/integrations/own-code-site/site.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf, launchPhase, runsAsApp, startRig } from '../web3/app-update-support.js'
@@ -24,6 +26,17 @@ import { readRows, waitMissingProviderSheet } from './use-support.js'
 
 const OWN = 'ownsite.eth'
 const FLY = 'flysite.eth'
+// Two sites whose node runs on the fly and calls `provide` after a pause, as a page that sets itself up first does. LATE answers within the
+// function's deadline; SLOW keeps the function's deadline shorter than its pause, so the first call ends at the deadline.
+const LATE = 'latesite.eth'
+const LATE_PAUSE_MS = 1_500
+const SLOW = 'slowsite.eth'
+const SLOW_PAUSE_MS = 3_000
+const SLOW_DEADLINE_MS = 1_500
+// WARM's function deadline is shorter than its page's pause, so a call that started the node could never be answered; the node is started at Continue.
+const WARM = 'warmsite.eth'
+const WARM_PAUSE_MS = 2_500
+const WARM_DEADLINE_MS = 1_000
 // The question names a site by the address its files came from.
 const FLY_SHOWN = `ipfs://${FLY}`
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + 600_000
@@ -37,9 +50,12 @@ let chrome: Page
 beforeAll(async () => {
   rig = await startRig({
     own: await withDeclaredTree(ownCodeSiteFiles(OWN)),
-    fly: await withDeclaredTree(ownCodeSiteFiles(FLY, { onTheFly: true }))
+    fly: await withDeclaredTree(ownCodeSiteFiles(FLY, { onTheFly: true })),
+    late: await withDeclaredTree(ownCodeSiteFiles(LATE, { onTheFly: true, provideDelayMs: LATE_PAUSE_MS, deadlineMs: 10_000 })),
+    slow: await withDeclaredTree(ownCodeSiteFiles(SLOW, { onTheFly: true, provideDelayMs: SLOW_PAUSE_MS, deadlineMs: SLOW_DEADLINE_MS })),
+    warm: await withDeclaredTree(ownCodeSiteFiles(WARM, { onTheFly: true, provideDelayMs: WARM_PAUSE_MS, deadlineMs: WARM_DEADLINE_MS }))
   }, {})
-  app = await launchPhase(rig, { names: { [OWN]: 'own', [FLY]: 'fly' } })
+  app = await launchPhase(rig, { names: { [OWN]: 'own', [FLY]: 'fly', [LATE]: 'late', [SLOW]: 'slow', [WARM]: 'warm' } })
   chrome = findChrome(app)
   await stubNativeDialogs(app)
 }, 240_000)
@@ -193,5 +209,78 @@ it('[app:use-own-code-on-the-fly-after-its-standard-is-added] once the site\'s s
   const price = await priceOf(FLY, 'shop.og')
   expect(price?.value?.usd, `and the site's own node answers (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
   expect((await seam<string[]>(app, 'live')).filter((live) => live.includes(`https://${FLY}`)), 'from a host that runs for the site alone').toEqual([principal])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, TEST_TIMEOUT_MS)
+
+const principalOf = (host: string): string => integrationPrincipal(`https://${host}`, 'quote') ?? ''
+const isLive = async (host: string): Promise<boolean> => (await seam<string[]>(app, 'live')).includes(principalOf(host))
+const pause = async (ms: number): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }
+
+/** Takes a site whose standard is added to the answer of its own node: the question allowed, the sheet continued (which starts the node), and the page holding the handle. */
+async function holdHandleOfOwnNode (host: string): Promise<void> {
+  await openSite(host)
+  await install(host, ['quote-standard'])
+  const allowed = await askAndAllow(host)
+  expect(allowed.state?.handle, 'nothing answers yet, so the page is answered null and the sheet follows').toBeNull()
+  await waitMissingProviderSheet(app)
+  await answerQuestion(app, 'Continue')
+  await postUse(host)
+  expect((await settled(host))?.handle, 'the next ask is given the handle').toEqual({ code: ownCodeOf(host), functions: ['price'] })
+}
+
+/** The node's host is put to sleep once its page has provided, as an idle host is, so that the next call starts it: the first call is then the one that pays for the start. */
+async function sleepOwnNode (host: string, pauseMs: number): Promise<void> {
+  expect(await waitFor(async () => await isLive(host), 30_000), 'Continue started the node\'s host before any call').toBe(true)
+  await pause(pauseMs + 2_000)
+  await seam(app, 'sleep', principalOf(host))
+  expect(await isLive(host), 'no host runs before the call that starts it').toBe(false)
+}
+
+/** The lines the log has, so far, of the failed calls of the code of `host`'s own node. */
+const failedCallsOf = (host: string): string[] => mainOutput(app).split('\n').filter((line) => line.includes(`[integration-host] ${principalOf(host)} ${ownCodeOf(host)}.price failed`))
+
+it('[app:use-call-waits-for-the-page-of-the-node-it-starts] the first call to the site\'s own node, which the call starts, waits for the node\'s page to call provide and is answered by it, with nothing in the log', async () => {
+  await holdHandleOfOwnNode(LATE)
+  await sleepOwnNode(LATE, LATE_PAUSE_MS)
+  const price = await priceOf(LATE, 'shop.og')
+  expect(price?.value?.usd, `the first call is answered after the node's page provided (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
+  expect(failedCallsOf(LATE), 'and no failed call is in the log').toEqual([])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, TEST_TIMEOUT_MS)
+
+it('[app:use-call-past-its-deadline-while-a-node-starts-is-a-timeout] a call whose deadline comes before the node\'s page called provide is told timeout, the log says the same and why, and a call made after the page provided is answered', async () => {
+  const principal = principalOf(SLOW)
+  await holdHandleOfOwnNode(SLOW)
+  await sleepOwnNode(SLOW, SLOW_PAUSE_MS)
+  const first = await priceOf(SLOW, 'shop.og')
+  expect(first?.error, `the first call is told timeout (the page was left with ${JSON.stringify(first)})`).toBe('timeout')
+  expect(await waitFor(async () => failedCallsOf(SLOW).length > 0, 10_000), 'and the log says it failed').toBe(true)
+  const lines = failedCallsOf(SLOW)
+  expect(lines, 'once, as a timeout, naming the deadline and not a document that never provided').toHaveLength(1)
+  expect(lines[0]).toMatch(/ failed \(timeout\): the call's deadline came (while the integration's host was still starting|before the integration's document called provide for this code)$/)
+
+  expect(await waitFor(async () => (await seam<string[]>(app, 'live')).includes(principal), 30_000), 'the node\'s host went on starting after the call ended').toBe(true)
+  await pause(SLOW_PAUSE_MS + 2_500)
+  const later = await priceOf(SLOW, 'shop.og')
+  expect(later?.value?.usd, `a call made once the page provided is answered (the page was left with ${JSON.stringify(later)})`).toBe('12.50')
+  expect(failedCallsOf(SLOW), 'and adds no line').toEqual(lines)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, TEST_TIMEOUT_MS)
+
+it('[app:use-on-the-fly-node-starts-when-chosen] Continue on the sheet starts the site\'s own node at once, so the page\'s first call is answered inside a deadline that is shorter than its page needs to provide', async () => {
+  const principal = principalOf(WARM)
+  await holdHandleOfOwnNode(WARM)
+  const continued = Date.now()
+  expect(await waitFor(async () => await isLive(WARM), 30_000), 'the host runs though the page has not called yet').toBe(true)
+  const live = Date.now()
+  // The page provides WARM_PAUSE_MS after its document loads; a first call made once it has is answered, though its deadline is shorter than that pause.
+  await pause(WARM_PAUSE_MS - WARM_DEADLINE_MS + 2_500)
+  const price = await priceOf(WARM, 'shop.og')
+  const answered = Date.now()
+  expect(price?.value?.usd, `the first call is answered (the page was left with ${JSON.stringify(price)})`).toBe('12.50')
+  console.log(`[use-site-defined-code] warm start: the host was live ${String(live - continued)} ms after the handle was held; the first call was made ${String(answered - live)} ms after that, with a deadline of ${String(WARM_DEADLINE_MS)} ms and a page that provides ${String(WARM_PAUSE_MS)} ms after it loads`)
+  expect(failedCallsOf(WARM), 'with no failed call in the log').toEqual([])
+  expect(mainOutput(app).split('\n').filter((line) => line.includes('did not start when it was chosen')), 'and no failed start').toEqual([])
+  expect((await seam<string[]>(app, 'live')).filter((host) => host.includes(`https://${WARM}`)), 'from a host that runs for the site alone').toEqual([principal])
   expect(await noNativeDialogs(app)).toEqual([])
 }, TEST_TIMEOUT_MS)
