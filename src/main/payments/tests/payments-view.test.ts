@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ALLOWANCE_SENT_FAILURE, NOT_SENT_FAILURE } from '../executors/executor.js'
 import { ADDRESS_WAIT_NOW, feeAssetWords, ifItStopsWords, LOCKUP_DISMISS_RISK, MAX_UNREADABLE_SHOWN, nowWords, paymentsViewOf, PAYMENTS_FILE_WORDS, PAYMENTS_FOREIGN_WORDS, reasonWords, ROOM_PAYMENT_IF_IT_STOPS, ROOM_PAYMENT_WORDS, SEND_DISMISS_RISK, stopWords, SWAP_LOST_WORDS, SWAP_NOT_FOUND_WORDS, SWAPS_BLOCKED_NOTE, SWAPS_FOREIGN_WORDS, SWAPS_WAIT_WORDS, swapInCopyWords, UNREAD_PAYMENT_IF_IT_STOPS, UNREAD_PAYMENT_WORDS, WATCH_DISMISS_RISK } from '../payments-view.js'
-import type { PendingStep } from '../executors/executor.js'
+import type { PendingStep, RequestHold } from '../executors/executor.js'
 import type { HoldNote } from '../executors/nonce-ledger.js'
 import type { StopReason } from '../in-progress-model.js'
 import type { ParkReason } from '../payments-view.js'
@@ -91,6 +91,21 @@ describe('the words of a payment in progress', () => {
   it('says a payment that stopped for its address did not begin its step', () => {
     const bare = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'address-held' })] })
     expect(paymentsViewOf([bare], none).items[0]).toMatchObject({ now: 'It stopped: another payment from the same address, or a transaction a site sent from it, had not gone through yet, so this step did not begin.', ifItStops: 'Nothing was sent.' })
+  })
+
+  it('names the site, and the other tab, when a payment stopped because a request of a site waited for the person\'s answer', () => {
+    const stopped = paymentOf({ legs: [storedLeg({ state: 'failed', stop: 'address-held' })] })
+    const view = (request: RequestHold | undefined) => paymentsViewOf([stopped], { ...none, ...request === undefined ? {} : { requests: new Map([[ID, request]]) } }).items[0]
+    expect(view({ origin: 'https://shop.example', elsewhere: false })).toMatchObject({ status: 'stopped', now: 'It stopped: a request from shop.example was waiting for your answer, so this step did not begin. Answer that request, then try again.', ifItStops: 'Nothing was sent.', actions: ['dismiss'] })
+    expect(view({ origin: 'https://shop.example', elsewhere: true })?.now).toBe('It stopped: a request from shop.example was waiting for your answer in another tab, so this step did not begin. Answer that request, then try again.')
+    expect(view(undefined)?.now).toMatch(/^It stopped: another payment from the same address/)
+  })
+
+  it('says the same of a later leg that waits, and a request main no longer remembers reads as any other hold of the address', () => {
+    const waiting = paymentOf({ legs: [storedLeg({ state: 'done', held: heldOf({ phase: 'done' }) }), storedLeg({ leg: legOf(true), state: 'awaiting-signature' })] })
+    const parkedFor = new Map<string, StopReason>([[ID, 'address-held']])
+    expect(paymentsViewOf([waiting], { ...none, parked: parkedFor, requests: new Map([[ID, { origin: 'https://shop.example', elsewhere: true }]]) }).items[0]).toMatchObject({ status: 'waiting', now: 'It is waiting: a request from shop.example was waiting for your answer in another tab, so this step did not begin. Answer that request, then try again.', actions: ['ask-again'] })
+    expect(paymentsViewOf([waiting], { ...none, parked: parkedFor }).items[0]?.now).toMatch(/^It is waiting: another payment from the same address/)
   })
 
   it('names a transaction a later leg may have sent beside what the earlier legs delivered, even when no earlier transaction of that leg is recorded', () => {

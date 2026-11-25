@@ -5,13 +5,15 @@
 // own count passes it. A transaction signed and not yet in a block, whether its bytes are held unsent or were sent, holds its address (`ethereum-holds.ts`): a
 // payment begun from it meanwhile waits, before it reads the nonce, for the hold to be let go, to be shown over by the chain, or to run out, because the readers
 // give the latest block, which counts neither the nonce nor what the transaction is still to take; and a payment queued behind another's place waits for that place
-// to end. Either wait is two minutes at most from the call, since a later nonce taken behind an unsent one is stuck if that one never goes. Every time here, a hold's
+// to end. Either wait is two minutes at most from the call, since a later nonce taken behind an unsent one is stuck if that one never goes. A hold of a request of a site that the
+// person has not answered (`awaiting`) is no wait at all: no block ends it, so a payment that meets it is told at once, naming the site. Every time here, a hold's
 // end and a wait's, is read on the clock the ledger was made with, which the executors give as the monotonic one, so a wall clock stepped forward ends none. A signer whose transaction was sent and is not in a block
 // holds its nonce passively: it is tracked, the nonce is spoken for and the chain ends it, but no payment waits for it. The person
 // can let go of the address of a transaction that waits behind a nonce nothing is known at (`letGo`): the transaction may still be mined, so it holds nothing from then on,
 // is still followed, and keeps its own nonce spoken for.
 
 import { AddressHeldError, LegError } from './executor.js'
+import type { RequestHold } from './executor.js'
 
 /** What a hold may carry beyond how long it lasts. */
 export interface HoldOptions {
@@ -29,6 +31,12 @@ export interface HoldOptions {
   readonly passive?: boolean
   /** The hold is of a transaction its signer sends later and has not sent yet: the signer will still send it, so the person has nothing to let go of. */
   readonly unsent?: boolean
+  /**
+   * The hold is of a request of a site that the person has not answered, which nothing but the person ends (a signature, a refusal, a Cancel, or the page leaving): no block, node or
+   * time lets it go. Asked each time a payment meets the hold, it returns what the payment is told, or undefined once the request is no longer waiting for the person. A payment
+   * that meets such a hold is not made to wait for it: it ends at once, since a wait would prove nothing.
+   */
+  readonly awaiting?: () => RequestHold | undefined
 }
 
 /**
@@ -53,7 +61,8 @@ export interface NonceLedger {
    * Runs `work` alone for `key`, after every earlier run for `key` has ended; `floor` is the lowest nonce the earlier payments left free. It waits for
    * the earlier runs, and then, while a hold on `key` is in force, for the hold to be let go, to be shown over, or to run out: for at most `HOLD_WAIT_MS` from this
    * call in all, queued and held together (then it throws `AddressHeldError`, and the run it waited for goes on undisturbed), and for no longer than `signal`
-   * allows (then it throws `unavailable`, at once, also while it is queued). Nothing is signed meanwhile. `waiting` is told `true` when it starts to wait, for a run
+   * allows (then it throws `unavailable`, at once, also while it is queued). A hold of a request the person has not answered (`awaiting`) is not waited for: the call
+   * throws `AddressHeldError` naming the request at once. Nothing is signed meanwhile. `waiting` is told `true` when it starts to wait, for a run
    * or for a hold, and `false` when it stops; while it waits for a hold it is also given the id of the transaction that holds the address, when the hold has one.
    */
   exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal, waiting?: (waiting: boolean, holder?: string) => void) => Promise<T>
@@ -156,6 +165,7 @@ interface Hold {
   readonly settled?: HoldOptions['settled']
   readonly passive?: boolean
   readonly unsent?: boolean
+  readonly awaiting?: HoldOptions['awaiting']
   readonly gap?: { readonly missing: number, readonly since: number }
 }
 
@@ -203,6 +213,15 @@ export function createNonceLedger (clock: () => number = () => performance.now()
   function holderOf (key: string): string | undefined {
     const nonces = [...holds.get(key)?.entries() ?? []].filter(([, hold]) => hold.passive !== true).sort(([a], [b]) => a - b)
     return nonces.find(([, hold]) => hold.txid !== undefined)?.[1].txid
+  }
+
+  /** The request of a site the person has not answered that holds `key` and that a payment waits for, lowest nonce first: only the person ends it. */
+  function unansweredOn (key: string): RequestHold | undefined {
+    for (const [, hold] of [...holds.get(key)?.entries() ?? []].filter(([, each]) => each.passive !== true).sort(([a], [b]) => a - b)) {
+      const request = hold.awaiting?.()
+      if (request !== undefined) return request
+    }
+    return undefined
   }
 
   const wake = (key: string): void => { for (const watcher of [...(watchers.get(key) ?? [])]) watcher() }
@@ -269,6 +288,9 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       const asking = await askChain(key, signal)
       const until = soonest(key)
       if (until === undefined) { mark(); return }
+      // Asked of the chain first, so a request whose nonce a block has since taken is let go of rather than told. What is left is held by a person's answer, which no wait ends.
+      const unanswered = unansweredOn(key)
+      if (unanswered !== undefined) throw new AddressHeldError(undefined, unanswered)
       const patience = began + HOLD_WAIT_MS - now()
       if (patience <= 0) throw new AddressHeldError(holderOf(key))
       tell(true, holderOf(key))
@@ -355,7 +377,7 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       const before = found !== undefined && found.until > now() ? found : undefined
       const txid = options.txid ?? before?.txid
       const settled = options.settled
-      nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...options.passive === true ? { passive: true } : {}, ...options.unsent === true ? { unsent: true } : {}, ...before?.gap === undefined ? {} : { gap: before.gap } })
+      nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...options.passive === true ? { passive: true } : {}, ...options.unsent === true ? { unsent: true } : {}, ...options.awaiting === undefined ? {} : { awaiting: options.awaiting }, ...before?.gap === undefined ? {} : { gap: before.gap } })
       holds.set(key, nonces)
       // A hold that nothing waits for any more lets the payments that waited for it go on.
       if (options.passive === true) wake(key)

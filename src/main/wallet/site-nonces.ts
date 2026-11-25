@@ -29,8 +29,23 @@ export interface SiteNonceRequest {
    */
   readonly sendsLater?: true
   readonly signal: AbortSignal
+  /**
+   * Whether the tab the transaction's sheet waits in is not the one in front of its window, asked each time a payment is told what holds the address, since the person moves
+   * between tabs. Left out for a transaction with no tab, or when the browser cannot tell: the sheet is then taken to be where the person sees it.
+   */
+  readonly inBackground?: () => boolean
   /** Told `true` when the request starts to wait for the address, with what holds it when that is known, and `false` when it stops. */
   readonly waiting: (waiting: boolean, heldBy?: AddressHolder) => void
+}
+
+/**
+ * What a claim ends with, at once and with no wait, when a request of a site on the address is still waiting for the person's answer (an open sheet, or the Account at work): nothing
+ * but the person ends it, so waiting for it proves nothing. It names no site, since the page that asks must not learn which other page asked first. `elsewhere` is whether that
+ * request's sheet waits in a tab that is not in front.
+ */
+export class AddressAwaitsAnswer extends Error {
+  override readonly name = 'AddressAwaitsAnswer'
+  constructor (readonly elsewhere: boolean) { super('a request of a site on this address is waiting for the person\'s answer') }
 }
 
 export interface SiteNonceClaim {
@@ -62,7 +77,7 @@ export const sendOutcomeOf = (error: unknown): SendOutcome =>
   isOrivonErrorLike(error) && NOT_TAKEN.has(error.code) && !isUnreadableAnswer(error) && !isProviderCrash(error) ? 'not-sent' : 'unknown'
 
 export interface SiteNonces {
-  /** Waits until nothing holds the address (a nonce the page names: until no payment does), then holds it for the sheet and names the nonce to sign at. Throws when `signal` aborts or the wait runs out. */
+  /** Waits until nothing holds the address (a nonce the page names: until no payment does), then holds it for the sheet and names the nonce to sign at. Throws when `signal` aborts or the wait runs out, and `AddressAwaitsAnswer` at once when a request nobody has answered holds it. */
   claim: (request: SiteNonceRequest) => Promise<SiteNonceClaim>
   /** Tells how the send of a signed transaction ended: the nonce stays taken only for bytes the network took, and the address is let go; for bytes that may be in a pool it stays held until a block shows them or the node does not know them. */
   sent: (address: string, raw: Uint8Array, outcome: SendOutcome) => void

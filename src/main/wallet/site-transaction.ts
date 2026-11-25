@@ -6,9 +6,11 @@ import { PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
 import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import { addressHeld } from '../standards/standard-router.js'
-import type { ProviderContext } from '../standards/standard-router.js'
-import { rootOf } from './asking-place.js'
-import { siteNonces } from './site-nonces.js'
+import { ADDRESS_AWAITS_WORDS } from '../standards/page-words.js'
+import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
+import { placeOf, rootOf } from './asking-place.js'
+import type { PlaceDeps } from './asking-place.js'
+import { AddressAwaitsAnswer, siteNonces } from './site-nonces.js'
 import type { AddressHolder, SiteNonces } from './site-nonces.js'
 import type { Session } from './wallet-session.js'
 
@@ -30,6 +32,12 @@ export const WAIT_FOR_ADDRESS_MS = 20_000
 /** What a site's transaction, or a series, ends with when an earlier transaction of its address is still in the way: the marked `limit`, which the router passes on. */
 export const addressInTheWay = (): Error => addressHeld(fail('limit', 'an earlier transaction from this address has not gone through yet'))
 
+/**
+ * What a site's transaction, or a series, ends with when a request on its address is still waiting for the person's answer, which nothing but the person ends: the marked `limit`,
+ * at once. It names no site and no tab: the page that asks is not told which other page asked first, or where (the log has the tab).
+ */
+export const addressAwaitsAnswer = (): Error => addressHeld(fail('limit', ADDRESS_AWAITS_WORDS))
+
 /** How long a call with `leftMs` left waits for its address at most; `Infinity` for a call with no deadline. */
 export const patienceOf = (leftMs: number): number => Math.max(0, Math.min(WAIT_FOR_ADDRESS_MS, leftMs / 2))
 
@@ -37,11 +45,24 @@ export interface SiteTransactionDeps {
   readonly nonces: SiteNonces
   readonly log: (message: string) => void
   readonly now: () => number
+  /** Whether the tab the call's sheet is asked on is not in front of its window; taken as false when left out, for a call with no tab and when the browser cannot tell. */
+  readonly inBackground?: (parties: ServedParties) => boolean
 }
 
 /** Where a site's transaction, or a member of a series, takes its place among the transactions of its address: the door the payments provide unless one is given, and the log a report reads. */
-export const placingOf = (deps: { readonly nonces?: SiteNonces, readonly log?: (message: string) => void, readonly flow: { readonly now: () => number } }): SiteTransactionDeps =>
-  ({ nonces: deps.nonces ?? siteNonces, log: deps.log ?? ((message) => { console.warn(message) }), now: deps.flow.now })
+export const placingOf = (deps: { readonly nonces?: SiteNonces, readonly log?: (message: string) => void, readonly flow: { readonly now: () => number, readonly places?: PlaceDeps } }): SiteTransactionDeps => {
+  const { places } = deps.flow
+  return {
+    nonces: deps.nonces ?? siteNonces,
+    log: deps.log ?? ((message) => { console.warn(message) }),
+    now: deps.flow.now,
+    inBackground: (parties) => {
+      if (places?.inFront === undefined) return false
+      const place = placeOf(parties, places)
+      return place.kind === 'tab' && !places.inFront(place.contents)
+    }
+  }
+}
 
 export interface PlacedTransaction {
   /** The arguments of the call, with the nonce the transaction signs at. */
@@ -117,6 +138,7 @@ export async function placeTransaction (
       ...(job.sendsLater === true ? { sendsLater: true as const } : {}),
       latest: async () => await asked('the count of the address', 'getTransactionCount', [session.text, 'latest'], (value) => value >= 0),
       signal: AbortSignal.any([context.signal, impatient.signal]),
+      inBackground: () => deps.inBackground?.(session.parties) === true,
       waiting: (on, by) => {
         if (on) {
           if (by !== undefined) heldBy = by
@@ -143,6 +165,11 @@ export async function placeTransaction (
     if (context.signal.aborted) {
       waited('the page left')
       throw fail('closed', 'the call is no longer wanted')
+    }
+    if (error instanceof AddressAwaitsAnswer) {
+      waited('was told at once that a request waits for the person\'s answer')
+      deps.log(`[wallet] a site transaction was not placed: a request of a site on its address is waiting for the person's answer${error.elsewhere ? ', in another tab' : ''}, which only the person ends`)
+      throw addressAwaitsAnswer()
     }
     if (impatient.signal.aborted && began !== undefined) {
       waited(`gave up at the limit of ${seconds(patience)} s`)

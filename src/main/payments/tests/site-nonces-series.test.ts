@@ -6,6 +6,7 @@ import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import { planWrite, signable } from '../../../protocols/ethfs/write.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { isAddressHeld } from '../../standards/standard-router.js'
+import { AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import type { SiteNonceRequest } from '../../wallet/site-nonces.js'
 import { codeOf, ETH_ADDRESS_0, SITE } from '../../wallet/tests/wallet-fixture.js'
 import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
@@ -240,12 +241,18 @@ describe('a site\'s own transaction beside a series', () => {
     expect(w.fixture.sheets).toHaveLength(sheets + 1)
   })
 
-  it('makes a series wait for a transaction of the site whose sheet is open, and end with the limit', async () => {
+  it('ends a series at once, with the limit and the words of a request that waits for the person, when a transaction of the site has its sheet open', async () => {
     const w = await world(7)
     const signing = w.send()
     await waits(signing)
     w.fixture.auto.answer = 'confirm'
-    expect(await codeOf(ask(w, await series(1), 800))).toBe('limit')
+    const began = Date.now()
+    const ended = await ask(w, await series(1), 60_000).then(() => undefined, (error: unknown) => error)
+    expect((ended as { code?: string }).code).toBe('limit')
+    expect((ended as Error).message).toContain('waiting for the person')
+    expect(isAddressHeld(ended)).toBe(true)
+    expect(Date.now() - began).toBeLessThan(5_000)
+    expect(w.fixture.operate).not.toHaveBeenCalled()
     w.fixture.sheets[0]?.answer('reject')
     await signing.catch(() => undefined)
   })
@@ -375,15 +382,17 @@ describe('what a transaction of the site is told it waits for', () => {
     expect(await toldWhileWaiting(w)).toEqual(['series'])
   })
 
-  it('is a series from the first member that holds a nonce and has not been signed yet', async () => {
+  it('is no wait at all while the first member that holds a nonce has not been signed yet: nobody has answered the series, so the claim ends at once', async () => {
     const w = await world(7)
     await w.door.claim(claimOf(ETH_ADDRESS_0, undefined, true))
-    expect(await toldWhileWaiting(w)).toEqual(['series'])
+    expect(await toldWhileWaiting(w)).toEqual([])
+    await expect(w.door.claim(claimOf(ETH_ADDRESS_0))).rejects.toBeInstanceOf(AddressAwaitsAnswer)
   })
 
   it('is another transaction of a site that is not told over when no series holds the address, and a payment or a turn when only that does', async () => {
     const site = await world(7)
-    await site.door.claim(claimOf(ETH_ADDRESS_0))
+    const signed = await site.door.claim(claimOf(ETH_ADDRESS_0))
+    signed.signed(rawAt(signed.nonce))
     expect(await toldWhileWaiting(site)).toEqual(['site'])
     const payment = await world(7)
     payment.inFlight(7)

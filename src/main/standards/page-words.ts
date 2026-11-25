@@ -1,8 +1,8 @@
 // What a page is told when a log query is over what the browser can answer, when a name cannot be judged, when a lookup that follows no offchain gateway
-// meets a name one answers, when the record a name holds is no account of the coin asked, or when the node that keeps and announces its folders cannot do so,
-// in a closed set of words. The router gives every failure one wording per code so that a page never reads which provider failed or why; these are the few
+// meets a name one answers, when the record a name holds is no account of the coin asked, when the node that keeps and announces its folders cannot do so, or when a
+// transaction found its address held by an earlier request that still waits for the person, in a closed set of words. The router gives every failure one wording per code so that a page never reads which provider failed or why; these are the few
 // it passes on, because a page can act on them: by asking for fewer blocks, by telling the person why a name cannot be changed from here, by looking for the
-// name another way, or by showing the person the setting that lets the browser keep and announce a folder.
+// name another way, by showing the person the setting that lets the browser keep and announce a folder, or by trying again once the person has answered.
 
 import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../protocols/ens/manager-words.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../protocols/ens/offchain-words.js'
@@ -17,7 +17,10 @@ export const LOG_RANGE_SLOW_WORDS = `the logs of this range cannot be checked in
 /** A range whose logs are more than one answer holds. */
 export const LOG_RANGE_LARGE_WORDS = `the logs of this range are more than one answer can hold: ${ASK_SMALLER_RANGE}`
 
-const LIMIT_WORDS: ReadonlySet<string> = new Set([LOG_RANGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_LARGE_WORDS])
+/** A transaction of a site that found its address held by an earlier request nobody has answered. It names no site and no tab: the page that asks must not learn which other page asked first, or where. */
+export const ADDRESS_AWAITS_WORDS = 'an earlier request from this address is still waiting for the person\'s answer'
+
+const LIMIT_WORDS: ReadonlySet<string> = new Set([LOG_RANGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_LARGE_WORDS, ADDRESS_AWAITS_WORDS])
 
 /** The words a page reads for a log query the host refused for its range, or undefined for any other reason. */
 export function logRefusalWords (reason: string): string | undefined {

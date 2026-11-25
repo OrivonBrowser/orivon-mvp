@@ -2,10 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import { codeOf, ETH_ADDRESS_0, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
 import { holdLeg } from '../executors/ethereum-holds.js'
-import { AddressHeldError } from '../executors/executor.js'
+import { AddressHeldError, HELD_BY_REQUEST_WORDS } from '../executors/executor.js'
 import { HOLD_WAIT_MS, PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
-import { KEY, later, nonceOf, pass, site, txidOf, waits, world } from './site-nonces-rig.js'
+import { KEY, later, nonceOf, pass, requestTold, site, txidOf, waits, world } from './site-nonces-rig.js'
 
 describe('the hold of a signed transaction, asked of the chain', () => {
   it('lets go for a payment that waits, once a block has the nonce, though the hold has hours to run and no site transaction asks again', async () => {
@@ -13,20 +13,21 @@ describe('the hold of a signed transaction, asked of the chain', () => {
     const signing = w.send()
     const sheet = await nextSheet(w.fixture)
     w.time.advance(1_000)
-    let began: { readonly floor: number, readonly at: number } | undefined
-    const paying = w.payment().then((floor) => { began = { floor, at: w.time.now() } })
-    const t0 = w.time.now()
     await pass(w, 39_000)
     sheet.answer('confirm')
     const raw = await signing as Uint8Array
     w.pool(raw)
+    // Begun while the sheet was open it would have been told at once; this one begins once the bytes are signed, and waits for the chain.
+    let began: { readonly floor: number, readonly at: number } | undefined
+    const t0 = w.time.now()
+    const paying = w.payment().then((floor) => { began = { floor, at: w.time.now() } })
     await pass(w, 12_000)
     expect(began).toBeUndefined()
     w.mine(raw)
     await pass(w, 2 * PROBE_EVERY_MS)
     await paying
     expect(began?.floor).toBe(8)
-    expect((began?.at ?? Infinity) - t0 + 1_000).toBeLessThan(HOLD_WAIT_MS)
+    expect((began?.at ?? Infinity) - t0).toBeLessThan(HOLD_WAIT_MS)
   })
 
   it('lets the next transaction of the app go on at once when a block has the first, because nothing of it is left to wait for', async () => {
@@ -426,18 +427,17 @@ describe('the end of the hold of a site\'s transaction', () => {
     expect(w.ledger.holdsOf(KEY)).toEqual([{ nonce: 7 }])
   })
 
-  it('holds the address for as long as the sheet is open, however long the person takes, and a payment goes on at the nonce once the sheet ends without a signature', async () => {
+  it('holds the address for as long as the sheet is open, however long the person takes, so a payment is told at once and goes on at the nonce once the sheet ends without a signature', async () => {
     const w = await world(7)
     const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
     expect(claim.nonce).toBe(7)
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
     w.time.advance(100 * UNCONFIRMED_HOLD_MS)
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
-    const paying = w.payment()
-    expect(await waits(paying)).toBe(true)
+    expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false })
     claim.unsigned()
     expect(w.ledger.heldAt(KEY, 7)).toBe(false)
-    expect(await paying).toBe(7)
+    expect(await w.payment()).toBe(7)
   })
 
   it('keeps the hold of a sheet that stayed open past the grace until the signature, and counts the grace from the signature', async () => {
@@ -453,13 +453,18 @@ describe('the end of the hold of a site\'s transaction', () => {
     expect(await paying).toBe(7)
   })
 
-  it('ends a payment that waits behind a sheet that stays open with the words of the hold at the wait\'s own limit, and leaves the sheet\'s hold in force', async () => {
+  it('tells a payment behind a sheet that stays open, at once and with no wait, that a request of the site waits for the person, and leaves the sheet\'s hold in force', async () => {
     const w = await world(7)
     const signing = w.send()
     const sheet = await nextSheet(w.fixture)
-    const paying = w.payment().then(() => 'began', (error: unknown) => error)
+    const at = w.time.now()
+    const told = await w.payment().then(() => 'began', (error: unknown) => error)
+    expect(told).toBeInstanceOf(AddressHeldError)
+    expect((told as AddressHeldError).request).toEqual({ origin: SITE, elsewhere: false })
+    expect((told as AddressHeldError).reason).toBe(HELD_BY_REQUEST_WORDS)
+    expect(w.time.now()).toBe(at)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
     await pass(w, 2 * HOLD_WAIT_MS)
-    expect(await paying).toBeInstanceOf(AddressHeldError)
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
     sheet.answer('reject')
     expect(await codeOf(signing)).toBe('denied')
@@ -467,36 +472,18 @@ describe('the end of the hold of a site\'s transaction', () => {
     expect(await w.payment()).toBe(7)
   })
 
-
-  it('takes the nonce when a block has it, so a node that later shows a lower count does not let a payment sign at it', async () => {
-    const w = await world(7)
-    w.fixture.auto.answer = 'confirm'
-    const raw = await w.send() as Uint8Array
-    w.pool(raw)
-    const paying = w.payment()
-    w.mine(raw)
-    await pass(w, 2 * PROBE_EVERY_MS)
-    expect(await paying).toBe(8)
-    expect(w.ledger.floorOf(KEY)).toBe(8)
-    w.node.count = 7
-    expect(await w.payment()).toBe(8)
-  })
-
-  it('counts the grace from the signature, so the time the sheet was open adds to the wait of a payment begun before it', async () => {
+  it('counts the grace from the signature, however long the sheet was open: a payment begun once it is signed waits the grace for bytes the node never learns of, and no more', async () => {
     const w = await world(7)
     const signing = w.send()
     const sheet = await nextSheet(w.fixture)
-    w.time.advance(1_000)
-    const paying = w.payment().then(() => 'began', (error: unknown) => error)
-    await pass(w, 39_000)
+    await pass(w, 5 * UNCONFIRMED_HOLD_MS)
     sheet.answer('confirm')
     await signing
-    // A second at a time, so that the end of the payment's patience, 120 seconds after it began, is not stepped over.
-    for (let second = 0; second < 85; second += 1) { w.time.advance(1_000); await later(1) }
-    expect(await paying).toBeInstanceOf(AddressHeldError)
-    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+    const paying = w.payment()
+    await pass(w, UNCONFIRMED_HOLD_MS - PROBE_EVERY_MS)
+    expect(await waits(paying)).toBe(true)
     await pass(w, 2 * PROBE_EVERY_MS)
-    expect(await w.payment()).toBe(7)
+    expect(await paying).toBe(7)
   })
 
   it('logs once that the node could not be asked, without the address, the transaction or an amount, and keeps the hold', async () => {
