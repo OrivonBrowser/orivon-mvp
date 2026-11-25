@@ -7,7 +7,7 @@ import type { ProviderContext } from '../../standards/standard-router.js'
 import type { Session } from '../../wallet/wallet-session.js'
 import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
-import { KEY, leaveAfterSigning, later, nonceOf, pass, PAYEE, site, txidOf, waits, world } from './site-nonces-rig.js'
+import { KEY, leaveAfterSigning, later, nonceOf, pass, PAYEE, requestTold, site, txidOf, waits, world } from './site-nonces-rig.js'
 import type { World } from './site-nonces-rig.js'
 
 describe('a site\'s transaction while a payment of the same address is in flight', () => {
@@ -190,7 +190,7 @@ describe('the nonce a site\'s transaction takes', () => {
     const w = await world(7)
     const signing = w.send()
     const sheet = await nextSheet(w.fixture)
-    expect(await held(w)).toBe(true)
+    expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false })
     sheet.answer('reject')
     expect(await codeOf(signing)).toBe('denied')
     expect(w.seen).toEqual({ claims: 1, unsigned: 1, signed: 0 })
@@ -219,18 +219,15 @@ describe('the nonce a site\'s transaction takes', () => {
     expect(nonceOf(await w.send())).toBe(7)
   })
 
-  it('keeps the address held while the sheet is open, so a payment begun meanwhile signs at the nonce a Reject gives back', async () => {
+  it('keeps the address held while the sheet is open, so a payment begun meanwhile is told at once and one begun after a Reject signs at the nonce it gives back', async () => {
     const w = await world(7)
     const signing = w.send()
     const sheet = await nextSheet(w.fixture)
-    let began: number | undefined
-    const paying = w.payment().then((floor) => { began = floor })
-    await later(30)
-    expect(began).toBeUndefined()
+    expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false })
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
     sheet.answer('reject')
     expect(await codeOf(signing)).toBe('denied')
-    await paying
-    expect(began).toBe(7)
+    expect(await w.payment()).toBe(7)
   })
 
   it('lets go of the address when the page left while the key signed, because nobody will send what was signed', async () => {
@@ -390,17 +387,18 @@ describe('a nonce the page names', () => {
     expect(await w.payment()).toBe(8)
   })
 
-  it('is held while its sheet is open, and a payment begun meanwhile takes the next nonce once the send is told', async () => {
+  it('is held while its sheet is open: a payment begun meanwhile is told at once, and one begun once it is signed takes the next nonce when the send is told', async () => {
     const w = await world(7)
     const signing = w.send({ ...site, nonce: 7 })
     const sheet = await nextSheet(w.fixture)
+    expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false })
+    sheet.answer('confirm')
+    const raw = await signing as Uint8Array
+    expect(nonceOf(raw)).toBe(7)
     let began: number | undefined
     const paying = w.payment().then((floor) => { began = floor })
     await later(30)
     expect(began).toBeUndefined()
-    sheet.answer('confirm')
-    const raw = await signing as Uint8Array
-    expect(nonceOf(raw)).toBe(7)
     w.door.sent(ETH_ADDRESS_0, raw, 'sent')
     await paying
     expect(began).toBe(8)
