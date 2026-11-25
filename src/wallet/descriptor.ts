@@ -3,7 +3,7 @@
 
 import type { AccountDescriptor } from '../contracts/index.js'
 import type { ModuleKind } from '../standards/module-format.js'
-import { CIPHER_SCHEME } from './account.js'
+import { CIPHER_SCHEME, SIGN_MANY } from './account.js'
 import { parseKeyPattern } from './key-list.js'
 
 export type { AccountAlgorithm, AccountContext, AccountDescriptor, AccountKey } from '../contracts/index.js'
@@ -48,4 +48,9 @@ export function descriptorProblem (descriptor: AccountDescriptor, kindOf: KindOf
 /** Whether the descriptor lists the cipher scheme as a capability, which is the only thing that makes an Account answer `accountCipher`. */
 export function offersCipher (descriptor: AccountDescriptor): boolean {
   return descriptor.algorithm.capabilities.includes(CIPHER_SCHEME)
+}
+
+/** Whether the descriptor lists `sign-many`, which is what lets the wallet ask the Account for several signatures in one call. The word is read here and nowhere else: it never decides which Accounts are listed. */
+export function offersSignMany (descriptor: AccountDescriptor): boolean {
+  return descriptor.algorithm.capabilities.includes(SIGN_MANY)
 }
