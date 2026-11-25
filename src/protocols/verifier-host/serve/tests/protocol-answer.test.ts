@@ -1,6 +1,7 @@
 // What the browser accepts of a protocol row's answers: the shape of each, the bounds, the status and header rules, and that the reads of one answer agree. A rule that breaks is a source fault.
 import { describe, expect, it } from 'vitest'
 import { ResolutionError } from '../../../resolution/records.js'
+import { FETCH_PARTITION_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { MAX_UNSIZED_BYTES, canonicalOf, headOf, mountOf, readOf, sameHead } from '../protocol-answer.js'
 
 const served = (address: string): string | undefined => address.startsWith('ipfs://') ? `https://ipfs.orivon/${address.slice('ipfs://'.length)}` : undefined
@@ -149,6 +150,15 @@ describe('the status and the headers an answer is served with', () => {
     ])
     expect(answer.headers).toEqual({})
     expect(answer.contentType).toBeUndefined()
+  })
+
+  it('never passes the verifier-page header, however an integration spells it or whatever kind it says: only the verifier writes a page of its own', () => {
+    for (const kind of ['held', 'no-integration', 'opens-only', 'not-found', '']) {
+      const answer = head({}, [{ name: VERIFIER_PAGE_HEADER, value: kind }, { name: VERIFIER_PAGE_HEADER.toUpperCase(), value: kind }, { name: 'Content-Type', value: 'text/plain' }])
+      expect(answer.headers, kind).toEqual({})
+      expect(answer.contentType).toBe('text/plain')
+    }
+    expect(head({}, [{ name: FETCH_PARTITION_HEADER, value: 'secret https://victim.eth' }]).headers).toEqual({})
   })
 
   it('leaves to the core the headers it sets itself, however the answer words them', () => {

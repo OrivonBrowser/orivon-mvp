@@ -147,6 +147,8 @@
     { "prefix": "src/main/route/system-follow.ts", "run": ["@core", "shell-pages", "sites", "web3"] },
     { "prefix": "src/main/route/proxy-mirror", "run": ["@core", "shell-pages", "sites", "web3"] },
     { "prefix": "src/main/route/name-relay", "run": ["@core", "shell-pages", "sites", "web3"] },
+    { "prefix": "src/main/route/public-read", "run": ["@core", "web3", "integrations"] },
+    { "prefix": "src/main/page-fetch", "run": ["@core", "web3", "integrations"] },
     { "prefix": "src/main/sad-tab", "run": ["tabs"] },
     { "prefix": "src/main/self-update", "run": ["shell-pages", "window"] },
     { "prefix": "src/main/session-restore", "run": ["window", "tabs"] },

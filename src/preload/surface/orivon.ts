@@ -2,9 +2,11 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { SYNC_CONTROL_CHANNEL } from '../../main/channels.js'
 import { installOrivon } from './main-world-socket.js'
 import { installCodeStreamBuilder } from './main-world-code-stream.js'
+import { installFetchBuilder } from './main-world-fetch.js'
 import { installStreamBuilders } from './main-world-streams.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
+import { fetchOpen } from './fetch.js'
 import { netConnectBridge, netConnectSecureBridge, netListenBridge, netLookupBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
 import { payRequestBridge } from './pay.js'
@@ -310,6 +312,7 @@ function exposeFallback (): void {
     net: { lookup: deniedRejection },
     use: deniedRejection,
     pay: deniedRejection,
+    fetch: deniedRejection,
     web: { openContext: deniedRejection, setEmbedScript: deniedRejection }
   })
 }
@@ -378,7 +381,8 @@ export function buildOrivonBridge (): MainWorldBridge {
     useRequest: useRequestBridge,
     useCall: useCallBridge,
     useStream: useStreamBridge,
-    payRequest: payRequestBridge
+    payRequest: payRequestBridge,
+    fetchOpen
   }
 }
 
@@ -390,10 +394,11 @@ export function exposeOrivon (): void {
 
   const bridge = buildOrivonBridge()
   try {
-    // Immediately before installOrivon, in the same synchronous turn: they leave the stream builders and the code-stream builder on the
-    // window, and installOrivon takes them off it (README.md's Design notes).
+    // Immediately before installOrivon, in the same synchronous turn: they leave the stream builders, the code-stream builder and the
+    // fetch builder on the window, and installOrivon takes them off it (README.md's Design notes).
     contextBridge.executeInMainWorld({ func: installStreamBuilders, args: [] })
     contextBridge.executeInMainWorld({ func: installCodeStreamBuilder, args: [] })
+    contextBridge.executeInMainWorld({ func: installFetchBuilder, args: [] })
     contextBridge.executeInMainWorld({
       func: installOrivon,
       args: [bridge, {

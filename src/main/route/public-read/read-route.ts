@@ -1,10 +1,10 @@
-// How the page reader reaches a website, the one place the road of a read is chosen and its two halves are made to agree: the name is looked up and judged
+// How a read of a public page reaches a website, the one place the road of a read is chosen and its two halves are made to agree: the name is looked up and judged
 // (the fence), and then the request is made. While the name relay runs and the request does not leave by a tunnel both halves are the relay's: the lookup is the
 // relay's, kept for the pin, and the request is made to the address that was judged (`pinned-road.ts`). Otherwise the fence asks this computer's resolver and the
 // request is judged by the road of the proxy the session names (`proxy-road.ts`) and by the address the response came from (`connection-watch.ts`). Electron-free:
-// everything it reaches is handed in by `install-web-fetch.ts`.
+// everything it reaches is handed in by `../../standards/install-web-fetch.ts`.
 import type { FenceHost } from '../../../protocols/verifier-host/url-fence.js'
-import type { OwnFetch } from '../../route/own-requests.js'
+import type { OwnFetch } from '../own-requests.js'
 import { connectionChecked, type ConnectLedger } from './connection-watch.js'
 import type { PinnedRoad } from './pinned-road.js'
 import { readRoadOf, type ProxyResolver, type ReadRoad } from './proxy-road.js'
@@ -33,13 +33,14 @@ export interface ReadRoute {
   readonly road: () => ReadRoad | undefined
 }
 
-export function createReadRoute (deps: ReadRouteDeps): (routeOrigin: string | undefined) => ReadRoute {
-  return (routeOrigin) => {
+/** The route of a read about `routeOrigin`, over https unless the caller reads over http (`orivon.fetch` reads a web address a tab opens over http). */
+export function createReadRoute (deps: ReadRouteDeps): (routeOrigin: string | undefined, scheme?: 'http' | 'https') => ReadRoute {
+  return (routeOrigin, scheme = 'https') => {
     const read = deps.pinned.forRead()
     let last: ReadRoad | undefined
     const fence: FenceHost = {
       // A name asked through a tunnel is resolved at its far end, so none is looked up here; the check still judges every literal address.
-      resolveHost: async (name) => await read.lookup(name) ?? await deps.resolveHost(name),
+      resolveHost: async (name) => await read.lookup(name, scheme) ?? await deps.resolveHost(name),
       farEnd: deps.routeOf(routeOrigin) === 'tunnel'
     }
     const send = connectionChecked(deps.sendBy(routeOrigin), {

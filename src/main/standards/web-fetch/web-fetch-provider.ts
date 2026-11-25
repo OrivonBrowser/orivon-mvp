@@ -11,7 +11,7 @@ import { msLeft, routeOriginOf, servedBy, type BuiltinEnvironment } from '../bui
 import type { CodeProvider } from '../standard-router.js'
 import { createFetchRecord, type FetchRecord, type ReadSummary } from './fetch-record.js'
 import { createOriginAnswers, type AnswerCounts, type AnswerStorage, type OriginAnswers } from './origin-answers.js'
-import type { ReadRoad } from './proxy-road.js'
+import type { ReadRoad } from '../../route/public-read/proxy-road.js'
 import { PageFailure, readPage } from './read-page.js'
 
 export const WEB_FETCH_PROVIDER_ID = 'builtin-web-fetch'

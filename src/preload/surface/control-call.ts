@@ -93,6 +93,11 @@ export const TIMEOUT_MS = {
   useStream: USE_LIMITS.streamIdleMs + 5_000,
   useNext: USE_LIMITS.streamIdleMs + 5_000,
   /**
+   * fetch.open: the whole of a read's head, which the broker bounds by `LIMITS.fetchHeadMs`. Must exceed it, so the broker's own `timeout`
+   * reaches the page and not this one. The body's port is awaited after the head, on its own timer (../ports/socket-bridge.ts).
+   */
+  fetch: LIMITS.fetchHeadMs + 5_000,
+  /**
    * pay.request: the question about the site's right to ask for payments, a person's decision like `useAsk`'s, then an answer as soon as the
    * payment has an id; the sheet is read through `payStatus`, never waited for here. Kept at `useAsk`'s budget.
    */
