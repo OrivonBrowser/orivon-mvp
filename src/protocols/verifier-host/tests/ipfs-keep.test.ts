@@ -14,6 +14,7 @@ import { carOf, carOfDag } from '../../ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../ipfs/tests/dag.test-helpers.js'
 import { DEFAULT_LOAD_ORDER, moveRow, setMode } from '../../resolution/load-order.js'
 import { PinTurns } from '../ipfs-keep.js'
+import { NODE_DOWN_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../keep-words.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { IPFS_NOT_TUNNELLED } from '../tunnel-protocols.js'
@@ -145,13 +146,21 @@ describe('adding bytes to the node', () => {
 
   it('says a node without the features cannot, and never sends it the request', async () => {
     const { host, node } = await started()
-    expect(failure(await add(host, bytes('x')))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('x-orivon-node-features') })
+    expect(failure(await add(host, bytes('x')))).toMatchObject({ failure: 'unavailable', reason: lacksWords('add') })
     expect(node.requests.filter((request) => request.startsWith('/orivon/'))).toEqual([])
+  })
+
+  it('tells a node that does not answer its health check from one that lacks a feature, in the words of a node that is down', async () => {
+    const { host } = await started({ features: 'add,pin', intercept: async (url) => url.pathname === '/health' ? new Response('starting', { status: 503 }) : undefined })
+    const refused = failure(await add(host, bytes('x')))
+    expect(refused).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('503') })
+    expect(refused.reason).not.toBe(lacksWords('add'))
+    expect(keepWordsOf(refused.reason)).toBe(NODE_DOWN_WORDS)
   })
 
   it('says there is nothing to add to when the person reads IPFS from public gateways', async () => {
     const { host, node } = await started({ noNode: true, features: 'add,pin' })
-    expect(failure(await add(host, bytes('x')))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('public gateways') })
+    expect(failure(await add(host, bytes('x')))).toMatchObject({ failure: 'unavailable', reason: NO_NODE_WORDS })
     expect(node.requests).toEqual([])
   })
 
@@ -166,7 +175,9 @@ describe('adding bytes to the node', () => {
     const asked = add(host, bytes('x'))
     await vi.waitFor(() => { expect(posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
     host.node({ type: 'node', node: 'ipfs-node', state: 'off', reason: 'a proxy is configured' })
-    expect(failure(await asked)).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
+    const refused = failure(await asked)
+    expect(refused).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('a proxy is configured') })
+    expect(keepWordsOf(refused.reason)).toBe(NODE_DOWN_WORDS)
     expect(node.requests).toEqual([])
   })
 })
@@ -246,7 +257,23 @@ describe('pinning on the node', () => {
     expect(await pin(host, cid, true)).toEqual({ ok: true, pin: { cid } })
     expect(node.pinsOf(partitionStoreKey(SALT, PARTITION))).toEqual([])
     const absent = CID.createV1(0x55, await sha256.digest(bytes('nobody has this'))).toString()
-    expect(failure(await pin(host, absent))).toMatchObject({ failure: 'not-found' })
+    expect(failure(await pin(host, absent))).toMatchObject({ failure: 'not-found', reason: NOT_ON_NETWORK_WORDS })
+  })
+
+  it('does not say a pin it was asked to let go of was content it could not fetch', async () => {
+    const { host } = await started({ features: 'add,pin', intercept: answering(404, 'no such pin', /^\/orivon\/pin\//) })
+    const gone = failure(await pin(host, await added(host), true))
+    expect(gone).toMatchObject({ failure: 'not-found' })
+    expect(gone.reason).not.toBe(NOT_ON_NETWORK_WORDS)
+  })
+
+  it('says a pin the node ran out of time fetching is content it could not fetch, and any other status is not', async () => {
+    const timedOut = await started({ features: 'add,pin', intercept: answering(504, 'pinning took longer than 60 s', /^\/orivon\/pin\//) })
+    expect(failure(await pin(timedOut.host, await added(timedOut.host)))).toMatchObject({ failure: 'unavailable', reason: NOT_ON_NETWORK_WORDS })
+    const busy = await started({ features: 'add,pin', intercept: answering(503, 'busy', /^\/orivon\/pin\//) })
+    const refused = failure(await pin(busy.host, await added(busy.host)))
+    expect(refused).toMatchObject({ failure: 'unavailable' })
+    expect(refused.reason).not.toBe(NOT_ON_NETWORK_WORDS)
   })
 
   it('refuses a CID that is not base32 CIDv1 and a partition that is a website\'s', async () => {
@@ -280,7 +307,7 @@ describe('a node that is full', () => {
     const { host } = await started({ features: 'add,pin', intercept: answering(507, BUDGET, /^\/orivon\/pin\//) })
     const cid = await added(host)
     const refused = failure(await pin(host, cid))
-    expect(refused).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('the space this computer keeps for sites is full') })
+    expect(refused).toMatchObject({ failure: 'unavailable', reason: SPACE_FULL_WORDS })
     expect(refused.reason).not.toContain('one site')
   })
 

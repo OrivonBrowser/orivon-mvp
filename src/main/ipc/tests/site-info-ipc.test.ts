@@ -50,6 +50,7 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
   return {
     siteSummaryFor: vi.fn(async () => ({ asked: false, warning: false, missing: false })),
     addIntegration: vi.fn(async () => ({ outcome: 'installed' as const })),
+    integrationPathFor: vi.fn((origin: string, id: string) => `/integrations/entry/${encodeURIComponent(`${origin}#${id}`)}`),
     siteInfoFor: vi.fn(async () => EMPTY_INFO),
     inSession: vi.fn((info: SiteInfo) => info),
     withBrowserTunnel: vi.fn((info: SiteInfo) => info),
@@ -179,6 +180,41 @@ describe('registerSiteInfoIpc -- the account a site let its own integration use'
     register(controller)
     expect(await dispatch({ type: 'accountSwitch', id: 'token' }, OTHER_FRAME_URL)).toBeUndefined()
     expect(controller.revokeAccountSpecific).not.toHaveBeenCalled()
+  })
+})
+
+describe('registerSiteInfoIpc -- openIntegration', () => {
+  const brought = (...rows: Array<{ id: string, added?: true }>): SiteInfo => ({ ...EMPTY_INFO, brings: rows.map((row) => ({ id: row.id, name: row.id, typeWords: 'search', addable: row.added !== true, ...(row.added === true ? { added: true as const } : {}) })) })
+  const openFrom = (controller: SiteInfoController): ReturnType<typeof vi.fn> => {
+    const openInternal = vi.fn()
+    registerSiteInfoIpc(siteInfoWebContents, POPUP_URL, controller, ORIGIN, '/tmp/orivon-test-userdata', () => undefined, () => undefined, () => undefined, () => undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, openInternal)
+    return openInternal
+  }
+
+  it('opens, in Settings, the card the controller names for a row the popup lists as added', async () => {
+    const controller = fakeController({ siteInfoFor: vi.fn(async () => brought({ id: 'score', added: true })) })
+    const openInternal = openFrom(controller)
+    expect(await dispatch({ type: 'openIntegration', id: 'score' })).toBe(true)
+    expect(controller.integrationPathFor).toHaveBeenCalledExactlyOnceWith(ORIGIN, 'score')
+    expect(openInternal.mock.calls).toEqual([['settings', `/integrations/entry/${encodeURIComponent(`${ORIGIN}#score`)}`]])
+  })
+
+  it('opens nothing for a row that is still to be added, an id the popup does not list, or an id that is not text', async () => {
+    const controller = fakeController({ siteInfoFor: vi.fn(async () => brought({ id: 'score', added: true }, { id: 'search' })) })
+    const openInternal = openFrom(controller)
+    expect(await dispatch({ type: 'openIntegration', id: 'search' })).toBe(false)
+    expect(await dispatch({ type: 'openIntegration', id: 'elsewhere' })).toBe(false)
+    expect(await dispatch({ type: 'openIntegration', id: 7 })).toBe(false)
+    expect(openInternal).not.toHaveBeenCalled()
+    expect(controller.integrationPathFor).not.toHaveBeenCalled()
+  })
+
+  it('is refused from a frame that is not the popup\'s own', async () => {
+    const controller = fakeController({ siteInfoFor: vi.fn(async () => brought({ id: 'score', added: true })) })
+    const openInternal = openFrom(controller)
+    expect(await dispatch({ type: 'openIntegration', id: 'score' }, OTHER_FRAME_URL)).toBeUndefined()
+    expect(openInternal).not.toHaveBeenCalled()
   })
 })
 

@@ -44,8 +44,7 @@ const GUI_PAGE = /^\/gui(\/.*)?$/i
 /** The packages whose page is one the browser already has: their `orivon://integrations/GUI/<name>` opens that page in its place. */
 export const BUILTIN_GUI_PLACES: Readonly<Record<string, InternalAddress>> = {
   'orivon.wallet': { page: 'wallet', path: '/' },
-  'orivon.agent': { page: 'settings', path: '/integrations/type/ai-agent' },
-  'orivon.ublock': { page: 'settings', path: '/integrations/type/extension/details?id=fkgkibajhfbepljeaefdnfnegdcjomkh' }
+  'orivon.extensions': { page: 'settings', path: '/integrations/type/extension/details?id=fkgkibajhfbepljeaefdnfnegdcjomkh' }
 }
 
 /** The host an address of `page` carries: the page's own name unless it is served under another place's. */
@@ -97,6 +96,11 @@ export const MOVED_PAGES: Readonly<Record<string, { readonly page: InternalPageI
 /** The path inside Settings of the Extensions view, or of the place under it that `rest` names (`/details?id=<id>`, `/shortcuts`). */
 export function extensionsPath (rest = '/'): string {
   return under(EXTENSIONS_PATH, rest)
+}
+
+/** The path inside Settings of the page of one integration, by its registry id (`<origin>#<id>`). */
+export function integrationEntryPath (id: string): string {
+  return `${INTEGRATIONS_PATH}/entry/${encodeURIComponent(id)}`
 }
 
 /**

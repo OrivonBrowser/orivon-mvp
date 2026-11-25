@@ -143,9 +143,15 @@ describe('peerAddresses', () => {
 
   it('tells none, and does not fail, while the node cannot announce yet: it runs without the routes of an announce until the person\'s first yes', async () => {
     const { announcer, state, events } = setup()
-    state.nodeFailure = 'unavailable'
+    state.idle = true
     expect(await announcer.peerAddresses(callOf())).toEqual({ peer: '', addresses: [] })
     expect(events).toEqual(['node:provided'])
+  })
+
+  it('is unavailable when the node does not answer, which is not a node that announces nothing', async () => {
+    const { announcer, state } = setup()
+    state.nodeFailure = 'unavailable'
+    expect((await rejection(announcer.peerAddresses(callOf()))).code).toBe('unavailable')
   })
 
   it('tells none while the node cannot be reached', async () => {

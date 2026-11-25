@@ -20,6 +20,7 @@ import { laneNames, publicText } from './lane-names.js'
 import type { ClientLane } from './lane-names.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
 import type { LightClientPace } from '../pace.js'
+import { pinnedReads } from './pinned-reads.js'
 import { failoverRpc } from './rpc-failover.js'
 import { ASK_LOGS_METHOD, askServersForLogs } from './server-ask.js'
 import { SEND_METHOD, createSingleSend } from './single-send.js'
@@ -154,7 +155,9 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     console.error(`[verifier] an execution server (${maskEndpoint(endpoint)}) ${why}${others}`)
   }
   const timing = { hedgeAfterMs: pace.rpcHedgeMs, attemptTimeoutMs: pace.rpcAttemptTimeoutMs }
-  const executionFetch = (servers: readonly string[]): WebFetch => failoverRpc(servers, fetch, noteProblem, timing, noteCooling)
+  /** What the servers said of a block by its hash, kept for the next call that needs it (`pinned-reads.ts`). */
+  const pinned = pinnedReads()
+  const executionFetch = (servers: readonly string[]): WebFetch => pinned.wrap(failoverRpc(servers, fetch, noteProblem, timing, noteCooling))
   const lane: Lane = { ...names, realConsensus: config.consensusRpc, viaExecution: executionFetch(asked), fetch }
   // A client of this route started before is replaced: only one lives in a process.
   const lanes = dispatcher().lanes
@@ -218,7 +221,10 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     // The failover keeps what it learned of each server, so it is replaced only when the servers in use change.
     const changed = usable.length !== asked.length || usable.some((endpoint, index) => endpoint !== asked[index])
     asked = usable
-    if (changed) lane.viaExecution = executionFetch(asked)
+    if (changed) {
+      pinned.forget()
+      lane.viaExecution = executionFetch(asked)
+    }
     for (const { endpoint, chainId } of wrong) {
       if (reportedWrongChain.has(endpoint)) continue
       reportedWrongChain.add(endpoint)
@@ -418,6 +424,7 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
     clearTimeout(retryTimer)
     const at = lanes.indexOf(lane)
     if (at >= 0) lanes.splice(at, 1)
+    pinned.forget()
     const client = helios
     helios = undefined
     state = { state: 'off' }
@@ -447,7 +454,10 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
         try {
           return await client.request(args)
         } catch (error) {
-          throw withServerTroubles(heliosError(cleaned(error)), watch.troubles())
+          const named = heliosError(cleaned(error))
+          // An answer the client refused may be one kept for it, and kept it would be refused again where another server's would not.
+          pinned.forget()
+          throw withServerTroubles(named, watch.troubles())
         } finally {
           watch.stop()
         }

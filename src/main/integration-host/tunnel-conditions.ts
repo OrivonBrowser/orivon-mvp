@@ -1,7 +1,8 @@
 // How the connections that a tunnel integration is asked to open are going, kept as the strikes of its other calls are
 // (../../integrations/strikes.ts): three connections its code would not open, with none carried between them, inside ten minutes make
 // the tunnel failing, and one connection carried clears them. A tunnel that fails says why on the pages that list it, and the log
-// holds one line for each connection refused: the code's own words are on the pages, and in the log only for a folder loaded for testing.
+// holds one line for each connection refused: the words a code refused with are on the pages, and in the log only for a folder loaded for testing, which also has the
+// words of an error its code threw on the pages, as the log has them.
 // Nothing here changes how the tunnel's host lives or is skipped: a failing tunnel is still
 // tried at every connection, so one that recovered carries again without the person doing anything.
 import { classifyAddress } from '../../broker/policy/address.js'
@@ -71,28 +72,39 @@ export interface TunnelConditionsDeps {
   readonly log?: (message: string) => void
 }
 
+/** What a cause is said as: on the pages of a tunnel and in the log of a folder loaded for testing, and in the log of any other tunnel. */
+interface Cause {
+  /** What the pages read, and the log of a folder loaded for testing: a refusal's words quoted, one line cut short; for such a folder, the words of a thrown error too. */
+  readonly page: string
+  /** What the log says of any other tunnel: the browser's own words and never the code's text. */
+  readonly hostWords: string
+  /** What else of the code's own text a log line of a folder loaded for testing keeps (cleaned as the page's is, one line, no bidi override, with the room of a log line). */
+  readonly said: string | undefined
+}
+
 /**
- * Why a connection did not open, as the person's pages say it (`words`, which quote the code's own text, one line cut short), as the log says it for any tunnel
- * (`hostWords`, the browser's own and never the code's text), and what else of the code's own text a log line may keep for a folder loaded for testing (`said`:
- * cleaned as the page's is, one line, no bidi override, with the room of a log line).
+ * Why a connection did not open. `ownText` is whether the tunnel is a folder loaded for testing, whose developer reads the pages and the log and is the one place the text of
+ * an error the code threw is wanted; the words a code refused with are on the pages of every tunnel.
  */
-function causeOf (refusedKind: DestinationKind | undefined, said: DocumentRefusal | undefined): { readonly words: string, readonly hostWords: string, readonly said: string | undefined } {
+function causeOf (refusedKind: DestinationKind | undefined, said: DocumentRefusal | undefined, ownText: boolean): Cause {
   const logged = lineOf(said?.detail, MAX_FAILURE_DETAIL)
   if (refusedKind !== undefined) {
     const words = `the tunnel's code tried to connect to ${refusedKind}, and a tunnel reaches public addresses only`
-    return { words, hostWords: words, said: logged }
+    return { page: words, hostWords: words, said: logged }
   }
   if (said === undefined) {
     const words = 'the tunnel\'s code did not answer in time'
-    return { words, hostWords: words, said: undefined }
-  }
-  if (said.failure === undefined) {
-    const words = 'the tunnel\'s code failed'
-    return { words, hostWords: words, said: logged }
+    return { page: words, hostWords: words, said: undefined }
   }
   const shown = lineOf(said.detail, SHOWN_WORDS)
+  if (said.failure === undefined) {
+    const words = 'the tunnel\'s code failed'
+    return ownText && shown !== undefined
+      ? { page: `${words}; the code said: "${shown}"`, hostWords: words, said: shown === logged ? undefined : logged }
+      : { page: words, hostWords: words, said: logged }
+  }
   const refusal = `the tunnel's code refused a connection (${said.failure})`
-  return { words: `${refusal}${shown === undefined ? '' : `: "${shown}"`}`, hostWords: refusal, said: shown === logged ? undefined : logged }
+  return { page: `${refusal}${shown === undefined ? '' : `: "${shown}"`}`, hostWords: refusal, said: shown === logged ? undefined : logged }
 }
 
 export function createTunnelConditions (deps: TunnelConditionsDeps = {}): TunnelConditions {
@@ -119,17 +131,17 @@ export function createTunnelConditions (deps: TunnelConditionsDeps = {}): Tunnel
     const note = notes.get(principal)
     notes.delete(principal)
     const refusedKind = note !== undefined && note.at >= began ? note.kind : undefined
-    const cause = causeOf(refusedKind, said)
+    // The code's own text is the integration's: a relay that refuses a name may quote it, so only a folder the developer loaded for testing has it in the log, and its thrown errors on the pages.
+    const ownText = isLoadedForTesting(principal)
+    const cause = causeOf(refusedKind, said, ownText)
     const wasFailing = strikes.failing(principal) !== undefined
     const before = causes.get(principal)
-    causes.set(principal, cause.words)
+    causes.set(principal, cause.page)
     strikes.record(principal, said === undefined ? 'deadline' : 'refused')
     // Starting to fail is the strikes' to tell; a tunnel that already fails and now says another reason is told here, so a page that shows the reason does not keep the old one.
-    if (wasFailing && before !== cause.words) announce()
-    // The code's own text is the integration's: a relay that refuses a name may quote it, so only a folder the developer loaded for testing has it in the log.
-    const ownText = isLoadedForTesting(principal)
+    if (wasFailing && before !== cause.page) announce()
     const detail = ownText && cause.said !== undefined ? `; the code said: "${cause.said}"` : ''
-    say(principal, `[integration-host] ${principal} tunnel connection to ${destinationKindOf(requested)} failed (${typeof code === 'string' ? code : 'unreachable'}): ${ownText ? cause.words : cause.hostWords}${detail}`)
+    say(principal, `[integration-host] ${principal} tunnel connection to ${destinationKindOf(requested)} failed (${typeof code === 'string' ? code : 'unreachable'}): ${ownText ? cause.page : cause.hostWords}${detail}`)
   }
 
   return {

@@ -77,8 +77,8 @@ describe('the servers a protocol reaches, in a plan', () => {
     const plan = await planOf([protocol(['fixproto'], net({ server: STORAGE, optional: true, why: 'Fetches files kept in EthStorage.' }, { server: 'index.example:443', why: 'Lists names.' }))])
     const grants = plan.items[0]?.grants ?? []
     expect(grants.map((grant) => grant.id)).toEqual(['protocol', `net:${STORAGE}`, 'net:index.example:443'])
-    expect(grants[1]).toEqual({ id: `net:${STORAGE}`, risk: 5, words: `Connects to ${STORAGE}`, optional: true, startsOff: true, own: true, detail: 'Off until you turn it on: Fetches files kept in EthStorage.' })
-    expect(grants[2]).toEqual({ id: 'net:index.example:443', risk: 5, words: 'Connects to index.example:443', optional: false, own: true, detail: 'Lists names.' })
+    expect(grants[1]).toEqual({ id: `net:${STORAGE}`, risk: 5, words: `Connects to ${STORAGE}`, optional: true, startsOff: true, own: true, detail: 'Off until you turn it on. Fix says: "Fetches files kept in EthStorage."' })
+    expect(grants[2]).toEqual({ id: 'net:index.example:443', risk: 5, words: 'Connects to index.example:443', optional: false, own: true, detail: 'Fix says: "Lists names."' })
   })
 
   it('asks nothing for a server when the declaration names none', async () => {

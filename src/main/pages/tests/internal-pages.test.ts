@@ -94,7 +94,7 @@ describe('the package page, orivon://integrations/GUI/<name>', () => {
       ['/GUI/com.example.app', { page: 'package-gui', path: '/GUI/com.example.app' }],
       ['/GUI/com.example.app?x=1#top', { page: 'package-gui', path: '/GUI/com.example.app' }],
       ['/GUI/orivon.wallet', { page: 'wallet', path: '/' }],
-      ['/GUI/orivon.agent', { page: 'settings', path: '/integrations/type/ai-agent' }],
+      ['/GUI/orivon.extensions', { page: 'settings', path: `/integrations/type/extension/details?id=${UBLOCK_EXTENSION_ID}` }],
       ['/GUI/a/b', { page: 'settings', path: '/integrations/GUI/a/b' }],
       ['/GUI', { page: 'settings', path: '/integrations/GUI' }],
       ['/health', { page: 'settings', path: '/integrations/health' }]
@@ -111,10 +111,9 @@ describe('the package page, orivon://integrations/GUI/<name>', () => {
 
   it('opens a built-in package whose page the browser already has as that page', () => {
     expect(parseInternalUrl('orivon://integrations/GUI/orivon.wallet')).toEqual({ page: 'wallet', path: '/' })
-    expect(parseInternalUrl('orivon://integrations/GUI/orivon.agent')).toEqual({ page: 'settings', path: '/integrations/type/ai-agent' })
-    expect(BUILTIN_GUI_PLACES['orivon.ublock']?.path).toBe(`/integrations/type/extension/details?id=${UBLOCK_EXTENSION_ID}`)
-    // The two built-in packages whose page is drawn here are not in the table.
-    for (const name of ['orivon.ipfs', 'orivon.swarm']) expect(parseInternalUrl(`orivon://integrations/GUI/${name}`)).toEqual({ page: 'package-gui', path: `/GUI/${name}` })
+    expect(BUILTIN_GUI_PLACES['orivon.extensions']?.path).toBe(`/integrations/type/extension/details?id=${UBLOCK_EXTENSION_ID}`)
+    // The built-in packages whose page is drawn here are not in the table, and a package with no page of its own (Orivon Components) has none.
+    for (const name of ['orivon.ipfs', 'orivon.swarm', 'orivon.components']) expect(parseInternalUrl(`orivon://integrations/GUI/${name}`)).toEqual({ page: 'package-gui', path: `/GUI/${name}` })
   })
 
   it('is served at the host integrations under /GUI and nowhere else, and its assets under the same host', () => {

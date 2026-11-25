@@ -102,9 +102,10 @@ export async function startFixtureGateway (sites, options = {}) {
   /** The root and every block the root reaches, in the order a walk finds them. */
   const dagOf = (root) => {
     const order = [root]
+    const seen = new Set(order)
     for (const cid of order) {
       const data = blocks.get(cid)
-      if (data !== undefined && CID.parse(cid).code === dagPb.code) for (const link of dagPb.decode(data).Links) if (!order.includes(link.Hash.toString())) order.push(link.Hash.toString())
+      if (data !== undefined && CID.parse(cid).code === dagPb.code) for (const link of dagPb.decode(data).Links) if (!seen.has(link.Hash.toString())) { seen.add(link.Hash.toString()); order.push(link.Hash.toString()) }
     }
     return order
   }
@@ -180,10 +181,11 @@ export async function startFixtureGateway (sites, options = {}) {
       try {
         car = await readCar(new Uint8Array(body))
         const order = [car.root]
+        const seen = new Set(order)
         for (const cid of order) {
           const data = car.sections.get(cid) ?? (have.has(cid) ? blocks.get(cid) : undefined)
           if (data === undefined) throw new Error('the CAR lacks a block the root reaches')
-          if (CID.parse(cid).code === dagPb.code) for (const link of dagPb.decode(data).Links) if (!order.includes(link.Hash.toString())) order.push(link.Hash.toString())
+          if (CID.parse(cid).code === dagPb.code) for (const link of dagPb.decode(data).Links) if (!seen.has(link.Hash.toString())) { seen.add(link.Hash.toString()); order.push(link.Hash.toString()) }
         }
         car.order = order.filter((cid) => car.sections.has(cid))
         if (car.order.length !== car.sections.size) throw new Error('the CAR carries blocks the root does not reach')

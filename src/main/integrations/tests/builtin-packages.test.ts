@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { isPackageName, isReservedPackageName } from '../../../integrations/package-name.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
-import { BUILTIN_PACKAGES, STANDARDS_PACKAGE, isNoPackageRow, modelPackageOf, packageNameOfRow, packagesHolding } from '../builtins/packages.js'
+import { BUILTIN_PACKAGES, isNoPackageRow, modelPackageOf, packageNameOfRow, packagesHolding } from '../builtins/packages.js'
 import { describeBuiltins } from '../builtins/index.js'
 import { MARK_IDS } from '../builtins/marks.js'
 import { builtinEnv } from '../seed-builtins.js'
@@ -36,7 +36,7 @@ describe('the packages this build ships', () => {
   })
 
   it('are named as packages are, with the name the browser alone may take, one name each', () => {
-    const names = [...BUILTIN_PACKAGES, STANDARDS_PACKAGE].map((each) => each.name)
+    const names = BUILTIN_PACKAGES.map((each) => each.name)
     for (const name of names) {
       expect(isPackageName(name), name).toBe(true)
       expect(isReservedPackageName(name), name).toBe(true)
@@ -45,7 +45,7 @@ describe('the packages this build ships', () => {
   })
 
   it('show a mark the build bundles, and a title', () => {
-    for (const each of [...BUILTIN_PACKAGES, STANDARDS_PACKAGE]) {
+    for (const each of BUILTIN_PACKAGES) {
       expect(each.title.length, each.name).toBeGreaterThan(0)
       if (each.mark !== undefined) expect(MARK_IDS, each.name).toContain(each.mark)
     }
@@ -56,8 +56,27 @@ describe('the packages this build ships', () => {
     expect([...standing].sort()).toEqual(BUILTIN_PROTOCOLS.map((protocol) => protocol.id).sort())
   })
 
-  it('give a page of their own to IPFS, Swarm, the wallet, the agent and uBlock Origin, and to no other', () => {
-    expect(BUILTIN_PACKAGES.filter((each) => each.gui === true).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.agent', 'orivon.ublock'])
+  it('give a page of their own to IPFS, Swarm, the wallet and Default Extensions, and to no other', () => {
+    expect(BUILTIN_PACKAGES.filter((each) => each.gui === true).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.wallet', 'orivon.extensions'])
+  })
+
+  it('gather the standards, the loaders of the web and the parts of Orivon\'s own in Orivon Components, with no package of their own', () => {
+    const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
+    for (const id of ['builtin:socks5', 'builtin:attila', 'builtin:orivon-agent', 'builtin:newtab', 'builtin:featured', 'builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:std-ETH_0_1']) expect(of(id), id).toBe('orivon.components')
+    expect(rows.filter((row) => row.id.startsWith('builtin:std-')).length).toBeGreaterThan(10)
+    expect(BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined).map((each) => each.name)).toEqual(['orivon.components'])
+  })
+
+  it('gather every search engine in Default search and the Bitcoin, Chainlink and Gnosis nodes in Default nodes, the other services keeping a package each', () => {
+    const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
+    const engines = rows.filter((row) => row.type === 'search').map((row) => row.id)
+    expect(engines.length).toBeGreaterThan(1)
+    for (const id of engines) expect(of(id), id).toBe('orivon.search')
+    for (const id of ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client']) expect(of(id), id).toBe('orivon.nodes')
+    expect(of('builtin:thornode')).toBe('orivon.thorchain')
+    expect(of('builtin:boltz')).toBe('orivon.boltz')
+    expect(of('builtin:load-ethfs')).toBe('orivon.ethfs')
+    expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.nodes')?.protocols).toBeUndefined()
   })
 
   it('put the rows the brief names where it says', () => {
@@ -72,8 +91,9 @@ describe('the packages this build ships', () => {
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
     expect(of('builtin:boltz-swap')).toBe('orivon.boltz')
     expect(of('builtin:thornode')).toBe('orivon.thorchain')
-    expect(of('builtin:search-duckduckgo')).toBe('orivon.duckduckgo')
-    expect(of('builtin:std-IPFS_0_1')).toBe('orivon.standards')
+    expect(of('builtin:search-duckduckgo')).toBe('orivon.search')
+    expect(of('builtin:ublock')).toBe('orivon.extensions')
+    expect(of('builtin:std-IPFS_0_1')).toBe('orivon.components')
   })
 
   it('make a package of each model connection, named by its id and titled by its name', () => {

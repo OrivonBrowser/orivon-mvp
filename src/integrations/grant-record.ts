@@ -43,6 +43,8 @@ export interface IntegrationGrant {
   readonly declarationHash: string
   /** The bundle of the offering site pinned for this integration. */
   readonly bundleHash?: string
+  /** The `version` of the manifest the declaration was read from, as the site wrote it. Absent in a record written before it was kept, and for a built-in. */
+  readonly version?: string
   readonly conformance?: GrantConformance
   /** For an Address list: how it described itself for each code when it was added or last updated (`pinOfList`), which a later description is held to. */
   readonly listPins?: Readonly<Record<StandardCode, string>>

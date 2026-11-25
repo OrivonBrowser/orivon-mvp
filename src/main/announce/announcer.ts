@@ -7,6 +7,7 @@
 import type { AnsweredByMode } from '../../standards/agent-modes.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { KEY_LABEL } from '../../protocols/verifier-host/keep-protocol.js'
+import { NO_WAY_WORDS, PAUSED_WORDS, lacksWords } from '../../protocols/verifier-host/keep-words.js'
 import { punchFailureOf, reachOf } from '../../protocols/ipfs-node/reach.js'
 import type { NodeReach, Reach } from '../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
@@ -17,7 +18,6 @@ import type { FindingKind } from '../publish-scan/types.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import type { AnnounceStats, VerdictKind } from './stats.js'
-import { PAUSED_WORDS, failedWith, outcomeOf, refused, stop, stopped } from './call-end.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from './pin-after-announce.js'
 import type { PinningSide } from './pin-after-announce.js'
 import { lifetimeAsked } from './name-lifetime.js'
@@ -26,12 +26,12 @@ import type { NameKeeping } from './name-keeping.js'
 import { sendBack } from './reach-source.js'
 import type { ReachSource } from './reach-source.js'
 import { createReachWatch } from './reach-watch.js'
+import { failedWith, outcomeOf, refused, stop, stopped } from './stops.js'
 import { ASK_BEFORE_ANNOUNCE, NOT_NOW, PUBLISH, yesSheet } from './yes-sheet.js'
 import { YesBook } from './yes-book.js'
 
-/** What the announcer says of a call it stopped because visitors have no way to reach this computer. A page is told only `unavailable`: the router fixes an error's words by its code. */
-export const NO_WAY_WORDS = 'publishing needs a way to be reached: turn on Open a port for published sites in Settings, under Web3, or set a relay there'
-export { PAUSED_WORDS } from './call-end.js'
+/** What the announcer says of a call it stopped because visitors have no way to reach this computer, and of one it stopped because the person switched announcing off: the words a page reads under `unavailable` (`../standards/page-words.ts`). */
+export { NO_WAY_WORDS, PAUSED_WORDS }
 /** How long the preview a sheet's link opens may take to open. */
 const PREVIEW_MS = 15_000
 /** The most paths a verdict names, and the longest path: what the standard declares. */
@@ -183,13 +183,13 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
 
   async function ofNode (call: AnnounceCall, publish: IpfsPageOp): Promise<IpfsPublished> {
     const reply = await deps.verifier.verifierIpfsPublish(call.caller, publish, call.ms, call.origin, call.signal, call.sender)
-    return reply.ok ? reply.published : failedWith(reply.failure)
+    return reply.ok ? reply.published : failedWith(reply.failure, reply.reason)
   }
 
   /** Whether `cid` is a root `call.caller` keeps in its own space. A node that cannot say is `unavailable`, never "not kept". */
   async function keeps (call: AnnounceCall, cid: string): Promise<boolean> {
     const reply = await deps.verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
-    return reply.ok ? reply.pins.some((pin) => pin.cid === cid) : failedWith(reply.failure)
+    return reply.ok ? reply.pins.some((pin) => pin.cid === cid) : failedWith(reply.failure, reply.reason)
   }
 
   async function keysOf (call: AnnounceCall): Promise<readonly IpfsKey[]> {
@@ -197,19 +197,20 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     return answer.op === 'keys' ? answer.keys : failedWith('unavailable')
   }
 
-  async function providedBy (call: AnnounceCall): Promise<{ readonly provided: readonly IpfsProvided[] } & NodeReach> {
-    const answer = await ofNode(call, { op: 'provided' })
-    return answer.op === 'provided' ? answer : failedWith('unavailable')
+  /**
+   * What the node announces, or `idle` when it runs but was not started to publish: it is started that way by the person's first yes (`../verifier/publish-port.ts`), so
+   * until then it announces nothing and keeps no key a page could list, which is an answer and no failure. A node that does not answer is still `unavailable`.
+   */
+  async function providedOrIdle (call: AnnounceCall): Promise<({ readonly provided: readonly IpfsProvided[] } & NodeReach) | 'idle'> {
+    const reply = await deps.verifier.verifierIpfsPublish(call.caller, { op: 'provided' }, call.ms, call.origin, call.signal, call.sender)
+    if (reply.ok) return reply.published.op === 'provided' ? reply.published : failedWith('unavailable')
+    return reply.failure === 'unavailable' && reply.reason === lacksWords('provide') ? 'idle' : failedWith(reply.failure, reply.reason)
   }
 
   /** The roots the caller announces now, none from a node that was not started to announce: it has no routes for it and so announces nothing, which is no failure of a call that asks only whether one root is announced. */
   async function announcedRoots (call: AnnounceCall): Promise<readonly IpfsProvided[]> {
-    try {
-      return (await providedBy(call)).provided
-    } catch (error) {
-      if (!call.signal.aborted && (error as { code?: unknown } | null)?.code === 'unavailable') return []
-      throw error
-    }
+    const found = await providedOrIdle(call)
+    return found === 'idle' ? [] : found.provided
   }
 
   /** The host of the pinning service set now, or undefined for none, and for one that cannot be read: the announce goes on without a copy. */
@@ -335,7 +336,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     })
   }
 
-  const nameKeeping = createNameKeeping({ ofNode, providedBy, announcing, changed, stats })
+  const nameKeeping = createNameKeeping({ ofNode, providedOrIdle, announcing, changed, stats })
 
   const watchReach = createReachWatch({
     hasWay: () => deps.reach !== undefined && hasWay(),
@@ -405,12 +406,14 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
     async published (call) {
       try {
         const pins = await deps.verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
-        if (!pins.ok) return failedWith(pins.failure)
+        if (!pins.ok) return failedWith(pins.failure, pins.reason)
         const roots = pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES)
-        // With no way to be reached, or with announcing switched off, the node announces nothing and has no routes to ask: every root is held here and that is all.
+        // With no way to be reached, or with announcing switched off, the node announces nothing and has no routes to ask: every root is held here and that is all. So it is for a node not started to publish yet.
         const asked = hasWay() && announcing()
-        const announced: { readonly provided: readonly IpfsProvided[] } & NodeReach = asked ? await providedBy(call) : { provided: [], reachable: false }
-        const keys = asked ? await keysOf(call) : []
+        const found = asked ? await providedOrIdle(call) : undefined
+        const idle = found === 'idle'
+        const announced: { readonly provided: readonly IpfsProvided[] } & NodeReach = found === undefined || idle ? { provided: [], reachable: false } : found
+        const keys = found === undefined || idle ? [] : await keysOf(call)
         // The service is asked only about folders this caller announced: a root it merely keeps would let it ask, one content id at a time, what the person's service holds.
         const announcedRoots = new Set(announced.provided.map((item) => item.cid))
         const held = await pinsOf(await serviceOf() === undefined ? undefined : deps.pinning, roots.filter((cid) => announcedRoots.has(cid)), AbortSignal.any([call.signal, AbortSignal.timeout(PIN_READ_MS)]))
@@ -424,9 +427,10 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
             pin: held.get(cid) ?? { state: 'none' }
           }
         })
-        stats.listed('listed')
-        const reach = reachFrom(announced, asked)
-        stats.reached(reach)
+        stats.listed(idle ? 'idle' : 'listed')
+        const reach = reachFrom(announced, asked && !idle)
+        // A node nothing was asked of says nothing of who can reach it: the report keeps the last reading of one that was.
+        if (!idle) stats.reached(reach)
         const cause = punchFailureOf(announced.punch)
         if (cause !== undefined) sendBack(deps.reach, cause)
         return { relay: deps.relaySet() && announcing() ? 'set' : 'none', reachable: announced.reachable, ...reach, sites }
@@ -440,7 +444,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
       const keys = await keysOf(call)
       const pins = await deps.verifier.verifierIpfsPins(call.caller, call.ms, call.origin, call.signal, call.sender)
       const roots = pins.ok ? pins.pins.map((pin) => pin.cid).slice(0, MAX_LISTED_SITES) : []
-      const announced = hasWay() && roots.length > 0 ? (await providedBy(call)).provided.filter((item) => roots.includes(item.cid)) : []
+      const announced = hasWay() && roots.length > 0 ? (await announcedRoots(call)).filter((item) => roots.includes(item.cid)) : []
       return [...keys.map((key) => `ipns://${key.name}`), ...announced.map((item) => `ipfs://${item.cid}`)]
     },
 

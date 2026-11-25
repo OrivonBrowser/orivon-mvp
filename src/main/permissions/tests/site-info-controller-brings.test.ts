@@ -23,7 +23,7 @@ const SEARCH: Integration = { type: 'search', id: 'search', name: 'Site search',
 const PRICE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
 const manifest = (integrations?: readonly Integration[]): Manifest => ({ id: 'app.bisq', name: 'Bisq', version: '1.0.0', capabilities: {}, ...(integrations === undefined ? {} : { integrations }) }) as unknown as Manifest
 
-function world (options: { manifest?: Manifest, installed?: readonly string[], privateSession?: boolean, registered?: boolean, install?: unknown, kept?: { principals: readonly string[], unnamed?: boolean, records?: number } } = {}) {
+function world (options: { manifest?: Manifest, installed?: readonly string[], privateSession?: boolean, registered?: boolean, install?: unknown, extensions?: readonly unknown[], kept?: { principals: readonly string[], unnamed?: boolean, records?: number } } = {}) {
   const broker = {
     app: {
       isRegisteredSync: () => options.registered ?? true,
@@ -43,15 +43,18 @@ function world (options: { manifest?: Manifest, installed?: readonly string[], p
       ...(options.installed ?? []).map((id) => ({ id, builtIn: false, origin: SITE }))
     ]
   }
-  const ctx = { broker, integrations, integrationInstall: options.install } as unknown as SubsystemContext
+  const ctx = { broker, integrations, integrationInstall: options.install, ...(options.extensions === undefined ? {} : { extensions: { list: () => options.extensions } }) } as unknown as SubsystemContext
   return { broker, controller: createSiteInfoController(ctx, NO_TRUST) }
 }
 
 describe('createSiteInfoController -- what the site brings', () => {
-  it('lists the declarations of the site\'s manifest that are not installed, addable in a normal window', async () => {
+  it('lists the declarations of the site\'s manifest, the ones that are not installed addable in a normal window and the installed ones marked added', async () => {
     const { controller } = world({ installed: [`${SITE}#score`] })
     const info = await controller.siteInfoFor(SITE)
-    expect(info.brings).toEqual([{ id: 'search', name: 'Site search', typeWords: 'search', addable: true }])
+    expect(info.brings).toEqual([
+      { id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: false, added: true },
+      { id: 'search', name: 'Site search', typeWords: 'search', addable: true }
+    ])
   })
 
   it('says on the row of an integration the site runs on the fly that a record this version cannot read holds it, and on no other row', async () => {
@@ -83,10 +86,19 @@ describe('createSiteInfoController -- what the site brings', () => {
     expect(info.brings?.map((row) => row.addable)).toEqual([false, false])
   })
 
-  it('has no brings for a manifest that declares nothing, for everything installed, or for a site that is not registered', async () => {
+  it('has no brings for a manifest that declares nothing or for a site that is not registered, and lists everything as added when everything is installed', async () => {
     expect((await world({ manifest: manifest() }).controller.siteInfoFor(SITE)).brings).toBeUndefined()
-    expect((await world({ installed: [`${SITE}#score`, `${SITE}#search`] }).controller.siteInfoFor(SITE)).brings).toBeUndefined()
     expect((await world({ registered: false }).controller.siteInfoFor(SITE)).brings).toBeUndefined()
+    const all = await world({ installed: [`${SITE}#score`, `${SITE}#search`] }).controller.siteInfoFor(SITE)
+    expect(all.brings?.map((row) => [row.id, row.added])).toEqual([['score', true], ['search', true]])
+  })
+
+  it('names the card of an added integration by its registry id, and the details of the extension a carried declaration became', () => {
+    const extension = { id: 'abcdefghijklmnopabcdefghijklmnop', source: { kind: 'site', origin: SITE, declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) } }
+    const { controller } = world({ extensions: [extension] })
+    expect(controller.integrationPathFor(SITE, 'score')).toBe(`/integrations/entry/${encodeURIComponent(`${SITE}#score`)}`)
+    expect(controller.integrationPathFor(SITE, 'blocker')).toBe(`/integrations/type/extension/details?id=${extension.id}`)
+    expect(controller.integrationPathFor('https://other.example', 'blocker')).toBe(`/integrations/entry/${encodeURIComponent('https://other.example#blocker')}`)
   })
 
   it('reads the manifest the broker holds and nothing else', async () => {

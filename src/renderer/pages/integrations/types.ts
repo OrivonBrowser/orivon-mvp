@@ -69,6 +69,8 @@ export interface IntegrationRow {
   readonly privateWindows: boolean
   /** Why Orivon turned the row off, when it did. */
   readonly turnedOff?: string
+  /** Set when the provider that answers for the row is switched off now: the row stays on, and a request goes past it. */
+  readonly switchedOff?: true
   /** A widget a site offers: a row of the dashboard type that a new tab never opens. */
   readonly widget?: true
   /** A few words on the row: the node a built-in works through, where an Account keeps its keys, the path an Address list derives. */
@@ -158,6 +160,14 @@ export interface SetAsideCopy {
   readonly at: number
 }
 
+/** What the Tunnel list reads of the browser's tunnel setting; a copy of `BrowserTunnelFacts` in `src/main/integrations/page-rows.ts`. */
+export interface BrowserTunnelFacts {
+  /** Whether the whole browser is sent through a tunnel. */
+  readonly everywhere: boolean
+  /** The tunnel that carries what has no choice of its own. */
+  readonly kind: 'nym' | 'socks5' | 'integration'
+}
+
 export interface Snapshot {
   readonly rows: readonly IntegrationRow[]
   readonly groups: readonly IntegrationGroup[]
@@ -174,6 +184,8 @@ export interface Snapshot {
   readonly scoreMix?: boolean
   /** Whether AI agents may run; absent when this build has no switch for it. */
   readonly agentsOn?: boolean
+  /** The browser's tunnel setting; absent when this build does not send it. */
+  readonly browserTunnel?: BrowserTunnelFacts
   /** The words that say a file of the registry is there and cannot be used, and the way out; absent while every file can be used. */
   readonly blocked?: string
   /** Each file of the registry that cannot be used, for the card that offers a new list; absent while every file can be used. */
@@ -441,7 +453,7 @@ export interface EntryDetail {
   /** The metered groups the integration holds, with today's use; absent from an older answer. */
   readonly budgets?: readonly BudgetRow[]
   readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number, readonly standardOff?: true }>
-  readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
+  readonly update: { readonly hash?: string, readonly version?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   readonly turnedOffByOrivon?: string
   readonly removable: boolean

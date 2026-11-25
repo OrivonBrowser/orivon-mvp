@@ -92,7 +92,7 @@ export function netGrantsAfter (grants: readonly IntegrationGrantItem[], declara
 }
 
 /** The record of what the person accepted, after the update: what they said yes to now added to what they had, or, for another type, replacing it. */
-function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswer | undefined, bundleHash: string | undefined, at: number, report: ConformanceReport | undefined, pins: Readonly<Record<string, string>> | undefined): IntegrationGrant {
+function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswer | undefined, bundleHash: string | undefined, at: number, report: ConformanceReport | undefined, pins: Readonly<Record<string, string>> | undefined, version: string): IntegrationGrant {
   const withBundle = bundleHash === undefined ? held : { ...held, bundleHash }
   const next = item.next
   if (next === undefined) return withBundle
@@ -104,6 +104,7 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     type: next.declaration.type,
     scope: next.declaration.type === 'tunnel' ? scopeOfKey(next.entries[0]?.key ?? BROWSER_SCOPE) : BROWSER_SCOPE,
     declarationHash: next.declarationHash,
+    version,
     grants: typeChanged ? given?.grants ?? [] : netGrantsAfter(withoutDroppedHid(mergedGrants(held.grants, given?.grants ?? []), next.declaration), next.declaration),
     uses: typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? []),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
@@ -286,7 +287,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     const held = deps.integrations.grants.get(item.principal)
     if (held === undefined) continue
     before.push(held)
-    after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id)))
+    after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id), update.offered.read.manifest.version))
   }
   keepBefore(before)
   deps.integrations.grants.putAll(after)

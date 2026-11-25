@@ -3,7 +3,7 @@
 // sections/index.ts's ordering, so a new section only has to be added to one
 // list of icons and one map of groups, not worked into the drawing code.
 import { h } from '../shared/dom.js'
-import { accessibilityIcon, appearanceIcon, appsIcon, bugIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
+import { appearanceIcon, appsIcon, bugIcon, compassIcon, developerIcon, downloadIcon, gaugeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
 import { networkTreeIcon } from '../shared/integration-icons.js'
 import type { Section } from './model.js'
 
@@ -11,10 +11,7 @@ export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
   appearance: appearanceIcon,
   search: searchGlassIcon,
   'default-browser': compassIcon,
-  startup: homeIcon,
-  content: fileIcon,
-  accessibility: accessibilityIcon,
-  tabs: tabsIcon,
+  behavior: tabsIcon,
   downloads: downloadIcon,
   profiles: profilesIcon,
   privacy: privacyIcon,
@@ -32,28 +29,24 @@ export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
   report: bugIcon
 }
 
-/** Three groups over the sections: what you are browsing with, who and what
- * may act on your behalf, and everything past everyday use. Relies on
- * sections/index.ts keeping its sections in this order -- a section moved out
- * of its neighbours here would read as belonging to the wrong group. */
+/** Three groups over the sections: what you are browsing with, what keeps what is yours (privacy, the sites and integrations that act for you,
+ * accounts and names), and everything past everyday use. Relies on sections/index.ts keeping its sections in this order -- a section moved
+ * out of its neighbours here would read as belonging to the wrong group. */
 const NAV_GROUP: Readonly<Record<string, string>> = {
   appearance: 'Browsing',
   search: 'Browsing',
   'default-browser': 'Browsing',
-  startup: 'Browsing',
-  content: 'Browsing',
-  accessibility: 'Browsing',
-  tabs: 'Browsing',
+  behavior: 'Browsing',
   downloads: 'Browsing',
-  profiles: 'Privacy and accounts',
-  privacy: 'Privacy and accounts',
-  tunnels: 'Privacy and accounts',
-  sites: 'Privacy and accounts',
-  passwords: 'Privacy and accounts',
-  addresses: 'Privacy and accounts',
-  apps: 'Privacy and accounts',
-  integrations: 'Privacy and accounts',
-  web3: 'Privacy and accounts',
+  integrations: 'Privacy and owning',
+  apps: 'Privacy and owning',
+  tunnels: 'Privacy and owning',
+  privacy: 'Privacy and owning',
+  profiles: 'Privacy and owning',
+  passwords: 'Privacy and owning',
+  web3: 'Privacy and owning',
+  sites: 'Privacy and owning',
+  addresses: 'Privacy and owning',
   performance: 'Advanced',
   shortcuts: 'Advanced',
   developer: 'Advanced',

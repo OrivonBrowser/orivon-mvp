@@ -7,6 +7,7 @@ import { unmarshalIPNSRecord } from 'ipns'
 import { createFixtureNetwork, FIXTURE_ORIGIN, PLAIN_START_FEATURES, PUBLISHING_START_FEATURES, startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import type { CodeReply, HostConfig } from '../protocol.js'
 import { INTERNAL_PARTITION } from '../keep-protocol.js'
+import { lacksWords } from '../keep-words.js'
 import type { IpfsPublishOp, IpfsPublished } from '../keep-protocol.js'
 import { keyScopeOf, partitionStoreKey } from '../partition-key.js'
 import { carOfDag } from '../../ipfs/tests/car.test-helpers.js'
@@ -211,6 +212,15 @@ describe('making a key and naming a root with it', () => {
     const plain = await started({ features: 'add,pin,car,provide' })
     expect(failure(await ask(plain.host, { op: 'key-create', label: 'site' }))).toMatchObject({ failure: 'unavailable' })
     expect(failure(await ask(plain.host, { op: 'keys' }))).toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('says in the words of `lacksWords` that a node started without publishing cannot announce or name, which is how the shell tells it from a node that is not there', async () => {
+    const reading = await started({ features: 'add,pin,car' })
+    const cid = await keeps(reading.host)
+    expect(failure(await ask(reading.host, { op: 'provided' })).reason).toBe(lacksWords('provide'))
+    expect(failure(await ask(reading.host, { op: 'provide', cid })).reason).toBe(lacksWords('provide'))
+    expect(failure(await ask(reading.host, { op: 'unprovide', cid })).reason).toBe(lacksWords('provide'))
+    expect(failure(await ask(reading.host, { op: 'keys' })).reason).toBe(lacksWords('ipns'))
   })
 })
 

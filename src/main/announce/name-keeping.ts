@@ -4,9 +4,10 @@
 
 import { MAX_KEYS } from '../../protocols/verifier-host/keep-protocol.js'
 import type { IpfsKept, IpfsKey, IpfsPageOp, IpfsProvided, IpfsPublished } from '../../protocols/verifier-host/keep-protocol.js'
+import { PAUSED_WORDS } from '../../protocols/verifier-host/keep-words.js'
 import type { NodeReach } from '../../protocols/ipfs-node/reach.js'
 import { MAX_RECORD_BYTES, putNameOf } from '../../protocols/ipfs/put-name.js'
-import { PAUSED_WORDS, failedWith, outcomeOf, refused, stop } from './call-end.js'
+import { failedWith, outcomeOf, refused, stop } from './stops.js'
 import type { AnnounceStats } from './stats.js'
 
 /** What a caller is told of a put: the standard's fields, each left out when the node or the host did not say it. */
@@ -45,8 +46,8 @@ interface Call {
 
 export interface NameKeepingDeps {
   readonly ofNode: (call: Call, publish: IpfsPageOp) => Promise<IpfsPublished>
-  /** What the node announces for the caller now and whether peers can reach it. */
-  readonly providedBy: (call: Call) => Promise<{ readonly provided: readonly IpfsProvided[] } & NodeReach>
+  /** What the node announces for the caller now and whether peers can reach it, or `idle` for a node that runs without having been started to publish. */
+  readonly providedOrIdle: (call: Call) => Promise<({ readonly provided: readonly IpfsProvided[] } & NodeReach) | 'idle'>
   /** Whether the person keeps published sites announced: off, none of these answers. */
   readonly announcing: () => boolean
   /** Told after a call that changed what the node keeps, so the one that holds the node can look again. */
@@ -70,12 +71,8 @@ export function createNameKeeping (deps: NameKeepingDeps): NameKeeping {
 
   /** What the caller announces, or undefined for a node that announces nothing: a node that has not been given the person's first yes runs without the routes of an announce, which is no failure of the call. */
   async function announcedBy (call: Call): Promise<({ readonly provided: readonly IpfsProvided[] } & NodeReach) | undefined> {
-    try {
-      return await deps.providedBy(call)
-    } catch (error) {
-      if (!call.signal.aborted && (error as { code?: unknown } | null)?.code === 'unavailable') return undefined
-      throw error
-    }
+    const found = await deps.providedOrIdle(call)
+    return found === 'idle' ? undefined : found
   }
 
   return {

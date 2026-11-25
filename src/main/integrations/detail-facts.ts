@@ -2,6 +2,8 @@
 // code's title, the integration levels), the broker (the codes the sites hold), the Web3 Score of the offering site and the
 // built-in nodes that can be restarted.
 import type { Broker } from '../../broker/broker-contracts.js'
+import { moduleCodeOf } from '../../broker/policy/standard-code.js'
+import { entryProvides } from '../../integrations/dependency-graph.js'
 import type { SofteningLookup } from '../consent/score-softening.js'
 import { codeIconOf } from '../consent/code-grant-facts.js'
 import { budgetSettings } from '../standards/budget-rows.js'
@@ -17,7 +19,7 @@ import type { IntegrationHealth } from '../../integrations/health.js'
 const RATING_WAIT_MS = 1_500
 
 export interface DetailFactsSources {
-  readonly standards: Pick<StandardsService, 'view' | 'connectionLevels'>
+  readonly standards: Pick<StandardsService, 'view' | 'connectionLevels' | 'providers'>
   readonly healthOf: (entry: IntegrationEntry) => IntegrationHealth
   /** Absent before the broker starts: no site holds a grant then. */
   readonly broker?: Pick<Broker, 'app' | 'use'> | undefined
@@ -84,6 +86,10 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     ...(sources.brokerNow === undefined ? {} : { useGroups: useGroupSettings({ view: standards.view }, sources.brokerNow) }),
     ...(sources.clears === undefined ? {} : { clears: sources.clears }),
     isCoreAnswered: (code, group) => standards.view.isCoreAnswered(code, group),
+    switchedOff: (entry) => {
+      const id = providerIdOf(entry)
+      return entryProvides(entry).flatMap((code) => moduleCodeOf(code) ?? []).some((module) => standards.providers.held(module).some((provider) => provider.id === id && provider.switchedOff?.() === true))
+    },
     ...(sources.skipped === undefined ? {} : { skipped: sources.skipped }),
     ...(sources.serves === undefined ? {} : { serves: sources.serves }),
     ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices }),

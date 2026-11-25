@@ -10,7 +10,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, readChoiceDetails, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -106,11 +106,13 @@ for (const scheme of SCHEMES) {
         check('the title names how many integrations and where they come from', said.title === `Update 2 integrations from ${SITE}?`, said.title)
         check('the message says the new version asks for more', said.message === `${SITE} has a new version of these integrations that asks for more.`, said.message)
         check('a row for the code and one for the background, and the score beside the origin', said.choices.length === 2 && said.badge === 'L3 · Attila', JSON.stringify(said))
+        const reason = (await readChoiceDetails(panel)).find((row) => row.message.startsWith('Ethereum network'))
+        check('the new code says the integration\'s reason as the last line under its row, quoted and led by its name', reason?.lines.at(-1) === 'Site score says: "To read the contracts a site is built on."' && reason.elements === 0, JSON.stringify(reason))
         check('the buttons are Keep the old version and Update', said.buttons.join('|') === 'Keep the old version|Update', JSON.stringify(said.buttons))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `integration-update-prompt-${scheme}`, {
-          expected: `A question panel floats under the address pill. Its header names "${SITE}" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Update 2 integrations from ${SITE}?" and the message "${SITE} has a new version of these integrations that asks for more." One dim fact line, "Web3 Score: L3 by Attila". Two rows, each with a small icon, its words and a rounded risk chip at the right: "Ethereum network (read) · answered by Helios" with the dim word "Required" under it, the integration it belongs to ("Site score"), the code "ETH_NET_0_1_READONLY" in small grey type and two more dim lines, and no switch; and "Runs while the browser runs" with a Medium chip, a switch that is on and the integration it belongs to ("Site search") under its words. Below the rows two buttons: Keep the old version as plain text and Update filled. Nothing is cut or overlaps.`,
+          expected: `A question panel floats under the address pill. Its header names "${SITE}" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Update 2 integrations from ${SITE}?" and the message "${SITE} has a new version of these integrations that asks for more." One dim fact line, "Web3 Score: L3 by Attila". Two rows, each with a small icon, its words and a rounded risk chip at the right: "Ethereum network (read) · answered by Helios" with the dim word "Required" under it, the integration it belongs to ("Site score"), the code "ETH_NET_0_1_READONLY" in small grey type and three more dim lines ("Read your Ethereum balances and contract state", "Answered by Helios (this computer)" and "Site score says: \"To read the contracts a site is built on.\""), and no switch; and "Runs while the browser runs" with a Medium chip, a switch that is on and the integration it belongs to ("Site search") under its words. Below the rows two buttons: Keep the old version as plain text and Update filled. Nothing is cut or overlaps.`,
           action: 'Asked the panel the question an update of two integrations draws, through the test hook.',
           ignore: [FIXTURE_ADDRESS]
         })
