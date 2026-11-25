@@ -13,7 +13,7 @@ import { explainBlock } from './explain-view.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { seriesBody } from './series-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asStrip, confirmButtonText, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asStrip, CANCEL_LABEL, confirmButtonText, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -238,6 +238,12 @@ export const confirmSheetPage: OverlayPage = {
       void overlay.request(route === undefined ? { type: 'press', id, button } : { type: 'press', id, button, route })
     }
 
+    /** Cancel while the Account works: main ends the work, answers the page as Reject does and closes the sheet, once its own guard has run. */
+    function cancelWork (id: string): void {
+      if (root.classList.contains('arming')) return
+      void overlay.request({ type: 'cancel', id })
+    }
+
     /** What a payment sheet's buttons do: a row or the rule is named to main, which draws the sheet again; opening a row or Details is the page's own. */
     const paymentActions: PaymentActions = {
       select: (route) => { if (showing !== undefined) void overlay.request({ type: 'select', id: showing.id, route }) },
@@ -253,7 +259,10 @@ export const confirmSheetPage: OverlayPage = {
         return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, SETUP_NOTE), h('div', { className: 'btn-row' }, close))
       }
       if (phase === 'waiting') {
-        return h('div', { className: 'cs-foot cs-waiting', role: 'status' }, h('span', { className: 'cs-spinner', ariaHidden: 'true' }), h('span', null, waitingWords(view)))
+        const wait = h('div', { className: 'cs-wait', role: 'status' }, h('span', { className: 'cs-spinner', ariaHidden: 'true' }), h('span', null, waitingWords(view)))
+        if (view.cancellable !== true) return h('div', { className: 'cs-foot cs-waiting' }, wait)
+        const cancel = h('button', { type: 'button', className: 'btn cs-cancel', onclick: () => { cancelWork(view.id) } }, CANCEL_LABEL)
+        return h('div', { className: 'cs-foot cs-waiting' }, wait, h('div', { className: 'btn-row' }, cancel))
       }
       if (phase === 'failed') {
         const close = h('button', { type: 'button', className: 'btn primary cs-close', onclick: () => { void overlay.request({ type: 'close', id: view.id }) } }, 'Close')
@@ -393,8 +402,8 @@ export const confirmSheetPage: OverlayPage = {
         if (isConfirmView(view) && view.id === showing.id) draw(view)
       }
       if (type === 'phase') {
-        const { phase, failure, failureKind, note } = event as { phase?: unknown, failure?: unknown, failureKind?: unknown, note?: unknown }
-        if ((phase === 'waiting' || phase === 'failed') && (failure === undefined || typeof failure === 'string') && isFailureKind(failureKind) && (note === undefined || typeof note === 'string')) draw({ ...showing, phase, failure, failureKind, note })
+        const { phase, failure, failureKind, note, cancellable } = event as { phase?: unknown, failure?: unknown, failureKind?: unknown, note?: unknown, cancellable?: unknown }
+        if ((phase === 'waiting' || phase === 'failed') && (failure === undefined || typeof failure === 'string') && isFailureKind(failureKind) && (note === undefined || typeof note === 'string') && (cancellable === undefined || cancellable === true)) draw({ ...showing, phase, failure, failureKind, note, cancellable })
       }
     })
 

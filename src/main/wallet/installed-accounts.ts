@@ -4,7 +4,7 @@
 // event of its own. A host is started when the wallet first lists an Account, and a slow or silent one cannot hold the wallet: its first list
 // is waited for briefly, a held list is given at once, and a change in a list is announced (`onChange`) so the wallet follows it.
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import type { AccountProvider, AccountSummary } from '../../wallet/account.js'
+import type { AccountProvider, AccountSummary, CallScope } from '../../wallet/account.js'
 import type { SubsystemContext } from '../registry.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { isVaultDescriptor } from '../passwords/vault-account.js'
@@ -100,6 +100,12 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
   return { list, refresh: () => { if (last !== undefined) last = { at: now() - LIST_TTL_MS, value: last.value } } }
 }
 
+/** What ends a call to an Account: the end of the call it serves, or the scope's own signal (the person's Cancel), whichever comes first. */
+export function endOfCall (parent: ProviderContext | undefined, scope: CallScope | undefined): AbortSignal | undefined {
+  const signals = [parent?.signal, scope?.signal].filter((each): each is AbortSignal => each !== undefined)
+  return signals.length > 1 ? AbortSignal.any(signals) : signals[0]
+}
+
 export function createInstalledAccounts (deps: InstalledAccountsDeps): InstalledAccounts {
   const now = deps.now ?? Date.now
   const kept = new Map<string, Kept>()
@@ -174,7 +180,8 @@ export function installedAccountsOf (ctx: SubsystemContext): InstalledAccounts {
     revocationOf: (entry) => integrations.revocationOf(entry),
     callFor: (principal) => async (fn, args, scope) => {
       const parent = scope?.serving as ProviderContext | undefined
-      return await standards.router.callInternal(WALLET_PRINCIPAL, ACCOUNT_CODE, fn, args, { provider: principal, ...(parent === undefined ? {} : { parent, signal: parent.signal }) })
+      const signal = endOfCall(parent, scope)
+      return await standards.router.callInternal(WALLET_PRINCIPAL, ACCOUNT_CODE, fn, args, { provider: principal, ...(parent === undefined ? {} : { parent }), ...(signal === undefined ? {} : { signal }) })
     },
     strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
     pins: accountKeyPinsOf(ctx)

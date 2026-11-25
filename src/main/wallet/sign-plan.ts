@@ -18,7 +18,7 @@ import { finishing } from './answer-finish.js'
 import { originOf } from './asking-place.js'
 import { withWarnings } from './confirm-facts.js'
 import { rateOperation } from './operation-rating.js'
-import { answered, confirmed, frame } from './sign-flow.js'
+import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { addressInTheWay } from './site-transaction.js'
 import type { PlacedTransaction } from './site-transaction.js'
@@ -107,19 +107,27 @@ export interface SignJob {
   readonly check?: (at: number, raw: Uint8Array) => Promise<boolean>
 }
 
-/** What the Account does once the person confirmed: every member signed in order, or an end with the signed ones left to the caller to let go. */
-export function signAll (job: SignJob): () => Promise<{ readonly ok: true, readonly value: Uint8Array[] } | { readonly ok: false, readonly reason: AccountRefusal }> {
+/**
+ * What the Account does once the person confirmed: every member signed in order, or an end with the signed ones left to the caller to let go. The work stops
+ * where it is when `signal` fires (the person's Cancel, the page leaving): an answer that comes after it is neither judged nor kept.
+ */
+export function signAll (job: SignJob): (signal: AbortSignal) => Promise<{ readonly ok: true, readonly value: Uint8Array[] } | { readonly ok: false, readonly reason: AccountRefusal }> {
   const { deps, session, context, crypto, members, placed } = job
-  return async () => {
+  return async (signal) => {
     const signed: Uint8Array[] = []
     for (const [at, { operation, ready }] of members.entries()) {
       mustBeWanted(context)
-      const done = await session.account.accountOperate(session.address.accountId, ready.request, { serving: context })
+      if (signal.aborted) return CUT_SHORT
+      const done = await session.account.accountOperate(session.address.accountId, ready.request, { serving: context, signal })
       if (!done.ok) return done
-      const finished = answered(deps, session, await finishing(crypto, operation, ready, session)(done.signature))
+      if (signal.aborted) return CUT_SHORT
+      const judged = await finishing(crypto, operation, ready, session)(done.signature)
+      if (signal.aborted) return CUT_SHORT
+      const finished = answered(deps, session, judged)
       if (!finished.ok) return finished
       if (!(finished.value instanceof Uint8Array)) return { ok: false, reason: 'failed' }
       if (job.check !== undefined && !await job.check(at, finished.value)) return { ok: false, reason: 'failed' }
+      if (signal.aborted) return CUT_SHORT
       signed.push(finished.value)
       placed[at]?.signed(finished.value)
     }

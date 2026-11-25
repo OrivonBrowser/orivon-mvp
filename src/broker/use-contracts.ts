@@ -181,6 +181,8 @@ export interface CodeHandleSpec {
   readonly functions: readonly string[]
   /** The functions among `functions` whose result is a stream, so the handle returns a `CodeStream` for them. Absent when none is. */
   readonly streams?: readonly string[]
+  /** The functions among `functions` that declare no deadline (an Account's, which waits for a person). The page sets no clock of its own on a call to one. Absent when every function has one. */
+  readonly noDeadline?: readonly string[]
 }
 
 /** A call the broker let through. `release` frees its in-flight slot and is safe to call twice. */

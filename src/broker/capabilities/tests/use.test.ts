@@ -405,6 +405,18 @@ describe('use.handleFor', () => {
     expect(use.handleFor(SITE, NET, { provided: true, groups: ['broadcast'] })).toEqual({ code: NET, functions: ['broadcastTransaction'] })
   })
 
+  it('names the functions that have no deadline, among those of the granted groups, and only those: the page sets no clock of its own for them', () => {
+    const built = build()
+    const account = moduleJson()
+    account.functions.getBlockHeight.effect = 'account'
+    delete account.functions.getBlockHeight.deadlineMs
+    built.registry.install(account as StandardModule)
+    built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    expect(built.use.handleFor(SITE, NET, { provided: true })).toEqual({ code: NET, functions: ['getBlockHeight', 'getUTXOs'], noDeadline: ['getBlockHeight'] })
+    built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['broadcast']]))
+    expect(built.use.handleFor(SITE, NET, { provided: true, groups: ['broadcast'] })).toEqual({ code: NET, functions: ['broadcastTransaction'] })
+  })
+
   it('narrows to the groups the page asked for', () => {
     const { use } = build()
     use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read', 'broadcast']]))
