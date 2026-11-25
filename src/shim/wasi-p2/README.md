@@ -106,6 +106,9 @@ then passes as `localPort` (`ConnectOptions` in the contracts has no such field)
 `access-denied` from `start-bind`, the socket stays unbound, and a program that goes on without the port connects from one the system picks. A connect the system fails because the
 port is in use is `address-in-use`, and because the address is not available `address-not-bindable`. `orivon.net.connect` and the host document's binding have no such rule and never
 read the field, so a program an app runs gets a port the system picks whatever it bound; only the local node's net has one, for a single port ([`../../protocols/local-node/README.md`](../../protocols/local-node/README.md)).
+The rule is a synchronous function and only the boolean `true` is its yes: a net whose answer is anything else (a Promise, nothing) has no rule there, and a Promise that rejects is
+swallowed rather than left unhandled. A Worker's `orivon.net` answers every member name with a call to the page, so a child's net is `socketNetOf(orivon.net)` (`addresses.ts`): its four
+members read by name, never the proxy handed over whole, which would seem to hold a rule it does not.
 
 **A revoked grant stops the component**, file or socket alike, as it stops a preview1 program: a
 program retrying against a grant that is gone would spin. The host throws the preview1 host's
