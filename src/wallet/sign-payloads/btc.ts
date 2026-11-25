@@ -1,10 +1,11 @@
-// Signing Bitcoin payloads: a PSBT (`btc-psbt`) and a BIP-322 message (`btc-bip322`). The Account calls this with the
-// request it was asked for and the keys of its own seed; nothing here reads the Crypto's words about the payload.
+// Signing Bitcoin payloads: a PSBT (`btc-psbt`), a BIP-322 message (`btc-bip322`), a BIP-137 message (`btc-bip137`) and a swap's refund. The
+// Account calls this with the request it was asked for and the keys of its own seed; nothing here reads the Crypto's words about the payload.
 import { hex } from '@scure/base'
 import { SigHash } from '@scure/btc-signer'
-import { compressedPublicKey, signSchnorr } from '../keys/secp256k1.js'
+import { compressedPublicKey, signEcdsa, signSchnorr } from '../keys/secp256k1.js'
 import { decodeAddress, hash160, scriptKind, scriptOfKey, xOnlyOf } from '../btc/btc-address.js'
 import { signSimple } from '../btc/bip322.js'
+import { keyPaysTo, messageDigest, messageSignature, readMessageRequest } from '../btc/bip137.js'
 import { readMessagePayload } from '../btc/message-frame.js'
 import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, SCHNORR_SCHEME, type BtcPath } from '../btc/btc-paths.js'
 import { derivationsOf, readPsbt, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
@@ -14,8 +15,9 @@ import type { SignRequest } from '../account.js'
 
 export const BTC_PSBT = 'btc-psbt'
 export const BTC_BIP322 = 'btc-bip322'
+export const BTC_BIP137 = 'btc-bip137'
 export { BTC_SWAP_REFUND }
-export const BTC_PAYLOAD_TYPES: readonly string[] = [BTC_PSBT, BTC_BIP322, BTC_SWAP_REFUND]
+export const BTC_PAYLOAD_TYPES: readonly string[] = [BTC_PSBT, BTC_BIP322, BTC_BIP137, BTC_SWAP_REFUND]
 
 export { ECDSA_SCHEME, SCHNORR_SCHEME }
 
@@ -53,6 +55,22 @@ function signMessage (request: SignRequest, signer: BtcSigner): BtcSignResult {
     if (script === null || hex.encode(script) !== hex.encode(decoded.script)) return refuse('path')
     const signature = signSimple(frame.message, key, script)
     return signature === null ? refuse('failed') : { ok: true, signature }
+  } finally {
+    key.fill(0)
+  }
+}
+
+/** A BIP-137 message for the address of the key at the path (BIP-44 P2PKH, BIP-49 P2SH-P2WPKH or BIP-84 P2WPKH); Taproot is `unsupported`. */
+function signMessageBip137 (request: SignRequest, signer: BtcSigner): BtcSignResult {
+  const read = readMessageRequest(request)
+  if (!read.ok) return refuse(read.reason)
+  const key = signer.privateKeyAt(request.path)
+  if (key === null) return refuse('path')
+  try {
+    if (!keyPaysTo(compressedPublicKey(key), read.kind, read.script)) return refuse('path')
+    return { ok: true, signature: messageSignature(read.kind, signEcdsa(messageDigest(read.message), key)) }
+  } catch {
+    return refuse('failed')
   } finally {
     key.fill(0)
   }
@@ -181,6 +199,7 @@ export function signBtcPayload (request: SignRequest, signer: BtcSigner): BtcSig
   switch (request.payloadType) {
     case BTC_PSBT: return signPsbt(request, signer)
     case BTC_BIP322: return signMessage(request, signer)
+    case BTC_BIP137: return signMessageBip137(request, signer)
     case BTC_SWAP_REFUND: return signRefund(request, signer)
     default: return refuse('unsupported')
   }

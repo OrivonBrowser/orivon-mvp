@@ -2,6 +2,7 @@ import { base64, hex } from '@scure/base'
 import { Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import type { CryptoOperation, PlainValue, SigningSource } from '../../crypto.js'
+import { keyListCovers, keyListsOverlap, parseTemplate } from '../../key-list.js'
 import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
 import { verifySimple } from '../bip322.js'
 import { decodeAddress } from '../btc-address.js'
@@ -38,6 +39,17 @@ describe('what the Crypto says it is', () => {
     expect(provider.requires).toEqual(BTC_REQUIRES)
     expect(provider.requires.keyList).toEqual(["m/84'/{*}", "m/86'/{*}"])
     expect(provider.requires.capabilities).toEqual(['sign'])
+  })
+
+  it('holds back the BIP-44 and BIP-49 accounts of the main chain and the test chains without asking for a key in them', () => {
+    const { requires } = crypto().provider
+    expect(requires.reserved).toEqual(["m/44'/0'/{*}", "m/44'/1'/{*}", "m/49'/0'/{*}", "m/49'/1'/{*}"])
+    expect(keyListsOverlap(requires.keyList, requires.reserved ?? [])).toBe(false)
+    for (const template of ["m/44'/0'/0'/0/{i}", "m/49'/1'/0'/0/{i}"]) {
+      const pattern = parseTemplate(template)?.pattern
+      if (pattern === undefined) throw new Error(template)
+      expect(keyListCovers(requires.keyList, pattern), template).toBe(false)
+    }
   })
 })
 

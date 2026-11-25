@@ -5,6 +5,7 @@
 import { schnorr } from '@noble/curves/secp256k1'
 import type { SignRequest } from '../account.js'
 import { verifySimple } from './bip322.js'
+import { keyPaysTo, readMessageRequest, signature137Holds } from './bip137.js'
 import { decodeAddress, scriptKind, scriptOfKey } from './btc-address.js'
 import { coinOf, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes } from './btc-paths.js'
 import { readMessagePayload } from './message-frame.js'
@@ -48,6 +49,22 @@ export async function messageAnswer (request: BtcAnswerRequest, readKey: ReadKey
     const script = key === null ? null : scriptOfKey(key, kind)
     if (script === null || script.length !== decoded.script.length || !script.every((byte, at) => byte === decoded.script[at])) return null
     return verifySimple(frame.address, frame.message, answer) ? answer : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * `answer` when it is the BIP-137 signature of the request's message by the key the Account gives at the request's path, that key pays to the
+ * address the request names, and the header is in the range of that address's type. A Taproot address has no such signature and gets none.
+ */
+export async function bip137Answer (request: BtcAnswerRequest, readKey: ReadKey, answer: Uint8Array): Promise<Uint8Array | null> {
+  try {
+    const read = readMessageRequest(request)
+    if (!read.ok) return null
+    const key = await readKey(request.scheme, request.path)
+    if (key === null || !keyPaysTo(key, read.kind, read.script)) return null
+    return signature137Holds(read.message, read.kind, key, answer) ? answer : null
   } catch {
     return null
   }
