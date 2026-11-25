@@ -26,9 +26,12 @@ vi.mock('../../shell/navigation-hold.js', () => ({ isNavigationHeld: () => false
 vi.mock('../../shell/initiator-referrer.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../../shell/initiator-referrer.js')>(), referrerOfInitiator: () => undefined, startedWithoutBody: () => false }))
 vi.mock('../../shell/app-session.js', () => ({ runsAsWebsite: () => false, appSessionPartition: () => undefined }))
 
+const { openWebContent } = await import('../../startup/web-ready.js')
 const { navigateTab } = await import('../../shell/tab-navigation.js')
 const { loadServedAddresses } = await import('../../shell/served-address.js')
 const { repartitionBeforeCommit } = await import('../../shell/pre-partition.js')
+// Web pages may load: tab-navigation-web-ready.test.ts is the one that holds the gate shut.
+openWebContent()
 type Env = Parameters<typeof navigateTab>[0]
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
