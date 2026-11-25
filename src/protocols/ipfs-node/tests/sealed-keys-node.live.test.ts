@@ -368,6 +368,28 @@ describe.skipIf(skipReason !== undefined)(`the IPFS node that seals its keys, ag
       expect(sha256(readFileSync(join(dataDir, KEYS_FILE)))).toBe(before)
     })
 
+    it('answers the publish of a name its own key holds early, with the put set, where the whole walk took seconds', { timeout: TEST_MS }, async () => {
+      const node = await startNode(await secretFrom(keyring(), PLAIN), PLAIN)
+      expect(node.features).toContain('ipns-publish-background')
+      expect(await keyName(node)).toBe(sealedName)
+      const added = await fetch(`${base(node)}/orivon/add`, {
+        method: 'POST',
+        headers: { 'x-orivon-partition': partitionStoreKey(PARTITION_SALT, PARTITION), 'content-type': 'application/octet-stream' },
+        body: new TextEncoder().encode(`early publish ${String(Date.now())}`),
+        signal: AbortSignal.timeout(30_000)
+      })
+      expect(added.status).toBe(200)
+      const { cid } = await added.json() as { cid: string }
+      const pinned = await fetch(`${base(node)}/orivon/pin/${cid}`, { method: 'POST', headers: { 'x-orivon-partition': partitionStoreKey(PARTITION_SALT, PARTITION) }, signal: AbortSignal.timeout(30_000) })
+      expect(pinned.status).toBe(200)
+      await pinned.body?.cancel()
+      const before = Date.now()
+      const named = await published(node, { op: 'name-publish', label: 'site', cid })
+      expect(Date.now() - before).toBeLessThan(2000)
+      expect(named).toMatchObject({ name: sealedName, cid, sequence: expect.any(Number) })
+      expect(['done', 'pending']).toContain(named.put)
+    })
+
     it('puts a record somebody else signed once, says who provides a content id, and says a name has no record only after it looked', { timeout: TEST_MS }, async () => {
       const node = await startNode(await secretFrom(keyring(), PLAIN), PLAIN)
       const key = await generateKeyPair('Ed25519')
