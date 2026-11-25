@@ -58,6 +58,14 @@ describe('the check of a PSBT answer', () => {
     expect(again.ok && again.txHex).toBe(hex.encode(readPsbt(honest(sent))?.extract() ?? new Uint8Array()))
   })
 
+  it('gives back a Taproot PSBT that the Crypto\'s own check accepts again as well', async () => {
+    const sent = buildPsbt([taproot(0), foreign()], pays).bytes
+    const checked = await psbtAnswer(asked(sent, BIP86(0)), readKey, honest(sent, BIP86(0)))
+    if (checked === null) throw new Error('refused')
+    const again = checkPsbtAnswer(sent, OWNED_TAPROOT, checked)
+    expect(again.ok && hex.encode(again.psbt)).toBe(hex.encode(checked))
+  })
+
   it('drops what the answer added beyond the checked signatures, an unknown field among it', async () => {
     const sent = buildPsbt([spend(0)], pays).bytes
     const padded = edited(honest(sent), (tx) => {
