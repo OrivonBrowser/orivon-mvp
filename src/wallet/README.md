@@ -68,9 +68,10 @@ are one segment; a trailing `'` after the closing brace makes the range hardened
 refused, never read as the hardened index it aliases, and leading zeros, signs, `h` and whitespace are refused, so one
 key has one spelling. A template must sit inside one pattern: a union that happens to cover it does not.
 
-**An Account has two operations that use a secret.** `accountOperate` signs a payload the Account hashes itself;
-`accountCipher` computes a conversation key inside the Account and returns only the text. An Account answers
-`accountCipher` only when a descriptor lists `nip44-v2`.
+**An Account has three operations that use a secret.** `accountOperate` signs a payload the Account hashes itself;
+`accountOperateMany` signs up to `MAX_BATCH_REQUESTS` of them in one call, all or none; `accountCipher` computes a
+conversation key inside the Account and returns only the text. An Account answers `accountCipher` only when a descriptor
+lists `nip44-v2`, and `accountOperateMany` only when the descriptor that serves each request lists `sign-many`.
 
 **No facts from the Crypto.** `prepare` returns `{ request, carry }` and nothing else. The facts a person confirms are
 decoded from `request.payload` by the code's decoder, never taken from the Crypto.
