@@ -335,7 +335,10 @@ describe('checkManifestParity', () => {
     // check's OWN logic reacts to exactly the historical bug, without
     // mutating the tracked source (that demonstration is run separately,
     // directly against the tracked files, and pasted into the PR body).
-    const contractSource = readRealFile(CONTRACT_FILE)
+    const netRow = PARITY_MAP.find((row) => row.interfaceName === 'NetCapability')
+    if (netRow === undefined) throw new Error('PARITY_MAP has no NetCapability row')
+    const contractFile = 'contractFile' in netRow ? netRow.contractFile : CONTRACT_FILE
+    const contractSource = readRealFile(contractFile)
     const loaderSource = readRealFile('src/loader/manifest/capabilities.ts')
     const withoutHttps = loaderSource.replace(
       "const NET_KEYS = ['tcp', 'udp', 'https', 'concurrentSockets']",
@@ -343,11 +346,8 @@ describe('checkManifestParity', () => {
     )
     expect(withoutHttps).not.toEqual(loaderSource) // the replace actually matched something
 
-    const netRow = PARITY_MAP.find((row) => row.interfaceName === 'NetCapability')
-    if (netRow === undefined) throw new Error('PARITY_MAP has no NetCapability row')
-
     const root = fixture({
-      [CONTRACT_FILE]: contractSource,
+      [contractFile]: contractSource,
       [netRow.loaderFile]: withoutHttps
     })
     const result = checkManifestParity(root, { parityMap: [netRow], deferred: DELIBERATELY_DEFERRED })
