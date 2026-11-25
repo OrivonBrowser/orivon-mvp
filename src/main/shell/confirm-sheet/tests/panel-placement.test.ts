@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FOOT_PX, LABEL_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SETUP_TOP_PX, SIDE_PX, bandsOf } from '../panel-layout.js'
+import { FOOT_PX, LABEL_PX, MIN_BODY_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SETUP_TOP_PX, SIDE_PX, bandsOf } from '../panel-layout.js'
 import { createPanelPlacement } from '../panel-placement.js'
 import type { ConfirmPanelSource, OpenedPanel, PanelBox, PanelOpening } from '../panel-seam.js'
 import { SPEC } from './confirm-support.js'
@@ -408,5 +408,130 @@ describe('a panel that is not there', () => {
     opened[0]?.opening.hooks.reject('Rejected on the device.')
     expect(info).toHaveBeenCalledWith(expect.stringContaining('op-9: Rejected on the device.'))
     info.mockRestore()
+  })
+})
+
+describe('a series sheet that names the Account\'s panel', () => {
+  const step = (number: number) => ({ number, facts: { headline: `Send ${String(number)} ETH`, rows: [{ label: 'To', value: '0x22..22' }], chips: [] }, risk: 'medium' as const, score: 'not rated' as const, checks: [], gas: '21,000' })
+  const STEPS = [step(1), step(2), step(3)]
+  const PLAIN = { kind: 'series' as const, title: 'Open a position', steps: STEPS }
+  const SERIES = { ...PLAIN, panel: { origin: BODY.origin, path: BODY.path } }
+  const SPEC_WITH_SERIES = { ...SPEC, body: SERIES, operationId: 'op-9' }
+
+  it('keeps the steps and lays the panel under them, with the name over it and the bands main computed', () => {
+    const { placement } = setup()
+    expect(placement.begin('a', SPEC_WITH_SERIES)).toEqual({ body: SERIES, panel: { name: 'Ledger', ...bandsOf(SPEC_WITH_SERIES) } })
+  })
+
+  it('asks the source for the panel the series names, and for nothing when it names none', () => {
+    const resolve = vi.fn((_ref: { readonly origin: string, readonly path: string }): null => null)
+    const { placement } = setup({ source: { resolve } })
+    placement.begin('a', { ...SPEC, body: PLAIN })
+    expect(resolve).not.toHaveBeenCalled()
+    placement.begin('a', SPEC_WITH_SERIES)
+    expect(resolve).toHaveBeenCalledWith({ origin: BODY.origin, path: BODY.path })
+  })
+
+  it('is drawn exactly as a series always was when it names no panel, however the window is', () => {
+    const { placement, room } = setup()
+    expect(placement.begin('a', { ...SPEC, body: PLAIN })).toEqual({ body: PLAIN })
+    room.height = null
+    expect(placement.begin('a', { ...SPEC, body: PLAIN })).toEqual({ body: PLAIN })
+  })
+
+  it('keeps the steps and drops the name of a panel no source can resolve, so the sheet is the one it always was', () => {
+    for (const run of [setup({ source: { resolve: () => null } }), setup({ source: null })]) {
+      const planned = run.placement.begin('a', SPEC_WITH_SERIES)
+      expect(planned).toEqual({ body: PLAIN })
+      expect(planned.body).not.toHaveProperty('panel')
+    }
+  })
+
+  it('keeps the steps and says there is no room when the window cannot hold the sheet at its least height', () => {
+    const planned = setup({ room: false }).placement.begin('a', SPEC_WITH_SERIES)
+    expect(planned).toEqual({ body: PLAIN, noRoom: true })
+    expect(planned.body).not.toHaveProperty('panel')
+  })
+
+  it('opens the panel when the page reports its box, told the operation and the totals, and nothing of who asks', async () => {
+    const { placement, opened } = setup()
+    placement.begin('a', SPEC_WITH_SERIES)
+    expect(placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_SERIES).top) }, 'a')).toBe(true)
+    await settle()
+    expect(opened).toHaveLength(1)
+    expect(opened[0]?.opening.context).toEqual({ code: SPEC.code, facts: SPEC.facts, operationId: 'op-9' })
+    expect(JSON.stringify(opened[0]?.opening.context)).not.toMatch(/Open a position|asker|origin/)
+    expect(opened[0]?.panel.moves.at(-1)).not.toBeNull()
+  })
+
+  it('leaves the panel the least a panel may have under the steps, at every height, and the rest of a taller sheet to it', () => {
+    const least = bandsOf(SPEC_WITH_SERIES)
+    const most = bandsOf(SPEC_WITH_SERIES, PANEL_SHEET_MAX_HEIGHT)
+    expect(least.height - least.top - least.label - least.foot).toBeGreaterThanOrEqual(MIN_BODY_PX)
+    expect(most.top).toBe(least.top)
+    expect(most.height - most.top - most.label - most.foot).toBe(least.height - least.top - least.label - least.foot + (PANEL_SHEET_MAX_HEIGHT - PANEL_SHEET_HEIGHT))
+  })
+
+  it('follows the sheet as the window moves and is laid out again to a new height, as any panel is', async () => {
+    const { placement, opened, sheet, room, resized } = setup()
+    placement.begin('a', SPEC_WITH_SERIES)
+    const top = bandsOf(SPEC_WITH_SERIES).top
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(top) }, 'a')
+    await settle()
+    const first = opened[0]?.panel.moves.at(-1) as PanelBox
+    sheet.bounds = { ...SHEET, x: 160, y: 10 }
+    placement.moved()
+    expect((opened[0]?.panel.moves.at(-1) as PanelBox).x).toBe(first.x + 60)
+    room.height = PANEL_SHEET_MAX_HEIGHT
+    sheet.bounds = { ...SHEET, height: PANEL_SHEET_MAX_HEIGHT }
+    placement.moved()
+    expect(resized.mock.calls).toEqual([['a', PANEL_SHEET_MAX_HEIGHT]])
+  })
+
+  it('passes the panel\'s rejection, its key, its camera and its question about a USB device on under the id of the sheet, and to nobody once it is over', async () => {
+    const { placement, opened, reject, rearm, camera, chooseDevice } = setup()
+    placement.begin('a', SPEC_WITH_SERIES)
+    placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_SERIES).top) }, 'a')
+    await settle()
+    const placed = rearm.mock.calls.length
+    opened[0]?.opening.hooks.key()
+    expect(rearm.mock.calls.length).toBe(placed + 1)
+    opened[0]?.opening.hooks.camera(true)
+    expect(camera).toHaveBeenCalledWith('a', true)
+    const asked = { name: 'Ledger', items: [{ id: '0', title: 'Nano X', sub: 'USB 2c97:4011' }] }
+    expect(await opened[0]?.opening.hooks.chooseDevice(asked)).toBe('0')
+    expect(chooseDevice).toHaveBeenCalledWith('a', asked)
+    opened[0]?.opening.hooks.reject('no')
+    expect(reject).toHaveBeenCalledWith('a')
+    placement.end()
+    expect(opened[0]?.panel.closed).toBe(1)
+    reject.mockClear()
+    opened[0]?.opening.hooks.reject('late')
+    expect(reject).not.toHaveBeenCalled()
+  })
+
+  it('tells the sheet to draw the steps without a panel when the panel goes: the opening is refused, its renderer dies, or the window shrinks', async () => {
+    const failing = vi.fn(async () => { throw new Error('no host') })
+    const refused = setup({ source: { resolve: () => ({ name: 'Ledger', open: failing }) } })
+    refused.placement.begin('a', SPEC_WITH_SERIES)
+    refused.placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_SERIES).top) }, 'a')
+    await settle()
+    expect(refused.gone).toHaveBeenCalledWith(false)
+
+    const died = setup()
+    died.placement.begin('a', SPEC_WITH_SERIES)
+    died.placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_SERIES).top) }, 'a')
+    await settle()
+    died.opened[0]?.opening.onGone()
+    expect(died.gone).toHaveBeenCalledWith(false)
+
+    const shrunk = setup()
+    shrunk.placement.begin('a', SPEC_WITH_SERIES)
+    shrunk.placement.frame({ type: 'frame', id: 'a', rect: SLOT(bandsOf(SPEC_WITH_SERIES).top) }, 'a')
+    await settle()
+    shrunk.room.height = null
+    shrunk.placement.moved()
+    expect(shrunk.gone).toHaveBeenCalledWith(true)
+    expect(shrunk.opened[0]?.panel.closed).toBe(1)
   })
 })

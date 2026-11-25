@@ -15,7 +15,7 @@ import type { PanelBands } from './panel-layout.js'
 import { MAX_EARLIER_LENGTH, MAX_EARLIER_LINES, MAX_PAYMENT_LEGS, MAX_PAYMENT_ROUTES } from './payment-body.js'
 import type { PaymentBody, PaymentLegView, PaymentRouteView } from './payment-body.js'
 import { MAX_SERIES_STEPS, MAX_STEP_CHECKS, MAX_STEP_ROW_VALUE, MAX_STEP_ROWS } from './series-body.js'
-import type { SeriesBody, SeriesStepView } from './series-body.js'
+import type { SeriesBody, SeriesPanel, SeriesStepView } from './series-body.js'
 
 /** What a confirmation came to. `cancelled` is every way out that is not the person pressing Reject: a closed or navigated tab, a full queue, an abort. */
 export type ConfirmAnswer = 'confirm' | 'reject' | 'cancelled'
@@ -70,7 +70,7 @@ export interface ConfirmExplained {
 
 /**
  * The shell's own 'Details', the panel of the Account that will sign (drawn by the wallet's panel placement, never from a field a request
- * filled), the routes of a payment, or the steps of a series, the last two written by main from what it holds.
+ * filled), the routes of a payment, or the steps of a series (which may name the Account's panel to be laid under them), the last two written by main from what it holds.
  */
 export type ConfirmBody = { readonly kind: 'shell' } | { readonly kind: 'integration', readonly origin: string, readonly path: string } | PaymentBody | SeriesBody
 
@@ -153,7 +153,7 @@ export interface ConfirmView {
   readonly note?: string | undefined
   /** Set on a waiting sheet whose caller ends its work when the person cancels: the footer then has a Cancel beside the wait words. */
   readonly cancellable?: true | undefined
-  /** Set only when `body` is an integration's and its panel will be placed over the body. */
+  /** Set only when `body` names a panel (an integration's, or a series' beside its steps) and that panel will be placed over the body. */
   readonly panel?: PanelFrame
   /** The most CSS pixels tall the sheet may be in this window (`roomForSheet`): a sheet with no panel is bounded to it, so only its rows scroll (the sheet with a panel has a height of its own). Absent when main does not know the window's size. */
   readonly room?: number
@@ -385,12 +385,21 @@ function cleanSeriesStep (step: SeriesStepView, at: number): SeriesStepView {
   }
 }
 
+/** The panel a series names, cleaned as an integration body's origin and path are; none when either says nothing, so the sheet is drawn with the steps alone. */
+function cleanSeriesPanel (panel: unknown): SeriesPanel | undefined {
+  if (typeof panel !== 'object' || panel === null) return undefined
+  const { origin, path } = panel as Record<string, unknown>
+  const cleaned = { origin: cleanLine(origin, MAX_ORIGIN), path: cleanLine(path, MAX_PATH) }
+  return saysNothing(cleaned.origin) || saysNothing(cleaned.path) ? undefined : cleaned
+}
+
 function cleanSeriesBody (body: SeriesBody): SeriesBody {
   const steps: readonly SeriesStepView[] = Array.isArray(body.steps) ? body.steps : []
   if (steps.length === 0) throw new Error('a series needs steps')
   if (steps.length > MAX_SERIES_STEPS) throw new Error(`a series has at most ${String(MAX_SERIES_STEPS)} steps`)
   const title = optionalLine(body.title)
-  return { kind: 'series', ...(title === undefined ? {} : { title }), steps: steps.map(cleanSeriesStep) }
+  const panel = cleanSeriesPanel(body.panel)
+  return { kind: 'series', ...(title === undefined ? {} : { title }), steps: steps.map(cleanSeriesStep), ...(panel === undefined ? {} : { panel }) }
 }
 
 /** The riskier of two levels. */

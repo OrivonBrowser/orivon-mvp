@@ -7,6 +7,7 @@ import { bandsOf, panelRectFor } from './panel-layout.js'
 import type { PanelBands } from './panel-layout.js'
 import { cleanFailure, cleanPanelName } from './confirm-spec.js'
 import type { ConfirmBody, ConfirmSpec, PanelFrame } from './confirm-spec.js'
+import { panelOf, withoutPanel } from './panel-body.js'
 import { confirmPanelSource } from './panel-seam.js'
 import type { ConfirmPanelSource, DeviceChoice, OpenedPanel, PanelBox, ResolvedPanel } from './panel-seam.js'
 
@@ -35,7 +36,7 @@ export interface PanelPlacementDeps {
 }
 
 export interface PanelPlacement {
-  /** What the sheet draws for `spec` under `id`: the body, and the frame of a panel when one will be placed over it. Ends the panel of an earlier show. */
+  /** What the sheet draws for `spec` under `id`: the body (without the panel it names when none can be placed), and the frame of a panel when one will be placed over it. Ends the panel of an earlier show. */
   readonly begin: (id: string, spec: ConfirmSpec) => { readonly body: ConfirmBody, readonly panel?: PanelFrame, readonly noRoom?: true }
   /** The page's report of where its body box is. True when `command` was one; it is ignored unless it names the confirmation shown. */
   readonly frame: (command: unknown, shownId: string | null) => boolean
@@ -140,11 +141,12 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
   return {
     begin: (id, spec) => {
       end()
-      if (spec.body.kind !== 'integration') return { body: spec.body }
-      const resolved = sourceOf()?.resolve({ origin: spec.body.origin, path: spec.body.path }) ?? null
-      if (resolved === null) return { body: { kind: 'shell' } }
+      const named = panelOf(spec.body)
+      if (named === undefined) return { body: spec.body }
+      const resolved = sourceOf()?.resolve({ origin: named.origin, path: named.path }) ?? null
+      if (resolved === null) return { body: withoutPanel(spec.body) }
       const height = deps.sheetHeight()
-      if (height === null) return { body: { kind: 'shell' }, noRoom: true }
+      if (height === null) return { body: withoutPanel(spec.body), noRoom: true }
       const bands = bandsOf(spec, height)
       current = { id, spec, resolved, bands, reported: null, panel: null, attempted: false, last: '' }
       return { body: spec.body, panel: { name: cleanPanelName(resolved.name), ...bands } }

@@ -13,7 +13,7 @@ import { explainBlock } from './explain-view.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { seriesBody } from './series-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asPanelHeight, asStrip, CANCEL_LABEL, confirmButtonText, escapeOn, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asPanelHeight, asStrip, CANCEL_LABEL, confirmButtonText, escapeOn, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, panelNamed, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords, withoutPanel } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -118,7 +118,7 @@ const SETUP_NO_ROOM = 'Make the window taller to show this page.'
  * narrowed to the room between the fixed bands. `strips` is where a question about a USB device goes, above the box, which shrinks while it is there.
  */
 function panelBody (view: ConfirmView, slot: HTMLElement, strips: HTMLElement): HTMLElement {
-  slot.dataset['origin'] = view.body.kind === 'integration' ? view.body.origin : ''
+  slot.dataset['origin'] = panelNamed(view.body)?.origin ?? ''
   return h('section', { className: 'cs-body cs-body-panel', ariaLabel: 'Details from your account' }, strips, slot)
 }
 
@@ -313,18 +313,19 @@ export const confirmSheetPage: OverlayPage = {
       root.removeAttribute('style')
       if (view.room !== undefined) bound(view.room)
       root.setAttribute('aria-labelledby', 'cs-headline')
-      const panel = view.body.kind === 'integration' ? view.panel : undefined
+      const named = panelNamed(view.body)
+      const panel = named === undefined ? undefined : view.panel
       const setup = view.setup === true
       /** What stands over the body: the title of a setup, or the asker and the facts of a signature. */
       const top = (): HTMLElement[] => setup ? [setupHead(view)] : [signatureHead(view), factsStrip(view)]
       if (view.body.kind === 'payment') {
         replaceChildren(root, ...top(), paymentBody(view, view.body, payState, paymentActions), footer(view, view.phase, view.failure))
-      } else if (view.body.kind === 'series' && !setup) {
+      } else if (view.body.kind === 'series' && !setup && panel === undefined) {
         replaceChildren(root, ...top(), seriesBody(view.body), footer(view, view.phase, view.failure))
       } else if (setup && panel === undefined) {
         // The panel has no room or went away: the title and Close stay, and the words say so.
         replaceChildren(root, ...top(), h('section', { className: 'cs-body', ariaLabel: 'Setup' }, h('p', { className: 'cs-setup-gone' }, view.noRoom === true ? SETUP_NO_ROOM : SETUP_GONE)), footer(view, view.phase, view.failure))
-      } else if (panel === undefined || view.body.kind !== 'integration') {
+      } else if (panel === undefined || named === undefined) {
         replaceChildren(root, ...top(), body(view), footer(view, view.phase, view.failure))
       } else {
         // The rows are main's numbers, so the box the panel is laid over sits where main will place it, whatever the facts say.
@@ -334,11 +335,12 @@ export const confirmSheetPage: OverlayPage = {
         root.style.setProperty('--cs-foot', `${String(panel.foot)}px`)
         root.style.setProperty('--cs-height', `${String(panel.height)}px`)
         band = h('p', { className: 'cs-shownby' })
-        paintBand(band, panel.name, view.body.origin, cameraOn)
+        paintBand(band, panel.name, named.origin, cameraOn)
         slot = h('div', { className: 'cs-body-slot' }, h('p', { className: 'cs-body-wait' }, WAITING_FOR_PANEL))
         stripHost = h('div', { className: 'cs-strip-host' })
+        // The steps of a series are drawn in the band over the panel, which scrolls as long facts do.
         replaceChildren(root,
-          h('div', { className: 'cs-top' }, ...top()),
+          h('div', { className: 'cs-top' }, ...top(), ...(view.body.kind === 'series' ? [seriesBody(view.body)] : [])),
           band,
           panelBody(view, slot, stripHost),
           footer(view, view.phase, view.failure))
@@ -391,16 +393,17 @@ export const confirmSheetPage: OverlayPage = {
         root.style.setProperty('--cs-height', `${String(resized.height)}px`)
       }
       const camera = asCamera(event)
-      if (camera !== undefined && camera.id === showing.id && showing.panel !== undefined && showing.body.kind === 'integration') {
+      const shownPanel = panelNamed(showing.body)
+      if (camera !== undefined && camera.id === showing.id && showing.panel !== undefined && shownPanel !== undefined) {
         cameraOn = camera.on
-        if (band !== undefined) paintBand(band, showing.panel.name, showing.body.origin, cameraOn)
+        if (band !== undefined) paintBand(band, showing.panel.name, shownPanel.origin, cameraOn)
       }
       if (type === 'no-panel') {
         const { id, noRoom } = event as { id?: unknown, noRoom?: unknown }
         if (id === showing.id && showing.panel !== undefined) {
           cameraOn = false
           const { panel: _gone, ...rest } = showing
-          draw({ ...rest, body: { kind: 'shell' }, ...(noRoom === true ? { noRoom: true as const } : {}) })
+          draw({ ...rest, body: withoutPanel(showing.body), ...(noRoom === true ? { noRoom: true as const } : {}) })
         }
       }
       const strip = asStrip(event)
