@@ -21,6 +21,8 @@ export interface RequestGrantCaller {
   readonly stillOn: (origin: string) => boolean
   /** An opaque per-tab identity -- `../../main/consent/request-grant.js`'s `DialogCaller.id`, same doc, same reason. */
   readonly id?: unknown
+  /** An opaque identity for the document now in the tab that asked, new for each document, compared only by `===`: `CodeGrantCaller.document`. */
+  readonly document?: unknown
   /** The calling tab's `WebContents`, opaque here: `../../main/consent/request-grant.js`'s `DialogCaller.contents`. */
   readonly contents?: () => unknown
 }

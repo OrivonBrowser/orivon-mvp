@@ -7,6 +7,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AccountProvider, AccountSummary, CallScope } from '../../wallet/account.js'
 import type { SubsystemContext } from '../registry.js'
 import type { ProviderContext } from '../standards/standard-router.js'
+import type { StandardRouter } from '../standards/router-types.js'
 import { isVaultDescriptor } from '../passwords/vault-account.js'
 import type { VaultAccountRef } from '../passwords/passwords-provider.js'
 import { accountKeyPinsOf, scopedPins } from './account-key-pins.js'
@@ -106,6 +107,18 @@ export function endOfCall (parent: ProviderContext | undefined, scope: CallScope
   return signals.length > 1 ? AbortSignal.any(signals) : signals[0]
 }
 
+/**
+ * A call of `ACCOUNT_0_1` to the integration behind `principal`, made by the wallet inside the call `scope` serves: the chain the router knows (a context it handed out, or a
+ * call context) and the end of that call. A scope that names a context the router does not know is refused by the router, so a caller makes its own only from one it was given.
+ */
+export function accountCallOf (router: Pick<StandardRouter, 'callInternal'>, principal: string): AccountCall {
+  return async (fn, args, scope) => {
+    const parent = scope?.serving as ProviderContext | undefined
+    const signal = endOfCall(parent, scope)
+    return await router.callInternal(WALLET_PRINCIPAL, ACCOUNT_CODE, fn, args, { provider: principal, ...(parent === undefined ? {} : { parent }), ...(signal === undefined ? {} : { signal }) })
+  }
+}
+
 export function createInstalledAccounts (deps: InstalledAccountsDeps): InstalledAccounts {
   const now = deps.now ?? Date.now
   const kept = new Map<string, Kept>()
@@ -178,11 +191,7 @@ export function installedAccountsOf (ctx: SubsystemContext): InstalledAccounts {
   const accounts = createInstalledAccounts({
     entries: () => integrations.entries(),
     revocationOf: (entry) => integrations.revocationOf(entry),
-    callFor: (principal) => async (fn, args, scope) => {
-      const parent = scope?.serving as ProviderContext | undefined
-      const signal = endOfCall(parent, scope)
-      return await standards.router.callInternal(WALLET_PRINCIPAL, ACCOUNT_CODE, fn, args, { provider: principal, ...(parent === undefined ? {} : { parent }), ...(signal === undefined ? {} : { signal }) })
-    },
+    callFor: (principal) => accountCallOf(standards.router, principal),
     strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
     pins: accountKeyPinsOf(ctx)
   })

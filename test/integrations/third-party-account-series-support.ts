@@ -23,7 +23,7 @@ export const DEVICE_ADDRESS = privateKeyToAccount(`0x${hex.encode(DEVICE_KEY)}`)
 /** One request the host of the Account was asked to sign, as its page reports it. */
 export interface AskedToSign { readonly path: string, readonly payloadType: string, readonly payload: string, readonly context: Record<string, string> }
 
-interface Reported { readonly ethereum: { readonly asked: AskedToSign[], readonly askedMany: AskedToSign[][] } }
+interface Reported { readonly ethereum: { readonly asked: AskedToSign[], readonly askedMany: AskedToSign[][], readonly answered: string[] } }
 
 /** Gives the host of the Account the key it serves, which is the device's public key at the path of the site's address. */
 export async function giveDeviceKey (app: ElectronApplication, principal: string): Promise<void> {
@@ -61,6 +61,16 @@ export function deviceSigns (request: Pick<AskedToSign, 'payloadType' | 'payload
   const signature = signEthPayload(request.payloadType, hex.decode(request.payload), DEVICE_KEY)
   if (signature === null) throw new Error('the device could not sign a payload the browser sent')
   return hex.encode(signature)
+}
+
+/** The payload types of the requests the host answered with a signature the spec gave, in order: a request the call's end had already cut short is among them when the host was set to answer after it. */
+export async function answeredOne (app: ElectronApplication, principal: string): Promise<string[]> {
+  return (await reported(app, principal)).answered
+}
+
+/** What the host answers to the request for one signature it waits for: the hex of the signature. */
+export async function answerOne (app: ElectronApplication, principal: string, answer: string): Promise<void> {
+  await seam(app, 'call', principal, 'accountEthereum', { answer })
 }
 
 /** What the host answers to the call for several signatures it waits for: one signature as hex for each request. */

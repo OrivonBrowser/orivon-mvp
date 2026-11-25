@@ -15,3 +15,14 @@ it gave the router on each of those.
 **A question and a shim's request have no clock of the browser's.** `use.request` and the `compat.*` questions end when the person answers or the page leaves. The cut a shim's question
 used to have made a slow person look like a decline, and a notice cut by the clock had to leave no mark so that a repeat could draw again; with no clock there is nothing to hide, and a
 notice ends when the person closes it or the page leaves.
+
+**A page leaving ends what it asked, and no timer finds out.** [`page-leaving.ts`](page-leaving.ts) keeps one `AbortSignal` per document of a tab, ended by the tab's `did-navigate` (the main frame committed another document, a reload too),
+`render-process-gone` and `destroyed`. `handleControlRequest` holds every request to it: `withTimeout` answers `closed` and aborts the `abandoned` signal handed to the dispatcher, which is the signal the router's call
+and the Account's question are made with, and a dial or a `use.request` takes it into its `cancelled` signal. `did-navigate` is used and `did-start-navigation` is not, because a navigation that is cancelled or becomes a
+download leaves the document in place; `did-navigate-in-page` (a hash change, a history step inside the document) is ignored for the same reason. A join of two requests (a connect or a notice that a second call waits behind)
+is keyed by the document through `CodeGrantCaller.document`, never by the tab, so the page that replaced the one before is never joined to a call whose page is gone. A tab already closed gets an ended document, so a call that
+arrives late never starts. A sender that cannot be listened to has a document that never ends, which is how a test's stand-in sender behaves.
+
+**`pay.request` answers with the payment's id and the sheet opens after.** A call whose budget ends while the person reads the sheet
+cannot be asked again unaware of it, and `pay.status` is a long poll on the id that the shell ends before the preload's budget does. A
+missing host (`ControlCtx.payHost`) is `unavailable`.

@@ -194,23 +194,20 @@ returns holds the call's slot until the host releases it and aborts its signal w
 withdrawn unconfirmed. Registering a provider for `PAY_0_1` would let `use.call` reach the code with no click, no tab and no sheet, so none is
 registered and `use.request` hands out no handle for it.
 
-**`pay.request` answers with the payment's id and the sheet opens after.** A call whose budget ends while the person reads the sheet
-cannot be asked again unaware of it, and `pay.status` is a long poll on the id that the shell ends before the preload's budget does. A
-missing host (`ControlCtx.payHost`) is `unavailable`.
-
 ### [`control-methods.ts`](control-methods.ts) and [`control-ctx.ts`](control-ctx.ts)
 
 `control-methods.ts` is the closed set of method names `CONTROL_CHANNEL` accepts (`ControlMethod`,
 `isControlMethod`). `control-ctx.ts` is what the channel reads, live, from the subsystem context
 (`ControlCtx`). Both are re-exported by `ipc-validation.ts`, which keeps the payload shapes and their validators.
 
-### [`sender-caller.ts`](sender-caller.ts): the page that asked
+### [`sender-caller.ts`](sender-caller.ts) and [`page-leaving.ts`](page-leaving.ts): the page that asked
 
 `senderCaller` builds, from the sending WebContents and never from a payload, what a question about a request needs to
-know: the window holding the tab, whether the tab is still on the origin that asked, an identity to compare, and the
-contents the question is drawn in. `app.requestGrant` and `use.request` both take it. `use.request` records an answer only
-while `stillOn` holds when the answer arrives, so a person who answered looking at another page granted nothing, and a
-tab that closed leaves no this-time row behind.
+know: the window holding the tab, whether the tab is still on the origin that asked, the contents the question is drawn in
+and the `document` that asked, which keys what a page may join. `app.requestGrant` and `use.request` take it; `use.request`
+records an answer only while `stillOn` holds when it arrives. `documentOf(sender)` is one signal per document of a tab,
+ended by `did-navigate` (a reload too, never a hash change), `render-process-gone` and `destroyed`; every control request is
+held to it in `ipc.ts`, so a page that leaves ends what it asked, and no timer is involved.
 
 ### [`picker-dialog.ts`](picker-dialog.ts): the OS picker's wording
 
