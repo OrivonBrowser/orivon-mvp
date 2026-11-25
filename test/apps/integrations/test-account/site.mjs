@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
-/** The scheme, the paths and the one payload type the Account answers for. */
-export const TEST_ACCOUNT = Object.freeze({ id: 'keys', name: 'Fixture Keys', scheme: 'secp256k1-schnorr', keyList: ['m/44\'/1237\'/{*}'] })
+/** The scheme, the paths and the one payload type the Account answers for, and the Bitcoin scheme and paths it answers for when its declaration lists them. */
+export const TEST_ACCOUNT = Object.freeze({ id: 'keys', name: 'Fixture Keys', scheme: 'secp256k1-schnorr', keyList: ['m/44\'/1237\'/{*}'], bitcoinScheme: 'secp256k1-ecdsa', bitcoinKeyList: ['m/84\'/{*}'] })
 
 function walk (directory) {
   return readdirSync(directory).flatMap((name) => {
@@ -22,8 +22,12 @@ export function testAccountFiles () {
   return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
 }
 
-/** The declaration of the Account. @param {{ keyHeld?: string, transport?: string, uses?: Array<{ code: string, why: string }>, panel?: string | null, id?: string }} [options] */
-export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel.html', id = TEST_ACCOUNT.id } = {}) {
+/**
+ * The declaration of the Account. `bitcoin` adds a second descriptor for the ECDSA keys under `m/84'/`, which the host serves only once a spec
+ * gives it the public keys. @param {{ keyHeld?: string, transport?: string, uses?: Array<{ code: string, why: string }>, panel?: string | null, id?: string, bitcoin?: boolean }} [options]
+ */
+export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel.html', id = TEST_ACCOUNT.id, bitcoin = false } = {}) {
+  const held = { held: keyHeld, ...(transport === undefined ? {} : { transport }) }
   return {
     type: 'account',
     id,
@@ -33,9 +37,15 @@ export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel
     ...(panel === null ? {} : { panel }),
     descriptors: [{
       algorithm: { mode: 'hd-wallet', scheme: TEST_ACCOUNT.scheme, capabilities: ['sign', 'nip44-v2'] },
-      key: { keyList: TEST_ACCOUNT.keyList, held: keyHeld, ...(transport === undefined ? {} : { transport }) },
+      key: { keyList: TEST_ACCOUNT.keyList, ...held },
       context: { maxPayloadSize: 4096 }
-    }],
+    }, ...(bitcoin
+      ? [{
+          algorithm: { mode: 'hd-wallet', scheme: TEST_ACCOUNT.bitcoinScheme, capabilities: ['sign'] },
+          key: { keyList: TEST_ACCOUNT.bitcoinKeyList, ...held },
+          context: { maxPayloadSize: 65_536 }
+        }]
+      : [])],
     ...(uses === undefined ? {} : { uses })
   }
 }

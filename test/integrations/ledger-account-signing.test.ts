@@ -1,7 +1,7 @@
 // The Ledger Account fixture as the wallet meets it: the declaration in its orivon.json read by the real manifest reader, the host
 // (test/apps/integrations/ledger-account/site/host.js) behind the real proxy that stands in the wallet (src/main/wallet/integration-account.ts), and
-// a Nano X in software below it. A signature the device makes passes the proxy's own check against the key it first gave, which is the check that
-// stands in for a conformance badge; a device that is not the one the account was added from is never asked to sign. Nothing here launches Electron.
+// a Nano X in software below it. A signature the device makes is a signature of its payload by the key the proxy first read, which the wallet's
+// check of an answer holds every answer to; a device that is not the one the account was added from is never asked to sign. Nothing here launches Electron.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,10 +14,9 @@ import { parseManifest } from '../../src/loader/manifest/manifest.js'
 import { createIntegrationAccount } from '../../src/main/wallet/integration-account.js'
 import type { SignRequest } from '../../src/wallet/account.js'
 import { ethPayload } from '../../src/wallet/sign-payloads/eth.js'
-import { verifySignature } from '../../src/wallet/verify-signature.js'
 import { accountStore, createLedgerAccount, ledgerOpener } from '../apps/integrations/ledger-account/site/host.js'
 import { checksumAddress, compressPublicKey } from '../apps/integrations/ledger-account/site/ledger-eth.js'
-import { FakeHid, FakeHidDevice, FakeLedger, memoryStorage } from './ledger-device-support.js'
+import { ethSignatureHolds, FakeHid, FakeHidDevice, FakeLedger, memoryStorage } from './ledger-device-support.js'
 import type { FakeLedgerOptions } from './ledger-device-support.js'
 
 const FIXTURE = fileURLToPath(new URL('../apps/integrations/ledger-account/', import.meta.url))
@@ -104,8 +103,8 @@ describe('the Ledger Account listed and read through the wallet\'s proxy', () =>
   })
 })
 
-describe('a signature from the device, checked by the proxy', () => {
-  it('signs a personal message, an EIP-1559 transaction, a legacy one and typed data, and the proxy accepts each against the key it first read', async () => {
+describe('a signature from the device, passed on by the proxy', () => {
+  it('signs a personal message, an EIP-1559 transaction, a legacy one and typed data, and each is a signature of its payload by the key the proxy first read', async () => {
     const { provider, fake, add, request, key, strike, states } = rig({ legacyChainId: 137 })
     const { id } = add()
     const typed = hexToBytes(serializeTransaction({ type: 'eip1559', chainId: 1, nonce: 3, maxPriorityFeePerGas: 5n, maxFeePerGas: 9n, gas: 90_000n, to: TO, value: 7n, data: `0x${'cd'.repeat(200)}` }).slice(2))
@@ -121,7 +120,7 @@ describe('a signature from the device, checked by the proxy', () => {
       const result = await provider.accountOperate(id, request(type, payload))
       expect(result, type).toMatchObject({ ok: true })
       if (!result.ok) continue
-      expect(await verifySignature({ scheme: SCHEME, payloadType: type, payload, publicKey: key(), signature: result.signature })).toBe('valid')
+      expect(ethSignatureHolds(type, payload, key(), result.signature), type).toBe(true)
     }
     expect(fake.signatures).toBe(cases.length)
     expect(strike).not.toHaveBeenCalled()
@@ -137,7 +136,7 @@ describe('a signature from the device, checked by the proxy', () => {
       const payload = sealed('eth-personal-message', bytesFor(9))
       const result = await provider.accountOperate(id, request('eth-personal-message', payload, path))
       expect(result, path).toMatchObject({ ok: true })
-      if (result.ok) expect(await verifySignature({ scheme: SCHEME, payloadType: 'eth-personal-message', payload, publicKey: key(path), signature: result.signature })).toBe('valid')
+      if (result.ok) expect(ethSignatureHolds('eth-personal-message', payload, key(path), result.signature)).toBe(true)
     }
     expect(fake.signatures).toBe(2)
   })

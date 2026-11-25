@@ -143,7 +143,7 @@ const SEND_ENDED_LINE = 'wallet: a send the person confirmed had ended before it
 /** What the sheet says by default while a send's name is read again, which can take as long as a lookup. */
 export const READING_AGAIN = 'Reading the name again...'
 
-const BAD_ANSWER_LINE = 'wallet: an Account answered a signature that does not match its key, so nothing was signed'
+const BAD_ANSWER_LINE = 'wallet: an Account answered a signature that is not one of its payload type or does not match its key, so nothing was signed'
 const BAD_ANSWER_STRIKE = 'answered a signature that does not match its key'
 const REFUSED_ANSWER_LINE = 'wallet: a Crypto refused an answer that passed the wallet\'s check, so nothing was signed'
 const UNCHECKED_LINE = 'wallet: the wallet has no check for the payload type of a request, so its answer was refused and nothing was signed'
@@ -151,9 +151,10 @@ const UNCHECKED_LINE = 'wallet: the wallet has no check for the payload type of 
 const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => deps.say ?? ((line) => { console.warn(line) })
 
 /**
- * What the sheet waits on once the Account answered: the answer's result, or the words for the party that was wrong. An answer the wallet's check refused is the Account's lie, so it leaves a
- * line, a note for a report and a strike on an installed Account (never the built-in one); a Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing,
- * and neither does an answer to a payload type the wallet has no check for, which is refused whoever gave it.
+ * What the sheet waits on once the Account answered: the answer's result, or the words for the party that was wrong. An answer the wallet's check refused is the Account's lie, so it is a strike
+ * on an installed Account (never the built-in one) and a `bad-signature` refusal, which `confirmed` shows, logs and notes as it does the one an installed Account's proxy gives to an answer
+ * that is no signature of the shape the standard allows; a Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing, and neither does an answer to a payload type
+ * the wallet has no check for, which is refused whoever gave it.
  */
 export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike' | 'entryOf'>, session: Pick<Session, 'address'>, judged: Judged): { readonly ok: true, readonly value: PlainValue } | { readonly ok: false, readonly reason: AccountRefusal } {
   if (judged.ok) return { ok: true, value: judged.value }
@@ -167,8 +168,6 @@ export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike' | 'entryOf'>
     noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'crypto-refused-answer', detail: 'a Crypto refused an answer that passed the wallet\'s check' })
     return { ok: false, reason: 'failed' }
   }
-  saying(deps)(BAD_ANSWER_LINE)
-  noteProblem({ area: 'wallet', summary: refusalWords('bad-signature'), code: 'account-bad-signature', detail: 'the wallet\'s check refused the answer of an Account' })
   if (deps.entryOf(session.address.accountEntryId)?.builtIn === false) deps.strike(session.address.accountEntryId, BAD_ANSWER_STRIKE)
   return { ok: false, reason: 'bad-signature' }
 }
@@ -250,6 +249,10 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
     mustBeWanted(context)
     const result = await work.act()
     if (!result.ok) {
+      if (result.reason === 'bad-signature') {
+        saying(deps)(BAD_ANSWER_LINE)
+        noteProblem({ area: 'wallet', summary: refusalWords('bad-signature'), code: 'account-bad-signature', detail: 'the answer of an Account was refused: it is no signature of its payload type, or it does not match its key' })
+      }
       record('failed')
       await sheet.failed(refusalWords(result.reason))
       throw fail(result.reason === 'rejected' ? 'denied' : 'unavailable', 'no provider can answer this call now')

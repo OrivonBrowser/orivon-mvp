@@ -1,0 +1,171 @@
+// An installed Account signs a Bitcoin payment, in the real shell. The Account holds its keys on a device of its own (the fixture is given the
+// device's public keys, and the spec plays the device); the browser's wallet builds the request, shows the payment on its own sheet, asks the
+// Account for the signature and judges the answer by the rules of a Bitcoin transaction before the sheet closes: an answer that signs the payment
+// the page sent is written into that payment and given to the page, and one that signs another payment is refused, shown in words and counted
+// against the Account. The last test sends the signed transaction to a real chain and has it mined: opt-in, with the devnets (ORIVON_DEVNETS=1).
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account-bitcoin.test.ts
+import { hex } from '@scure/base'
+import { Transaction } from '@scure/btc-signer'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { createEsploraClient } from '../../src/protocols/esplora/client.js'
+import { confirmGone, pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { skipReason } from '../support/devnets/anvil.js'
+import { startBitcoindEsplora } from '../support/devnets/bitcoind-esplora.js'
+import type { BitcoindEsplora } from '../support/devnets/bitcoind-esplora.js'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { runCode } from './code-support.js'
+import type { AppServer, CodeRun } from './code-support.js'
+import { registerBareSite, startAppServer } from './use-support.js'
+import { BITCOIN_ORIGIN, BITCOIN_PRINCIPAL, accountState, installFrom, launchAccountRig } from './third-party-account-support.js'
+import type { AccountRun } from './third-party-account-support.js'
+import { CHANGE_SCRIPT, RECEIVE_SCRIPT, addressOf, answerWith, askedOf, deviceSigns, giveKeys, inputIsSignedByReceiveKey, madeUpCoin, paymentOf, waitAsked, withFirstOutputChanged } from './third-party-account-bitcoin-support.js'
+
+const CODE = 'BTC_0_1'
+const GROUPS = ['addresses', 'sign']
+const OUTSIDE = hex.decode('0014' + '11'.repeat(20))
+const DEVNETS = skipReason()
+if (DEVNETS !== undefined) console.log(`[devnets] the regtest test of e2e-third-party-account-bitcoin is skipped: ${DEVNETS}`)
+
+const servers: AppServer[] = []
+let run: AccountRun
+let app: ElectronApplication
+let chrome: Page
+
+beforeAll(async () => {
+  run = await launchAccountRig({ bitcoin: true })
+  app = run.app
+  chrome = run.chrome
+  await stubNativeDialogs(app)
+}, 180_000)
+
+afterAll(async () => {
+  await Promise.all(servers.map(async (server) => { await server.close() }))
+  await run?.close().catch(() => {})
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+interface Site { readonly server: AppServer, readonly view: Page }
+
+/** A loopback Web3site holding nothing, opened in the tab in front, so that its first wallet call is asked. */
+async function newSite (id: string): Promise<Site> {
+  const server = await startAppServer()
+  servers.push(server)
+  await registerBareSite(app, server.origin, id)
+  return { server, view: await visit(app, chrome, `${server.origin}/`) }
+}
+
+/** The page's `orivon.use` of the code and the steps called on its handle, started now and settled when the person and the Account have answered. */
+const start = (site: Site, steps: Parameters<typeof runCode>[3]): Promise<CodeRun> => runCode(site.server, site.view, CODE, steps, { groups: GROUPS })
+
+/** The site's first call, answered with the Account at `at` of the question's list and Allow on this site; the address it was given. */
+async function connect (site: Site, at: number): Promise<string> {
+  const pending = start(site, [{ fn: 'getAddresses' }])
+  const panel = await waitQuestion(app)
+  await panel.waitForSelector('.q:not(.arming)')
+  const names = await panel.locator('.q .q-option .q-option-message').allTextContents()
+  expect(names, 'the Account that holds Bitcoin keys is one of those that could answer').toContain('Fixture Keys')
+  await panel.locator('.q .q-option').nth(at).click()
+  await answerQuestion(app, 'Allow on this site')
+  const given = (await pending).steps[0] as { value: string[] }
+  return given.value[0] ?? ''
+}
+
+/** Opens a site, has it answered by the installed Account, and starts the signing of a payment of 90,000 sats from a coin of 100,000. */
+async function startPayment (id: string, pay: { address?: string, script?: Uint8Array }, coin = madeUpCoin(100_000n)): Promise<{ site: Site, signing: Promise<CodeRun>, psbt: Uint8Array }> {
+  const site = await newSite(id)
+  expect(await connect(site, 1)).toBe(addressOf(RECEIVE_SCRIPT))
+  const psbt = paymentOf(coin, { ...pay, amount: 90_000n }, 9_000n, pay.address === undefined ? 'mainnet' : 'regtest')
+  return { site, psbt, signing: start(site, [{ fn: 'signTransaction', args: [{ $hex: hex.encode(psbt) }] }]) }
+}
+
+it('installs an Account that holds Bitcoin keys, and is asked which Account answers a site that wants Bitcoin addresses, the default first', async () => {
+  const installed = await installFrom(app, BITCOIN_ORIGIN, ['keys'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  await accountState(app, BITCOIN_PRINCIPAL)
+  await giveKeys(app, BITCOIN_PRINCIPAL)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:btc-0-1-signs-with-an-installed-account] shows the payment, asks the installed Account to sign it, and gives the page the payment signed by the Account\'s key', async () => {
+  const { signing, psbt } = await startPayment('btc-account-signs', { script: OUTSIDE })
+  const sheet = await waitConfirm(app)
+  const shown = await readConfirm(sheet)
+  expect(`${shown.headline} ${shown.payloadRows.join(' ')}`).toContain('0.0009 BTC')
+  expect(`${shown.headline} ${shown.payloadRows.join(' ')}`).toContain('0.00009 BTC comes back to you')
+  await pressConfirm(sheet)
+
+  const asked = await waitAsked(app, BITCOIN_PRINCIPAL, 1)
+  expect(asked.payloadType).toBe('btc-psbt')
+  expect(asked.path).toBe("m/84'/0'/0'/0/0")
+  // The Account was asked for the payment the page sent, and the answer is the device's signature of exactly that.
+  expect(Transaction.fromPSBT(hex.decode(asked.payload)).getOutput(0).amount).toBe(90_000n)
+  expect(Transaction.fromPSBT(hex.decode(asked.payload)).getOutput(1).script).toEqual(CHANGE_SCRIPT)
+  await answerWith(app, BITCOIN_PRINCIPAL, deviceSigns(asked, hex.decode(asked.payload)))
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+
+  const done = await signing
+  const signed = (done.steps[0] as { ok: boolean, value: { txHex: string | null, psbt: { $hex: string } } })
+  expect(signed.ok, JSON.stringify(done.steps)).toBe(true)
+  expect(signed.value.txHex).toMatch(/^[0-9a-f]+$/)
+  const raw = hex.decode(signed.value.txHex ?? '')
+  const tx = Transaction.fromRaw(raw, { allowUnknownInputs: true, allowUnknownOutputs: true, disableScriptCheck: true })
+  // What the page is given is the page's own payment: the same outputs, with one witness that the receive key made over it.
+  expect([tx.getOutput(0).amount, tx.getOutput(1).amount]).toEqual([90_000n, 9_000n])
+  expect(tx.getOutput(0).script).toEqual(OUTSIDE)
+  expect(inputIsSignedByReceiveKey(raw, 0, 100_000n)).toBe(true)
+  expect(Transaction.fromPSBT(psbt).getInput(0).txid).toEqual(tx.getInput(0).txid)
+  expect(await askedOf(app, BITCOIN_PRINCIPAL)).toHaveLength(1)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:btc-0-1-refuses-an-installed-account-that-signs-another-payment] shows the words and gives the page nothing when the Account answers a payment with an output changed', async () => {
+  const { signing } = await startPayment('btc-account-lies', { script: OUTSIDE })
+  const sheet = await waitConfirm(app)
+  await pressConfirm(sheet)
+  const asked = await waitAsked(app, BITCOIN_PRINCIPAL, 2)
+  // The device is shown another payment, and signs it: the signature is the device's own, over a transaction the page never sent.
+  const other = withFirstOutputChanged(hex.decode(asked.payload), 99_000n)
+  await answerWith(app, BITCOIN_PRINCIPAL, deviceSigns(asked, other))
+  const failure = await sheet.locator('.cs-failure').textContent({ timeout: 15_000 })
+  expect(failure).toContain('does not match its key')
+  await sheet.locator('.cs-close').click({ timeout: 2_000 }).catch(() => {})
+  expect((await signing).steps).toEqual([{ ok: false, code: 'unavailable' }])
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+}, QA_TEST_TIMEOUT_MS)
+
+it.skipIf(DEVNETS !== undefined)('is mined: the transaction an installed Account signed is accepted by a Bitcoin node and confirmed in a block', async () => {
+  const net: BitcoindEsplora = await startBitcoindEsplora()
+  try {
+    const esplora = createEsploraClient({ fetch: async (url, init) => await fetch(url, init), endpoints: [net.api] })
+    await net.mine(101)
+    const funded = await net.fund(addressOf(RECEIVE_SCRIPT, 'regtest'), 100_000)
+    await net.mine(1)
+    const raw = await esplora.txHex(funded)
+    expect(raw).not.toBeNull()
+    const paid = Transaction.fromRaw(raw as Uint8Array)
+    const index = [...Array(paid.outputsLength).keys()].find((at) => hex.encode(paid.getOutput(at).script ?? new Uint8Array()) === hex.encode(RECEIVE_SCRIPT))
+    expect(index, 'the node paid the Account\'s address').toBeDefined()
+    const coin = { txid: funded, index: index as number, raw: raw as Uint8Array, amount: BigInt(paid.getOutput(index as number).amount ?? 0n) }
+    const payee = await net.cli('getnewaddress', '', 'bech32')
+
+    const { signing } = await startPayment('btc-account-mined', { address: payee }, { ...coin, amount: 100_000n })
+    const sheet = await waitConfirm(app)
+    await pressConfirm(sheet)
+    const asked = await waitAsked(app, BITCOIN_PRINCIPAL, 3)
+    await answerWith(app, BITCOIN_PRINCIPAL, deviceSigns(asked, hex.decode(asked.payload)))
+    const signed = (await signing).steps[0] as { ok: boolean, value: { txHex: string } }
+    expect(signed.ok).toBe(true)
+
+    const txid = await esplora.broadcast(hex.decode(signed.value.txHex))
+    await net.mine(1)
+    expect(await esplora.tx(txid)).toMatchObject({ confirmed: true })
+    expect(Number(await net.cli('getreceivedbyaddress', payee))).toBeCloseTo(0.0009, 8)
+  } finally {
+    await net.stop()
+  }
+}, 600_000)

@@ -8,8 +8,12 @@ refuse a signature that does not match the key it was given. `window.accountStat
 `account-wrote` to its own storage and listens on the `test-account` BroadcastChannel, so a spec can tell that a network node of the
 same origin shares neither: `node.html` and `node.js` are such a node, a network node whose `window.nodeProbe()` looks for the databases, caches, workers, storage and channel message the Account's host left. The panel (`panel.html`) says what it was asked, from the context the confirmation sheet gives it.
 
+With the `bitcoin` option of `site.mjs` the Account also serves Bitcoin (ECDSA at `m/84'/{*}`, payload types `btc-psbt` and `btc-bip322`). It holds no Bitcoin key:
+a spec plays the device, gives the host the public keys it answers with and the bytes it signs with through `window.accountBitcoin({ keys, answer })`, and reads each
+request, with the receive indexes it was sent, from `window.accountState().bitcoin.asked`. The host waits for an answer to be given, so a spec decides whether the Account is honest.
+
 `site.mjs` returns the files as a map and as the files of a site that offers the Account, with the options a spec varies: where the keys
-are held, the transport an Account with keys held elsewhere names, the uses it declares, and other declarations beside it (`testNode()` is the node).
+are held, the transport an Account with keys held elsewhere names, the uses it declares, whether it serves Bitcoin, and other declarations beside it (`testNode()` is the node).
 
 **What it depends on.** Nothing at runtime beyond the pages' own files.
 

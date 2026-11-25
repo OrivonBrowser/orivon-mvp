@@ -5,15 +5,15 @@ import { schnorr, secp256k1 } from '@noble/curves/secp256k1'
 import { concatBytes } from '@noble/hashes/utils.js'
 import type { SignRequest } from '../account.js'
 import { parsePath } from '../key-list.js'
-import { DIGEST_BYTES, signEcdsa, signSchnorr } from '../keys/secp256k1.js'
+import { DIGEST_BYTES, ECDSA_SCHEME, SCHNORR_SCHEME, signEcdsa, signSchnorr } from '../keys/secp256k1.js'
 import type { HandlerOutcome, SigningKeys } from './signing-keys.js'
 
 export const DIGEST_ECDSA = 'digest-ecdsa'
 export const DIGEST_SCHNORR = 'digest-schnorr'
 export const DIGEST_PAYLOAD_TYPES: readonly string[] = [DIGEST_ECDSA, DIGEST_SCHNORR]
 
-export const DIGEST_ECDSA_SCHEME = 'secp256k1-ecdsa'
-export const DIGEST_SCHNORR_SCHEME = 'secp256k1-schnorr'
+export const DIGEST_ECDSA_SCHEME = ECDSA_SCHEME
+export const DIGEST_SCHNORR_SCHEME = SCHNORR_SCHEME
 
 /** The length of an answer to a digest request: ECDSA gives r, s and the recovery id, Schnorr gives BIP-340's 64 bytes. */
 export const DIGEST_ECDSA_SIGNATURE_BYTES = 65

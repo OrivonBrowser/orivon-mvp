@@ -22,6 +22,10 @@ export const PAIR_SITE = 'pair.eth'
 export const PAIR_ORIGIN = `https://${PAIR_SITE}`
 export const PAIR_ACCOUNT = `integration:${PAIR_ORIGIN}#keys`
 export const PAIR_NODE = `integration:${PAIR_ORIGIN}#node`
+/** A site that offers the Account with a descriptor for Bitcoin's ECDSA keys under `m/84'/`, served in a rig started with `bitcoin`. */
+export const BITCOIN_SITE = 'btcacct.eth'
+export const BITCOIN_ORIGIN = `https://${BITCOIN_SITE}`
+export const BITCOIN_PRINCIPAL = `integration:${BITCOIN_ORIGIN}#keys`
 /** A site whose Account keeps its keys here and also asks for a code: the install refuses it. */
 export const GREEDY_SITE = 'greedy.eth'
 export const GREEDY_ORIGIN = `https://${GREEDY_SITE}`
@@ -33,26 +37,40 @@ export interface AccountRun {
   close: () => Promise<void>
 }
 
-/** The sites the rig serves: the Account alone, the Account beside a node, and an Account that asks for more than its transport. */
-async function accountSites (): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
+/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport and, for a rig started with `bitcoin`, the Account that also holds Bitcoin keys. */
+async function accountSites (bitcoin: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
     pair: await withDeclaredTree(testAccountSiteFiles({ appId: 'pair.fixture.example', others: [testNode()] })),
-    greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] }))
+    greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] })),
+    ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {})
   }
 }
 
-/** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. `reuse` is a profile kept by an earlier launch; `args` are extra command-line arguments, `--orivon-private` among them. */
-export async function launchAccountApp (rig: Rig, options: { readonly scheme?: 'light' | 'dark', readonly reuse?: string, readonly args?: readonly string[] } = {}): Promise<ElectronApplication> {
+export interface AccountLaunch {
+  readonly scheme?: 'light' | 'dark'
+  /** A profile kept by an earlier launch. */
+  readonly reuse?: string
+  /** Extra command-line arguments, `--orivon-private` among them. */
+  readonly args?: readonly string[]
+  /** The rig serves the site whose Account also holds Bitcoin keys. */
+  readonly bitcoin?: boolean
+  /** More of the environment the shell starts with. */
+  readonly env?: Readonly<Record<string, string>>
+}
+
+/** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. */
+export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): Promise<ElectronApplication> {
+  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : [])] as const
   const app = await launchPhase(rig, {
-    names: { [KEYS_SITE]: 'keys', [PAIR_SITE]: 'pair', [GREEDY_SITE]: 'greedy' },
+    names: Object.fromEntries(sites.map(([site, , id]) => [site, id])),
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
     ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
     ...(options.args === undefined ? {} : { args: [...options.args] }),
-    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }
+    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...options.env }
   })
   try {
-    for (const [origin, id] of [[KEYS_ORIGIN, 'keys'], [PAIR_ORIGIN, 'pair'], [GREEDY_ORIGIN, 'greedy']] as const) {
+    for (const [, origin, id] of sites) {
       await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.accounts.${id}`, `Accounts ${id}`)))
     }
   } catch (error) {
@@ -63,13 +81,13 @@ export async function launchAccountApp (rig: Rig, options: { readonly scheme?: '
 }
 
 /** The sites of the rig, served and waiting for a launch. */
-export async function startAccountSites (): Promise<Rig> {
-  return await startRig(await accountSites(), {})
+export async function startAccountSites (bitcoin = false): Promise<Rig> {
+  return await startRig(await accountSites(bitcoin), {})
 }
 
 /** Launches the shell on a new rig. Nothing is installed yet. */
-export async function launchAccountRig (options: { readonly scheme?: 'light' | 'dark' } = {}): Promise<AccountRun> {
-  const rig = await startAccountSites()
+export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'env'> = {}): Promise<AccountRun> {
+  const rig = await startAccountSites(options.bitcoin === true)
   let app: ElectronApplication
   try {
     app = await launchAccountApp(rig, options)
