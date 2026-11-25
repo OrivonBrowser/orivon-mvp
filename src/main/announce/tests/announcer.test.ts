@@ -540,6 +540,16 @@ describe('namePublish: the same order of checks, and only for the caller\'s own 
     expect(events).not.toContain('ask')
   })
 
+  it('tells how far the put of the name got when the node says, with the peers it had then, and nothing of it when the node does not', async () => {
+    const { announcer, state } = setup({ relay: false })
+    state.provided[SITE] = [{ cid: CID, announced: 1_700_000_000_000 }]
+    expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 2 })
+    state.publishPut = 'pending'
+    expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 0, put: 'pending' })
+    state.publishPut = 'done'
+    expect(await announcer.namePublish(callOf(), 'site', CID)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 2, put: 'done' })
+  })
+
   it('names a folder the node says nothing of announcing, as a node that was not started to announce does: it is not announced yet, so the check and the yes come first', async () => {
     const { announcer, state, events, asked } = setup()
     state.idle = true

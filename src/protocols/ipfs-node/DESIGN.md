@@ -19,7 +19,7 @@ the secret store by the same function, so the two cannot disagree. The cost is t
 given no key argument and asks nothing.
 
 **The words the node advertises depend on the start, and the host reads them before each request.** A start without `--publish` advertises `add`, `pin`, `car`, `ipns`, `sealed-keys`, `providers`, `ipns-put`,
-`ipns-not-found-checked`, `ipns-put-once`, `ipns-put-background` and `ipns-lifetime`; `--publish` adds `provide` and `addresses`, and `--punch-port` adds `punch`. The routes that announce a root, list what is
+`ipns-not-found-checked`, `ipns-put-once`, `ipns-put-background`, `ipns-lifetime` and `ipns-publish-background`; `--publish` adds `provide` and `addresses`, and `--punch-port` adds `punch`. The routes that announce a root, list what is
 announced and say where the node can be dialled stay on a start with `--publish`, which is a start with a way to be reached and the person's yes. The verifier host reads `x-orivon-node-features` before
 each request and answers `unavailable` for one whose words are missing ([`../verifier-host/ipfs-publish.ts`](../verifier-host/ipfs-publish.ts), `ipfs-keep.ts`), so a call that needs an announce and reaches
 a node started without `--publish` is `unavailable` with no request made.

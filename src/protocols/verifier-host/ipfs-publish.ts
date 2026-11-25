@@ -174,14 +174,18 @@ async function send (publish: Exclude<IpfsPublishOp, NameOp>, ready: Prepared): 
     }
     case 'name-publish': {
       const cid = canonicalCid(publish.cid) ?? ''
-      const response = await post('/orivon/ipns/publish', { label: publish.label, cid, ...(publish.lifetimeSeconds !== undefined && { lifetimeSeconds: publish.lifetimeSeconds }) })
+      // A node that says it can answers once the record is signed and kept and a first peer took it, or a short wait ended, and goes on with the walk; one that does not waits for all of it.
+      const early = ready.advertised.includes('ipns-publish-background')
+      const response = await post('/orivon/ipns/publish', { label: publish.label, cid, ...(publish.lifetimeSeconds !== undefined && { lifetimeSeconds: publish.lifetimeSeconds }), ...(early && { background: true }) })
       if (!response.ok) return await keyFailure(response, 'the name')
       const answer = await jsonOf(response)
       const name = isRecord(answer) ? nameOf(answer['name']) : undefined
       if (!isRecord(answer) || name === undefined || cidOf(answer['cid']) !== cid || !isCount(answer['sequence']) || !isCount(answer['peers'])) return unexpected('a name')
+      const put = answer['put'] === 'done' || answer['put'] === 'pending' ? answer['put'] : undefined
+      if (early && put === undefined) return unexpected('a name')
       // A node that was asked for a lifetime says when the record ends, and the host does not tell the page its name lasts longer than the node said.
       if (publish.lifetimeSeconds !== undefined && (!isCount(answer['validUntil']) || answer['validUntil'] < Date.now() / 1000 + publish.lifetimeSeconds - LIFETIME_SLACK_SECONDS)) return unexpected('a name whose record ends sooner than asked')
-      return { ok: true, published: { op: 'name-publish', name, cid, sequence: answer['sequence'], peers: answer['peers'] } }
+      return { ok: true, published: { op: 'name-publish', name, cid, sequence: answer['sequence'], peers: answer['peers'], ...(early && put !== undefined && { put }) } }
     }
     case 'publishing': {
       const response = await get('/orivon/publishing')

@@ -376,7 +376,7 @@ it('[app:ipfs-code-address-names-own-folder] makes a key before the person\'s fi
     await setSetting('web3.ipfsOpenPort', true)
     const named = await callAnswering(site, view, 'namePublish', ['early', cid], 'Publish')
     expect(named.said.title).toBe('Publish this site?')
-    expect(named.outcome).toMatchObject({ ok: true, value: { verdict: 'ok', name, sequence: 1 } })
+    expect(named.outcome).toMatchObject({ ok: true, value: { verdict: 'ok', name, sequence: 1, put: 'done' } })
     const resolved = await fetch(`${peer.url}/ipns/${name}?format=ipns-record`)
     expect(resolved.status).toBe(200)
     expect(unmarshalIPNSRecord(new Uint8Array(await resolved.arrayBuffer())).value).toBe(`/ipfs/${cid}`)

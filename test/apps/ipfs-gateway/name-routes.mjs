@@ -41,6 +41,8 @@ export function createNameRoutes (world) {
   const puts = []
   /** Whether the node answers the next puts before the first has reached a peer, as one that is still dialling does. */
   let pending = false
+  /** What a publish that answered `pending` does once `finishPuts` ends it: the record reaches the network. */
+  const later = []
   /** The addresses the node says it can be dialled at. */
   let addresses = [...FIXTURE_ADDRESSES]
   const has = (word) => world.features().split(',').includes(word)
@@ -112,8 +114,13 @@ export function createNameRoutes (world) {
     puts,
     /** From now on a put with `background` answers `pending` and reaches no peer, until `finishPuts`. */
     setPending: (value) => { pending = value },
+    /** Whether a put or a publish asked to be answered early answers `pending` now. */
+    pending: () => pending,
+    /** Runs `work` when `finishPuts` ends the puts that are pending. */
+    later: (work) => { later.push(work) },
     /** Every put that was pending reaches the network. */
     finishPuts: () => {
+      for (const work of later.splice(0)) work()
       for (const [name, row] of kept) {
         if (row.published !== null) continue
         row.published = Date.now()

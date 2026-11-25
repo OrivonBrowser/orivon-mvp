@@ -42,7 +42,7 @@ export function isPublished (value: unknown): boolean {
     case 'key-create': return typeof value['label'] === 'string' && KEY_LABEL.test(value['label']) && typeof value['name'] === 'string' && IPNS_NAME.test(value['name'])
     case 'keys': return Array.isArray(value['keys']) && value['keys'].length <= MAX_KEYS && value['keys'].every(isKey)
     case 'key-delete': return typeof value['label'] === 'string' && KEY_LABEL.test(value['label'])
-    case 'name-publish': return typeof value['name'] === 'string' && IPNS_NAME.test(value['name']) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && isCount(value['sequence']) && isCount(value['peers'])
+    case 'name-publish': return typeof value['name'] === 'string' && IPNS_NAME.test(value['name']) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && isCount(value['sequence']) && isCount(value['peers']) && (value['put'] === undefined || value['put'] === 'done' || value['put'] === 'pending')
     case 'name-put': return isPut(value)
     case 'name-kept': return Array.isArray(value['kept']) && value['kept'].length <= MAX_KEPT_LISTED && value['kept'].every(isKept)
     case 'name-unkeep': return typeof value['kept'] === 'boolean'

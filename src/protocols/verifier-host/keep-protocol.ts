@@ -154,7 +154,7 @@ export type IpfsPublished =
   | { readonly op: 'provided', readonly provided: readonly IpfsProvided[], readonly reachable: boolean, readonly punch?: PunchState }
   | { readonly op: 'key-create', readonly label: string, readonly name: string }
   | { readonly op: 'keys', readonly keys: readonly IpfsKey[] }
-  | { readonly op: 'name-publish', readonly name: string, readonly cid: string, readonly sequence: number, readonly peers: number }
+  | { readonly op: 'name-publish', readonly name: string, readonly cid: string, readonly sequence: number, readonly peers: number, readonly put?: 'done' | 'pending' }
   | { readonly op: 'name-put', readonly verdict: 'ok', readonly sequence?: number, readonly validUntil: number, readonly checked: 'network' | 'local', readonly put: 'done' | 'pending', readonly peers?: number }
   | { readonly op: 'name-put', readonly verdict: 'stale', readonly highest?: number }
   | { readonly op: 'name-kept', readonly kept: readonly IpfsKept[] }

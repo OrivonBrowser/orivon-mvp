@@ -28,4 +28,9 @@ describe('the words a page may be told of the node that keeps its folders', () =
     expect(new Set(lacks).size).toBe(6)
     expect(lacksWords('provide')).toContain('announce content')
   })
+
+  it('name a node that cannot answer a name\'s publish before it has finished', () => {
+    expect(lacksWords('ipns-publish-background')).toContain('answer a publish before it has finished')
+    expect(lacksWords('ipns-publish-background')).not.toBe(lacksWords('ipns-put-background'))
+  })
 })

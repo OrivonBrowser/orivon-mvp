@@ -78,6 +78,8 @@ export interface Setup {
     kept: Record<string, IpfsKept[]>
     /** What the host answers a put of a record: a put that is done, with two peers, unless a test says otherwise. */
     putAnswer: Extract<IpfsPublished, { readonly op: 'name-put' }> | undefined
+    /** How far a node that answers a name's publish early says the put got: `pending` with no peers, or `done` with two; left out, a node that waits for the walk. */
+    publishPut: 'done' | 'pending' | undefined
     /** The node's peer id and the addresses it can be dialled at, as the host answers them. */
     peer: { peer: string, addresses: string[] }
     pinsFailure: CodeFailure | undefined
@@ -128,6 +130,7 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     keys: { [SITE]: [{ label: 'site', name: NAME, cid: null, sequence: null, published: null }] },
     kept: {},
     putAnswer: undefined,
+    publishPut: undefined,
     peer: { peer: PEER, addresses: [`/ip4/93.184.216.34/tcp/4821/p2p/${PEER}`] },
     pinsFailure: undefined,
     nodeFailure: undefined,
@@ -168,7 +171,7 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
       case 'name-publish': {
         const key = keys.find((item) => item.label === op.label)
         if (key === undefined) return failed('not-found')
-        return published({ op: 'name-publish', name: key.name, cid: op.cid, sequence: 1, peers: 2 })
+        return published({ op: 'name-publish', name: key.name, cid: op.cid, sequence: 1, peers: state.publishPut === 'pending' ? 0 : 2, ...(state.publishPut !== undefined && { put: state.publishPut }) })
       }
       case 'name-put': {
         const answer: Extract<IpfsPublished, { readonly op: 'name-put' }> = state.putAnswer ?? { op: 'name-put', verdict: 'ok', sequence: 4, validUntil: 1_900_000_000_000, checked: 'network', put: 'done', peers: 2 }

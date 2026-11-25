@@ -67,7 +67,7 @@ export type Announced =
 
 export type Named =
   | NotAnnounced
-  | { readonly verdict: 'ok', readonly name: string, readonly sequence: number, readonly peers: number }
+  | { readonly verdict: 'ok', readonly name: string, readonly sequence: number, readonly peers: number, readonly put?: 'done' | 'pending' }
 
 export interface PublishedSite {
   readonly cid: string
@@ -487,7 +487,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         if (answer.op !== 'name-publish') return failedWith('unavailable')
         stats.named('ok')
         changed()
-        return { verdict: 'ok', name: answer.name, sequence: answer.sequence, peers: answer.peers }
+        return { verdict: 'ok', name: answer.name, sequence: answer.sequence, peers: answer.peers, ...(answer.put !== undefined && { put: answer.put }) }
       } catch (error) {
         stats.named(outcomeOf(error))
         throw error

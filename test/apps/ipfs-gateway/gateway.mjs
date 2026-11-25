@@ -24,9 +24,9 @@ export const FIXTURE_ORIGIN = '/ip4/203.0.113.7/tcp/4001/p2p/12D3KooWT1YgJCM1X5d
 /**
  * What Orivon's IPFS node advertises in `x-orivon-node-features` on a start without `--publish` and with a key argument, which is every start of its pinned build: it
  * adds, pins and imports, keeps keys sealed and names with them, keeps a record somebody else signed, says who provides a content id and that a name has no record
- * only when it looked, and makes a record valid for a lifetime. It has no announce routes and cannot be dialled, so it names neither `provide` nor `addresses`.
+ * only when it looked, makes a record valid for a lifetime, and answers the publish of a name its key signs before the walk has finished. It has no announce routes and cannot be dialled, so it names neither `provide` nor `addresses`.
  */
-export const PLAIN_START_FEATURES = 'add,pin,car,ipns,sealed-keys,providers,ipns-put,ipns-not-found-checked,ipns-put-once,ipns-put-background,ipns-lifetime'
+export const PLAIN_START_FEATURES = 'add,pin,car,ipns,sealed-keys,providers,ipns-put,ipns-not-found-checked,ipns-put-once,ipns-put-background,ipns-lifetime,ipns-publish-background'
 
 /** What the same node advertises once it is started with `--publish` (and, to punch a hole, `--punch-port`): the words above and the announce routes, the address it can be dialled at and `punch`. */
 export const PUBLISHING_START_FEATURES = `${PLAIN_START_FEATURES},provide,addresses,punch`
@@ -93,6 +93,7 @@ export async function startFixtureGateway (sites, options = {}) {
   const calls = []
   const { network } = options
   const names = createNameRoutes({ network, features: () => features })
+  const publishes = []
   const providers = createProviderRoutes()
   /** What `GET /orivon/provided` says of being dialled: a node on a shared network is reached, unless a suite says otherwise. */
   let reachable = options.reachable ?? network !== undefined
@@ -277,20 +278,25 @@ export async function startFixtureGateway (sites, options = {}) {
       return
     }
     if (url.pathname === '/orivon/ipns/publish' && req.method === 'POST' && features.includes('ipns')) {
-      const { label, cid: asked, lifetimeSeconds } = JSON.parse(body.toString('utf8'))
+      const { label, cid: asked, lifetimeSeconds, background } = JSON.parse(body.toString('utf8'))
       const row = scopeKeys.get(scope)?.get(label)
       const cid = CID.parse(asked).toString()
       if (row === undefined) { res.writeHead(404).end('no such key'); return }
       if (!kept.has(cid)) { res.writeHead(404).end('not pinned'); return }
-      if (network === undefined) { res.writeHead(504).end('no peer took the record'); return }
+      // A node with `ipns-publish-background` asked for it answers once the record is signed and kept, `pending` while no peer has taken it, as the put route does; without it, no peer is a 504.
+      const early = background === true && features.includes('ipns-publish-background')
+      if (network === undefined && !early) { res.writeHead(504).end('no peer took the record'); return }
+      const waiting = early && (network === undefined || names.pending())
       const sequence = (row.sequence ?? 0) + 1
       // A node with `ipns-lifetime` makes the record valid as long as it was asked; one without ignores the field, as a node of an older build does.
       const lifetimeMs = features.includes('ipns-lifetime') && Number.isSafeInteger(lifetimeSeconds) ? lifetimeSeconds * 1000 : 60 * 60 * 1000
       const record = marshalIPNSRecord(await createIPNSRecord(row.key, `/ipfs/${cid}`, BigInt(sequence), lifetimeMs))
       ipnsRecords.set(row.name, record)
-      network.records.set(row.name, record)
+      publishes.push({ name: row.name, background: early })
+      if (!waiting) network.records.set(row.name, record)
+      else if (network !== undefined) names.later(() => { network.records.set(row.name, record) })
       Object.assign(row, { cid, sequence, published: Date.now() })
-      json(200, { name: row.name, cid, sequence, validUntil: Math.floor((Date.now() + lifetimeMs) / 1000), peers: 1 })
+      json(200, { name: row.name, cid, sequence, validUntil: Math.floor((Date.now() + lifetimeMs) / 1000), peers: waiting ? 0 : 1, ...(early && { put: waiting ? 'pending' : 'done' }) })
       return
     }
     res.writeHead(404).end('no such request')
@@ -380,6 +386,8 @@ export async function startFixtureGateway (sites, options = {}) {
     /** The records another party signed that the node keeps (`ipns-put`), by name, and every put it took in order: what a test reads to see a record was kept and put again. */
     kept: names.kept,
     puts: names.puts,
+    /** Every publish of a name by a key the node holds, in order, and whether it asked to be answered early. */
+    publishes,
     /** From now on a put with `background` answers `pending` and reaches no peer, until `finishPuts`; `setAddresses` is what `GET /orivon/addresses` says; `forgetNames` is a restart of the node, which forgets every record it kept. */
     setPending: names.setPending,
     finishPuts: names.finishPuts,

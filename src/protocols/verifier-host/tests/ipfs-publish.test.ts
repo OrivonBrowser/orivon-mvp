@@ -266,6 +266,46 @@ describe('a node started without --publish, which advertises no announce route (
   })
 })
 
+describe('naming a root without waiting for the whole walk', () => {
+  const BACKGROUND = `${PLAIN_START_FEATURES}`
+
+  async function named (features: string): Promise<{ reply: Reply, publishes: ReadonlyArray<{ name: string, background: boolean }>, name: string, network: Network, node: Gateway }> {
+    const network = createFixtureNetwork()
+    const { host, node } = await started({ network, features })
+    const cid = await keeps(host)
+    const name = (succeeded(await ask(host, { op: 'key-create', label: 'site' })) as { name: string }).name
+    const reply = await ask(host, { op: 'name-publish', label: 'site', cid })
+    return { reply, publishes: node.publishes, name, network, node }
+  }
+
+  it('asks to be answered early, and says the put is done when a first peer took the record', async () => {
+    const { reply, publishes, name, network } = await named(BACKGROUND)
+    expect(succeeded(reply)).toMatchObject({ op: 'name-publish', name, sequence: 1, peers: 1, put: 'done' })
+    expect(publishes).toEqual([{ name, background: true }])
+    expect(network.records.has(name)).toBe(true)
+  })
+
+  it('says pending, with no peers, while the put still runs, and a peer resolves the name once it ends', async () => {
+    const network = createFixtureNetwork()
+    const { host, node } = await started({ network, features: BACKGROUND })
+    const cid = await keeps(host)
+    const name = (succeeded(await ask(host, { op: 'key-create', label: 'site' })) as { name: string }).name
+    node.setPending(true)
+    expect(succeeded(await ask(host, { op: 'name-publish', label: 'site', cid }))).toMatchObject({ op: 'name-publish', sequence: 1, peers: 0, put: 'pending' })
+    expect(network.records.has(name)).toBe(false)
+    node.finishPuts()
+    expect(network.records.has(name)).toBe(true)
+  })
+
+  it('asks for nothing early of a node that does not say it can, and gives no put', async () => {
+    const { reply, publishes, name } = await named('add,pin,car,provide,ipns,sealed-keys')
+    const answered = succeeded(reply)
+    expect(answered).toMatchObject({ op: 'name-publish', name, sequence: 1, peers: 1 })
+    expect(answered).not.toHaveProperty('put')
+    expect(publishes).toEqual([{ name, background: false }])
+  })
+})
+
 describe('naming a root for longer than the node\'s default', () => {
   const LONG = 90 * 24 * 60 * 60
   const WITH_LIFETIME = 'add,pin,car,provide,ipns,sealed-keys,ipns-lifetime'

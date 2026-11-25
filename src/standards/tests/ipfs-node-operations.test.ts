@@ -130,6 +130,15 @@ describe('the records a node puts and keeps: namePut, nameKept, nameUnkeep and k
     expect(result('namePut', { sequence: 1 })).toBe(false)
   })
 
+  it('lets namePublish say how far its put got, as namePut does, with the peers it had when it answered', () => {
+    const made = { verdict: 'ok', name: NAME, sequence: 5, peers: 0 }
+    expect(result('namePublish', made)).toBe(true)
+    expect(result('namePublish', { ...made, put: 'pending' })).toBe(true)
+    expect(result('namePublish', { ...made, peers: 3, put: 'done' })).toBe(true)
+    expect(result('namePublish', { ...made, put: 'maybe' })).toBe(false)
+    expect(result('namePublish', { ...made, put: 1 })).toBe(false)
+  })
+
   it('lists at most 64 kept names and 64 keys, and takes nothing for either', () => {
     const kept = { name: NAME, value: '/ipfs/bafy', sequence: 3, validUntil: 1_900_000_000_000, every: 43_200 }
     expect(call('nameKept', [])).toBe(true)
