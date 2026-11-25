@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AccountProvider } from '../../../wallet/account.js'
+import type { AccountProvider, CallScope } from '../../../wallet/account.js'
 import type { CallContext } from '../../../standards/call-context.js'
 import { createAccountSpecificGrants } from '../account-specific-grant.js'
 import { createAccountSpecificDoor } from '../account-specific-door.js'
@@ -16,14 +16,16 @@ const SIGNATURE = Uint8Array.of(9, 9, 9)
 
 const served = (root: string, caller = root, sender?: number): CallContext => ({ caller, ...(caller === root ? {} : { onBehalfOf: root }), ...(sender === undefined ? {} : { sender }), depth: 1, deadlineAt: Date.now() + 60_000 })
 
-function provider (): AccountProvider & { keys: Array<{ id: string, path: string }> } {
+function provider (): AccountProvider & { keys: Array<{ id: string, path: string }>, scopes: Array<CallScope | undefined> } {
   const keys: Array<{ id: string, path: string }> = []
+  const scopes: Array<CallScope | undefined> = []
   return {
     keys,
+    scopes,
     accountTypes: async () => [],
     accountList: async () => [],
     getAccountDescriptor: async () => [],
-    accountGetKey: async (id, request) => { keys.push({ id, path: request.path }); return { ok: true, publicKey: KEY } },
+    accountGetKey: async (id, request, scope) => { keys.push({ id, path: request.path }); scopes.push(scope); return { ok: true, publicKey: KEY } },
     accountOperate: async () => ({ ok: true, signature: SIGNATURE }),
     accountCipher: async () => ({ ok: false, reason: 'unsupported' }),
     removeAccount: async () => ({ ok: false, reason: 'not-removable' })
@@ -100,6 +102,14 @@ describe('who may use the Account door', () => {
     await call('accountGetKey', getKey())
     await call('accountGetKey', getKey(), served(SITE, `integration:${SITE}#other`))
     expect(main.provider.keys).toHaveLength(2)
+  })
+
+  it('puts a key read to the Account under the signal of the call it answers, so the page leaving or the tab closing ends it', async () => {
+    const { door, main } = setup()
+    const left = new AbortController()
+    await door.call({ principal: PRINCIPAL, fn: 'accountGetKey', args: getKey(), serves: served(SITE), signal: left.signal })
+    expect(main.provider.scopes).toHaveLength(1)
+    expect(main.provider.scopes[0]?.signal).toBe(left.signal)
   })
 
   it('refuses a function other than the two it offers', async () => {

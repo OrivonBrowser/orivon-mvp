@@ -1,17 +1,21 @@
 // The hidden host of the fixture Account `Fixture Keys`. It keeps one account whose keys it derives itself and answers ACCOUNT_0_1 for
-// the Nostr scheme: its x-only public key at a path and a BIP-340 signature of a Nostr event, which it hashes as NIP-01 says. What a
-// spec varies is read from `window.accountBehaviour` (a lie about the key, or about the signature), so the browser's checks can be
-// watched; the default is an honest Account. The page keeps a counter in storage, so a spec can tell that two Accounts of one
+// the Nostr scheme: its x-only public key at a path and a BIP-340 signature of a Nostr event, which it hashes as NIP-01 says, and for the
+// Ethereum scheme its compressed public key (it signs nothing there: it answers a request for a signature `unsupported`). What a spec varies is
+// read from `window.accountBehaviour` (a lie about the key or the signature, or a wait before it answers), so the browser's checks can be
+// watched; the default is an honest Account that answers at once. The page keeps a counter in storage, so a spec can tell that two Accounts of one
 // origin share nothing. A site that declares the Bitcoin descriptor also has an ECDSA scheme under `m/84'/`: the host holds no key
 // of it, so a spec gives the public keys at the paths it wants served and the bytes the next signature answers (`window.accountBitcoin`),
 // and reads what it was asked from `accountState().bitcoin.asked`.
 const SCHEME = 'secp256k1-schnorr'
 const ACCOUNT = { id: 'main', type: 'fixture', label: 'Fixture Keys', createdAt: 1, backedUp: true, state: 'ready' }
+const ETH_SCHEME = 'secp256k1-ecdsa'
 const NOSTR_PATH = /^m\/44'\/1237'\/\d+'?(\/\d+'?)*$/
-const BITCOIN_SCHEME = 'secp256k1-ecdsa'
+const BITCOIN_SCHEME = ETH_SCHEME
 const BITCOIN_TYPES = ['btc-psbt', 'btc-bip322']
+const ETH_PATH = /^m\/44'\/60'\/0'\/0\/\d+$/
 
-const state = { keyReads: 0, operations: [], behaviour: { lieAboutSignature: false, otherKeyEveryRead: false }, bitcoin: { keys: {}, answer: null, asked: [] } }
+// `asked` lists the requests for a signature the Account has taken, `cancelled` those it was told to stop, and `holdMs` is how long it takes to answer one.
+const state = { keyReads: 0, operations: [], asked: [], cancelled: [], behaviour: { lieAboutSignature: false, otherKeyEveryRead: false, holdMs: 0 }, bitcoin: { keys: {}, answer: null, asked: [] } }
 window.accountState = () => state
 window.accountBehaviour = (change) => { Object.assign(state.behaviour, change); return state.behaviour }
 /** `keys` maps a path to the hex of the public key served there; `answer` is the hex the next signature answers, and a signature waits for it. */
@@ -25,7 +29,7 @@ attempt('indexedDB', () => new Promise((resolve, reject) => { const open = index
 attempt('cache', async () => { await (await caches.open('account-cache')).put('/account-entry', new Response('kept')) })
 attempt('worker', async () => { await navigator.serviceWorker.register('/sw.js') })
 
-const { schnorrPublicKey, schnorrSign, secretFor, sha256 } = window.fixtureCurve
+const { ecdsaPublicKey, schnorrPublicKey, schnorrSign, secretFor, sha256 } = window.fixtureCurve
 const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 // The seed is made the first time the host runs and kept in its own storage, so a copy of that storage is what carries the keys.
 const SEED = (() => {
@@ -42,13 +46,25 @@ const refused = (reason) => ({ ok: false, reason })
 const bytesOfHex = (text) => Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16))
 const pause = async (ms) => await new Promise((resolve) => setTimeout(resolve, ms))
 
-async function answerBitcoin (request) {
+async function answerBitcoin (request, signal) {
   state.bitcoin.asked.push({ path: request.path, payloadType: request.payloadType, payload: hex(request.payload), context: request.context, ownIndexes: request.ownIndexes ?? null })
-  // The person's device is at work until the spec gives the answer; no deadline of the browser's ends the wait.
-  while (state.bitcoin.answer === null) await pause(25)
+  // The person's device is at work until the spec gives the answer; no deadline of the browser's ends the wait, only the call being over does.
+  while (state.bitcoin.answer === null) {
+    if (signal.aborted) return refused('rejected')
+    await pause(25)
+  }
   const answer = state.bitcoin.answer
   state.bitcoin.answer = null
   return { ok: true, signature: bytesOfHex(answer) }
+}
+
+/** Takes `behaviour.holdMs` to answer, as an Account that waits for a person does, and ends the wait when the browser says the call is over. */
+async function takeTheTime (signal, payloadType) {
+  state.asked.push(payloadType)
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, state.behaviour.holdMs)
+    signal.addEventListener('abort', () => { clearTimeout(timer); state.cancelled.push(payloadType); resolve() }, { once: true })
+  })
 }
 
 async function keyAt (path) {
@@ -62,7 +78,9 @@ window.orivonIntegration.provide('ACCOUNT_0_1', {
   accountList: () => [ACCOUNT],
   accountGetKey: async (_context, accountId, request) => {
     if (accountId !== ACCOUNT.id) return refused('unknown-account')
-    if (request.scheme === BITCOIN_SCHEME) {
+    if (request.scheme === ETH_SCHEME) {
+      if (ETH_PATH.test(request.path)) return { ok: true, publicKey: ecdsaPublicKey((await keyAt(request.path)).secret) }
+      // Any other path of the ECDSA scheme is a Bitcoin path: served only once a spec has given the public key for it.
       const served = Object.hasOwn(state.bitcoin.keys, request.path) ? state.bitcoin.keys[request.path] : undefined
       return served === undefined ? refused('path-not-served') : { ok: true, publicKey: bytesOfHex(served) }
     }
@@ -71,10 +89,11 @@ window.orivonIntegration.provide('ACCOUNT_0_1', {
     return { ok: true, publicKey: (await keyAt(request.path)).publicKey }
   },
   accountCipher: () => refused('unsupported'),
-  accountOperate: async (_context, accountId, request) => {
+  accountOperate: async (context, accountId, request) => {
     if (accountId !== ACCOUNT.id) return refused('unknown-account')
+    if (state.behaviour.holdMs > 0) await takeTheTime(context.signal, request.payloadType)
     if (request.scheme === BITCOIN_SCHEME && BITCOIN_TYPES.includes(request.payloadType)) {
-      return Object.hasOwn(state.bitcoin.keys, request.path) ? await answerBitcoin(request) : refused('path-not-served')
+      return Object.hasOwn(state.bitcoin.keys, request.path) ? await answerBitcoin(request, context.signal) : refused('path-not-served')
     }
     if (request.scheme !== SCHEME || request.payloadType !== 'nostr-event') return refused('unsupported')
     if (!NOSTR_PATH.test(request.path)) return refused('path-not-served')

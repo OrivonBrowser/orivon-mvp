@@ -1,12 +1,13 @@
 // The closure the isolated world hands the installer: it starts a payment over compat.webln, follows it with long polls the way orivon.pay
 // does, and never rejects, because an error thrown over `contextBridge` arrives without its words.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_BUDGET } from '../../main/channels.js'
 
 const sent = vi.hoisted(() => ({ calls: [] as Array<{ method: string, payload: unknown, timeoutMs: number }>, answers: [] as unknown[], active: true }))
 
 vi.mock('electron', () => ({ contextBridge: {} }))
-vi.mock('../surface/control-call.js', () => ({
-  TIMEOUT_MS: { payAsk: 130_000, payStatus: 30_000 },
+vi.mock('../surface/control-call.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../surface/control-call.js')>(),
   call: async (method: string, payload: unknown, timeoutMs: number) => {
     sent.calls.push({ method, payload, timeoutMs })
     const next = sent.answers.shift()
@@ -34,11 +35,11 @@ describe('the sendPayment closure', () => {
     expect(sent.calls).toEqual([])
   })
 
-  it('starts the payment with one call, then follows it from the status it last read until the preimage comes', async () => {
+  it('starts the payment with one call and no budget of the page, then follows it from the status it last read until the preimage comes', async () => {
     sent.answers = [{ ok: true, result: { id: 'pay_1' } }, { ok: true, result: { status: 'asking' } }, { ok: true, result: { status: 'paying' } }, { ok: true, result: { preimage: PREIMAGE } }]
     expect(await weblnSendPayment('lnbc1')).toEqual({ ok: true, result: { preimage: PREIMAGE } })
     expect(sent.calls).toEqual([
-      { method: 'compat.webln', payload: { method: 'sendPayment', params: { invoice: 'lnbc1' } }, timeoutMs: 130_000 },
+      { method: 'compat.webln', payload: { method: 'sendPayment', params: { invoice: 'lnbc1' } }, timeoutMs: NO_BUDGET },
       { method: 'compat.webln', payload: { method: 'status', params: { id: 'pay_1' } }, timeoutMs: 30_000 },
       { method: 'compat.webln', payload: { method: 'status', params: { id: 'pay_1', since: 'asking' } }, timeoutMs: 30_000 },
       { method: 'compat.webln', payload: { method: 'status', params: { id: 'pay_1', since: 'paying' } }, timeoutMs: 30_000 }

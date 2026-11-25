@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { cleanConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import { codeOf, ETH_ADDRESS_0, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
-import { patienceOf, WAIT_FOR_ADDRESS_MS } from '../../wallet/site-transaction.js'
+import { patienceOf, placeTransaction, WAIT_FOR_ADDRESS_MS } from '../../wallet/site-transaction.js'
+import type { ProviderContext } from '../../standards/standard-router.js'
+import type { Session } from '../../wallet/wallet-session.js'
 import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import { KEY, leaveAfterSigning, later, nonceOf, pass, PAYEE, site, txidOf, waits, world } from './site-nonces-rig.js'
@@ -58,16 +60,42 @@ describe('a site\'s transaction while a payment of the same address is in flight
 })
 
 describe('how long a call waits for its address', () => {
-  it('is 20 seconds of a call with its whole minute, and never more than half of what is left of the call', () => {
+  it('is 20 seconds of a call with its whole minute or with no deadline at all, and never more than half of what is left of a call that has one', () => {
     expect(WAIT_FOR_ADDRESS_MS).toBe(20_000)
     expect(patienceOf(60_000)).toBe(20_000)
     expect(patienceOf(30_000)).toBe(15_000)
     expect(patienceOf(400)).toBe(200)
     expect(patienceOf(-5)).toBe(0)
+    expect(patienceOf(Number.POSITIVE_INFINITY)).toBe(20_000)
   })
 })
 
 describe('the wait of a site\'s transaction for its address, on the call\'s own deadline', () => {
+  it('ends at the wait\'s own limit when the call has no deadline, and the call is not what keeps the wait going', async () => {
+    vi.useFakeTimers()
+    try {
+      let waited = 0
+      const nonces = {
+        claim: async (request: { readonly signal: AbortSignal, readonly waiting: (on: boolean, by?: 'other') => void }) => await new Promise<never>((_resolve, reject) => {
+          request.waiting(true, 'other')
+          waited += 1
+          request.signal.addEventListener('abort', () => { reject(new Error('left')) }, { once: true })
+        }),
+        sent: () => {}
+      } as never
+      const context = { deadlineAt: Number.POSITIVE_INFINITY, signal: new AbortController().signal } as unknown as ProviderContext
+      const session = { parties: { caller: SITE }, text: ETH_ADDRESS_0 } as unknown as Session
+      const net = (async (fn: string) => fn === 'chainId' ? 1 : 7) as never
+      const placing = placeTransaction({ nonces, log: () => {}, now: () => Date.now() }, { session, context, net, args: [site] }).then(() => 'placed', (error: { code?: string }) => error.code)
+      await vi.advanceTimersByTimeAsync(WAIT_FOR_ADDRESS_MS - 1)
+      expect(waited).toBe(1)
+      await vi.advanceTimersByTimeAsync(2)
+      expect(await placing).toBe('limit')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('ends before the router\'s timeout, with an answer that says an earlier transaction is in the way, and no sheet', async () => {
     const w = await world(7)
     w.inFlight(7)

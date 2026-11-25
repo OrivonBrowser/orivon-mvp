@@ -1,17 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { USE_LIMITS } from '../../../contracts/index.js'
 
 // use.ts and control-call.ts import ipcRenderer from 'electron' at module scope, which plain Node cannot provide.
 const invoke = vi.fn()
 vi.mock('electron', () => ({ ipcRenderer: { invoke: (...args: unknown[]) => invoke(...args) } }))
 
-import { COMPAT_ASK_MS } from '../../../broker/transport/dispatch/compat.js'
+import { NO_BUDGET } from '../../../main/channels.js'
 const { useCallBridge, useRequestBridge, useStreamBridge } = await import('../use.js')
 const { TIMEOUT_MS } = await import('../control-call.js')
 
 type Sent = { id: string, method: string, payload: unknown, timeoutMs: number }
 
 beforeEach(() => { invoke.mockReset() })
+afterEach(() => { vi.useRealTimers() })
 
 function sent (): Sent[] { return invoke.mock.calls.map((args) => args[1] as Sent) }
 
@@ -35,6 +36,12 @@ describe('useRequestBridge', () => {
     invoke.mockResolvedValueOnce({ id: 'x', ok: false, code: 'denied', message: 'the request was declined' })
     await expect(useRequestBridge(['BTC_0_1'])).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
   })
+
+  it('keeps the list of functions with no deadline in the isolated world: the spec the main world builds a handle from does not carry it', async () => {
+    invoke.mockResolvedValueOnce({ id: 'x', ok: true, result: [{ code: 'NOSTR_0_1', functions: ['signEvent'], streams: [], noDeadline: ['signEvent'] }] })
+
+    await expect(useRequestBridge(['NOSTR_0_1'])).resolves.toEqual([{ code: 'NOSTR_0_1', functions: ['signEvent'], streams: [] }])
+  })
 })
 
 describe('useCallBridge', () => {
@@ -47,6 +54,51 @@ describe('useCallBridge', () => {
     expect(request?.method).toBe('use.call')
     expect(request?.payload).toEqual({ code: 'BTC_0_1', fn: 'balance', args: ['addr', 2] })
     expect(request?.timeoutMs).toBe(TIMEOUT_MS.useCall)
+  })
+
+  it('sends no budget for a function its code said has no deadline, and the call lasts for as long as the Account takes', async () => {
+    vi.useFakeTimers()
+    invoke.mockResolvedValueOnce({ id: 'x', ok: true, result: [{ code: 'NOSTR_0_1', functions: ['getPublicKey', 'signEvent'], noDeadline: ['signEvent'] }] })
+    await useRequestBridge(['NOSTR_0_1'])
+    let answer: (value: unknown) => void = () => {}
+    invoke.mockReturnValueOnce(new Promise((resolve) => { answer = resolve }))
+    invoke.mockResolvedValueOnce({ id: 'x', ok: true, result: 'key' })
+    const settled: unknown[] = []
+    const signing = useCallBridge('NOSTR_0_1', 'signEvent', [{}]).then((value) => { settled.push(value) })
+    const reading = useCallBridge('NOSTR_0_1', 'getPublicKey', [])
+
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000)
+    expect(settled, 'six hours passed and nothing ended it').toEqual([])
+    answer({ id: 'x', ok: true, result: 'sig' })
+    await signing
+    await reading
+    expect(settled).toEqual(['sig'])
+    expect(sent().filter(({ method }) => method === 'use.call').map(({ payload, timeoutMs }) => ({ fn: (payload as { fn: string }).fn, timeoutMs }))).toEqual([
+      { fn: 'signEvent', timeoutMs: NO_BUDGET },
+      { fn: 'getPublicKey', timeoutMs: TIMEOUT_MS.useCall }
+    ])
+  })
+
+  it('still ends a call with a deadline at the page\'s budget, where the broker has not answered by then', async () => {
+    vi.useFakeTimers()
+    invoke.mockReturnValue(new Promise(() => {}))
+    const failed = useCallBridge('BTC_0_1', 'balance', []).catch((error: { code: string }) => error.code)
+
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS.useCall)
+    expect(await failed).toBe('timeout')
+  })
+
+  it('takes a function that was given a deadline since back to the page\'s budget, and keeps what each code said apart', async () => {
+    invoke.mockResolvedValueOnce({ id: 'x', ok: true, result: [{ code: 'A_0_1', functions: ['slow'], noDeadline: ['slow'] }, { code: 'B_0_1', functions: ['slow'] }] })
+    await useRequestBridge(['A_0_1', 'B_0_1'])
+    invoke.mockResolvedValue({ id: 'x', ok: true, result: 1 })
+    await useCallBridge('A_0_1', 'slow', [])
+    await useCallBridge('B_0_1', 'slow', [])
+    invoke.mockResolvedValueOnce({ id: 'x', ok: true, result: [{ code: 'A_0_1', functions: ['slow'] }] })
+    await useRequestBridge(['A_0_1'])
+    await useCallBridge('A_0_1', 'slow', [])
+
+    expect(sent().filter(({ method }) => method === 'use.call').map(({ timeoutMs }) => timeoutMs)).toEqual([NO_BUDGET, TIMEOUT_MS.useCall, TIMEOUT_MS.useCall])
   })
 
   it('sends use.cancel, not net.cancel, naming the pending call when the page abandons it', async () => {
@@ -128,17 +180,12 @@ describe('the timeouts of use', () => {
     expect(TIMEOUT_MS.useCall).toBeGreaterThan(USE_LIMITS.maxCallMs)
   })
 
-  it('size a shim\'s budget above its question, a signature and a broadcast together', () => {
-    const BROADCAST_MS = 30_000
-    expect(TIMEOUT_MS.compat).toBeGreaterThan(COMPAT_ASK_MS + USE_LIMITS.maxCallMs + BROADCAST_MS)
+  it('give no budget of the page\'s to a question or to a wallet shim: each waits for a person or an Account and ends when it is answered or the page leaves', () => {
+    for (const budget of [TIMEOUT_MS.useAsk, TIMEOUT_MS.payAsk, TIMEOUT_MS.compat, TIMEOUT_MS.compatBitcoin]) expect(budget).toBe(NO_BUDGET)
   })
 
-  it('size a joined Nostr request\'s budget above two questions and a signature', () => {
-    expect(TIMEOUT_MS.compat).toBeGreaterThan(2 * COMPAT_ASK_MS + TIMEOUT_MS.useCall)
-  })
-
-  it('keep the question about a standard above the question about a capability', () => {
-    expect(TIMEOUT_MS.useAsk).toBeGreaterThan(TIMEOUT_MS.grant)
+  it('keep the long polls and the stream reads, which wait on a clock of the browser\'s, on a finite budget', () => {
+    for (const budget of [TIMEOUT_MS.compatEvents, TIMEOUT_MS.payStatus, TIMEOUT_MS.openUrl, TIMEOUT_MS.useStream, TIMEOUT_MS.useNext]) expect(Number.isFinite(budget)).toBe(true)
   })
 
   it('send the budget of the step on each envelope', async () => {
@@ -146,6 +193,6 @@ describe('the timeouts of use', () => {
 
     await useRequestBridge(['BTC_0_1'])
 
-    expect(sent()[0]?.timeoutMs).toBe(TIMEOUT_MS.useAsk)
+    expect(sent()[0]?.timeoutMs).toBe(NO_BUDGET)
   })
 })

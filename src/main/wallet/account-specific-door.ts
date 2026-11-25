@@ -205,7 +205,7 @@ export function createAccountSpecificDoor (deps: AccountSpecificDoorDeps): Accou
     const grant = await grantFor(principal, live, serves, signal)
     const account = (await deps.accounts()).find((candidate) => candidate.entryId === grant.account.entryId && candidate.accountId === grant.account.accountId)
     if (account === undefined) throw fail('unavailable', 'the account is not here now')
-    if (key !== undefined) return await account.provider.accountGetKey(account.accountId, key)
+    if (key !== undefined) return await account.provider.accountGetKey(account.accountId, key, { signal })
     if (sign === undefined) throw fail('invalid', 'not a function of this code')
     const waiting = signing.get(principal) ?? 0
     if (waiting >= MAX_SIGNS_IN_FLIGHT) throw fail('limit', 'too many signatures wait for an answer')

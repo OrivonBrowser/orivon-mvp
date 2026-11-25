@@ -48,10 +48,10 @@ export const accountHandle = (ref: Pick<VaultAccountRef, 'entryId' | 'accountId'
 const readable = (name: string): string => drawnLine(name, MAX_NAME) || 'Saved passwords'
 
 export function createPasswordsProvider ({ env, accounts, installed }: PasswordsProviderOptions): CodeProvider {
-  /** The answer of one Account, or undefined when it refused, failed or answered with something that is not the answer. */
-  async function ask<K extends EntryOperation['op']> (ref: VaultAccountRef, operation: Extract<EntryOperation, { op: K }>): Promise<EntryAnswers[K] | undefined> {
+  /** The answer of one Account, or undefined when it refused, failed or answered with something that is not the answer. The question ends when `signal` does. */
+  async function ask<K extends EntryOperation['op']> (ref: VaultAccountRef, operation: Extract<EntryOperation, { op: K }>, signal: AbortSignal): Promise<EntryAnswers[K] | undefined> {
     try {
-      const reply = await ref.provider.accountOperate(ref.accountId, entryRequest(ref.scheme, operation))
+      const reply = await ref.provider.accountOperate(ref.accountId, entryRequest(ref.scheme, operation), { signal })
       return reply.ok ? answerOf(operation.op, reply.signature) : undefined
     } catch {
       return undefined
@@ -67,19 +67,20 @@ export function createPasswordsProvider ({ env, accounts, installed }: Passwords
   }
 
   /** The answer of the Account a call names; its failure is the call's denial, since a provider after this one must not be asked. */
-  async function answerFrom<K extends EntryOperation['op']> (handle: string, operation: Extract<EntryOperation, { op: K }>): Promise<EntryAnswers[K]> {
-    const reply = await ask(await named(handle), operation)
+  async function answerFrom<K extends EntryOperation['op']> (handle: string, operation: Extract<EntryOperation, { op: K }>, signal: AbortSignal): Promise<EntryAnswers[K]> {
+    const reply = await ask(await named(handle), operation, signal)
     if (reply === undefined) throw fail('denied', DENIED)
     return reply
   }
 
-  async function listed (ref: VaultAccountRef, origin: string): Promise<SiteLogin[]> {
+  async function listed (ref: VaultAccountRef, origin: string, signal: AbortSignal): Promise<SiteLogin[]> {
     let timer: ReturnType<typeof setTimeout> | undefined
+    const givenUp = new AbortController()
     const late = new Promise<undefined>((resolve) => {
-      timer = setTimeout(resolve, LIST_WAIT_MS, undefined)
+      timer = setTimeout(() => { givenUp.abort(); resolve(undefined) }, LIST_WAIT_MS)
       timer.unref()
     })
-    const reply = await Promise.race([ask(ref, { op: 'list', origin }), late]).finally(() => { clearTimeout(timer) })
+    const reply = await Promise.race([ask(ref, { op: 'list', origin }, AbortSignal.any([signal, givenUp.signal])), late]).finally(() => { clearTimeout(timer) })
     return (reply ?? []).map((login): SiteLogin => ({ accountId: accountHandle(ref), account: readable(ref.name), ...login }))
   }
 
@@ -109,14 +110,14 @@ export function createPasswordsProvider ({ env, accounts, installed }: Passwords
           const origin = text(0)
           // The installed ones are looked for while the browser's own are asked, so a slow one holds none of them back.
           const [own, theirs] = await Promise.all([
-            accounts().then(async (refs) => await Promise.all(refs.map(async (ref) => await listed(ref, origin)))),
-            installedRefs().then(async (refs) => await Promise.all(refs.map(async (ref) => await listed(ref, origin))))
+            accounts().then(async (refs) => await Promise.all(refs.map(async (ref) => await listed(ref, origin, context.signal)))),
+            installedRefs().then(async (refs) => await Promise.all(refs.map(async (ref) => await listed(ref, origin, context.signal))))
           ])
           return [...own.flat(), ...theirs.flat()].slice(0, MAX_LISTED)
         }
-        case 'reveal': return await answerFrom(text(0), { op: 'reveal', origin: text(1), id: text(2) })
-        case 'save': return await answerFrom(text(0), { op: 'save', origin: text(1), username: text(2), password: text(3) })
-        case 'remove': return await answerFrom(text(0), { op: 'remove', id: text(1) })
+        case 'reveal': return await answerFrom(text(0), { op: 'reveal', origin: text(1), id: text(2) }, context.signal)
+        case 'save': return await answerFrom(text(0), { op: 'save', origin: text(1), username: text(2), password: text(3) }, context.signal)
+        case 'remove': return await answerFrom(text(0), { op: 'remove', id: text(1) }, context.signal)
         default: throw fail('invalid', `${fn} is not a function of this code`)
       }
     }

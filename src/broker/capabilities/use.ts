@@ -449,7 +449,13 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     if (functions.length === 0) return null
     const module = standards.lookup(code)
     const streams = module === null ? [] : streamingFunctions(module, granted).filter((name) => functions.includes(name))
-    return streams.length === 0 ? { code, functions } : { code, functions, streams }
+    const unbounded = module === null ? [] : functions.filter((name) => !streams.includes(name) && module.functions[name]?.deadlineMs === undefined)
+    return {
+      code,
+      functions,
+      ...(streams.length === 0 ? {} : { streams }),
+      ...(unbounded.length === 0 ? {} : { noDeadline: unbounded })
+    }
   }
 
   function authorizeAs (principal: Principal, code: string, fn: string, args: readonly unknown[], chainRoot: string | undefined): UseAuthorization {

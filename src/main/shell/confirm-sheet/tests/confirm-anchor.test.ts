@@ -9,17 +9,19 @@ const window = { window: { isDestroyed: () => false } } as never
 
 function setup (overrides: Partial<AnchorDeps> = {}) {
   const opened: unknown[] = []
-  const asked: Array<{ tabId: string, resolve: (answer: ConfirmAnswer) => void, failures: string[], kinds: Array<string | undefined>, notes: string[], finished: number }> = []
+  const asked: Array<{ tabId: string, resolve: (answer: ConfirmAnswer) => void, failures: string[], kinds: Array<string | undefined>, notes: string[], finished: number, options: unknown, interrupt: (by: 'cancel' | 'gone') => void }> = []
   const deps: AnchorDeps = {
     windows: { lastFocused: () => window },
     isPrivate: () => false,
     open: async (target) => { opened.push(target); return 'anchor-tab' },
-    ask: (_window, tabId) => {
+    ask: (_window, tabId, _spec, options) => {
       let resolveAnswer: (answer: ConfirmAnswer) => void = () => {}
       const answer = new Promise<ConfirmAnswer>((resolve) => { resolveAnswer = resolve })
-      const entry = { tabId, resolve: resolveAnswer, failures: [] as string[], kinds: [] as Array<string | undefined>, notes: [] as string[], finished: 0 }
+      let interrupt: (by: 'cancel' | 'gone') => void = () => {}
+      const interrupted = new Promise<'cancel' | 'gone'>((resolve) => { interrupt = resolve })
+      const entry = { tabId, resolve: resolveAnswer, failures: [] as string[], kinds: [] as Array<string | undefined>, notes: [] as string[], finished: 0, options, interrupt: (by: 'cancel' | 'gone') => { interrupt(by) } }
       asked.push(entry)
-      return { answer, failed: async (reason, kind) => { entry.failures.push(reason); entry.kinds.push(kind) }, note: (words) => { entry.notes.push(words) }, finish: () => { entry.finished++ } }
+      return { answer, ...(options?.cancellable === true ? { interrupted } : {}), failed: async (reason, kind) => { entry.failures.push(reason); entry.kinds.push(kind) }, note: (words) => { entry.notes.push(words) }, finish: () => { entry.finished++ } }
     },
     ...overrides
   }
@@ -246,5 +248,31 @@ describe('the line under a waiting anchored sheet', () => {
     const confirmation = ask(SPEC, { kind: 'internal' })
     expect(() => { confirmation.note?.('Reading alice.eth again...') }).not.toThrow()
     await flush()
+  })
+})
+
+describe('Cancel on the sheet of a confirmation with no tab', () => {
+  const settled = async (promise: Promise<unknown> | undefined): Promise<unknown> => await Promise.race([promise, new Promise((resolve) => { setTimeout(() => { resolve('still waiting') }, 20) })])
+
+  it('asks the sheet to offer it when the caller asked, and tells the caller what interrupted its wait', async () => {
+    const { ask, asked } = setup()
+    const anchored = ask(SPEC, { kind: 'internal' }, { cancellable: true })
+    await flush()
+    expect(asked[0]?.options).toEqual({ cancellable: true })
+    expect(await settled(anchored.interrupted)).toBe('still waiting')
+    asked[0]?.interrupt('cancel')
+    expect(await anchored.interrupted).toBe('cancel')
+  })
+
+  it('has nothing to interrupt on a sheet that was not asked to offer it, and on one that could not be opened', async () => {
+    const { ask, asked } = setup()
+    expect(ask(SPEC, { kind: 'internal' }).interrupted).toBeUndefined()
+    await flush()
+    expect(asked[0]?.options).toBeUndefined()
+
+    const closed = setup({ open: async () => undefined })
+    const never = closed.ask(SPEC, { kind: 'internal' }, { cancellable: true })
+    await flush()
+    expect(await settled(never.interrupted)).toBe('still waiting')
   })
 })

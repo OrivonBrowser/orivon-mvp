@@ -30,8 +30,8 @@ export interface GivenBitcoin {
 }
 
 export interface SiteBitcoin {
-  /** What `principal` was given, or null when no Account can answer for it. */
-  readonly given: (principal: string) => Promise<GivenBitcoin | null>
+  /** What `principal` was given, or null when no Account can answer for it. The Account is asked under `signal`, so the call that wants the answer ending ends the question. */
+  readonly given: (principal: string, signal?: AbortSignal) => Promise<GivenBitcoin | null>
   /** The network of the list `principal` would be given an address on, read without giving it an index; null when no list answers. */
   readonly network: (principal: string) => Promise<WalletNetwork | null>
 }
@@ -48,10 +48,10 @@ interface Spelled {
 export function createSiteBitcoin (deps: SiteBitcoinDeps): SiteBitcoin {
   const speller = createBtcCrypto({ publicKey: async () => null, getTransaction: async () => null })
 
-  async function spell (purpose: Purpose, at: SiteAddress): Promise<Spelled | null> {
+  async function spell (purpose: Purpose, at: SiteAddress, signal?: AbortSignal): Promise<Spelled | null> {
     const account = deps.service.accountOf(at.accountEntryId)
     if (account === undefined) return null
-    const key = await account.accountGetKey(at.accountId, { scheme: at.scheme, path: at.path }).catch(() => null)
+    const key = await account.accountGetKey(at.accountId, { scheme: at.scheme, path: at.path }, signal === undefined ? undefined : { signal }).catch(() => null)
     if (key === null || !key.ok) return null
     const address = await speller.addressFromKey(key.publicKey, { path: at.path, ...(at.format === undefined ? {} : { format: at.format }) }).catch(() => null)
     const decoded = address === null ? null : decodeAddress(address)
@@ -67,17 +67,17 @@ export function createSiteBitcoin (deps: SiteBitcoinDeps): SiteBitcoin {
       const list = wanted === undefined ? lists[0] : lists.find((entry) => entry.id === wanted)
       return list === undefined ? null : parseFormat(list.format)?.network ?? 'mainnet'
     },
-    async given (principal) {
+    async given (principal, signal) {
       const found = await deps.service.siteAddress(principal, CODE)
       if (!found.ok) return null
-      const payment = await spell('payment', found.address)
+      const payment = await spell('payment', found.address, signal)
       if (payment === null) return null
       const partner = taprootPartnerOf(found.address.listId)
       let ordinals: Spelled | null = null
       if (partner === found.address.listId) ordinals = { ...payment, purpose: 'ordinals' }
       else if (partner !== null) {
         const beside = siteAddressFor(await deps.service.sources(), deps.triage.state(), principal, CODE, { listId: partner })
-        ordinals = beside.ok ? await spell('ordinals', beside.address) : null
+        ordinals = beside.ok ? await spell('ordinals', beside.address, signal) : null
       }
       const all = ordinals === null ? [payment] : [payment, ordinals]
       return {

@@ -22,6 +22,10 @@ export const PAIR_SITE = 'pair.eth'
 export const PAIR_ORIGIN = `https://${PAIR_SITE}`
 export const PAIR_ACCOUNT = `integration:${PAIR_ORIGIN}#keys`
 export const PAIR_NODE = `integration:${PAIR_ORIGIN}#node`
+/** A site that offers the Account with its Ethereum key as well, so a dApp's `window.ethereum` can be answered by it. */
+export const WAIT_SITE = 'wait.eth'
+export const WAIT_ORIGIN = `https://${WAIT_SITE}`
+export const WAIT_PRINCIPAL = `integration:${WAIT_ORIGIN}#keys`
 /** A site that offers the Account with a descriptor for Bitcoin's ECDSA keys under `m/84'/`, served in a rig started with `bitcoin`. */
 export const BITCOIN_SITE = 'btcacct.eth'
 export const BITCOIN_ORIGIN = `https://${BITCOIN_SITE}`
@@ -37,12 +41,13 @@ export interface AccountRun {
   close: () => Promise<void>
 }
 
-/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport and, for a rig started with `bitcoin`, the Account that also holds Bitcoin keys. */
+/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key and, for a rig started with `bitcoin`, the Account that also holds Bitcoin keys. */
 async function accountSites (bitcoin: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
     pair: await withDeclaredTree(testAccountSiteFiles({ appId: 'pair.fixture.example', others: [testNode()] })),
     greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] })),
+    wait: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true })),
     ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {})
   }
 }
@@ -61,7 +66,7 @@ export interface AccountLaunch {
 
 /** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. */
 export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): Promise<ElectronApplication> {
-  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : [])] as const
+  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : [])] as const
   const app = await launchPhase(rig, {
     names: Object.fromEntries(sites.map(([site, , id]) => [site, id])),
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
@@ -114,14 +119,14 @@ export async function installFrom (app: ElectronApplication, origin: string, ids
 }
 
 /** What the host of `principal` did, as its own page reports it. */
-export async function accountState (app: ElectronApplication, principal: string): Promise<{ keyReads: number, operations: Array<{ path: string, kind: number }>, heardOn?: unknown, stored: Record<string, string> }> {
+export async function accountState (app: ElectronApplication, principal: string): Promise<{ keyReads: number, operations: Array<{ path: string, kind: number }>, asked: string[], cancelled: string[], heardOn?: unknown, stored: Record<string, string> }> {
   const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
   if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
   return await seam(app, 'call', principal, 'accountState')
 }
 
-/** Makes the Account lie about what it signs or which key it holds. */
-export async function misbehave (app: ElectronApplication, principal: string, change: { lieAboutSignature?: boolean, otherKeyEveryRead?: boolean }): Promise<void> {
+/** Makes the Account lie about what it signs or which key it holds, or take `holdMs` to answer a request for a signature. */
+export async function misbehave (app: ElectronApplication, principal: string, change: { lieAboutSignature?: boolean, otherKeyEveryRead?: boolean, holdMs?: number }): Promise<void> {
   await seam(app, 'start', principal)
   await seam(app, 'call', principal, 'accountBehaviour', change)
 }

@@ -4,7 +4,7 @@
 // own call asks on the site's tab, and answers `cancelled` when that tab is gone. Nothing is ever signed without an
 // answered sheet, and a private session has no wallet page to anchor on.
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
-import type { Confirmation } from './ask-confirmation.js'
+import type { ConfirmOptions, Confirmation } from './ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec } from './confirm-spec.js'
 
 /** The page whose tab holds the sheet. */
@@ -26,17 +26,17 @@ export interface AnchorDeps {
   readonly isPrivate: () => boolean
   /** Opens or brings to the front the anchor page in `window` and resolves with its tab once it has loaded, or undefined when it cannot. */
   readonly open: (window: ShellWindow) => Promise<string | undefined>
-  readonly ask: (window: ShellWindow, tabId: string, spec: ConfirmSpec) => Confirmation
+  readonly ask: (window: ShellWindow, tabId: string, spec: ConfirmSpec, options?: ConfirmOptions) => Confirmation
 }
 
-export type AskAnchored = (spec: ConfirmSpec, caller: AnchorCaller) => AnchoredConfirmation
+export type AskAnchored = (spec: ConfirmSpec, caller: AnchorCaller, options?: ConfirmOptions) => AnchoredConfirmation
 
 const refusedAnchored = (answer: AnchoredAnswer): AnchoredConfirmation => ({ answer: Promise.resolve(answer), failed: async () => {}, finish: () => {} })
 
 export function createAskAnchored (deps: AnchorDeps): AskAnchored {
   /** The integration principals with a confirmation waiting or shown, until the confirmation ends. */
   const waiting = new Set<string>()
-  return (spec, caller) => {
+  return (spec, caller, options) => {
     if (deps.isPrivate()) return refusedAnchored('unavailable')
     if (caller.kind === 'integration') {
       // Without a limit per integration, one could fill the anchor tab's queue and push payment legs out of it.
@@ -49,7 +49,7 @@ export function createAskAnchored (deps: AnchorDeps): AskAnchored {
       if (window === undefined || window.window.isDestroyed()) return undefined
       const tabId = await deps.open(window)
       // The anchor tab closing ends the sheet as cancelled, like any tab.
-      return tabId === undefined ? undefined : deps.ask(window, tabId, spec)
+      return tabId === undefined ? undefined : deps.ask(window, tabId, spec, options)
     })().catch((error: unknown) => {
       console.error('[confirm-sheet] an anchored confirmation could not be asked:', error)
       return undefined
@@ -62,6 +62,8 @@ export function createAskAnchored (deps: AnchorDeps): AskAnchored {
     })
     return {
       answer,
+      // The wait of an anchored sheet ends as the sheet's does; one that was never asked has nothing to interrupt.
+      ...(options?.cancellable === true ? { interrupted: opened.then(async (confirmation) => confirmation?.interrupted === undefined ? await new Promise<never>(() => {}) : await confirmation.interrupted) } : {}),
       failed: async (reason, kind) => {
         const confirmation = await opened
         try { await confirmation?.failed(reason, kind) } finally { release() }

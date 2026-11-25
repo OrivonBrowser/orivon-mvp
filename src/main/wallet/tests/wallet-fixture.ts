@@ -70,6 +70,10 @@ export interface OpenSheet {
   readonly ofPayment: boolean
   finished: number
   answer: (answer: ConfirmAnswer) => void
+  /** Whether the sheet was asked to offer Cancel while the Account works. */
+  readonly cancellable: boolean
+  /** The person's Cancel on the waiting sheet (`cancel`), or the sheet ending with its page gone (`gone`); only a sheet asked cancellable can be interrupted. */
+  interrupt: (by: 'cancel' | 'gone') => void
 }
 
 /** A notice the wallet put to the person on a tab, and the way to close it. */
@@ -150,15 +154,17 @@ export async function walletFixture (options: FixtureOptions = {}) {
 
   const sheets: OpenSheet[] = []
   const auto: { answer: ConfirmAnswer | undefined, ignoreAbort: boolean } = { answer: undefined, ignoreAbort: false }
-  const open = (contents: unknown, anchored: AnchorCaller | undefined, spec: ConfirmSpec, signal?: AbortSignal, ofPayment = false): Confirmation & AnchoredConfirmation => {
+  const open = (contents: unknown, anchored: AnchorCaller | undefined, spec: ConfirmSpec, signal?: AbortSignal, ofPayment = false, cancellable = false): Confirmation & AnchoredConfirmation => {
     let settle: (answer: ConfirmAnswer) => void = () => {}
     const answer = new Promise<ConfirmAnswer>((resolve) => { settle = resolve })
-    const sheet: OpenSheet = { contents, anchored, spec, failures: [], failureKinds: [], notes: [], ofPayment, finished: 0, answer: (given) => { settle(given) } }
+    let interrupt: (by: 'cancel' | 'gone') => void = () => {}
+    const interrupted = new Promise<'cancel' | 'gone'>((resolve) => { interrupt = resolve })
+    const sheet: OpenSheet = { contents, anchored, spec, failures: [], failureKinds: [], notes: [], ofPayment, finished: 0, answer: (given) => { settle(given) }, cancellable, interrupt: (by) => { interrupt(by) } }
     sheets.push(sheet)
     // A sheet that ignored the abort would still hand the call a Confirm; the wallet must not sign for it.
     signal?.addEventListener('abort', () => { if (!auto.ignoreAbort) settle('cancelled') }, { once: true })
     if (auto.answer !== undefined) setTimeout(() => { sheet.answer(auto.answer as ConfirmAnswer) }, 0)
-    return { answer, failed: async (reason, kind) => { sheet.failures.push(reason); sheet.failureKinds.push(kind) }, note: (words) => { sheet.notes.push(words) }, finish: () => { sheet.finished += 1; if (!auto.ignoreAbort) settle('cancelled') } }
+    return { answer, ...(cancellable ? { interrupted } : {}), failed: async (reason, kind) => { sheet.failures.push(reason); sheet.failureKinds.push(kind) }, note: (words) => { sheet.notes.push(words) }, finish: () => { sheet.finished += 1; if (!auto.ignoreAbort) settle('cancelled') } }
   }
 
   const scores = new Map<string, number>()
@@ -187,8 +193,8 @@ export async function walletFixture (options: FixtureOptions = {}) {
       return level === undefined ? { ...NOT_RATED, ...words } : { ...NOT_RATED, shown: { level, privacy: false, by: 'Attila' }, ...words }
     },
     places: { contentsById: (id) => tabs.get(id), stillOnContents: (contents, key) => { const tab = contents as FakeTab; return tab.alive && tab.origin === key } },
-    openForContents: (contents, spec, options) => open(contents, undefined, spec, options?.signal, options?.ofPayment === true),
-    askAnchored: (spec, caller) => open(undefined, caller, spec),
+    openForContents: (contents, spec, options) => open(contents, undefined, spec, options?.signal, options?.ofPayment === true, options?.cancellable === true),
+    askAnchored: (spec, caller, options) => open(undefined, caller, spec, undefined, false, options?.cancellable === true),
     siteScore: async () => ({ level: 3, provider: 'Attila' }),
     entryOf: (entryId) => integrations.entries().find((entry) => entry.id === entryId),
     log: new SigningLog({}),

@@ -26,9 +26,9 @@ other capability lives in. `control-call.ts` is a leaf both import, which is how
 **A budget in `TIMEOUT_MS` whose step has a deadline in the broker sits above that deadline**, so the broker's specific
 answer reaches the page and this transport-level `timeout` never replaces it: `net`, `webEvaluate`, `trust` (60 s, over a
 `.eth` name the verifier takes up to 25 s to prove and then two provider files at 10 s each, 45 s in all) and `useCall`
-(65 s, over `USE_LIMITS.maxCallMs`, the latest deadline the broker sets for a handle call). `grant` and `useAsk` wait on a
-person, have no deadline below them and are themselves the bound; `useAsk` (130 s) is kept above `grant` so a standard's
-question never gets less time than a capability's. `tests/use.test.ts` keeps `useCall` and `useAsk` ordered.
+(65 s, over `USE_LIMITS.maxCallMs`, the latest deadline the broker sets for a handle call). `grant` waits on a
+person, has no deadline below it and is itself the bound. A call that waits for a person or a wallet (`useAsk`, `payAsk`, `compat`,
+`useCall` of a function with no deadline) sends `NO_BUDGET`, no clock here (`DESIGN.md`).
 
 **`orivon.pay` reads the click in this world and again in the browser.** `pay.ts` refuses a call when `navigator.userActivation` of the isolated world
 is not active, so a call with no click never reaches the browser; the page owns the main world's `Navigator.prototype` and can make that read

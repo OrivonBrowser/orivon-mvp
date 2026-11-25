@@ -14,6 +14,8 @@ import type { BindScope, Pattern, RequestEnvelope } from '../../contracts/index.
 import { LIMITS } from '../../contracts/index.js'
 import { isBindScope } from '../policy/bind-scope.js'
 import { MAX_PATTERNS } from '../policy/connect.js'
+import { NO_BUDGET } from '../../main/channels.js'
+import { mayCarryNoBudget } from './control-methods.js'
 
 export { type ControlMethod, isControlMethod } from './control-methods.js'
 export type { ControlCtx, RequestGrantCaller, RequestGrantCtx, SchemeCtx, SchemeHost, TrustCtx } from './control-ctx.js'
@@ -383,10 +385,15 @@ export function envelopeId (value: unknown): string {
     : ''
 }
 
+/** A budget a timer can hold, or `NO_BUDGET` on a method that waits for a person or a wallet (`mayCarryNoBudget`); no other infinite or oversized number is a budget. */
+function isBudget (method: string, timeoutMs: unknown): boolean {
+  if (typeof timeoutMs !== 'number') return false
+  if (timeoutMs === NO_BUDGET) return mayCarryNoBudget(method)
+  return Number.isFinite(timeoutMs) && timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS
+}
+
 export function isRequestEnvelope (value: unknown): value is RequestEnvelope<unknown> {
   if (typeof value !== 'object' || value === null) return false
   const { id, method, timeoutMs } = value as { id?: unknown, method?: unknown, timeoutMs?: unknown }
-  return typeof id === 'string' && typeof method === 'string' &&
-    typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) &&
-    timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS
+  return typeof id === 'string' && typeof method === 'string' && isBudget(method, timeoutMs)
 }

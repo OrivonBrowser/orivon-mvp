@@ -3,7 +3,7 @@
 - **Status:** proposed; extends [ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry](ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md), which made the Account a registry type with the built-in Account as its only provider
 - **Date:** 2026-10-31
 - **Type:** security
-- **Decided by:** AI recommendation; the owner's private-window answer (2026-10-27) applies: every Account follows its "Allow in private windows" switch, and an installed Account's private copy is given a copy of its own storage. The owner ruled on 2026-11-24 that "verifying signatures shouldn't be a job of the core, it's all within the Wallet System and their Integrations": the proxy holds an Account to the key it gave and no longer reads a signature, and the Wallet System checks every answer, for every payload type it signs
+- **Decided by:** AI recommendation; the owner's private-window answer (2026-10-27) applies: every Account follows its "Allow in private windows" switch, and an installed Account's private copy is given a copy of its own storage. The owner ruled on 2026-11-24 that "verifying signatures shouldn't be a job of the core, it's all within the Wallet System and their Integrations": the proxy holds an Account to the key it gave and no longer reads a signature, and the Wallet System checks every answer, for every payload type it signs. The owner ruled on 2026-11-25, on the review of that change, to keep an Account's only limit as it is: being offline (the second accepted risk under Consequences)
 
 ## Decision
 
@@ -95,6 +95,12 @@ is used, instead of a case in each reader.
   an Account that may reach no network, to whoever reads the signature (a site, or a chain). What a check does close is any other
   byte: an answer is the signature of its scheme's length, a transaction is the request's own with the checked signatures written
   in, and a message is a witness the wallet rebuilds.
+- **Accepted risk: an offline Account is still a channel to a site that colludes with it.** An Account that reaches no network can hand data
+  to a site that works with it through answers that are not signatures and that no check of a signature reads: the public key at a path
+  a site's own coin picks (any point on the curve, held only from its first answer on), the plaintext and the ciphertext of
+  `accountCipher` (NIP-44), the entries of a vault, and camera frames when the Account holds the camera grant. The wallet judges what an
+  answer is of, never what it could say. Orivon accepts this, since the only limit of an Account is that it reaches no network (owner,
+  2026-11-25: "keep as is").
 - The picker offers a choice only at the question; changing the Account of a connected site is done by connecting again.
   *Provisional:* a row on the site's wallet page for it waits for the first person who asks.
 - The picker appears only when a question asks for one wallet code. A site that asks for two is answered by the default Account, and

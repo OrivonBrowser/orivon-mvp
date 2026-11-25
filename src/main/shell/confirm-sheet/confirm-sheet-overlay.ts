@@ -30,6 +30,8 @@ interface Held {
   readonly control?: PaymentControl | undefined
   /** Set on a sheet of a payment on a tab held for it: when it closes, focus goes to the window's chrome and the page behind it sees none come back. */
   readonly focusToChrome?: boolean | undefined
+  /** Set on a sheet whose caller ends its work when the person cancels: the waiting sheet then offers Cancel, and a press of it calls this. */
+  readonly onCancel?: (() => void) | undefined
   /** Where the sheet is in its life; read again at every show, so a tab switch away and back keeps it. */
   phase: ConfirmPhase
   failure: string | undefined
@@ -42,9 +44,9 @@ interface Held {
 const held = new Map<string, Held>()
 
 /** Holds a spec until it is answered or ends; returns its id. */
-export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle: (answer: ConfirmAnswer) => void, control?: PaymentControl, options: { readonly focusToChrome?: boolean } = {}): string {
+export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle: (answer: ConfirmAnswer) => void, control?: PaymentControl, options: { readonly focusToChrome?: boolean, readonly onCancel?: () => void } = {}): string {
   const id = randomBytes(12).toString('hex')
-  held.set(id, { id, window, spec, settle, control, focusToChrome: options.focusToChrome, phase: 'ask', failure: undefined, failureKind: undefined, note: undefined })
+  held.set(id, { id, window, spec, settle, control, focusToChrome: options.focusToChrome, onCancel: options.onCancel, phase: 'ask', failure: undefined, failureKind: undefined, note: undefined })
   return id
 }
 
@@ -77,7 +79,8 @@ export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?:
   entry.failure = failure
   entry.failureKind = failureKind
   entry.note = note
-  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', phase, failure, failureKind, note }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
+  const cancellable = phase === 'waiting' && entry.onCancel !== undefined
+  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', phase, failure, failureKind, note, ...(cancellable ? { cancellable: true } : {}) }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
 }
 
 /** Handlers by window, so the body of an integration can tell the sheet that a key went to it. */
@@ -110,6 +113,13 @@ function asPress (command: unknown): Press | undefined {
   const { type, id, button } = record
   if (type !== 'press' || Object.keys(record).length !== 3 || typeof id !== 'string') return undefined
   return button === 'confirm' || button === 'reject' ? { id, button } : undefined
+}
+
+/** `{ type: 'cancel', id }` and nothing else: the Cancel of the sheet that waits for the Account. */
+function cancelId (command: unknown): string | undefined {
+  if (typeof command !== 'object' || command === null) return undefined
+  const record = command as Record<string, unknown>
+  return record['type'] === 'cancel' && Object.keys(record).length === 2 ? idOf(record) : undefined
 }
 
 /** `{ type: 'close', id }` and nothing else: the Close of the sheet that says the Account could not sign. */
@@ -258,6 +268,15 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
           if (closed !== undefined && (closed.phase === 'failed' || closed.spec.setup === true)) close()
           return undefined
         }
+        const cancelling = cancelId(command)
+        if (cancelling !== undefined) {
+          const waiting = cancelling === shownId ? held.get(cancelling) : undefined
+          // Only the sheet on screen that waits for the Account and was asked to offer Cancel can be cancelled, and only once the guard has run since it began to wait.
+          if (waiting === undefined || waiting.phase !== 'waiting' || waiting.onCancel === undefined || gate === null || !coverIsUp(window) || gate.cancel() !== 'answer') return undefined
+          waiting.onCancel()
+          close()
+          return undefined
+        }
         const moved = paymentCommandOf(command)
         if (moved !== undefined) {
           reshowFor(moved)
@@ -286,6 +305,8 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
         strips.end()
         if (paid !== undefined) entry.control?.pay(paid.route)
         setConfirmationPhase(entry.id, 'waiting')
+        // The guard starts over for the buttons of the waiting sheet, so the press that confirmed cannot also cancel.
+        rearm()
         entry.settle('confirm')
         return undefined
       },

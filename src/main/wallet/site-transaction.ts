@@ -19,17 +19,18 @@ export const GOES_AFTER: ConfirmRow = { label: 'Order', value: 'Goes after an ea
 export const REPLACES: ConfirmRow = { label: 'Order', value: 'Replaces an earlier transaction from this address that is not in a block yet' }
 
 /**
- * The longest a site's transaction waits for its address, and never more than half of what is left of the call. The call has 60 seconds in all, and a wait that
- * used them up would end in the router's `timeout` with no sheet drawn and no word; this ends well before, with an answer that says a transaction is in the way. The code
- * is `limit`, the contract's resource limit, which here is the cap on the transactions of one address in flight: ETH_0_1 lists no codes per function, so any of the
- * contract's may be answered, and `unavailable` would tell a page that speaks EIP-1193 that the wallet is disconnected.
+ * The longest a site's transaction waits for its address, and never more than half of what is left of the call when the call has a deadline: a wait that used the call up would
+ * end in the router's `timeout` with no sheet drawn and no word, and this ends well before, with an answer that says a transaction is in the way. A call with no deadline waits
+ * this long alone: the wait is not the person's, so it is never a way to keep a call open. The code is `limit`, the contract's resource limit, which here is the cap on the
+ * transactions of one address in flight: ETH_0_1 lists no codes per function, so any of the contract's may be answered, and `unavailable` would tell a page that speaks EIP-1193
+ * that the wallet is disconnected.
  */
 export const WAIT_FOR_ADDRESS_MS = 20_000
 
 /** What a site's transaction, or a series, ends with when an earlier transaction of its address is still in the way: the marked `limit`, which the router passes on. */
 export const addressInTheWay = (): Error => addressHeld(fail('limit', 'an earlier transaction from this address has not gone through yet'))
 
-/** How long a call with `leftMs` left waits for its address at most. */
+/** How long a call with `leftMs` left waits for its address at most; `Infinity` for a call with no deadline. */
 export const patienceOf = (leftMs: number): number => Math.max(0, Math.min(WAIT_FOR_ADDRESS_MS, leftMs / 2))
 
 export interface SiteTransactionDeps {

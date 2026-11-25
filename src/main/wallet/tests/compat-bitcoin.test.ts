@@ -1,5 +1,5 @@
 import { base64, hex } from '@scure/base'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { CompatReply } from '../../../broker/transport/compat-validation.js'
 import type { CompatTools } from '../../../broker/transport/control-ctx.js'
@@ -183,6 +183,17 @@ describe('what answers without a connection', () => {
     ]) expect(await handle(ORIGIN, request, world.tools), request.method).toEqual(refused(-32002))
     expect(world.asks).toEqual([])
     expect(world.calls).toEqual([])
+  })
+})
+
+describe('what the wallet reads for a page that asked', () => {
+  it('is read under the signal that ends when the page leaves, so a read an Account never answers does not outlive the page', async () => {
+    const given = vi.fn(async (_origin: string, _signal?: AbortSignal) => GIVEN)
+    const { handle } = handlerOf({ site: { given, network: async () => 'mainnet' } })
+    const world = worldOf()
+    await handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)
+    expect(given).toHaveBeenCalled()
+    for (const call of given.mock.calls) expect(call[1]).toBe(world.tools.abandoned)
   })
 })
 
