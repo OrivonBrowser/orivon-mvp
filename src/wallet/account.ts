@@ -47,6 +47,12 @@ export interface SignRequest {
 /** The most indexes one request names: as many as a wallet keeps for one code. */
 export const MAX_OWN_INDEXES_PER_REQUEST = 100
 
+/** The most requests one call of `accountOperateMany` carries: few enough for a device to show together, and their payloads and signatures within what one call may carry. */
+export const MAX_BATCH_REQUESTS = 8
+
+/** The capability word of a descriptor whose Account signs several requests in one call (`accountOperateMany`). */
+export const SIGN_MANY = 'sign-many'
+
 export const CIPHER_SCHEME = 'nip44-v2'
 export const CIPHER_DIRECTIONS = ['encrypt', 'decrypt'] as const
 export type CipherDirection = typeof CIPHER_DIRECTIONS[number]
@@ -89,6 +95,8 @@ export interface Refused {
 
 export type KeyResult = { readonly ok: true, readonly publicKey: Uint8Array } | Refused
 export type SignResult = { readonly ok: true, readonly signature: Uint8Array } | Refused
+/** One signature for each request of a batch, in the order asked, or nothing: a batch is all or none. */
+export type SignManyResult = { readonly ok: true, readonly signatures: readonly Uint8Array[] } | Refused
 export type CipherResult =
   | { readonly ok: true, readonly direction: 'encrypt', readonly ciphertext: Uint8Array }
   | { readonly ok: true, readonly direction: 'decrypt', readonly plaintext: Uint8Array }
@@ -107,9 +115,10 @@ export interface CallScope {
 }
 
 /**
- * The two operations an Account performs with a secret are `accountOperate` and `accountCipher`; every other member
+ * The operations an Account performs with a secret are `accountOperate`, `accountOperateMany` and `accountCipher`; every other member
  * answers about identity (a public key, a summary) or removes an account. An Account answers `accountCipher` only when
- * a descriptor lists `nip44-v2` (`offersCipher`), and says `unsupported` otherwise.
+ * a descriptor lists `nip44-v2` (`offersCipher`), and `accountOperateMany` only when the descriptor that serves each
+ * request lists `sign-many` (`offersSignMany`); it says `unsupported` otherwise.
  */
 export interface AccountProvider {
   /** The kinds of account this provider holds or can create. */
@@ -120,6 +129,11 @@ export interface AccountProvider {
   /** The public key only. */
   accountGetKey: (accountId: string, request: KeyRequest, scope?: CallScope) => Promise<KeyResult>
   accountOperate: (accountId: string, request: SignRequest, scope?: CallScope) => Promise<SignResult>
+  /**
+   * Signs `requests` (at most `MAX_BATCH_REQUESTS`) in one call and answers one signature for each, in order, or a reason and none. The built-in Account leaves it out; an installed
+   * one answers `unsupported` when a descriptor that serves a request lacks `sign-many`. The layer above checks every signature before it keeps one.
+   */
+  accountOperateMany?: (accountId: string, requests: readonly SignRequest[], scope?: CallScope) => Promise<SignManyResult>
   accountCipher: (accountId: string, request: CipherRequest, scope?: CallScope) => Promise<CipherResult>
   removeAccount: (accountId: string) => Promise<RemoveResult>
 }

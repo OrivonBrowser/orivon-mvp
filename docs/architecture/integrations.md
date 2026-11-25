@@ -136,6 +136,20 @@ counted against the Account, as is an answer that is not bytes or is longer than
 changes, never reaches the page. A payload type outside this list is refused. Valid signatures leave an Account some choice (a nonce,
 the half of S of a BIP-322 message), which no check can close.
 
+An Account that signs several requests in one call lists the capability word `sign-many` on the descriptor that serves them, and
+answers `accountOperateMany(accountId, requests)`: `requests` is at most 8 (`MAX_BATCH_REQUESTS`), each shaped as the request of
+`accountOperate`, `ownIndexes?` included, and the answer is `{ ok: true, signatures }` with exactly one signature for each request,
+in the order asked, or `{ ok: false, reason }`. The call is all or none: an Account that cannot sign every request, or whose person
+refuses one of them, answers a reason and no signature, and an answer with any other number of signatures is refused, never read
+as a part. Each request is held to the rules of `accountOperate` alone (the descriptor that serves its scheme and path lists `sign`
+and `sign-many`, its payload fits `maxPayloadSize`, the key at its path is the one the Account first gave), the Account is asked
+for each distinct key once, and it has no deadline, as `accountOperate` has none. An Account whose descriptor lacks the word
+answers `unsupported`, and an Account that does not sign several at once still provides the function, answering `unsupported`.
+The word only says what the Account can do; it is never a reason to list an Account or to prefer one. The wallet asks for a series
+(a site's `sendSeries`, an EthFS node's `signTransactions`) in calls of at most 8 requests and 1 MiB of payloads, and one request at a time of an Account
+that does not offer it, and judges every signature before it keeps any: one that fails ends the series with nothing sent. The reasons are in
+[`ADR-TBD`](../decisions/ADR-TBD-an-account-may-sign-several-requests-in-one-call.md).
+
 An `ai-agent` entry has no members of its own. It is a logic type (section Reach in
 [`integration-hosting.md`](integration-hosting.md)), so it has no network: everything it does outside its own
 storage is a call to a code in its `uses`, as its own principal and under the grants the person gave it at
