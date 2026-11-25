@@ -3,7 +3,7 @@
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { BuiltinEnv } from './index.js'
 
-const STANDARD_ID_PREFIX = 'builtin:std-'
+export const STANDARD_ID_PREFIX = 'builtin:std-'
 
 export const standardId = (code: string): string => `${STANDARD_ID_PREFIX}${code}`
 

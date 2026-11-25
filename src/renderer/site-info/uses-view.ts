@@ -5,7 +5,7 @@ import { budgetItem, budgetText } from '../pages/shared/budget-row.js'
 import { backIcon } from './icons.js'
 import { CHANGE_LABEL, chosenRow, createSwitch, useRow } from '../pages/shared/grant-rows.js'
 import { renderWalletSection } from './wallet-view.js'
-import { accountSwitchLabel, accountWords, ADD_LABEL, addLabel, BRINGS_HEADING, budgetKeyOf, budgetShown, CHOSEN_HEADING, NOT_IN_PRIVATE, ON_THE_FLY_WORDS, ONCE_BUDGET_WORDS, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
+import { accountSwitchLabel, accountWords, ADD_LABEL, ADDED_LABEL, addedLabel, addLabel, BRINGS_HEADING, budgetKeyOf, budgetShown, CHOSEN_HEADING, NOT_IN_PRIVATE, ON_THE_FLY_WORDS, ONCE_BUDGET_WORDS, OPEN_LABEL, openLabel, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
 
 // The Uses page of the site-info popup: a switch for each group of a standard code the site holds, under a metered group the
 // day's use against its daily limit with a box to change it, and below them what the browser chose for the site that is not a
@@ -22,6 +22,8 @@ export interface UsesPageCallbacks {
   /** The Change link of an address row: the wallet code whose address page is to open. */
   readonly onChangeAddress: (code: string) => void
   readonly onAdd: (row: BringsRow) => void
+  /** The Open link of an added row: its card in Integrations. */
+  readonly onOpen: (row: BringsRow) => void
   /** The switch of the account a row's integration was let use: off takes the grant back. */
   readonly onAccountOff: (row: BringsRow) => void
 }
@@ -101,7 +103,7 @@ function renderChosenRow (row: ExclusiveRow, onChange: UsesPageCallbacks['onChan
   })
 }
 
-function renderBringsRow (row: BringsRow, callbacks: Pick<UsesPageCallbacks, 'onAdd' | 'onAccountOff'>): HTMLElement {
+function renderBringsRow (row: BringsRow, callbacks: Pick<UsesPageCallbacks, 'onAdd' | 'onOpen' | 'onAccountOff'>): HTMLElement {
   const li = document.createElement('li')
   li.className = 'row brings-row'
   li.dataset['integration'] = row.id
@@ -128,7 +130,23 @@ function renderBringsRow (row: BringsRow, callbacks: Pick<UsesPageCallbacks, 'on
     toggle.setAttribute('aria-label', accountSwitchLabel(row.name, account))
     li.append(toggle)
   }
-  if (row.addable) {
+  if (row.added === true) {
+    // In the browser already: the button gives way to a mark that cannot be pressed, and a link to the card.
+    const added = document.createElement('button')
+    added.type = 'button'
+    added.className = 'btn-secondary brings-add brings-added'
+    added.disabled = true
+    added.textContent = ADDED_LABEL
+    added.setAttribute('aria-label', addedLabel(row))
+    const open = document.createElement('button')
+    open.type = 'button'
+    open.className = 'link-button brings-open'
+    open.dataset['focusKey'] = `brings-open:${row.id}`
+    open.textContent = OPEN_LABEL
+    open.setAttribute('aria-label', openLabel(row))
+    open.addEventListener('click', () => { callbacks.onOpen(row) })
+    li.append(added, open)
+  } else if (row.addable) {
     const add = document.createElement('button')
     add.type = 'button'
     add.className = 'btn-secondary brings-add'

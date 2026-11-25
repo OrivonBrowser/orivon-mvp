@@ -23,10 +23,10 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
-import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
+import { ERROR_PAGE_CSP, errorPageHeaders, renderErrorPage } from './error-pages.js'
 import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
 import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
@@ -48,7 +48,7 @@ import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
 import { DIRECT_ROUTE } from '../../route-pace.js'
 import type { SourceHeldNotice } from '../protocol.js'
-import { BUFFERED_RESPONSE_DEADLINE_MS, FRAME_ANCESTORS_SELF_CSP, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
+import { BUFFERED_RESPONSE_DEADLINE_MS, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
 import type { ReadPlan } from './send-body.js'
 
 export { BUFFERED_RESPONSE_DEADLINE_MS } from './send-body.js'
@@ -149,14 +149,11 @@ function pageFetcher (claim: SchemeClaim | undefined, source: string | undefined
   return source === undefined ? 'Orivon' : rowNameOf(source, installed)
 }
 
-/**
- * `servedRoot` is set only for a failure reached after the name resolved to a root: a 404 that
- * carries it says that root has no such path, where one without it may say the name has no content.
- */
+/** `servedRoot` is the root the name resolved to, when the failure was reached after it (`errorPageHeaders` says what a page does with it). */
 function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by']): void {
   if (error instanceof OpensOnlyFrom) {
     const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
-    res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(html)
+    res.writeHead(status, errorPageHeaders('opens-only')).end(html)
     return
   }
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
@@ -168,19 +165,7 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   if (said !== undefined && says === undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
   const page: ErrorPage = error instanceof NoIntegrationNow ? 'no-integration' : error instanceof SourceHeld ? (error.node === undefined ? 'held' : error.resolver === true ? 'held-resolver' : 'held-node') : failure
   const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says)
-  const headers: Record<string, string> = {
-    'content-type': 'text/html; charset=utf-8',
-    'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
-    'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff'
-  }
-  if (failure === 'not-synced') headers['retry-after'] = '10'
-  // Only content that is itself wrong: a source that lied while none delivered the real bytes is a source problem, and says so only in the page.
-  if (failure === 'unverifiable' && !(error instanceof ResolutionError && error.sourceFault)) headers[FAILURE_HEADER] = failure
-  // Tells an app's loader to show this page, which says the person is being asked, instead of failing the load.
-  if (page === 'held' || page === 'held-node' || page === 'held-resolver') headers[FAILURE_HEADER] = HELD_FAILURE
-  if (servedRoot !== undefined) headers[CONTENT_ROOT_HEADER] = servedRoot
-  res.writeHead(status, headers).end(html)
+  res.writeHead(status, errorPageHeaders(page, { sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot }) })).end(html)
 }
 
 /**
@@ -191,12 +176,7 @@ function sendNoIntegration (res: ServerResponse, { scheme, name }: NonNullable<R
   const written = name ?? /^\/([^/]*)/.exec(url.pathname)?.[1] ?? ''
   const shown = `${scheme}://${written.slice(0, MAX_ADDRESS_NAME)}`
   const { status, html } = renderErrorPage('no-integration', shown, `No integration serves ${scheme}:// addresses.`)
-  res.writeHead(status, {
-    'content-type': 'text/html; charset=utf-8',
-    'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
-    'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff'
-  }).end(html)
+  res.writeHead(status, errorPageHeaders('no-integration')).end(html)
 }
 
 function redirectTo (res: ServerResponse, origin: string, path: string, search: string): void {

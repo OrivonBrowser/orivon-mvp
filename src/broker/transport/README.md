@@ -34,8 +34,8 @@ to anything the renderer put in the payload (T3). A compromised renderer process
 channel directly, so `method` and `payload` are validated here, not trusted because the preload
 is well-behaved.
 
-**Bytes never travel over request/response IPC.** `net.connect` returns a plain descriptor and
-separately hands the frame a dedicated port; the read pump and the write sink relay over it, each
+**Bytes never travel over request/response IPC.** `net.connect` and `fetch.open` return a descriptor and
+hand the frame a port of its own; the read pump and the write sink relay over it, each
 bounded by a credit window ([`contracts/ipc.ts`](../../contracts/ipc.ts),
 [`handle-contracts.md`](../../../docs/architecture/handle-contracts.md) section Backpressure).
 

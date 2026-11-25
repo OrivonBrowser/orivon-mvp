@@ -39,6 +39,7 @@ describe('the built-in packages', () => {
 
   it('come first, in the shelf\'s order, each with the origin it has: none', () => {
     expect(list.slice(0, 6).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym'])
+    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
     for (const each of list) {
       expect(each.builtIn).toBe(true)
       expect(each.origin).toBeUndefined()
@@ -76,11 +77,31 @@ describe('the built-in packages', () => {
     expect(shown.length).toBe(new Set(shown).size)
   })
 
-  it('make one package of the standards and one of each search engine', () => {
-    const standards = named(list, 'orivon.standards')
-    expect(standards?.members.length).toBeGreaterThan(10)
-    expect(standards?.members.every((member) => member.type === 'standard')).toBe(true)
-    expect(named(list, 'orivon.duckduckgo')?.members).toEqual([{ type: 'search', name: 'DuckDuckGo', mark: 'duckduckgo', entry: 'builtin:search-duckduckgo' }])
+  it('make one package of the parts of Orivon\'s own and its standards, and one of every search engine', () => {
+    const components = named(list, 'orivon.components')
+    expect(components?.title).toBe('Orivon Components')
+    expect(components?.hasGui).toBe(false)
+    expect(components?.members.filter((member) => member.type === 'standard').length).toBeGreaterThan(10)
+    const others = components?.members.filter((member) => member.type !== 'standard').map((member) => member.entry)
+    expect(others).toEqual(expect.arrayContaining(['builtin:socks5', 'builtin:attila', 'builtin:orivon-agent', 'builtin:newtab', 'builtin:featured', 'builtin:load-https']))
+    const search = named(list, 'orivon.search')
+    expect(search?.title).toBe('Default search')
+    expect(search?.members.every((member) => member.type === 'search')).toBe(true)
+    expect(search?.members[0]).toEqual({ type: 'search', name: 'Explore', mark: 'explore', entry: 'builtin:search-web3-explore' })
+    expect(search?.members.map((member) => member.name)).toContain('DuckDuckGo')
+    expect(list.filter((each) => each.name.startsWith('orivon.') && each.members.some((member) => member.type === 'search')).map((each) => each.name)).toEqual(['orivon.search'])
+  })
+
+  it('make one package of the Bitcoin, Chainlink and Gnosis nodes, leave THORChain, Boltz and EthFS their own, and rename the one of uBlock Origin', () => {
+    const nodes = named(list, 'orivon.nodes')
+    expect(nodes?.title).toBe('Default nodes')
+    expect(nodes?.members.map((member) => member.entry)).toEqual(['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client'])
+    expect(named(list, 'orivon.thorchain')?.title).toBe('THORChain')
+    expect(named(list, 'orivon.boltz')?.title).toBe('Boltz')
+    expect(named(list, 'orivon.ethfs')?.members.find((member) => member.alwaysOn === true)).toMatchObject({ type: 'protocol', mark: 'ethereum' })
+    const extensions = named(list, 'orivon.extensions')
+    expect(extensions).toMatchObject({ title: 'Default Extensions', hasGui: true })
+    expect(extensions?.members.map((member) => member.entry)).toEqual(['builtin:ublock'])
   })
 
   it('leave out the stand-ins of the load order and the engine rows', () => {

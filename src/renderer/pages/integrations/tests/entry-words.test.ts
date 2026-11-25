@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { answererWords, chosenValue, dayWords, defaultChoice, heldBackWords, notAnsweringLine, scoreWords, shortHash, sinceWords, updateWords } from '../entry-words.js'
+import { answererWords, chosenValue, dayWords, defaultChoice, heldBackWords, notAnsweringLine, scoreWords, shortHash, sinceWords, updateLines } from '../entry-words.js'
 import type { DetailUse } from '../types.js'
 
 const NOON = new Date(2026, 9, 21, 12, 0).getTime()
@@ -13,11 +13,25 @@ describe('the words around the detail of an integration', () => {
     expect(sinceWords(new Date(2025, 9, 21, 10, 42).getTime(), NOON)).toBe('since 21 Oct 2025, 10:42')
   })
 
-  it('shortens a hash to eight characters and words the version with the day it was added', () => {
+  it('shortens a hash to eight characters', () => {
     expect(shortHash('3fa9c01d77aa51b0c2')).toBe('3fa9c01d')
     expect(dayWords(new Date(2026, 9, 3).getTime())).toBe('3 Oct 2026')
-    expect(updateWords({ hash: '3fa9c01d77aa51b0c2', installedAt: new Date(2026, 9, 3).getTime() })).toBe('Version 3fa9c01d · added 3 Oct 2026')
-    expect(updateWords({ installedAt: 1 })).toBe('Ships with Orivon')
+  })
+
+  it('names the version the manifest wrote with the day it was added, and the declaration the person accepted on a line of its own', () => {
+    const installedAt = new Date(2026, 9, 3).getTime()
+    expect(updateLines({ hash: '3fa9c01d77aa51b0c2', version: '0.1.0', installedAt })).toEqual(['Version 0.1.0 · added 3 Oct 2026', 'Declaration 3fa9c01d'])
+  })
+
+  it('says the declaration over the day it was added for a record that kept no version, and never an empty Version', () => {
+    const installedAt = new Date(2026, 9, 3).getTime()
+    expect(updateLines({ hash: '3fa9c01d77aa51b0c2', installedAt })).toEqual(['Declaration 3fa9c01d', 'Added 3 Oct 2026'])
+    expect(updateLines({ hash: '3fa9c01d77aa51b0c2', version: '', installedAt })).toEqual(['Declaration 3fa9c01d', 'Added 3 Oct 2026'])
+  })
+
+  it('says a built-in ships with Orivon, whatever else the answer holds', () => {
+    expect(updateLines({ installedAt: 1 })).toEqual(['Ships with Orivon'])
+    expect(updateLines({ version: '1.0.0', installedAt: 1 })).toEqual(['Ships with Orivon'])
   })
 
   it('says a newer version of the site is not applied, with the reason, only when one is held back', () => {

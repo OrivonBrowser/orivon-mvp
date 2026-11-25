@@ -53,6 +53,50 @@ export interface TrustCtx {
   readonly websiteMark?: ((origin: string, of: string) => Promise<MarkResult>) | undefined
 }
 
+/** What `orivon.fetch` asks of the browser's reader for one call: the page that asked, the tab it is in, and the address and the two options the call may carry. */
+export interface PageFetchRequest {
+  /** The calling page's origin, derived by the transport from the sending frame. */
+  readonly origin: string
+  /** The web contents of the calling tab, whose tunnel choice the read follows. */
+  readonly senderId: number
+  /** The address of the calling tab's top frame, whose origin names the cache partition of the read; undefined when it has none. */
+  readonly topUrl: string | undefined
+  readonly input: string
+  readonly method?: 'GET' | 'HEAD'
+  /** One byte range, as HTTP writes it (`bytes=0-99`). */
+  readonly range?: string
+  /** Ends the read: before the head it rejects `closed`, after it the body errors `closed`. */
+  readonly signal: AbortSignal
+}
+
+/** The head of what a read answered, as the page's `Response` takes it. */
+export interface PageFetchHead {
+  readonly status: number
+  readonly statusText: string
+  /** Every header a page may see: the browser's own marks and the cookies a server set are gone. */
+  readonly headers: ReadonlyArray<readonly [string, string]>
+  /** The address as a page writes it. */
+  readonly url: string
+  readonly redirected: boolean
+  readonly checked: boolean
+}
+
+export interface PageFetchResult {
+  readonly head: PageFetchHead
+  /** The body, null for a HEAD read and for an answer with no body. It errors with an `OrivonError`: `closed`, `timeout` or `reset`. */
+  readonly body: ReadableStream<Uint8Array> | null
+  /** Ends the read now and frees what it holds: the transport calls it when the body's port closes or the grant is withdrawn. Safe to call more than once. */
+  readonly abort: () => void
+}
+
+/** `orivon.fetch`'s reader, which rejects with an `OrivonError` when the call has no answer to give. */
+export type PageFetch = (request: PageFetchRequest) => Promise<PageFetchResult>
+
+/** The reader behind `orivon.fetch`, read lazily from the same context object for `TrustCtx`'s reason: the shell it is built with comes after the broker is wired. */
+export interface FetchCtx {
+  readonly pageFetch?: PageFetch | undefined
+}
+
 /**
  * What an app's `orivon.app.onOpenUrl`, `requestSchemeHandler` and `isSchemeHandler` reach (d-0596): the shell's
  * routing of a link scheme to an app. Read live like `TrustCtx`, because the shell is built after the broker is wired.
@@ -139,4 +183,4 @@ export interface CompatCtx {
 }
 
 /** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & UseCtx & PayCtx & CompatCtx
+export type ControlCtx = RequestGrantCtx & TrustCtx & FetchCtx & SchemeCtx & UseCtx & PayCtx & CompatCtx

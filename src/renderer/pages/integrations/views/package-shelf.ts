@@ -4,6 +4,7 @@ import { h } from '../../shared/dom.js'
 import { chevronLeftIcon, chevronRightIcon } from '../../shared/icons.js'
 import { showMark } from '../../shared/integration-mark-view.js'
 import { ALL_PACKAGES_PATH, shelfCardOf } from '../package-model.js'
+import { shelfWheelPixels } from '../shelf-wheel.js'
 import type { TypeFacts } from '../index-model.js'
 import type { IntegrationType, PackageCard, PageContext } from '../types.js'
 import { cardView, link, watchPictures } from './package-card.js'
@@ -25,6 +26,9 @@ export interface Shelf {
 }
 
 const WAIT_FOR_PICTURES = '0px 320px'
+
+/** How long after the last turn of the wheel the shelf goes back to snapping on a card. */
+const WHEEL_IDLE_MS = 160
 
 /** The key under which a redraw gives the keyboard back to a control of the shelf. */
 export const shelfKey = (part: string): string => `shelf:${part}`
@@ -60,6 +64,8 @@ export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationTy
   }
   const left = arrow('left')
   const right = arrow('right')
+  /** The shelf with the arrows over its ends: the wheel is taken over all of it. */
+  const wrap = h('div', { className: 'pwo-shelfwrap' }, left, row, right)
   const thumb = h('div', { className: 'pwo-thumb' })
   const progress = h('div', { className: 'pwo-prog' }, thumb)
   progress.setAttribute('aria-hidden', 'true')
@@ -89,6 +95,19 @@ export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationTy
   right.addEventListener('click', () => { slide(1) })
   row.addEventListener('scroll', () => { scroll.left = row.scrollLeft; update() }, { passive: true })
 
+  // A vertical turn of the wheel over the shelf moves the shelf sideways and not the page (`shelfWheelPixels`). The shelf snaps on a card, which would put every notch back, so it
+  // stops snapping while the wheel turns and snaps on the nearest card once it rests. The listener is not passive: it holds the page still.
+  let resting: ReturnType<typeof setTimeout> | undefined
+  wrap.addEventListener('wheel', (event) => {
+    const move = shelfWheelPixels(event, { overflows: row.scrollWidth - row.clientWidth > 1, width: row.clientWidth })
+    if (move === null) return
+    event.preventDefault()
+    row.classList.add('pwo-wheeling')
+    row.scrollLeft += move
+    clearTimeout(resting)
+    resting = setTimeout(() => { row.classList.remove('pwo-wheeling') }, WHEEL_IDLE_MS)
+  }, { passive: false })
+
   if (typeof ResizeObserver === 'function') {
     const sizes = new ResizeObserver(update)
     sizes.observe(row)
@@ -105,7 +124,7 @@ export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationTy
   const section = h('section', { className: 'pwo-section pwo-packages' },
     h('div', { className: 'pwo-sech' }, heading, h('span', { textContent: feed.available ? `${String(cards.length)} packages` : '' })),
     feed.available
-      ? h('div', { className: 'pwo-shelfwrap' }, left, row, right)
+      ? wrap
       : h('p', { className: 'muted', textContent: WORDS.none }),
     feed.available ? progress : null,
     feed.available ? h('div', { className: 'pwo-seeall' }, all) : null)
@@ -119,6 +138,6 @@ export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationTy
       wanted()
     },
     showMarks: (shown) => { for (const card of shown) { const slot = slots.get(card.name); if (slot !== undefined) showMark(slot, card.levelMark) } },
-    dispose: () => { for (const watcher of watchers.splice(0)) watcher.disconnect() }
+    dispose: () => { clearTimeout(resting); for (const watcher of watchers.splice(0)) watcher.disconnect() }
   }
 }

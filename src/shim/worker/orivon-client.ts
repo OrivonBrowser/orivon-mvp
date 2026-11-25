@@ -10,7 +10,7 @@ import type { WireError } from './protocol.js'
 import { SPAWN_SYNC, SYNCHRONOUS, awaitReply, createChannelBuffer, decodeReply, hasSharedMemory } from './sync-channel.js'
 
 /** Top-level members of `orivon` that are calls themselves, not namespaces of calls. */
-const TOP_LEVEL_CALLABLE: readonly string[] = ['use', 'pay']
+const TOP_LEVEL_CALLABLE: readonly string[] = ['use', 'pay', 'fetch']
 
 interface Pending { resolve: (value: unknown) => void, reject: (error: unknown) => void }
 
@@ -164,7 +164,9 @@ export function createOrivonClient (port: MessagePort, activity?: ClientActivity
   /** Set only where a Worker can block (hasSharedMemory()): child_process.spawnSync's own route, over the same channel, never an orivon.* path. */
   const spawnSync = hasSharedMemory() ? (payload: unknown) => callSync({ spawnSync: payload }) : undefined
 
-  const callables = new Map<string, unknown>(TOP_LEVEL_CALLABLE.map((name) => [name, async (...args: unknown[]) => { const value = await call({ path: [name], args }); return Array.isArray(value) ? Object.freeze(value) : value }]))
+  const callables = new Map<string, unknown>(['use', 'pay'].map((name) => [name, async (...args: unknown[]) => { const value = await call({ path: [name], args }); return Array.isArray(value) ? Object.freeze(value) : value }]))
+  // `orivon.fetch` is the page's own call: a Worker's is refused here with `unavailable` and never sent to the page.
+  callables.set('fetch', async () => { throw toError({ name: 'OrivonError', message: 'orivon.fetch is not available in a Worker or a forked child: call it from the page', code: 'unavailable' }) })
 
   return namespaces((name, member) => {
     if (name === 'fs' && member === 'readFileSync') return synchronous === undefined ? syncUnavailable : (path: string) => callSync({ path: ['fs', 'readFile'], args: [path] })

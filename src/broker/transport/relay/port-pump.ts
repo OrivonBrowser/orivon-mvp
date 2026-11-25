@@ -20,6 +20,11 @@ export interface PortPumpOptions {
   /** Maps a raw read-stream error to a closed-enum code. Defaults to 'internal' -- a caller with real errno detail (../ipc.ts) supplies a sharper one. */
   readonly mapError?: (error: unknown) => OrivonErrorCode
   /**
+   * The `platformCode` an abnormal end carries, from the raw read error; defaults to the error's own errno. A caller whose errors
+   * are not errnos supplies its own, so a code that is not a network's is never sent as one.
+   */
+  readonly platformCodeOf?: (error: unknown) => string | undefined
+  /**
    * Called once if the stream ends ABNORMALLY -- a peer reset, not a clean
    * EOF and not stop(). The socket died underneath us, and nothing else in
    * the pipeline notices: handle-contracts.md's own words are that without an
@@ -60,7 +65,7 @@ export interface PortPump {
 }
 
 export function createPortPump (options: PortPumpOptions): PortPump {
-  const { handleId, readable, send, initialCredit, mapError = () => 'internal', onStreamFailed, onStreamEnded } = options
+  const { handleId, readable, send, initialCredit, mapError = () => 'internal', platformCodeOf = errnoOf, onStreamFailed, onStreamEnded } = options
   const reader = readable.getReader()
   let credit = initialCredit
   let running = false
@@ -72,7 +77,7 @@ export function createPortPump (options: PortPumpOptions): PortPump {
     if (endSent) return
     endSent = true
     if (code === undefined) { send({ kind: 'end', handleId }); return }
-    const platformCode = code === 'denied' ? undefined : errnoOf(cause)
+    const platformCode = code === 'denied' ? undefined : platformCodeOf(cause)
     send(platformCode === undefined ? { kind: 'end', handleId, code } : { kind: 'end', handleId, code, platformCode })
   }
 

@@ -3,11 +3,12 @@
 // Split out of tab-view.ts, which re-exports every name here.
 import type { WebContents, WebContentsView } from 'electron'
 import { isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
-import { localPartitionFor, partitionAfterFileBlock as fileBlockTarget } from '../local-files/partition.js'
+import { ensureLocalSession } from '../local-files/local-partition.js'
+import { isLocalPartition, localPartitionFor, partitionAfterFileBlock as fileBlockTarget } from '../local-files/partition.js'
 import { appSessionPartition } from './app-session.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
-import { sitePartitionForTab } from '../route/site-routes.js'
+import { ensureSiteSession, sitePartitionForTab } from '../route/site-routes.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 
 /** The `additionalArguments` flag marking a registered app's tab. Spelled
@@ -59,6 +60,16 @@ export function partitionForTab (target: string, choice: TabTunnelChoice | undef
   if (own !== undefined) return own
   // A website whose tunnel state differs from the browser's default keeps its storage apart from the shared session.
   return sitePartitionForTab(origin, choice)
+}
+
+/**
+ * Makes the session of `partition` ready for what is about to run in it: a local-files session to load files, a tunnel profile's session to be held shut until it is
+ * pointed at its front (`../route/site-routes.ts`). A view about to be built wakes the person's extensions in it (`wake` true); a request made with no view, a lookup, leaves them as they are.
+ */
+export function prepareTabPartition (partition: string | undefined, wake: boolean): void {
+  if (partition === undefined) return
+  if (isLocalPartition(partition)) ensureLocalSession(partition)
+  ensureSiteSession(partition, wake)
 }
 
 /** `partitionForTab` for a caller with no tab: the session an address gets from its own entry alone. */
