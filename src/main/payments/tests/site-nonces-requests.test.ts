@@ -1,7 +1,9 @@
 // What a payment, a series and a second transaction of a site are told or made to do when a request of a site holds their address and the person has not answered it: a payment or
 // a series is told at once, with what holds it and where, and a site's transaction waits for it with no clock, as long as the person takes. A hold the chain can end (signed bytes in
 // a pool) is waited for as before.
+import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
+import { documentOf } from '../../../broker/transport/page-leaving.js'
 import type { ProviderContext } from '../../standards/standard-router.js'
 import { AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import type { SiteNonceRequest } from '../../wallet/site-nonces.js'
@@ -148,6 +150,29 @@ describe('a second transaction of a site behind a request that is not answered',
     const second = w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab }, gone.signal)
     expect(await waits(second)).toBe(true)
     gone.abort()
+    expect(await codeOf(second)).toBe('closed')
+    expect(w.fixture.sheets).toHaveLength(1)
+    expect(w.seen.unsigned).toBe(0)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+    sheet.answer('reject')
+    expect(await codeOf(first)).toBe('denied')
+  })
+
+  it.each([
+    ['reloads', 'did-navigate'],
+    ['crashes', 'render-process-gone'],
+    ['is closed', 'destroyed']
+  ])('ends when the page that asked %s, as it does when the page cancels, and takes nothing while the first sheet stays open', async (_how, event) => {
+    const w = await world(7)
+    const first = w.send()
+    const sheet = await nextSheet(w.fixture)
+    // The call's own end is the end of the document that asked (broker/transport/page-leaving.ts): a page that stays in its document (a hash change) ends nothing.
+    const tab = new EventEmitter()
+    const second = w.fixture.call('ETH_0_1', 'signTransaction', [site], { tab: w.tab }, documentOf(tab).signal)
+    expect(await waits(second)).toBe(true)
+    tab.emit('did-navigate-in-page')
+    expect(await waits(second)).toBe(true)
+    tab.emit(event)
     expect(await codeOf(second)).toBe('closed')
     expect(w.fixture.sheets).toHaveLength(1)
     expect(w.seen.unsigned).toBe(0)
