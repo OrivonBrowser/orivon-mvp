@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ConnectedInside, ProxyInside, ReachRefused } from '../connection-watch.js'
+import { ConnectedInside, ProxyInside, ReachRefused } from '../../../route/public-read/connection-watch.js'
 import { MAX_PAGE_BYTES, MAX_PAGE_TEXT, MAX_REDIRECTS } from '../limits.js'
 import { LONE_SURROGATE } from '../page-text.js'
 import { PageFailure, readPage } from '../read-page.js'

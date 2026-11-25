@@ -2,9 +2,7 @@
 // back, forward, reload, and asking a page to leave HTML fullscreen. Functions
 // over the tab lookup TabManager gives them, so none of it holds tab state.
 import type { WebContents } from 'electron'
-import { parseOmniboxInput } from '../browsing/omnibox.js'
-import { isDevEthName } from '../dev/eth-resolver.js'
-import { isNameOutsideDns } from '../route/outside-dns.js'
+import { typedAddress } from '../browsing/typed-address.js'
 import { aliasToInternal, viewSourceTarget } from '../pages/internal-aliases.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
@@ -123,7 +121,6 @@ export function reloadTab (env: NavigationEnv, id: string): void {
 /** Rejected omnibox input (a dangerous scheme, or empty) never reaches `loadURL` -- it falls back
  * to a plain blank page, never the dashboard (BLANK_URL's own doc), so a bad paste is visible and safe. */
 function resolveTarget (env: NavigationEnv, rawInput: string): string {
-  const result = parseOmniboxInput(rawInput, isDevEthName, env.searchUrl, isNameOutsideDns)
-  if (result.kind === 'reject') return BLANK_URL
-  return env.gatewayTarget?.(result.url) ?? result.url
+  const result = typedAddress(rawInput, env.searchUrl, env.gatewayTarget)
+  return result.kind === 'reject' ? BLANK_URL : result.url
 }

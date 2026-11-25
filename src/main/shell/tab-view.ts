@@ -9,10 +9,7 @@ import { localFileKey, originFromUrl } from '../../broker/policy/origin.js'
 import { faviconOnCommit, faviconOnFailedLoad } from '../browsing/favicon.js'
 import { knownIcon } from '../history/favicon-host.js'
 import type { TabRecord } from './tab-types.js'
-import { ensureLocalSession } from '../local-files/local-partition.js'
-import { ensureSiteSession } from '../route/site-routes.js'
 import { offersPrivateWindow } from '../route/tab-tunnel.js'
-import { isLocalPartition } from '../local-files/partition.js'
 import { showContextMenu } from './context-menu.js'
 import { pageMenuItems } from './page-menu-items.js'
 import { forgetNavigation, leaveAllowed } from './leave-page-prompt.js'
@@ -47,7 +44,7 @@ import { wireSignInIdentity } from './sign-in-identity-tab.js'
 import { watchAppTab } from './app-tab-watch.js'
 import { wireTabSignals } from './tab-signals.js'
 import { readableNow } from '../reader/reader-signal.js'
-import { APP_TAB_FLAG, appTabArgsFor, appTabFlagChanged, appTabOrigins, appTabViews, dashboardViews, partitionAfterFileBlock, partitionChanged, partitionChangedByPage, partitionForTab } from './tab-partition.js'
+import { APP_TAB_FLAG, appTabArgsFor, appTabFlagChanged, appTabOrigins, appTabViews, dashboardViews, partitionAfterFileBlock, partitionChanged, partitionChangedByPage, partitionForTab, prepareTabPartition } from './tab-partition.js'
 import { noteTabVisit } from './tab-tunnel-facts.js'
 import { isWebsitePageOfApp } from './app-session.js'
 import { isWebContentReady } from '../startup/web-ready.js'
@@ -123,8 +120,7 @@ export function makeTabView (preload: string, partition: string | undefined, add
   // Only the shell's own pages carry a backing colour (above): a view without one is for the web, and the gate in
   // ../startup/web-ready.ts must have kept every path to it shut. This is the tripwire for a path it missed.
   if (opts.backgroundColor === undefined && !isWebContentReady()) console.error('[startup] web view made before web content may load')
-  if (partition !== undefined && isLocalPartition(partition)) ensureLocalSession(partition)
-  if (partition !== undefined) ensureSiteSession(partition)
+  prepareTabPartition(partition, true)
   const view = new WebContentsView({ webPreferences: tabWebPreferences(preload, partition, additionalArguments) })
   if (opts.backgroundColor !== undefined) {
     view.setBackgroundColor(opts.backgroundColor)

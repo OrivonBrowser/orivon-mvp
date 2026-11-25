@@ -297,10 +297,28 @@ export class ProtocolAddresses {
       if (learned === undefined) return parsed.pathname === '/' && tail === '' ? served.name : `${served.name}${parsed.pathname}${tail}`
       return `${learned}://${served.name}${parsed.pathname}${tail}`
     }
-    if (served !== undefined) return `${served.namespace.slice(0, -1)}://${served.name}${parsed.pathname}${tail}`
+    return this.schemeAddressIn(parsed, served) ?? url
+  }
+
+  /** `https://<label>.ipfs.orivon/x` and the endpoint form `https://ipfs.orivon/<name>/x` as `ipfs://<name>/x`: the part of `displayUrl` that is a scheme's own address. Undefined for any other URL, a top-level-domain name's included. */
+  schemeAddressOf (url: string): string | undefined {
+    let parsed: URL
+    try {
+      parsed = new URL(url)
+    } catch {
+      return undefined
+    }
+    if (parsed.protocol !== 'https:' || parsed.port !== '') return undefined
+    return this.schemeAddressIn(parsed, this.servedName(parsed.hostname))
+  }
+
+  /** `schemeAddressOf` for a parsed https address with no port, whose host is `served`. */
+  private schemeAddressIn (parsed: URL, served: ServedName | undefined): string | undefined {
+    const tail = `${parsed.search}${parsed.hash}`
+    if (served !== undefined) return served.namespace.endsWith(':') ? `${served.namespace.slice(0, -1)}://${served.name}${parsed.pathname}${tail}` : undefined
     const scheme = this.schemeEndpoint(parsed.hostname)
     const endpoint = /^\/([^/]+)(\/.*)?$/.exec(parsed.pathname)
-    if (scheme === undefined || endpoint === null) return url
+    if (scheme === undefined || endpoint === null) return undefined
     const [, name = '', path = '/'] = endpoint
     return `${scheme}://${name}${path}${tail}`
   }

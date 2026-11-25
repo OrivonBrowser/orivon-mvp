@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest'
 import type { PinnedEndpoint } from '../../../route/name-relay/pinned-endpoint.js'
 import { RelayRefusal } from '../../../route/name-relay/relay-failures.js'
 import type { RelayHostLookup } from '../../../route/name-relay/relay-lookup.js'
-import { createConnectLedger } from '../connection-watch.js'
-import { createPinnedRoad } from '../pinned-road.js'
+import { createConnectLedger } from '../../../route/public-read/connection-watch.js'
+import { createPinnedRoad } from '../../../route/public-read/pinned-road.js'
 import { readPage } from '../read-page.js'
 import type { PageFailure } from '../read-page.js'
-import { createReadRoute } from '../read-route.js'
-import type { ReadRouteDeps } from '../read-route.js'
+import { createReadRoute } from '../../../route/public-read/read-route.js'
+import type { ReadRouteDeps } from '../../../route/public-read/read-route.js'
 
 const never = new AbortController().signal
 const A = '93.184.216.34'
@@ -110,6 +110,15 @@ describe('while the name relay runs and the request does not leave by a tunnel',
     expect(web.pinnedSent).toEqual([PAGE])
     expect(web.ordinarySent, 'the ordinary road made no request').toEqual([])
     expect(web.proxyAsked, 'the session\'s proxy is not asked about').toEqual([])
+  })
+
+  it('asks the relay about the address as http when the read is over http, and pins the name for its own port', async () => {
+    const web = world({ 'pages.example': [A] })
+    const route = web.route(undefined, 'http')
+    expect(await route.fence.resolveHost('pages.example')).toEqual([A])
+    expect(web.relayed).toEqual(['pages.example http://pages.example/'])
+    expect((await route.send('http://pages.example/article')).status).toBe(200)
+    expect(web.pins).toEqual([['pages.example', 80, A]])
   })
 
   it('takes the pinned road for a request that leaves by the direct session as well as for the ordinary one', async () => {

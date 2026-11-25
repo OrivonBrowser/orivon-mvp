@@ -13,6 +13,7 @@ import type { BrokerFsMethods } from './fs-contracts.js'
 import type { BrokerWebMethods } from './web-context-contracts.js'
 import type { BrokerEmbedMethods } from './embed-contracts.js'
 import type { BrokerSecretsMethods } from './secrets-contracts.js'
+import type { BrokerPresenceGrants } from './presence-grant-contracts.js'
 import type { PickedPath } from './grants/picked-path-ledger.js'
 import type { DialSecure, FailableSecureTcpSocket } from './secure-dial-contracts.js'
 import type {
@@ -39,6 +40,7 @@ export type { BrokerWebMethods, WebContextHost } from './web-context-contracts.j
 export type { BrokerEmbedMethods } from './embed-contracts.js'
 export type { CreateBrokerOptions } from './broker-options.js'
 export type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
+export type { BrokerFetchMethods, BrokerPresenceGrants, FetchSlot } from './presence-grant-contracts.js'
 export type { PickedPath } from './grants/picked-path-ledger.js'
 
 /**
@@ -196,7 +198,7 @@ export type ProxyProbe = (url: string) => Promise<boolean>
  * build steps) call. An app can reach `app`/`net`/`fs`; it can never reach
  * these three, because nothing wires `orivon.*` to them.
  */
-export interface Broker {
+export interface Broker extends BrokerPresenceGrants {
   readonly app: {
     manifest(origin: string): Promise<Manifest>
     /** What was ACTUALLY granted -- read from the ledger, never the manifest. */
@@ -334,8 +336,6 @@ export interface Broker {
   readonly embed: BrokerEmbedMethods
   /** `BrokerSecretsMethods` -- ./secrets-contracts.js, alongside `Keychain`. ADR-0033. */
   readonly secrets: BrokerSecretsMethods
-  /** ADR-0058, `orivon.trust`'s broker half: only the grant check. The lookup runs in `src/main/`, which the broker never imports. */
-  readonly trust: { requireScoreGrant(origin: string): void }
   /** `orivon.use`: the plan, the grants and the call checks of standard codes (./use-contracts.ts). */
   readonly use: BrokerUseMethods
   /**

@@ -7,6 +7,7 @@
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { BindScope, CapabilityRequest, PaymentRequest, SecureConnectOptions } from '../../contracts/index.js'
 import type { MakeCodeStream } from './main-world-code-stream.js'
+import type { MakeFetch } from './main-world-fetch.js'
 import type { MakeStreamBuilders, StreamBuilders } from './main-world-streams.js'
 import type {
   CallSiteMethods, MainWorldBridge, MainWorldDirectoryBridge, MainWorldFile, MainWorldWebContextBridge, OrivonLimits
@@ -71,6 +72,12 @@ export function installOrivon (
     if (streams === undefined) throw toOrivonError('denied', { message: 'orivon: the stream builders are unavailable in this page' })
     return streams
   }
+  const fetchKey = Symbol.for('orivon.fetch')
+  /** The builder of `orivon.fetch`, taken from the slot `./main-world-fetch.ts`'s `installFetchBuilder` left, as the stream builders are. Absent (the child host, a failed install), `orivon.fetch` rejects `unavailable`, as a Worker's does. */
+  const makeFetch = Reflect.getOwnPropertyDescriptor(target, fetchKey)?.value as MakeFetch | undefined
+  Reflect.deleteProperty(target, fetchKey)
+  let pageFetch: (input: unknown, init?: unknown) => Promise<unknown> = async () => { throw toOrivonError('unavailable', { message: 'orivon: fetch is unavailable here' }) }
+  try { if (typeof makeFetch === 'function' && streams !== undefined) pageFetch = makeFetch({ toOrivonError, callRevived, open: bridge.fetchOpen, creditedReadable: streams.creditedReadable }, limits) } catch { /* no fetch builder; orivon.fetch refuses */ }
 
   /** `fsOpen`'s counterpart to `buildSocket`/`buildUdpSocket` -- request/reply round trips, no port; each nested closure needs its own `callRevived` since any one can reject independently. */
   function buildFile (f: Awaited<ReturnType<typeof bridge.fsOpen>>): MainWorldFile {
@@ -457,6 +464,7 @@ export function installOrivon (
       mark: guarded(async (of: string) => await callRevived(bridge.trustMark(of)))
     }),
     use: guarded(useCodes),
+    fetch: guarded(pageFetch),
     pay: guarded(async (request: unknown) => buildPayment(await callRevived(bridge.payRequest(payRequestCopy(request))))),
     web: Object.freeze({
       openContext: guarded(async (origin: string, options?: { width?: number, height?: number }) => buildWebContext(await callRevived(bridge.webOpenContext({ origin, ...options })))),

@@ -1,6 +1,6 @@
 // Tied to Electron through the events of the `WebContents` it wires.
 import type { WebContents } from 'electron'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { loadTarget } from '../browsing/load-target.js'
 import { isNavigationHeld } from './navigation-hold.js'
 
 /** What opens a link to an ENS gateway address as the `.eth` name it stands for (./eth-gateway-redirect.ts). */
@@ -20,15 +20,14 @@ export function loadServedAddresses (wc: WebContents, isInternalPage: () => bool
       event.preventDefault()
       return
     }
-    const served = BUILTIN_ADDRESSES.servedUrl(event.url)
-    const replacement = served === undefined ? gateway?.target(event.url) : undefined
-    if (served === undefined && replacement === undefined) return
+    const target = loadTarget(event.url, gateway === undefined ? undefined : (url) => gateway.target(url))
+    if (target.by === 'as-written') return
     // A prevented event does not stop this listener, and a load from here is
     // one the hold never sees.
     const refused = event.defaultPrevented || isNavigationHeld(wc)
     event.preventDefault()
     if (refused) return
-    if (served !== undefined) void wc.loadURL(served)
-    else if (replacement !== undefined) gateway?.open(replacement)
+    if (target.by === 'served') void wc.loadURL(target.url)
+    else gateway?.open(target.url)
   })
 }

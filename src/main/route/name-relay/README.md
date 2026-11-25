@@ -68,7 +68,7 @@ host that carried one would add a direct road; only a name or an IP literal and 
 name up again and may get another address than the one the caller cleared. So the relay looks the name up once (`relayLookup`),
 the caller judges every address it returns, and the pinned endpoint connects to the address the caller pinned, through the proxy
 the system names for the URL, as the relay does. The callers are a tab's icon ([`../../browsing/favicon-fetch.ts`](../../browsing/favicon-fetch.ts)),
-a CCIP-Read gateway and the page reader ([`../../standards/web-fetch/pinned-road.ts`](../../standards/web-fetch/pinned-road.ts)), which with the relay running
+a CCIP-Read gateway and the page reader ([`../public-read/pinned-road.ts`](../public-read/pinned-road.ts)), which with the relay running
 reads a page through a proxy on this computer, a road it refuses while the relay is off. The endpoint is a listener of its own with its own secret and never looks a
 name up; a host and port with no pin, or an expired one, is refused (`unpinned`) and nothing is sent. A redirect is a new host
 and port, so the caller looks it up and pins it before it follows. Callers switch to this path only while the relay runs: with

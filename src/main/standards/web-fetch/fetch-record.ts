@@ -2,7 +2,7 @@
 // beyond the website, a header or a word of the page. It lives in memory for the run and is bounded; the report states it as counts.
 import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
 import { MAX_RECORDED_READS } from './limits.js'
-import type { ReadRoad } from './proxy-road.js'
+import type { ReadRoad } from '../../route/public-read/proxy-road.js'
 
 /** How a read ended: a fixed word, so a report can say it without saying anything the page or the caller wrote. */
 export type ReadOutcome =
