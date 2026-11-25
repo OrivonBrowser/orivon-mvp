@@ -13,7 +13,7 @@ import { explainBlock } from './explain-view.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { seriesBody } from './series-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asStrip, CANCEL_LABEL, confirmButtonText, escapeOn, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asPanelHeight, asStrip, CANCEL_LABEL, confirmButtonText, escapeOn, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -383,6 +383,12 @@ export const confirmSheetPage: OverlayPage = {
           showing = { ...showing, room }
           bound(room)
         }
+      }
+      const resized = asPanelHeight(event)
+      if (resized !== undefined && resized.id === showing.id && showing.panel !== undefined) {
+        // The window gave the sheet another height: the bands keep their rows and the panel's box takes the difference. What is drawn again later keeps it.
+        showing = { ...showing, panel: { ...showing.panel, height: resized.height } }
+        root.style.setProperty('--cs-height', `${String(resized.height)}px`)
       }
       const camera = asCamera(event)
       if (camera !== undefined && camera.id === showing.id && showing.panel !== undefined && showing.body.kind === 'integration') {

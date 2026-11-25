@@ -1,13 +1,16 @@
-// Where an Account's panel may sit inside the confirmation sheet, worked out in main from the spec and the sheet's own bounds. The
-// sheet that carries a panel has a fixed height and fixed bands (the asker and facts at the top, the buttons at the foot), so the
-// panel's rectangle never depends on what the page measured or on text a payload wrote. What the page reports of its body is only
-// narrowed by this, never widened. Pure, no Electron.
+// Where an Account's panel may sit inside the confirmation sheet, worked out in main from the spec, the window and the sheet's own bounds.
+// The sheet that carries a panel is as tall as the window leaves it (between a least and a most height) and has fixed bands (the asker
+// and facts at the top, the buttons at the foot); the panel takes every pixel between them. So the panel's rectangle never depends on what
+// the page measured or on text a payload wrote. What the page reports of its body is only narrowed by this, never widened. Pure, no Electron.
 import type { ConfirmSpec } from './confirm-spec.js'
 import type { PanelBox } from './panel-seam.js'
 
-/** The sheet's width and its fixed height while a panel is drawn, in CSS pixels. */
+/** The sheet's width while a panel is drawn, in CSS pixels. */
 export const PANEL_SHEET_WIDTH = 800
+/** The least height of a sheet that carries a panel, and the height the band of the asker and the facts is worked out on. */
 export const PANEL_SHEET_HEIGHT = 600
+/** The most height it grows to when the window has the room: everything above `PANEL_SHEET_HEIGHT` goes to the panel, so a code the person must scan from the screen fits. */
+export const PANEL_SHEET_MAX_HEIGHT = 820
 /** The sheet's side padding, the row of small caps over the panel, and the foot that holds the buttons. */
 export const SIDE_PX = 18
 export const LABEL_PX = 30
@@ -21,7 +24,7 @@ const AREA_EDGE_PX = 8
 /** The gap kept between the panel and everything the shell draws, taken after the rectangle is rounded inwards. */
 export const GAP_PX = 3
 
-/** What the page lays out, handed to it by main: the fixed rows of the sheet that carries a panel. */
+/** What the page lays out, handed to it by main: the fixed rows of the sheet that carries a panel and the height of the sheet, which follows the window. */
 export interface PanelBands {
   readonly top: number
   readonly label: number
@@ -125,7 +128,7 @@ export const SHEET_MIN_PX = 260
 
 /**
  * The tallest the sheet that carries no panel may be in a window whose content is `content` tall, with `chrome` of it above the tab area:
- * the room the overlay host leaves a centred view (the area less its edges), at most the sheet's full height and at least the floor. The
+ * the room the overlay host leaves a centred view (the area less its edges), at most `PANEL_SHEET_HEIGHT` and at least the floor. The
  * page bounds the sheet to it, so a long statement scrolls only its rows and the headline, the pill and the two buttons stay in view. It is
  * worked out from the window alone, never from the sheet's own height, which would make the page's size report chase itself.
  */
@@ -134,13 +137,25 @@ export function roomForSheet (content: number, chrome: number): number {
   return Math.round(Math.max(SHEET_MIN_PX, Math.min(PANEL_SHEET_HEIGHT, Number.isFinite(room) ? room : PANEL_SHEET_HEIGHT)))
 }
 
-/** Whether a window whose content is `content` tall, with `chrome` of it above the tab area, leaves the sheet its full height and the room the overlay host keeps to the area's edges. */
+/** Whether a window whose content is `content` tall, with `chrome` of it above the tab area, leaves the sheet its least height and the room the overlay host keeps to the area's edges. */
 export function roomForPanelSheet (content: number, chrome: number): boolean {
   return content - chrome - 2 * AREA_EDGE_PX >= PANEL_SHEET_HEIGHT
 }
 
-export function bandsOf (spec: ConfirmSpec): PanelBands {
-  return { top: topBand(spec), label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT }
+/**
+ * How tall the sheet that carries a panel is in a window whose content is `content` tall, with `chrome` of it above the tab area: the room the
+ * overlay host leaves a centred view, at least `PANEL_SHEET_HEIGHT` and at most `PANEL_SHEET_MAX_HEIGHT`; null when the window leaves less than the
+ * least, so the sheet draws the shell's own body. Like `roomForSheet` it comes from the window alone, never from what the page measured, so a page
+ * that lays itself out to it does not make the height it reports chase itself.
+ */
+export function panelSheetHeight (content: number, chrome: number): number | null {
+  if (!roomForPanelSheet(content, chrome)) return null
+  return Math.round(Math.min(PANEL_SHEET_MAX_HEIGHT, content - chrome - 2 * AREA_EDGE_PX))
+}
+
+/** The bands of a sheet `height` tall (`PANEL_SHEET_HEIGHT` when none is given); the band at the top is the same at every height, so only the panel grows. */
+export function bandsOf (spec: ConfirmSpec, height: number = PANEL_SHEET_HEIGHT): PanelBands {
+  return { top: topBand(spec), label: LABEL_PX, foot: FOOT_PX, height }
 }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -154,7 +169,7 @@ const isBox = (value: unknown): value is PanelBox => {
 /**
  * The rectangle, in the window's content pixels, that the panel may take: what the sheet's page reported for its body (CSS pixels, from
  * the sheet's own origin) times the sheet's zoom factor, rounded inwards with a gap, and narrowed to the room between the bands main
- * computed. Null when nothing was reported, when the sheet is not at its full height (its page has not grown yet, or the window has no
+ * computed. Null when nothing was reported, when the sheet is not the height main computed for it (its page has not grown yet, or the window has no
  * room), or when what is left is too small to be a page. `sheet` is the sheet view's bounds as main reads them.
  */
 export function panelRectFor (sheet: PanelBox, reported: unknown, bands: PanelBands, zoom: number): PanelBox | null {

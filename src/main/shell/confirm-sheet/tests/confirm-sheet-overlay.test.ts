@@ -41,8 +41,8 @@ function ready (spec = SPEC) {
 beforeEach(() => { clock.at = 100_000; cover.up = true; vi.mocked(slotClosed).mockClear() })
 
 describe('the sheet\'s overlay', () => {
-  it('is a centred sheet that takes focus, hides on a tab switch, and may be 600 high and 800 wide inside a margin', () => {
-    expect(confirmSheetOverlay).toMatchObject({ name: 'confirm-sheet', focus: 'take', placement: { kind: 'area', at: 'center', width: 800, margin: 24 }, height: { max: 600 } })
+  it('is a centred sheet that takes focus, hides on a tab switch, and may be 800 wide inside a margin and as tall as the sheet that carries a panel grows', () => {
+    expect(confirmSheetOverlay).toMatchObject({ name: 'confirm-sheet', focus: 'take', placement: { kind: 'area', at: 'center', width: 800, margin: 24 }, height: { max: 820 } })
     expect(confirmSheetOverlay.closeOn).toEqual({ blur: false, tabSwitch: true, navigation: false, layout: false })
   })
 

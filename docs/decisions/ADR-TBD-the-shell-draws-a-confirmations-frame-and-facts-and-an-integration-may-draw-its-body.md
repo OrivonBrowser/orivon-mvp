@@ -43,17 +43,19 @@ of the Account's own host, so it has that host's seal and storage and no other d
 which reads the operation (the code, the facts the decoder read, the operation id, and no who-asks line, site, score or
 on-behalf-of), rejects, says what height it would like, and hears that the confirmation is ending. Rejecting can only refuse.
 
-A sheet that carries a panel does not follow its content. It is 600 pixels high with a foot of 84 pixels that holds the buttons,
-and main works out the rest from the spec at fixed row heights: the asker and the facts form one band that scrolls inside itself
-when longer, followed by a line "Shown by <name> (<origin>)" and the box for the panel. The sheet's page reports that box;
+A sheet that carries a panel does not follow its content. Its height is the one main works out from the window alone, as tall as
+the window leaves it between 600 and 820 pixels, with a foot of 84 pixels that holds the buttons, and main works out the rest from
+the spec at fixed row heights: the asker and the facts form one band that scrolls inside itself when longer (capped as on a sheet of 600
+pixels, so the extra height is never theirs), followed by a line "Shown by <name> (<origin>)" and the box for the panel, which takes
+every pixel the sheet has beyond the bands, so a code the person must scan from the screen fits. The sheet's page reports that box;
 main multiplies it by the sheet's zoom factor, rounds it inward with a gap, cuts it back to the room between its own bands and
-hides the panel unless the sheet is at its full height. The rectangle is worked out again on every move and resize. The buttons
+hides the panel unless the sheet is the height main worked out for it. The height and the rectangle are worked out again on every move and resize. The buttons
 therefore never move while a panel is present: the panel scrolls inside its rectangle, the sheet does not follow `setHeight`, and
 each `setHeight`, each key typed in the panel and each change of the rectangle restarts the guard and disarms the first press of a
 pair, so a panel that shrinks itself on its first click cannot put Confirm under a pointer already on its way to the second.
 The keyboard stays with the sheet until the panel is clicked. A Tab typed in the panel is taken by the browser before the panel's page
 sees it and moves focus round the panel's own controls, so no Tab reaches Confirm or Reject; Escape gives the keyboard back to the sheet's
-frame, which is the way out for a person using the keyboard. When the window is too short for the sheet at its full height, or the
+frame, which is the way out for a person using the keyboard. When the window is too short for the sheet at its least height, or the
 origin holds what an Account's origin may not, the sheet draws the shell's own body.
 
 ### Why this is weaker than the question panel, and what makes up for it
@@ -144,8 +146,8 @@ thing the person has to trust.
   by any later surface that must stand alone over a tab.
 - An Account's panel is drawn only for the Account that signs, so another kind of integration that wants a body
   needs its own decision.
-- The sheet that carries a panel is a fixed 600 pixels high and needs a window whose page area holds that; in a shorter
-  window the shell's own body is drawn.
+- The sheet that carries a panel is at least 600 pixels high, as tall as the window leaves it up to 820, and needs a window
+  whose page area holds the least; in a shorter window the shell's own body is drawn.
 
 ## Reversibility
 

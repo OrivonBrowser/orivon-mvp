@@ -10,16 +10,16 @@ import { coverIsUp } from './confirm-cover-overlay.js'
 import { createConfirmGate, type ConfirmGate } from './confirm-gate.js'
 import { createDeviceStrips } from './device-strip.js'
 import { cleanConfirmSpec, needsTwoPresses, viewOf, type ConfirmAnswer, type ConfirmPhase, type ConfirmSpec, type ConfirmView, type FailureKind } from './confirm-spec.js'
-import { PANEL_SHEET_HEIGHT, roomForPanelSheet, roomForSheet, SHEET_MIN_PX } from './panel-layout.js'
+import { PANEL_SHEET_MAX_HEIGHT, panelSheetHeight, roomForSheet, SHEET_MIN_PX } from './panel-layout.js'
 import { createPanelPlacement } from './panel-placement.js'
 import { paymentCommandOf, paymentPressOf, type PaymentControl } from './payment-body.js'
 
 export const CONFIRM_SHEET_OVERLAY = 'confirm-sheet'
 
-/** The sheet's width, the room it keeps to the sides of the pane it is over, and how tall it may grow. */
+/** The sheet's width, the room it keeps to the sides of the pane it is over, and how tall it may grow: the sheet with no panel stops at its own cap, only a panel's takes the rest. */
 const SHEET_WIDTH = 800
 const SHEET_MARGIN = 24
-const SHEET_HEIGHT = { initial: 420, min: SHEET_MIN_PX, max: PANEL_SHEET_HEIGHT } as const
+const SHEET_HEIGHT = { initial: 420, min: SHEET_MIN_PX, max: PANEL_SHEET_MAX_HEIGHT } as const
 
 interface Held {
   readonly id: string
@@ -187,7 +187,8 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
     const placement = createPanelPlacement({
       parent: window.window,
       viewBounds: () => viewBounds?.() ?? null,
-      roomFor: () => roomForPanelSheet(window.window.getContentSize()[1] ?? 0, window.chromeHeight()),
+      sheetHeight: () => panelSheetHeight(window.window.getContentSize()[1] ?? 0, window.chromeHeight()),
+      resized: (id, height) => { if (id === shownId) send({ type: 'panel-height', id, height }) },
       rearm,
       leave: () => { focusView?.() },
       chooseDevice: async (id, spec) => {
