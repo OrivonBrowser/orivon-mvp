@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { viewOf } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
-import { asCamera, escapeOn, explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, shownByParts, shownByText, UNPROTECTED_LINE, waitingWords } from '../view.js'
+import { asCamera, asPanelHeight, escapeOn, explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, shownByParts, shownByText, UNPROTECTED_LINE, waitingWords } from '../view.js'
 
 const VIEW = {
   id: 'c1',
@@ -212,5 +212,15 @@ describe('the line over an Account\'s panel', () => {
     expect(asCamera({ type: 'camera', id: 'c1', on: true })).toEqual({ id: 'c1', on: true })
     expect(asCamera({ type: 'camera', id: 'c1', on: false })).toEqual({ id: 'c1', on: false })
     for (const bad of [null, 'camera', {}, { type: 'camera', id: 'c1' }, { type: 'camera', id: 1, on: true }, { type: 'camera', id: 'c1', on: 'yes' }, { type: 'camera', id: 'c1', on: true, extra: 1 }, { type: 'strip', id: 'c1', on: true }]) expect(asCamera(bad)).toBeUndefined()
+  })
+})
+
+describe('the height main gives the sheet that carries a panel', () => {
+  it('takes the event main sends when the window changes it, with a height no taller than any window, and nothing else', () => {
+    expect(asPanelHeight({ type: 'panel-height', id: 'c1', height: 820 })).toEqual({ id: 'c1', height: 820 })
+    expect(asPanelHeight({ type: 'panel-height', id: 'c1', height: 600.5 })).toEqual({ id: 'c1', height: 600.5 })
+    const bad = [null, 'panel-height', {}, { type: 'panel-height', id: 'c1' }, { type: 'panel-height', id: 1, height: 700 }, { type: 'panel-height', id: 'c1', height: '700' }, { type: 'panel-height', id: 'c1', height: -1 },
+      { type: 'panel-height', id: 'c1', height: Number.NaN }, { type: 'panel-height', id: 'c1', height: Infinity }, { type: 'panel-height', id: 'c1', height: 2001 }, { type: 'panel-height', id: 'c1', height: 700, extra: 1 }, { type: 'room', id: 'c1', height: 700 }]
+    for (const event of bad) expect(asPanelHeight(event)).toBeUndefined()
   })
 })

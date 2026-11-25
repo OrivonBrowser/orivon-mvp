@@ -123,9 +123,10 @@ body[data-overlay='confirm-sheet'] .cs-confirm.pressed { outline: 2px solid var(
   body[data-overlay='confirm-sheet'] .cs-spinner { animation: none; }
 }
 
-/* A sheet that carries an Account's panel has a fixed height and fixed bands, all handed over by main: the asker and the facts on top
-   (scrolling inside their band when longer), a line saying whose page this is, the box the panel is laid over, and the buttons in a
-   foot that never moves. Nothing in the panel or in a payload changes where Reject and Confirm are. */
+/* A sheet that carries an Account's panel has the height main works out from the window and fixed bands, all handed over by main: the asker
+   and the facts on top (scrolling inside their band when longer), a line saying whose page this is, the box the panel is laid over, which
+   takes every pixel the height has beyond the bands, and the buttons in a foot that never moves. Nothing in the panel or in a payload changes
+   where Reject and Confirm are. */
 body[data-overlay='confirm-sheet'] .cs[data-panel] { display: grid; grid-template-rows: var(--cs-top) var(--cs-label) minmax(0, 1fr) var(--cs-foot); height: var(--cs-height); max-height: none; overflow: hidden; }
 body[data-overlay='confirm-sheet'] .cs[data-panel] > * { min-height: 0; }
 body[data-overlay='confirm-sheet'] .cs-top { display: flex; flex-direction: column; overflow-y: auto; }
