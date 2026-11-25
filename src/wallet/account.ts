@@ -102,6 +102,8 @@ export type RemoveResult = { readonly ok: true } | Refused
  */
 export interface CallScope {
   readonly serving?: object
+  /** Ends this call when it fires, as the end of the call it serves does: the person's Cancel on the sheet that waits for the Account, or the call the question is asked for ending. */
+  readonly signal?: AbortSignal
 }
 
 /**

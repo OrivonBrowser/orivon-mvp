@@ -7,9 +7,10 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createUseCapability } from '../../capabilities/use.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
 import type { CodeGrantAnswer, CodeGrantCaller, UseCall } from '../../use-contracts.js'
+import { NO_BUDGET } from '../../../main/channels.js'
 import { handleControlRequest } from '../ipc.js'
 import type { CompatHandler, CompatTools, CompatWaiter, ControlCtx } from '../control-ctx.js'
-import { COMPAT_ASK_MS, dispatchCompat } from '../dispatch/compat.js'
+import { dispatchCompat } from '../dispatch/compat.js'
 import type { CompatControlMethod } from '../dispatch/compat.js'
 import { APP, OTHER, envelope, fakePortPair, fakeTransport, frameFor, NO_FRAME, stubBroker, subframeFor } from './ipc.test-helpers.js'
 
@@ -208,39 +209,62 @@ describe('the handler\'s reach', () => {
     expect(outcomes).toEqual(['limit'])
   })
 
-  it('cuts a shim\'s question at COMPAT_ASK_MS on its own clock, before the request\'s budget runs out', async () => {
-    const w = world()
-    const clocks: number[] = []
-    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => { clocks.push(ms); return AbortSignal.abort() })
+  it('does not cut a shim\'s question by any clock of the browser\'s: it waits for the person as long as they take, and for a request that sent no budget until they answer', async () => {
+    vi.useFakeTimers()
     try {
+      const w = world()
+      const timeout = vi.spyOn(AbortSignal, 'timeout')
+      let answer: (value: CodeGrantAnswer) => void = () => {}
+      const outcomes: string[] = []
       const ctx = ctxWith({
-        askCodeGrant: async (_origin, _plan, _caller, signal) => await new Promise<CodeGrantAnswer>((_resolve, reject) => { if (signal.aborted) reject(new Error('aborted')) }),
-        handler: async (_origin, _request, tools) => ({ ok: true, result: await tools.ask(['ETH_0_1'], ['addresses']).then(() => 'answered', (error: { code: string }) => error.code) })
+        askCodeGrant: async () => await new Promise<CodeGrantAnswer>((resolve) => { answer = resolve }),
+        handler: async (_origin, _request, tools) => {
+          await tools.ask(['ETH_0_1'], ['addresses']).then(() => outcomes.push('answered'), (error: { code: string }) => outcomes.push(error.code))
+          return { ok: true, result: outcomes[0] ?? null }
+        }
       })
-      const response = await handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 240_000), w.transport, undefined, ctx)
-      expect(clocks).toContain(COMPAT_ASK_MS)
-      expect(response).toMatchObject({ ok: true, result: { result: 'denied' } })
+      let response: unknown
+      const running = handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, NO_BUDGET), w.transport, undefined, ctx).then((value) => { response = value })
+      await vi.advanceTimersByTimeAsync(6 * 60 * 60_000)
+      expect(response, 'six hours passed and the question was still open').toBeUndefined()
+      expect(timeout).not.toHaveBeenCalled()
+      answer(allow('ETH_0_1', ['addresses']))
+      await running
+      expect(response).toMatchObject({ ok: true, result: { result: 'answered' } })
     } finally {
-      timeout.mockRestore()
+      vi.useRealTimers()
     }
   })
 
-  it('gives a notice the question\'s clock and the page\'s own end: its signal aborts at COMPAT_ASK_MS, and when the page stops waiting', async () => {
+  it('ends a shim\'s question when the page stops waiting, for a request that set a budget of its own, as a refusal of the browser and not a decline', async () => {
     const w = world()
-    const clocks: number[] = []
-    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms: number) => { clocks.push(ms); return AbortSignal.abort() })
+    const ctx = ctxWith({
+      askCodeGrant: async (_origin, _plan, _caller, signal) => await new Promise<CodeGrantAnswer>((_resolve, reject) => { signal.addEventListener('abort', () => { reject(new Error('aborted')) }, { once: true }) }),
+      handler: async (_origin, _request, tools) => ({ ok: true, result: await tools.ask(['ETH_0_1'], ['addresses']).then(() => 'answered', (error: { code: string }) => error.code) })
+    })
+    const response = await handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 30), w.transport, undefined, ctx)
+    expect(response).toMatchObject({ ok: false, code: 'timeout' })
+  })
+
+  it('gives a notice the page\'s own end and no clock: its signal is the one the page stops waiting on, and nothing aborts it while the page waits', async () => {
+    vi.useFakeTimers()
     try {
-      const ctx = ctxWith({ handler: async (_origin, _request, tools) => ({ ok: true, result: tools.noticeSignal().aborted }) })
-      const response = await handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 240_000), w.transport, undefined, ctx)
-      expect(clocks).toContain(COMPAT_ASK_MS)
-      expect(response).toMatchObject({ ok: true, result: { result: true } })
+      const w = world()
+      const timeout = vi.spyOn(AbortSignal, 'timeout')
+      let signal: AbortSignal | undefined
+      const waiting = ctxWith({ handler: async (_origin, _request, tools) => { signal = tools.noticeSignal(); return await new Promise<never>(() => {}) } })
+      void handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, NO_BUDGET), w.transport, undefined, waiting)
+      await vi.advanceTimersByTimeAsync(6 * 60 * 60_000)
+      expect(signal?.aborted).toBe(false)
+      expect(timeout).not.toHaveBeenCalled()
     } finally {
-      timeout.mockRestore()
+      vi.useRealTimers()
     }
-    let signal: AbortSignal | undefined
-    const waiting = ctxWith({ handler: async (_origin, _request, tools) => { signal = tools.noticeSignal(); return await new Promise<never>(() => {}) } })
-    await handleControlRequest(w.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 30), w.transport, undefined, waiting)
-    expect(signal?.aborted).toBe(true)
+    let ended: AbortSignal | undefined
+    const stopped = ctxWith({ handler: async (_origin, _request, tools) => { ended = tools.noticeSignal(); return await new Promise<never>(() => {}) } })
+    const other = world()
+    await handleControlRequest(other.broker, frameFor(APP), envelope('compat.ethereum', { method: 'x' }, 30), other.transport, undefined, stopped)
+    expect(ended?.aborted).toBe(true)
   })
 
   const CONNECT_CODES = ['ETH_0_1', 'ETH_NET_0_1_READONLY']

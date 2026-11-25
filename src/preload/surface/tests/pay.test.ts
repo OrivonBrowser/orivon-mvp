@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_BUDGET } from '../../../main/channels.js'
 
 // ./pay.ts's closures run in the isolated world: the click check, one `pay.request` round trip, then the `pay.status` watch.
 const invoke = vi.fn()
@@ -39,7 +40,7 @@ describe('payRequestBridge: the click', () => {
 })
 
 describe('payRequestBridge: the round trip and the watch', () => {
-  it('sends the request alone, with the question budget, then polls from the status it last read until paid', async () => {
+  it('sends the request alone, with no budget of the page, then polls from the status it last read until paid', async () => {
     invoke
       .mockResolvedValueOnce(ok({ id: 'pay_1' }))
       .mockResolvedValueOnce(ok({ status: 'asking' }))
@@ -50,7 +51,7 @@ describe('payRequestBridge: the round trip and the watch', () => {
     await expect(payment.done).resolves.toEqual(RECEIPT)
     await expect(payment.closed).resolves.toBeUndefined()
     expect(sent()).toEqual([
-      expect.objectContaining({ method: 'pay.request', payload: { request: REQUEST }, timeoutMs: TIMEOUT_MS.payAsk }),
+      expect.objectContaining({ method: 'pay.request', payload: { request: REQUEST }, timeoutMs: NO_BUDGET }),
       expect.objectContaining({ method: 'pay.status', payload: { id: 'pay_1' }, timeoutMs: TIMEOUT_MS.payStatus }),
       expect.objectContaining({ method: 'pay.status', payload: { id: 'pay_1', since: 'asking' } }),
       expect.objectContaining({ method: 'pay.status', payload: { id: 'pay_1', since: 'paying' } })

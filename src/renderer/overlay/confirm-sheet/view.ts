@@ -105,7 +105,7 @@ export function isConfirmView (value: unknown): value is ConfirmView {
     typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
-    PHASES.includes(value['phase']) && optionalString(value['failure']) && isFailureKind(value['failureKind']) && optionalString(value['note']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
+    PHASES.includes(value['phase']) && optionalString(value['failure']) && isFailureKind(value['failureKind']) && optionalString(value['note']) && (value['cancellable'] === undefined || value['cancellable'] === true) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
     (value['unprotected'] === undefined || value['unprotected'] === true) && optionalString(value['agentWords']) && (value['explained'] === undefined || isExplained(value['explained']))
 }
 
@@ -177,6 +177,18 @@ export function askerScoreText (level: number | null, provider: string | undefin
 
 /** The word on the button that refuses. */
 export const REJECT_LABEL = 'Reject'
+
+/** The word on the button that stops the Account's work once the sheet waits for it. */
+export const CANCEL_LABEL = 'Cancel'
+
+/**
+ * What Escape does on the sheet. While the Account works it is the person's Cancel when the sheet offers one, so a key reaches what a click does, and nothing when it
+ * does not, so the sheet and the wash behind it never leave the screen with the answer still to come. In every other phase the overlay's own Escape closes the sheet as Reject.
+ */
+export function escapeOn (view: Pick<ConfirmView, 'phase' | 'cancellable'> | undefined): 'cancel' | 'keep' | 'close' {
+  if (view?.phase !== 'waiting') return 'close'
+  return view.cancellable === true ? 'cancel' : 'keep'
+}
 
 /** The line over the buttons: it names the two that answer by the words they wear, so it can never send the person to a button that is not there. */
 export function answerNote (view: Pick<ConfirmView, 'confirmLabel'>): string {

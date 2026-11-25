@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { viewOf } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
-import { asCamera, explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, shownByParts, shownByText, UNPROTECTED_LINE, waitingWords } from '../view.js'
+import { asCamera, escapeOn, explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, shownByParts, shownByText, UNPROTECTED_LINE, waitingWords } from '../view.js'
 
 const VIEW = {
   id: 'c1',
@@ -163,6 +163,22 @@ describe('the words of a waiting sheet', () => {
   it('come from a view that takes the line as text and nothing else', () => {
     expect(isConfirmView({ ...VIEW, phase: 'waiting', note: 'Reading alice.eth again...' })).toBe(true)
     for (const bad of [7, null, true, ['x']]) expect(isConfirmView({ ...VIEW, note: bad })).toBe(false)
+  })
+})
+
+describe('what Escape does on the sheet', () => {
+  it('is the person\'s Cancel while a sheet that offers one waits for the account', () => {
+    expect(escapeOn({ phase: 'waiting', cancellable: true })).toBe('cancel')
+  })
+
+  it('does nothing while a sheet with no Cancel waits, so the sheet stays until the account answers', () => {
+    expect(escapeOn({ phase: 'waiting' })).toBe('keep')
+    expect(escapeOn({ phase: 'waiting', cancellable: undefined })).toBe('keep')
+  })
+
+  it('is left to the overlay, which closes the sheet as a Reject, in every other phase, and when nothing is shown', () => {
+    for (const phase of ['ask', 'failed'] as const) expect(escapeOn({ phase, cancellable: true })).toBe('close')
+    expect(escapeOn(undefined)).toBe('close')
   })
 })
 

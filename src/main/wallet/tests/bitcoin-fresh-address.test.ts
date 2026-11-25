@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import type { AccountProvider, CallScope } from '../../../wallet/account.js'
 import { BIP84, ownAddress } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, ownIndexesOf, takeUnusedIndex } from '../../../wallet/address-groups.js'
 import type { TriageState } from '../../../wallet/address-groups.js'
@@ -81,6 +82,20 @@ describe('an index is taken last, once the address is made and judged', () => {
     expect(await mute({ ok: true, publicKey: new Uint8Array(3) })(ACCEPT, NEVER_STOPPED)).toEqual(refusedAs('the new address could not be spelled'))
     expect(taken(triage)).toEqual([])
     expect(triage.state().next).toEqual({ BTC_0_1: 1 })
+  })
+
+  it('asks the Account for the key of the new address under the signal of the request that wants it, so giving up ends the question', async () => {
+    const { service } = await walletFixture()
+    expect(await service.siteAddress(PAYMENTS_PRINCIPAL, 'BTC_0_1')).toMatchObject({ ok: true })
+    const scopes: Array<CallScope | undefined> = []
+    const watched = (entryId: string): AccountProvider | undefined => {
+      const real = service.accountOf(entryId)
+      return real === undefined ? undefined : { ...real, accountGetKey: async (id, request, scope) => { scopes.push(scope); return await real.accountGetKey(id, request, scope) } }
+    }
+    const request = new AbortController()
+    expect(await paymentsFreshBitcoin({ freshAddress: service.freshAddress, accountOf: watched })(ACCEPT, request.signal)).toMatchObject({ ok: true })
+    expect(scopes.length).toBeGreaterThan(0)
+    expect(scopes.every((scope) => scope?.signal === request.signal)).toBe(true)
   })
 
   it('is not taken once the signal has fired, as when the caller gave up before the wallet answered', async () => {

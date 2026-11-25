@@ -126,8 +126,11 @@ export interface Work<T> {
   readonly place: AskPlace
   /** What the signing log records on success, rejection or failure: one line, or one for each signature a single confirmation covers. */
   readonly entry: LogHeader | readonly LogHeader[]
-  /** What the Account does once the person confirmed. */
-  readonly act: () => Promise<{ readonly ok: true, readonly value: T } | { readonly ok: false, readonly reason: AccountRefusal }>
+  /**
+   * What the Account does once the person confirmed. `signal` fires when the work is no longer wanted: the call ended, the person pressed Cancel on the
+   * sheet, or the page left. An answer that comes after it is dropped, so `act` returns `CUT_SHORT` for one instead of judging it.
+   */
+  readonly act: (signal: AbortSignal) => Promise<{ readonly ok: true, readonly value: T } | { readonly ok: false, readonly reason: AccountRefusal }>
   /** Asked once after Confirm and the key check, before `act`. */
   readonly recheck?: Recheck
   /** What the sheet says while `recheck` runs. */
@@ -135,6 +138,9 @@ export interface Work<T> {
   /** Asked after `recheck` (or on its own when there is none), before `act`: false ends the call `denied`. */
   readonly stillHeld?: () => boolean
 }
+
+/** What `act` returns for an answer that came after the work was cut short: never judged, never passed on, never counted against the Account. */
+export const CUT_SHORT = { ok: false, reason: 'rejected' } as const satisfies { readonly ok: false, readonly reason: AccountRefusal }
 
 const RECHECK_FAILED = 'Orivon could not check this send again, so nothing was sent. Try again.'
 const RECHECK_THREW = 'wallet: the check that reads a send\'s name again failed, so the send was not signed'
@@ -179,8 +185,7 @@ const ENDED = Symbol('the call ended')
  * What `recheck` says, a failure of the question itself being words as well. The call ending ends the wait, so a recheck that ignores its signal
  * cannot keep the call, and the entry of the send it holds, alive; a call that ended meanwhile signs nothing.
  */
-async function askedAgain (deps: Pick<SignFlowDeps, 'say'>, recheck: Recheck, context: ProviderContext): Promise<string | undefined> {
-  const { signal } = context
+async function askedAgain (deps: Pick<SignFlowDeps, 'say'>, recheck: Recheck, signal: AbortSignal, context: ProviderContext): Promise<string | undefined> {
   const ended = new Promise<typeof ENDED>((resolve) => {
     if (signal.aborted) resolve(ENDED)
     else signal.addEventListener('abort', () => { resolve(ENDED) }, { once: true })
@@ -201,8 +206,8 @@ async function askedAgain (deps: Pick<SignFlowDeps, 'say'>, recheck: Recheck, co
 export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<T> {
   const { session, context, place } = work
   const sheet: Sheet = place.kind === 'tab'
-    ? deps.openForContents(place.contents, work.spec, { signal: context.signal, ...(session.parties.caller === PAYMENTS_PRINCIPAL && session.parties.internal === true ? { ofPayment: true as const } : {}) })
-    : deps.askAnchored(work.spec, place.payment === true ? { kind: 'internal' } : { kind: 'integration', principal: place.principal })
+    ? deps.openForContents(place.contents, work.spec, { signal: context.signal, cancellable: true, ...(session.parties.caller === PAYMENTS_PRINCIPAL && session.parties.internal === true ? { ofPayment: true as const } : {}) })
+    : deps.askAnchored(work.spec, place.payment === true ? { kind: 'internal' } : { kind: 'integration', principal: place.principal }, { cancellable: true })
   // An anchored sheet takes no signal: the call ending closes it.
   const end = (): void => { sheet.finish() }
   context.signal.addEventListener('abort', end, { once: true })
@@ -212,6 +217,29 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
       deps.log.append({ ...header, at: deps.now(), principal: WALLET_SERVED_INTERNALS.includes(session.principal) || session.principal === NAMES_PRINCIPAL ? session.root : session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
     }
   }
+  // What ends the work after Confirm: the call ending, the person's Cancel, or the page leaving. Each says the same to the Account (its signal) and to the page (the refusal that fits).
+  const working = new AbortController()
+  let interruption: 'cancel' | 'gone' | undefined
+  /** The call has an answer: a Cancel that comes after it is no Cancel. */
+  let over = false
+  let verdict: Error | undefined
+  const endOfWork = (): Error => {
+    if (verdict !== undefined) return verdict
+    if (context.signal.aborted) verdict = fail('closed', 'the call is no longer wanted')
+    else if (interruption === 'cancel') {
+      // The person's Cancel is a refusal like Reject, and the one line the log holds for it, whatever the Account answers later.
+      record('rejected')
+      verdict = fail('denied', 'this call is not allowed')
+    } else verdict = fail('closed', 'the page that asked has left')
+    return verdict
+  }
+  // A line the log cannot take is the call's failure: thrown inside a listener it would be an error nobody catches.
+  const stopped = new Promise<never>((_resolve, reject) => { working.signal.addEventListener('abort', () => { try { reject(endOfWork()) } catch (error) { reject(error) } }, { once: true }) })
+  stopped.catch(() => {})
+  // Whatever the Account is still asked for this call (its key before the signature, a key an answer is checked against) ends with the work, not later.
+  working.signal.addEventListener('abort', () => { session.stop?.() }, { once: true })
+  /** Throws when the person cut the work short or the page left; the call ending has its own checks, which are where they always were. */
+  const uncut = (): void => { if (working.signal.aborted) throw endOfWork() }
   try {
     const answer = await sheet.answer
     if (answer === 'unavailable') throw fail('unavailable', 'no provider can answer this call now')
@@ -221,42 +249,56 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
     }
     if (answer !== 'confirm') throw fail('closed', 'the call is no longer wanted')
     mustBeWanted(context)
-    if (place.kind === 'tab' && !place.stillOn()) throw fail('closed', 'the page that asked has left')
-    const held = await heldKeyState(session)
-    if (held === 'needs-setup') {
-      await sheet.failed(refusalWords('needs-setup'))
-      throw fail('unavailable', 'no provider can answer this call now')
-    }
-    if (held !== 'same') throw fail('unavailable', 'no provider can answer this call now')
-    let words: string | undefined
-    if (work.recheck !== undefined) {
-      sheet.note?.(work.rechecking ?? READING_AGAIN)
-      words = await askedAgain(deps, work.recheck, context)
-      // The lookup can take a while: the page that asked is looked at again before anything it answers is used.
+    void sheet.interrupted?.then((by) => {
+      if (over) return
+      interruption ??= by
+      working.abort()
+    }).catch((error: unknown) => { console.error('[wallet] the sheet\'s interruption could not end the work:', error) })
+    const afterConfirm = async (): Promise<T> => {
+      uncut()
       if (place.kind === 'tab' && !place.stillOn()) throw fail('closed', 'the page that asked has left')
+      const held = await heldKeyState(session)
+      uncut()
+      if (held === 'needs-setup') {
+        await sheet.failed(refusalWords('needs-setup'))
+        throw fail('unavailable', 'no provider can answer this call now')
+      }
+      if (held !== 'same') throw fail('unavailable', 'no provider can answer this call now')
+      let words: string | undefined
+      if (work.recheck !== undefined) {
+        sheet.note?.(work.rechecking ?? READING_AGAIN)
+        words = await askedAgain(deps, work.recheck, AbortSignal.any([context.signal, working.signal]), context)
+        uncut()
+        // The lookup can take a while: the page that asked is looked at again before anything it answers is used.
+        if (place.kind === 'tab' && !place.stillOn()) throw fail('closed', 'the page that asked has left')
+      }
+      if (words !== undefined) {
+        record('failed')
+        await sheet.failed(words, 'browser')
+        throw fail('denied', 'the send no longer holds what the person confirmed')
+      }
+      if (work.stillHeld?.() === false) {
+        saying(deps)(SEND_ENDED_LINE)
+        record('failed')
+        await sheet.failed(SEND_ENDED, 'browser')
+        throw fail('denied', 'the send ended before it was signed')
+      }
+      // The last look before the key is used: whatever was awaited since Confirm may have been the deadline.
+      mustBeWanted(context)
+      uncut()
+      const result = await work.act(working.signal)
+      uncut()
+      if (!result.ok) {
+        record('failed')
+        await sheet.failed(refusalWords(result.reason))
+        throw fail(result.reason === 'rejected' ? 'denied' : 'unavailable', 'no provider can answer this call now')
+      }
+      record('signed')
+      return result.value
     }
-    if (words !== undefined) {
-      record('failed')
-      await sheet.failed(words, 'browser')
-      throw fail('denied', 'the send no longer holds what the person confirmed')
-    }
-    if (work.stillHeld?.() === false) {
-      saying(deps)(SEND_ENDED_LINE)
-      record('failed')
-      await sheet.failed(SEND_ENDED, 'browser')
-      throw fail('denied', 'the send ended before it was signed')
-    }
-    // The last look before the key is used: whatever was awaited since Confirm may have been the deadline.
-    mustBeWanted(context)
-    const result = await work.act()
-    if (!result.ok) {
-      record('failed')
-      await sheet.failed(refusalWords(result.reason))
-      throw fail(result.reason === 'rejected' ? 'denied' : 'unavailable', 'no provider can answer this call now')
-    }
-    record('signed')
-    return result.value
+    return await Promise.race([afterConfirm(), stopped])
   } finally {
+    over = true
     context.signal.removeEventListener('abort', end)
     sheet.finish()
   }
@@ -335,9 +377,13 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
     ...(job.recheck === undefined ? {} : { recheck: job.recheck }),
     ...(job.rechecking === undefined ? {} : { rechecking: job.rechecking }),
     ...(job.stillHeld === undefined ? {} : { stillHeld: job.stillHeld }),
-    act: async () => {
-      const result = await session.account.accountOperate(session.address.accountId, request, { serving: context })
-      return result.ok ? answered(deps, session, await job.finish(result.signature)) : result
+    act: async (signal) => {
+      const result = await session.account.accountOperate(session.address.accountId, request, { serving: context, signal })
+      if (!result.ok) return result
+      // An answer that came after the work was cut short is neither judged nor counted against the Account.
+      if (signal.aborted) return CUT_SHORT
+      const judged = await job.finish(result.signature)
+      return signal.aborted ? CUT_SHORT : answered(deps, session, judged)
     }
   })
 }
@@ -355,9 +401,10 @@ export async function confirmAndCipher (deps: SignFlowDeps, job: CipherJob): Pro
     spec,
     place,
     entry: { kind: 'cipher', operation: request.direction, scheme: request.scheme, path: request.path },
-    act: async () => {
-      const result = await session.account.accountCipher(session.address.accountId, request, { serving: context })
-      return result.ok ? { ok: true, value: result } : result
+    act: async (signal) => {
+      const result = await session.account.accountCipher(session.address.accountId, request, { serving: context, signal })
+      if (!result.ok) return result
+      return signal.aborted ? CUT_SHORT : { ok: true, value: result }
     }
   })
 }

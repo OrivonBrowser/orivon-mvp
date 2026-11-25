@@ -108,13 +108,14 @@ body[data-overlay='confirm-sheet'] .cs-body-slot { min-height: 160px; border-rad
 body[data-overlay='confirm-sheet'] .cs-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px 16px; }
 body[data-overlay='confirm-sheet'] .cs-note { margin: 0; font-size: 12px; color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs-foot .btn-row { margin: 0; flex: none; }
-body[data-overlay='confirm-sheet'] .cs-waiting { justify-content: flex-start; gap: 10px; color: var(--wink-dim); font-size: 13px; }
+body[data-overlay='confirm-sheet'] .cs-waiting { justify-content: space-between; gap: 10px; color: var(--wink-dim); font-size: 13px; }
+body[data-overlay='confirm-sheet'] .cs-wait { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-spinner { width: 14px; height: 14px; border: 2px solid var(--wborder); border-top-color: var(--waccent-text); border-radius: 50%; animation: cs-spin 0.9s linear infinite; }
 body[data-overlay='confirm-sheet'] .cs-failed { align-items: flex-start; }
 body[data-overlay='confirm-sheet'] .cs-failure { margin: 0; font-size: 13px; font-weight: 600; color: var(--wrisk-high-fg); overflow-wrap: anywhere; }
 
 /* The first half second: the buttons look not ready, so a press that does nothing is not a surprise. */
-body[data-overlay='confirm-sheet'] .arming .cs-reject, body[data-overlay='confirm-sheet'] .arming .cs-confirm { opacity: 0.6; }
+body[data-overlay='confirm-sheet'] .arming .cs-reject, body[data-overlay='confirm-sheet'] .arming .cs-confirm, body[data-overlay='confirm-sheet'] .arming .cs-cancel { opacity: 0.6; }
 body[data-overlay='confirm-sheet'] .cs-confirm.pressed { outline: 2px solid var(--wwarn-mark, #c2410c); outline-offset: 2px; }
 
 @keyframes cs-spin { to { transform: rotate(360deg); } }

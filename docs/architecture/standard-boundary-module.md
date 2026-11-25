@@ -350,7 +350,8 @@ rated" otherwise).
   browser's own by internal principal and code, each at `USE_LIMITS.inFlightPerCode` and refused `'limit'` beyond it.
   A provider that never ends is let go one longest call after the call's deadline, or after its asker left when the
   call has none. A call with no deadline is not cut off while its asker waits, however long the provider takes, and
-  a failure it ends in counts as no missed deadline whatever its code. The built-in providers pass the
+  a failure it ends in counts as no missed deadline whatever its code. A call the browser makes of such a function that
+  carries no signal at all, so that nothing could ever end it, is given the longest a call may take. The built-in providers pass the
   signal on to the verifier host, which stops the work and answers when it has, so a cancelled call frees its place then.
 - **Rate.** Each principal has a bucket of 64 calls on each code (128 for `WEB3_SCORE_0_1`, which a page asks about some
   sixty sites at a time) that refills at 8 a second, and a call with the

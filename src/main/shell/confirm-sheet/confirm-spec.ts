@@ -151,6 +151,8 @@ export interface ConfirmView {
   readonly failureKind?: FailureKind | undefined
   /** A line the sheet shows in its waiting phase in place of its usual wait words, for what the browser does between Confirm and the Account. */
   readonly note?: string | undefined
+  /** Set on a waiting sheet whose caller ends its work when the person cancels: the footer then has a Cancel beside the wait words. */
+  readonly cancellable?: true | undefined
   /** Set only when `body` is an integration's and its panel will be placed over the body. */
   readonly panel?: PanelFrame
   /** The most CSS pixels tall the sheet may be in this window (`roomForSheet`): a sheet with no panel is bounded to it, so only its rows scroll (the sheet with a panel has a height of its own). Absent when main does not know the window's size. */

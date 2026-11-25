@@ -42,6 +42,13 @@ export const NEWTAB_UPDATE_CHANGED_CHANNEL = 'orivon-newtab:update-changed'
  * writeFile. See ../broker/transport/ipc.ts. */
 export const CONTROL_CHANNEL = 'orivon:control'
 
+/**
+ * The `timeoutMs` of a CONTROL_CHANNEL request whose page sets no clock of its own: the request waits for a person or a wallet, and what ends it is
+ * on the broker's side (the person's answer, the deadline of the function it reaches, the page leaving). Only the methods
+ * `mayCarryNoBudget` lists may send it (../broker/transport/control-methods.ts); on any other it makes the envelope malformed.
+ */
+export const NO_BUDGET = Number.POSITIVE_INFINITY
+
 /** Broker -> ordinary tab, one-way: delivers a socket's dedicated
  * MessageChannelMain port via WebFrameMain.postMessage, tagged with the
  * handle id CONTROL_CHANNEL's net.connect response also carries. Never a

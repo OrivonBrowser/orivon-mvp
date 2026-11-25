@@ -1,12 +1,13 @@
 // The closure the isolated world hands the Bitcoin installer: it asks main over `compat.bitcoin`, and it never rejects, because an error
 // thrown over `contextBridge` arrives without its `code`.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_BUDGET } from '../../main/channels.js'
 
 const sent = vi.hoisted(() => ({ calls: [] as Array<{ method: string, payload: unknown, timeoutMs: number }>, answer: undefined as unknown, failure: undefined as unknown }))
 
 vi.mock('electron', () => ({ contextBridge: {} }))
-vi.mock('../surface/control-call.js', () => ({
-  TIMEOUT_MS: { compatBitcoin: 330_000 },
+vi.mock('../surface/control-call.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../surface/control-call.js')>(),
   call: async (method: string, payload: unknown, timeoutMs: number) => {
     sent.calls.push({ method, payload, timeoutMs })
     if (sent.failure !== undefined) throw sent.failure
@@ -23,15 +24,14 @@ beforeEach(() => {
 })
 
 describe('the request closure', () => {
-  it('sends the method and params over compat.bitcoin with a budget above the question, the signature and the broadcast', async () => {
+  it('sends the method and params over compat.bitcoin with no budget of the page, so a wallet that takes as long as it needs is waited for', async () => {
     sent.answer = { ok: true, result: { addresses: [] } }
     expect(await bitcoinRequestBridge('getAddresses', undefined)).toEqual({ ok: true, result: { addresses: [] } })
     expect(await bitcoinRequestBridge('signPsbt', { psbt: 'cHNidP8=', broadcast: true })).toEqual({ ok: true, result: { addresses: [] } })
     expect(sent.calls).toEqual([
-      { method: 'compat.bitcoin', payload: { method: 'getAddresses' }, timeoutMs: 330_000 },
-      { method: 'compat.bitcoin', payload: { method: 'signPsbt', params: { psbt: 'cHNidP8=', broadcast: true } }, timeoutMs: 330_000 }
+      { method: 'compat.bitcoin', payload: { method: 'getAddresses' }, timeoutMs: NO_BUDGET },
+      { method: 'compat.bitcoin', payload: { method: 'signPsbt', params: { psbt: 'cHNidP8=', broadcast: true } }, timeoutMs: NO_BUDGET }
     ])
-    expect(330_000).toBeGreaterThan(130_000 + 65_000 + 30_000)
   })
 
   it('hands a reply that carries an error code through as data', async () => {
