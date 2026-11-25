@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SHEET_MIN_PX, SIDE_PX, bandsOf, headLines, panelRectFor, panelSheetHeight, roomForPanelSheet, roomForSheet, topBand } from '../panel-layout.js'
+import { FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_BODY_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SHEET_MIN_PX, SIDE_PX, bandsOf, headLines, panelRectFor, panelSheetHeight, roomForPanelSheet, roomForSheet, topBand } from '../panel-layout.js'
 import { providerNameShown } from '../../../../trust/provider-name.js'
 import { SPEC } from './confirm-support.js'
 
@@ -44,6 +44,67 @@ describe('the band the asker and the facts take', () => {
       expect(most).toEqual({ ...least, height: PANEL_SHEET_MAX_HEIGHT })
       expect(most.height - most.top - most.label - most.foot).toBe(least.height - least.top - least.label - least.foot + (PANEL_SHEET_MAX_HEIGHT - PANEL_SHEET_HEIGHT))
     }
+  })
+})
+
+describe('the band of a series sheet that carries a panel', () => {
+  const step = (over: Record<string, unknown> = {}) => ({
+    number: 1,
+    facts: { headline: 'Send 0.1 ETH to 0x33..33', rows: [{ label: 'To', value: '0x3333333333333333333333333333333333333333' }, { label: 'Amount', value: '0.1 ETH' }], chips: [] },
+    risk: 'low' as const,
+    score: 'not rated' as const,
+    checks: [],
+    gas: '21,000',
+    ...over
+  })
+  const series = (steps: readonly ReturnType<typeof step>[], over: Record<string, unknown> = {}): typeof SPEC => ({ ...SPEC, body: { kind: 'series', steps, panel: { origin: 'https://keys.eth', path: '/panel.html' }, ...over } as never })
+  const long = (): ReturnType<typeof step> => step({ facts: { headline: 'Call register(label, owner) on 0x22..22', rows: Array.from({ length: 6 }, (_, index) => ({ label: `field ${String(index)}`, value: 'v'.repeat(90), payload: true })), chips: [{ kind: 'caution', text: 'New contract' }] }, checks: ['Sent only if balanceOf on 0xAbCd...1234 still answers your address'], label: 'Reserve the name' })
+
+  it('holds the steps with the asker and the facts, so it is taller than the same facts alone and never past what leaves the panel its room', () => {
+    const alone = topBand(SPEC)
+    const one = topBand(series([step()]))
+    const three = topBand(series([step(), step({ number: 2 }), step({ number: 3 })]))
+    expect(one).toBeGreaterThan(alone)
+    expect(three).toBeGreaterThan(one)
+    expect(three).toBeLessThanOrEqual(MAX_TOP_PX)
+    expect(topBand(series(Array.from({ length: 8 }, long)))).toBe(MAX_TOP_PX)
+  })
+
+  it('counts a longer step as more of the band, and the site\'s own words as more again', () => {
+    const plain = topBand(series([step()]))
+    expect(topBand(series([long()]))).toBeGreaterThan(plain)
+    expect(topBand(series([step()], { title: 'List my offer on the exchange' }))).toBeGreaterThan(plain)
+  })
+
+  it('leaves the panel at least its least height at the least height of the sheet, whatever the steps', () => {
+    for (const spec of [series([step()]), series(Array.from({ length: 8 }, long))]) {
+      const bands = bandsOf(spec)
+      expect(bands).toEqual({ top: topBand(spec), label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT })
+      expect(bands.height - bands.top - bands.label - bands.foot).toBeGreaterThanOrEqual(MIN_BODY_PX)
+    }
+  })
+
+  it('gives the panel at every height of the sheet what the longest facts of a single transaction leave it, and the extra room of a taller window besides', () => {
+    const spec = series([step(), step({ number: 2 }), step({ number: 3 })])
+    for (const height of [PANEL_SHEET_HEIGHT, 700, PANEL_SHEET_MAX_HEIGHT]) {
+      const room = (bands: { top: number, label: number, foot: number, height: number }): number => bands.height - bands.top - bands.label - bands.foot
+      expect(room(bandsOf(spec, height))).toBeGreaterThanOrEqual(height - MAX_TOP_PX - LABEL_PX - FOOT_PX)
+    }
+    const least = bandsOf(spec)
+    const most = bandsOf(spec, PANEL_SHEET_MAX_HEIGHT)
+    expect(most).toEqual({ ...least, height: PANEL_SHEET_MAX_HEIGHT })
+  })
+
+  it('is the same for a series that names no panel, which is drawn with no band at all', () => {
+    const { panel: _named, ...plain } = series([step()]).body as unknown as { panel: unknown }
+    expect(topBand({ ...SPEC, body: plain as never })).toBe(topBand(series([step()])))
+  })
+
+  it('puts the panel between the band and the foot, whatever the page reports', () => {
+    const spec = series([step(), step({ number: 2 })])
+    const bands = bandsOf(spec)
+    const rect = panelRectFor(SHEET, { x: 0, y: 0, width: 5000, height: 5000 }, bands, 1)
+    expect(rect).toEqual({ x: SHEET.x + SIDE_PX, y: SHEET.y + bands.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - bands.top - LABEL_PX - FOOT_PX })
   })
 })
 

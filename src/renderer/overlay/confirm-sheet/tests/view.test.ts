@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { viewOf } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
-import { asCamera, asPanelHeight, escapeOn, explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, shownByParts, shownByText, UNPROTECTED_LINE, waitingWords } from '../view.js'
+import { asCamera, asPanelHeight, escapeOn, explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, panelNamed, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, shownByParts, shownByText, UNPROTECTED_LINE, waitingWords, withoutPanel } from '../view.js'
 
 const VIEW = {
   id: 'c1',
@@ -128,6 +128,34 @@ describe('isConfirmView and the steps of a series', () => {
       { ...SERIES, steps: [{ ...STEP, checks: 'Sent only if x' }] }, { ...SERIES, steps: [{ ...STEP, checks: [1] }] }, { ...SERIES, steps: [{ ...STEP, gas: 120_000 }] }
     ]
     for (const body of bad) expect(isConfirmView({ ...VIEW, body }), JSON.stringify(body)).toBe(false)
+  })
+
+  it('takes the panel a series names, a pair of texts, or none, and nothing else', () => {
+    const named = { origin: 'https://keys.eth', path: '/panel.html' }
+    expect(isConfirmView({ ...VIEW, body: { ...SERIES, panel: named } })).toBe(true)
+    expect(isConfirmView({ ...VIEW, body: { ...SERIES, panel: undefined } })).toBe(true)
+    for (const bad of [null, 'https://keys.eth/panel.html', 7, [], {}, { origin: 'https://keys.eth' }, { path: '/panel.html' }, { origin: 1, path: '/panel.html' }, { origin: 'https://keys.eth', path: null }]) {
+      expect(isConfirmView({ ...VIEW, body: { ...SERIES, panel: bad } }), JSON.stringify(bad)).toBe(false)
+    }
+  })
+
+  it('names the panel a body asks to have laid under it: an integration body\'s, or a series\', and none for the others', () => {
+    const named = { origin: 'https://keys.eth', path: '/panel.html' }
+    expect(panelNamed({ kind: 'integration', ...named })).toEqual(named)
+    expect(panelNamed({ ...SERIES, panel: named } as never)).toEqual(named)
+    expect(panelNamed(SERIES as never)).toBeUndefined()
+    expect(panelNamed({ kind: 'shell' })).toBeUndefined()
+    expect(panelNamed(VIEW.body as never)).toBeUndefined()
+  })
+
+  it('takes the panel away from the body the sheet falls back to when the panel goes, and keeps every step', () => {
+    const named = { origin: 'https://keys.eth', path: '/panel.html' }
+    expect(withoutPanel({ kind: 'integration', ...named })).toEqual({ kind: 'shell' })
+    const fallback = withoutPanel({ ...SERIES, panel: named } as never)
+    expect(fallback).toEqual(SERIES)
+    expect(fallback).not.toHaveProperty('panel')
+    expect(withoutPanel(SERIES as never)).toEqual(SERIES)
+    expect(withoutPanel({ kind: 'shell' })).toEqual({ kind: 'shell' })
   })
 
   it('numbers a step by its place in the whole', () => {
