@@ -60,16 +60,23 @@ const MARGIN = 8
 
 interface Settled { readonly frame: Place, readonly place: Place, readonly layout: Awaited<ReturnType<typeof sheetLayout>> }
 
-/** Waits for the window to be `content` tall with the sheet at the height that leaves (`height`, or the whole area less the margin when none is given) and the panel laid over its body, and reads both. */
+/**
+ * Waits for the window to be `content` tall with the sheet at the height that leaves (`height`, or the whole area less the margin when none is given),
+ * the page laid out to it and the panel inside the box the page reports for it (the panel follows the page's report, which comes after the layout), and reads both.
+ */
 async function settledIn (app: ElectronApplication, sheet: Page, content: number, height?: number): Promise<Settled> {
-  expect(await waitFor(async () => {
+  const read = async (): Promise<Settled | null> => {
     const views = await windowViews(app)
-    if (views.sheet === null || views.panel?.visible !== true || views.contentSize.height !== content) return false
+    if (views.sheet === null || views.panel?.visible !== true || views.contentSize.height !== content) return null
     const expected = height ?? views.contentSize.height - MARGIN - views.sheet.y
-    return views.sheet.height === expected && (await sheetLayout(sheet)).root.height === expected
-  }, 30_000)).toBe(true)
-  const views = await windowViews(app)
-  return { frame: views.sheet as Place, place: views.panel as Place, layout: await sheetLayout(sheet) }
+    const layout = await sheetLayout(sheet)
+    if (views.sheet.height !== expected || layout.root.height !== expected) return null
+    const inside = views.panel.y >= views.sheet.y + layout.slot.y && views.panel.y + views.panel.height <= views.sheet.y + layout.slot.y + layout.slot.height
+    return inside ? { frame: views.sheet, place: views.panel, layout } : null
+  }
+  const found: { value: Settled | null } = { value: null }
+  expect(await waitFor(async () => { found.value = await read(); return found.value !== null }, 30_000)).toBe(true)
+  return found.value as Settled
 }
 
 it('lays the panel over the sheet\'s body, between the facts and the buttons, and follows the sheet when the window is resized', async () => {
