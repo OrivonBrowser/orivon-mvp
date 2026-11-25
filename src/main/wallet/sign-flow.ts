@@ -152,15 +152,22 @@ export const READING_AGAIN = 'Reading the name again...'
 const BAD_ANSWER_LINE = 'wallet: an Account answered a signature that does not match its key, so nothing was signed'
 const BAD_ANSWER_STRIKE = 'answered a signature that does not match its key'
 const REFUSED_ANSWER_LINE = 'wallet: a Crypto refused an answer that passed the wallet\'s check, so nothing was signed'
+const UNCHECKED_LINE = 'wallet: the wallet has no check for the payload type of a request, so its answer was refused and nothing was signed'
 
 const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => deps.say ?? ((line) => { console.warn(line) })
 
 /**
  * What the sheet waits on once the Account answered: the answer's result, or the words for the party that was wrong. An answer the wallet's check refused is the Account's lie, so it leaves a
- * line, a note for a report and a strike on an installed Account (never the built-in one); a Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing.
+ * line, a note for a report and a strike on an installed Account (never the built-in one); a Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing,
+ * and neither does an answer to a payload type the wallet has no check for, which is refused whoever gave it.
  */
 export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike' | 'entryOf'>, session: Pick<Session, 'address'>, judged: Judged): { readonly ok: true, readonly value: PlainValue } | { readonly ok: false, readonly reason: AccountRefusal } {
   if (judged.ok) return { ok: true, value: judged.value }
+  if (judged.fault === 'unchecked') {
+    saying(deps)(UNCHECKED_LINE)
+    noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'unchecked-payload-type', detail: 'the wallet has no check for the payload type of a request' })
+    return { ok: false, reason: 'failed' }
+  }
   if (judged.fault === 'crypto') {
     saying(deps)(REFUSED_ANSWER_LINE)
     noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'crypto-refused-answer', detail: 'a Crypto refused an answer that passed the wallet\'s check' })
