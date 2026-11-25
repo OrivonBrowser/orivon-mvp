@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
 /** The scheme, the paths and the one payload type the Account answers for, and (when the site asks for it) the Ethereum key it hands out and the Bitcoin scheme and paths it answers for beside them. */
-export const TEST_ACCOUNT = Object.freeze({ id: 'keys', name: 'Fixture Keys', scheme: 'secp256k1-schnorr', keyList: ['m/44\'/1237\'/{*}'], ethereum: Object.freeze({ scheme: 'secp256k1-ecdsa', keyList: ['m/44\'/60\'/0\'/0/{*}'] }), bitcoinScheme: 'secp256k1-ecdsa', bitcoinKeyList: ['m/84\'/{*}'] })
+export const TEST_ACCOUNT = Object.freeze({ id: 'keys', name: 'Fixture Keys', scheme: 'secp256k1-schnorr', keyList: ['m/44\'/1237\'/{*}'], ethereum: Object.freeze({ scheme: 'secp256k1-ecdsa', keyList: ['m/44\'/60\'/0\'/0/{*}'] }), bitcoinScheme: 'secp256k1-ecdsa', bitcoinKeyList: ['m/84\'/{*}'], siteCoinKeyList: ['m/44\'/9999\'/{*}'] })
 
 function walk (directory) {
   return readdirSync(directory).flatMap((name) => {
@@ -24,9 +24,9 @@ export function testAccountFiles () {
 
 /**
  * The declaration of the Account. `ethereum` adds a descriptor for the Ethereum key it hands out, which lists `sign-many` when `signMany` is set; `bitcoin` adds one for the ECDSA keys under `m/84'/`, which the host serves only once a spec
- * gives it the public keys. @param {{ keyHeld?: string, transport?: string, uses?: Array<{ code: string, why: string }>, panel?: string | null, id?: string, ethereum?: boolean, bitcoin?: boolean, signMany?: boolean }} [options]
+ * gives it the public keys; `siteCoin` adds one for the keys of a site's own coin under `m/44'/9999'/`, which the host derives and signs a digest with. @param {{ keyHeld?: string, transport?: string, uses?: Array<{ code: string, why: string }>, panel?: string | null, id?: string, ethereum?: boolean, bitcoin?: boolean, signMany?: boolean, siteCoin?: boolean }} [options]
  */
-export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel.html', id = TEST_ACCOUNT.id, ethereum = false, bitcoin = false, signMany = false } = {}) {
+export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel.html', id = TEST_ACCOUNT.id, ethereum = false, bitcoin = false, signMany = false, siteCoin = false } = {}) {
   const held = { held: keyHeld, ...(transport === undefined ? {} : { transport }) }
   return {
     type: 'account',
@@ -50,6 +50,12 @@ export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel
           algorithm: { mode: 'hd-wallet', scheme: TEST_ACCOUNT.bitcoinScheme, capabilities: ['sign'] },
           key: { keyList: TEST_ACCOUNT.bitcoinKeyList, ...held },
           context: { maxPayloadSize: 65_536 }
+        }]
+      : [], ...siteCoin
+      ? [{
+          algorithm: { mode: 'hd-wallet', scheme: TEST_ACCOUNT.bitcoinScheme, capabilities: ['sign'] },
+          key: { keyList: TEST_ACCOUNT.siteCoinKeyList, ...held },
+          context: { maxPayloadSize: 4096 }
         }]
       : []],
     ...(uses === undefined ? {} : { uses })

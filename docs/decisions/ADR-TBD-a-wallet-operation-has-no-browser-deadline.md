@@ -17,7 +17,12 @@ What ends a call that has no deadline, and nothing else does:
 
 - **The person**, by the Cancel of the sheet that shows the call (the Escape key does the same while the Account works), by
   revoking the grant, or by closing the tab or the browser.
-- **The page that asked**, by leaving or by cancelling.
+- **The page that asked**, by leaving or by cancelling. A page leaves when its document is replaced (a reload too), its tab
+  closes or its renderer is gone; a hash change or a step in the document's own history is not leaving. The browser sees it
+  by one signal per document of the tab, and every call the document made is held to that signal, so the sheet, the
+  Account's question and the place the call held end with the page and no timer is armed to find out. Whatever a page
+  left open for the next call to join (a connect, a notice) belongs to its document: the document that replaced it never
+  joins it.
 - **The Account**, by answering, or by refusing with whatever code and words its own logic gives, `'timeout'` included.
   A refusal that says `'timeout'` is the Account's own account of itself, and the router passes it on as it is.
 - **The host dying**, which ends every call in flight on it as `'unavailable'`.
@@ -54,7 +59,8 @@ provider that ignores the asker leaving. The place is not kept for ever.
 
 **What every question to an Account carries.** The signal of a call is what ends it, so every question the browser puts to
 an Account for a sign flow or for a page's call carries the signal of that flow or call: the key read when the call opens,
-the look at the key after Confirm, the reads an answer is checked against, a site's key read through the account door, a
+the look at the key after Confirm, the reads an answer is checked against, a site's key read through the account door and the signature the door asks, in the chain of the call it
+serves (the call's own context, never one the door made up, which the router refuses), a
 vault Account's answer to the password code, a payment's fresh address. The person's Cancel, the page leaving and the tab
 closing end all of them at once. A question the browser asks for nobody (an address listed for a page of the wallet, a
 background check, the payments' own reads) carries no signal, and the router bounds it structurally: a call to a function

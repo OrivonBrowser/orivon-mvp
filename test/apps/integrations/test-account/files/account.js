@@ -6,18 +6,22 @@
 // origin share nothing. A site that declares the Bitcoin descriptor also has an ECDSA scheme under `m/84'/`: the host holds no key
 // of it, so a spec gives the public keys at the paths it wants served and the bytes the next signature answers (`window.accountBitcoin`),
 // and reads what it was asked from `accountState().bitcoin.asked`. The Ethereum scheme works the same way once a spec gives it public keys (`window.accountEthereum`): a request
-// for one signature waits for the bytes the spec gives, a call for several (`accountOperateMany`) waits for one answer for each, and `accountState().ethereum` lists each request and each call.
+// for one signature waits for the bytes the spec gives, a call for several (`accountOperateMany`) waits for one answer for each, and `accountState().ethereum` lists each request and each call;
+// with `answerAfterCancel` the device keeps working after the call is over and its answer, given late, is listed in `ethereum.answered`. A site that declares the descriptor under
+// `m/44'/9999'/` has keys the host derives itself and signs a digest with (`digest-ecdsa`), and `accountState().siteCoin.asked` lists each request.
 const SCHEME = 'secp256k1-schnorr'
 const ACCOUNT = { id: 'main', type: 'fixture', label: 'Fixture Keys', createdAt: 1, backedUp: true, state: 'ready' }
 const ETH_SCHEME = 'secp256k1-ecdsa'
 const NOSTR_PATH = /^m\/44'\/1237'\/\d+'?(\/\d+'?)*$/
 const BITCOIN_SCHEME = ETH_SCHEME
 const BITCOIN_TYPES = ['btc-psbt', 'btc-bip322']
-const ETHEREUM_TYPES = ['eth-transaction']
+const ETHEREUM_TYPES = ['eth-transaction', 'eth-personal-message']
 const ETH_PATH = /^m\/44'\/60'\/0'\/0\/\d+$/
+/** Where a site's own coin keeps its keys: the host derives them itself and signs a digest of them (`siteCoin` in the declaration). */
+const SITE_COIN_PATH = /^m\/44'\/9999'\/\d+'?(\/\d+'?)*$/
 
 // `asked` lists the requests for a signature the Account has taken, `cancelled` those it was told to stop, and `holdMs` is how long it takes to answer one.
-const state = { keyReads: 0, operations: [], asked: [], cancelled: [], behaviour: { lieAboutSignature: false, otherKeyEveryRead: false, holdMs: 0 }, bitcoin: { keys: {}, answer: null, asked: [] }, ethereum: { keys: {}, answer: null, answers: null, asked: [], askedMany: [] } }
+const state = { keyReads: 0, operations: [], asked: [], cancelled: [], behaviour: { lieAboutSignature: false, otherKeyEveryRead: false, holdMs: 0, answerAfterCancel: false }, bitcoin: { keys: {}, answer: null, asked: [] }, ethereum: { keys: {}, answer: null, answers: null, asked: [], askedMany: [], answered: [] }, siteCoin: { asked: [] } }
 window.accountState = () => state
 window.accountBehaviour = (change) => { Object.assign(state.behaviour, change); return state.behaviour }
 /** `keys` maps a path to the hex of the public key served there; `answer` is the hex the next signature answers, and a signature waits for it. */
@@ -33,7 +37,7 @@ attempt('indexedDB', () => new Promise((resolve, reject) => { const open = index
 attempt('cache', async () => { await (await caches.open('account-cache')).put('/account-entry', new Response('kept')) })
 attempt('worker', async () => { await navigator.serviceWorker.register('/sw.js') })
 
-const { ecdsaPublicKey, schnorrPublicKey, schnorrSign, secretFor, sha256 } = window.fixtureCurve
+const { ecdsaPublicKey, ecdsaSign, schnorrPublicKey, schnorrSign, secretFor, sha256 } = window.fixtureCurve
 const hex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 // The seed is made the first time the host runs and kept in its own storage, so a copy of that storage is what carries the keys.
 const SEED = (() => {
@@ -66,10 +70,10 @@ const askedOf = (request) => ({ path: request.path, payloadType: request.payload
 /** Whether a spec gave this Account the key of an Ethereum request, so that the person's device is the one that signs it. */
 const servedEthereum = (request) => request.scheme === ETH_SCHEME && ETHEREUM_TYPES.includes(request.payloadType) && Object.hasOwn(state.ethereum.keys, request.path)
 
-/** The device is at work until the spec gives the answer; no deadline of the browser's ends the wait, only the call being over does. */
+/** The device is at work until the spec gives the answer; no deadline of the browser's ends the wait, only the call being over does, unless `answerAfterCancel` keeps the device at work for an answer that comes late. */
 async function awaitDevice (field, signal) {
   while (state.ethereum[field] === null) {
-    if (signal.aborted) return null
+    if (signal.aborted && !state.behaviour.answerAfterCancel) return null
     await pause(25)
   }
   const answer = state.ethereum[field]
@@ -99,7 +103,7 @@ window.orivonIntegration.provide('ACCOUNT_0_1', {
     if (accountId !== ACCOUNT.id) return refused('unknown-account')
     if (request.scheme === ETH_SCHEME) {
       if (Object.hasOwn(state.ethereum.keys, request.path)) return { ok: true, publicKey: bytesOfHex(state.ethereum.keys[request.path]) }
-      if (ETH_PATH.test(request.path)) return { ok: true, publicKey: ecdsaPublicKey((await keyAt(request.path)).secret) }
+      if (ETH_PATH.test(request.path) || SITE_COIN_PATH.test(request.path)) return { ok: true, publicKey: ecdsaPublicKey((await keyAt(request.path)).secret) }
       // Any other path of the ECDSA scheme is a Bitcoin path: served only once a spec has given the public key for it.
       const served = Object.hasOwn(state.bitcoin.keys, request.path) ? state.bitcoin.keys[request.path] : undefined
       return served === undefined ? refused('path-not-served') : { ok: true, publicKey: bytesOfHex(served) }
@@ -118,7 +122,13 @@ window.orivonIntegration.provide('ACCOUNT_0_1', {
     if (servedEthereum(request)) {
       state.ethereum.asked.push(askedOf(request))
       const answer = await awaitDevice('answer', context.signal)
-      return answer === null ? refused('rejected') : { ok: true, signature: bytesOfHex(answer) }
+      if (answer === null) return refused('rejected')
+      state.ethereum.answered.push(request.payloadType)
+      return { ok: true, signature: bytesOfHex(answer) }
+    }
+    if (request.scheme === ETH_SCHEME && request.payloadType === 'digest-ecdsa' && SITE_COIN_PATH.test(request.path)) {
+      state.siteCoin.asked.push(askedOf(request))
+      return { ok: true, signature: await ecdsaSign(request.payload, (await keyAt(request.path)).secret) }
     }
     if (request.scheme !== SCHEME || request.payloadType !== 'nostr-event') return refused('unsupported')
     if (!NOSTR_PATH.test(request.path)) return refused('path-not-served')
