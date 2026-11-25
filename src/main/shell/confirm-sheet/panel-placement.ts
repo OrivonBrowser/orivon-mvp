@@ -14,8 +14,10 @@ export interface PanelPlacementDeps {
   readonly parent: BaseWindow
   /** The sheet's own view: where it sits in the window and its page's zoom factor. */
   readonly viewBounds: () => { readonly bounds: PanelBox, readonly zoom: number } | null
-  /** Whether the window's page area is tall enough for the sheet at its full height. */
-  readonly roomFor: () => boolean
+  /** How tall the window lets the sheet be, worked out from the window alone; null when it has no room for the least height. */
+  readonly sheetHeight: () => number | null
+  /** The window changed the sheet's height under the confirmation shown under `id`: the page lays its bands out to the new height. */
+  readonly resized: (id: string, height: number) => void
   /** The guard starts over: a key typed in the panel, a height asked for, a rectangle that changed. */
   readonly rearm: () => void
   /** The person left the panel by the keyboard: the sheet's own page takes the keyboard. */
@@ -49,7 +51,8 @@ interface Current {
   readonly id: string
   readonly spec: ConfirmSpec
   readonly resolved: ResolvedPanel
-  readonly bands: PanelBands
+  /** Worked out from the spec once; its height follows the window. */
+  bands: PanelBands
   reported: PanelBox | null
   panel: OpenedPanel | null
   attempted: boolean
@@ -140,8 +143,9 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
       if (spec.body.kind !== 'integration') return { body: spec.body }
       const resolved = sourceOf()?.resolve({ origin: spec.body.origin, path: spec.body.path }) ?? null
       if (resolved === null) return { body: { kind: 'shell' } }
-      if (!deps.roomFor()) return { body: { kind: 'shell' }, noRoom: true }
-      const bands = bandsOf(spec)
+      const height = deps.sheetHeight()
+      if (height === null) return { body: { kind: 'shell' }, noRoom: true }
+      const bands = bandsOf(spec, height)
       current = { id, spec, resolved, bands, reported: null, panel: null, attempted: false, last: '' }
       return { body: spec.body, panel: { name: cleanPanelName(resolved.name), ...bands } }
     },
@@ -159,9 +163,15 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
       return true
     },
     moved: () => {
-      // A window that shrank under an open panel leaves no room for the sheet at its full height, which is what keeps the buttons in view: the shell's own body takes its place.
-      if (current !== null && !deps.roomFor()) { current.panel?.close(); lose(current, true); return }
-      current?.panel?.reposition()
+      if (current === null) return
+      const height = deps.sheetHeight()
+      // A window that shrank under an open panel leaves no room for the sheet at its least height, which is what keeps the buttons in view: the shell's own body takes its place.
+      if (height === null) { current.panel?.close(); lose(current, true); return }
+      if (height !== current.bands.height) {
+        current.bands = { ...current.bands, height }
+        deps.resized(current.id, height)
+      }
+      current.panel?.reposition()
     },
     restacked: () => { current?.panel?.restack() },
     end
