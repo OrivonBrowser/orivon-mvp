@@ -207,7 +207,8 @@ it('[app:wallet-cancel-while-the-account-works] refuses window.nostr\'s signEven
 it('[app:wallet-cancel-while-the-account-works] refuses a dApp\'s personal_sign with 4001 when the person presses Cancel or Escape after Confirm, and the Account\'s page is told the call is over', async () => {
   const installed = await installFrom(app, WAIT_ORIGIN, ['keys'])
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
-  await accountState(app, WAIT_PRINCIPAL)
+  // The wallet holds an Account to the key it answered first for a path, so the key this Account's device has is given before anything reads it, as the case after this one needs.
+  await giveDeviceKey(app, WAIT_PRINCIPAL)
   const server = await startAppServer()
   servers.push(server)
   const dapp: Dapp = { server, view: await visit(app, chrome, `${server.origin}/`) }
@@ -270,13 +271,16 @@ it('[app:wallet-cancel-while-the-account-works] answers 4001 to a personal_sign 
   expect(address?.toLowerCase()).toBe(DEVICE_ADDRESS)
 
   const logged = (await signingLog(app)).length
+  // The device was asked, and answered, in the cases before this one too: what this case reads is what comes after these.
+  const askedOfDevice = (await askedOne(app, WAIT_PRINCIPAL)).length
+  const answeredByDevice = (await answeredOne(app, WAIT_PRINCIPAL)).length
   const personal = (text: string): unknown[] => [`0x${Buffer.from(text).toString('hex')}`, address]
   // In time, the device's signature is what the page is given.
   const inTime = request(dapp, 'personal_sign', personal('Log in to the exchange'))
   await allowOnThisSite(app)
   await pressConfirm(await waitConfirm(app))
-  expect(await waitFor(async () => (await askedOne(app, WAIT_PRINCIPAL)).length === 1, 30_000), 'the Account was never asked').toBe(true)
-  await answerOne(app, WAIT_PRINCIPAL, deviceSigns((await askedOne(app, WAIT_PRINCIPAL))[0] as Parameters<typeof deviceSigns>[0]))
+  expect(await waitFor(async () => (await askedOne(app, WAIT_PRINCIPAL)).length === askedOfDevice + 1, 30_000), 'the Account was never asked').toBe(true)
+  await answerOne(app, WAIT_PRINCIPAL, deviceSigns((await askedOne(app, WAIT_PRINCIPAL))[askedOfDevice] as Parameters<typeof deviceSigns>[0]))
   const given = await inTime
   expect(given.ok && typeof given.result === 'string' && /^0x[0-9a-f]{130}$/.test(given.result), JSON.stringify(given)).toBe(true)
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
@@ -294,9 +298,9 @@ it('[app:wallet-cancel-while-the-account-works] answers 4001 to a personal_sign 
   expect(await late).toEqual(refused(4001))
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
   expect(await waitFor(async () => await countOf(WAIT_PRINCIPAL, 'cancelled', 'eth-personal-message') === toldBefore + 1, 20_000), 'the Account was never told the call is over').toBe(true)
-  expect(await waitFor(async () => (await askedOne(app, WAIT_PRINCIPAL)).length === 2, 20_000), 'the device did not go on after the call was over').toBe(true)
-  await answerOne(app, WAIT_PRINCIPAL, deviceSigns((await askedOne(app, WAIT_PRINCIPAL))[1] as Parameters<typeof deviceSigns>[0]))
-  expect(await waitFor(async () => (await answeredOne(app, WAIT_PRINCIPAL)).length === 2, 20_000), 'the Account did not give its signature after the call was over').toBe(true)
+  expect(await waitFor(async () => (await askedOne(app, WAIT_PRINCIPAL)).length === askedOfDevice + 2, 20_000), 'the device did not go on after the call was over').toBe(true)
+  await answerOne(app, WAIT_PRINCIPAL, deviceSigns((await askedOne(app, WAIT_PRINCIPAL))[askedOfDevice + 1] as Parameters<typeof deviceSigns>[0]))
+  expect(await waitFor(async () => (await answeredOne(app, WAIT_PRINCIPAL)).length === answeredByDevice + 2, 20_000), 'the Account did not give its signature after the call was over').toBe(true)
   await delay(ABSENCE_SETTLE_MS)
   expect(await loggedSince(logged), 'a signature that came after Cancel was logged as signed').toEqual(['signed', 'rejected'])
   expect(await lifetimeOf(app, WAIT_PRINCIPAL)).not.toHaveProperty('failing')
