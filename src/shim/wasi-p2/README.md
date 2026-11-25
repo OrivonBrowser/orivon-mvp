@@ -100,15 +100,13 @@ the name, checks the grant it would check for `net.connect(name)`, and resolves 
 address the program did not resolve, or one that several resolved names share, goes to the broker
 as it is.
 
-**A bind before a connect can name the port the connect comes from** (`tcp.ts`). A net may have a rule for that (`SocketNet.bindSource` in `addresses.ts`): `start-bind` of a
-TCP socket to a port asks it, with the port, the family and whether the address is the wildcard. It answers that the port may be the connect's source, which `start-connect`
-then passes as `localPort` (`ConnectOptions` in the contracts has no such field), or that it is not (the bind is as it always was), or it refuses the bind: the program gets
-`access-denied` from `start-bind`, the socket stays unbound, and a program that goes on without the port connects from one the system picks. A connect the system fails because the
-port is in use is `address-in-use`, and because the address is not available `address-not-bindable`. `orivon.net.connect` and the host document's binding have no such rule and never
-read the field, so a program an app runs gets a port the system picks whatever it bound; only the local node's net has one, for a single port ([`../../protocols/local-node/README.md`](../../protocols/local-node/README.md)).
-The rule is a synchronous function and only the boolean `true` is its yes: a net whose answer is anything else (a Promise, nothing) has no rule there, and a Promise that rejects is
-swallowed rather than left unhandled. A Worker's `orivon.net` answers every member name with a call to the page, so a child's net is `socketNetOf(orivon.net)` (`addresses.ts`): its four
-members read by name, never the proxy handed over whole, which would seem to hold a rule it does not.
+**A bind before a connect can name the port the connect comes from** (`tcp.ts`). A net may have a rule for that, `SocketNet.bindSource` (`addresses.ts`): `start-bind` of a
+TCP socket to a port asks it with the port, the family and whether the address is the wildcard. Only the boolean `true` is a yes, and `start-connect` then passes the port as
+`localPort`; anything else (a Promise, nothing) is no rule, and the bind is as it always was. A throw refuses the bind: `access-denied` from
+`start-bind`, the socket stays unbound, and a program that goes on connects from a port the system picks. A connect the system fails on the port in use is `address-in-use`, on the
+address `address-not-bindable`. `orivon.net` has no such rule, so an app's program gets a port the system picks whatever it bound, and a child's net is `socketNetOf(orivon.net)`, not
+`orivon.net`, which in a Worker answers every member name with a call to the page and would seem to hold the rule. Only the local node's net has one, for a single
+port ([`../../protocols/local-node/README.md`](../../protocols/local-node/README.md)).
 
 **A revoked grant stops the component**, file or socket alike, as it stops a preview1 program: a
 program retrying against a grant that is gone would spin. The host throws the preview1 host's
