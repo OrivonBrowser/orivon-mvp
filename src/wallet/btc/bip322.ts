@@ -111,6 +111,24 @@ function verifyP2tr (tx: Transaction, script: Uint8Array, stack: Uint8Array[]): 
   }
 }
 
+/**
+ * The witness `signature` with the S of its ECDSA signature made low, for a P2WPKH signature that has a high one; every other witness comes back as it is. Both halves of S
+ * verify, so the signer's pick between them is a bit it could hand to whoever reads the signature, and the wallet takes the pick from it. Null for bytes that are no witness.
+ */
+export function lowSimple (signature: Uint8Array): Uint8Array | null {
+  const stack = witnessOf(signature)
+  if (stack === null) return null
+  const [withType, publicKey] = stack
+  if (stack.length !== 2 || withType === undefined || publicKey === undefined || withType.length < 9) return signature.slice()
+  try {
+    const parsed = secp256k1.Signature.fromDER(withType.subarray(0, -1))
+    if (!parsed.hasHighS()) return signature.slice()
+    return RawWitness.encode([concat(parsed.normalizeS().toDERRawBytes(), withType.subarray(-1)), publicKey])
+  } catch {
+    return null
+  }
+}
+
 /** Whether `signature` (base64 of the witness stack, with or without the `smp` prefix, or the stack itself) proves control of `address` for `message`. */
 export function verifySimple (address: string, message: Uint8Array, signature: Uint8Array | string): boolean {
   const decoded = decodeAddress(address)

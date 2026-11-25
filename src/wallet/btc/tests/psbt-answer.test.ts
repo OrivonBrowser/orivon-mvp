@@ -18,6 +18,12 @@ const refused = (sent: Uint8Array, answer: Uint8Array, owned = OWNED): string =>
   return verdict.ok ? 'accepted' : verdict.reason
 }
 
+/** Whose a refusal is, with its reason: `answer:` is the Account's, `request:` is nobody's because the request could not be judged. */
+const blamed = (sent: Uint8Array, answer: Uint8Array, owned = OWNED): string => {
+  const verdict = checkPsbtAnswer(sent, owned, answer)
+  return verdict.ok ? 'accepted' : `${verdict.side}:${verdict.reason}`
+}
+
 /** What the answer's signature on `index` is, written as an Account that did not finalize would: a partial signature by the key at `path`. */
 function partialBy (sent: Uint8Array, index: number, path: string, hashType: number, high = false): Uint8Array {
   const tx = readPsbt(sent)
@@ -198,16 +204,10 @@ describe('an answer that signs what it should not', () => {
     expect(refused(sent, withPartial(sent, 0, pubAt(BIP84(0)), new Uint8Array()))).not.toBe('accepted')
   })
 
-  it('is refused when the input names a sighash type the signer would not sign, and the answer signs it', () => {
-    const named = buildPsbt([spend(0, { sighashType: SigHash.NONE })], pays).bytes
-    expect(refused(named, partialBy(named, 0, BIP84(0), SigHash.NONE))).toBe('sighash')
+  it('is refused as the Account\'s when the signature\'s hash type is not ALL, whatever the input names', () => {
     const wanted = buildPsbt([spend(0, { sighashType: SigHash.ALL })], pays).bytes
-    expect(refused(wanted, partialBy(wanted, 0, BIP84(0), SigHash.ALL))).toBe('accepted')
-  })
-
-  it('is refused when the input names a sighash type and the signature, though a whole-transaction one, is not that type', () => {
-    const named = buildPsbt([spend(0, { sighashType: SigHash.NONE })], pays).bytes
-    expect(refused(named, partialBy(named, 0, BIP84(0), SigHash.ALL))).toBe('sighash')
+    expect(blamed(wanted, partialBy(wanted, 0, BIP84(0), SigHash.ALL))).toBe('accepted')
+    expect(blamed(wanted, partialBy(wanted, 0, BIP84(0), SigHash.NONE))).toBe('answer:sighash')
   })
 
   it('is refused when the signature has a high S, though it verifies', () => {
@@ -352,7 +352,7 @@ describe('a Taproot answer', () => {
     const answer = honest(full, BIP86(0))
     const missing = buildPsbt([taproot(0), taproot(1, { script: ownScript(BIP86(0, 1), 'p2tr'), path: BIP86(0, 1), noWitnessUtxo: true })], pays).bytes
     expect(refused(full, answer, OWNED_TAPROOT)).toBe('accepted')
-    expect(refused(missing, answer, OWNED_TAPROOT)).toBe('missing-prevout')
+    expect(blamed(missing, answer, OWNED_TAPROOT)).toBe('request:missing-prevout')
   })
 
   it('is refused when the carried PSBT names no origin for the key, or names another key', () => {
@@ -381,5 +381,47 @@ describe('a Taproot answer', () => {
 
   it('is refused for a P2WPKH request\'s owned set: a script of another kind is not the person\'s for this request', () => {
     expect(refused(sent, keyPath(schnorrOver(tx, 0, keyAt(BIP86(0)), SigHash.DEFAULT)), OWNED)).toBe('not-own')
+  })
+})
+
+describe('a request that cannot be judged', () => {
+  const sent = buildPsbt([spend(0)], pays).bytes
+
+  it('is the request\'s when the carried PSBT is not one the wallet reads, whatever the answer is', () => {
+    for (const unreadable of [new Uint8Array(), new Uint8Array(20), Uint8Array.from({ length: 90 }, (_, at) => at)]) {
+      expect(blamed(unreadable, honest(sent))).toBe('request:request-unreadable')
+      expect(blamed(unreadable, unreadable)).toBe('request:request-unreadable')
+    }
+  })
+
+  it('is the answer\'s, and not the request\'s, when only the answer is not a PSBT', () => {
+    expect(blamed(sent, new Uint8Array(20))).toBe('answer:unreadable')
+  })
+
+  it('is the request\'s when the input the answer signs names a hash type the wallet signs none of, whether or not the answer signs that type', () => {
+    const named = buildPsbt([spend(0, { sighashType: SigHash.NONE })], pays).bytes
+    expect(blamed(named, partialBy(named, 0, BIP84(0), SigHash.NONE))).toBe('request:sighash-asked')
+    expect(blamed(named, partialBy(named, 0, BIP84(0), SigHash.ALL))).toBe('request:sighash-asked')
+    const single = buildPsbt([taproot(0, { sighashType: SigHash.SINGLE })], pays).bytes
+    const tx = readPsbt(single)
+    if (tx === null) throw new Error('not a PSBT')
+    const signed = edited(single, (copy) => copy.updateInput(0, { tapKeySig: schnorrOver(tx, 0, keyAt(BIP86(0)), SigHash.DEFAULT) }, true))
+    expect(blamed(single, signed, OWNED_TAPROOT)).toBe('request:sighash-asked')
+  })
+
+  it('is the request\'s when an input the answer signs has no amount, and when the request states two amounts the library will not read together', () => {
+    const bare = buildPsbt([spend(0, { noWitnessUtxo: true, proof: false })], pays).bytes
+    expect(blamed(bare, edited(bare, (tx) => tx.updateInput(0, { partialSig: [[pubAt(BIP84(0)), Uint8Array.of(1)]] }, true)))).toBe('request:missing-prevout')
+    const contradicting = buildPsbt([spend(0, { proof: true, claimed: { script: ownScript(BIP84(0), 'p2wpkh'), amount: 1n } })], pays).bytes
+    expect(blamed(contradicting, contradicting)).toBe('request:request-unreadable')
+  })
+
+  it('leaves a request the wallet could judge to the answer: the same inputs, signed wrongly, are the Account\'s', () => {
+    const named = buildPsbt([spend(0, { sighashType: SigHash.ALL })], pays).bytes
+    const tx = readPsbt(named)
+    if (tx === null) throw new Error('not a PSBT')
+    const wrongKey = ecdsaOver(digestV0(tx, 0, pubAt(BIP84(0)), SigHash.ALL), keyAt(BIP84(1)), SigHash.ALL)
+    expect(blamed(named, withPartial(named, 0, pubAt(BIP84(0)), wrongKey))).toBe('answer:signature')
+    expect(blamed(named, named)).toBe('answer:nothing-new')
   })
 })

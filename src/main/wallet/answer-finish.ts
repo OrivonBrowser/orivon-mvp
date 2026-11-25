@@ -1,17 +1,33 @@
 // What the wallet makes of an Account's answer to one request, while the sheet is still open: its own check of the payload type
-// (`../../wallet/answer-check.ts`), then the Crypto's finish. A request has two parties that can be wrong, and only one of them is struck:
-// the Account when its answer fails the wallet's check, and the Crypto when it refuses an answer that passed. The Crypto is handed what the
-// check made of the answer (a Bitcoin transaction rebuilt from the request, never the Account's bytes), whoever the Crypto is. A payload type
-// with no check is refused before any Crypto sees the answer, and blames neither party.
+// (`../../wallet/answer-check.ts`), then the Crypto's finish. Three parties can be wrong, and only one of them is struck: the Account, when
+// its answer was judged and fails the wallet's check. The request is wrong when the wallet cannot judge it (a PSBT it cannot read, an input
+// with no amount), and the Crypto when it refuses an answer that passed; neither strikes anyone. The Crypto is handed what the check made of
+// the answer (a Bitcoin transaction rebuilt from the request, never the Account's bytes), whoever the Crypto is. A payload type with no
+// check is refused before any Crypto sees the answer, and blames no party.
 import type { SignRequest } from '../../wallet/account.js'
-import { answerCheckOf } from '../../wallet/answer-check.js'
+import { answerCheckOf, answerKeysOf } from '../../wallet/answer-check.js'
 import type { AnswerKey } from '../../wallet/answer-check.js'
 import type { CryptoOperation, CryptoProvider, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
+import type { Session } from './wallet-session.js'
 
-/** What an answer became: the result the page is given, or which party was wrong (`unchecked`: the wallet has no check for the payload type, so neither). */
+/**
+ * What an answer became: the result the page is given, or which party was wrong. `account`: the answer was judged and fails. `request`: the wallet could not judge the request, so
+ * nothing is known of the answer. `crypto`: the Crypto refused an answer that passed. `unchecked`: the wallet has no check for the payload type. Only `account` is a strike.
+ * The `reason` of the first two is a fixed word of the check that refused, which a report carries.
+ */
 export type Judged =
   | { readonly ok: true, readonly value: PlainValue }
-  | { readonly ok: false, readonly fault: 'account' | 'crypto' | 'unchecked' }
+  | { readonly ok: false, readonly fault: 'account' | 'request', readonly reason: string }
+  | { readonly ok: false, readonly fault: 'crypto' }
+  | { readonly ok: false, readonly fault: 'unchecked' }
+
+/**
+ * Asks the Account, once, for each key the check of `request` will read, before the person is asked, and has the session remember what it answered. The check reads those keys
+ * as remembered and asks nobody, so an Account that refuses a second question never turns a request the person confirmed into one the wallet cannot judge.
+ */
+export async function pinKeysFor (session: Pick<Session, 'readKey'>, request: Parameters<typeof answerKeysOf>[0]): Promise<void> {
+  for (const { scheme, path } of answerKeysOf(request)) await session.readKey(scheme, path)
+}
 
 /** Judges the signature an Account answered. It never throws. */
 export type Finish = (signature: Uint8Array) => Promise<Judged>
@@ -22,9 +38,9 @@ export function finishing (crypto: Pick<CryptoProvider, 'finish'>, operation: Cr
   return async (signature) => {
     if (check === undefined) return { ok: false, fault: 'unchecked' }
     const checked = await check(ready.request, key, signature)
-    if (checked === null) return { ok: false, fault: 'account' }
+    if (!checked.ok) return { ok: false, fault: checked.side === 'request' ? 'request' : 'account', reason: checked.reason }
     try {
-      const done = await crypto.finish(operation, ready.carry, checked)
+      const done = await crypto.finish(operation, ready.carry, checked.value)
       return done.ok ? { ok: true, value: done.result } : { ok: false, fault: 'crypto' }
     } catch {
       return { ok: false, fault: 'crypto' }
@@ -38,6 +54,6 @@ export function finishingAsGiven (request: Pick<SignRequest, 'scheme' | 'path' |
   return async (signature) => {
     if (check === undefined) return { ok: false, fault: 'unchecked' }
     const checked = await check(request, key, signature)
-    return checked === null ? { ok: false, fault: 'account' } : { ok: true, value: checked }
+    return checked.ok ? { ok: true, value: checked.value } : { ok: false, fault: checked.side === 'request' ? 'request' : 'account', reason: checked.reason }
   }
 }

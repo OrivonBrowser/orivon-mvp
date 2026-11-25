@@ -132,10 +132,13 @@ the answer by:
 | `btc-bip137` | ECDSA | The address, a line feed (`0x0a`), the message. The address is P2PKH, P2SH-wrapped P2WPKH or P2WPKH, and the path is the BIP-44, BIP-49 or BIP-84 key of the same type, on the address's own network | The Bitcoin Core `signmessage` format: 65 bytes, a header, then r and s with the lower S, over the double SHA-256 of the length-prefixed `Bitcoin Signed Message:` line and the length-prefixed message. The header is the recovery id (0 to 3) added to 31 for P2PKH, 35 for P2SH-wrapped P2WPKH or 39 for P2WPKH, and the key those bytes recover must be the one given for the path. A Taproot address has no such signature: answer `unsupported` |
 | `btc-swap-refund` | Schnorr, at the swap refund path | The PSBT that spends a swap's lockup through its refund leaf | The PSBT with the 64-byte BIP-340 signature of the refund as the first item of the input's final witness |
 
-The wallet judges the answer before the person's sheet closes, whoever the Account is, and an answer that fails is refused in words and
-counted against the Account, as is an answer that is not bytes or is longer than a request may be; each is noted for a report. It reads nothing from a Bitcoin answer but the signatures, so a field an Account adds, or an output it
+The wallet judges the answer before the person's sheet closes, whoever the Account is, and an answer it judged and refuses is refused in words and
+counted against the Account, as is an answer that is not bytes or is longer than a request may be; each is noted for a report. A request it
+cannot judge (a transaction it cannot read, an input with no amount to sign against, a hash type it signs none of, a key the Account would not give
+when the wallet asked) is refused with the generic words and a note, and counted against nobody. The keys a check reads are the ones the wallet asked the
+Account for once, before the person was asked, never asked again. It reads nothing from a Bitcoin answer but the signatures, so a field an Account adds, or an output it
 changes, never reaches the page. A payload type outside this list is refused. Valid signatures leave an Account some choice (a nonce,
-the half of S of a BIP-322 message), which no check can close.
+64 bytes or 65 on Taproot), which no check can close; the half of S of a BIP-322 message is not one, since the wallet hands on the low one.
 
 An Account that signs several requests in one call lists the capability word `sign-many` on the descriptor that serves them, and
 answers `accountOperateMany(accountId, requests)`: `requests` is at most 8 (`MAX_BATCH_REQUESTS`), each shaped as the request of
