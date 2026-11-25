@@ -78,6 +78,18 @@ describe('IPFS_0_2 publishing over the browser\'s own provider', () => {
     expect(announcer['namePublish']).toHaveBeenLastCalledWith(expect.objectContaining({ caller: SITE }), 'site', ROOT, undefined)
   })
 
+  it('tells a name\'s put (done or pending) under IPFS_0_3 and leaves it out under IPFS_0_2, whose result has no such field', async () => {
+    const early: Named = { verdict: 'ok', name: NAME, sequence: 1, peers: 0, put: 'pending' }
+    const announcer = announcerOf()
+    announcer['namePublish']?.mockResolvedValue(early)
+    const provider = createIpfsAnnounceProvider(announcer as never, env)
+    expect(await provider.call('IPFS_0_3', 'namePublish', ['site', ROOT], ctx)).toEqual(early)
+    expect(await provider.call('IPFS_0_2', 'namePublish', ['site', ROOT], ctx)).toEqual({ verdict: 'ok', name: NAME, sequence: 1, peers: 0 })
+    const refused: Named = { verdict: 'declined' }
+    announcer['namePublish']?.mockResolvedValue(refused)
+    expect(await provider.call('IPFS_0_2', 'namePublish', ['site', ROOT], ctx)).toEqual(refused)
+  })
+
   it('answers unavailable for a routed app, a function it does not have and a code that is not IPFS_0_2, and asks the announcer nothing', async () => {
     const announcer = announcerOf()
     const routed = createIpfsAnnounceProvider(announcer as never, { ...env, routedApp: () => true })

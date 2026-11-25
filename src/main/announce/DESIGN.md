@@ -51,4 +51,4 @@ error would not. A node that does not answer, or does not run, is still `unavail
 
 A key the node holds signs in a moment and then waits for the walk that puts the record to peers, which took 8 to 19 s on the real network. A node that lists `ipns-publish-background` is asked
 to answer once the record is signed and kept and a first peer took it or its short wait ended, and says `put` (`done`, or `pending` while the put goes on) with the peers it had then; the host sends
-`background` only to a node that lists the word, so another node is waited for as before and the page is told no `put`.
+`background` only to a node that lists the word, so another node is waited for as before and the page is told no `put`. Only a page on `IPFS_0_3` is told it: `IPFS_0_2`'s result has no such field, so the provider leaves it out.
