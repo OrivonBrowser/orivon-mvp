@@ -15,6 +15,7 @@ import type { AccountSpecificGrants, GrantedUnder } from './account-specific-gra
 import { placeOf } from './asking-place.js'
 import { confirmAndSign } from './sign-flow.js'
 import type { SignFlowDeps } from './sign-flow.js'
+import { keyReaderOf } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 import type { WalletService } from './wallet-service.js'
 
@@ -95,7 +96,8 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
       account: account.provider,
       publicKey: key.publicKey,
       text: '',
-      source: { accountId: account.accountId, path: request.path, scheme: request.scheme, address: '' }
+      source: { accountId: account.accountId, path: request.path, scheme: request.scheme, address: '' },
+      readKey: keyReaderOf(account.provider, account.accountId)
     }
     const context: ProviderContext = { depth: serves.depth, deadlineAt: serves.deadlineAt, signal }
     // No decoder of a site's own coin is run at the moment of a signature, so the request is rated severe and its bytes are shown as they are.

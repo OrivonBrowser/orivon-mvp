@@ -5,7 +5,7 @@ import { hex } from '@scure/base'
 import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
 import { parseFormat } from '../../wallet/btc/btc-address-lists.js'
 import { parseBtcPath } from '../../wallet/btc/btc-paths.js'
-import { ownScripts, type ReadKey } from '../../wallet/btc/own-scripts.js'
+import { ownScripts } from '../../wallet/btc/own-scripts.js'
 import type { Session } from './wallet-session.js'
 
 /**
@@ -16,10 +16,6 @@ export async function btcContextOf (session: Session, also?: Uint8Array, refundI
   const network = parseFormat(session.address.format)?.network ?? 'mainnet'
   const parts = parseBtcPath(session.address.path)
   if (parts === null) return { network }
-  const readKey: ReadKey = async (scheme, path) => {
-    const key = await session.account.accountGetKey(session.address.accountId, { scheme, path }).catch(() => null)
-    return key?.ok === true ? key.publicKey : null
-  }
-  const owned = new Set<string>([...(also === undefined ? [] : [hex.encode(also)]), ...(await ownScripts(parts, readKey, refundIndexes)).map((script) => hex.encode(script))])
+  const owned = new Set<string>([...(also === undefined ? [] : [hex.encode(also)]), ...(await ownScripts(parts, session.readKey, refundIndexes)).map((script) => hex.encode(script))])
   return { network, owns: (script) => owned.has(hex.encode(script)) }
 }
