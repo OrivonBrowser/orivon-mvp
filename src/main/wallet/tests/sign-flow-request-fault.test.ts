@@ -17,7 +17,7 @@ import { codeOf, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
 
 /** What the signing flow asked `pinKeysFor` for, and how many sheets were open when it did; the real function still runs. */
-const pinning = vi.hoisted(() => ({ calls: [] as Array<{ path: string, payloadType: string, sheetsOpen: number }>, sheetsOpen: () => 0 }))
+const pinning = vi.hoisted(() => ({ calls: [] as Array<{ path: string, payloadType: string, sheetsOpen: number }>, sheetsOpen: (): number => 0 }))
 vi.mock('../answer-finish.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('../answer-finish.js')>()
   return {
