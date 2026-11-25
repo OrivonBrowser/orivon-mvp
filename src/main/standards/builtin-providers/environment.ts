@@ -11,9 +11,10 @@ import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
 import type { NoteLogRead } from './log-reads.js'
 import type { NoteNameLookup } from './name-lookups.js'
+import type { NoteIpfsRead } from './ipfs-read-counts.js'
 
 /** The host requests the built-in providers make: reads of Ethereum, the records of a name and the account it is paid to, IPFS (an IPNS name's content included) and Swarm, the content a record names, and the keeping of files. */
-export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNamePayTo' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpnsGet' | 'verifierIpnsResolve' | 'verifierIpfsFolder' | 'verifierIpfsStat' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierSwarmFeedGet' | 'verifierRecordFetch'>
+export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNamePayTo' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpnsGet' | 'verifierIpnsResolve' | 'verifierIpfsFolder' | 'verifierIpfsStat' | 'verifierIpfsBlock' | 'verifierIpfsProviders' | 'verifierIpnsRecord' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierSwarmFeedGet' | 'verifierRecordFetch'>
 
 /** What the modules say a read of IPFS or Swarm may return. */
 export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
@@ -36,6 +37,8 @@ export interface BuiltinEnvironment {
   readonly isProtocol?: (principal: Principal) => boolean
   /** Notes how a lookup of a name ended, for the report: a count by ending, nothing a caller asked. */
   readonly noteNameLookup?: NoteNameLookup
+  /** Notes how a read of the IPFS node (a block, who provides a content id, the record of a name) ended, for the report: a count by ending, nothing a caller asked. */
+  readonly noteIpfsRead?: NoteIpfsRead
   /** Shows a folder the caller keeps in a preview tab (`../../preview/`); without it `previewOpen` is unavailable. */
   readonly previews?: PreviewOpener
   /** Runs a folder the caller keeps in a view nobody sees and says what it showed (`../../preview/`); without it `previewInspect` is unavailable. */

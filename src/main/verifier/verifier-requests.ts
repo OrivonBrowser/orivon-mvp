@@ -67,7 +67,7 @@ export interface VerifierRequestInputs {
 }
 
 /** The operations a page's call can send: nothing else reaches the node through `verifierIpfsPublish`, whatever its type was cast to. */
-const PAGE_OPS: ReadonlySet<string> = new Set<IpfsPageOp['op']>(['provide', 'unprovide', 'provided', 'key-create', 'keys', 'name-publish'])
+const PAGE_OPS: ReadonlySet<string> = new Set<IpfsPageOp['op']>(['provide', 'unprovide', 'provided', 'key-create', 'keys', 'name-publish', 'name-put', 'name-kept', 'name-unkeep', 'peer-addresses'])
 
 export interface VerifierRequests {
   requestHost: <K extends HostRequest['kind']>(request: Extract<HostRequest, { kind: K }>, timeoutMs: number) => Promise<HostReplies[K]>
@@ -83,6 +83,12 @@ export interface VerifierRequests {
   verifierIpnsResolve: (principal: string, name: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipns-resolve']>
   /** Whether `path` of the content `cid` is a file or a folder, and its size, for the code of `principal`, every block checked and no file read. */
   verifierIpfsStat: (principal: string, cid: string, path: string | undefined, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-stat']>
+  /** One raw block of the content id `cid`, hashed against it by the host, for the code of `principal`; with `network`, read from the network alone, so the node keeps nothing under the principal. */
+  verifierIpfsBlock: (principal: string, cid: string, network: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-block']>
+  /** Who the network says provides `cid`, for the code of `principal`: the node's own lookup, which asks nothing of any partition. */
+  verifierIpfsProviders: (principal: string, cid: string, timeoutMs: number, max: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-providers']>
+  /** The signed record of the IPNS key `name`, for the code of `principal`: proved as `verifierIpnsResolve` proves it, and answered whatever its value points at. */
+  verifierIpnsRecord: (principal: string, name: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipns-record']>
   verifierIpfsAdd: (principal: string, bytes: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-add']>
   verifierIpfsImport: (principal: string, car: Uint8Array, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-import']>
   verifierIpfsPin: (principal: string, cid: string, unpin: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['ipfs-pin']>
@@ -314,6 +320,21 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'ipfs-stat', cid, ...(path !== undefined && { path }), partition, ...route }, deadlineMs, signal)
   }
 
+  async function verifierIpfsBlock (principal: string, cid: string, network: boolean, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-block']> {
+    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
+    return await supervisor.request({ kind: 'ipfs-block', cid, partition, ...(network && { network: true as const }), deadlineMs, ...route }, deadlineMs, signal)
+  }
+
+  async function verifierIpfsProviders (principal: string, cid: string, timeoutMs: number, max: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipfs-providers']> {
+    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
+    return await supervisor.request({ kind: 'ipfs-providers', cid, partition, timeoutMs, max, deadlineMs, ...route }, deadlineMs, signal)
+  }
+
+  async function verifierIpnsRecord (principal: string, name: string, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['ipns-record']> {
+    const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
+    return await supervisor.request({ kind: 'ipns-record', name, partition, deadlineMs, ...route }, deadlineMs, signal)
+  }
+
   async function verifierSwarmGet (principal: string, reference: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number): Promise<HostReplies['swarm-get']> {
     inputs.noteRead?.(principal)
     const { supervisor, partition, route } = await forCode(principal, origin, webContentsId)
@@ -357,8 +378,8 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     // An announce or a key is kept in the node under the principal's partition, so a Delete of the site reaches it as it reaches a pin.
     if (publish.op === 'provide' || publish.op === 'key-create') inputs.noteKept(principal)
     if (publish.op === 'provide') inputs.noteAnnounced?.(principal)
-    // Before the ask goes out, and the ask is not sent when this throws: a key that a Delete could not find again is never made.
-    if (publish.op === 'key-create') inputs.noteKeyed?.(principal)
+    // Before the ask goes out, and the ask is not sent when this throws: a key that a Delete could not find again is never made, nor a name kept that it could not let go of.
+    if (publish.op === 'key-create' || (publish.op === 'name-put' && publish.every !== undefined)) inputs.noteKeyed?.(principal)
     const { supervisor, partition, keys, route } = await forCode(principal, origin, webContentsId)
     return await supervisor.request({ kind: 'ipfs-publish', partition, keys, publish, deadlineMs, ...route }, deadlineMs, signal)
   }
@@ -417,5 +438,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpnsGet, verifierIpnsResolve, verifierIpfsFolder, verifierIpfsStat, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmFeedGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpnsGet, verifierIpnsResolve, verifierIpfsFolder, verifierIpfsStat, verifierIpfsBlock, verifierIpfsProviders, verifierIpnsRecord, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmFeedGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome }
 }

@@ -29,11 +29,10 @@ site's partition only. It does not serve other peers or provide content to the n
 announced to no one, until a site's announce has passed the checks of [`src/main/announce/`](../../main/announce/README.md) (see Publishing below): it opens connections out and listens only on loopback ([`../local-node/node-net.ts`](../local-node/node-net.ts)).
 
 **Add and pin are a feature of the build, not of the source.** The pinned build is the public `orivon-ipfs-node` repository's
-branch `integrations-punch` at `7ec82f0` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys and punches holes; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
+branch `parity-node` at `191e138` (its fetching side is a circuit relay client that keeps the relay address of a provider's record; it adds, pins, imports a CAR, publishes with sealed keys, punches holes and answers the key and name routes on every start; the branch is not yet in that repository's `main`; provisional: the pin is a local build until it is). The manifest names what the pinned build can do
 (`features`: `add`, `pin`, `car`, `publish`, `sealed-keys` and `punch`), and `featureOptions` hands that to the kind, which passes `--store-cap-bytes`
-(`STORE_CAP_BYTES`, 1 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 32 MiB) only when `pin` is named: a node built without pinning refuses
-flags it does not know. The pins of all sites together may hold half the store, so one site's cap is a sixteenth of that
-budget and no one site can take it from the rest. The verifier
+(`STORE_CAP_BYTES`, 8 GiB) and `--pin-cap-bytes` (`PIN_CAP_BYTES`, 512 MiB) only when `pin` is named: a node built without pinning refuses
+flags it does not know. The verifier
 host does not trust the manifest for this. It reads `x-orivon-node-features` on the node's `/health` before each add or
 pin and answers `unavailable` when the running node does not advertise it ([`../verifier-host/ipfs-keep.ts`](../verifier-host/ipfs-keep.ts)).
 
@@ -57,12 +56,12 @@ a root and the blocks under it (`/orivon/provide/<cid>`), stops announcing one, 
 and lists a site's IPNS keys (`/orivon/ipns/keys`) and signs and publishes a record (`/orivon/ipns/publish`): a root is checked in one site's
 partition and a key in the site's key scope (below), and a root or key of another site is refused as one never made.
 
-**A publishing node's keys are sealed, kept apart from the cache, and in a scope that clearing the cache does not change.** The node keeps its
+**A node's keys are sealed, kept apart from the cache, and in a scope that clearing the cache does not change.** The node keeps its
 IPNS keys and its own identity in `keys.db` beside `blocks.db`, each sealed under a secret main hands it at the start as `--key-secret <hex>` (32 to 128
-hexadecimal characters; `KEY_SECRET` in [`config.ts`](config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a node that publishes
-takes exactly one of the two. `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which main sets from the credential vault
+hexadecimal characters; `KEY_SECRET` in [`config.ts`](config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a start that keeps keys
+takes exactly one of the two, and every start of a build that names `sealed-keys` is one unless announcing is off (`keyedStartOf`). `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which main sets from the credential vault
 ([`../../main/verifier/ipfs-node-subsystem.ts`](../../main/verifier/ipfs-node-subsystem.ts), `ipfs-node-key-launch.ts`); the secret reaches the arguments of
-this start and nowhere else, and main asks the secret store only for a start that publishes. The key routes need a second header, `x-orivon-keys`
+this start and nowhere else, and main asks the secret store for those starts only. The key routes need a second header, `x-orivon-keys`
 (`KEYS_HEADER`): a scope of 1 to 128 characters of `[A-Za-z0-9_-]` that the verifier host makes from the unhashed name of the site's partition at
 generation 0 and a salt of its own ([`../verifier-host/partition-key.ts`](../verifier-host/partition-key.ts) `keyScopeOf`), because the partition's key changes with every clear
 of cached data and every Delete. The key file's lock directory is removed at each start like the cache's (`prepareDataDir`). A key file the secret does not open is
@@ -136,7 +135,7 @@ to count, so there is nothing to wait for beyond that.
 one TCP listener on its loopback address, and while it publishes through the router's port a second one on every interface, on that port alone
 ([`../local-node/node-net.ts`](../local-node/node-net.ts) refuses any other), no UDP in this build (WASI has no QUIC, and its own resolver speaks TCP), and in its
 data directory only `blocks.db` with its
-`-wal` and `-shm` files (SQLite, the block store capped inside the node: 1 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise), and `keys.db` with its journal when it publishes. Its own bounds on connections: at most 64
+`-wal` and `-shm` files (SQLite, the block store capped inside the node: 8 GiB for a node that can pin, which is the one Orivon ships, and the node's 256 MiB default otherwise), and `keys.db` with its journal when it keeps keys. Its own bounds on connections: at most 64
 connections and 32 dials in progress for each lookup's walk, up to 16 connections to the providers it fetches from and 8
 HTTP provider reads at once. Every lookup walks on a swarm of its own, so the 300 sockets that `MAX_SOCKETS` allows the node
 are what bounds all of them together. The rules in [`../local-node/node-net.ts`](../local-node/node-net.ts) suffice as they are. SQLite also locks the database with a directory

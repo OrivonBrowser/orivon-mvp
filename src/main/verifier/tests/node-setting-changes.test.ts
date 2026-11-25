@@ -7,6 +7,7 @@ function changes () {
   const sent: ToHost[] = []
   let lookupService = true
   let keepReadNames = true
+  let keepAnnounced = true
   const node = (name: string) => ({ reconsider: () => { calls.push(`${name}.reconsider`) }, recycle: () => { calls.push(`${name}.recycle`) } })
   const subject = createNodeSettingChanges({
     nodes: new Map([['swarm', node('swarm')], ['ipfs', node('ipfs')]]),
@@ -16,9 +17,10 @@ function changes () {
     send: (message) => { sent.push(message) },
     changed: () => { calls.push('changed') },
     lookupService: () => lookupService,
-    keepReadNames: () => keepReadNames
+    keepReadNames: () => keepReadNames,
+    keepAnnounced: () => keepAnnounced
   })
-  return { subject, calls, sent, set: (next: { lookupService?: boolean, keepReadNames?: boolean }) => { lookupService = next.lookupService ?? lookupService; keepReadNames = next.keepReadNames ?? keepReadNames } }
+  return { subject, calls, sent, set: (next: { lookupService?: boolean, keepReadNames?: boolean, keepAnnounced?: boolean }) => { lookupService = next.lookupService ?? lookupService; keepReadNames = next.keepReadNames ?? keepReadNames; keepAnnounced = next.keepAnnounced ?? keepAnnounced } }
 }
 
 describe('createNodeSettingChanges', () => {
@@ -50,6 +52,14 @@ describe('createNodeSettingChanges', () => {
     subject.ipfsSettingsChanged('names')
     expect(sent).toEqual([{ type: 'ipfs-keep-names', on: false }])
     expect(calls).toEqual([])
+  })
+
+  it('tells the host whether the names sites keep are put again before the node starts again when announcing changes', () => {
+    const { subject, calls, sent, set } = changes()
+    set({ keepAnnounced: false })
+    subject.ipfsSettingsChanged('announce')
+    expect(sent).toEqual([{ type: 'ipfs-site-names', on: false }])
+    expect(calls).toEqual(['ipfs.recycle', 'changed'])
   })
 
   it('makes the Swarm node read its switch again and sleeps the host when it is switched', () => {

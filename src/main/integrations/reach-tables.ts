@@ -159,6 +159,10 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   // A name is looked up on the IPFS network, and what the name is says what the site asked for, as a content id does.
   'IPFS_0_3.nameGet': 'sends',
   'IPFS_0_3.resolve': 'sends',
+  // A block, the providers of a content id and the signed record of a name are looked up on the network by what the site names, as a read of a content id is.
+  'IPFS_0_3.block': 'sends',
+  'IPFS_0_3.providers': 'sends',
+  'IPFS_0_3.nameRecord': 'sends',
   'IPFS_0_3.add': 'writes',
   'IPFS_0_3.pin': 'writes',
   'IPFS_0_3.unpin': 'writes',
@@ -178,6 +182,12 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_3.published': 'writes',
   'IPFS_0_3.keyCreate': 'writes',
   'IPFS_0_3.namePublish': 'writes',
+  // The address and publish groups are in section write, so the table calls each of their functions writes: namePut puts a record on the network, and the others only list or release what this computer keeps for the site.
+  'IPFS_0_3.namePut': 'writes',
+  'IPFS_0_3.nameKept': 'writes',
+  'IPFS_0_3.nameUnkeep': 'writes',
+  'IPFS_0_3.keys': 'writes',
+  'IPFS_0_3.peerAddresses': 'writes',
   'NAMES_0_1.resolve': 'sends',
   'NAMES_0_2.resolve': 'sends',
   // Like an Account's signatures, a change of a name waits for the person's own yes in the wallet's sheet, on every call.

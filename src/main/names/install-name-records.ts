@@ -15,7 +15,7 @@ import type { NameRecords } from './name-records.js'
 export interface NameRecordsInputs {
   readonly callInternal: StandardRouter['callInternal']
   readonly verifier: Pick<BuiltinVerifier, 'verifierEthRpc' | 'verifierNameForget'>
-  readonly announcer: Pick<Announcer, 'addresses'>
+  readonly announcer: Pick<Announcer, 'publishedAddresses'>
   /** The feeds the browser made for a site on Swarm, when it publishes there. */
   readonly swarmFeeds?: Pick<FeedKeys, 'manifests'> | undefined
   readonly now: () => number
@@ -47,7 +47,7 @@ export function installNameRecords ({ callInternal, verifier, announcer, swarmFe
     forget: async (host, deadlineMs) => await verifier.verifierNameForget(host, deadlineMs),
     book: seatedNameChanges,
     published: async (call) => {
-      const here = await announcer.addresses({ caller: call.caller, origin: call.origin, sender: call.sender, ms: Math.max(1, call.deadlineAt - now()), signal: call.signal })
+      const here = await announcer.publishedAddresses({ caller: call.caller, origin: call.origin, sender: call.sender, ms: Math.max(1, call.deadlineAt - now()), signal: call.signal })
       // A feed manifest is an address too: the name keeps pointing at it as the site publishes again.
       const feeds = await swarmFeeds?.manifests(call.caller).catch(() => []) ?? []
       return [...here, ...feeds.map((reference) => `bzz://${reference}`)]

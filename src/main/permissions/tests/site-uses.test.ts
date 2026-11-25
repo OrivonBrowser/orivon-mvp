@@ -130,7 +130,7 @@ describe('foldUseRows', () => {
       'Covers IPFS_0_1, IPFS_0_2, IPFS_0_3',
       'Read files from IPFS',
       'What it learns: the content ids and paths the site asks for; peers can see which content is fetched',
-      'What it learns: the content ids, IPNS names and paths the site asks for; peers can see which content is fetched and which names are looked up'
+      'What it learns: the content ids, IPNS names and paths the site asks for, the signed records of names and who provides a content id; peers can see which content is fetched and which names are looked up'
     ].join('\n'))
     expect(folded).not.toHaveProperty('learns')
   })

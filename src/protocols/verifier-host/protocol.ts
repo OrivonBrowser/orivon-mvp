@@ -15,13 +15,14 @@ import type { GnosisHostConfig, LightClientConfig, LightClientState } from './li
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { MutableReadRequest } from './mutable-read-protocol.js'
+import type { IpfsProviders, IpfsReadRequest, IpnsRecordAnswer } from './ipfs-read-protocol.js'
 import type { DnslinkValuesAnswer, NameOwnerAnswer, NamePayToAnswer, NamePayToRequest, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, RequestsCarriedMessage } from './name-resolver-protocol.js'
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
-import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished, KeepNamesMessage, NamesKeptMessage } from './keep-protocol.js'
+import type { HeldName, IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished, KeepNamesMessage, NamesHeldMessage, NamesKeptMessage, SiteNamesMessage } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
@@ -38,6 +39,7 @@ export * from './scheme-claim-protocol.js'
 export * from './protocol-call-protocol.js'
 export * from './relay-protocol.js'
 export * from './keep-protocol.js'
+export * from './ipfs-read-protocol.js'
 export * from './load-notices-protocol.js'
 export * from './call-progress-protocol.js'
 export * from './address-lookup-protocol.js'
@@ -216,6 +218,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
     readonly lookupService: boolean
     /** Whether the names pages read are kept findable through the node. It follows the setting of that name; `ipfs-keep-names` changes it while the host runs. Absent counts as on. */
     readonly keepReadNames?: boolean
+    /** The names sites keep put again (`namePut` with `every`): whether they are put at all (the person keeps published sites announced; `ipfs-site-names` changes it while the host runs), and those an earlier run saved, which are put again once the node is ready. */
+    readonly siteNames?: { readonly on: boolean, readonly held: readonly HeldName[] }
     /** Test builds only: the wait before a block the node could not give is asked for again, in place of the node's own memory. */
     readonly retryWaitMs?: number
   }
@@ -345,6 +349,8 @@ export type HostRequest =
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
   /** The reads of what an IPNS key or a Swarm feed points at now (`ipns-get`, `ipns-resolve`, `swarm-feed-get`). */
   | MutableReadRequest
+  /** The reads of the IPFS node itself: one block, who provides a content id, the signed record of a name (`ipfs-block`, `ipfs-providers`, `ipns-record`). */
+  | IpfsReadRequest
   /** What `path` of IPFS content holds (the root when none): a file, or a folder's entries each typed and at most `MAX_FOLDER_ENTRIES` of them, every block checked, read in `partition`. */
   | { readonly kind: 'ipfs-folder', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute }
   /** Whether `path` of IPFS content (the root when none) is a file or a folder, and its size, every block read checked, read in `partition`: no file is read and no folder walked. */
@@ -392,6 +398,9 @@ export interface HostReplies {
   'ipns-get': CodeReply<ServedFile>
   'ipns-resolve': CodeReply<{ readonly cid: string, readonly sequence?: number }>
   'ipfs-stat': CodeReply<EntryStat>
+  'ipfs-block': CodeReply<{ readonly bytes: Uint8Array }>
+  'ipfs-providers': CodeReply<{ readonly providers: IpfsProviders }>
+  'ipns-record': CodeReply<{ readonly answer: IpnsRecordAnswer }>
   'ipfs-add': CodeReply<{ readonly cid: string }>
   'ipfs-import': CodeReply<{ readonly imported: IpfsImport }>
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
@@ -426,6 +435,7 @@ export type ToHost =
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
   | KeepNamesMessage
+  | SiteNamesMessage
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
   /** The person cleared what Orivon kept of where each name's content lives: the host spells names as these schemes say, and as their origins when none is given. */
@@ -459,6 +469,7 @@ export type FromHost =
   | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | NamesKeptMessage
+  | NamesHeldMessage
   | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }
   | NodeWanted
   /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */

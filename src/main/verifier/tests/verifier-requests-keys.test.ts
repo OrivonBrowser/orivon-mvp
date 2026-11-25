@@ -28,6 +28,25 @@ describe('the record that comes before a key is made', () => {
     expect(order.filter((line) => line.startsWith('noted'))).toHaveLength(1)
   })
 
+  it('notes the principal as keyed before a name is kept for it, and for a put that keeps nothing it does not, so a Delete finds every name a site keeps', async () => {
+    const order: string[] = []
+    const { request, requests } = up({ noteKeyed: (principal) => { order.push(`noted ${principal}`) } })
+    request.mockImplementation(async () => { order.push('asked'); return { ok: true } })
+    const record = new Uint8Array([1])
+    await requests.verifierIpfsPublish('https://app.example', { op: 'name-put', name: 'k51', record }, 8_000)
+    expect(order).toEqual(['asked'])
+    await requests.verifierIpfsPublish('https://app.example', { op: 'name-put', name: 'k51', record, every: 3600 }, 8_000)
+    expect(order).toEqual(['asked', 'noted https://app.example', 'asked'])
+    for (const publish of [{ op: 'name-kept' }, { op: 'name-unkeep', name: 'k51' }, { op: 'peer-addresses' }] as const) await requests.verifierIpfsPublish('https://app.example', publish, 8_000)
+    expect(order.filter((line) => line.startsWith('noted'))).toHaveLength(1)
+  })
+
+  it('keeps no name, and asks the host nothing, when the principal cannot be recorded', async () => {
+    const { request, requests } = up({ noteKeyed: () => { throw new Error('the record cannot be written') } })
+    await expect(requests.verifierIpfsPublish('https://app.example', { op: 'name-put', name: 'k51', record: new Uint8Array([1]), every: 3600 }, 8_000)).rejects.toThrow('cannot be written')
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('makes no key, and asks the node nothing, when the principal cannot be recorded', async () => {
     const { request, requests } = up({ noteKeyed: () => { throw new Error('the record cannot be written') } })
     await expect(requests.verifierIpfsPublish('https://app.example', { op: 'key-create', label: 'site' }, 8_000)).rejects.toThrow('cannot be written')
@@ -54,7 +73,7 @@ describe('the record that comes before a key is made', () => {
 describe('the operations only main can send', () => {
   it('refuses at run time any operation a page cannot ask, so a page\'s call can never delete a key or ask the node about itself', async () => {
     const { request, requests } = up()
-    for (const publish of [{ op: 'key-delete', label: 'site' }, { op: 'publishing' }, { op: 'made-up' }]) {
+    for (const publish of [{ op: 'key-delete', label: 'site' }, { op: 'publishing' }, { op: 'name-forget' }, { op: 'made-up' }]) {
       await expect(requests.verifierIpfsPublish('https://app.example', publish as unknown as IpfsPageOp, 8_000), publish.op).rejects.toThrow('page')
     }
     expect(request).not.toHaveBeenCalled()

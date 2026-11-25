@@ -28,6 +28,8 @@ function setup (options: { ready?: boolean, node?: (message: { keys: string, pub
   dirs.push(dir)
   const keyed = new KeyedPrincipals(dir, () => {})
   const held = new Map<string, Set<string>>()
+  /** How many names each key scope keeps put again, which a Delete lets go of. */
+  const names = new Map<string, number>()
   const asked: Array<{ kind: string, scope: string, op: string }> = []
   const log: string[] = []
   const state = { up: true, ready: options.ready ?? true }
@@ -37,6 +39,7 @@ function setup (options: { ready?: boolean, node?: (message: { keys: string, pub
     const given = options.node?.(message)
     if (given !== undefined) return given
     const mine = held.get(message.keys) ?? new Set<string>()
+    if (message.publish.op === 'name-forget') return { ok: true, published: { op: 'name-forget', count: names.get(message.keys) ?? 0 } } satisfies Reply
     if (message.publish.op === 'keys') return { ok: true, published: { op: 'keys', keys: [...mine].map((label) => ({ label, name: `k51name-of-${label}`, cid: null, sequence: null, published: null })) } } satisfies Reply
     if (message.publish.op === 'key-delete') {
       const label = message.publish.label ?? ''
@@ -59,7 +62,7 @@ function setup (options: { ready?: boolean, node?: (message: { keys: string, pub
     held.set(scope, (held.get(scope) ?? new Set<string>()).add(label))
   }
   const labelsOf = (principal: string, profile?: Profile): string[] => [...held.get(codePartition(principal, 0, profile)) ?? []]
-  return { dir, keyed, keys, stats, asked, log, request, changed, state, make, labelsOf, held }
+  return { dir, keyed, keys, stats, asked, log, request, changed, state, make, labelsOf, held, names }
 }
 
 describe('the principals of a site that have a lasting address', () => {
@@ -90,6 +93,23 @@ describe('deleting the lasting addresses of a principal', () => {
     expect(new KeyedPrincipals(dir, () => {}).principalsOf(SITE)).toEqual([])
     expect(stats.reading()).toMatchObject({ dropped: 1, keyed: 1, owed: 0 })
     expect(changed).toHaveBeenCalled()
+  })
+
+  it('lets go of the names the principal keeps put again in every scope, before it lists the keys', async () => {
+    const { keys, make, asked, names } = setup()
+    make(SITE, 'site')
+    names.set(codePartition(SITE, 0), 2)
+    await expect(keys.forget(SITE)).resolves.toBe('gone')
+    expect(asked.map(({ op }) => op).slice(0, 2)).toEqual(['name-forget', 'keys'])
+    expect(asked.filter(({ op }) => op === 'name-forget')).toHaveLength(1 + PROFILES.length)
+  })
+
+  it('owes the names a site keeps too when the host cannot be asked to let go of them', async () => {
+    const { keys, make, keyed } = setup({ node: (message) => message.publish.op === 'name-forget' ? { ok: false, failure: 'unavailable', reason: 'off' } : undefined })
+    make(SITE, 'site')
+    await expect(keys.forget(SITE)).resolves.toBe('not-reachable')
+    expect(keys.owed()).toBe(1)
+    expect(keyed.principalsOf(SITE)).toEqual([SITE])
   })
 
   it('does not bring a key back across a restart: a store made anew over the same folder knows none of the site\'s principals', async () => {

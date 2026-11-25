@@ -12,6 +12,9 @@ import type { PunchState } from '../ipfs-node/reach.js'
 import { KEYS_HEADER } from '../ipfs-node/protocol.js'
 import { CODE_PARTITION, canonicalCid, codeFailure } from './code-reads.js'
 import { fail, isCount, isFailure, jsonOf, prepare, statusFailure } from './ipfs-keep.js'
+import { ipfsNames, isNameOp } from './ipfs-names.js'
+import type { NameOp } from './ipfs-names.js'
+import type { SiteNames } from './ipns-keeping.js'
 import type { Feature, KeepDeps, Prepared } from './ipfs-keep.js'
 import { KEY_LABEL, KEY_MODES, MAX_KEYS, MAX_NAME_LIFETIME_SECONDS, MAX_ORIGIN, MAX_ORIGINS, MAX_PROVIDED } from './keep-protocol.js'
 import type { IpfsKey, IpfsProvided, IpfsPublishOp, IpfsPublished, IpfsPublishing, IpfsPunching, KeyMode } from './keep-protocol.js'
@@ -118,7 +121,7 @@ function listOf<T> (items: unknown, read: (item: unknown) => T | undefined, max:
 }
 
 /** Sends one operation to the node and reads its answer. `ready` is the node, up and able to do what the operation needs. */
-async function send (publish: IpfsPublishOp, ready: Prepared): Promise<CodeReply<{ published: IpfsPublished }>> {
+async function send (publish: Exclude<IpfsPublishOp, NameOp>, ready: Prepared): Promise<CodeReply<{ published: IpfsPublished }>> {
   const get = async (path: string): Promise<Response> => await ready.write(`${ready.endpoint}${path}`, { method: 'GET', headers: ready.headers, signal: ready.signal })
   const post = async (path: string, body: unknown): Promise<Response> => await ready.write(`${ready.endpoint}${path}`, { method: 'POST', headers: { ...ready.headers, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ready.signal })
   switch (publish.op) {
@@ -171,14 +174,18 @@ async function send (publish: IpfsPublishOp, ready: Prepared): Promise<CodeReply
     }
     case 'name-publish': {
       const cid = canonicalCid(publish.cid) ?? ''
-      const response = await post('/orivon/ipns/publish', { label: publish.label, cid, ...(publish.lifetimeSeconds !== undefined && { lifetimeSeconds: publish.lifetimeSeconds }) })
+      // A node that says it can answers once the record is signed and kept and a first peer took it, or a short wait ended, and goes on with the walk; one that does not waits for all of it.
+      const early = ready.advertised.includes('ipns-publish-background')
+      const response = await post('/orivon/ipns/publish', { label: publish.label, cid, ...(publish.lifetimeSeconds !== undefined && { lifetimeSeconds: publish.lifetimeSeconds }), ...(early && { background: true }) })
       if (!response.ok) return await keyFailure(response, 'the name')
       const answer = await jsonOf(response)
       const name = isRecord(answer) ? nameOf(answer['name']) : undefined
       if (!isRecord(answer) || name === undefined || cidOf(answer['cid']) !== cid || !isCount(answer['sequence']) || !isCount(answer['peers'])) return unexpected('a name')
+      const put = answer['put'] === 'done' || answer['put'] === 'pending' ? answer['put'] : undefined
+      if (early && put === undefined) return unexpected('a name')
       // A node that was asked for a lifetime says when the record ends, and the host does not tell the page its name lasts longer than the node said.
       if (publish.lifetimeSeconds !== undefined && (!isCount(answer['validUntil']) || answer['validUntil'] < Date.now() / 1000 + publish.lifetimeSeconds - LIFETIME_SLACK_SECONDS)) return unexpected('a name whose record ends sooner than asked')
-      return { ok: true, published: { op: 'name-publish', name, cid, sequence: answer['sequence'], peers: answer['peers'] } }
+      return { ok: true, published: { op: 'name-publish', name, cid, sequence: answer['sequence'], peers: answer['peers'], ...(early && put !== undefined && { put }) } }
     }
     case 'publishing': {
       const response = await get('/orivon/publishing')
@@ -205,10 +212,11 @@ function headersOf (request: Publish, ready: Prepared, deps: KeepDeps): Readonly
   return salt === undefined ? undefined : { ...ready.headers, [KEYS_HEADER]: keyScopeOf(salt, request.keys) }
 }
 
-export async function ipfsPublish (request: Publish, deps: KeepDeps, cancelled?: AbortSignal): Promise<CodeReply<{ published: IpfsPublished }>> {
+export async function ipfsPublish (request: Publish, deps: KeepDeps, cancelled?: AbortSignal, names?: SiteNames): Promise<CodeReply<{ published: IpfsPublished }>> {
   const { publish } = request
   const refused = refusal(request)
   if (refused !== undefined) return fail('refused', refused)
+  if (isNameOp(publish)) return await ipfsNames(request, deps, names, cancelled)
   const ready = await prepare(deps, request.partition, request.route, needs(publish), cancelled, request.deadlineMs)
   if (isFailure(ready)) return ready
   const headers = headersOf(request, ready, deps)

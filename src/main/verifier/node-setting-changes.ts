@@ -22,6 +22,8 @@ export interface NodeSettingChangesDeps {
   /** Whether a name service may be asked for an IPNS record, and whether the names pages read are kept findable: read at each change. */
   readonly lookupService: () => boolean
   readonly keepReadNames: () => boolean
+  /** Whether the person keeps published sites announced, which decides whether the names sites keep are put again. */
+  readonly keepAnnounced: () => boolean
 }
 
 export function createNodeSettingChanges (deps: NodeSettingChangesDeps) {
@@ -47,6 +49,8 @@ export function createNodeSettingChanges (deps: NodeSettingChangesDeps) {
       if (setting === 'names') { deps.send({ type: 'ipfs-keep-names', on: deps.keepReadNames() }); return }
       // The node's controller reads its switch again: a node that must not run is stopped and says why, as the Swarm node does.
       if (setting === 'source') deps.ipfsNode.reconsider()
+      // The host is told before the node starts again, so that the names sites keep are put to it only while announcing is on.
+      if (setting === 'announce') deps.send({ type: 'ipfs-site-names', on: deps.keepAnnounced() })
       // Even a node held for what it publishes stops, and starts again with the new arguments.
       deps.ipfsNode.recycle()
       if (setting === 'source') deps.idleHost()

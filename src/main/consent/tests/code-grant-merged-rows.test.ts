@@ -202,7 +202,7 @@ describe('the store\'s declared codes, from the official standards', () => {
     const read = rows.find((row) => row.choice.message === 'Read files from IPFS')
     expect(read?.choice.detail?.split('\n').filter((line) => line.startsWith('What it learns: '))).toEqual([
       'What it learns: the content ids and paths the site asks for; peers can see which content is fetched',
-      'What it learns: the content ids, IPNS names and paths the site asks for; peers can see which content is fetched and which names are looked up'
+      'What it learns: the content ids, IPNS names and paths the site asks for, the signed records of names and who provides a content id; peers can see which content is fetched and which names are looked up'
     ])
   })
 })

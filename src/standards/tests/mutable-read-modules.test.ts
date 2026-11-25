@@ -10,7 +10,7 @@ describe('IPFS_0_3', () => {
   const name = 'k51qzi5uqu5dh9ihj3pzdy9b88njuiyxo2gj0luujl4g1mv4rhtvqsr5hjpyl5'
 
   it('holds every function of IPFS_0_2 in the same groups, and reads a name in the read group the browser does not answer alone', () => {
-    expect([...registry.functionsFor('IPFS_0_3', ['read'])].sort()).toEqual(['get', 'nameGet', 'resolve', 'stat'])
+    expect([...registry.functionsFor('IPFS_0_3', ['read'])].sort()).toEqual(['block', 'get', 'nameGet', 'nameRecord', 'providers', 'resolve', 'stat'])
     expect([...registry.functionsFor('IPFS_0_3', ['store'])].sort()).toEqual([...registry.functionsFor('IPFS_0_2', ['store'])].sort())
     expect([...registry.groupsFor('IPFS_0_3')].sort()).toEqual([...registry.groupsFor('IPFS_0_2')].sort())
     expect(registry.isCoreAnswered('IPFS_0_3', 'read')).toBe(false)

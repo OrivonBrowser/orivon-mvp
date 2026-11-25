@@ -9,6 +9,7 @@ import { answeredByMode } from '../agent-floor/answered-by-mode.js'
 import { createIntegrationListProvider } from '../dashboard/integration-list-provider.js'
 import { isDashboardSessionFor } from '../dashboard/dashboard-sessions.js'
 import { setLogReadReader } from '../diagnostics/log-read-hook.js'
+import { setIpfsReadReader } from '../diagnostics/ipfs-read-hook.js'
 import { setNameLookupReader } from '../diagnostics/name-lookup-hook.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import { installSiteLimit } from './site-limit/install-site-limit.js'
@@ -25,6 +26,7 @@ import { createNetworkNodes } from '../network-nodes/builtins.js'
 import { installNameRecords } from '../names/install-name-records.js'
 import { installAnnouncer, installPublishingHold } from '../announce/install-announcer.js'
 import type { PortWay } from '../announce/install-announcer.js'
+import { keptNames } from '../announce/kept-names-store.js'
 import type { PublishingHold } from '../announce/publishing-hold.js'
 import type { ForgetNotices, PublishingInputs } from '../announce/install-announcer.js'
 import { installIpfsPackage } from '../../packages/ipfs/main/index.js'
@@ -41,6 +43,7 @@ import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from './builtin-providers/gnosis-net.js'
 import { createLogReadCounts } from './builtin-providers/log-reads.js'
+import { createIpfsReadCounts } from './builtin-providers/ipfs-read-counts.js'
 import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
 import { createIpfsProvider } from './builtin-providers/ipfs.js'
 import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js'
@@ -112,6 +115,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   setLogReadReader(logReads.read)
   const nameLookups = createNameLookupCounts()
   setNameLookupReader(nameLookups.read)
+  const ipfsReads = createIpfsReadCounts()
+  setIpfsReadReader(ipfsReads.read)
   // What an AI agent was shown, and the question asked when it composes an address of its own.
   installAgentReads(ctx, standards.view, now)
   // Read at each call: the routes may be published after the standards.
@@ -122,6 +127,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     ...(lightClientOff !== undefined && { lightClientOff }),
     noteLogRead: logReads.note,
     noteNameLookup: nameLookups.note,
+    noteIpfsRead: ipfsReads.note,
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
     isProtocol: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'protocol'),
@@ -133,6 +139,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   }
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier, retirementsOf, answeredByMode)
+  // The names sites keep put again are read before the host starts and handed to it, so a start puts them once the node is ready.
+  keptNames.open(profileFolder, ctx.privateSession)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })
   const pinning = installIpfsPackage(ctx, { folder: profileFolder, isPrivate: ctx.privateSession })
   // Without a way to ask which other sites keep a folder, none is let go of at the service.

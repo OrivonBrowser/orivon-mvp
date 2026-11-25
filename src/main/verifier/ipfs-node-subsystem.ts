@@ -4,7 +4,7 @@
 // fails with the node's reason and offers a load through gateways, and Settings
 // shows the same reason.
 
-import { DATABASE_FILE, KEY_SECRET, publishPlanOf } from '../../protocols/ipfs-node/config.js'
+import { DATABASE_FILE, KEY_SECRET, keyedStartOf } from '../../protocols/ipfs-node/config.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import { IPFS_NODE_IDENTITY, featureOptions, routingOptions } from '../../protocols/ipfs-node/protocol.js'
 import { keepAnnouncedOptions, relayOptions } from '../../protocols/ipfs-node/relay.js'
@@ -68,7 +68,7 @@ export function ipfsNodeSwitchedOff (gatewaysRowOn: boolean): string {
 /** The vault's name for the secret that seals the node's keys. */
 export const IPFS_KEY_ID = 'ipfs-node-keys'
 
-/** What seals the node's keys, once the secret store is known: until then a start is handed none, and a publishing node keeps its keys in memory for that run. */
+/** What seals the node's keys, once the secret store is known: until then a start is handed none, and a node keeps its keys in memory for that run. */
 let keySeal: NodeKeySeal | undefined
 
 /**
@@ -85,12 +85,12 @@ export function ipfsNodeKeyStorage (): KeyStorage {
 }
 
 /**
- * The secret for a start with these options: only a start that publishes has keys to seal, so the secret store is asked for no other (a
- * person who never publishes is never prompted by the keyring for a node that holds no key). The same function decides it as decides
- * the node's `--publish`, so the two cannot disagree.
+ * The secret for a start with these options: a start that keeps keys has keys to seal, which is every start of a build that seals them, publishing or not (the key routes
+ * answer before the person's first yes), so the secret store is asked for no other: not for a build that keeps no sealed keys, and not while the person has switched
+ * announcing off. The same function decides it as decides the node's key argument, so the two cannot disagree.
  */
 export async function ipfsNodeSecret (options: Readonly<Record<string, string>>): Promise<NodeSecret | undefined> {
-  return publishPlanOf(options) === undefined ? undefined : await keySeal?.secret()
+  return keyedStartOf(options) ? await keySeal?.secret() : undefined
 }
 
 const startOptions = (): Readonly<Record<string, string>> => ({ ...routingOptions(lookupServiceAllowed()), ...featureOptions(MANIFEST.features), ...relayOptions(publishRelay()), ...keepAnnouncedOptions(keepAnnounced()), ...publishPort.options() })
