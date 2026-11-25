@@ -15,7 +15,7 @@ const MANIFEST: Manifest = {
 function fakeOrivon (): Orivon {
   const unused = async (): Promise<never> => { throw new Error('unused in this test') }
   const unusedSync = (): never => { throw new Error('unused in this test') }
-  const app: Orivon['app'] = { manifest: async () => MANIFEST, grants: async () => [], requestGrant: async () => false, onOpenUrl: () => () => {}, requestSchemeHandler: async () => false, isSchemeHandler: async () => false }
+  const app: Orivon['app'] = { manifest: async () => MANIFEST, grants: async () => [], requestGrant: async () => false, onOpenUrl: () => () => {}, requestSchemeHandler: async () => false, isSchemeHandler: async () => false, clientId: unused }
   return {
     version: 0,
     app,
@@ -37,6 +37,7 @@ function fakeOrivon (): Orivon {
     web: { openContext: unused, setEmbedScript: unused },
     secrets: { available: unused, encrypt: unused, decrypt: unused },
     trust: { websiteScore: unused, mark: unused },
+    integrations: { installed: unused, install: unused },
     use: unused,
     pay: unused,
     fetch: unused

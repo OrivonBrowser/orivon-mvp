@@ -12,7 +12,8 @@ import { reportingEthWait } from './eth-wait.js'
 import { createEthNodes } from './eth-nodes.js'
 import type { EthNodes } from './eth-nodes.js'
 import type { CcipRequest } from '../ens/resolver.js'
-import type { SequenceStore } from '../ipfs/ipns.js'
+import type { SequenceStore, VerifiedIpnsRecord } from '../ipfs/ipns.js'
+import { RecentRecords } from './kept-names.js'
 import { createIpfsGatherer, LOCAL_NODE_BLOCK_RETRY } from '../ipfs/gatherer.js'
 import type { IpfsGathererOptions } from '../ipfs/gatherer.js'
 import { nodeSource } from './ipfs-sources.js'
@@ -72,6 +73,8 @@ export interface RunningProtocols {
 /** What both routes keep across the host's life: the newest IPNS record and feed update seen, which must only ever move forward whichever route saw it, and the room the files a record's server sent, read whole, may take together. */
 export interface SharedStores {
   readonly ipnsSequences: SequenceStore
+  /** The signed record each IPNS lookup checked, remembered a moment so that a page's read of a name can have it kept (`ipns-keeping.ts`). */
+  readonly ipnsRecords: RecentRecords
   readonly swarmFeedIndexes: FeedIndexStore
   readonly recordBytes: ByteBudget
   /** The verified Swarm chunks kept on disk, opened at the first mount in a partition; absent when the profile gave no place for them. */
@@ -80,13 +83,14 @@ export interface SharedStores {
   readonly gather: GatherAsker
 }
 
-export function sequenceStore (initial: Readonly<Record<string, string>>, post: HostDeps['post']): SequenceStore {
+export function sequenceStore (initial: Readonly<Record<string, string>>, post: HostDeps['post'], recent?: RecentRecords): SequenceStore {
   const highest = new Map<string, bigint>()
   for (const [key, value] of Object.entries(initial)) {
     if (/^\d+$/.test(value)) highest.set(key, BigInt(value))
   }
   return {
     highest: (key) => highest.get(key),
+    ...(recent !== undefined && { seen: (record: VerifiedIpnsRecord) => { recent.add(record) } }),
     record: (key, sequence) => {
       const current = highest.get(key)
       if (current !== undefined && sequence <= current) return
@@ -341,8 +345,10 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   const ens = startEns(config, deps, route, ethNodes)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
+  const ipnsRecords = new RecentRecords()
   const stores: SharedStores = {
-    ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
+    ipnsSequences: sequenceStore(config.ipnsSequences, deps.post, ipnsRecords),
+    ipnsRecords,
     swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post),
     recordBytes: new BufferBudget(),
     gather: createGatherAsker(deps.post),

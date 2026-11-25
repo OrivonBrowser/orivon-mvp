@@ -438,7 +438,8 @@ describe('a pane whose tab moves to another session', () => {
     const [, , swappedA, swappedB] = createdViews as [RecordedView, RecordedView, RecordedView, RecordedView]
     expect(names(children)).toEqual(['backdrop', swappedA.name, swappedB.name])
     expect(boundsOf(swappedB)).toEqual(boundsOf(viewB))
-    expect(viewA.webContents.close).toHaveBeenCalled()
+    // Off the window, and kept for the tab's return rather than closed.
+    expect(viewA.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
   })
 })
 

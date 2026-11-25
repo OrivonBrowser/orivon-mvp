@@ -11,7 +11,8 @@
   main bundle at build time and read by [`src/main/preinstalled/`](../src/main/preinstalled/README.md). This build lists none;
   [`SOURCE.md`](preinstalled-sites/SOURCE.md) says where a listed site's files come from.
 - `<name>-node/`: a local node's files (`swarm-node`, `ipfs-node`). The IPFS node is the build of the public
-  `orivon-ipfs-node` repository's branch `integrations-punch` at `7ec82f0`: reading, add, pin and CAR import, publishing with sealed keys, and hole punching
+  `orivon-ipfs-node` repository's branch `parity-node-5` at `58a812d`: reading, add, pin and CAR import (whole or in parts), publishing with sealed keys for a lifetime a caller names, hole punching, and,
+  on every start, the key routes and the routes that put and keep a record somebody else signed and say who provides a content id
   (not yet in that repository's `main`; provisional: the pin is a local build until it is); a new pin names the CID of that build's folder.
 - [`gnosis-light-client/`](gnosis-light-client/): Gnosis Chain's light client, a WebAssembly build of Helios from Orivon's own fork (the glue and the
   module, `index.js` and `index_bg.wasm`, and the licence), run by the verifier host when something reads Gnosis Chain

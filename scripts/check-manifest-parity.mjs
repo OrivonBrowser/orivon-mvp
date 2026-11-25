@@ -96,6 +96,8 @@ export const PARITY_MAP = [
   { interfaceName: 'TrustCapability', loaderFile: PRESENCE_LOADER_FILE, arrayName: 'TRUST_CAPABILITY_KEYS' },
   // FetchCapability declares zero fields too (presence alone, as SecretsCapability), and stays a row for the same reason.
   { interfaceName: 'FetchCapability', loaderFile: PRESENCE_LOADER_FILE, arrayName: 'FETCH_CAPABILITY_KEYS' },
+  { interfaceName: 'IntegrationsCapability', loaderFile: 'src/loader/manifest/browser-reads.ts', arrayName: 'INTEGRATIONS_CAPABILITY_KEYS' },
+  { interfaceName: 'InstallCapability', loaderFile: 'src/loader/manifest/browser-reads.ts', arrayName: 'INSTALL_CAPABILITY_KEYS' },
   // The device contracts live in their own file, because manifest.ts is at the source-size limit.
   { interfaceName: 'DevicesCapability', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'DEVICES_CAPABILITY_KEYS', contractFile: DEVICES_CONTRACT_FILE },
   { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE },

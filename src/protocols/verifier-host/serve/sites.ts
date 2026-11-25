@@ -141,7 +141,7 @@ export class Sites {
   }
 
   /**
-   * Throws a ResolutionError. With no partition the mount is served once and never kept, nor are its blocks.
+   * Throws a ResolutionError. With no partition the mount is served once and never kept, nor are its blocks; `share` (a principal's partition) is then the one whose share of mounts it takes its turn in.
    * `retry` is a person's own request for the page (a reload, a click on Try again): it does not replay a
    * remembered failure, and starts the mount again. A mount still running is joined, never restarted.
    * `fresh` is a page load the person started (a tab's document navigation, not a frame's or a file's): it does not reuse a site
@@ -154,8 +154,8 @@ export class Sites {
    * resolver for room as such. A request for a page that joins a mount still waiting for one of the places of the other mounts takes it over,
    * since the shell reads the name before it loads the page; one that joins a mount which holds its place keeps the lane it started with.
    */
-  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane): Promise<SiteRecord> {
-    if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane)
+  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane, share?: string): Promise<SiteRecord> {
+    if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane, undefined, share)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
     if (fresh && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
@@ -410,7 +410,7 @@ export class Sites {
     }
   }
 
-  /** Runs `task` after the earlier mounts of `partition` when each partition has a share, and at once otherwise. */
+  /** Runs `task` after the earlier mounts of `partition` (or of the `share` of one that keeps nothing) when each has a share, and at once otherwise. */
   private async inTurn<T> (partition: string | undefined, task: () => Promise<T>): Promise<T> {
     if (partition === undefined || this.mountsPerPartition === undefined) return await task()
     let own = this.turns.get(partition)
@@ -428,7 +428,7 @@ export class Sites {
   }
 
   /** `progress`: where the mount lists its steps (`PageLoadSteps.recorded`); an update check's re-prove and a mount nobody records list none. */
-  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, progress: LoadProgress, lane?: SiteLane, toPage?: AbortSignal): Promise<SiteRecord> {
+  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, progress: LoadProgress, lane?: SiteLane, toPage?: AbortSignal, share?: string): Promise<SiteRecord> {
     const stopConnecting = this.steps.listConnecting(progress)
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
@@ -438,7 +438,7 @@ export class Sites {
     let timer: ReturnType<typeof setTimeout> | undefined
     let stage: MountStage = 'waiting for a free slot'
     // The requests of the proof and the walk are this load's own, so a tunnel that has answered nothing yet is waited on by this load alone.
-    const work = this.steps.asLoad(progress, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
+    const work = this.steps.asLoad(progress, async () => await this.inTurn(partition ?? share, async () => await this.inPlace(lane, async () => {
       controller.signal.throwIfAborted()
       const claimed = fixed === undefined && this.schemes !== undefined ? schemeHostOf(this.registry.addresses, host) : undefined
       if (claimed !== undefined && this.schemes !== undefined) {

@@ -7,6 +7,8 @@ import { publishPinning } from '../../../main/registry-pinning.js'
 import type { SubsystemContext } from '../../../main/registry.js'
 import { installPinning } from './pinning/install-pinning.js'
 import type { InstalledPinning, PinningInputs } from './pinning/install-pinning.js'
+import { namesDomain } from './names-domain.js'
+import type { NamesInputs } from './names-domain.js'
 import { pinningDomain } from './pinning/pinning-domain.js'
 import { stillHeldWords } from './pinning/pinning-service.js'
 import { installedPinningSlot, publishInstalledPinning } from './pinning-slot.js'
@@ -26,9 +28,14 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: PinningInputs
 export interface IpfsPackageDeps {
   /** Tells the open pages `topic` happened, with `payload`. */
   readonly publish: (topic: string, payload: unknown, pages: readonly InternalPageId[]) => void
+  /** What the names section of the page reads and changes. */
+  readonly names: NamesInputs
 }
 
 /** The internal domains the package answers, by the name the page asks them under. */
-export function ipfsPackageDomains (ctx: SubsystemContext, { publish }: IpfsPackageDeps): { readonly pinning: InternalDomain } {
-  return { pinning: pinningDomain({ setup: () => installedPinningSlot.get(ctx)?.setup, changed: (view) => { publish('pinning.changed', view, PAGES) } }) }
+export function ipfsPackageDomains (ctx: SubsystemContext, { publish, names }: IpfsPackageDeps): { readonly pinning: InternalDomain, readonly names: InternalDomain } {
+  return {
+    pinning: pinningDomain({ setup: () => installedPinningSlot.get(ctx)?.setup, changed: (view) => { publish('pinning.changed', view, PAGES) } }),
+    names: namesDomain(names, (view) => { publish('names.changed', view, PAGES) })
+  }
 }

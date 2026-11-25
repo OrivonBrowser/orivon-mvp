@@ -12,7 +12,7 @@ import { NOT_ON_NETWORK_WORDS, NO_WAY_WORDS, PAUSED_WORDS } from '../../src/prot
 import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
-import { createFixtureNetwork, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { createFixtureNetwork, PLAIN_START_FEATURES, PUBLISHING_START_FEATURES, startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -23,9 +23,9 @@ const CODE = 'IPFS_0_2'
 const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
 const CHUNK = 60_000
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>' }
-/** What a node started to keep and not to announce advertises, and what it advertises once it is started to publish. */
-const READ_MODE = 'add,pin,car'
-const PUBLISH_MODE = 'add,pin,car,provide,ipns,sealed-keys'
+/** What the node advertises when it is started to keep and not to announce, and once it is started to publish. */
+const READ_MODE = PLAIN_START_FEATURES
+const PUBLISH_MODE = PUBLISHING_START_FEATURES
 
 let app: ElectronApplication
 let chrome: Page

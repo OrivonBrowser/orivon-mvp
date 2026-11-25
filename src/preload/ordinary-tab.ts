@@ -20,6 +20,7 @@ import { installWebGpuAsk } from './webgpu-ask.js'
 import { installWorkerControlReport } from './worker-control.js'
 import { installPageKeys } from './page-keys.js'
 import { installPageVisibility } from './page-visibility.js'
+import { installSessionStorageHandoff } from './session-storage-handoff.js'
 import { hideUserAgentDataOnSignInHosts } from './sign-in-identity.js'
 import { installWebauthnProbe } from './surface/webauthn-probe.js'
 
@@ -101,4 +102,7 @@ export function exposeOrdinaryTabSurface (): void {
   // ADR-0047: the popups and downloads of a page this tab shows in a
   // <webview>, told to the element. Idle until main sends.
   installEmbedEventRelay()
+  // A view built to receive its tab's sessionStorage writes it before the page's first script, and any top frame answers a read of it
+  // (./session-storage-handoff.ts). Synchronous, so it is in place before the page's own scripts whatever its place here.
+  installSessionStorageHandoff()
 }

@@ -396,7 +396,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       enabled: () => services.settings.get('web3.lightClient'),
       forcedOff: lightClientForcedOff
     }),
-    ...ipfsPackageDomains(ctx, { publish: publishToPages }),
+    ...ipfsPackageDomains(ctx, { publish: publishToPages, names: { settings: services.settings, node: () => verifierView().ipfsNode, onChange: onVerifierChange } }),
     ...registerSwarmPackage({ isPrivate: services.profiles.isPrivate, publish: publishToPages }),
     app: appDomain(app, services.profiles.isPrivate),
     os: osDomain(defaultBrowserHost, services.profiles.isPrivate, async (ms) => { await new Promise<void>((resolve) => { setTimeout(resolve, ms) }) }),

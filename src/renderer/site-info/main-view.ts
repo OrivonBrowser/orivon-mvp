@@ -274,7 +274,7 @@ export function renderMainPage (
     for (const capRow of info.capabilityRows) {
       const on = staged.get(capRow.capability) ?? capRow.on
       const control = createSwitch(on, !capRow.on && !capRow.canTurnOn, (next) => { callbacks.onToggle(capRow.capability, next) })
-      const li = grantRow(capRow.capability, capRow.message, capRow.warning, control)
+      const li = grantRow(capRow.capability, capRow.message, capRow.warning, control, capRow.detail)
       if (pendingStaleCapabilities.has(capRow.capability)) {
         const note = document.createElement('span')
         note.className = 'row-note'

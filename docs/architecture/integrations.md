@@ -347,8 +347,8 @@ person gave it, and a row can be switched off but never removed.
 
 | Row | Type (group), key | Provides, uses | Where its state comes from |
 |---|---|---|---|
-| `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1` and `IPFS_0_2` | its row in the registry |
-| `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1` | its row in the registry |
+| `builtin:ipfs-node` | Network node (ordered), `IPFS_0_1` | provides `IPFS_0_1`, `IPFS_0_2` and `IPFS_0_3` | its row in the registry |
+| `builtin:swarm-node` | Network node (ordered), `SWARM_0_1` | provides `SWARM_0_1`, `SWARM_0_2` and `SWARM_0_3` | its row in the registry |
 | `builtin:helios` (Helios, the Ethereum light client) | Network node (ordered), `ETH_NET_0_1_READONLY` | provides `ETH_NET_0_1_READONLY` and `ETH_NET_0_1` | its row in the registry |
 | `builtin:ethfs` | Network node (ordered), `ETHFS_0_1` | provides `ETHFS_0_1`, uses `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:esplora` | Network node (ordered), `BTC_NET_0_1` | provides `BTC_NET_0_1` | its row in the registry |
@@ -757,8 +757,9 @@ that code), the namespace its names belong to and up to 16 functions. A function
 `claim-name`, `give-name`, `set-record`, `clear-record`, `set-manager`, `clear-manager`, `set-primary`, `clear-primary`, `prepare-wrap`,
 `wrap` and `unwrap`. It also names the part each argument plays (`name` as a label, a DNS name or a full name; `key`; `account`; `token`;
 `value` as an address, text, a contenthash or a `bytes32`) and, for a shape that changes something, the view function that reads what is
-there now. Without a declaration a call to such a contract reads 'Contract call (unknown function)'; with one the signing sheet reads what
-the call does, in the browser's own words for the shape. The integration supplies no text: the headline, the rows and the chips are the
+there now. Without a declaration a call to such a contract reads as any other contract call: in the words of the person's Web3 Score
+providers when they explain its function ([web3-score-provider.md](web3-score-provider.md) section Functions), and 'Contract call (unknown
+function)' when none does; with one the signing sheet reads what the call does, in the browser's own words for the shape. The integration supplies no text: the headline, the rows and the chips are the
 browser's, and what the contract holds now is the browser's own read through the person's Ethereum node, marked `(not verified)` when the
 node cannot prove it, never the resolver's answer.
 

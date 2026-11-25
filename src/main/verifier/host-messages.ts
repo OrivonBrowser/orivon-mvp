@@ -11,7 +11,6 @@ import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, EthTestNetwork, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import { MAX_DNSLINK_VALUES } from '../../protocols/ipfs/dnslink.js'
-import { MAX_FOLDER_ENTRIES, MAX_FOLDER_NAME } from '../../protocols/resolution/folder.js'
 import type { AnsweredBy, ContentIdentity, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
@@ -23,6 +22,9 @@ import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isProtocolAsk } from './protocol-call-check.js'
 import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
+import { isHeldNames } from './held-names-check.js'
+import { CID_TEXT, isFolder, isImported, isPin } from './ipfs-keep-reply-shapes.js'
+import { isIpfsReadShape } from './ipfs-read-reply-shape.js'
 import { isNamePayToAnswer } from './name-pay-to-reply.js'
 import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
@@ -214,30 +216,12 @@ function isEthRpcReply (value: unknown): value is EthRpcReply {
 }
 
 const CODE_FAILURES: ReadonlySet<unknown> = new Set(['refused', 'unavailable', 'unverifiable', 'not-found', 'limit'])
-/** A CID in the one spelling the host hands out: base32 CIDv1, lowercase. */
-const CID_TEXT = /^b[a-z2-7]{20,120}$/
 
 /** Whether `value` is a reply to a read or a keep for a principal's code: a failure of a known kind, or a success `shaped` accepts. */
 function isCodeReply (value: unknown, shaped: (reply: Record<string, unknown>) => boolean): boolean {
   if (!isRecord(value)) return false
   if (value['ok'] === false) return CODE_FAILURES.has(value['failure']) && typeof value['reason'] === 'string' && value['reason'].length <= MAX_SOURCE_MESSAGE
   return value['ok'] === true && shaped(value)
-}
-
-function isFolderEntry (value: unknown): boolean {
-  return isRecord(value) && typeof value['name'] === 'string' && value['name'].length <= MAX_FOLDER_NAME && (value['kind'] === 'file' || value['kind'] === 'folder' || value['kind'] === 'other') && isCount(value['size'])
-}
-
-function isFolder (reply: Record<string, unknown>): boolean {
-  return (reply['kind'] === 'file' || reply['kind'] === 'folder') && typeof reply['more'] === 'boolean' && Array.isArray(reply['entries']) && reply['entries'].length <= MAX_FOLDER_ENTRIES && reply['entries'].every(isFolderEntry)
-}
-
-function isImported (value: unknown): boolean {
-  return isRecord(value) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && isCount(value['blocks']) && isCount(value['bytes'])
-}
-
-function isPin (value: unknown): boolean {
-  return isRecord(value) && typeof value['cid'] === 'string' && CID_TEXT.test(value['cid']) && (value['blocks'] === undefined || isCount(value['blocks'])) && (value['bytes'] === undefined || isCount(value['bytes']))
 }
 
 /** A name's record as a page may read it: a protocol or record type, and the address written as a person reads it. */
@@ -412,9 +396,12 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'eth-rpc': return isEthRpcReply(value)
     case 'ipfs-get': return isCodeReply(value, isServedFile)
     case 'swarm-get': return isCodeReply(value, isFileBytes)
+    case 'swarm-feed-get': return isCodeReply(value, isFileBytes)
     case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-folder': return isCodeReply(value, isFolder)
-    case 'ipfs-stat': return isCodeReply(value, (reply) => (reply['kind'] === 'file' || reply['kind'] === 'directory') && isCount(reply['size']))
+    case 'ipns-get': return isCodeReply(value, isServedFile)
+    case 'ipns-resolve': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']) && (reply['sequence'] === undefined || isCount(reply['sequence'])))
+    case 'ipfs-stat': case 'ipfs-block': case 'ipfs-providers': case 'ipns-record': return isCodeReply(value, (reply) => isIpfsReadShape(kind, reply))
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
     case 'ipfs-import': return isCodeReply(value, (reply) => isImported(reply['imported']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
@@ -447,6 +434,8 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'
+    case 'names-kept': return isCount(message['count'])
+    case 'names-held': return isHeldNames(message['held'])
     case 'shell-serves-applied': return isCount(message['seq'])
     case 'node-traffic': return typeof message['node'] === 'string' && isCount(message['active']) && isCount(message['bytes'])
     case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])

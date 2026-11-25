@@ -154,6 +154,40 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'IPFS_0_2.published': 'writes',
   'IPFS_0_2.keyCreate': 'writes',
   'IPFS_0_2.namePublish': 'writes',
+  'IPFS_0_3.get': 'sends',
+  'IPFS_0_3.stat': 'sends',
+  // A name is looked up on the IPFS network, and what the name is says what the site asked for, as a content id does.
+  'IPFS_0_3.nameGet': 'sends',
+  'IPFS_0_3.resolve': 'sends',
+  // A block, the providers of a content id and the signed record of a name are looked up on the network by what the site names, as a read of a content id is.
+  'IPFS_0_3.block': 'sends',
+  'IPFS_0_3.providers': 'sends',
+  'IPFS_0_3.nameRecord': 'sends',
+  'IPFS_0_3.add': 'writes',
+  'IPFS_0_3.pin': 'writes',
+  'IPFS_0_3.unpin': 'writes',
+  'IPFS_0_3.pins': 'writes',
+  'IPFS_0_3.importBegin': 'writes',
+  'IPFS_0_3.importChunk': 'writes',
+  'IPFS_0_3.importEnd': 'writes',
+  // The preview group is the browser's alone: it shows a folder a site keeps and sends nothing, so this only keeps the table whole.
+  'IPFS_0_3.previewOpen': 'free',
+  // Inspecting a folder runs it with no network and answers to the page that asked: nothing leaves this computer.
+  'IPFS_0_3.previewInspect': 'free',
+  // A folder handed in is read in memory and kept nowhere, so it too only answers to the page that asked.
+  'IPFS_0_3.previewInspectFolder': 'free',
+  // The publish and address groups are the browser's alone too, and they put a folder and a name on the network from this computer.
+  'IPFS_0_3.provide': 'writes',
+  'IPFS_0_3.unprovide': 'writes',
+  'IPFS_0_3.published': 'writes',
+  'IPFS_0_3.keyCreate': 'writes',
+  'IPFS_0_3.namePublish': 'writes',
+  // The address and publish groups are in section write, so the table calls each of their functions writes: namePut puts a record on the network, and the others only list or release what this computer keeps for the site.
+  'IPFS_0_3.namePut': 'writes',
+  'IPFS_0_3.nameKept': 'writes',
+  'IPFS_0_3.nameUnkeep': 'writes',
+  'IPFS_0_3.keys': 'writes',
+  'IPFS_0_3.peerAddresses': 'writes',
   'NAMES_0_1.resolve': 'sends',
   'NAMES_0_2.resolve': 'sends',
   // Like an Account's signatures, a change of a name waits for the person's own yes in the wallet's sheet, on every call.
@@ -183,6 +217,14 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'SWARM_0_2.feedCreate': 'writes',
   'SWARM_0_2.feedUpdate': 'writes',
   'SWARM_0_2.batches': 'writes',
+  'SWARM_0_3.get': 'sends',
+  // A feed is looked up on the Swarm network, and which feed says what the site asked for, as a reference does.
+  'SWARM_0_3.feedGet': 'sends',
+  // The publish group is the browser's alone: it uploads a kept folder and signs feed updates from this computer, and reads the person's batches.
+  'SWARM_0_3.upload': 'writes',
+  'SWARM_0_3.feedCreate': 'writes',
+  'SWARM_0_3.feedUpdate': 'writes',
+  'SWARM_0_3.batches': 'writes',
   'THORNODE_NET_0_1.quote': 'free',
   'THORNODE_NET_0_1.inboundAddresses': 'free',
   'THORNODE_NET_0_1.depositStatus': 'free',
@@ -210,6 +252,10 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'IPFS_0_2.store': 'Can send data out through IPFS (add, import)',
   'IPFS_0_2.publish': 'Can send data out through IPFS (announce a folder)',
   'IPFS_0_2.address': 'Can send data out through IPFS (name a folder)',
+  'IPFS_0_3.read': 'Can send what it sees out through IPFS reads',
+  'IPFS_0_3.store': 'Can send data out through IPFS (add, import)',
+  'IPFS_0_3.publish': 'Can send data out through IPFS (announce a folder)',
+  'IPFS_0_3.address': 'Can send data out through IPFS (name a folder)',
   'LLM_0_1.respond': 'Can send what it sees out through your AI model',
   'NAMES_0_1.resolve': 'Can send what it sees out through name lookups',
   'NAMES_0_2.resolve': 'Can send what it sees out through name lookups',
@@ -219,6 +265,8 @@ export const CHANNEL_WORDS: Readonly<Record<string, string>> = {
   'SWARM_0_1.read': 'Can send what it sees out through Swarm reads',
   'SWARM_0_2.read': 'Can send what it sees out through Swarm reads',
   'SWARM_0_2.publish': 'Can send data out through Swarm (upload a folder, update a feed)',
+  'SWARM_0_3.read': 'Can send what it sees out through Swarm reads',
+  'SWARM_0_3.publish': 'Can send data out through Swarm (upload a folder, update a feed)',
   'WEB_FETCH_0_1.read': 'Can send what it sees out through the addresses of web pages it reads'
 }
 

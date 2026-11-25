@@ -154,8 +154,8 @@ describe('IPFS_0_2 previewInspect over the browser\'s own preview provider', () 
 
   it('declares the preview and inspect groups of IPFS_0_2 and no other', () => {
     const { provider } = inspectorOf(undefined)
-    expect(provider.codes).toEqual(['IPFS_0_2'])
-    expect(provider.groups).toEqual({ IPFS_0_2: ['preview', 'inspect'] })
+    expect(provider.codes).toEqual(['IPFS_0_2', 'IPFS_0_3'])
+    expect(provider.groups).toEqual({ IPFS_0_2: ['preview', 'inspect'], IPFS_0_3: ['preview', 'inspect'] })
   })
 })
 

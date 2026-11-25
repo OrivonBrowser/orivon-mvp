@@ -12,6 +12,8 @@ export type VerdictKind = 'ok' | 'exclude' | 'ask-agent' | 'dismissed' | 'unscan
 export type AnnounceOutcome = VerdictKind | 'declined' | ThrownOutcome
 export type WithdrawOutcome = 'withdrawn' | 'not-announced' | ThrownOutcome
 export type KeyOutcome = 'made' | ThrownOutcome
+/** What a put of a record a site handed in, or a site's letting go of one, ended with: how far the put got, a newer record on the network, whether the site kept the name, or how it threw. */
+export type PutOutcome = 'done' | 'pending' | 'stale' | 'unkept' | 'not-kept' | ThrownOutcome
 /** `idle`: listed while the node ran without having been started to publish, so nothing was announced to list. */
 export type ListOutcome = 'listed' | 'idle' | ThrownOutcome
 export type SheetAnswer = 'asked' | 'publish' | 'not-now' | 'remembered' | 'switched-off' | 'previewed'
@@ -25,6 +27,9 @@ export interface AnnouncingReading {
   readonly keys: Readonly<Record<string, number>>
   readonly names: Readonly<Record<string, number>>
   readonly lists: Readonly<Record<string, number>>
+  readonly puts: Readonly<Record<string, number>>
+  /** How many names sites keep put again, and how many sites keep one: counts, never a name or a site. */
+  readonly kept: { readonly names: number, readonly sites: number }
   readonly verdicts: Readonly<Record<string, number>>
   readonly sheet: Readonly<Record<string, number>>
 }
@@ -36,6 +41,7 @@ const VERDICT: readonly VerdictKind[] = ['ok', 'exclude', 'ask-agent', 'dismisse
 const ANNOUNCE: readonly AnnounceOutcome[] = [...VERDICT, 'declined', ...THROWN]
 const WITHDRAW: readonly WithdrawOutcome[] = ['withdrawn', 'not-announced', ...THROWN]
 const KEY: readonly KeyOutcome[] = ['made', ...THROWN]
+const PUT: readonly PutOutcome[] = ['done', 'pending', 'stale', 'unkept', 'not-kept', ...THROWN]
 const LIST: readonly ListOutcome[] = ['listed', 'idle', ...THROWN]
 const SHEET: readonly SheetAnswer[] = ['asked', 'publish', 'not-now', 'remembered', 'switched-off', 'previewed']
 
@@ -45,12 +51,13 @@ export class AnnounceStats {
   readonly #keys = zero(KEY)
   readonly #names = zero(ANNOUNCE)
   readonly #lists = zero(LIST)
+  readonly #puts = zero(PUT)
   readonly #verdicts = zero(VERDICT)
   readonly #sheet = zero(SHEET)
 
   #reach: Pick<ReachReading, 'reach' | 'reason'> = { reach: 'unknown', reason: 'none' }
 
-  constructor (private readonly log: (line: string) => void, private readonly relaySet: () => boolean, private readonly facts: () => Pick<ReachReading, 'portOpening' | 'mapping' | 'via' | 'fellBack'> = () => ({ portOpening: false, mapping: 'off', via: 'none', fellBack: 'none' })) {}
+  constructor (private readonly log: (line: string) => void, private readonly relaySet: () => boolean, private readonly facts: () => Pick<ReachReading, 'portOpening' | 'mapping' | 'via' | 'fellBack'> = () => ({ portOpening: false, mapping: 'off', via: 'none', fellBack: 'none' }), private readonly keeps: () => { readonly names: number, readonly sites: number } = () => ({ names: 0, sites: 0 })) {}
 
   /** Records the reach the last reading found. */
   reached (reach: Reach): void {
@@ -85,6 +92,11 @@ export class AnnounceStats {
     this.log(`[ipfs-announce] list: ${outcome}`)
   }
 
+  put (outcome: PutOutcome): void {
+    this.#puts[outcome] += 1
+    this.log(`[ipfs-announce] put: ${outcome}`)
+  }
+
   verdict (kind: VerdictKind): void {
     this.#verdicts[kind] += 1
   }
@@ -103,6 +115,8 @@ export class AnnounceStats {
       keys: { ...this.#keys },
       names: { ...this.#names },
       lists: { ...this.#lists },
+      puts: { ...this.#puts },
+      kept: this.keeps(),
       verdicts: { ...this.#verdicts },
       sheet: { ...this.#sheet }
     }

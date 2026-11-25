@@ -62,6 +62,20 @@ describe('createSiteInfoController -- the groups of standard codes a site holds'
     ])
   })
 
+  it('draws the versions of a group that say the same as one row, while the rows it reads for the wallet and the limits stay one per group', async () => {
+    const { broker, standards, controller } = world()
+    standards.providers.add(provider('ipfs', ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3'], 'Orivon node'))
+    for (const code of ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3']) allow(broker, code, 'read')
+    allow(broker, 'ETH_NET_0_1', 'read')
+    const info = await controller.siteInfoFor(SITE)
+    expect(info.uses.map((row) => [row.code, row.tag, (row.also ?? []).map((pair) => pair.code)])).toEqual([['ETH_NET_0_1', 'ETH_NET_0_1', []], ['IPFS_0_1', 'IPFS_0_1 +2', ['IPFS_0_2', 'IPFS_0_3']]])
+    expect(controller.usesFor(SITE).map((row) => row.code)).toEqual(['ETH_NET_0_1', 'IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3'])
+    // Taking each group back, as the popup's switch of the folded row does, leaves the site asked again for every one of them.
+    for (const code of ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3']) expect(controller.useSwitch(SITE, code, 'read', false)).toBe('ok')
+    expect(broker.use.granted(SITE).map((grant) => grant.code)).toEqual(['ETH_NET_0_1'])
+    expect((await controller.siteInfoFor(SITE)).uses.map((row) => row.code)).toEqual(['ETH_NET_0_1'])
+  })
+
   it('marks the rows of a standard the person switched off in Settings, reading the switch each time, and none while the registry that holds it cannot be read', () => {
     let state: 'on' | 'off' = 'off'
     const entries = () => [{ id: 'builtin:std-ETH_NET_0_1', type: 'standard', builtIn: true, state }, { id: 'builtin:std-IPFS_0_1', type: 'standard', builtIn: true, state: 'on' }]

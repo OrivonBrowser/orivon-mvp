@@ -7,7 +7,7 @@ import { setActionClickInterceptor } from 'orivon:crx-extensions-browser-action'
 import { showContextMenu } from '../shell/context-menu.js'
 import { PANEL_POPOVER_BACKGROUND, resolveThemeColor } from '../shell/theme-colors.js'
 import type { ShellWindow } from '../shell/window-registry.js'
-import { DELIBERATE_INPUT } from '../site-settings/tab-interaction.js'
+import { isDeliberate } from '../site-settings/tab-interaction.js'
 import { onGuestChosen, panelOf, setGuestEntries } from '../side-panel/side-panel-host.js'
 import type { ExtensionApiContext } from './api/api-types.js'
 import { extensionPagesAroundReload } from './extension-host.js'
@@ -179,7 +179,7 @@ function makeRunner (ctx: ExtensionApiContext): SidePanelDriver {
   // Input the browser itself saw on one of an extension's own pages (a click or a key), whatever surface shows it.
   app.on('web-contents-created', (_event, contents) => {
     contents.on('input-event', (_inputEvent, input) => {
-      if (!DELIBERATE_INPUT.has(input.type)) return
+      if (!isDeliberate(input)) return
       const id = EXTENSION_PAGE.exec(contents.getURL())?.[1]
       if (id !== undefined) sidePanelGestures.record(id)
     })

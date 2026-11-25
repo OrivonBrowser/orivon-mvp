@@ -4,7 +4,7 @@
 // fails with the node's reason and offers a load through gateways, and Settings
 // shows the same reason.
 
-import { DATABASE_FILE, KEY_SECRET, publishPlanOf } from '../../protocols/ipfs-node/config.js'
+import { DATABASE_FILE, KEY_SECRET, keyedStartOf } from '../../protocols/ipfs-node/config.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
 import { IPFS_NODE_IDENTITY, featureOptions, routingOptions } from '../../protocols/ipfs-node/protocol.js'
 import { keepAnnouncedOptions, relayOptions } from '../../protocols/ipfs-node/relay.js'
@@ -38,6 +38,9 @@ let publishRelay: () => string = () => ''
 /** Whether the person keeps published sites announced. Set once the settings are read; until then it is on, the setting's default. */
 let keepAnnounced: () => boolean = () => true
 
+/** Whether the person lets the browser's IPFS node keep the IPNS names pages read findable. Set once the settings are read; until then it is on, the setting's default. */
+let keepReadNames: () => boolean = () => true
+
 /** Whether the person lets the router be asked to forward a port for a published site. Set once the settings are read; until then it is on, the setting's default. */
 let openPort: () => boolean = () => true
 
@@ -45,10 +48,11 @@ let openPort: () => boolean = () => true
 let readFromNode: () => boolean = () => true
 let gatewaysOn: () => boolean = () => false
 
-export function configureIpfsNode (options: { lookupService: () => boolean, readFromNode: () => boolean, gatewaysOn: () => boolean, publishRelay?: () => string, keepAnnounced?: () => boolean, openPort?: () => boolean }): void {
+export function configureIpfsNode (options: { lookupService: () => boolean, readFromNode: () => boolean, gatewaysOn: () => boolean, publishRelay?: () => string, keepAnnounced?: () => boolean, keepReadNames?: () => boolean, openPort?: () => boolean }): void {
   lookupServiceAllowed = options.lookupService
   if (options.publishRelay !== undefined) publishRelay = options.publishRelay
   if (options.keepAnnounced !== undefined) keepAnnounced = options.keepAnnounced
+  if (options.keepReadNames !== undefined) keepReadNames = options.keepReadNames
   if (options.openPort !== undefined) openPort = options.openPort
   readFromNode = options.readFromNode
   gatewaysOn = options.gatewaysOn
@@ -64,7 +68,7 @@ export function ipfsNodeSwitchedOff (gatewaysRowOn: boolean): string {
 /** The vault's name for the secret that seals the node's keys. */
 export const IPFS_KEY_ID = 'ipfs-node-keys'
 
-/** What seals the node's keys, once the secret store is known: until then a start is handed none, and a publishing node keeps its keys in memory for that run. */
+/** What seals the node's keys, once the secret store is known: until then a start is handed none, and a node keeps its keys in memory for that run. */
 let keySeal: NodeKeySeal | undefined
 
 /**
@@ -81,12 +85,12 @@ export function ipfsNodeKeyStorage (): KeyStorage {
 }
 
 /**
- * The secret for a start with these options: only a start that publishes has keys to seal, so the secret store is asked for no other (a
- * person who never publishes is never prompted by the keyring for a node that holds no key). The same function decides it as decides
- * the node's `--publish`, so the two cannot disagree.
+ * The secret for a start with these options: a start that keeps keys has keys to seal, which is every start of a build that seals them, publishing or not (the key routes
+ * answer before the person's first yes), so the secret store is asked for no other: not for a build that keeps no sealed keys, and not while the person has switched
+ * announcing off. The same function decides it as decides the node's key argument, so the two cannot disagree.
  */
 export async function ipfsNodeSecret (options: Readonly<Record<string, string>>): Promise<NodeSecret | undefined> {
-  return publishPlanOf(options) === undefined ? undefined : await keySeal?.secret()
+  return keyedStartOf(options) ? await keySeal?.secret() : undefined
 }
 
 const startOptions = (): Readonly<Record<string, string>> => ({ ...routingOptions(lookupServiceAllowed()), ...featureOptions(MANIFEST.features), ...relayOptions(publishRelay()), ...keepAnnouncedOptions(keepAnnounced()), ...publishPort.options() })
@@ -186,6 +190,11 @@ export const ipfsPublishingNode = {
 /** Whether the person keeps published sites announced: with it off the node is started without publishing, and nothing is announced or renewed. */
 export function ipfsKeepAnnounced (): boolean {
   return keepAnnounced()
+}
+
+/** Whether the host keeps the IPNS names pages read findable: told to a host at its start and when the person moves the switch. */
+export function ipfsKeepReadNames (): boolean {
+  return keepReadNames()
 }
 
 /** The node's trustless-gateway endpoint the IPFS protocol reads from. */

@@ -55,10 +55,11 @@
   .pwo-prog { position: relative; height: 3px; margin: 2px 6px 0; border-radius: 3px; background: var(--pwo-line); }
   .pwo-prog[hidden] { display: none; }
   .pwo-thumb { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--pwo-acc); box-shadow: 0 0 10px var(--pwo-glow); }
-  .pwo-seeall { display: flex; justify-content: center; margin: 22px 0 44px; }
+  .pwo-seeall { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 28px; margin: 22px 0 44px; }
   .pwo-seeall a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; color: var(--pwo-acc); font-size: 15px; font-weight: 600; text-decoration: none; }
   .pwo-seeall a:hover { background: var(--pwo-hover); text-decoration: underline; }
   .pwo-seeall .icon { width: 16px; height: 16px; }
+  .pwo-seeall a.pwo-store { color: var(--pwo-dim); font-size: 14px; font-weight: 500; }
 
   /* A card: the field (a picture, or the mark on the package's tint) fading into the name, the pairs under it, and the bar of links. */
   .pwo-cap { --tint: #475569; border-radius: 12px; background: var(--pwo-panel); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28); transition: transform 0.18s ease, box-shadow 0.18s ease; }

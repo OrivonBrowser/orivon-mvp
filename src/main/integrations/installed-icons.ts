@@ -29,6 +29,8 @@ export interface InstalledIcons {
   readonly picturesFor: (pictures: readonly PackagePicture[], entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
   /** The URL to draw beside `declaration` in the question that offers it, from the files just fetched; undefined when it names none or the file fails. */
   readonly fromFetched: (bundle: FetchedBundle, declaration: Integration, entries: readonly IntegrationEntry[]) => Promise<string | undefined>
+  /** The URL to draw on the sheet that offers a package, from the picture its manifest names in the files just fetched; vetted as a card's picture is, and refused beside the name of a built-in. */
+  readonly pictureFromFetched: (bundle: FetchedBundle, path: string, title: string, entries: readonly IntegrationEntry[]) => Promise<string | undefined>
 }
 
 export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedHash' | 'readFile' | 'readFetched'>): InstalledIcons {
@@ -74,6 +76,10 @@ export function createInstalledIcons (bundles: Pick<IntegrationBundles, 'pinnedH
       if (declaration.icon === undefined) return undefined
       const bytes = await bundles.readFetched(bundle, declaration.icon, INTEGRATION_LIMITS.iconBytes).catch(() => undefined)
       return bytes === undefined ? undefined : drawn(vetIcon(bytes), declaration.name, namesOf(entries))
+    },
+    pictureFromFetched: async (bundle, path, title, entries) => {
+      const bytes = await bundles.readFetched(bundle, path, PACKAGE_LIMITS.pictureBytes).catch(() => undefined)
+      return bytes === undefined ? undefined : drawn(vetIcon(bytes, PACKAGE_LIMITS.pictureBytes), title, namesOf(entries))
     }
   }
 }

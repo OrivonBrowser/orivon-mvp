@@ -1,7 +1,8 @@
-// Reusing a tab's view across a navigation that changes which session it
-// must run in: an app tab leaving for another origin parks its view on
-// about:blank instead of closing it, so returning to the app does not pay
-// for a fresh renderer and a fresh capability re-check. A concern of its
+// Reusing a tab's view across a navigation that changes which session or
+// which kind of view it must run in: a tab leaving an app, or a website in
+// the shared session, parks that view on about:blank instead of closing it,
+// so returning gives the page its sessionStorage back (and, for an app, does
+// not pay for a fresh renderer and a fresh capability re-check). A concern of its
 // own -- park, retire, take back, or repartition outright -- separate from
 // tab-view.ts's own "how one tab's WebContentsView is constructed and
 // wired" (see that directory's README, `## Design notes`, for why the two
@@ -14,12 +15,19 @@ import type { NavigationReferrer } from './navigation-referrer.js'
 import { applyTabSignals } from './tab-signals.js'
 import { carryHistory, listOf } from './tab-history.js'
 import { EMPTY_OUTER, keepBehind, leaveView } from './tab-outer-history.js'
+import { holdSessionStorage, readSessionStorage, SESSION_STORAGE_CARRY_FLAG, showsOriginOf } from './session-storage-handoff.js'
+import type { StorageSnapshot } from './session-storage-snapshot.js'
+import { storageMayCrossSwap } from './tab-partition.js'
 import { appTabArgsFor, appTabOrigins, appTabViews, dashboardViews, makeDashboardView, makeTabView, wireView } from './tab-view.js'
-import type { WebContentsView } from 'electron'
+import type { WebContents, WebContentsView } from 'electron'
 
 function closeView (view: WebContentsView): void {
   if (!view.webContents.isDestroyed()) view.webContents.close()
 }
+
+/** The key a tab parks its website view under: one for the tab, because every website in the shared session already
+ * shares one view for as long as no swap lies between them. */
+const WEBSITE_PARK_KEY = 'site:'
 
 /** The identity a view parks under, so a tab returning to it can find it
  * again. A cache-served app keeps its own partition string, unique per app
@@ -27,46 +35,68 @@ function closeView (view: WebContentsView): void {
  * grants, delivered from the network) still needs a key that is unique to
  * IT and not to every other app sharing the default session -- its own
  * origin -- or the first such app to retire in this tab would hand its
- * parked view to whichever different app returns first. Neither an
- * unregistered page nor a partition-less view with no derivable origin has
- * anything worth keeping past a navigation away. */
-function parkKeyFor (partition: string | undefined, isAppTab: boolean, origin: string | null): string | undefined {
+ * parked view to whichever different app returns first. A website in the
+ * default session has the one key above, `parksWebsite` saying whether its
+ * view is one to keep. An app with no derivable origin has none. */
+export function parkKeyFor (partition: string | undefined, isAppTab: boolean, origin: string | null, parksWebsite: boolean): string | undefined {
   // A local file's view is closed, never parked: the shared session holds every unrecorded file, so a parked view would carry one file's history to the next.
   if (isLocalPartition(partition)) return undefined
   if (partition !== undefined) return partition
-  return isAppTab && origin !== null ? `app:${origin}` : undefined
+  if (isAppTab) return origin !== null ? `app:${origin}` : undefined
+  return parksWebsite ? WEBSITE_PARK_KEY : undefined
 }
 
-/** An app's view is parked on about:blank for the tab's return; any other
- * view is closed, an internal page's included: it is one per window and is
- * opened again from the shell, not returned to. */
-function retireView (record: TabRecord, view: WebContentsView, partition: string | undefined): void {
+/** Whether `contents` still holds a link to the page that opened it. A page that reads it keeps the handle for as long as the
+ * view lives, so a view with one is closed, not kept: a tab cuts that link by building a view without it. A failed read counts as a link. */
+function hasOpener (contents: WebContents): boolean {
+  try {
+    return contents.opener !== null && contents.opener !== undefined
+  } catch {
+    return true
+  }
+}
+
+/** An app's view, and a website's in the default session, is parked on about:blank for the tab's return; any other
+ * view is closed: an internal page's, which is one per window and is opened again from the shell, not returned to; the
+ * new-tab page's while it shows that page (`showedNewTab`: a view built for it that has since loaded a website is kept as
+ * any website's is); a local file's; and a website's that holds a link to its opener. A website view already parked
+ * under the key is closed, so a tab never keeps two. */
+export function retireView (record: TabRecord, view: WebContentsView, partition: string | undefined, showedNewTab: boolean): void {
   record.host.devtools?.closeFor(view.webContents)
-  const key = parkKeyFor(partition, appTabViews.has(view), appTabOrigins.get(view) ?? null)
+  const parksWebsite = !showedNewTab && !hasOpener(view.webContents)
+  const key = parkKeyFor(partition, appTabViews.has(view), appTabOrigins.get(view) ?? null, parksWebsite)
   if (key === undefined || partition === INTERNAL_PARTITION || view.webContents.isDestroyed()) {
     closeView(view)
     return
   }
+  const displaced = record.parkedViews.get(key)
+  if (displaced !== undefined && displaced !== view) closeView(displaced)
   record.parkedViews.set(key, view)
   void view.webContents.loadURL('about:blank')
 }
 
-/** The view this tab parked for `target`, if it can serve it. Its app-tab
- * flag was fixed when it was built, so one that no longer matches its
- * origin's registration is closed, and the tab gets the fresh view it would
- * have had anyway. */
-function takeParkedView (record: TabRecord, partition: string | undefined, appTabArgs: string[] | undefined, target: string): WebContentsView | undefined {
-  const key = parkKeyFor(partition, appTabArgs !== undefined, originFromUrl(target))
+/** The view this tab parked for `target`, if it can serve it: its app-tab flag was fixed when it was built, so a view that no longer matches
+ * its origin's registration cannot. Nothing is taken. */
+function parkedViewFor (record: TabRecord, partition: string | undefined, appTabArgs: string[] | undefined, target: string): { key: string, view: WebContentsView, fits: boolean } | undefined {
+  const key = parkKeyFor(partition, appTabArgs !== undefined, originFromUrl(target), true)
   if (key === undefined) return undefined
   const view = record.parkedViews.get(key)
   if (view === undefined) return undefined
-  record.parkedViews.delete(key)
-  if (!view.webContents.isDestroyed() && appTabViews.has(view) === (appTabArgs !== undefined)) return view
-  closeView(view)
+  return { key, view, fits: !view.webContents.isDestroyed() && appTabViews.has(view) === (appTabArgs !== undefined) }
+}
+
+/** The view this tab parked for `target`, taken out of the tab's keeping, if it can serve it. One that no longer matches is closed, and the tab gets the fresh view it would
+ * have had anyway. */
+function takeParkedView (record: TabRecord, partition: string | undefined, appTabArgs: string[] | undefined, target: string): WebContentsView | undefined {
+  const found = parkedViewFor(record, partition, appTabArgs, target)
+  if (found === undefined) return undefined
+  record.parkedViews.delete(found.key)
+  if (found.fits) return found.view
+  closeView(found.view)
   return undefined
 }
 
-/** Closes the views a tab parked for the apps it left: the tab is going. */
+/** Closes the views a tab parked for the apps and the website it left: the tab is going. */
 export function closeParkedViews (record: TabRecord): void {
   for (const view of record.parkedViews.values()) closeView(view)
   record.parkedViews.clear()
@@ -83,38 +113,75 @@ export function closeParkedViews (record: TabRecord): void {
  * target is only known once Chromium has already committed it), and for a
  * Back or Forward past the ends of the view (`step`).
  *
- * A view leaving an app's partition is parked rather than closed, and a tab
- * coming back to that app gets it again, with the app's sessionStorage. A
- * swap within one session (the app-tab flag flipping on a newly registered
+ * A view leaving an app, or a website in the shared session, is parked rather
+ * than closed, and a tab coming back to that app, or to any website in the
+ * shared session, gets it again, with the page's sessionStorage. A swap within one session (the app-tab flag flipping on a newly registered
  * origin, an opener being cut) carries the back and forward list over with
  * `NavigationHistory.restore`. Any other swap moves the pages of the view
  * being left into the tab's outer history (tab-outer-history.ts), where the
  * Back button still reaches them; a returning parked view is left holding
  * only the page it returns to (tab-history.ts's `settleOuterHistory`).
  *
- * `referrer`, when the caller stopped a page's own navigation to make the move,
- * is the document address and policy Chromium applies to `target` (pre-partition.ts);
- * a view that carries the old list and loads `target` after it sends it too, and one that loads nothing has none to send. */
+ * `referrer` is the document address and policy the load of `target` carries: the one Chromium applies to a navigation the
+ * caller stopped to make the move (pre-partition.ts), or the one the request of a page that has already committed carried
+ * (page-referrer-policy.ts, for the move at `did-navigate`). A view that carries the old list and loads `target` after it sends it
+ * too, and one that loads nothing has none to send.
+ *
+ * `carryStorage`: when the page the tab shows is of `target`'s origin, has no opener, and the swap does not cross a route (`storageMayCrossSwap`), its
+ * sessionStorage goes to the new view, which a parked view that returns already holds. Reading it takes a moment of the old page's
+ * time, so the swap is made once the page has answered, and not at all when the tab has moved on by then (./DESIGN.md says why). */
 export function repartitionView (
   id: string,
   record: TabRecord,
   target: string,
   nextPartition: string | undefined,
   step = false,
-  referrer?: NavigationReferrer
+  referrer?: NavigationReferrer,
+  carryStorage = false
 ): void {
   const { host } = record
   // A navigation that commits as the window closes must not make a view nobody will close.
   if (host.isClosing()) return
   const oldView = record.view
+  const dashboard = step && target === host.dashboardUrl
+  const parkedFits = dashboard ? false : parkedViewFor(record, nextPartition, appTabArgsFor(target, host.broker), target)?.fits === true
+  // A page that still has an opener runs its scripts, with that opener, for as long as the swap waits: a swap made to cut it must not wait.
+  const hasOpener = !oldView.webContents.isDestroyed() && oldView.webContents.opener !== null && oldView.webContents.opener !== undefined
+  if (!carryStorage || step || dashboard || parkedFits || hasOpener || !showsOriginOf(oldView.webContents, target) || !storageMayCrossSwap(target, record.partition, nextPartition, record.tunnelChoice)) {
+    swapView(id, record, target, nextPartition, step, referrer, undefined)
+    return
+  }
+  const shownAt = oldView.webContents.getURL()
+  void readSessionStorage(oldView.webContents, target).then((snapshot) => {
+    // Still where the move began: another swap, a page that went on, a closed view or tab make it moot.
+    if (record.view !== oldView || oldView.webContents.isDestroyed() || oldView.webContents.getURL() !== shownAt || host.isClosing()) return
+    swapView(id, record, target, nextPartition, step, referrer, snapshot)
+  }).catch((error: unknown) => { console.error('[shell] a view swap that waited for the page\'s sessionStorage failed:', error) })
+}
+
+function swapView (
+  id: string,
+  record: TabRecord,
+  target: string,
+  nextPartition: string | undefined,
+  step: boolean,
+  referrer: NavigationReferrer | undefined,
+  storage: StorageSnapshot | undefined
+): void {
+  const { host } = record
+  if (host.isClosing()) return
+  const oldView = record.view
   const oldPartition = record.partition
+  const showedNewTab = record.isDashboardTab
   const wasShown = host.isShown(id)
 
   // A step through the tab's own history is the only way into the new-tab page's view; an address that merely matches stays an ordinary page.
   const dashboard = step && target === host.dashboardUrl
   const appTabArgs = dashboard ? undefined : appTabArgsFor(target, host.broker)
   const parked = dashboard ? undefined : takeParkedView(record, nextPartition, appTabArgs, target)
-  const newView = parked ?? (dashboard ? makeDashboardView(target) : makeTabView(host.preloadPath, nextPartition, appTabArgs, { target }))
+  const viewArgs = storage === undefined ? appTabArgs : [...(appTabArgs ?? []), SESSION_STORAGE_CARRY_FLAG]
+  const newView = parked ?? (dashboard ? makeDashboardView(target) : makeTabView(host.preloadPath, nextPartition, viewArgs, { target }))
+  if (storage !== undefined && parked === undefined) holdSessionStorage(newView.webContents, storage)
   record.view = newView
   record.partition = nextPartition
   record.isDashboardTab = dashboard
@@ -142,7 +209,7 @@ export function repartitionView (
 
   // Only once the record shows the new view: the old one's handlers then
   // ignore it, so closing it here cannot reach forgetTab().
-  retireView(record, oldView, oldPartition)
+  retireView(record, oldView, oldPartition, showedNewTab)
 
   if (wasShown) host.attachView(id, newView)
 

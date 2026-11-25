@@ -13,7 +13,8 @@ import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import type { EthServersSource } from './eth-servers-source.js'
 import { ccipDirectFor, recordHttpDirectFor, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
-import { ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
+import { keptNames } from '../announce/kept-names-store.js'
+import { ipfsKeepAnnounced, ipfsKeepReadNames, ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
 import { lightClientConfig } from './light-client-config.js'
 import type { ListeningGate } from './listening-gate.js'
 import { loopbackPort, routePort } from './loopback-port.js'
@@ -141,7 +142,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
     ...(swarmSwitchedOff() && { swarmSwitchedOff: true }),
     tunnelSitesReadNodes: { nym: nodesMayServeTunnelSites('nym'), socks5: nodesMayServeTunnelSites('socks5'), integration: nodesMayServeTunnelSites('integration') },
     tunnelSitesReadIntegrations: { nym: integrationsMayServeTunnelSites('nym'), socks5: integrationsMayServeTunnelSites('socks5'), integration: integrationsMayServeTunnelSites('integration') }, ...(nodesRunThroughTunnel() && { nodesRouted: true }), ...(ethereumOutside && { ethereumOutside: true }),
-    ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
+    ...(ipfsNodeRowUsed(loadOrder) && { ipfsNode: { endpoint: ipfsNodeEndpoint(), partitionSalt: stored.partitionSalt(), ...keyScopeSaltOf(stored), lookupService: inputs.ipfsLookupServiceChoice(), ...(!ipfsKeepReadNames() && { keepReadNames: false }), siteNames: { on: ipfsKeepAnnounced(), held: keptNames.held() }, ...(seam?.ipfsNode?.retryWaitMs !== undefined && { retryWaitMs: seam.ipfsNode.retryWaitMs }) } }),
     swarmFeedIndexes: stored.swarmFeedIndexes(),
     nameSchemes: stored.allNameSchemes(),
     ...(swarmChunks !== undefined && { swarmChunks }),

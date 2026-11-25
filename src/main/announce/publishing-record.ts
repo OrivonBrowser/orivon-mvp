@@ -12,7 +12,7 @@ const MAX_BYTES = 4096
 const VERSION = 1
 /** How many copies of unreadable files are kept beside the record before the next one is refused. */
 const MAX_COPIES = 8
-const BOM = Buffer.from([0xef, 0xbb, 0xbf])
+export const BOM = Buffer.from([0xef, 0xbb, 0xbf])
 
 export interface PublishingRecord {
   /** What was recorded, `held: false` when nothing was or the file cannot be read. `blocked`: a file this build cannot use is there and nothing is written over it. */
@@ -31,7 +31,7 @@ interface State {
 const EMPTY: State = { held: false, blocked: false, rest: {} }
 
 /** Copies `bytes` to a file beside the record that names them, once: a copy that is already there with the same bytes is the copy. True when they are kept. */
-function setAside (path: string, bytes: Buffer): boolean {
+export function setAside (path: string, bytes: Buffer): boolean {
   for (let index = 0; index < MAX_COPIES; index++) {
     const copy = index === 0 ? `${path}.unreadable` : `${path}.unreadable.${String(index)}`
     try {

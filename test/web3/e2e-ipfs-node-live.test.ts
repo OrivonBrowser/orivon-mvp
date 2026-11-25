@@ -20,6 +20,7 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { IPFS_NODE_IDENTITY, PARTITION_HEADER, featureOptions, routingOptions } from '../../src/protocols/ipfs-node/protocol.js'
 import { DEFAULT_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
+import { PLAIN_START_FEATURES } from '../apps/ipfs-gateway/gateway.mjs'
 import { carOf, carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { bytesOf, openSite, runCode, textOf } from '../integrations/code-support.js'
@@ -288,8 +289,9 @@ describe.skipIf(!LIVE)('the IPFS node, live', () => {
     try {
       expect(await start()).toBeUndefined()
       const health = await fetch(`${base}/health`)
-      // This start is given no publishing flag, so the header names the words of the manifest that need none; the words of publishing, sealed keys and punching are advertised by a start given those flags, which no test here makes.
-      expect(health.headers.get('x-orivon-node-features')?.split(',')).toEqual((manifest.features ?? []).filter((word) => ['add', 'pin', 'car'].includes(word)))
+      // This start is given no publishing flag, so the header names the words of a node that only dials out, with its keys (the start is given a key argument, as every start of this build is): the announce routes,
+      // the address it can be dialled at and punching are advertised by a start given the publishing flags, which no test here makes.
+      expect(health.headers.get('x-orivon-node-features')?.split(',').sort()).toEqual(PLAIN_START_FEATURES.split(',').sort())
 
       // A CAR without the root's links is not the folder it names: nothing is kept and the node says so.
       const rootBlock = dag.blocks.get(root) as Uint8Array

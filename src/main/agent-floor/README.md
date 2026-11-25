@@ -18,7 +18,7 @@ calls the same group keeps the rules it has, so nothing here touches a call whos
 | `counts.ts` | Pure: how the questions ended, by section, what each mode answered itself, what Auto answered of the other questions, and how often the mode was changed and from where, for `orivon://report`. Counts only |
 | `address-keys.ts` | Pure: an address or a content id as the record compares it (`normalAddress`, `readKey`), and the ones a text names (`keysIn`), to a bound |
 | `seen-record.ts` | Pure: what the browser showed each agent, and what the person wrote to it, kept in memory and bounded, and ended with the run |
-| `read-calls.ts` | Pure: the address a call sends out, read by the shape of the code that defines it (`addressReadOf`: the field the module names, for `WEB_FETCH_0_1` `fetchText`, `IPFS_0_1`/`IPFS_0_2` `get` and `stat`, `SWARM_0_1`/`SWARM_0_2` `get`), and who receives it. A code or function not listed is no read; a string in the place of an address that no key can be made of (a web address that is no http or https address or is longer than a read can name, an empty content id or reference) is `malformed` |
+| `read-calls.ts` | Pure: the address a call sends out, read by the field its module names (`addressReadOf`: `WEB_FETCH_0_1` `fetchText`, `IPFS_0_1`/`IPFS_0_2`/`IPFS_0_3` `get` and `stat`, `IPFS_0_3` `block` and `providers`, and `nameGet`, `resolve` and `nameRecord` (an `ipns://` address), `SWARM_0_1`/`SWARM_0_2`/`SWARM_0_3` `get`, `SWARM_0_3` `feedGet`), and who receives it. A code or function not listed is no read; a string where an address goes that no key can be made of (a web address that is not http or https or is too long to name, an empty content id or reference) is `malformed` |
 | `reads.ts` | Pure over its dependencies: `heard` (an answer the agent was given), `asked` (a request to the model), `admit` (a read of an address or a reference), `admitCall` (the same for a call, read by `read-calls.ts`) and `end`. Asks one question at a time per agent, refuses past four waiting, closes an open or waiting question when the agent stops, ends a call with a `malformed` address as `denied` at once with no question, and counts how each ended |
 | `reads-question.ts`, `asker-words.ts` | Pure: the question for an address or a reference the model composed, with it in full and who receives it, and the words that name who asks: an integration by its declared name and its site, the agent that comes with the browser by its own name and the fact that it comes with Orivon, never by the origin it is served from |
 | `seat.ts` | Where the gate, the record of what an agent was shown, the person's two questions and the store of modes are kept for the subsystems that start apart; `modeOf`, `setMode` (with the origin of a choice, which it counts) and `onModeChange` are how the shell's UI reaches a mode |
@@ -69,7 +69,7 @@ An agent is in `manual` until the person puts it in another mode; only main code
 | Check before publishing that found something | asks | asks | asks | to the agent, nothing published |
 
 Go ahead on the Plan card accepts the plan and moves the agent to Manual or Edit automatically in one press; Keep planning is the way out
-and the mode stays Plan. A refusal in Plan is `denied` like every no. Each answer a mode gave itself is counted by mode and section, and Auto's answers to the other questions by a fixed word.
+and the mode stays Plan. A refusal in Plan is `denied` like every no.
 
 ## Design notes
 

@@ -20,8 +20,9 @@ function part (replies: unknown[]): { part: PinningPart, request: ReturnType<typ
 describe('the pinning service part of the IPFS package page', () => {
   it('is the package\'s module under its own name, with the part registered and the two rows', () => {
     expect(ipfsGui.name).toBe('orivon.ipfs')
-    expect(ipfsGui.parts.map((def) => def.name)).toEqual(['pinning'])
-    expect(ipfsGui.sections).toEqual([pinning])
+    expect(ipfsGui.parts.map((def) => def.name)).toEqual(['names', 'pinning'])
+    expect(ipfsGui.sections.map((section) => section.id)).toEqual(['pinning', 'names'])
+    expect(ipfsGui.sections[0]).toBe(pinning)
     expect(pinning.rows.map((row) => row.id)).toEqual(['pinning-service', 'pinning-examples'])
   })
 

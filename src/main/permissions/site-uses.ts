@@ -8,8 +8,11 @@ import { providesOf } from '../../integrations/dependency-graph.js'
 import { CHOICE_ROW_ID_PREFIX } from '../../loader/manifest/integrations.js'
 import type { ExtensionSource } from '../extensions/registry.js'
 import { codeFactsOf } from '../consent/code-grant-facts.js'
+import { coverDetail, coverTag } from '../consent/code-grant-words.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
-import { riskLevelOf } from '../consent/risk-scale.js'
+import { pairsOf } from '../consent/code-row-pairs.js'
+import type { CodeGroupPair } from '../consent/code-row-pairs.js'
+import { RISK_ORDER, riskLevelOf } from '../consent/risk-scale.js'
 import type { RiskLevel } from '../consent/risk-scale.js'
 import { useGroupWords } from '../consent/use-group-words.js'
 import { widgetKey } from '../../integrations/registry-model.js'
@@ -28,9 +31,13 @@ export interface CodeUseRow {
   readonly words: string
   /** The level the question drew the group at, before any softening for the site's score; the row says it only for high and severe. */
   readonly risk: RiskLevel
-  /** What the group lets the site do, in the plain words of the question that granted it; absent when this browser no longer describes the group. */
+  /** What the group lets the site do, in the plain words of the question that granted it; absent when this browser no longer describes the group. On a folded row (`also`), it begins with the codes the row covers and ends with what each learns. */
   readonly detail?: string
-  /** The code as the site asked for it, drawn small under the words. */
+  /** What the answering side learns from a call of the group, as the question said it; absent when this browser no longer describes the group, and on a folded row, whose `detail` lists the lines of every part. */
+  readonly learns?: string
+  /** The other groups of other codes the row stands for, set when held rows that say the same thing were folded into this one (`foldUseRows`): its switch decides every one of them. */
+  readonly also?: readonly CodeGroupPair[]
+  /** The code as the site asked for it, drawn small under the words; on a folded row the first code and how many more it covers. */
   readonly tag: string
   /** Who would answer it now: "Helios (this computer)", or that nothing does. */
   readonly provider: string
@@ -76,7 +83,7 @@ export interface BringsRow {
 }
 
 /** What the registry and the provider table say of one group of a code: undefined for a code or group no module describes. */
-export type UseFactsOf = (code: string, group: string) => { readonly title: string, readonly icon: CodeIcon, readonly detail: string, readonly risk: RiskLevel, readonly provider: string | undefined } | undefined
+export type UseFactsOf = (code: string, group: string) => { readonly title: string, readonly icon: CodeIcon, readonly detail: string, readonly learns: string, readonly risk: RiskLevel, readonly provider: string | undefined } | undefined
 
 /** The tunnel choice `chosenRowsFor` needs: the same fields as `SiteTunnel`, which this file does not import. */
 export interface TunnelChoice {
@@ -102,7 +109,7 @@ export function useFactsOf (standards: Pick<StandardsService, 'view' | 'provider
     const found = described?.groups.find((candidate) => candidate.id === group)
     if (entry === undefined || found === undefined) return undefined
     const answering = entry.answeredBy[group]
-    return { title: entry.title, icon: entry.icon, detail: found.words, risk: riskLevelOf(found.risk), provider: answering === undefined ? undefined : `${answering.name} (${answering.where})` }
+    return { title: entry.title, icon: entry.icon, detail: found.words, learns: found.learns, risk: riskLevelOf(found.risk), provider: answering === undefined ? undefined : `${answering.name} (${answering.where})` }
   }
 }
 
@@ -119,7 +126,7 @@ function rowOf (grant: CodeGrant, factsOf: UseFactsOf, servedBy: ServedByOf, bud
   if (facts === undefined) return { ...base, icon: 'code-network', words: UNDESCRIBED, risk: UNDESCRIBED_RISK, provider: NO_PROVIDER }
   const served = servedBy(grant.code, grant.group)
   const provider = facts.provider ?? NO_PROVIDER
-  return { ...base, icon: facts.icon, words: useGroupWords(facts.title, grant.group), detail: facts.detail, risk: facts.risk, provider: served === undefined ? provider : `${provider}, last answered by ${served}` }
+  return { ...base, icon: facts.icon, words: useGroupWords(facts.title, grant.group), detail: facts.detail, learns: facts.learns, risk: facts.risk, provider: served === undefined ? provider : `${provider}, last answered by ${served}` }
 }
 
 const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0
@@ -130,14 +137,62 @@ export function codeUseRows (grants: readonly CodeGrant[], factsOf: UseFactsOf, 
   return grants.map((grant) => rowOf(grant, factsOf, servedBy, budgetOf, standardOff(grant.code))).sort(byCodeThenGroup)
 }
 
+/** What two held rows must share to be one: the icon, the words, what the group lets the site do, who answers it, how long it lasts and whether its standard is on. A row with a limit of its own, and one this browser does not describe, share it with none. */
+function sameKey (row: CodeUseRow): string | undefined {
+  if (row.budget !== undefined || row.detail === undefined || row.learns === undefined || !row.on) return undefined
+  return JSON.stringify([row.icon, row.words, row.detail, row.provider, row.duration, row.standardOff === true])
+}
+
+interface FoldedUse {
+  readonly row: CodeUseRow
+  readonly key: string | undefined
+  /** The row's detail as one group says it, before the codes and what each learns are added. */
+  readonly detail: string
+  /** What each code the row covers learns, each distinct line once, in the order of the codes. */
+  readonly learns: readonly string[]
+}
+
+/**
+ * Folds held rows that tell the person the same thing into one, as the question folded them when it granted them (`../consent/code-grant-words.ts`): a row
+ * joins an earlier row of another code when the icon, the words, what the group lets the site do, who answers it and how long it lasts match. The folded row
+ * is the earlier one, shown at the highest level of its parts, its tag the first code and how many more it covers, and its detail names every code and
+ * lists each distinct line of what they learn once, in the order of the codes. A row whose groups differ in what is held never folds (a limit of its own,
+ * a group given only this time against one kept, a standard switched off in Settings against one on), and two groups of one code never do.
+ */
+export function foldUseRows (rows: readonly CodeUseRow[]): readonly CodeUseRow[] {
+  const folded: FoldedUse[] = []
+  for (const row of rows) {
+    const key = sameKey(row)
+    const at = key === undefined ? -1 : folded.findIndex((held) => held.key === key && pairsOf(held.row).every((pair) => pair.code !== row.code))
+    const held = folded[at]
+    if (held === undefined) {
+      folded.push({ row, key, detail: row.detail ?? '', learns: row.learns === undefined ? [] : [row.learns] })
+      continue
+    }
+    const pairs = [...pairsOf(held.row), { code: row.code, group: row.group }]
+    const learns = [...new Set([...held.learns, ...row.learns === undefined ? [] : [row.learns]])]
+    const { learns: _own, ...first } = held.row
+    const codes = pairs.map((pair) => pair.code)
+    folded[at] = {
+      ...held,
+      row: { ...first, also: pairs.slice(1), tag: coverTag(codes), risk: RISK_ORDER[row.risk] > RISK_ORDER[held.row.risk] ? row.risk : held.row.risk, detail: coverDetail(codes, held.detail, learns) },
+      learns
+    }
+  }
+  return folded.map((entry) => entry.row)
+}
+
 /** The rows the person switched off while this popover has been open, which are no longer grants. */
 export interface SwitchedOffUses {
-  /** Remembers a row that was switched off, as it was drawn, less its budget: nothing counts against a grant that was taken back. */
+  /** Remembers a row that was switched off, as it was drawn, less its budget: nothing counts against a grant that was taken back. A folded row is remembered whole, so switching it back on gives back every group it covered. */
   off (row: CodeUseRow): void
-  /** Forgets it: the row was switched back on. */
+  /** Forgets the row that covers the group: it was switched back on. */
   on (code: string, group: string): void
+  /** Whether a row switched off here covers the group. */
   has (code: string, group: string): boolean
-  /** `granted` with the rows switched off added back, off. A row the site was granted again meanwhile is the grant's and is forgotten here. */
+  /** The row switched off here that covers the group, as it was drawn. */
+  covering (code: string, group: string): CodeUseRow | undefined
+  /** `granted` with the rows switched off added back, off. A row of which the site was granted any group again meanwhile is the grant's and is forgotten here. */
   merge (granted: readonly CodeUseRow[]): readonly CodeUseRow[]
 }
 
@@ -145,12 +200,19 @@ const keyOf = (code: string, group: string): string => `${code}\n${group}`
 
 export function switchedOffUses (): SwitchedOffUses {
   const held = new Map<string, CodeUseRow>()
+  const covers = (row: CodeUseRow, code: string, group: string): boolean => pairsOf(row).some((pair) => pair.code === code && pair.group === group)
+  const covering = (code: string, group: string): CodeUseRow | undefined => [...held.values()].find((row) => covers(row, code, group))
   return {
     off: ({ budget: _counted, ...row }) => { held.set(keyOf(row.code, row.group), { ...row, on: false }) },
-    on: (code, group) => { held.delete(keyOf(code, group)) },
-    has: (code, group) => held.has(keyOf(code, group)),
+    on: (code, group) => {
+      const row = covering(code, group)
+      if (row !== undefined) held.delete(keyOf(row.code, row.group))
+    },
+    has: (code, group) => covering(code, group) !== undefined,
+    covering,
     merge (granted) {
-      for (const row of granted) held.delete(keyOf(row.code, row.group))
+      const given = new Set(granted.flatMap((row) => pairsOf(row).map((pair) => keyOf(pair.code, pair.group))))
+      for (const [key, row] of held) if (pairsOf(row).some((pair) => given.has(keyOf(pair.code, pair.group)))) held.delete(key)
       return held.size === 0 ? granted : [...granted, ...held.values()].sort(byCodeThenGroup)
     }
   }

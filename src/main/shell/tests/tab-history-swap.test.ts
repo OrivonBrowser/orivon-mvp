@@ -262,15 +262,19 @@ describe('a swap across partitions keeps the list on the tab', () => {
     expect(manager.getState().tabs[0]?.canGoBack).toBe(true)
 
     manager.back(id)
-    const back = createdViews[2] as RecordedView
+    // The site's own view was kept when the tab entered the app, and Back gives it back.
+    const back = site
+    expect(manager.activeWebContents()).toBe(site.webContents)
     expect(back.webContents.loadURL).toHaveBeenLastCalledWith('https://site.example/b')
     expect(partitionOf(back)).toBeUndefined()
     expect(manager.getState().tabs[0]?.canGoForward).toBe(true)
-    commit(back, ['https://site.example/b'], 0)
+    // It still holds the pages it had and the blank one it was kept on, and is left holding the page it returns to alone.
+    commit(back, ['https://site.example/a', 'https://site.example/b', 'about:blank', 'https://site.example/b'], 3)
+    expect(back.webContents.navigationHistory.entries).toEqual([page('https://site.example/b')])
 
     // The page before is in the same session: it loads in the same view, which then holds it alone.
     manager.back(id)
-    expect(createdViews).toHaveLength(3)
+    expect(createdViews).toHaveLength(2)
     expect(back.webContents.loadURL).toHaveBeenLastCalledWith('https://site.example/a')
     commit(back, ['https://site.example/b', 'https://site.example/a'], 1)
     expect(back.webContents.navigationHistory.entries).toEqual([page('https://site.example/a')])
@@ -279,7 +283,7 @@ describe('a swap across partitions keeps the list on the tab', () => {
     manager.forward(id)
     commit(back, ['https://site.example/a', 'https://site.example/b'], 1)
     manager.forward(id)
-    expect(createdViews).toHaveLength(3)
+    expect(createdViews).toHaveLength(2)
     expect(manager.activeWebContents()).toBe(app.webContents)
     expect(app.webContents.loadURL).toHaveBeenLastCalledWith(`${APP}/start`)
     commit(app, [`${APP}/start`, 'about:blank', `${APP}/start`], 2)
@@ -295,8 +299,8 @@ describe('a swap across partitions keeps the list on the tab', () => {
     manager.navigate(id, `${APP}/start`)
     commit(createdViews[1] as RecordedView, [`${APP}/start`], 0)
     manager.back(id)
-    const back = createdViews[2] as RecordedView
-    commit(back, ['https://site.example/b'], 0)
+    const back = createdViews[0] as RecordedView
+    commit(back, ['https://site.example/a', 'https://site.example/b', 'about:blank', 'https://site.example/b'], 3)
 
     // Back to a, in the same view; the page asks "Leave this page?" and the person stays: the load never commits.
     back.webContents.loadURL.mockRejectedValueOnce(new Error('ERR_ABORTED (-3)'))
@@ -317,8 +321,8 @@ describe('a swap across partitions keeps the list on the tab', () => {
     manager.navigate(id, `${APP}/start`)
     commit(createdViews[1] as RecordedView, [`${APP}/start`], 0)
     manager.back(id)
-    const back = createdViews[2] as RecordedView
-    commit(back, ['https://site.example/a'], 0)
+    const back = createdViews[0] as RecordedView
+    commit(back, ['https://site.example/a', 'about:blank', 'https://site.example/a'], 2)
     expect(manager.getState().tabs[0]?.canGoForward).toBe(true)
 
     commit(back, ['https://site.example/a', 'https://site.example/c'], 1)

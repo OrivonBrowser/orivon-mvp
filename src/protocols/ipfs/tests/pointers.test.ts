@@ -10,7 +10,7 @@ import { ddocTxtOf, dnslinkValues, MAX_DNSLINK_VALUES, resolveDnslink } from '..
 import type { ResolveTxt } from '../dnslink.js'
 import { GatewayPool } from '../../gateways/gateways.js'
 import type { Fetch } from '../../gateways/gateways.js'
-import { IPNS_SETTLE_GRACE_MS, memorySequenceStore, resolveIpnsKey } from '../ipns.js'
+import { IPNS_SETTLE_GRACE_MS, IpnsLookupFailed, memorySequenceStore, resolveIpnsKey } from '../ipns.js'
 import { canonicalKey, parseContentPath } from '../names.js'
 import { followPointer } from '../pointers.js'
 import { buildDag, fakeGateways } from './dag.test-helpers.js'
@@ -221,8 +221,22 @@ describe('resolveIpnsKey', () => {
     gw.ipns(name, await signed(key, `/ipfs/${dag.root.toString()}`, 5n))
     const sequences = memorySequenceStore()
     const record = await resolveIpnsKey(name, gw.fetch, { pool: new GatewayPool([A, B], 4), nameServices: [] }, sequences, LIMITS, signal, () => {})
-    expect(record).toEqual({ key: name, sequence: 5n, value: `/ipfs/${dag.root.toString()}` })
+    expect(record).toEqual({ key: name, sequence: 5n, value: `/ipfs/${dag.root.toString()}`, bytes: expect.any(Uint8Array), validUntil: expect.any(Number) })
     expect(sequences.highest(name)).toBe(5n)
+  })
+
+  it('names, in the error of a lookup that found nothing that checks, the newest record that ended and the gateways that answered 404', async () => {
+    const { key, name } = await ipnsKey()
+    const gw = fakeGateways(new Map())
+    gw.ipns(name, marshalIPNSRecord(await createIPNSRecord(key, `/ipfs/${dag.root.toString()}`, 4n, -60_000)), [A])
+    const sequences = memorySequenceStore()
+    const failed = await resolveIpnsKey(name, gw.fetch, { pool: new GatewayPool([A, B], 4), nameServices: [] }, sequences, LIMITS, signal, () => {}).catch((error: unknown) => error)
+    expect(failed).toBeInstanceOf(IpnsLookupFailed)
+    expect(failed).toMatchObject({ failure: 'unavailable', ended: { sequence: 4n, validUntil: expect.any(Number) }, notFoundBy: [B] })
+    expect(sequences.highest(name)).toBeUndefined()
+    const nothing = await resolveIpnsKey((await ipnsKey()).name, gw.fetch, { pool: new GatewayPool([A, B], 4), nameServices: [] }, memorySequenceStore(), LIMITS, signal, () => {}).catch((error: unknown) => error)
+    expect(nothing).toMatchObject({ ended: undefined })
+    expect([...(nothing as IpnsLookupFailed).notFoundBy].sort()).toEqual([A, B])
   })
 
   it('asks the next source once the first has been silent for the hedge delay, and cancels the one still running', async () => {
@@ -386,7 +400,7 @@ describe('resolveIpnsKey: the highest sequence within a grace, not the first rec
     expect(run.outcome.at).toBeUndefined()
     await vi.advanceTimersByTimeAsync(1)
     await run.promise
-    expect(run.outcome.value).toEqual({ key: name, sequence: 3n, value: `/ipfs/${dag.root.toString()}` })
+    expect(run.outcome.value).toEqual({ key: name, sequence: 3n, value: `/ipfs/${dag.root.toString()}`, bytes: expect.any(Uint8Array), validUntil: expect.any(Number) })
     expect(run.outcome.at).toBe(IPNS_SETTLE_GRACE_MS)
     expect(run.sequences.highest(name)).toBe(3n)
   })

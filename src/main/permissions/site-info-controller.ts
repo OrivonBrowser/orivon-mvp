@@ -27,7 +27,7 @@ import { turnOffCapability, turnOnCapability } from './site-switches.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { keptPrincipal } from '../integrations/held-principal.js'
 import { onTheFlyHeldWords } from '../integrations/kept-words.js'
-import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, useFactsOf } from './site-uses.js'
+import { bringsRows, carriedIds, chosenRowsFor, codeUseRows, foldUseRows, useFactsOf } from './site-uses.js'
 import { standardOffShown } from '../standards/standard-switch.js'
 import { siteUseBudgets } from './site-use-budgets.js'
 import type { BudgetRequest } from './site-use-budgets.js'
@@ -137,7 +137,7 @@ export interface SiteInfoController {
   setProxyAddress: (text: string) => 'ok' | 'invalid' | 'refused'
   /** Whether a tunnel answers, as Settings' Test asks it; null in a window held to Nym, which never tests the person's own proxy. */
   testTunnel: (kind: BuiltInTunnelKind) => Promise<ProxyTestReply | null>
-  /** The groups of standard codes `origin` holds, one row each. Empty for an origin that holds none or is no origin. */
+  /** The groups of standard codes `origin` holds, one row each, never folded: what the wallet, the limits and the switches read. Empty for an origin that holds none or is no origin. */
   usesFor: (origin: string) => readonly CodeUseRow[]
   /**
    * The switch of one code group on the Uses page. Off takes the grant back. On grants it for good: the person put the switch there
@@ -220,7 +220,8 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     const kind = ctx.routes === undefined ? undefined : routedKind ?? ctx.routes.defaultKind()
     const uses = usesFor(info.origin)
     const wallet = await walletRowsFor(info.origin, formatOriginForDisplay(info.origin), uses)
-    return { ...info, uses, ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
+    // The wallet and the limits read a row for every group; the page draws the rows that say the same thing as one.
+    return { ...info, uses: foldUseRows(uses), ...(wallet.length === 0 ? {} : { wallet }), chosen: chosenRowsFor(tunnel, ctx.privateTunnel === 'nym'), ...(kind === undefined || ctx.routes === undefined ? {} : { tunnelKind: kind, everywhere: ctx.routes.hub.isEverywhere() }), ...(ctx.privateTunnel === 'nym' ? { tunnelHeld: 'nym' as const } : {}), ...(notLetIn === undefined ? {} : { notLetIn }), ...(codes.length === 0 ? {} : { notLetInCodes: codes }), ...(update === undefined ? {} : { update }), ...(route === undefined || route === 'off' ? {} : { route }), ...(tunnel === undefined ? {} : { tunnel }), ...(nym === undefined ? {} : { nym }) }
   }
 
   /** How many tabs, in every window, have the person's proxy as their choice. */

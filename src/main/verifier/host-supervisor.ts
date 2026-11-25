@@ -4,6 +4,7 @@
 
 import type { FetchRoute, FromHost, HostConfig, HostReplies, HostRequest, LightClientState, RelayFromHost, SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
+import type { HeldName } from '../../protocols/verifier-host/keep-protocol.js'
 import { creditsUnknownResolver, isFromHost, isHostReplyValue } from './host-messages.js'
 import { copyOfLoadSteps } from './load-steps-check.js'
 import { ProcessSupervisor } from './process-supervisor.js'
@@ -17,6 +18,10 @@ export interface SupervisorEvents extends ProcessEvents {
   checkpoint: (root: string, timestamp: number) => void
   ipnsSequence: (key: string, sequence: string) => void
   swarmFeedIndex: (feed: string, index: string) => void
+  /** How many IPNS names the host keeps findable for pages now (`names-kept`), said at every change and once when it starts. */
+  namesKept?: (count: number) => void
+  /** Every name sites keep put again, whole, said at every change (`names-held`): main saves it for the next start. */
+  namesHeld?: (held: readonly HeldName[]) => void
   /** A mount needs the local node of a kind, by its name. */
   nodeWanted?: (node: string) => void
   nameScheme: (host: string, scheme: string) => void
@@ -152,6 +157,8 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'checkpoint': events.checkpoint(message.root, message.timestamp); break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
       case 'node-wanted': events.nodeWanted?.(message.node); break
+      case 'names-kept': events.namesKept?.(message.count); break
+      case 'names-held': events.namesHeld?.(message.held); break
       case 'node-traffic': events.nodeTraffic?.(message.node, message.active, message.bytes); break
       case 'shell-serves-applied': events.servesApplied?.(message.seq); break
       case 'swarm-feed-index': events.swarmFeedIndex(message.feed, message.index); break

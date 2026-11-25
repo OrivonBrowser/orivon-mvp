@@ -10,13 +10,14 @@ import {
 } from './accounting.js'
 import { NOTICE_VERSION, changesSince, effectiveConsent, recordChoice, renewalDue, shouldOfferAtWelcome, type ConsentRecord, type ConsentSource } from './consent.js'
 import {
-  INSTALL_ID_PLACEHOLDER, buildErasePayload, buildSitesPayload, buildUsagePayload, type ConsentState, type ErasePayload,
-  type SitesPayload, type UsagePayload
+  INSTALL_ID_PLACEHOLDER, buildErasePayload, buildPackagesPayload, buildSitesPayload, buildUsagePayload, type ConsentState, type ErasePayload,
+  type PackagesPayload, type SitesPayload, type UsagePayload
 } from './disclosure.js'
 import { initialKindState, runSendCycle, withdrawn, type SendCycleState } from './engine.js'
 import type { HistoryEntry } from './history.js'
 import { resolveInstallId, type MachineIdReaders } from './install-id.js'
 import type { Country } from './country.js'
+import { initialPackageUse, noteUsed, prunePackagePeriods, syncInstalled, usedToday, type PackageUse } from './packages.js'
 import type { SystemStore } from './system-store.js'
 import type { TelemetryStore } from './store.js'
 import type { Sender } from './transport.js'
@@ -29,6 +30,8 @@ export interface ServiceDeps {
   readonly country: () => Country
   /** The app a tagged installer opened on this profile's first run, from the profile's folder; null when none, or when what is stored is not on the shipped list. */
   readonly flavour: () => string | null
+  /** The packages added through a site the browser lists as Featured and installed now, by name: the only ones counted or reported. */
+  readonly packages: () => readonly string[]
   readonly machineReaders: MachineIdReaders
   readonly randomId: () => string
   readonly clock: () => number
@@ -51,6 +54,7 @@ export interface TelemetryStatus {
   readonly installId: string | null
   readonly usage: UsagePayload
   readonly sites: SitesPayload
+  readonly packages: PackagesPayload
   readonly sent: readonly HistoryEntry[]
 }
 
@@ -60,6 +64,7 @@ const KEPT_SITE_PERIODS = 3
 export class TelemetryService {
   private cycle: SendCycleState
   private accounting: AccountingState
+  private packageUse: PackageUse
   private measuring = false
   private focusedIds: ReadonlySet<number> = new Set()
   private siteInFront: SiteKey = INTERNAL_SITE
@@ -74,6 +79,7 @@ export class TelemetryService {
   constructor (private readonly deps: ServiceDeps) {
     // The sessions the previous process had open are not this one's: an interval it never closed is never credited.
     this.accounting = resetSession(deps.store.getAccountingState())
+    this.packageUse = deps.store.getPackageUse()
     this.cycle = this.cycleFromStore()
   }
 
@@ -83,7 +89,8 @@ export class TelemetryService {
       accounting: this.accounting,
       history: store.getHistoryState(),
       usage: { ...initialKindState, schedule: store.getSchedule('usage') },
-      sites: { ...initialKindState, schedule: store.getSchedule('sites') }
+      sites: { ...initialKindState, schedule: store.getSchedule('sites') },
+      packages: { ...initialKindState, schedule: store.getSchedule('packages') }
     }
   }
 
@@ -147,6 +154,29 @@ export class TelemetryService {
     if (this.measuring) this.apply({ kind: 'site', atMs: this.deps.clock(), site })
   }
 
+  /**
+   * A package's integration did something that counts as using it (`src/main/integrations/package-use.ts` says what), or its page opened. Counted once for each UTC day,
+   * only while the acceptance is live and only for a package the browser reports (`deps.packages`): any other is not kept, not even its name.
+   */
+  notePackageUsed (name: string): void {
+    if (!this.measuring) return
+    const now = this.deps.clock()
+    if (usedToday(this.packageUse, name, now) || !this.deps.packages().includes(name)) return
+    this.setPackageUse(noteUsed(this.packageUse, name, now))
+  }
+
+  private setPackageUse (next: PackageUse): void {
+    if (next === this.packageUse) return
+    this.packageUse = next
+    this.deps.store.setPackageUse(next)
+    this.dirty = true
+  }
+
+  /** Lists what is installed now in the running month, and lets what is not installed any more stay listed as such. */
+  private syncPackages (): void {
+    this.setPackageUse(syncInstalled(this.packageUse, this.deps.packages(), this.deps.clock()))
+  }
+
   /** A suspend or resume of the computer. */
   notePower (kind: 'suspend' | 'resume'): void {
     if (this.measuring) this.apply({ kind, atMs: this.deps.clock() })
@@ -169,6 +199,8 @@ export class TelemetryService {
     this.apply({ kind: 'checkpoint', atMs: now })
     this.accounting = pruneSitePeriods(this.accounting, KEPT_SITE_PERIODS)
     this.deps.store.setAccountingState(this.accounting)
+    this.syncPackages()
+    this.setPackageUse(prunePackagePeriods(this.packageUse, KEPT_SITE_PERIODS))
     await this.writeLocal()
   }
 
@@ -217,6 +249,7 @@ export class TelemetryService {
 
   private async runSend (immediate: boolean): Promise<void> {
     const generation = this.generation
+    if ((await this.consent()) === 'accepted') this.syncPackages()
     this.cycle = { ...this.cycle, accounting: this.accounting }
     const result = await runSendCycle(this.cycle, {
       consent: () => this.consent(),
@@ -225,6 +258,7 @@ export class TelemetryService {
       flavour: this.deps.flavour(),
       stream: this.deps.store.getStream(),
       installId: () => this.installId(),
+      packageUse: this.packageUse,
       ...(this.deps.offsetWindowMs === undefined ? {} : { offsetWindowMs: this.deps.offsetWindowMs }),
       ...(this.deps.snapshotEveryMs === undefined ? {} : { snapshotEveryMs: this.deps.snapshotEveryMs }),
       ...(immediate ? { immediate } : {})
@@ -235,6 +269,7 @@ export class TelemetryService {
     this.deps.store.setHistoryState(result.state.history)
     this.deps.store.setSchedule('usage', result.state.usage.schedule)
     this.deps.store.setSchedule('sites', result.state.sites.schedule)
+    this.deps.store.setSchedule('packages', result.state.packages.schedule)
     if (result.sent.length > 0) {
       await this.writeLocal()
       this.deps.notify()
@@ -266,12 +301,18 @@ export class TelemetryService {
     const id = await this.installId()
     await this.deps.store.eraseMeasurements()
     this.accounting = this.deps.store.getAccountingState()
+    this.packageUse = this.deps.store.getPackageUse()
     this.cycle = this.cycleFromStore()
     const ok = await this.deps.sendErase(buildErasePayload(id))
     // Deleted: nothing is left under that ID, so there is nothing more to delete until the person accepts again.
     if (ok) await this.deps.system.writeConsent({ ...(await this.consentRecord()), everAccepted: false })
     this.deps.notify()
     return ok ? 'done' : 'failed'
+  }
+
+  /** The install ID while the person's acceptance is live, else undefined: the machine is not read before an acceptance, and not after a withdrawal. */
+  async liveInstallId (): Promise<string | undefined> {
+    return (await this.consent()) === 'accepted' ? await this.installId() : undefined
   }
 
   async status (): Promise<TelemetryStatus> {
@@ -285,6 +326,8 @@ export class TelemetryService {
       installId,
       usage: buildUsagePayload(this.accounting, { installId: installId ?? INSTALL_ID_PLACEHOLDER, stream: this.deps.store.getStream(), country: this.deps.country(), flavour: this.deps.flavour(), version: this.deps.version, period }),
       sites: buildSitesPayload(this.accounting, { installId: installId ?? INSTALL_ID_PLACEHOLDER, stream: this.deps.store.getStream(), version: this.deps.version, period }),
+      // Nothing of what is installed is read before the acceptance, so an undecided or refused state shows the report with no package in it.
+      packages: buildPackagesPayload(consent === 'accepted' ? syncInstalled(this.packageUse, this.deps.packages(), this.deps.clock()) : initialPackageUse, { installId: installId ?? INSTALL_ID_PLACEHOLDER, stream: this.deps.store.getStream(), version: this.deps.version, period }),
       sent: this.deps.store.getHistoryState().entries
     }
   }

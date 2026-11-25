@@ -6,8 +6,13 @@ import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { generateKeyPair } from '@libp2p/crypto/keys'
 import esbuild from 'esbuild'
+import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
+import { base36 } from 'multiformats/bases/base36'
+import { CID } from 'multiformats/cid'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { PLAIN_START_FEATURES } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { SESSION_ONLY_STORAGE } from '../../../main/keyring/seed-store.js'
 import { createFakeKeyring } from '../../../main/passwords/dev-password-storage.js'
 import { createCredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
@@ -27,7 +32,7 @@ import { IPFS_NODE } from '../kind.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS, featureOptions, routingOptions } from '../protocol.js'
 import { keepAnnouncedOptions, relayOptions } from '../relay.js'
 
-// Opt-in, live: what the host sends the IPFS node that seals its keys, against the real build of that node. The sealed build is not in this repository:
+// Opt-in, live: what the host sends the IPFS node that seals its keys, against the real build of that node, started to publish and started not to. The sealed build is not in this repository:
 // ORIVON_IPFS_SEALED_NODE_DIR names the directory of its transpiled component (`ipfs-node.js` beside the `ipfs-node.core*.wasm` files), and without it,
 // or on a Node with no JSPI, the whole run is skipped.
 //
@@ -44,6 +49,10 @@ const skipReason = COMPONENT_DIR === '' ? 'ORIVON_IPFS_SEALED_NODE_DIR is not se
 const ENTRY = join(import.meta.dirname, '..', '..', 'local-node', 'entry.ts')
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 const OPTIONS = { ...routingOptions(false), ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']), ...relayOptions(RELAY), ...keepAnnouncedOptions(true) }
+/** The same person before the first yes to publishing: no relay and no port, so the start is given no `--publish`. */
+const PLAIN = { ...routingOptions(false), ...featureOptions(['add', 'pin', 'car', 'publish', 'sealed-keys']), ...keepAnnouncedOptions(true) }
+/** The public gateway checker's own test content, which the network holds widely. */
+const CONTENT = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
 const PARTITION = 'code:app.example'
 const PARTITION_SALT = 'ab'.repeat(32)
 const KEY_SCOPE_SALT = 'cd'.repeat(32)
@@ -143,21 +152,21 @@ describe.skipIf(skipReason !== undefined)(`the IPFS node that seals its keys, ag
   const keyring = (file = vaultFile): CredentialVault => createCredentialVault({ path: file, storage: createFakeKeyring() })
 
   /** The secret the shell would hand this start: from the vault `vault` stands for, through the subsystem's own seal. */
-  async function secretFrom (vault: CredentialVault): Promise<NodeSecret | undefined> {
+  async function secretFrom (vault: CredentialVault, options: Readonly<Record<string, string>> = OPTIONS): Promise<NodeSecret | undefined> {
     configureIpfsNodeKey({ vault, dataDir: () => dataDir })
-    const secret = await ipfsNodeSecret(OPTIONS)
+    const secret = await ipfsNodeSecret(options)
     if (secret !== undefined) secrets.push(secret.value)
     return secret
   }
 
-  function configFor (apiPort: number, secret: NodeSecret | undefined): LocalNodeConfig {
-    return { kind: IPFS_NODE.name, apiPort, dataDir, componentDir: COMPONENT_DIR, componentName: 'ipfs-node', files: pins, options: OPTIONS, ...(secret === undefined ? {} : { secret }) }
+  function configFor (apiPort: number, secret: NodeSecret | undefined, options: Readonly<Record<string, string>> = OPTIONS): LocalNodeConfig {
+    return { kind: IPFS_NODE.name, apiPort, dataDir, componentDir: COMPONENT_DIR, componentName: 'ipfs-node', files: pins, options, ...(secret === undefined ? {} : { secret }) }
   }
 
-  /** Starts the node as the shell would with `secret`, and answers once its API answers. */
-  async function startNode (secret: NodeSecret | undefined): Promise<Running> {
+  /** Starts the node as the shell would with `secret` and `options`, and answers once its API answers. */
+  async function startNode (secret: NodeSecret | undefined, options: Readonly<Record<string, string>> = OPTIONS): Promise<Running> {
     const apiPort = await freePort()
-    const config = configFor(apiPort, secret)
+    const config = configFor(apiPort, secret, options)
     const child = fork(bundle, [], {
       execArgv: ['--experimental-wasm-jspi', '--require', stub],
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
@@ -320,6 +329,101 @@ describe.skipIf(skipReason !== undefined)(`the IPFS node that seals its keys, ag
     expect(name).not.toBe(sealedName)
     await node.stop()
     expect(sha256(readFileSync(join(dataDir, KEYS_FILE)))).toBe(before)
+  })
+
+  describe('started without --publish, as it is before the person\'s first yes to publishing', () => {
+    const base = (node: Running): string => node.endpoint
+
+    it('is given the same key argument and the same secret as a start that publishes, advertises the words of a node that dials out and no announce route, and opens the keys the publishing start made', { timeout: TEST_MS }, async () => {
+      const secret = await secretFrom(keyring(), PLAIN)
+      expect(secret?.value).toBe(secrets[0])
+      const args = nodeArguments(configFor(1, secret, PLAIN))
+      expect(args).not.toContain('--publish')
+      expect(args.slice(args.indexOf('--key-secret'), args.indexOf('--key-secret') + 2)).toEqual(['--key-secret', secret?.value])
+
+      const node = await startNode(secret, PLAIN)
+      // The fixture node of the end-to-end suite advertises these words and answers the routes that go with them.
+      expect([...node.features].sort()).toEqual(PLAIN_START_FEATURES.split(',').sort())
+      expect(await published(node, { op: 'publishing' })).toMatchObject({ keys: 'sealed', plainLeft: false })
+      expect(await keyName(node)).toBe(sealedName)
+      expect((await published(node, { op: 'keys' })).keys.map((key) => key.name)).toEqual([sealedName])
+      for (const publish of [{ op: 'provided' }, { op: 'provide', cid: CONTENT }, { op: 'unprovide', cid: CONTENT }] as const) {
+        expect(await node.ask(publish), publish.op).toMatchObject({ ok: false, failure: 'unavailable' })
+      }
+      const addresses = await fetch(`${base(node)}/orivon/addresses`)
+      expect(addresses.status).toBe(404)
+      await addresses.body?.cancel()
+    })
+
+    it('keeps its keys in memory for a start whose secret lives for this run only, and still makes and lists a key', { timeout: TEST_MS }, async () => {
+      const before = sha256(readFileSync(join(dataDir, KEYS_FILE)))
+      const session = await secretFrom(createCredentialVault({ path: join(scratch, 'private-vault.json'), storage: SESSION_ONLY_STORAGE }), PLAIN)
+      expect(session?.kept).toBe(false)
+      expect(nodeArguments(configFor(1, session, PLAIN))).toContain('--keys-in-memory')
+      const node = await startNode(session, PLAIN)
+      expect(node.features).toEqual(expect.arrayContaining(['ipns', 'sealed-keys']))
+      expect(await published(node, { op: 'publishing' })).toMatchObject({ keys: 'memory' })
+      expect(await keyName(node)).not.toBe(sealedName)
+      await node.stop()
+      expect(sha256(readFileSync(join(dataDir, KEYS_FILE)))).toBe(before)
+    })
+
+    it('answers the publish of a name its own key holds early, with the put set, where the whole walk took seconds', { timeout: TEST_MS }, async () => {
+      const node = await startNode(await secretFrom(keyring(), PLAIN), PLAIN)
+      expect(node.features).toContain('ipns-publish-background')
+      expect(await keyName(node)).toBe(sealedName)
+      const added = await fetch(`${base(node)}/orivon/add`, {
+        method: 'POST',
+        headers: { 'x-orivon-partition': partitionStoreKey(PARTITION_SALT, PARTITION), 'content-type': 'application/octet-stream' },
+        body: new TextEncoder().encode(`early publish ${String(Date.now())}`),
+        signal: AbortSignal.timeout(30_000)
+      })
+      expect(added.status).toBe(200)
+      const { cid } = await added.json() as { cid: string }
+      const pinned = await fetch(`${base(node)}/orivon/pin/${cid}`, { method: 'POST', headers: { 'x-orivon-partition': partitionStoreKey(PARTITION_SALT, PARTITION) }, signal: AbortSignal.timeout(30_000) })
+      expect(pinned.status).toBe(200)
+      await pinned.body?.cancel()
+      const before = Date.now()
+      const named = await published(node, { op: 'name-publish', label: 'site', cid })
+      expect(Date.now() - before).toBeLessThan(2000)
+      expect(named).toMatchObject({ name: sealedName, cid, sequence: expect.any(Number) })
+      expect(['done', 'pending']).toContain(named.put)
+    })
+
+    it('puts a record somebody else signed once, says who provides a content id, and says a name has no record only after it looked', { timeout: TEST_MS }, async () => {
+      const node = await startNode(await secretFrom(keyring(), PLAIN), PLAIN)
+      const key = await generateKeyPair('Ed25519')
+      const name = CID.createV1(0x72, key.publicKey.toMultihash()).toString(base36)
+      const record = marshalIPNSRecord(await createIPNSRecord(key, `/ipfs/${CONTENT}`, 1n, 60 * 60 * 1000))
+
+      const put = await fetch(`${base(node)}/orivon/ipns/put`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name, record: Buffer.from(record).toString('base64'), republishSeconds: 0, background: true }),
+        signal: AbortSignal.timeout(60_000)
+      })
+      expect(put.status).toBe(200)
+      const said = await put.json() as { name: string, sequence: number, republishSeconds: number, put: string }
+      expect(said).toMatchObject({ name, sequence: 1, republishSeconds: 0 })
+      expect(['done', 'pending']).toContain(said.put)
+
+      // A record put once takes no place in the list of what the node keeps put again.
+      const kept = await fetch(`${base(node)}/orivon/ipns/kept`, { signal: AbortSignal.timeout(10_000) })
+      expect(kept.status).toBe(200)
+      expect(await kept.json()).toMatchObject({ kept: expect.any(Array) })
+
+      const providers = await fetch(`${base(node)}/orivon/providers/${CONTENT}?timeoutMs=20000&max=3`, { signal: AbortSignal.timeout(60_000) })
+      expect(providers.status).toBe(200)
+      expect(await providers.json()).toMatchObject({ providers: expect.any(Array), complete: expect.any(Boolean) })
+
+      expect(node.features).toContain('ipns-not-found-checked')
+      const unknown = await generateKeyPair('Ed25519')
+      const unknownName = CID.createV1(0x72, unknown.publicKey.toMultihash()).toString(base36)
+      const lookup = await fetch(`${base(node)}/ipns/${unknownName}?format=ipns-record`, { signal: AbortSignal.timeout(120_000) })
+      await lookup.body?.cancel()
+      // 404 is said of a lookup that ran to its end; one that timed out or reached no peer is a 504, which a reader never takes for "no record". This run has the network.
+      expect(lookup.status).toBe(404)
+    })
   })
 
   it('wrote no secret into any line the node printed', () => {

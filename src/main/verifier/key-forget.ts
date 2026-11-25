@@ -60,6 +60,9 @@ export function createKeyForget (deps: KeyForgetDeps): KeyForget {
 
   /** Deletes the keys of the principal in the scope of a profile. */
   async function empty (principal: string, profile: Profile | undefined): Promise<KeysOutcome> {
+    // The names the site keeps put again are the host's own book and need no node to be let go of, so they go first: a node that cannot be asked keeps none for a deleted site.
+    const names = await deps.publish(principal, profile, { op: 'name-forget' }, CALL_DEADLINE_MS)
+    if (!names.ok && names.failure !== 'refused' && names.failure !== 'not-found') return names.failure === 'unavailable' ? 'not-reachable' : 'failed'
     const listed = await list(principal, profile, CALL_DEADLINE_MS)
     if ('kind' in listed) return listed.kind === 'none' ? 'gone' : listed.kind
     let outcome: KeysOutcome = 'gone'

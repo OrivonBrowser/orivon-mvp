@@ -6,6 +6,7 @@
 
 import { createHash } from 'node:crypto'
 import { readCapped } from '../gateways/gateways.js'
+import type { Fetch } from '../gateways/gateways.js'
 import { carRoot } from '../ipfs/car-root.js'
 import { PARTITION_HEADER } from '../ipfs-node/protocol.js'
 import { Slots } from '../resolution/slots.js'
@@ -25,7 +26,7 @@ import { IPFS_NOT_TUNNELLED } from './tunnel-protocols.js'
 const MAX_ANSWER_BYTES = 1024 * 1024
 const KEEP_DEADLINE_MS = 120_000
 
-/** What the node's `GET /health` names in `x-orivon-node-features` beyond reading: `add,pin,car`, and `provide,ipns,sealed-keys` after them when it was started to publish. */
+/** What the node's `GET /health` names in `x-orivon-node-features` beyond reading: `NodeFeature` says which words there are. */
 export type Feature = NodeFeature
 
 /**
@@ -83,17 +84,27 @@ const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes)
 
 export interface Prepared {
   readonly endpoint: string
+  /** What every request to the node carries: the key of the partition, and nothing when the caller asked for none. */
   readonly headers: Readonly<Record<string, string>>
   readonly signal: AbortSignal
   /** Sends a request to the node's endpoint that changes, or lists, what it holds. */
   readonly write: WebFetch
+  /** Every word the node advertised in `x-orivon-node-features`: what a caller that answers more of a node that can say more asks of it. */
+  readonly advertised: readonly string[]
+  /** Reads from the node's endpoint with `headers` added to each request; a read that finds the node gone asks for it again once, as a mount does. */
+  readonly read: Fetch
+}
+
+export interface PrepareOptions {
+  /** The request is a question to the network and no site's: the node is sent no partition, so it keeps nothing under one. */
+  readonly anonymous?: true
 }
 
 /** The time a request may take: what its caller was given, and never more than the host waits for the node. */
 const deadlineOf = (asked: number | undefined): number => asked !== undefined && Number.isFinite(asked) && asked > 0 ? Math.min(asked, KEEP_DEADLINE_MS) : KEEP_DEADLINE_MS
 
 /** The node, up and able to do every one of `features`, or the reply that says it is not. `deadlineMs` is the time the caller was given, when it said. Every request made through the result ends when that time passes or `cancelled` fires. */
-export async function prepare (deps: KeepDeps, partition: string, route: TunnelRoute | undefined, features: Feature | readonly Feature[], cancelled: AbortSignal | undefined, deadlineMs?: number): Promise<Prepared | CodeReply<never>> {
+export async function prepare (deps: KeepDeps, partition: string, route: TunnelRoute | undefined, features: Feature | readonly Feature[], cancelled: AbortSignal | undefined, deadlineMs?: number, options: PrepareOptions = {}): Promise<Prepared | CodeReply<never>> {
   if (!CODE_PARTITION.test(partition)) return fail('refused', 'a node keeps content only in the partition of the code that asks')
   const { node } = deps
   if (node === undefined) return fail('unavailable', NO_NODE_WORDS)
@@ -101,13 +112,14 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
   if (refusal !== undefined) return fail('unavailable', refusal)
   const timeout = AbortSignal.timeout(deadlineOf(deadlineMs))
   const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
+  let advertised: readonly string[]
   try {
     await deps.link.ensure(signal)
     const health = await deps.link.reading(async (url, init) => await deps.send(url, init))(`${node.endpoint}/health`, { headers: {}, signal })
     await health.body?.cancel()
     // A node that is not well says so apart from one that is well and lacks a feature: the shell reads the second as a node that announces nothing, never the first.
     if (!health.ok) return fail('unavailable', `${NODE_DOWN_WORDS}: it answered ${String(health.status)} to its health check`)
-    const advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
+    advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
     const missing = [features].flat().find((feature) => !advertised.includes(feature))
     if (missing !== undefined) return fail('unavailable', lacksWords(missing))
   } catch (error) {
@@ -115,7 +127,9 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
     // A node that would not start or answer is down, in words a page may be told; what it said stays after them. A call that was stopped or ran out of time says nothing of the node.
     return failed.failure === 'unavailable' && !signal.aborted ? fail('unavailable', `${NODE_DOWN_WORDS}: ${failed.reason}`) : failed
   }
-  return { endpoint: node.endpoint, headers: { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }, signal, write: deps.link.writing(deps.send) }
+  const headers = options.anonymous === true ? {} : { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }
+  const read = deps.link.reading(async (url, init) => await deps.send(url, { ...init, headers: { ...init.headers, ...headers } }))
+  return { endpoint: node.endpoint, headers, signal, write: deps.link.writing(deps.send), advertised, read }
 }
 
 export const isFailure = (value: Prepared | CodeReply<never>): value is CodeReply<never> => 'ok' in value

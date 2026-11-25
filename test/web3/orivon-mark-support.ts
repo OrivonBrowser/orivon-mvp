@@ -107,6 +107,26 @@ export async function fontsOf (page: Page, id: string, which: 'element' | 'butto
   }
 }
 
+/**
+ * The computed style the engine gives the button the browser drew inside the `orivon-mark` with that id, for the named
+ * properties, through the debugger's CSS domain (the page cannot read it). `null` when the element holds no drawn button.
+ */
+export async function buttonStyleOf (page: Page, id: string, properties: readonly string[]): Promise<Record<string, string> | null> {
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('DOM.enable')
+    await session.send('CSS.enable')
+    const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true }) as unknown as { root: DomNode }
+    const host = find(root, (node) => node.nodeType === 1 && attributeOf(node, 'id') === id)[0]
+    const button = host === undefined ? undefined : find(host, (node) => node.localName === 'button')[0]
+    if (button?.nodeId === undefined) return null
+    const { computedStyle } = await session.send('CSS.getComputedStyleForNode', { nodeId: button.nodeId }) as unknown as { computedStyle: Array<{ name: string, value: string }> }
+    return Object.fromEntries(properties.map((name) => [name, computedStyle.find((entry) => entry.name === name)?.value ?? '']))
+  } finally {
+    await session.detach()
+  }
+}
+
 /** Waits until `ready` holds of the page's faces, or the time is up, and returns the last reading. */
 export async function facesWhen (page: Page, ready: (faces: FaceReading[]) => boolean, timeoutMs = 15_000): Promise<FaceReading[]> {
   const until = Date.now() + timeoutMs

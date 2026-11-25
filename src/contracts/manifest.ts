@@ -221,6 +221,10 @@ export interface Capabilities {
   readonly trust?: TrustCapability
   /** Read any address the way a tab loads it, with `orivon.fetch` (`fetch.ts`). Presence-only, like `secrets`: `"fetch": {}`. */
   readonly fetch?: FetchCapability
+  /** Which packages and integrations are installed in this browser (`OrivonIntegrations`, `installed.ts`). `list: true` is the only value the loader accepts, like `trust`. */
+  readonly integrations?: IntegrationsCapability
+  /** This computer's id for this site alone (`OrivonApp.clientId`, `app.ts`). `id: true` is the only value the loader accepts, like `trust`. */
+  readonly install?: InstallCapability
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability
   /**
@@ -442,6 +446,8 @@ export interface ClipboardCapability {
 export interface SecretsCapability {}
 
 export interface TrustCapability { readonly score?: true }
+export interface IntegrationsCapability { readonly list?: true }
+export interface InstallCapability { readonly id?: true }
 
 /**
  * `orivon.fetch` (`fetch.ts`). No fields in v0: presence alone is the declaration, as `SecretsCapability` above,
@@ -496,5 +502,7 @@ export type CapabilityKind =
   | 'trust.score'
   /** `orivon.fetch` (`fetch.ts`). Carries no patterns: it reads any address. */
   | 'fetch'
+  | 'integrations.list'
+  | 'install.id'
   /** One HID device filter per pattern, in `devices.ts`'s canonical string (ADR-0068). */
   | 'devices.hid'
