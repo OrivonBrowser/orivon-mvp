@@ -110,7 +110,7 @@ with no `TabManager` state to depend on.
 
 **Owner stream.** `shell`, build step 1, **done**. Maintenance only.
 
-[`DESIGN.md`](DESIGN.md) holds why the window code has its shape: the hidden window's paint and the tab drag where the screen is unknown.
+[`DESIGN.md`](DESIGN.md) holds why the window code has its shape: the hidden window's paint, the tab drag where the screen is unknown, the app-tab flag, and what a swap of views carries from the old page to the new.
 
 ## Design notes
 
@@ -214,20 +214,7 @@ survivor has the whole area. A page holds the window in HTML fullscreen only whi
 front, and a tab that closes or is left has no claim on it. `forgetTab()` takes the record out before it
 closes the view, because closing announces its own end at once and that call must find nothing to do.
 
-**[`tab-parking.ts`](tab-parking.ts): a view a tab leaves is parked, not closed.** A
-page's `sessionStorage` lives in its view, not its partition (measured in Electron 44), and a browser tab keeps one
-session-storage namespace for its life, so a fresh view would break an OIDC login that keeps its state there while the
-provider has the tab, and a website's sign-in that keeps its challenge there while an app has the tab. An app's view is
-parked under the app's partition, or under its origin when it runs in the shared session. A website's view in the shared
-session is parked under one key for the tab (`site:`), so a tab holds at most one, and any website the tab next reaches in
-the shared session gets it back, as websites in a tab already share one view while no swap lies between them. These are
-closed instead: a local file's view (the shared local session holds every unrecorded file, so a parked
-view would carry one file's history to the next), an internal page's, the new-tab page's while it shows that page (the view
-built for it that has since loaded a website, which is where a typed address first goes, is kept as any website's is),
-and a website view that still has an opener (parked, it would hand the link to the next page, which is what cutting
-the opener is for). A returning parked view is left holding only the page it came back
-to (`tab-history.ts`'s `settleOuterHistory`): the pages before it are the tab's outer history, and
-the page the tab left for, which committed in the parked view, would otherwise load in its session.
+**[`tab-parking.ts`](tab-parking.ts): a view a tab leaves is parked, not closed**, so a page's `sessionStorage`, which lives in its view, outlasts a sign-in that takes the tab away: [`DESIGN.md`](DESIGN.md) says which views are parked and under which key, which are closed instead, and what a returning view keeps.
 
 **[`tab-origin-liveness.ts`](tab-origin-liveness.ts): how many live tabs sit at each origin is
 tracked module-wide, not per `TabManager`.** Two windows' tabs on the same origin share one broker

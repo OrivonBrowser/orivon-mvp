@@ -42,3 +42,20 @@ What is not carried: the storage of an origin other than the one the old page sh
 through the address bar's own path (`repartitionForTarget`, [`load-in-tab.ts`](load-in-tab.ts)), not through a commit, so that path carries the same two things: the
 page's sessionStorage, and the referrer its load was sent (`referrerOfShownDocument`, kept at each commit, only for the address the page is at). Any other typed address is a new load of the person's and is sent none; a step
 through history goes to a page the view no longer holds, and carries neither.
+
+**A tab gains the app-tab flag before the app's first request, not after it commits.** The flag is fixed when a view is built, and a page without it runs without the routed `fetch`. An app in the shared session has the same partition as the website the tab was on, so `partitionChanged` says nothing moves; `pre-partition.ts` asks `appTabFlagGained` as well, stops the navigation and rebuilds the view in the same session (`repartitionView`), carrying the back and forward list and re-issuing the address with the referrer the initiating page would have sent (`tab-history.ts`'s `carryHistory`). It does so only for an app that runs as a website, and only for a navigation the page reported as submitting no form (`initiator-referrer.ts`'s `startedWithoutBody`): a re-issue is a GET, so a form's POST and a redirect, whose method is not visible, are let through and the view is rebuilt at `did-navigate`. Leaving an app for a website only drops the flag and still waits for `did-navigate`.
+
+**[`tab-parking.ts`](tab-parking.ts): a view a tab leaves is parked, not closed.** A
+page's `sessionStorage` lives in its view, not its partition (measured in Electron 44), and a browser tab keeps one
+session-storage namespace for its life, so a fresh view would break an OIDC login that keeps its state there while the
+provider has the tab, and a website's sign-in that keeps its challenge there while an app has the tab. An app's view is
+parked under the app's partition, or under its origin when it runs in the shared session. A website's view in the shared
+session is parked under one key for the tab (`site:`), so a tab holds at most one, and any website the tab next reaches in
+the shared session gets it back, as websites in a tab already share one view while no swap lies between them. These are
+closed instead: a local file's view (the shared local session holds every unrecorded file, so a parked
+view would carry one file's history to the next), an internal page's, the new-tab page's while it shows that page (the view
+built for it that has since loaded a website, which is where a typed address first goes, is kept as any website's is),
+and a website view that still has an opener (parked, it would hand the link to the next page, which is what cutting
+the opener is for). A returning parked view is left holding only the page it came back
+to (`tab-history.ts`'s `settleOuterHistory`): the pages before it are the tab's outer history, and
+the page the tab left for, which committed in the parked view, would otherwise load in its session.
