@@ -23,10 +23,10 @@ export function testAccountFiles () {
 }
 
 /**
- * The declaration of the Account. `ethereum` adds a descriptor for the Ethereum key it hands out; `bitcoin` adds one for the ECDSA keys under `m/84'/`, which the host serves only once a spec
- * gives it the public keys. @param {{ keyHeld?: string, transport?: string, uses?: Array<{ code: string, why: string }>, panel?: string | null, id?: string, ethereum?: boolean, bitcoin?: boolean }} [options]
+ * The declaration of the Account. `ethereum` adds a descriptor for the Ethereum key it hands out, which lists `sign-many` when `signMany` is set; `bitcoin` adds one for the ECDSA keys under `m/84'/`, which the host serves only once a spec
+ * gives it the public keys. @param {{ keyHeld?: string, transport?: string, uses?: Array<{ code: string, why: string }>, panel?: string | null, id?: string, ethereum?: boolean, bitcoin?: boolean, signMany?: boolean }} [options]
  */
-export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel.html', id = TEST_ACCOUNT.id, ethereum = false, bitcoin = false } = {}) {
+export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel.html', id = TEST_ACCOUNT.id, ethereum = false, bitcoin = false, signMany = false } = {}) {
   const held = { held: keyHeld, ...(transport === undefined ? {} : { transport }) }
   return {
     type: 'account',
@@ -41,7 +41,7 @@ export function testAccount ({ keyHeld = 'here', transport, uses, panel = 'panel
       context: { maxPayloadSize: 4096 }
     }, ...ethereum
       ? [{
-          algorithm: { mode: 'hd-wallet', scheme: TEST_ACCOUNT.ethereum.scheme, capabilities: ['sign'] },
+          algorithm: { mode: 'hd-wallet', scheme: TEST_ACCOUNT.ethereum.scheme, capabilities: signMany ? ['sign', 'sign-many'] : ['sign'] },
           key: { keyList: TEST_ACCOUNT.ethereum.keyList, ...held },
           context: { maxPayloadSize: 4096 }
         }]

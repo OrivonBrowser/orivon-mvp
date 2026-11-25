@@ -26,6 +26,10 @@ export const PAIR_NODE = `integration:${PAIR_ORIGIN}#node`
 export const WAIT_SITE = 'wait.eth'
 export const WAIT_ORIGIN = `https://${WAIT_SITE}`
 export const WAIT_PRINCIPAL = `integration:${WAIT_ORIGIN}#keys`
+/** A site that offers the Account with its Ethereum key listing `sign-many`, served in a rig started with `signMany`: its device signs a whole series from one call. */
+export const MANY_SITE = 'many.eth'
+export const MANY_ORIGIN = `https://${MANY_SITE}`
+export const MANY_PRINCIPAL = `integration:${MANY_ORIGIN}#keys`
 /** A site that offers the Account with a descriptor for Bitcoin's ECDSA keys under `m/84'/`, served in a rig started with `bitcoin`. */
 export const BITCOIN_SITE = 'btcacct.eth'
 export const BITCOIN_ORIGIN = `https://${BITCOIN_SITE}`
@@ -42,13 +46,14 @@ export interface AccountRun {
 }
 
 /** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key and, for a rig started with `bitcoin`, the Account that also holds Bitcoin keys. */
-async function accountSites (bitcoin: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
+async function accountSites (bitcoin: boolean, signMany: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
     pair: await withDeclaredTree(testAccountSiteFiles({ appId: 'pair.fixture.example', others: [testNode()] })),
     greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] })),
     wait: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true })),
-    ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {})
+    ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {}),
+    ...(signMany ? { many: await withDeclaredTree(testAccountSiteFiles({ appId: 'many.fixture.example', ethereum: true, signMany: true })) } : {})
   }
 }
 
@@ -60,13 +65,15 @@ export interface AccountLaunch {
   readonly args?: readonly string[]
   /** The rig serves the site whose Account also holds Bitcoin keys. */
   readonly bitcoin?: boolean
+  /** The rig serves the site whose Account signs several requests in one call. */
+  readonly signMany?: boolean
   /** More of the environment the shell starts with. */
   readonly env?: Readonly<Record<string, string>>
 }
 
 /** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. */
 export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): Promise<ElectronApplication> {
-  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : [])] as const
+  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : [])] as const
   const app = await launchPhase(rig, {
     names: Object.fromEntries(sites.map(([site, , id]) => [site, id])),
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
@@ -86,13 +93,13 @@ export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): 
 }
 
 /** The sites of the rig, served and waiting for a launch. */
-export async function startAccountSites (bitcoin = false): Promise<Rig> {
-  return await startRig(await accountSites(bitcoin), {})
+export async function startAccountSites (bitcoin = false, signMany = false): Promise<Rig> {
+  return await startRig(await accountSites(bitcoin, signMany), {})
 }
 
 /** Launches the shell on a new rig. Nothing is installed yet. */
-export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'env'> = {}): Promise<AccountRun> {
-  const rig = await startAccountSites(options.bitcoin === true)
+export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'env'> = {}): Promise<AccountRun> {
+  const rig = await startAccountSites(options.bitcoin === true, options.signMany === true)
   let app: ElectronApplication
   try {
     app = await launchAccountApp(rig, options)
