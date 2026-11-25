@@ -89,6 +89,19 @@ describe('an answer the build\'s own Crypto refuses', () => {
     expect(notes.map((note) => note.code)).toEqual(['account-bad-signature', 'account-bad-signature'])
   })
 
+  it('shows the same words, logs the same line and leaves the same note when an installed Account\'s proxy refused an answer that is no signature of the shape allowed, and strikes nothing a second time', async () => {
+    const { fixture, tab } = await ready()
+    installed(fixture)
+    // The proxy counts that answer against the Account itself, before the wallet's check could read it.
+    fixture.operate.mockResolvedValue({ ok: false, reason: 'bad-signature' })
+    expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toBe('unavailable')
+    expect(fixture.sheets[0]?.failures).toEqual([WORDS])
+    expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
+    expect(fixture.struck).toEqual([])
+    expect(notes.map((note) => note.code)).toEqual(['account-bad-signature'])
+    expect(fixture.said.some((line) => line.includes('does not match'))).toBe(true)
+  })
+
   it('signs as before when the answer is right: the log says signed and nothing is struck or noted', async () => {
     const { fixture, tab } = await ready()
     installed(fixture)

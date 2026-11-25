@@ -7,7 +7,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { concatBytes, utf8ToBytes } from '@noble/hashes/utils.js'
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { signEcdsa } from '../../src/wallet/keys/secp256k1.js'
-import { personalMessageDigest } from '../../src/wallet/sign-payloads/eth.js'
+import { ethDigest, personalMessageDigest } from '../../src/wallet/sign-payloads/eth.js'
 import { createJoiner, splitMessage } from '../apps/integrations/ledger-account/site/ledger-hid.js'
 
 export const NANO_X = { vendorId: 0x2c97, productId: 0x4015 }
@@ -233,4 +233,18 @@ export function memoryStorage (): Storage {
     removeItem: (key) => { kept.delete(key) },
     setItem: (key, value) => { kept.set(key, value) }
   }
+}
+
+/**
+ * Whether `signature` (r, s and a recovery id) is the device's signature of the Ethereum payload by `publicKey`: the digest the wallet makes
+ * of the payload, checked with the curve library alone, so that what the device made is judged apart from the wallet's own check of an answer.
+ */
+export function ethSignatureHolds (payloadType: string, payload: Uint8Array, publicKey: Uint8Array, signature: Uint8Array): boolean {
+  const digest = ethDigest(payloadType, payload)
+  const recovery = signature[64]
+  if (digest === null || signature.length !== 65 || (recovery !== 0 && recovery !== 1)) return false
+  const compact = signature.slice(0, 64)
+  if (!secp256k1.verify(compact, digest, publicKey, { prehash: false })) return false
+  const recovered = secp256k1.Signature.fromCompact(compact).addRecoveryBit(recovery).recoverPublicKey(digest).toRawBytes(true)
+  return recovered.length === publicKey.length && recovered.every((byte, at) => byte === publicKey[at])
 }

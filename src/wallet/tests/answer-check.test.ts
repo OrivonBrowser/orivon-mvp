@@ -10,7 +10,7 @@ import { messagePayload } from '../btc/message-frame.js'
 import { honest } from '../btc/tests/answer-fixtures.js'
 import { BIP84, MASTER_FINGERPRINT, buildPsbt, ownAddress, ownScript, privateKeyAt, publicKeyAt } from '../btc/tests/psbt-fixtures.js'
 import { BTC_BIP322, BTC_PAYLOAD_TYPES, BTC_PSBT } from '../sign-payloads/btc.js'
-import { ethPayload } from '../sign-payloads/eth.js'
+import { ETH_PAYLOAD_TAGS, ethPayload } from '../sign-payloads/eth.js'
 import { PAYLOAD_HANDLERS } from '../sign-payloads/handlers.js'
 import { PAYLOAD_TYPES } from '../sign-payloads/index.js'
 import { encodeNostrEvent } from '../sign-payloads/nostr.js'
@@ -55,6 +55,25 @@ describe('the check of an Account\'s answer, by payload type', () => {
     expect(await check(request, key, signature.map((byte, at) => at === 5 ? byte ^ 1 : byte))).toBeNull()
     expect(await check(request, key, new Uint8Array([...signature, 7]))).toBeNull()
     expect(await check(request, key, new Uint8Array(256 * 1024))).toBeNull()
+  })
+
+  it('computes the digest from the request\'s own payload: a message signed under another text or tag, or a Nostr id of another event, is refused', async () => {
+    const [eth, nostr] = [requests[0]?.[1], requests[1]?.[1]] as [SignRequest, SignRequest]
+    const ethSignature = await answerOf(eth, KEY)
+    const ethKey = keyOf(KEY, eth.scheme)
+    const check = answerCheckOf('eth-personal-message')
+    expect(await check?.({ ...eth, payload: ethPayload('eth-personal-message', new TextEncoder().encode('sign out')) }, ethKey, ethSignature)).toBeNull()
+    expect(await check?.({ ...eth, payload: Uint8Array.of(ETH_PAYLOAD_TAGS['eth-transaction'], ...eth.payload.slice(1)) }, ethKey, ethSignature)).toBeNull()
+    const other = encodeNostrEvent({ created_at: 1_700_000_000, kind: 1, tags: [], content: 'goodbye' }) ?? new Uint8Array()
+    expect(await answerCheckOf('nostr-event')?.({ ...nostr, payload: other }, keyOf(KEY, nostr.scheme), await answerOf(nostr, KEY))).toBeNull()
+  })
+
+  it('refuses a payload that is not a valid one of its type, which an Account should not have signed', async () => {
+    const digest = requests[2]?.[1] as SignRequest
+    const signature = await answerOf(digest, KEY)
+    expect(await answerCheckOf('digest-ecdsa')?.({ ...digest, payload: DIGEST.slice(0, 31) }, keyOf(KEY, digest.scheme), signature)).toBeNull()
+    const nostr = requests[1]?.[1] as SignRequest
+    expect(await answerCheckOf('nostr-event')?.({ ...nostr, payload: new TextEncoder().encode('{}') }, keyOf(KEY, nostr.scheme), new Uint8Array(64))).toBeNull()
   })
 
   it('never throws on an answer that is not bytes or a key that is no key', async () => {

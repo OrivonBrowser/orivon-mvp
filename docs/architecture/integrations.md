@@ -114,6 +114,28 @@ declaring it asks again, and one that stops drops the row. A private window's co
 profile's does. What the camera is answered at run time is in
 [`ADR-TBD`](../decisions/ADR-TBD-an-account-that-reaches-no-network-may-use-the-camera-in-its-panel.md).
 
+An Account is asked to sign with `accountOperate(accountId, request)`, and answers `{ ok: true, signature }` or a reason. `request`
+holds `scheme`, `path`, `payloadType`, `payload`, `context` (`chain?`, `network?`) and, for a Bitcoin payment, `ownIndexes?`: at most 100
+receive indexes of the account the path is in, beside the path's own, whose coins the payment spends. The Account derives the key at
+each of them and signs an input there only when that is the key the input pays to. It is asked only for what its descriptors list: a
+scheme and a key list with `sign`, and a payload within `maxPayloadSize`. It is asked for the key at the path first (`accountGetKey`),
+and the first key it gives for a path is the one every later answer for it is held to. The payload types, and what the wallet checks
+the answer by:
+
+| `payloadType` | Scheme | `payload` | What the Account answers |
+|---|---|---|---|
+| `eth-transaction`, `eth-personal-message`, `eth-typed-data` | ECDSA | One byte naming the kind (1, 2, 3), then the unsigned EIP-1559 or EIP-155 transaction, the message (EIP-191), or the EIP-712 typed data as JSON | 65 bytes: r, s, then the recovery id 0 or 1, by the key whose address the call was made for |
+| `nostr-event` | Schnorr | The unsigned event `{ created_at, kind, tags, content }` as JSON | 64 bytes: BIP-340 over the event's NIP-01 id, with the public key of the key at the path |
+| `digest-ecdsa`, `digest-schnorr` | ECDSA, Schnorr | 32 bytes, for a path no coin of Orivon's own lists | 65 bytes (r, s, recovery id) or 64 bytes (BIP-340) over exactly those 32 bytes |
+| `btc-psbt` | ECDSA under `m/84'`, Schnorr under `m/86'` | A version 0 PSBT with the amount of every input proven | The same PSBT with a signature on each input of the person's own that the Account was asked to sign: for P2WPKH a witness of a DER signature with SIGHASH_ALL and the key, for Taproot a key-path signature of 64 bytes (the default hash type) or 65 (SIGHASH_ALL). The wallet reads the signatures from it and writes only those that verify into its own copy |
+| `btc-bip322` | ECDSA or Schnorr | The address, a line feed (`0x0a`), the message | The BIP-322 simple signature: the consensus encoding of the witness stack |
+| `btc-swap-refund` | Schnorr, at the swap refund path | The PSBT that spends a swap's lockup through its refund leaf | The PSBT with the 64-byte BIP-340 signature of the refund as the first item of the input's final witness |
+
+The wallet judges the answer before the person's sheet closes, whoever the Account is, and an answer that fails is refused in words and
+counted against the Account, as is an answer that is not bytes or is longer than a request may be; each is noted for a report. It reads nothing from a Bitcoin answer but the signatures, so a field an Account adds, or an output it
+changes, never reaches the page. A payload type outside this list is refused. Valid signatures leave an Account some choice (a nonce,
+the half of S of a BIP-322 message), which no check can close.
+
 An `ai-agent` entry has no members of its own. It is a logic type (section Reach in
 [`integration-hosting.md`](integration-hosting.md)), so it has no network: everything it does outside its own
 storage is a call to a code in its `uses`, as its own principal and under the grants the person gave it at
