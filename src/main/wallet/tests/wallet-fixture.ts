@@ -171,6 +171,8 @@ export async function walletFixture (options: FixtureOptions = {}) {
   /** How the lookup by a contract's code figured in its score, by its CAIP-10 identifier; left out, the address answered. */
   const codes = new Map<string, CodeNote>()
   const said: string[] = []
+  /** The Accounts the flow counted a lie against, by the id of their registry row. */
+  const struck: Array<{ entryId: string, reason: string }> = []
   const flow: SignFlowDeps = {
     decode: createWalletDecoder((code) => registry.asView().lookup(code)),
     scoreOf: async (target): Promise<OperationMix> => {
@@ -191,6 +193,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     entryOf: (entryId) => integrations.entries().find((entry) => entry.id === entryId),
     log: new SigningLog({}),
     say: (line) => { said.push(line) },
+    strike: (entryId, reason) => { struck.push({ entryId, reason }) },
     now: Date.now
   }
   const log = flow.log as SigningLog
@@ -262,7 +265,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     return router.forBroker.call(routed, abandoned)
   }
 
-  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, voices, codes, said, log, reply, netCalls, call, flow, wallet, core, series, grant, logs }
+  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, voices, codes, said, struck, log, reply, netCalls, call, flow, wallet, core, series, grant, logs }
 }
 
 export type WalletFixture = Awaited<ReturnType<typeof walletFixture>>

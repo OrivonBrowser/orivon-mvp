@@ -14,10 +14,11 @@ import { readEthPlan } from '../../wallet/eth/plan-reading.js'
 import { screenPayload } from '../../wallet/policy/sign-screening.js'
 import type { ScreeningRisk } from '../../wallet/policy/sign-screening.js'
 import type { ProviderContext } from '../standards/standard-router.js'
+import { finishing } from './answer-finish.js'
 import { originOf } from './asking-place.js'
 import { withWarnings } from './confirm-facts.js'
 import { rateOperation } from './operation-rating.js'
-import { confirmed, frame } from './sign-flow.js'
+import { answered, confirmed, frame } from './sign-flow.js'
 import type { SignFlowDeps } from './sign-flow.js'
 import { addressInTheWay } from './site-transaction.js'
 import type { PlacedTransaction } from './site-transaction.js'
@@ -96,6 +97,7 @@ export async function prepareSeries (job: PrepareJob, placed: PlacedTransaction[
 }
 
 export interface SignJob {
+  readonly deps: Pick<SignFlowDeps, 'say' | 'strike' | 'entryOf'>
   readonly session: Session
   readonly context: ProviderContext
   readonly crypto: CryptoProvider
@@ -107,18 +109,19 @@ export interface SignJob {
 
 /** What the Account does once the person confirmed: every member signed in order, or an end with the signed ones left to the caller to let go. */
 export function signAll (job: SignJob): () => Promise<{ readonly ok: true, readonly value: Uint8Array[] } | { readonly ok: false, readonly reason: AccountRefusal }> {
-  const { session, context, crypto, members, placed } = job
+  const { deps, session, context, crypto, members, placed } = job
   return async () => {
     const signed: Uint8Array[] = []
     for (const [at, { operation, ready }] of members.entries()) {
       mustBeWanted(context)
       const done = await session.account.accountOperate(session.address.accountId, ready.request, { serving: context })
       if (!done.ok) return done
-      const finished = await crypto.finish(operation, ready.carry, done.signature)
-      if (!finished.ok || !(finished.result instanceof Uint8Array)) return { ok: false, reason: 'failed' }
-      if (job.check !== undefined && !await job.check(at, finished.result)) return { ok: false, reason: 'failed' }
-      signed.push(finished.result)
-      placed[at]?.signed(finished.result)
+      const finished = answered(deps, session, await finishing(crypto, operation, ready, session)(done.signature))
+      if (!finished.ok) return finished
+      if (!(finished.value instanceof Uint8Array)) return { ok: false, reason: 'failed' }
+      if (job.check !== undefined && !await job.check(at, finished.value)) return { ok: false, reason: 'failed' }
+      signed.push(finished.value)
+      placed[at]?.signed(finished.value)
     }
     return { ok: true, value: signed }
   }
@@ -170,6 +173,6 @@ async function signPlaced (deps: SignFlowDeps, job: PlanJob, placed: PlacedTrans
     spec,
     place,
     entry: members.map(({ ready }) => ({ kind: 'sign' as const, operation: ready.request.payloadType, scheme: ready.request.scheme, path: ready.request.path, headline: reading.headline })),
-    act: signAll({ session, context, crypto, members, placed })
+    act: signAll({ deps, session, context, crypto, members, placed })
   })
 }
