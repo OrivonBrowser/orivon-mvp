@@ -169,7 +169,7 @@ describe('the check of a PSBT answer', () => {
     if (tx === null) throw new Error('not a PSBT')
     const single = withPartial(named, 0, pubAt(BIP84(0)), ecdsaOver(digestV0(tx, 0, pubAt(BIP84(0)), SigHash.SINGLE), keyAt(BIP84(0)), SigHash.SINGLE))
     expect(blamed(psbtAnswer(asked(named), pinned, single))).toBe('request:sighash-asked')
-    const bare = buildPsbt([spend(0, { noWitnessUtxo: true })], pays).bytes
+    const bare = buildPsbt([spend(0, { noWitnessUtxo: true, proof: false })], pays).bytes
     expect(blamed(psbtAnswer(asked(bare), pinned, edited(bare, (copy) => copy.updateInput(0, { partialSig: [[pubAt(BIP84(0)), Uint8Array.of(1)]] }, true))))).toBe('request:missing-prevout')
   })
 })
@@ -232,6 +232,7 @@ describe('the check of a BIP-322 answer', () => {
     expect(handed).toEqual(mine)
     expect(valueOf(messageAnswer(ask, pinned, mine))).toEqual(mine)
     expect(lowSimple(high)).toEqual(mine)
+    expect(lowSimple(Uint8Array.of(1, 2, 3)), 'bytes that are no witness have no low half').toBeNull()
   })
 
   it('hands on a Taproot signature as it is: it has no S to choose', () => {

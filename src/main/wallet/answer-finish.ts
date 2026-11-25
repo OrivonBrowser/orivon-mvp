@@ -18,7 +18,8 @@ import type { Session } from './wallet-session.js'
 export type Judged =
   | { readonly ok: true, readonly value: PlainValue }
   | { readonly ok: false, readonly fault: 'account' | 'request', readonly reason: string }
-  | { readonly ok: false, readonly fault: 'crypto' | 'unchecked' }
+  | { readonly ok: false, readonly fault: 'crypto' }
+  | { readonly ok: false, readonly fault: 'unchecked' }
 
 /**
  * Asks the Account, once, for each key the check of `request` will read, before the person is asked, and has the session remember what it answered. The check reads those keys

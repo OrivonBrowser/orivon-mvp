@@ -409,11 +409,11 @@ describe('a request that cannot be judged', () => {
     expect(blamed(single, signed, OWNED_TAPROOT)).toBe('request:sighash-asked')
   })
 
-  it('is the request\'s when an input the answer signs has no amount, or states two that contradict', () => {
-    const bare = buildPsbt([spend(0, { noWitnessUtxo: true })], pays).bytes
+  it('is the request\'s when an input the answer signs has no amount, and when the request states two amounts the library will not read together', () => {
+    const bare = buildPsbt([spend(0, { noWitnessUtxo: true, proof: false })], pays).bytes
     expect(blamed(bare, edited(bare, (tx) => tx.updateInput(0, { partialSig: [[pubAt(BIP84(0)), Uint8Array.of(1)]] }, true)))).toBe('request:missing-prevout')
     const contradicting = buildPsbt([spend(0, { proof: true, claimed: { script: ownScript(BIP84(0), 'p2wpkh'), amount: 1n } })], pays).bytes
-    expect(blamed(contradicting, edited(contradicting, (tx) => tx.updateInput(0, { partialSig: [[pubAt(BIP84(0)), Uint8Array.of(1)]] }, true)))).toBe('request:missing-prevout')
+    expect(blamed(contradicting, contradicting)).toBe('request:request-unreadable')
   })
 
   it('leaves a request the wallet could judge to the answer: the same inputs, signed wrongly, are the Account\'s', () => {

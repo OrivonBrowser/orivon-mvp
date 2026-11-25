@@ -6,14 +6,28 @@ import { SigHash } from '@scure/btc-signer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { SignRequest } from '../../../wallet/account.js'
+import { signSimple } from '../../../wallet/btc/bip322.js'
+import { readPsbt } from '../../../wallet/btc/psbt-inspect.js'
 import { digestV0, ecdsaOver, edited, honest, keyAt, pubAt, withPartial } from '../../../wallet/btc/tests/answer-fixtures.js'
 import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
-import { readPsbt } from '../../../wallet/btc/psbt-inspect.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { codeOf, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
+
+/** What the signing flow asked `pinKeysFor` for, and how many sheets were open when it did; the real function still runs. */
+const pinning = vi.hoisted(() => ({ calls: [] as Array<{ path: string, payloadType: string, sheetsOpen: number }>, sheetsOpen: () => 0 }))
+vi.mock('../answer-finish.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../answer-finish.js')>()
+  return {
+    ...original,
+    pinKeysFor: async (session: Parameters<typeof original.pinKeysFor>[0], request: Parameters<typeof original.pinKeysFor>[1]) => {
+      pinning.calls.push({ path: request.path, payloadType: request.payloadType, sheetsOpen: pinning.sheetsOpen() })
+      await original.pinKeysFor(session, request)
+    }
+  }
+})
 
 const WORDS = 'Your account returned a signature that does not match its key.'
 const GENERIC = 'The account could not complete this request (failed).'
@@ -27,6 +41,8 @@ const notes: NewProblem[] = []
 afterEach(() => {
   setProblemNoter(() => undefined)
   notes.length = 0
+  pinning.calls.length = 0
+  pinning.sheetsOpen = () => 0
 })
 
 /** A payment of 90,000 sats out of one coin of the main address, with its 9,000 sat change coming back. */
@@ -135,5 +151,16 @@ describe('the keys the check of a Bitcoin answer reads', () => {
     const signed = await fixture.call('BTC_0_1', 'signTransaction', [payment()], { tab }) as { txHex: string | null }
     expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
     expect(fixture.struck).toEqual([])
+  })
+
+  it('are asked for by the signing flow itself, with the request it signs, before any sheet is shown: whatever the Crypto read, the check is never left without a key for want of a read', async () => {
+    const { fixture, tab } = await ready()
+    installed(fixture)
+    pinning.sheetsOpen = () => fixture.sheets.length
+    const text = new TextEncoder().encode('prove it')
+    answers(fixture, (request) => signSimple(text, keyAt(request.path), ownScript(request.path, 'p2wpkh')) as Uint8Array)
+    await fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab })
+    expect(pinning.calls).toEqual([{ path: BIP84(0), payloadType: 'btc-bip322', sheetsOpen: 0 }])
+    expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['signed'])
   })
 })
