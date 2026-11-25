@@ -39,9 +39,13 @@ const descriptors: readonly AccountDescriptor[] = [
 const declaration: AccountIntegration = { type: 'account', id: 'acct', name: 'Test account', descriptors }
 const entry = { id: `${ACCOUNT_ORIGIN}#acct`, principal: ACCOUNT_PRINCIPAL, type: 'account', key: 'account', origin: ACCOUNT_ORIGIN, builtIn: false, name: 'Test account', scope: 'browser', state: 'on', order: 0, declaration, installedAt: 1 } as unknown as IntegrationEntry
 
-/** The Account's own page: answers a key at once, and holds a signature until it is told the call is over or the test gives the answer. */
-function hostOf (): { readonly provider: CodeProvider, readonly told: AbortSignal[], readonly answer: () => void } {
+/**
+ * The Account's own page: answers a key at once (all but the reads after the first `holdKeyReadsAfter`, which it holds until it is told the call is over), and holds a
+ * signature until it is told the call is over or the test gives the answer.
+ */
+function hostOf (holdKeyReadsAfter = Number.POSITIVE_INFINITY): { readonly provider: CodeProvider, readonly told: AbortSignal[], readonly keysTold: AbortSignal[], readonly answer: () => void } {
   const told: AbortSignal[] = []
+  const keysTold: AbortSignal[] = []
   let answer: () => void = () => {}
   const provider: CodeProvider = {
     id: ACCOUNT_PRINCIPAL,
@@ -49,7 +53,11 @@ function hostOf (): { readonly provider: CodeProvider, readonly told: AbortSigna
     where: 'acct.example',
     codes: [ACCOUNT_CODE],
     call: async (_code, fn, _args, context: ProviderContext) => {
-      if (fn === 'accountGetKey') return { ok: true, publicKey: compressedPublicKey(KEY) }
+      if (fn === 'accountGetKey') {
+        keysTold.push(context.signal)
+        if (keysTold.length <= holdKeyReadsAfter) return { ok: true, publicKey: compressedPublicKey(KEY) }
+        return await new Promise((resolve) => { context.signal.addEventListener('abort', () => { resolve({ ok: false, reason: 'rejected' }) }, { once: true }) })
+      }
       if (fn !== 'accountOperate') return { ok: false, reason: 'unsupported' }
       told.push(context.signal)
       return await new Promise((resolve) => {
@@ -58,11 +66,11 @@ function hostOf (): { readonly provider: CodeProvider, readonly told: AbortSigna
       })
     }
   }
-  return { provider, told, answer: () => { answer() } }
+  return { provider, told, keysTold, answer: () => { answer() } }
 }
 
-function world () {
-  const host = hostOf()
+function world (holdKeyReadsAfter?: number) {
+  const host = hostOf(holdKeyReadsAfter)
   const router = createStandardRouter({ registry: createOfficialRegistry().asView(), providers: { providersFor: () => [host.provider], coreFor: () => [] }, now: Date.now })
   const account: AccountProvider = createIntegrationAccount({ entry: () => entry, call: accountCallOf(router, ACCOUNT_PRINCIPAL), strike: () => {} })
   const grants = createAccountSpecificGrants(null)
@@ -89,7 +97,7 @@ const keyCall = (signal = new AbortController().signal) => ({ principal: SITE_PR
 const signCall = (signal = new AbortController().signal) => ({ principal: SITE_PRINCIPAL, fn: 'accountOperate', args: ['', { scheme: ECDSA, path: PATH, payloadType: 'digest-ecdsa', payload: new Uint8Array(32).fill(7) }], serves: serves(), signal })
 
 /** What the sheet of the flow does with the Account once the person confirms: it asks for the signature in the context the job carries and with the end of the work, which the person's Cancel ends. */
-type Job = { readonly session: { readonly account: AccountProvider, readonly address: { readonly accountId: string }, readonly stop?: () => void }, readonly context: ProviderContext, readonly request: SignRequest }
+type Job = { readonly session: { readonly account: AccountProvider, readonly address: { readonly accountId: string }, readonly readKey: (scheme: string, path: string) => Promise<Uint8Array | null>, readonly stop?: () => void }, readonly context: ProviderContext, readonly request: SignRequest }
 const confirmingOnTheSheet = (working: AbortController = new AbortController()) => async (_deps: unknown, job: Job): Promise<Uint8Array> => {
   const answer = await job.session.account.accountOperate(job.session.address.accountId, job.request, { serving: job.context, signal: working.signal })
   if (!answer.ok) throw Object.assign(new Error(answer.reason), { code: 'denied' })
@@ -152,5 +160,23 @@ describe('the Account door over an installed Account', () => {
     })
     await expect(seat.call(signCall())).rejects.toMatchObject({ code: 'denied' })
     expect(host.told[0]?.aborted).toBe(true)
+  })
+
+  it('puts a key read the flow makes through the session\'s reader (the key an answer is checked against) in the chain of the call, and ends it with the call', async () => {
+    const { seat, host } = world(1)
+    const ended = new AbortController()
+    let read: Promise<Uint8Array | null> | undefined
+    confirmAndSign.mockImplementation(async (_deps: unknown, job: Job) => {
+      read = job.session.readKey(ECDSA, PATH)
+      await read
+      throw Object.assign(new Error('closed'), { code: 'closed' })
+    })
+    const signing = seat.call(signCall(ended.signal))
+    await vi.waitFor(() => { expect(host.keysTold).toHaveLength(2) })
+    expect(host.keysTold[1]?.aborted).toBe(false)
+    ended.abort()
+    expect(host.keysTold[1]?.aborted, 'the Account was never told the call is over').toBe(true)
+    expect(await read).toBeNull()
+    await expect(signing).rejects.toMatchObject({ code: 'closed' })
   })
 })

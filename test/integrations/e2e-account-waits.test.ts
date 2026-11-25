@@ -74,6 +74,9 @@ async function allowWith (where: string): Promise<void> {
   await answerQuestion(app, 'Allow on this site')
 }
 
+/** How many requests of `type` the Account of `principal` was asked for (`asked`) or told are over (`cancelled`), counted from the start of its host. */
+const countOf = async (principal: string, list: 'asked' | 'cancelled', type: string): Promise<number> => (await accountState(app, principal))[list].filter((each) => each === type).length
+
 /** What the wallet logged of the signatures asked since `from` lines were in the log. */
 const loggedSince = async (from: number): Promise<string[]> => (await signingLog(app)).slice(from).map((line) => line.outcome)
 
@@ -176,19 +179,21 @@ it('[app:wallet-cancel-while-the-account-works] refuses window.nostr\'s signEven
   // An answer that takes ten minutes: only the person's Cancel ends the call here.
   await misbehave(app, KEYS_PRINCIPAL, { holdMs: 10 * 60_000 })
   const operations = (await accountState(app, KEYS_PRINCIPAL)).operations.length
+  const askedBefore = await countOf(KEYS_PRINCIPAL, 'asked', 'nostr-event')
+  const toldBefore = await countOf(KEYS_PRINCIPAL, 'cancelled', 'nostr-event')
   const logged = (await signingLog(app)).length
   const signing = nostr(where, 'signEvent', EVENT)
   await allowWith(KEYS_SITE)
   const sheet = await waitConfirm(app)
   await pressConfirm(sheet)
-  expect(await waitFor(async () => (await accountState(app, KEYS_PRINCIPAL)).asked.includes('nostr-event'), 30_000), 'the Account was never asked').toBe(true)
+  expect(await waitFor(async () => await countOf(KEYS_PRINCIPAL, 'asked', 'nostr-event') === askedBefore + 1, 30_000), 'the Account was never asked').toBe(true)
   expect(await waitFor(async () => await cancelOffered(sheet), 20_000), 'the sheet does not offer Cancel while the Account works').toBe(true)
   await shoot(sheet, 'account-waits-cancel-nostr')
 
   await pressCancel(sheet)
   expect(await signing).toEqual({ ok: false, code: 'denied', message: DECLINED })
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
-  expect(await waitFor(async () => (await accountState(app, KEYS_PRINCIPAL)).cancelled.includes('nostr-event'), 20_000), 'the Account was never told the call is over').toBe(true)
+  expect(await waitFor(async () => await countOf(KEYS_PRINCIPAL, 'cancelled', 'nostr-event') === toldBefore + 1, 20_000), 'the Account was never told the call is over').toBe(true)
   // The Account goes on and signs the event for real once it is told, as a device that finished what it was doing does: that answer is the browser's to drop.
   expect(await waitFor(async () => (await accountState(app, KEYS_PRINCIPAL)).operations.length === operations + 1, 20_000), 'the Account did not sign after the call was over').toBe(true)
   await delay(ABSENCE_SETTLE_MS)
@@ -277,16 +282,18 @@ it('[app:wallet-cancel-while-the-account-works] answers 4001 to a personal_sign 
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
 
   // Cancelled, the same device still answers, and its signature comes after the page was refused.
+  const askedBefore = await countOf(WAIT_PRINCIPAL, 'asked', 'eth-personal-message')
+  const toldBefore = await countOf(WAIT_PRINCIPAL, 'cancelled', 'eth-personal-message')
   await misbehave(app, WAIT_PRINCIPAL, { holdMs: 10 * 60_000, answerAfterCancel: true })
   const late = request(dapp, 'personal_sign', personal('Log in to the exchange again'))
   const sheet = await waitConfirm(app)
   await pressConfirm(sheet)
-  expect(await waitFor(async () => (await accountState(app, WAIT_PRINCIPAL)).asked.includes('eth-personal-message'), 30_000), 'the Account was never asked the second time').toBe(true)
+  expect(await waitFor(async () => await countOf(WAIT_PRINCIPAL, 'asked', 'eth-personal-message') === askedBefore + 1, 30_000), 'the Account was never asked the second time').toBe(true)
   expect(await waitFor(async () => await cancelOffered(sheet), 20_000), 'the sheet does not offer Cancel while the Account works').toBe(true)
   await pressCancel(sheet)
   expect(await late).toEqual(refused(4001))
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
-  expect(await waitFor(async () => (await accountState(app, WAIT_PRINCIPAL)).cancelled.includes('eth-personal-message'), 20_000), 'the Account was never told the call is over').toBe(true)
+  expect(await waitFor(async () => await countOf(WAIT_PRINCIPAL, 'cancelled', 'eth-personal-message') === toldBefore + 1, 20_000), 'the Account was never told the call is over').toBe(true)
   expect(await waitFor(async () => (await askedOne(app, WAIT_PRINCIPAL)).length === 2, 20_000), 'the device did not go on after the call was over').toBe(true)
   await answerOne(app, WAIT_PRINCIPAL, deviceSigns((await askedOne(app, WAIT_PRINCIPAL))[1] as Parameters<typeof deviceSigns>[0]))
   expect(await waitFor(async () => (await answeredOne(app, WAIT_PRINCIPAL)).length === 2, 20_000), 'the Account did not give its signature after the call was over').toBe(true)
