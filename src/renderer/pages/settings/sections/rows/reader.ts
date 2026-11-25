@@ -2,7 +2,7 @@ import type { Row } from '../../model.js'
 
 const KEYWORDS = ['reader', 'reading mode', 'article', 'read aloud', 'distraction']
 
-/** Rows spread into the Reader view group of Page content, so a feature adds its rows here and edits no other file. */
+/** Rows spread into the Reader view group of Appearance, so a feature adds its rows here and edits no other file. */
 export const readerRows: readonly Row[] = [
   {
     id: 'reader-font',

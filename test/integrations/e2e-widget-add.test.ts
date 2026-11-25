@@ -1,8 +1,8 @@
 // Adding a widget a Web3site offers, from the site's own info popover. A site published to the fixture gateway offers two widgets in its
 // manifest; its popover lists each under 'Brings its own' with the word Widget and an Add to browser button. Pressing it draws one
 // low-risk question that names the widget and the site (Not now adds nothing), and Add keeps a row of the dashboard type that no
-// dashboard choice takes: a new tab still opens Orivon's own, the dashboard choice is not offered it, the Integrations page draws it
-// under a heading of its own, and its Remove takes it away. The site is the fixture of test/apps/integrations/widget-fixture/.
+// dashboard choice takes: a new tab still opens Orivon's own, the dashboard choice is not offered it, the popover then reads Added on its row,
+// the Integrations page draws it under a heading of its own, and its Remove takes it away. The site is the fixture of test/apps/integrations/widget-fixture/.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-widget-add.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -92,7 +92,9 @@ it('[app:widgets-0-1-lists-added-widgets] a widget a site brings is added from i
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
       const again = await openSiteInfo(running, chrome)
       const remaining = await bringsRows(again)
-      check(`the popover no longer offers the widget that was added (${JSON.stringify(remaining)})`, remaining.join('/') === 'Clock \u00b7 Widget|Add to browser')
+      check(`the popover reads Added on the widget that was added, and still offers the other (${JSON.stringify(remaining)})`, remaining.join('/') === 'Weather \u00b7 Widget|Added/Clock \u00b7 Widget|Add to browser')
+      const addedRow = again.locator('#brings-list .brings-row', { hasText: 'Weather' })
+      check('the Added mark cannot be pressed and an Open link follows it', await addedRow.locator('.brings-add').isDisabled() && await addedRow.locator('.brings-open').textContent() === 'Open' && await again.locator('#brings-list .brings-open').count() === 1)
       await closeSiteInfo(running, again)
 
       // ---- 4. the Integrations page draws it under a heading of its own and offers it no dashboard choice ----

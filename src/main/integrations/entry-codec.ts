@@ -7,6 +7,7 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import { BROWSER_SCOPE, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, groupOf, isWidgetKey, keysOf, scopeOfKey, widgetKey } from '../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
 import { declarationHashOf, readIntegrations } from '../../loader/manifest/integrations.js'
+import { UNSAFE_TEXT_CHARS } from '../../loader/manifest/manifest.js'
 import { readWidgets } from '../../loader/manifest/widgets.js'
 import { isRecord } from './stored-file.js'
 
@@ -17,6 +18,12 @@ const MAX_KEY_LENGTH = 128
 const MAX_ID_LENGTH = 108
 const BUILT_IN_PREFIX = 'builtin:'
 const SHA256 = /^[0-9a-f]{64}$/
+
+/** The longest manifest `version` the loader takes, so a recorded one is read back whole. */
+const MAX_VERSION = 256
+
+/** A manifest version a grant record may keep for a page to print: text the manifest reader would have let through. Any other value is no version, and the record is read all the same. */
+export const isRecordedVersion = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_VERSION && value.trim() === value && !UNSAFE_TEXT_CHARS.test(value)
 
 /** What the person chose for a built-in row. The row itself, and what it provides and uses, come from the browser. */
 export interface BuiltInChoice {
