@@ -3,11 +3,12 @@
 // socket calls going to the page's orivon and its stdio to the page's
 // ChildProcess streams.
 
+import type { OrivonNet } from '../../contracts/capability-api.js'
 import { createWasiHost, type WasiFs } from '../wasi/host.js'
 import { runCommand, suspendingImports } from '../wasi/instantiate.js'
 import type { StdinSource } from '../wasi/stdio.js'
 import { WasiTerminated } from '../wasi/termination.js'
-import type { SocketNet } from '../wasi-p2/addresses.js'
+import { socketNetOf } from '../wasi-p2/addresses.js'
 import { componentImports } from '../wasi-p2/imports.js'
 import { InputStream, OutputStream } from '../wasi-p2/io.js'
 import { type Instantiate, instantiateComponent } from '../wasi-p2/run.js'
@@ -101,7 +102,7 @@ async function prepareProgram (start: SpawnStart, program: Extract<SpawnProgram,
 async function prepareComponent (start: SpawnStart, program: Extract<SpawnProgram, { kind: 'component' }>, orivon: Record<string, unknown>, io: ChildIo, wasm: typeof WebAssembly, loadComponent: LoadComponent): Promise<() => Promise<number>> {
   const imports = componentImports({
     fs: orivon.fs as WasiFs,
-    sockets: orivon.net as SocketNet,
+    sockets: socketNetOf(orivon.net as OrivonNet),
     preopens: start.preopens,
     args: start.args,
     env: start.env,

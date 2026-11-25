@@ -97,6 +97,37 @@ describe('the port a program binds before it connects', () => {
     expect(socket.localAddress()).toMatchObject({ tag: 'ipv4' })
   })
 
+  it.each([
+    ['nothing', (): unknown => undefined],
+    ['a truthy value that is not true', (): unknown => 1],
+    ['a string', (): unknown => 'yes'],
+    ['a Promise of true', async (): Promise<boolean> => await Promise.resolve(true)]
+  ])('is no rule when the net answers %s instead of a boolean: the bind is as it always was', async (_name, answer) => {
+    const net = netWith({ bindSource: answer as unknown as NonNullable<SocketNet['bindSource']> })
+    const socket = create(net, 'ipv4')
+    bound(socket, v4(0, 0, 0, 0, 52_000))
+    await connect(socket)
+    expect(net.connect.mock.calls[0]?.[0]).not.toHaveProperty('localPort')
+  })
+
+  it('leaves no unhandled rejection when what the net answers is a Promise that rejects', async () => {
+    const unhandled: unknown[] = []
+    const watch = (reason: unknown): void => { unhandled.push(reason) }
+    process.on('unhandledRejection', watch)
+    try {
+      const stub = async (): Promise<never> => { throw new Error('orivon has no method net.bindSource') }
+      const net = netWith({ bindSource: stub as unknown as NonNullable<SocketNet['bindSource']> })
+      const socket = create(net, 'ipv4')
+      bound(socket, v4(0, 0, 0, 0, 52_000))
+      await connect(socket)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(net.connect.mock.calls[0]?.[0]).not.toHaveProperty('localPort')
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', watch)
+    }
+  })
+
   it('is a refused bind when the net refuses it: access-denied from start-bind, and the socket stays unbound and connects from a port the system picks', async () => {
     const refusing = Object.assign(new Error('no'), { code: 'denied' })
     const net = netWith({ bindSource: () => { throw refusing } })
