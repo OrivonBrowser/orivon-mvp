@@ -17,8 +17,8 @@ export const LOG_RANGE_SLOW_WORDS = `the logs of this range cannot be checked in
 /** A range whose logs are more than one answer holds. */
 export const LOG_RANGE_LARGE_WORDS = `the logs of this range are more than one answer can hold: ${ASK_SMALLER_RANGE}`
 
-/** A transaction of a site that found its address held by an earlier request nobody has answered. It names no site and no tab: the page that asks must not learn which other page asked first, or where. */
-export const ADDRESS_AWAITS_WORDS = 'an earlier request from this address is still waiting for the person\'s answer'
+/** A series that found its address held by an earlier request nobody has answered, or that the person's account is signing. It names no site and no tab: the page that asks must not learn which other page asked first, or where. */
+export const ADDRESS_AWAITS_WORDS = 'an earlier request from this address has not ended yet: it is waiting for the person\'s answer, or their account is signing it'
 
 const LIMIT_WORDS: ReadonlySet<string> = new Set([LOG_RANGE_WORDS, LOG_RANGE_SLOW_WORDS, LOG_RANGE_LARGE_WORDS, ADDRESS_AWAITS_WORDS])
 

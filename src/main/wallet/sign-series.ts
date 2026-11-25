@@ -248,6 +248,7 @@ async function signPlaced (deps: SignFlowDeps, job: SeriesJob, ask: Ask, placed:
     spec: { ...framed.spec, body },
     place: framed.place,
     entry: members.map(({ ready }, at) => ({ kind: 'sign' as const, operation: ready.request.payloadType, scheme: ready.request.scheme, path: ready.request.path, headline: readings[at]?.facts.headline ?? '' })),
+    onConfirm: () => { for (const each of placed) each.confirmed() },
     act: signAll({
       deps,
       session,

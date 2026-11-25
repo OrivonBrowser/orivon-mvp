@@ -8,11 +8,11 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { isAddressHeld } from '../../standards/standard-router.js'
 import { AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import type { SiteNonceRequest } from '../../wallet/site-nonces.js'
-import { codeOf, ETH_ADDRESS_0, SITE } from '../../wallet/tests/wallet-fixture.js'
+import { codeOf, ETH_ADDRESS_0, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
 import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
 import { siteHoldOf } from '../payment-holds.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
-import { claimOf, KEY, nonceOf, pass, rawAt, site, txidOf, waits, world } from './site-nonces-rig.js'
+import { claimOf, KEY, later, nonceOf, pass, rawAt, requestTold, site, txidOf, waits, world } from './site-nonces-rig.js'
 import type { World } from './site-nonces-rig.js'
 
 /** A series of `files` files, two transactions each, as the EthFS node plans it. */
@@ -85,6 +85,24 @@ describe('a series among the payments of its address', () => {
     for (const raw of raws) { sent(w, raw, 'sent'); w.pool(raw) }
     await paying
     expect(floor).toBe(11)
+  })
+
+  it('is told to a payment as a request the person has not answered while its sheet is open, and as one being signed by the Account once the person confirmed it', async () => {
+    const w = await world(7)
+    const { account } = w.fixture
+    w.fixture.operate.mockRestore()
+    const original = account.accountOperate.bind(account)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    vi.spyOn(account, 'accountOperate').mockImplementation(async (...args) => { await gate; return await original(...args) })
+    const asking = ask(w, await series(1))
+    const sheet = await nextSheet(w.fixture)
+    expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false })
+    sheet.answer('confirm')
+    await later(40)
+    expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false, signing: true })
+    release()
+    expect((await asking as Uint8Array[]).map(nonceOf)).toEqual([7, 8])
   })
 
   it('leaves nothing held or taken when the person rejects it, when the sheet closes, and when a member is refused', async () => {
@@ -382,11 +400,11 @@ describe('what a transaction of the site is told it waits for', () => {
     expect(await toldWhileWaiting(w)).toEqual(['series'])
   })
 
-  it('is no wait at all while the first member that holds a nonce has not been signed yet: nobody has answered the series, so the claim ends at once', async () => {
+  it('is a request nobody has answered while the first member that holds a nonce has not been signed yet: the person owes the series an answer, which no clock of the transaction counts', async () => {
     const w = await world(7)
     await w.door.claim(claimOf(ETH_ADDRESS_0, undefined, true))
-    expect(await toldWhileWaiting(w)).toEqual([])
-    await expect(w.door.claim(claimOf(ETH_ADDRESS_0))).rejects.toBeInstanceOf(AddressAwaitsAnswer)
+    expect(await toldWhileWaiting(w)).toEqual(['request'])
+    await expect(w.door.claim(claimOf(ETH_ADDRESS_0, undefined, true))).rejects.toBeInstanceOf(AddressAwaitsAnswer)
   })
 
   it('is another transaction of a site that is not told over when no series holds the address, and a payment or a turn when only that does', async () => {

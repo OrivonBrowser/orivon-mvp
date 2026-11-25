@@ -462,7 +462,7 @@ describe('the words for a failed call', () => {
     expect(unsignedReason({ code: 'closed' })).toBeUndefined()
     expect(unsignedReason({ code: 'timeout' })).toContain('not answered in time')
     expect(unsignedReason(addressHeld(fail('limit', 'x')))).toContain('earlier transaction')
-    expect(unsignedReason(addressHeld(fail('limit', ADDRESS_AWAITS_WORDS)))).toBe('a request on this account was still waiting for your answer, so the series was not signed: answer it, then try again')
+    expect(unsignedReason(addressHeld(fail('limit', ADDRESS_AWAITS_WORDS)))).toBe('a request on this account had not ended yet (it was waiting for your answer, or your account was signing it), so the series was not signed: try again once it has ended')
     // The router's meter, its cap on calls in flight, its depth and the wallet's reads of a site are limits too, and none of them says a transaction is in the way.
     expect(unsignedReason(fail('limit', 'x'))).toContain('could not sign')
     expect(unsignedReason({ code: 'unavailable' })).toContain('could not sign')

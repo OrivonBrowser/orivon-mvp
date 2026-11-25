@@ -108,14 +108,14 @@ export function plainReason (error: unknown): string {
   }
 }
 
-/** Whether the wait for the address ended because an earlier request nobody had answered held it, as the router's fixed words for the page say. */
+/** Whether the wait for the address ended because an earlier request, which only the person or their account ends, held it, as the router's fixed words for the page say. */
 const isAwaitingAnswer = (error: unknown): boolean => (error as { message?: unknown }).message === ADDRESS_AWAITS_WORDS
 
 /** Why the series was not signed, in words a person can act on; undefined when the person did not confirm it, which is no fault. */
 export function unsignedReason (error: unknown): string | undefined {
   const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
   // A `limit` is also the router's meter, its cap on calls in flight and the wallet's reads of a site: only the wait for the address says an earlier transaction was in the way.
-  if (code === 'limit' && isAddressHeld(error)) return isAwaitingAnswer(error) ? 'a request on this account was still waiting for your answer, so the series was not signed: answer it, then try again' : 'an earlier transaction from this account, or a payment, had not gone through yet, so the series was not signed: try again once it is in a block'
+  if (code === 'limit' && isAddressHeld(error)) return isAwaitingAnswer(error) ? 'a request on this account had not ended yet (it was waiting for your answer, or your account was signing it), so the series was not signed: try again once it has ended' : 'an earlier transaction from this account, or a payment, had not gone through yet, so the series was not signed: try again once it is in a block'
   switch (code) {
     case 'denied':
     case 'closed': return undefined

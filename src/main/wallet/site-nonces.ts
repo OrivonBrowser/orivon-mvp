@@ -5,8 +5,11 @@
 import { isOrivonErrorLike } from '../../broker/errors.js'
 import { isProviderCrash, isUnreadableAnswer } from '../standards/standard-router.js'
 
-/** What holds an address a site transaction waits for: the transaction of a site that is not told over, a series that signed its transactions and has not sent them all, or a payment or a turn ahead of it. */
-export type AddressHolder = 'site' | 'series' | 'other'
+/**
+ * What holds an address a site transaction waits for: the transaction of a site that is not told over, a series that signed its transactions and has not sent them all, a payment or a
+ * turn ahead of it, or a request of a site that only the person ends (its sheet is open or its Account is signing), which is waited for with no clock.
+ */
+export type AddressHolder = 'site' | 'series' | 'other' | 'request'
 
 /** One site transaction's place in the queue of an address. */
 export interface SiteNonceRequest {
@@ -34,18 +37,22 @@ export interface SiteNonceRequest {
    * between tabs. Left out for a transaction with no tab, or when the browser cannot tell: the sheet is then taken to be where the person sees it.
    */
   readonly inBackground?: () => boolean
-  /** Told `true` when the request starts to wait for the address, with what holds it when that is known, and `false` when it stops. */
+  /**
+   * Told `true` when the request starts to wait for the address, with what holds it when that is known, and `false` when it stops. It is told `request` while the wait is for a
+   * request of a site that only the person ends: no time limit of the caller runs then, and it counts again from the next `true` that names another holder.
+   */
   readonly waiting: (waiting: boolean, heldBy?: AddressHolder) => void
 }
 
 /**
- * What a claim ends with, at once and with no wait, when a request of a site on the address is still waiting for the person's answer (an open sheet, or the Account at work): nothing
- * but the person ends it, so waiting for it proves nothing. It names no site, since the page that asks must not learn which other page asked first. `elsewhere` is whether that
- * request's sheet waits in a tab that is not in front.
+ * What a claim of a series ends with, at once and with no wait, when a request of a site on the address is still waiting for the person's answer or being signed by their Account:
+ * nothing but the person ends it, so waiting for it proves nothing, and a series that waited would hold the address from the person's own payments. A site's single transaction
+ * waits for it instead. It names no site, since the page that asks must not learn which other page asked first. `elsewhere` is whether that request's sheet waits in a tab that is not
+ * in front, and `signing` whether the person confirmed it and the Account is at work.
  */
 export class AddressAwaitsAnswer extends Error {
   override readonly name = 'AddressAwaitsAnswer'
-  constructor (readonly elsewhere: boolean) { super('a request of a site on this address is waiting for the person\'s answer') }
+  constructor (readonly elsewhere: boolean, readonly signing: boolean = false) { super('a request of a site on this address is waiting for the person\'s answer') }
 }
 
 export interface SiteNonceClaim {
@@ -59,6 +66,8 @@ export interface SiteNonceClaim {
    * transaction, or the node does not know it a grace after the signature (a send that never came).
    */
   readonly signed: (raw?: Uint8Array) => void
+  /** The person confirmed the sheet and the Account is at work: the address is no longer held by an answer the person owes, which a payment that meets it is told. */
+  readonly confirmed: () => void
   /** Nothing was signed, or the bytes will not be sent: the address is let go and nothing stays taken. */
   readonly unsigned: () => void
 }
@@ -77,7 +86,11 @@ export const sendOutcomeOf = (error: unknown): SendOutcome =>
   isOrivonErrorLike(error) && NOT_TAKEN.has(error.code) && !isUnreadableAnswer(error) && !isProviderCrash(error) ? 'not-sent' : 'unknown'
 
 export interface SiteNonces {
-  /** Waits until nothing holds the address (a nonce the page names: until no payment does), then holds it for the sheet and names the nonce to sign at. Throws when `signal` aborts or the wait runs out, and `AddressAwaitsAnswer` at once when a request nobody has answered holds it. */
+  /**
+   * Waits until nothing holds the address (a nonce the page names: until no payment does), then holds it for the sheet and names the nonce to sign at. Throws when `signal` aborts or
+   * the wait runs out. A request nobody has answered, or whose Account is signing, is waited for with no clock but `signal`, the queue the person works through; a claim of a
+   * series (`sendsLater`) throws `AddressAwaitsAnswer` at once instead.
+   */
   claim: (request: SiteNonceRequest) => Promise<SiteNonceClaim>
   /** Tells how the send of a signed transaction ended: the nonce stays taken only for bytes the network took, and the address is let go; for bytes that may be in a pool it stays held until a block shows them or the node does not know them. */
   sent: (address: string, raw: Uint8Array, outcome: SendOutcome) => void
@@ -85,7 +98,7 @@ export interface SiteNonces {
 
 /** Until the payments exist, nothing is held and nothing is taken: the node's own count. */
 const UNLEDGERED: SiteNonces = {
-  claim: async (request) => ({ nonce: request.given ?? await request.latest(), ahead: 0, replaces: false, signed: () => {}, unsigned: () => {} }),
+  claim: async (request) => ({ nonce: request.given ?? await request.latest(), ahead: 0, replaces: false, signed: () => {}, confirmed: () => {}, unsigned: () => {} }),
   sent: () => {}
 }
 

@@ -222,14 +222,18 @@ export const HELD_UNSENT_WORDS = 'an earlier payment from this address had not g
 /** The words, for the log, of an address held by a request the person has not answered. They name no site: the report is read by others. */
 export const HELD_BY_REQUEST_WORDS = 'a request from a site on this address is waiting for the person\'s answer'
 
+/** The same for a request the person has confirmed and the Account is signing. */
+export const HELD_BY_SIGNING_WORDS = 'a request from a site on this address is being signed by the person\'s account'
+
 /**
  * A request of a site that holds an address while the person has not answered it: its sheet is open or queued, or the Account is working on the answer. Nothing but the
  * person ends it (a signature, a refusal, a Cancel, or the page leaving), so no wait for it proves anything. `origin` is the site, as the sheet names it; `elsewhere` is
- * whether its sheet waits in a tab that is not in front of its window.
+ * whether its sheet waits in a tab that is not in front of its window; `signing` is set once the person confirmed it and the Account is at work, which is no waiting for the person.
  */
 export interface RequestHold {
   readonly origin: string
   readonly elsewhere: boolean
+  readonly signing?: true
 }
 
 /**
@@ -240,7 +244,7 @@ export interface RequestHold {
  */
 export class AddressHeldError extends LegError {
   /** `holder` is the id of the transaction whose hold was waited for, when the ledger knew it; `request` is the request of a site the person has not answered, when that is what holds the address. */
-  constructor (readonly holder?: string, readonly request?: RequestHold) { super('unavailable', request === undefined ? HELD_UNSENT_WORDS : `${HELD_BY_REQUEST_WORDS}${request.elsewhere ? ', in another tab' : ''}`) }
+  constructor (readonly holder?: string, readonly request?: RequestHold) { super('unavailable', request === undefined ? HELD_UNSENT_WORDS : request.signing === true ? HELD_BY_SIGNING_WORDS : `${HELD_BY_REQUEST_WORDS}${request.elsewhere ? ', in another tab' : ''}`) }
 }
 
 /**

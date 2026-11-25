@@ -459,13 +459,15 @@ describe('the nonces a site\'s transaction takes from the payments', () => {
   const request = (signal: AbortSignal) => ({ chainId: 1, origin: SITE, address: '0x9858EfFD232B4033E47d90003D41EC34EcaEda94', latest: async () => 4, signal, waiting: () => {} })
   const waits = async (work: Promise<unknown>): Promise<boolean> => await Promise.race([work.then(() => false, () => false), new Promise<boolean>((resolve) => { setTimeout(() => { resolve(true) }, 30) })])
 
-  it('are held on the clock of the ledger they are taken from, so a second transaction is told at once of the first\'s sheet, and takes its nonce when the sheet ends', async () => {
+  it('are held on the clock of the ledger they are taken from, so a second transaction waits for the first\'s sheet, and takes its nonce when the sheet ends, while a series is told at once', async () => {
     const { services: made } = services({ now: () => 1_800_000_000_000, monotonic: () => 5 })
     const first = await made.siteNonces.claim(request(new AbortController().signal))
     expect(first.nonce).toBe(4)
-    await expect(made.siteNonces.claim(request(new AbortController().signal))).rejects.toBeInstanceOf(AddressAwaitsAnswer)
+    await expect(made.siteNonces.claim({ ...request(new AbortController().signal), sendsLater: true })).rejects.toBeInstanceOf(AddressAwaitsAnswer)
+    const second = made.siteNonces.claim(request(new AbortController().signal))
+    expect(await waits(second)).toBe(true)
     first.unsigned()
-    expect((await made.siteNonces.claim(request(new AbortController().signal))).nonce).toBe(4)
+    expect((await second).nonce).toBe(4)
   })
 
   it('last as long as they were asked to on the ledger\'s clock, whatever the wall clock reads: the wall clock leaping ends none, the monotonic one passing the bound ends them', async () => {
@@ -473,9 +475,10 @@ describe('the nonces a site\'s transaction takes from the payments', () => {
     const node = (async (_principal: string, _code: string, fn: string) => { if (fn === 'getTransactionCount') return 4; throw fail('unavailable', 'no') }) as never
     const { services: made } = services({ now: () => clocks.wall, monotonic: () => clocks.mono, callInternal: () => node })
     const first = await made.siteNonces.claim(request(new AbortController().signal))
-    await expect(made.siteNonces.claim(request(new AbortController().signal))).rejects.toBeInstanceOf(AddressAwaitsAnswer)
+    const series = (): Promise<unknown> => made.siteNonces.claim({ ...request(new AbortController().signal), sendsLater: true })
+    await expect(series()).rejects.toBeInstanceOf(AddressAwaitsAnswer)
     clocks.wall += 10 * UNCONFIRMED_HOLD_MS
-    await expect(made.siteNonces.claim(request(new AbortController().signal))).rejects.toBeInstanceOf(AddressAwaitsAnswer)
+    await expect(series()).rejects.toBeInstanceOf(AddressAwaitsAnswer)
     first.signed()
     clocks.wall += 10 * UNCONFIRMED_HOLD_MS
     const signed = new AbortController()
@@ -494,9 +497,11 @@ describe('the nonces a site\'s transaction takes from the payments', () => {
     const first = await made.siteNonces.claim(request(new AbortController().signal))
     clocks.wall += 10 * UNCONFIRMED_HOLD_MS
     clocks.mono += 10 * UNCONFIRMED_HOLD_MS
-    await expect(made.siteNonces.claim(request(new AbortController().signal))).rejects.toBeInstanceOf(AddressAwaitsAnswer)
+    await expect(made.siteNonces.claim({ ...request(new AbortController().signal), sendsLater: true })).rejects.toBeInstanceOf(AddressAwaitsAnswer)
+    const second = made.siteNonces.claim(request(new AbortController().signal))
+    expect(await waits(second)).toBe(true)
     first.unsigned()
-    expect((await made.siteNonces.claim(request(new AbortController().signal))).nonce).toBe(4)
+    expect((await second).nonce).toBe(4)
   })
 
   it('ask the node, as the payments do and for the site, whether a block has the nonce of a transaction signed and not told over', async () => {

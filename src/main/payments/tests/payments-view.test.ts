@@ -98,6 +98,7 @@ describe('the words of a payment in progress', () => {
     const view = (request: RequestHold | undefined) => paymentsViewOf([stopped], { ...none, ...request === undefined ? {} : { requests: new Map([[ID, request]]) } }).items[0]
     expect(view({ origin: 'https://shop.example', elsewhere: false })).toMatchObject({ status: 'stopped', now: 'It stopped: a request from shop.example was waiting for your answer, so this step did not begin. Answer that request, then try again.', ifItStops: 'Nothing was sent.', actions: ['dismiss'] })
     expect(view({ origin: 'https://shop.example', elsewhere: true })?.now).toBe('It stopped: a request from shop.example was waiting for your answer in another tab, so this step did not begin. Answer that request, then try again.')
+    expect(view({ origin: 'https://shop.example', elsewhere: false, signing: true })?.now).toBe('It stopped: a request from shop.example is being signed by your account, so this step did not begin. Try again once it has ended.')
     expect(view(undefined)?.now).toMatch(/^It stopped: another payment from the same address/)
   })
 
