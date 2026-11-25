@@ -230,7 +230,7 @@ that asks for it gets the answer it would get for a code that does not exist.
 decoder is never third-party.
 
 **Account**: the integration type that holds keys and signs. Several can be on at once, and each lists what its keys can
-do in a descriptor. It signs a payload it hashes itself and, when its descriptor lists `nip44-v2`, encrypts and decrypts
+do in a descriptor. It signs a payload it hashes itself (several in one call, when its descriptor lists `sign-many`) and, when its descriptor lists `nip44-v2`, encrypts and decrypts
 with a conversation key it computes inside itself; it gives out a public key and never a private one. Not the
 *Web3 Accounts* identity system above (`src/wallet/README.md`).
 

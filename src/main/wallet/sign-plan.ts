@@ -7,7 +7,7 @@
 // Taking the places and preparing (`prepareSeries`) and signing all or none (`signAll`) are the part a site's series (`sign-series.ts`) shares; its sheet and its checks are its own.
 import { fail } from '../../broker/errors.js'
 import { ETHFS_PRINCIPAL } from '../../broker/policy/principal.js'
-import type { AccountRefusal } from '../../wallet/account.js'
+import type { AccountRefusal, SignRequest } from '../../wallet/account.js'
 import type { CryptoProvider, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
 import { readEthPlan } from '../../wallet/eth/plan-reading.js'
@@ -16,6 +16,7 @@ import type { ScreeningRisk } from '../../wallet/policy/sign-screening.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { finishing } from './answer-finish.js'
 import { originOf } from './asking-place.js'
+import { chunksOf } from './batch-chunks.js'
 import { withWarnings } from './confirm-facts.js'
 import { rateOperation } from './operation-rating.js'
 import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
@@ -107,31 +108,71 @@ export interface SignJob {
   readonly check?: (at: number, raw: Uint8Array) => Promise<boolean>
 }
 
+/** What `act` returns when the Account's work ended without a signature for every member. */
+type Ended = { readonly ok: false, readonly reason: AccountRefusal }
+
 /**
- * What the Account does once the person confirmed: every member signed in order, or an end with the signed ones left to the caller to let go. The work stops
+ * What the Account does once the person confirmed: every member signed in order, or an end with the signed ones left to the caller to let go. The Account is asked
+ * for the members in calls of at most `MAX_BATCH_REQUESTS` (`accountOperateMany`, when it offers it, and a member alone in its call goes as one request), else one at a
+ * time, and one at a time when its first call to sign several answers `unsupported`. All or none: every signature passes the wallet's check and the series' own before any
+ * is kept, and no place is marked signed until every member has passed, so a signature that fails after the Account made the rest sends none of them. The work stops
  * where it is when `signal` fires (the person's Cancel, the page leaving): an answer that comes after it is neither judged nor kept.
  */
-export function signAll (job: SignJob): (signal: AbortSignal) => Promise<{ readonly ok: true, readonly value: Uint8Array[] } | { readonly ok: false, readonly reason: AccountRefusal }> {
+export function signAll (job: SignJob): (signal: AbortSignal) => Promise<{ readonly ok: true, readonly value: Uint8Array[] } | Ended> {
   const { deps, session, context, crypto, members, placed } = job
   return async (signal) => {
-    const signed: Uint8Array[] = []
-    for (const [at, { operation, ready }] of members.entries()) {
-      mustBeWanted(context)
-      if (signal.aborted) return CUT_SHORT
-      const done = await session.account.accountOperate(session.address.accountId, ready.request, { serving: context, signal })
-      if (!done.ok) return done
-      if (signal.aborted) return CUT_SHORT
-      const judged = await finishing(crypto, operation, ready, session)(done.signature)
+    const kept: Uint8Array[] = []
+    /** Judges the signature the Account answered for member `at`, and keeps it; the end of the work when it is not kept. */
+    const keep = async (at: number, signature: Uint8Array): Promise<Ended | undefined> => {
+      const { operation, ready } = members[at] as Member
+      const judged = await finishing(crypto, operation, ready, session)(signature)
       if (signal.aborted) return CUT_SHORT
       const finished = answered(deps, session, judged)
       if (!finished.ok) return finished
       if (!(finished.value instanceof Uint8Array)) return { ok: false, reason: 'failed' }
       if (job.check !== undefined && !await job.check(at, finished.value)) return { ok: false, reason: 'failed' }
       if (signal.aborted) return CUT_SHORT
-      signed.push(finished.value)
-      placed[at]?.signed(finished.value)
+      kept.push(finished.value)
+      return undefined
     }
-    return { ok: true, value: signed }
+    const { accountId } = session.address
+    const scope = { serving: context, signal }
+    const requests = members.map(({ ready }) => ready.request)
+    const many = session.account.accountOperateMany?.bind(session.account)
+    let batching = true
+    let batched = false
+    for (const [from, to] of chunksOf(requests)) {
+      mustBeWanted(context)
+      if (signal.aborted) return CUT_SHORT
+      if (batching && many !== undefined && to - from > 1) {
+        const done = await many(accountId, requests.slice(from, to), scope)
+        if (signal.aborted) return CUT_SHORT
+        if (done.ok) {
+          // One signature for each request, or nothing: an Account that answers any other number is no Account that signed them.
+          if (done.signatures.length !== to - from) return { ok: false, reason: 'failed' }
+          batched = true
+          for (let at = from; at < to; at += 1) {
+            const ended = await keep(at, done.signatures[at - from] as Uint8Array)
+            if (ended !== undefined) return ended
+          }
+          continue
+        }
+        // An Account that does not sign several at once is asked one at a time, when it said so before it signed any.
+        if (done.reason !== 'unsupported' || batched) return done
+        batching = false
+      }
+      for (let at = from; at < to; at += 1) {
+        mustBeWanted(context)
+        if (signal.aborted) return CUT_SHORT
+        const done = await session.account.accountOperate(accountId, requests[at] as SignRequest, scope)
+        if (!done.ok) return done
+        if (signal.aborted) return CUT_SHORT
+        const ended = await keep(at, done.signature)
+        if (ended !== undefined) return ended
+      }
+    }
+    for (const [at, signature] of kept.entries()) placed[at]?.signed(signature)
+    return { ok: true, value: kept }
   }
 }
 

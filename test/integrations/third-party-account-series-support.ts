@@ -1,0 +1,69 @@
+// What the specs of an installed Account that signs a series of Ethereum transactions share: the key of the Account's device, which the fixture Account
+// (test/apps/integrations/test-account/) is given to serve, the signing the device would do for each request of a call, and the reads of what the Account was asked.
+// The fixture holds no key: the spec plays the device, so the spec decides what the Account answers, an honest signature or a lie.
+import { hex } from '@scure/base'
+import type { ElectronApplication } from 'playwright'
+import { privateKeyToAccount } from 'viem/accounts'
+import { derivePrivateKey, derivePublicKey } from '../../src/wallet/keys/hd.js'
+import { seedFromPhrase } from '../../src/wallet/keys/mnemonic.js'
+import { signEthPayload } from '../../src/wallet/sign-payloads/eth-sign.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { seam } from './channel-support.js'
+
+/** The phrase of the Account's device: a BIP-39 test vector that no other spec holds a key of. */
+const DEVICE_PHRASE = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
+const SEED = seedFromPhrase(DEVICE_PHRASE)?.seed ?? new Uint8Array()
+
+/** The path of the one address of the site: the first of the Ethereum account the Account serves. */
+export const DEVICE_PATH = 'm/44\'/60\'/0\'/0/0'
+const DEVICE_KEY = derivePrivateKey(SEED, DEVICE_PATH) ?? new Uint8Array()
+/** The address the device signs from, lower case as the chain fixture names a sender. */
+export const DEVICE_ADDRESS = privateKeyToAccount(`0x${hex.encode(DEVICE_KEY)}`).address.toLowerCase()
+
+/** One request the host of the Account was asked to sign, as its page reports it. */
+export interface AskedToSign { readonly path: string, readonly payloadType: string, readonly payload: string, readonly context: Record<string, string> }
+
+interface Reported { readonly ethereum: { readonly asked: AskedToSign[], readonly askedMany: AskedToSign[][] } }
+
+/** Gives the host of the Account the key it serves, which is the device's public key at the path of the site's address. */
+export async function giveDeviceKey (app: ElectronApplication, principal: string): Promise<void> {
+  await seam(app, 'start', principal)
+  await seam(app, 'call', principal, 'accountEthereum', { keys: { [DEVICE_PATH]: hex.encode(derivePublicKey(SEED, DEVICE_PATH) ?? new Uint8Array()) } })
+}
+
+async function reported (app: ElectronApplication, principal: string): Promise<Reported['ethereum']> {
+  return (await seam<Reported>(app, 'call', principal, 'accountState')).ethereum
+}
+
+/** The requests the host was asked to sign one at a time, in order. */
+export async function askedOne (app: ElectronApplication, principal: string): Promise<AskedToSign[]> {
+  return (await reported(app, principal)).asked
+}
+
+/** The calls the host was asked to sign several requests in, in order, each as its list of requests. */
+export async function askedMany (app: ElectronApplication, principal: string): Promise<AskedToSign[][]> {
+  return (await reported(app, principal)).askedMany
+}
+
+/** Waits for the `count`th call for several signatures the host was asked, and returns its requests. */
+export async function waitAskedMany (app: ElectronApplication, principal: string, count: number): Promise<AskedToSign[]> {
+  let found: AskedToSign[] | undefined
+  const seen = await waitFor(async () => {
+    found = (await askedMany(app, principal))[count - 1]
+    return found !== undefined
+  }, 30_000)
+  if (!seen || found === undefined) throw new Error(`the Account was not asked for several signatures at call ${String(count)}`)
+  return found
+}
+
+/** What the device signs for `request`: the signature of the key at its path over the digest its payload type defines, as the hex the host answers. */
+export function deviceSigns (request: Pick<AskedToSign, 'payloadType' | 'payload'>): string {
+  const signature = signEthPayload(request.payloadType, hex.decode(request.payload), DEVICE_KEY)
+  if (signature === null) throw new Error('the device could not sign a payload the browser sent')
+  return hex.encode(signature)
+}
+
+/** What the host answers to the call for several signatures it waits for: one signature as hex for each request. */
+export async function answerMany (app: ElectronApplication, principal: string, answers: readonly string[]): Promise<void> {
+  await seam(app, 'call', principal, 'accountEthereum', { answers })
+}
