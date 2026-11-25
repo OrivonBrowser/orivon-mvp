@@ -7,7 +7,7 @@ import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincip
 import type { AccountProvider, CallScope } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
-import type { ReadKey } from '../../wallet/btc/own-scripts.js'
+import type { PinnedKey, ReadKey } from '../../wallet/btc/own-scripts.js'
 import type { SiteAddress } from '../../wallet/triage.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { isOwnSend, rootOf } from './asking-place.js'
@@ -27,8 +27,13 @@ export interface Session {
   /** The address, spelled as the Crypto spells it. */
   readonly text: string
   readonly source: SigningSource
-  /** The public key the Account gives at a scheme and path, which the wallet pins; null when it gives none. */
+  /**
+   * The public key the Account gives at a scheme and path; null when it gives none. The Account is asked once for each key in a call, and the first answer, a refusal as well, is the one
+   * every later read of it gets and the one `pinned` holds.
+   */
   readonly readKey: ReadKey
+  /** The keys `readKey` has been asked for in this call, as the Account answered them, read without asking anyone: what the wallet's checks of an answer are held to. */
+  readonly pinned: PinnedKey
   /** What every question this call puts to the Account is asked in: the call it serves, and a signal `stop` fires. */
   readonly scope?: CallScope
   /** Ends every question in `scope` that is still waiting: the person's Cancel on the sheet, or the page leaving. */
@@ -49,6 +54,36 @@ export function keyReaderOf (account: AccountProvider, accountId: string, scope?
   return async (scheme, path) => {
     const key = await account.accountGetKey(accountId, { scheme, path }, scope).catch(() => null)
     return key?.ok === true ? key.publicKey : null
+  }
+}
+
+/**
+ * `read` made to ask the Account once for each key: the first answer to a scheme and path is kept, a refusal as well, and every later read, and `pinned`, gets it. The sheet and the
+ * check of an answer therefore speak of the same keys, and the check asks the Account nothing it could refuse or fail to answer after the person confirmed. `seed` is a key the
+ * call has read already.
+ */
+export function pinningKeys (read: ReadKey, seed?: { readonly scheme: string, readonly path: string, readonly key: Uint8Array }): { readonly readKey: ReadKey, readonly pinned: PinnedKey } {
+  const nameOf = (scheme: string, path: string): string => `${scheme}\n${path}`
+  const asked = new Map<string, Promise<Uint8Array | null>>()
+  const held = new Map<string, Uint8Array | null>()
+  if (seed !== undefined) {
+    asked.set(nameOf(seed.scheme, seed.path), Promise.resolve(seed.key.slice()))
+    held.set(nameOf(seed.scheme, seed.path), seed.key.slice())
+  }
+  return {
+    readKey: async (scheme, path) => {
+      const name = nameOf(scheme, path)
+      let pending = asked.get(name)
+      if (pending === undefined) {
+        pending = read(scheme, path).catch(() => null).then((key) => { held.set(name, key); return key })
+        asked.set(name, pending)
+      }
+      return (await pending)?.slice() ?? null
+    },
+    pinned: (scheme, path) => {
+      const key = held.get(nameOf(scheme, path))
+      return key === undefined || key === null ? key : key.slice()
+    }
   }
 }
 
@@ -137,7 +172,7 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
     publicKey: key.publicKey,
     text,
     source: { accountId: address.accountId, path: address.path, scheme: address.scheme, address: text },
-    readKey: keyReaderOf(account, address.accountId, scope),
+    ...pinningKeys(keyReaderOf(account, address.accountId, scope), { scheme: address.scheme, path: address.path, key: key.publicKey }),
     scope,
     stop
   }
