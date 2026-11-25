@@ -39,7 +39,8 @@ function fakeOrivon (): Orivon {
     trust: { websiteScore: unused, mark: unused },
     integrations: { installed: unused, install: unused },
     use: unused,
-    pay: unused
+    pay: unused,
+    fetch: unused
   }
 }
 

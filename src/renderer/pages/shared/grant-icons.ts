@@ -207,6 +207,7 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   'web.embed': appWindowIcon,
   secrets: lockKeyholeIcon,
   'trust.score': globeIcon,
+  fetch: globeIcon,
   'integrations.list': databaseIcon,
   'install.id': fingerprintIcon,
   'devices.hid': usbIcon,

@@ -38,6 +38,11 @@ function bodyBytes (body: BodyInit | null | undefined): Uint8Array | undefined {
   throw new TypeError('a request made through the tunnel carries a string or bytes as its body')
 }
 
+/** What a status line's reason may hold for a `Response` to carry it: tabs, printable ASCII and the Latin-1 range. A server's line with anything else is left out, as its odd headers are. */
+const REASON_PHRASE = /^[\t\x20-\x7e\x80-\xff]*$/
+
+const reasonOf = (text: string | undefined): string => text !== undefined && REASON_PHRASE.test(text) ? text : ''
+
 /** The statuses a `Response` can carry. */
 const FIRST_STATUS = 200
 const LAST_STATUS = 599
@@ -69,7 +74,7 @@ function headersOf (init: HeadersInit | undefined): Array<[string, string]> {
  * A `fetch` that rejects with the signal's reason when it fires (also while the body is read) and with the request's
  * own error when it fails. A `redirect: 'manual'` call answers the redirect as a response with its `location`, and
  * follows nothing. An answer is read whatever its headers hold (a value that does not fit is left out), and one with a
- * status no `Response` carries rejects with a `TypeError`.
+ * status no `Response` carries rejects with a `TypeError`. The answer's `statusText` is the server's own reason phrase; a redirect's is empty, since the redirect event carries none.
  */
 export function createRequestFetch (options: RequestFetchOptions): (url: string, init?: RequestInit) => Promise<Response> {
   return async (url, init = {}) => {
@@ -84,11 +89,11 @@ export function createRequestFetch (options: RequestFetchOptions): (url: string,
         credentials: options.credentials ?? 'omit',
         useSessionCookies: options.credentials === 'include',
         redirect,
+        // The network stack's own cache mode: a request that asked for `no-store` never reads or writes the HTTP cache.
+        ...(init.cache === undefined ? {} : { cache: init.cache }),
         ...(options.session === undefined ? {} : { session: options.session })
       })
       for (const [name, value] of headersOf(init.headers)) request.setHeader(name, value)
-      // `net.request` has no cache option: a call that asked for `no-store` asks for revalidation, so no cached answer is faster than the network's.
-      if (init.cache === 'no-store') request.setHeader('Cache-Control', 'no-cache')
       const onAbort = (): void => {
         reject(signal?.reason)
         request.abort()
@@ -141,7 +146,7 @@ export function createRequestFetch (options: RequestFetchOptions): (url: string,
             if (!stream.readableEnded) request.abort()
           })
           const body = Readable.toWeb(stream) as ReadableStream<Uint8Array>
-          resolve(new Response(response.statusCode === 204 || response.statusCode === 205 || response.statusCode === 304 ? null : body, { status: response.statusCode, headers }))
+          resolve(new Response(response.statusCode === 204 || response.statusCode === 205 || response.statusCode === 304 ? null : body, { status: response.statusCode, statusText: reasonOf(response.statusMessage), headers }))
         } catch (error) {
           fail(error, stream)
         }

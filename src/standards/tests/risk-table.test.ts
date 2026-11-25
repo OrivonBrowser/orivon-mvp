@@ -25,6 +25,7 @@ const KINDS: Record<CapabilityKind, true> = {
   'clipboard.read': true,
   secrets: true,
   'trust.score': true,
+  fetch: true,
   'integrations.list': true,
   'install.id': true,
   'devices.hid': true
@@ -53,10 +54,15 @@ describe('capabilityRisk', () => {
     expect(BROAD_RISK).toBe(8)
   })
 
-  it('keeps media, the clipboard, the trust score and the app\'s own folder below the broad risk', () => {
-    for (const kind of ['fs', 'trust.score', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read'] as const) {
+  it('keeps media, the clipboard, the trust score, reading addresses and the app\'s own folder below the broad risk', () => {
+    for (const kind of ['fs', 'trust.score', 'fetch', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read'] as const) {
       expect(capabilityRisk(kind, []), kind).toBeLessThan(BROAD_RISK)
     }
+  })
+
+  it('rates reading any address at the risk of the web read standard code, whatever the grant names', () => {
+    expect(capabilityRisk('fetch', [])).toBe(5)
+    expect(capabilityRisk('fetch', ['*'])).toBe(5)
   })
 
   it('rates the reads of the browser\'s own facts, the installed list and the id for a site, medium whatever they name', () => {

@@ -33,6 +33,7 @@ const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
 const ACCOUNT_DESCRIPTORS_CONTRACT_FILE = 'src/contracts/account-descriptors.ts'
 const INTEGRATION_PROTOCOLS_CONTRACT_FILE = 'src/contracts/integration-protocols.ts'
 const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
+const PRESENCE_LOADER_FILE = 'src/loader/manifest/presence-capabilities.ts'
 
 /**
  * The integration interfaces, each with the loader array that must list its keys. Those of the Account document and of the
@@ -92,8 +93,10 @@ export const PARITY_MAP = [
   // but it stays here rather than being omitted, so the day a field IS
   // added to either side, this check catches the drift immediately instead
   // of needing to be remembered.
-  { interfaceName: 'SecretsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'SECRETS_CAPABILITY_KEYS' },
-  { interfaceName: 'TrustCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TRUST_CAPABILITY_KEYS' },
+  { interfaceName: 'SecretsCapability', loaderFile: PRESENCE_LOADER_FILE, arrayName: 'SECRETS_CAPABILITY_KEYS' },
+  { interfaceName: 'TrustCapability', loaderFile: PRESENCE_LOADER_FILE, arrayName: 'TRUST_CAPABILITY_KEYS' },
+  // FetchCapability declares zero fields too (presence alone, as SecretsCapability), and stays a row for the same reason.
+  { interfaceName: 'FetchCapability', loaderFile: PRESENCE_LOADER_FILE, arrayName: 'FETCH_CAPABILITY_KEYS' },
   { interfaceName: 'IntegrationsCapability', loaderFile: 'src/loader/manifest/browser-reads.ts', arrayName: 'INTEGRATIONS_CAPABILITY_KEYS' },
   { interfaceName: 'InstallCapability', loaderFile: 'src/loader/manifest/browser-reads.ts', arrayName: 'INSTALL_CAPABILITY_KEYS' },
   // The device contracts live in their own file, because manifest.ts is at the source-size limit.

@@ -74,9 +74,10 @@ function connectRisk (patterns: readonly Pattern[]): number {
  * The risk of a capability grant. A kind that reaches what a person keeps (a key, an identity, a device), runs code
  * as another site, shows another site's page for the app to read, or opens a door into the device is broad whatever it
  * names; a connect kind grows with the hosts and ports it names and is broad for any public address, for an address
- * that is not public and for a list too long to weigh. The camera, the microphone, the clipboard, a screen share and
- * the app's own folder stay below broad: the risk is the colour of a row, and which grants are asked about again for a
- * server's files is decided apart (`../main/consent/broad-grants.ts`).
+ * that is not public and for a list too long to weigh. The camera, the microphone, the clipboard, a screen share, the
+ * app's own folder and a read of any public address with no cookies (`fetch`, the risk of `WEB_FETCH_0_1`'s read) stay
+ * below broad: the risk is the colour of a row, and which grants are asked about again for a server's files is decided
+ * apart (`../main/consent/broad-grants.ts`).
  */
 export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern[]): number {
   switch (kind) {
@@ -97,6 +98,7 @@ export function capabilityRisk (kind: CapabilityKind, patterns: readonly Pattern
     case 'media.camera':
     case 'media.microphone':
     case 'clipboard.read':
+    case 'fetch':
     case 'integrations.list':
     case 'install.id':
       return 5

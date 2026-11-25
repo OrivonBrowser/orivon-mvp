@@ -113,6 +113,40 @@ export interface MainWorldPayBridge {
   close: () => Promise<void>
 }
 
+/**
+ * What `fetch.open` answers for a read, less the handle id, which stays in the isolated world with the body's port: the page's
+ * `Response` is built from these fields alone. Plain data from the main process, checked again by `main-world-fetch.ts`.
+ */
+export interface MainWorldFetchHead {
+  readonly status: number
+  readonly statusText: string
+  readonly headers: ReadonlyArray<readonly [string, string]>
+  readonly url: string
+  readonly redirected: boolean
+  readonly checked: boolean
+  readonly hasBody: boolean
+}
+
+/** What a page's call may say to `fetch.open`: the address, and the two options it may choose. Built in the main world from copied fields. */
+export interface MainWorldFetchPayload {
+  readonly input: string
+  readonly method?: 'GET' | 'HEAD'
+  readonly range?: string
+}
+
+/**
+ * What ./fetch.ts's `fetchOpen` resolves to: the head and, when the read has a body, the closures of its read half. The port itself
+ * stays in the isolated world. Without a body `onData`, `onReadEnd`, `reportConsumed` and `cancel` do nothing.
+ */
+export interface MainWorldFetchBridge {
+  readonly head: MainWorldFetchHead
+  readonly onData: (cb: (chunk: Uint8Array) => void) => void
+  readonly onReadEnd: (cb: (code: OrivonErrorCode | undefined, platformCode?: string) => void) => void
+  readonly reportConsumed: (bytesConsumed: number) => void
+  /** Gives the body up: closes its port, which stops the browser's pump and ends the read. Never throws. */
+  readonly cancel: () => void
+}
+
 export interface OrivonLimits {
   readonly readWindowBytes: number
   readonly writeWindowBytes: number
@@ -287,6 +321,8 @@ export interface MainWorldBridge {
   useStream: (code: string, fn: string, args: readonly unknown[]) => StreamSource
   /** `orivon.pay`: asks for a payment and follows it. `PaymentRequest` is copied field by field in the main world before it crosses. */
   payRequest: (request: PaymentRequest) => Promise<MainWorldPayBridge>
+  /** `orivon.fetch`: opens a read. `onAbandon` registers the page's withdrawal (its `AbortSignal` cannot cross), which sends `net.cancel` for the pending open. */
+  fetchOpen: (payload: MainWorldFetchPayload, onAbandon?: (listener: () => void) => void) => Promise<MainWorldFetchBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
 }

@@ -201,8 +201,8 @@ names, and the `.localhost` namespace with them. The host lists of `connect.ts` 
 names the hosts it may reach, and a rule that names none needs no pattern grammar.
 
 **[`principal.ts`](principal.ts)'s `integrationNetKey` is the one place a principal becomes a key, and only the
-network path asks it.** The broker's shared origin key (`isolationKeyFromUrl`) never answers for a principal, so the
-capabilities that read it (`fs`, `id`, `secrets`, `web`, `embed`, `trust`) refuse one with `internal`. Widening that key
+network path asks it.** The broker's shared origin key (`isolationKeyFromUrl`) never answers for a principal, so every
+capability that reads it, the net path aside, refuses one with `internal`. Widening that key
 would hand an integration every one of them at once; `integrationNetKey` is read only by the net path
 (`../capabilities/egress-callers.ts`) and by the handle table's key; every other capability derives its key through the
 broker's `canonical` first, which refuses a principal, so the net path is the only place a principal holds anything.

@@ -10,6 +10,9 @@ import type { Capabilities, CapabilityKind, FsCapability, IdCapability, NetCapab
 import { hidFilterToPattern } from './hid-pattern.js'
 import type { PatternSet } from './update.js'
 
+/** The kinds whose declaration is the key alone: `"fetch": {}` declares `fetch`, where `trust: {}` declares nothing. */
+const PRESENCE_ONLY_KINDS = ['fs', 'id', 'secrets', 'fetch'] as const
+
 /**
  * update.ts's own convention (its PatternSet doc comment): a capability KIND
  * present in the result, with an EMPTY array, means "requested, and this
@@ -48,16 +51,14 @@ export function patternSetFromCapabilities (capabilities: Capabilities): Pattern
   const secureConnect = capabilities.net?.https?.connect
   if (secureConnect !== undefined) set['https.connect'] = secureConnect
 
-  // Presence alone is the signal for fs/id/secrets -- none carries a pattern
+  // Presence alone is the signal for fs/id/secrets/fetch -- none carries a pattern
   // of its own (manifest.ts's FsCapability/IdCapability/SecretsCapability),
   // so an empty array is the correct "requested" value, not a placeholder
   // for a missing field. `secrets` (ADR-0033) follows `id`'s own precedent:
   // requireGrantedCurve (../capabilities/id.js) re-checks the live manifest
   // for what an empty-patterns `id` grant actually authorises, and
   // capabilities/secrets.ts needs nothing narrower than presence either.
-  if (capabilities.fs !== undefined) set.fs = []
-  if (capabilities.id !== undefined) set.id = []
-  if (capabilities.secrets !== undefined) set.secrets = []
+  for (const kind of PRESENCE_ONLY_KINDS) if (capabilities[kind] !== undefined) set[kind] = []
   // `trust.score` (ADR-0058) is presence-only too, and `trust: {}` declares nothing.
   if (capabilities.trust?.score === true) set['trust.score'] = []
   // `integrations.list` and `install.id` are presence-only the same way.

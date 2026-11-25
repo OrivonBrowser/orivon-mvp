@@ -1,4 +1,4 @@
-// What a request connected to, judged before its page is read. The fence of `target.ts` judges the addresses a name resolves to; the network stack then
+// What a request connected to, judged before its page is read. The fence of `address-fence.ts` judges the addresses a name resolves to; the network stack then
 // resolves the name again for the request, and a name whose answer changes between the two (a record with no lifetime) can pass the first and connect to
 // this computer or a local network in the second. The browser reports the address each response came from, and this judges it with the same rule as the
 // fence: a response that came from anywhere but a public address is cancelled unread and the read is `unavailable`. A request that leaves by a proxy is
@@ -6,13 +6,13 @@
 // pinned road the browser's report is the proxy's address and says nothing, so the request is made by the caller's own send and this watches what the pinned
 // endpoint connected to instead (`watchPinned`): the address it was pinned to, and no other.
 // A caller whose request carries a credential also gives `reach`, the lookup of the name, which runs before anything is sent on the road that leaves by the server.
-// Electron-free: what reports an address, the road of a request and the lookup are handed in by the installers (`install-web-fetch.ts`, `../../route/install-hosted-roads.ts`).
+// Electron-free: what reports an address, the road of a request and the lookup are handed in by the installers (`session-ledger.ts`,
+// `../../standards/install-web-fetch.ts`, `../install-hosted-roads.ts`).
 import { canonicalAddress, isPublicUnicast } from '../../../broker/policy/address.js'
-import type { PinnedEndpoint } from '../../route/name-relay/pinned-endpoint.js'
-import type { OwnFetch } from '../../route/own-requests.js'
-import type { ReadOutcome } from './fetch-record.js'
+import type { PinnedEndpoint } from '../name-relay/pinned-endpoint.js'
+import type { OwnFetch } from '../own-requests.js'
+import type { ReachRefusal } from './address-fence.js'
 import type { ReadRoad } from './proxy-road.js'
-import type { ReachRefusal } from './target.js'
 
 /** How long a response waits for the browser to say where it came from, before it is taken as not said. */
 const OBSERVE_MS = 3_000
@@ -111,9 +111,12 @@ export function createConnectLedger ({ attach, standsFor, waitMs = OBSERVE_MS }:
   }
 }
 
+/** `connected-inside`: a response came from an address that is not public. `unobserved`: the browser could not say where it came from. */
+export type ConnectedOutcome = 'connected-inside' | 'unobserved'
+
 /** The request connected to an address the person's own computer or network holds, or the browser could not say where it connected: raised in place of the response, which is cancelled unread. */
 export class ConnectedInside extends Error {
-  constructor (readonly outcome: Extract<ReadOutcome, 'connected-inside' | 'unobserved'>) {
+  constructor (readonly outcome: ConnectedOutcome) {
     super(outcome)
     this.name = 'ConnectedInside'
   }

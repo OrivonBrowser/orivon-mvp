@@ -99,7 +99,7 @@ export interface PhaseOptions {
 
 /** One run of the shell on the rig, with the verifier host listening. */
 export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme }: PhaseOptions): Promise<ElectronApplication> {
-  const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') || target.startsWith('eth://') ? target : `ipfs://${rig.gateway.roots[target]!}`
+  const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') || target.startsWith('eth://') || target.startsWith('bzz://') ? target : `ipfs://${rig.gateway.roots[target]!}`
   const ownedBy = (name: string, records: string | Record<string, string>): string | Record<string, string> => {
     const owner = owners[name]
     return owner === undefined ? records : { ...(typeof records === 'string' ? { contenthash: records } : records), owner }
