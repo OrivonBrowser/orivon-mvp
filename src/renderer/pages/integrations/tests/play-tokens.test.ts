@@ -1,12 +1,14 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 // The colours of the index are tokens in shared/play-tokens.css, in both themes. Every pair of text and background the stylesheet puts together is held to 4.5:1 (3:1 for a
 // glyph), so a token changed later cannot make a word unreadable in one theme and go unnoticed. Settings' sidebar draws in the shell's tokens, held to the same bar below.
+// test:changed reads src/renderer/pages/integrations/ src/renderer/pages/shared/play-tokens.css
 const PLAY = readFileSync(new URL('../play.css', import.meta.url), 'utf8')
 const SIDEBAR = readFileSync(new URL('../../settings/sidebar.css', import.meta.url), 'utf8')
 const TOKENS = readFileSync(new URL('../../shared/play-tokens.css', import.meta.url), 'utf8')
 const SHELL = readFileSync(new URL('../../shared/tokens.css', import.meta.url), 'utf8')
+const INDEX_SHEETS = readdirSync(new URL('..', import.meta.url)).filter((name) => name.endsWith('.css')).map((name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8'))
 
 /** The custom properties a block declares. */
 const declared = (block: string): Record<string, string> =>
@@ -71,6 +73,10 @@ describe.each([['light', light], ['dark', dark]] as const)('the colours of the i
     expect(ratio(token('--pwo-onacc'), token('--pwo-acc'))).toBeGreaterThanOrEqual(4.5)
   })
 
+  it('shows the amber of an item that needs attention on the panel and on a raised card at 3:1', () => {
+    for (const surface of surfaces.slice(0, 2)) expect(ratio(token('--pwo-amber'), token(surface)), surface).toBeGreaterThanOrEqual(3)
+  })
+
   it('shows the accent glyph of a tile on its well, and the edge of a card against the page, at 3:1', () => {
     expect(ratio(token('--pwo-acc'), token('--pwo-well'))).toBeGreaterThanOrEqual(3)
     for (const background of page) expect(ratio(token('--pwo-acc'), token(background)), background).toBeGreaterThanOrEqual(3)
@@ -97,6 +103,17 @@ describe('where the tokens are declared', () => {
     for (const sheet of [PLAY, SIDEBAR]) {
       expect(sheet).toContain("@import '../shared/play-tokens.css';")
       expect(sheet).not.toMatch(/--pwo-[\w-]+\s*:/)
+    }
+  })
+
+  it('declares, in both themes, every token the index\'s stylesheets read', () => {
+    // An undeclared token draws nothing and fails no other check: a warning loses its colour and still reads.
+    const read = new Set(INDEX_SHEETS.flatMap((sheet) => [...sheet.matchAll(/var\((--pwo-[\w-]+)/g)].map((each) => each[1] as string)))
+    read.delete('--pwo-cond')
+    expect(read.size).toBeGreaterThan(0)
+    for (const name of read) {
+      expect(Object.keys(declared(blockOf(TOKENS, SCOPE))), `${name} in the light theme`).toContain(name)
+      expect(Object.keys(darkOf(TOKENS, SCOPE)), `${name} in the dark theme`).toContain(name)
     }
   })
 
