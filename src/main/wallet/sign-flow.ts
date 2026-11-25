@@ -233,7 +233,8 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
     } else verdict = fail('closed', 'the page that asked has left')
     return verdict
   }
-  const stopped = new Promise<never>((_resolve, reject) => { working.signal.addEventListener('abort', () => { reject(endOfWork()) }, { once: true }) })
+  // A line the log cannot take is the call's failure: thrown inside a listener it would be an error nobody catches.
+  const stopped = new Promise<never>((_resolve, reject) => { working.signal.addEventListener('abort', () => { try { reject(endOfWork()) } catch (error) { reject(error) } }, { once: true }) })
   stopped.catch(() => {})
   // Whatever the Account is still asked for this call (its key before the signature, a key an answer is checked against) ends with the work, not later.
   working.signal.addEventListener('abort', () => { session.stop?.() }, { once: true })
@@ -252,7 +253,7 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
       if (over) return
       interruption ??= by
       working.abort()
-    })
+    }).catch((error: unknown) => { console.error('[wallet] the sheet\'s interruption could not end the work:', error) })
     const afterConfirm = async (): Promise<T> => {
       uncut()
       if (place.kind === 'tab' && !place.stillOn()) throw fail('closed', 'the page that asked has left')

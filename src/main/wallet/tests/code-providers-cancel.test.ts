@@ -60,6 +60,21 @@ describe('Cancel while the Account signs', () => {
     expect(sheet.failures).toEqual([])
   })
 
+  it('still answers the page when the log cannot take the line of the Cancel: the failure is the call\'s, never an error nobody catches', async () => {
+    const fixture = await walletFixture()
+    const held = await holdSignature(fixture)
+    const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
+    const sheet = await nextSheet(fixture)
+    sheet.answer('confirm')
+    for (let turn = 0; turn < 100 && held.scope() === undefined; turn += 1) await later()
+    vi.spyOn(fixture.log, 'append').mockImplementationOnce(() => { throw new Error('the log cannot be written') })
+
+    sheet.interrupt('cancel')
+
+    expect(await codeOf(asked)).toBe('unavailable')
+    expect(held.scope()?.signal?.aborted).toBe(true)
+  })
+
   it('ends a private message\'s call the same way', async () => {
     const fixture = await walletFixture()
     let scope: CallScope | undefined
