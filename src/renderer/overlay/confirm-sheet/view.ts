@@ -181,6 +181,15 @@ export const REJECT_LABEL = 'Reject'
 /** The word on the button that stops the Account's work once the sheet waits for it. */
 export const CANCEL_LABEL = 'Cancel'
 
+/**
+ * What Escape does on the sheet. While the Account works it is the person's Cancel when the sheet offers one, so a key reaches what a click does, and nothing when it
+ * does not, so the sheet and the wash behind it never leave the screen with the answer still to come. In every other phase the overlay's own Escape closes the sheet as Reject.
+ */
+export function escapeOn (view: Pick<ConfirmView, 'phase' | 'cancellable'> | undefined): 'cancel' | 'keep' | 'close' {
+  if (view?.phase !== 'waiting') return 'close'
+  return view.cancellable === true ? 'cancel' : 'keep'
+}
+
 /** The line over the buttons: it names the two that answer by the words they wear, so it can never send the person to a button that is not there. */
 export function answerNote (view: Pick<ConfirmView, 'confirmLabel'>): string {
   return `Only ${REJECT_LABEL} and ${view.confirmLabel} here answer`

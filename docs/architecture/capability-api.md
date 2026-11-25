@@ -822,7 +822,7 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
   What a page is owed is kept per tab, at most one event of each name, and dropped when the tab goes to another document.
   `chainChanged` has no source while the provider serves mainnet alone.
 - **Time.** No time of the browser's ends a request: a question waits for the person, and a signature for the person and then the
-  Account, for as long as each takes. The request ends when it is answered, when the page leaves, or when the person presses Cancel on
+  Account, for as long as each takes. The request ends when it is answered, when the page leaves, or when the person presses Cancel (or Escape) on
   the sheet while the Account works (4001, as a Reject). A read the request makes keeps the deadline of the function that reads it.
 - **Errors.** A call that fails for the browser's own reason maps to the nearest EIP-1193 error: a Reject, a Cancel, a decline or a closed
   question is 4001, too many calls in flight is -32005, a provider that has gone is 4900, and anything else is -32603 with no detail.

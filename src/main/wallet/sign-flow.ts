@@ -235,6 +235,8 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
   }
   const stopped = new Promise<never>((_resolve, reject) => { working.signal.addEventListener('abort', () => { reject(endOfWork()) }, { once: true }) })
   stopped.catch(() => {})
+  // Whatever the Account is still asked for this call (its key before the signature, a key an answer is checked against) ends with the work, not later.
+  working.signal.addEventListener('abort', () => { session.stop?.() }, { once: true })
   /** Throws when the person cut the work short or the page left; the call ending has its own checks, which are where they always were. */
   const uncut = (): void => { if (working.signal.aborted) throw endOfWork() }
   try {

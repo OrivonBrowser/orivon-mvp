@@ -417,11 +417,15 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     stream: (call: UseCall, abandoned: AbortSignal) => routeStream(call.caller, call.code, call.fn, call.args, call, abandoned, false)
   }
 
-  /** The context of a call the browser's own code makes: a fresh chain, or one level inside the call `options.parent` is, with what is left of its time. */
+  /**
+   * The context of a call the browser's own code makes: a fresh chain, or one level inside the call `options.parent` is, with what is left of its time. A function that
+   * declares no deadline is ended by the signal of the call; a call that carries none is given the longest a call may take, so a caller that forgot it is bounded.
+   */
   function internalContext (principal: Principal, found: Declared, options: InternalCallOptions): CallContext {
     const started = now()
+    const unended = !found.streams && found.deadlineMs === undefined && options.signal === undefined
     if (options.parent === undefined) {
-      const context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane)
+      const context = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane)
       if (options.progress !== undefined) lines.set(context, options.progress)
       if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
@@ -430,7 +434,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (parent === undefined) throw fail('invalid', wordsFor('invalid'))
     const next = nested(parent, principal, started)
     if (!next.ok) throw fail(next.code, wordsFor(next.code))
-    const own = found.streams ? USE_LIMITS.maxStreamMs : found.deadlineMs === undefined ? NO_DEADLINE : Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)
+    const own = found.streams ? USE_LIMITS.maxStreamMs : found.deadlineMs === undefined ? unended ? USE_LIMITS.maxCallMs : NO_DEADLINE : Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)
     const context = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + own) }
     if (options.onWork !== undefined) watchers.set(context, options.onWork)
     return context

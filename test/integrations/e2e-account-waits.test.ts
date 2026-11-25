@@ -1,7 +1,7 @@
 // A wallet call that an Account takes its time over, in the real shell. The browser puts no time of its own on it: an installed Account that answers
 // more than a minute after the person confirmed (longer than any call that has a deadline may take) gives the page its signature and is not marked
-// failing; and while the Account works the sheet offers Cancel, which refuses the page as Reject does (error 4001 for `window.ethereum`), tells the
-// Account's own page that the call is over, and closes the sheet.
+// failing; and while the Account works the sheet offers Cancel (Escape does the same), which refuses the page as Reject does (error 4001 for
+// `window.ethereum`), tells the Account's own page that the call is over, and closes the sheet.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-waits.test.ts
 import { mkdirSync } from 'node:fs'
@@ -60,6 +60,43 @@ async function cancelOffered (sheet: Page): Promise<boolean> {
 
 const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed by an Account that takes its time' }
 
+/** What a page call that was started and may still be running tells: whether it ended, and how. */
+interface PageCall<T> {
+  readonly ended: () => Promise<boolean>
+  readonly result: () => Promise<{ readonly ok: true, readonly value: T } | { readonly ok: false, readonly code: string }>
+}
+
+let startedInPage = 0
+
+/**
+ * Starts `fn` in the page as a script the page loaded itself and returns at once; `result` waits for it as long as the test does. The harness's own page call gives up after
+ * 30 seconds, which is shorter than the Account takes here, and a call that ends by its time is exactly what this spec must not do.
+ */
+async function startInPage<T> (server: AppServer, view: Page, fn: (...args: never[]) => Promise<T>, ...args: readonly unknown[]): Promise<PageCall<T>> {
+  const marker = `__accountWaits${String(startedInPage++)}`
+  server.setAsPageScript(`(async () => {
+    try {
+      const fn = (${fn.toString()})
+      window['${marker}'] = { ok: true, value: await fn(${args.map((arg) => JSON.stringify(arg)).join(', ')}) }
+    } catch (error) {
+      window['${marker}'] = { ok: false, code: error && typeof error === 'object' && typeof error.code === 'string' ? error.code : String(error) }
+    }
+  })()`)
+  await view.evaluate(({ url, name }: { url: string, name: string }) => {
+    const script = document.createElement('script')
+    script.src = `${url}?asPage=${encodeURIComponent(name)}`
+    document.head.appendChild(script)
+  }, { url: `${server.origin}/__as-page-script.js`, name: marker })
+  const read = async (): Promise<unknown> => await view.evaluate((name: string) => (window as unknown as Record<string, unknown>)[name], marker)
+  return {
+    ended: async () => (await read()) !== undefined,
+    result: async () => {
+      await view.waitForFunction((name: string) => (window as unknown as Record<string, unknown>)[name] !== undefined, marker, { timeout: SLOW_ANSWER_MS + 60_000, polling: 100 })
+      return await read() as Awaited<ReturnType<PageCall<T>['result']>>
+    }
+  }
+}
+
 it('[app:wallet-call-waits-as-long-as-the-account-takes] gives the page the signature of an Account that answers more than a minute after Confirm, with the sheet waiting and offering Cancel all along, and does not mark the Account failing', async () => {
   const installed = await installFrom(app, KEYS_ORIGIN, ['keys'])
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
@@ -79,8 +116,12 @@ it('[app:wallet-call-waits-as-long-as-the-account-takes] gives the page the sign
   const key = ((await connecting).steps[0] as { value: { hex: string } }).value.hex
 
   await misbehave(app, KEYS_PRINCIPAL, { holdMs: SLOW_ANSWER_MS })
-  let settled = false
-  const signing = steps([{ fn: 'signEvent', args: [event] }]).finally(() => { settled = true })
+  const signing = await startInPage(server, view, async (asked: string, groups: string[], given: unknown) => {
+    const orivon = (window as unknown as { orivon: { use: (code: string, options?: unknown) => Promise<Record<string, (...args: unknown[]) => Promise<unknown>> | null> } }).orivon
+    const handle = await orivon.use(asked, { groups })
+    if (handle === null) throw new Error('the page was given no handle')
+    return await handle['signEvent']?.(given) as { pubkey: string, id: string, sig: string }
+  }, 'NOSTR_0_1', ['public-key', 'sign'], event)
   const sheet = await waitConfirm(app)
   expect((await readConfirm(sheet)).payloadRows.join(' ')).toContain('signed by an Account that takes its time')
   await pressConfirm(sheet)
@@ -90,14 +131,13 @@ it('[app:wallet-call-waits-as-long-as-the-account-takes] gives the page the sign
   await shoot(sheet, 'account-waits-cancel-at-start')
 
   await delay(LONGER_THAN_ANY_DEADLINE_MS - (Date.now() - asked))
-  expect(settled, 'the call ended before the Account answered').toBe(false)
+  expect(await signing.ended(), 'the call ended before the Account answered').toBe(false)
   expect(await cancelOffered(sheet)).toBe(true)
   await shoot(sheet, 'account-waits-cancel-after-a-minute')
 
-  const done = await signing
+  const signed = await signing.result()
   expect(Date.now() - asked).toBeGreaterThanOrEqual(SLOW_ANSWER_MS - 2_000)
-  const signed = done.steps[0] as { ok: boolean, value: { pubkey: string, id: string, sig: string } }
-  expect(signed.ok, JSON.stringify(done)).toBe(true)
+  if (!signed.ok) throw new Error(`the page was refused: ${signed.code}`)
   expect(signed.value.pubkey).toBe(key)
   expect(verifies(signed.value.sig, signed.value.id, signed.value.pubkey)).toBe(true)
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
@@ -107,7 +147,7 @@ it('[app:wallet-call-waits-as-long-as-the-account-takes] gives the page the sign
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS + SLOW_ANSWER_MS)
 
-it('[app:wallet-cancel-while-the-account-works] refuses a dApp\'s personal_sign with 4001 when the person presses Cancel after Confirm, and the Account\'s page is told the call is over', async () => {
+it('[app:wallet-cancel-while-the-account-works] refuses a dApp\'s personal_sign with 4001 when the person presses Cancel or Escape after Confirm, and the Account\'s page is told the call is over', async () => {
   const installed = await installFrom(app, WAIT_ORIGIN, ['keys'])
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
   await accountState(app, WAIT_PRINCIPAL)
@@ -140,6 +180,18 @@ it('[app:wallet-cancel-while-the-account-works] refuses a dApp\'s personal_sign 
   expect(await signing).toEqual(refused(4001))
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
   expect(await waitFor(async () => (await accountState(app, WAIT_PRINCIPAL)).cancelled.includes('eth-personal-message'), 20_000), 'the Account was never told the call is over').toBe(true)
+
+  // The same call again, ended by the key: Escape is the person's Cancel while the Account works, and no longer keeps the sheet on screen.
+  const again = request(dapp, 'personal_sign', [`0x${Buffer.from('Log in to the exchange again').toString('hex')}`, address])
+  const second = await waitConfirm(app)
+  await pressConfirm(second)
+  const personalSigns = async (key: 'asked' | 'cancelled'): Promise<number> => (await accountState(app, WAIT_PRINCIPAL))[key].filter((each) => each === 'eth-personal-message').length
+  expect(await waitFor(async () => await personalSigns('asked') === 2, 30_000), 'the Account was never asked the second time').toBe(true)
+  expect(await waitFor(async () => await cancelOffered(second), 20_000), 'the second sheet does not offer Cancel while the Account works').toBe(true)
+  await second.keyboard.press('Escape')
+  expect(await again).toEqual(refused(4001))
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+  expect(await waitFor(async () => await personalSigns('cancelled') === 2, 20_000), 'the Account was never told the second call is over').toBe(true)
   expect(await lifetimeOf(app, WAIT_PRINCIPAL)).not.toHaveProperty('failing')
   await misbehave(app, WAIT_PRINCIPAL, { holdMs: 0 })
   expect(await noNativeDialogs(app)).toEqual([])

@@ -87,7 +87,7 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
   async function givenTo (origin: string, tools: CompatTools): Promise<GivenBitcoin> {
     const answered = await tools.call(ACCOUNTS, 'getAddresses', [])
     const first = Array.isArray(answered) && typeof answered[0] === 'string' ? answered[0] : undefined
-    const given = first === undefined ? null : await deps.site.given(origin)
+    const given = first === undefined ? null : await deps.site.given(origin, tools.abandoned)
     if (given === null || given.addresses[0]?.address !== first) throw userRejected()
     return given
   }

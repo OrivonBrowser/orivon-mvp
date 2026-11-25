@@ -15,7 +15,7 @@ import type { AccountSpecificGrants, GrantedUnder } from './account-specific-gra
 import { placeOf } from './asking-place.js'
 import { confirmAndSign } from './sign-flow.js'
 import type { SignFlowDeps } from './sign-flow.js'
-import { keyReaderOf } from './wallet-session.js'
+import { keyReaderOf, scopeOf } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 import type { WalletService } from './wallet-service.js'
 
@@ -86,7 +86,9 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
 
   async function sign (job: DoorSignJob): Promise<Uint8Array> {
     const { account, request, serves, signal } = job
-    const key = await account.provider.accountGetKey(account.accountId, { scheme: request.scheme, path: request.path })
+    const context: ProviderContext = { depth: serves.depth, deadlineAt: serves.deadlineAt, signal }
+    const { scope, stop } = scopeOf(context)
+    const key = await account.provider.accountGetKey(account.accountId, { scheme: request.scheme, path: request.path }, scope)
     if (!key.ok) throw fail('unavailable', 'the account has no key at this path')
     const session: Session = {
       parties: partiesOf(serves),
@@ -97,9 +99,10 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
       publicKey: key.publicKey,
       text: '',
       source: { accountId: account.accountId, path: request.path, scheme: request.scheme, address: '' },
-      readKey: keyReaderOf(account.provider, account.accountId)
+      readKey: keyReaderOf(account.provider, account.accountId, scope),
+      scope,
+      stop
     }
-    const context: ProviderContext = { depth: serves.depth, deadlineAt: serves.deadlineAt, signal }
     // No decoder of a site's own coin is run at the moment of a signature, so the request is rated severe and its bytes are shown as they are.
     // The site's own code receives the answer, so the wallet judges it first: a signature of the digest by the key read above, and nothing else.
     const signature = await confirmAndSign(

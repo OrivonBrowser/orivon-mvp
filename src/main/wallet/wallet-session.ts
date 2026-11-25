@@ -4,7 +4,7 @@
 import { fail } from '../../broker/errors.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
-import type { AccountProvider } from '../../wallet/account.js'
+import type { AccountProvider, CallScope } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
 import type { ReadKey } from '../../wallet/btc/own-scripts.js'
@@ -29,12 +29,25 @@ export interface Session {
   readonly source: SigningSource
   /** The public key the Account gives at a scheme and path, which the wallet pins; null when it gives none. */
   readonly readKey: ReadKey
+  /** What every question this call puts to the Account is asked in: the call it serves, and a signal `stop` fires. */
+  readonly scope?: CallScope
+  /** Ends every question in `scope` that is still waiting: the person's Cancel on the sheet, or the page leaving. */
+  readonly stop?: () => void
 }
 
-/** The keys of `account`, one reader for whatever the wallet needs to know of them: which scripts are the person's, and whether an answer was signed by them. */
-export function keyReaderOf (account: AccountProvider, accountId: string): ReadKey {
+/** The scope of the questions one call puts to an Account: they end with the call, and `stop` ends them sooner. */
+export function scopeOf (context: ProviderContext): { readonly scope: CallScope, readonly stop: () => void } {
+  const ended = new AbortController()
+  return { scope: { serving: context, signal: ended.signal }, stop: () => { ended.abort() } }
+}
+
+/**
+ * The keys of `account`, one reader for whatever the wallet needs to know of them: which scripts are the person's, and whether an answer was signed by them.
+ * A reader made for a call asks in that call's `scope`, so it ends with the call; one made for nobody is ended by the router's longest call alone.
+ */
+export function keyReaderOf (account: AccountProvider, accountId: string, scope?: CallScope): ReadKey {
   return async (scheme, path) => {
-    const key = await account.accountGetKey(accountId, { scheme, path }).catch(() => null)
+    const key = await account.accountGetKey(accountId, { scheme, path }, scope).catch(() => null)
     return key?.ok === true ? key.publicKey : null
   }
 }
@@ -102,7 +115,8 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
   const { address } = found
   const account = deps.service.accountOf(address.accountEntryId)
   if (account === undefined) throw fail('unavailable', 'no provider can answer this call now')
-  const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, { serving: context })
+  const { scope, stop } = scopeOf(context)
+  const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, scope)
   mustBeWanted(context)
   if (!key.ok) {
     if (key.reason === 'needs-setup') {
@@ -123,14 +137,16 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
     publicKey: key.publicKey,
     text,
     source: { accountId: address.accountId, path: address.path, scheme: address.scheme, address: text },
-    readKey: keyReaderOf(account, address.accountId)
+    readKey: keyReaderOf(account, address.accountId, scope),
+    scope,
+    stop
   }
 }
 
 /** Whether the Account still holds the same key at the path the person confirmed: `needs-setup` when it answers that it cannot be trusted with a key now. */
-export async function heldKeyState (session: Session): Promise<'same' | 'changed' | 'needs-setup'> {
+export async function heldKeyState (session: Pick<Session, 'address' | 'account' | 'publicKey' | 'scope'>): Promise<'same' | 'changed' | 'needs-setup'> {
   const { address } = session
-  const key = await session.account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
+  const key = await session.account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, session.scope).catch(() => null)
   if (key !== null && !key.ok && key.reason === 'needs-setup') return 'needs-setup'
   return key !== null && key.ok && key.publicKey.length === session.publicKey.length && key.publicKey.every((byte, at) => byte === session.publicKey[at]) ? 'same' : 'changed'
 }

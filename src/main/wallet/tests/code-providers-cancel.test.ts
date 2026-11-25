@@ -1,6 +1,6 @@
 // The person's Cancel on the sheet that waits for the Account, through the wallet's real providers: the call is refused as Reject refuses it, the Account's call is
 // ended, and an answer that comes after is dropped before the wallet's check or the Crypto's finish can read it, so a wrong one costs the Account nothing.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { CallScope, SignResult } from '../../../wallet/account.js'
 import { codeOf, nextSheet, walletFixture } from './wallet-fixture.js'
 
@@ -77,6 +77,54 @@ describe('Cancel while the Account signs', () => {
     expect(await codeOf(asked)).toBe('denied')
     expect(scope?.signal?.aborted).toBe(true)
     expect(fixture.log.recent()[0]).toMatchObject({ kind: 'cipher', outcome: 'rejected' })
+  })
+})
+
+describe('Cancel while the Account answers a question that comes before the signature', () => {
+  /** Has the Account's next read of its key wait for ever, as an Account that waits for a person does, and remembers the scope it was asked in. */
+  function holdKeyRead (fixture: Awaited<ReturnType<typeof walletFixture>>): { readonly scope: () => CallScope | undefined, readonly asked: () => boolean } {
+    let scope: CallScope | undefined
+    let asked = false
+    vi.spyOn(fixture.account, 'accountGetKey').mockImplementationOnce(async (_id, _request, given) => {
+      asked = true
+      scope = given
+      return await new Promise(() => {})
+    })
+    return { scope: () => scope, asked: () => asked }
+  }
+
+  it('ends the look at the confirmed key, and refuses the page as Reject does', async () => {
+    const fixture = await walletFixture()
+    const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
+    const sheet = await nextSheet(fixture)
+    const held = holdKeyRead(fixture)
+    sheet.answer('confirm')
+    for (let turn = 0; turn < 100 && !held.asked(); turn += 1) await later()
+    expect(held.asked(), 'the Account was asked for its key after Confirm').toBe(true)
+    expect(held.scope()?.signal?.aborted, 'the question carries a signal the flow can end').toBe(false)
+
+    sheet.interrupt('cancel')
+
+    expect(await codeOf(asked)).toBe('denied')
+    expect(held.scope()?.signal?.aborted).toBe(true)
+    expect(fixture.operate).not.toHaveBeenCalled()
+    expect(fixture.log.recent()).toHaveLength(1)
+    expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', outcome: 'rejected' })
+  })
+
+  it('ends it as closed when the page leaves, and logs nothing', async () => {
+    const fixture = await walletFixture()
+    const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
+    const sheet = await nextSheet(fixture)
+    const held = holdKeyRead(fixture)
+    sheet.answer('confirm')
+    for (let turn = 0; turn < 100 && !held.asked(); turn += 1) await later()
+
+    sheet.interrupt('gone')
+
+    expect(await codeOf(asked)).toBe('closed')
+    expect(held.scope()?.signal?.aborted).toBe(true)
+    expect(fixture.log.recent()).toEqual([])
   })
 })
 

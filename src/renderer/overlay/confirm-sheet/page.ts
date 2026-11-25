@@ -13,7 +13,7 @@ import { explainBlock } from './explain-view.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { seriesBody } from './series-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asStrip, CANCEL_LABEL, confirmButtonText, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asStrip, CANCEL_LABEL, confirmButtonText, escapeOn, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -137,8 +137,14 @@ export const confirmSheetPage: OverlayPage = {
     root.setAttribute('role', 'alertdialog')
     root.setAttribute('aria-modal', 'true')
     content.append(root)
-    // The answer is given and the account is signing: Escape must not take the sheet, and the wash with it, off the screen.
-    root.addEventListener('keydown', (event) => { if (event.key === 'Escape' && showing?.phase === 'waiting') event.preventDefault() })
+    // The answer is given and the account is working: Escape is the person's Cancel when the sheet offers one, and never takes the sheet, and the wash with it, off the screen.
+    root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return
+      const does = escapeOn(showing)
+      if (does === 'close') return
+      event.preventDefault()
+      if (does === 'cancel' && showing !== undefined) cancelWork(showing.id)
+    })
     // With a panel in the body the next view after this one is the panel, which Chromium would hand a Tab at the last button: Tab wraps among
     // the sheet's own buttons instead, and the panel is reached by a click.
     root.addEventListener('keydown', (event) => {

@@ -15,7 +15,8 @@ every function that streams, and a deadline that is present is bound as before, 
 
 What ends a call that has no deadline, and nothing else does:
 
-- **The person**, by the Cancel of the sheet that shows the call, by revoking the grant, or by closing the tab or the browser.
+- **The person**, by the Cancel of the sheet that shows the call (the Escape key does the same while the Account works), by
+  revoking the grant, or by closing the tab or the browser.
 - **The page that asked**, by leaving or by cancelling.
 - **The Account**, by answering, or by refusing with whatever code and words its own logic gives, `'timeout'` included.
   A refusal that says `'timeout'` is the Account's own account of itself, and the router passes it on as it is.
@@ -51,6 +52,15 @@ that waits for a device is not cut short by a read it makes on the way, and a re
 code while its asker waits. When its asker leaves, the place is kept for the longest a call may take and then freed, for a
 provider that ignores the asker leaving. The place is not kept for ever.
 
+**What every question to an Account carries.** The signal of a call is what ends it, so every question the browser puts to
+an Account for a sign flow or for a page's call carries the signal of that flow or call: the key read when the call opens,
+the look at the key after Confirm, the reads an answer is checked against, a site's key read through the account door, a
+vault Account's answer to the password code, a payment's fresh address. The person's Cancel, the page leaving and the tab
+closing end all of them at once. A question the browser asks for nobody (an address listed for a page of the wallet, a
+background check, the payments' own reads) carries no signal, and the router bounds it structurally: a call to a function
+with no deadline that carries no signal is given the longest a call may take, whoever forgot the signal, so it can never
+hold a place, a sheet or a nonce for ever.
+
 **Waits inside a function that have their own bounds.** A function with no deadline is free of the browser's clock, not of
 every wait: the reads it makes of the chain, and the wait for a transaction to be seen after it was sent, are bound by
 their own limits (the change of a name's record stops waiting for the receipt a minute after it sent the transaction and
@@ -68,7 +78,7 @@ answers `sent`, with the hash). A component that is asked for such a call has it
   of each code, the functions whose module gives no deadline, and the page sends no budget for those alone. Whatever the
   page sends, the broker applies the function's own deadline from the module, so a page that sends none for a function
   that has one still meets that deadline.
-- **The sheet has a Cancel while the Account works.** The person's Cancel refuses the call as a Reject does (4001 for
+- **The sheet has a Cancel while the Account works, and Escape is that Cancel.** The person's Cancel refuses the call as a Reject does (4001 for
   `window.ethereum`), the signing log records a rejection, the integration that serves the Account is told the call is
   cancelled, and an answer that comes after it is never passed on, never judged and never counted against the Account. A
   sheet shows it only when its caller asks for it: a payment's sheet and the others keep the buttons they have.
