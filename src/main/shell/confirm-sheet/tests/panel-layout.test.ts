@@ -47,6 +47,52 @@ describe('the band the asker and the facts take', () => {
   })
 })
 
+describe('the band is counted from what the page draws, line by line', () => {
+  const facts = (over: Partial<typeof SPEC.facts>): typeof SPEC => ({ ...SPEC, facts: { ...SPEC.facts, ...over } })
+  const message = facts({ headline: 'Sign a message', rows: [{ label: 'Message', value: '"hello from the site"', payload: true }] })
+  const HEAD = 26 + 21 + 2 + 19
+  const FLOOR = 120
+  const GAP_BELOW = 8
+
+  it('is the head, the facts at their floor and the gap under them for a one-line message, which the page draws in exactly that', () => {
+    // The facts hold 110 pixels of lines and boxes, and the band keeps them 120 tall.
+    expect(topBand(message)).toBe(HEAD + FLOOR + GAP_BELOW)
+    expect(topBand(facts({ rows: [] }))).toBe(HEAD + FLOOR + GAP_BELOW)
+  })
+
+  it('counts the facts above their floor as their lines, gaps and boxes: a chip, two lines of the shell\'s and a payload\'s box', () => {
+    const transaction = facts({ chips: [{ kind: 'caution', text: 'New address' }], rows: [{ label: 'Network', value: 'Ethereum' }, { label: 'Fee', value: '0.0004 ETH' }, { label: 'Memo', value: 'coffee', payload: true }] })
+    const natural = 24 + 22 + (10 + 22) + (10 + 2 * 18 + 4) + (10 + 39 + 15)
+    expect(natural).toBeGreaterThan(FLOOR)
+    expect(topBand(transaction)).toBe(HEAD + natural + GAP_BELOW)
+  })
+
+  it('draws the lines of what came out of the request shorter than the shell\'s own, in their own box', () => {
+    const rows = (payload: boolean): typeof SPEC.facts.rows => Array.from({ length: 4 }, (_, index) => ({ label: `field ${String(index)}`, value: 'v', ...(payload ? { payload: true } : {}) }))
+    expect(topBand(facts({ rows: rows(true) }))).toBe(HEAD + 24 + 22 + 10 + 39 + 4 * 15 + 3 * 4 + GAP_BELOW)
+    expect(topBand(facts({ rows: rows(false) }))).toBe(HEAD + 24 + 22 + 10 + 4 * 18 + 3 * 4 + GAP_BELOW)
+  })
+
+  it('counts a second row of chips with the gap between the rows, three chips to a row', () => {
+    const chips = (count: number): typeof SPEC.facts.chips => Array.from({ length: count }, (_, index) => ({ kind: 'caution' as const, text: `Chip ${String(index)}` }))
+    const rows = Array.from({ length: 4 }, (_, index) => ({ label: `field ${String(index)}`, value: 'v' }))
+    const one = topBand(facts({ chips: chips(1), rows }))
+    expect(topBand(facts({ chips: chips(3), rows }))).toBe(one)
+    expect(topBand(facts({ chips: chips(4), rows }))).toBe(one + 22 + 6)
+  })
+
+  it('counts the lines under the asker with the gap between them: the step a signature is, and whom the asker works for', () => {
+    expect(topBand({ ...message, step: 'Step 1 of 2: sign the swap' })).toBe(topBand(message) + 2 + 18)
+    expect(topBand({ ...SPEC, onBehalfOf: 'https://shop.eth', step: 'Step 1 of 2: sign the swap', facts: { headline: 'h', rows: [{ label: 'a', value: 'b' }, { label: 'c', value: 'd' }, { label: 'e', value: 'f' }, { label: 'g', value: 'h' }, { label: 'i', value: 'j' }], chips: [] } })).toBe(26 + 21 + 2 + 19 + 2 + 18 + 2 + 18 + 24 + 22 + 10 + 5 * 18 + 4 * 4 + 8)
+  })
+
+  it('draws a badge that cannot sit beside the origin on a row of its own, under the gap between the rows of the asker', () => {
+    const wide = { ...SPEC, asker: { kind: 'site' as const, origin: 'https://bisq.eth', scoreLevel: 4 as const, provider: 'A provider that names itself with a long name' } }
+    expect(headLines(wide).badge).toBe(1)
+    expect(topBand(wide)).toBe(topBand(SPEC) + 4 + 17)
+  })
+})
+
 describe('the band of a series sheet that carries a panel', () => {
   const step = (over: Record<string, unknown> = {}) => ({
     number: 1,
@@ -60,20 +106,24 @@ describe('the band of a series sheet that carries a panel', () => {
   const series = (steps: readonly ReturnType<typeof step>[], over: Record<string, unknown> = {}): typeof SPEC => ({ ...SPEC, body: { kind: 'series', steps, panel: { origin: 'https://keys.eth', path: '/panel.html' }, ...over } as never })
   const long = (): ReturnType<typeof step> => step({ facts: { headline: 'Call register(label, owner) on 0x22..22', rows: Array.from({ length: 6 }, (_, index) => ({ label: `field ${String(index)}`, value: 'v'.repeat(90), payload: true })), chips: [{ kind: 'caution', text: 'New contract' }] }, checks: ['Sent only if balanceOf on 0xAbCd...1234 still answers your address'], label: 'Reserve the name' })
 
+  // The asker and the least facts the band holds take 196 pixels of the 346 it may be, so only a step with no rows fits under its cap with the line that closes the steps.
+  const small = (number = 1): ReturnType<typeof step> => step({ number, facts: { headline: 'Call publish() on 0x4a1f...a9e1', rows: [], chips: [] } })
+
   it('holds the steps with the asker and the facts, so it is taller than the same facts alone and never past what leaves the panel its room', () => {
     const alone = topBand(SPEC)
-    const one = topBand(series([step()]))
-    const three = topBand(series([step(), step({ number: 2 }), step({ number: 3 })]))
+    const one = topBand(series([small()]))
+    const two = topBand(series([small(), small(2)]))
     expect(one).toBeGreaterThan(alone)
-    expect(three).toBeGreaterThan(one)
-    expect(three).toBeLessThanOrEqual(MAX_TOP_PX)
+    expect(one).toBeLessThan(MAX_TOP_PX)
+    expect(two).toBeGreaterThan(one)
+    expect(topBand(series([step(), step({ number: 2 }), step({ number: 3 })]))).toBe(MAX_TOP_PX)
     expect(topBand(series(Array.from({ length: 8 }, long)))).toBe(MAX_TOP_PX)
   })
 
   it('counts a longer step as more of the band, and the site\'s own words as more again', () => {
-    const plain = topBand(series([step()]))
-    expect(topBand(series([long()]))).toBeGreaterThan(plain)
-    expect(topBand(series([step()], { title: 'List my offer on the exchange' }))).toBeGreaterThan(plain)
+    const plain = topBand(series([small()]))
+    expect(topBand(series([step()]))).toBeGreaterThan(plain)
+    expect(topBand(series([small()], { title: 'List my offer on the exchange' }))).toBeGreaterThan(plain)
   })
 
   it('leaves the panel at least its least height at the least height of the sheet, whatever the steps', () => {

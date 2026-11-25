@@ -137,6 +137,23 @@ body[data-overlay='confirm-sheet'] .cs-top .cs-facts { flex: 0 1 auto; min-heigh
 /* The steps of a series that carries a panel follow the facts in this band, which scrolls as a whole: the totals keep their height (see the series rules below) and the steps
    are what the person scrolls to, never a box of their own inside a band. */
 body[data-overlay='confirm-sheet'] .cs-top .cs-series { flex: none; overflow: visible; margin: 0 18px 12px; padding-right: 0; }
+/* Every line of the head and of the facts in the band is as tall as main counts it (panel-layout.ts, BAND_CSS: a test holds the two equal), whichever font the system draws
+   with, so the band main lays for a spec is as tall as what the page draws and nothing in it scrolls while it is under its cap. */
+body[data-overlay='confirm-sheet'] .cs-top .cs-origin { line-height: 21px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-badge { line-height: 17px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-asks { line-height: 19px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-onbehalf, body[data-overlay='confirm-sheet'] .cs-top .cs-step, body[data-overlay='confirm-sheet'] .cs-top .cs-op { line-height: 18px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-headline { line-height: 22px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-risk, body[data-overlay='confirm-sheet'] .cs-top .cs-chip { line-height: 16px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-rows { line-height: 18px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-payload-rows { line-height: 15px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-payload-caption { line-height: 15px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-unprotected-line, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-agent-words { line-height: 18px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-caption, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-fn, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-params { line-height: 15px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-does { line-height: 19px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-items { line-height: 18px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-items-more, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-more, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-note { line-height: 17px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-tag { line-height: 15px; }
 body[data-overlay='confirm-sheet'] .cs-shownby { margin: 0; padding: 12px 18px 0; box-sizing: border-box; display: flex; gap: 0.4em; overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs-shownby-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 body[data-overlay='confirm-sheet'] .cs-shownby-origin { flex: none; }
