@@ -9,6 +9,8 @@ import type { NodeKind } from '../../../standards/module-format.js'
 export const NOBODY_WORDS = 'Nobody provides this yet'
 /** The words a code line gives for a code that has providers and none of them is on. */
 export const NOTHING_ON_WORDS = 'Nothing is on'
+/** The words a code line gives for a code whose providers that are on are all switched off by the person or by the run: they answer nothing. */
+export const SWITCHED_OFF_WORDS = 'Switched off'
 
 /** One code in the list at the left: what it is called, its code, and who answers a request for it. */
 export interface CodeLine {
@@ -38,11 +40,12 @@ export function providersOf (snapshot: Snapshot, group: IntegrationGroup): Integ
   return [...rowsOf(snapshot, group), ...servedRowsOf(snapshot, group)]
 }
 
-/** The words that say who answers `rows`: the first one that is on, else why none does. */
+/** The words that say who answers `rows`: the first one that is on and not switched off, else why none does. */
 export function answerOf (rows: readonly IntegrationRow[]): { readonly first: IntegrationRow | undefined, readonly words: string } {
   const first = rows.find(isTried)
   if (first !== undefined) return { first, words: first.name }
-  return { first: undefined, words: rows.length === 0 ? NOBODY_WORDS : NOTHING_ON_WORDS }
+  if (rows.length === 0) return { first: undefined, words: NOBODY_WORDS }
+  return { first: undefined, words: rows.some((row) => row.switchedOff !== undefined && row.state !== 'off' && row.turnedOff === undefined) ? SWITCHED_OFF_WORDS : NOTHING_ON_WORDS }
 }
 
 /** The code line of `group`. */

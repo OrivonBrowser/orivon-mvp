@@ -33,6 +33,7 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
   return {
     siteSummaryFor: vi.fn(async () => ({ asked: false, warning: false, missing: false })),
     addIntegration: vi.fn(async () => ({ outcome: 'installed' as const })),
+    integrationPathFor: vi.fn((origin: string, id: string) => `/integrations/entry/${encodeURIComponent(`${origin}#${id}`)}`),
     reviewPermissions: vi.fn(async () => true),
     siteInfoFor: vi.fn(async () => { throw new Error('not stubbed') }),
     inSession: vi.fn((info) => info),

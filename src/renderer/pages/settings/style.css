@@ -38,6 +38,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--wink-dim);
+  scroll-margin-top: 24px;
 }
 .section > .intro + .group-label,
 .section > h2 + .group-label { margin-top: 14px; }
@@ -148,6 +149,8 @@ details > summary { cursor: pointer; }
 .route-confirm { display: grid; gap: 8px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--waccent-wash); }
 .route-confirm p { margin: 0; overflow-wrap: anywhere; }
 .route-confirm-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+.route-notes { display: grid; gap: 6px; }
+.route-notes p { margin: 0; }
 .route-test { display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 
 .clear-data { display: grid; gap: 10px; width: 100%; max-width: 480px; }

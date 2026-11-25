@@ -109,6 +109,8 @@ export type SiteInfoCommand =
   | { type: 'walletChoice'; code: string; mode?: 'main' | 'separate'; listId?: string }
   /** Adds the integration `id` this popup's site brings (a row of `SiteInfo.brings`), asking the person in the tab that is in front. Main refuses an id the site's manifest does not list as not yet added. */
   | { type: 'addIntegration'; id: string }
+  /** Opens, in Settings, the card of the integration `id` this popup lists as added (a row of `SiteInfo.brings` with `added`), and gives the popup way. Main refuses an id the popup does not list as added. */
+  | { type: 'openIntegration'; id: string }
   /** Takes the update offered for this popup's origin: `cid` must name exactly the pending offer, and main refuses any other. */
   | { type: 'applyUpdate'; cid: string }
   /** "Open <home>": a new tab at the `domain` this origin's manifest names. No argument: main reads the name, the popup never supplies one. */
@@ -312,12 +314,18 @@ export function registerSiteInfoIpc (
       }
       case 'addIntegration': {
         // Only an integration the popup lists is added, whatever id a document sends.
-        const offered = typeof command.id === 'string' && (await controller.siteInfoFor(origin)).brings?.some((row) => row.id === command.id) === true
+        const offered = typeof command.id === 'string' && (await controller.siteInfoFor(origin)).brings?.some((row) => row.id === command.id && row.added !== true) === true
         const tab = activeWebContents()
         const reply: AddOneReply = offered
           ? await controller.addIntegration(origin, command.id, tab === undefined ? undefined : dialogCallerFor(tab))
           : { outcome: 'refused', words: 'This site does not bring that.' }
         return { ...reply, info: withRoute(await controller.siteInfoFor(origin)) } satisfies AddIntegrationResult
+      }
+      case 'openIntegration': {
+        // Only a row the popup lists as added is opened, whatever id a document sends.
+        const listed = typeof command.id === 'string' && (await controller.siteInfoFor(origin)).brings?.some((row) => row.id === command.id && row.added === true) === true
+        if (listed) openInternal('settings', controller.integrationPathFor(origin, command.id))
+        return listed
       }
       case 'revokePickedPath':
         await controller.revokePickedPath(origin, command.pickId)

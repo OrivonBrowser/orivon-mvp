@@ -2,7 +2,7 @@
 // chips of its hero in the order they stand, where "All integrations of this kind" leads and the card colour behind the
 // hero. Pure.
 import { scoreWords } from './entry-words.js'
-import { infoPathOf, tintOf } from './package-model.js'
+import { infoPathOf, tintOf, withoutMarks } from './package-model.js'
 import type { Place } from './router.js'
 import type { EntryDetail, IntegrationType, PackageCard } from './types.js'
 
@@ -12,13 +12,12 @@ export const packageOf = (cards: readonly PackageCard[], id: string): PackageCar
 
 /**
  * The card of the package that holds the integration `id` as its page draws it, as one string; '' when no package holds it. The page shows no Web3
- * mark of the package, so a card whose mark alone changed reads the same.
+ * mark of the package or of its integrations, so a card whose marks alone changed reads the same.
  */
 export function drawnCardOf (cards: readonly PackageCard[], id: string): string {
   const card = packageOf(cards, id)
   if (card === undefined) return ''
-  const { levelMark: _mark, ...drawn } = card
-  return JSON.stringify(drawn)
+  return JSON.stringify(withoutMarks(card))
 }
 
 /** The link from the hero to the package the integration is part of. */

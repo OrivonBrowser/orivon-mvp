@@ -16,16 +16,17 @@ import { partitionStoreKey } from './partition-key.js'
 import { MAX_ADD_BYTES, MAX_IMPORT_BYTES, MAX_PINS, clipMessage } from './protocol.js'
 import type { CodeFailure, CodeReply, HostConfig, HostRequest, IpfsImport, IpfsPin, TunnelRoute } from './protocol.js'
 import { allowlisted } from './egress.js'
+import { NODE_DOWN_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS, lacksWords } from './keep-words.js'
+import type { NodeFeature } from './keep-words.js'
 import type { WebFetch } from './egress.js'
 import { IPFS_NOT_TUNNELLED } from './tunnel-protocols.js'
 
-/** The node's answer to `GET /health` names what it can do beyond reading, in this header: `add,pin,car`, and `provide,ipns,sealed-keys` after them when it was started to publish, then `ipns-lifetime` when a name's record may be made valid for the time the caller names and `ipns-put` when the node keeps and puts again a record somebody else signed. */
-export const FEATURES_HEADER = 'x-orivon-node-features'
 /** The most a node's answer to a keep request is read to. */
 const MAX_ANSWER_BYTES = 1024 * 1024
 const KEEP_DEADLINE_MS = 120_000
 
-export type Feature = 'add' | 'pin' | 'car' | 'provide' | 'ipns' | 'sealed-keys' | 'ipns-lifetime' | 'ipns-put'
+/** What the node's `GET /health` names in `x-orivon-node-features` beyond reading: `add,pin,car`, and `provide,ipns,sealed-keys` after them when it was started to publish, then `ipns-lifetime` when a name's record may be made valid for the time the caller names and `ipns-put` when the node keeps and puts again a record somebody else signed. */
+export type Feature = NodeFeature
 
 /**
  * The node pins one DAG at a time for every partition and answers 429 to a second, so a site that loops pins of content nobody serves would keep
@@ -95,7 +96,7 @@ const deadlineOf = (asked: number | undefined): number => asked !== undefined &&
 export async function prepare (deps: KeepDeps, partition: string, route: TunnelRoute | undefined, features: Feature | readonly Feature[], cancelled: AbortSignal | undefined, deadlineMs?: number): Promise<Prepared | CodeReply<never>> {
   if (!CODE_PARTITION.test(partition)) return fail('refused', 'a node keeps content only in the partition of the code that asks')
   const { node } = deps
-  if (node === undefined) return fail('unavailable', 'IPFS is read from public gateways, which keep nothing: adding and keeping content need the IPFS node Orivon runs on this computer')
+  if (node === undefined) return fail('unavailable', NO_NODE_WORDS)
   const refusal = deps.routeRefusal(route)
   if (refusal !== undefined) return fail('unavailable', refusal)
   const timeout = AbortSignal.timeout(deadlineOf(deadlineMs))
@@ -104,16 +105,18 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
     await deps.link.ensure(signal)
     const health = await deps.link.reading(async (url, init) => await deps.send(url, init))(`${node.endpoint}/health`, { headers: {}, signal })
     await health.body?.cancel()
-    const advertised = (health.headers.get(FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
-    const missing = health.ok ? [features].flat().find((feature) => !advertised.includes(feature)) : [features].flat()[0]
-    if (missing !== undefined) return fail('unavailable', `this IPFS node cannot ${FEATURE_VERBS[missing]}: it does not advertise that in ${FEATURES_HEADER}`)
+    // A node that is not well says so apart from one that is well and lacks a feature: the shell reads the second as a node that announces nothing, never the first.
+    if (!health.ok) return fail('unavailable', `${NODE_DOWN_WORDS}: it answered ${String(health.status)} to its health check`)
+    const advertised = (health.headers.get(NODE_FEATURES_HEADER) ?? '').split(',').map((name) => name.trim())
+    const missing = [features].flat().find((feature) => !advertised.includes(feature))
+    if (missing !== undefined) return fail('unavailable', lacksWords(missing))
   } catch (error) {
-    return codeFailure(error)
+    const failed = codeFailure(error)
+    // A node that would not start or answer is down, in words a page may be told; what it said stays after them. A call that was stopped or ran out of time says nothing of the node.
+    return failed.failure === 'unavailable' && !signal.aborted ? fail('unavailable', `${NODE_DOWN_WORDS}: ${failed.reason}`) : failed
   }
   return { endpoint: node.endpoint, headers: { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }, signal, write: deps.link.writing(deps.send) }
 }
-
-const FEATURE_VERBS: Readonly<Record<Feature, string>> = { add: 'add content', pin: 'keep content', car: 'import a folder', provide: 'announce content', ipns: 'publish a name', 'sealed-keys': 'keep keys sealed', 'ipns-lifetime': 'make a name valid longer than its default', 'ipns-put': 'keep a record somebody else signed' }
 
 export const isFailure = (value: Prepared | CodeReply<never>): value is CodeReply<never> => 'ok' in value
 
@@ -127,13 +130,20 @@ export async function statusFailure (response: Response, what: string): Promise<
   const { status } = response
   if (status === 507) {
     const page = await readCapped(response, MAX_STATUS_PAGE_BYTES).then((bytes) => new TextDecoder().decode(bytes), () => '')
-    if (SHARED_BUDGET_PAGE.test(page)) return fail('unavailable', 'the space this computer keeps for sites is full')
+    if (SHARED_BUDGET_PAGE.test(page)) return fail('unavailable', SPACE_FULL_WORDS)
     return fail('limit', `the node would not keep that: ${what} is over what it keeps for one site`)
   }
   await response.body?.cancel()
   if (status === 413) return fail('limit', `the node would not keep that: ${what} is over what it keeps for one site`)
   if (status === 404) return fail('not-found', `the node has no such ${what}`)
   return fail('unavailable', `the node answered ${String(status)} to ${what}`)
+}
+
+/** What a node's status says about a pin that did not succeed: a block it could not find (404) or a fetch, or the whole pin, that ran out of time (504) is content it could not fetch, which a site can say. */
+async function pinFailure (response: Response): Promise<CodeReply<never>> {
+  const failed = await statusFailure(response, 'the content')
+  if (failed.failure === 'not-found') return fail('not-found', NOT_ON_NETWORK_WORDS)
+  return response.status === 504 ? fail('unavailable', NOT_ON_NETWORK_WORDS) : failed
 }
 
 export async function jsonOf (response: Response): Promise<unknown> {
@@ -221,7 +231,7 @@ export async function ipfsPin (request: Extract<HostRequest, { kind: 'ipfs-pin' 
     // Only a pin takes the node's one pin slot; letting go of one does not wait for it.
     const response = request.unpin === true ? await send() : await deps.pinTurns.run(request.partition, send, ready.signal)
     if (response === undefined) return fail('limit', 'this site already has a pin running or waiting: the node pins one thing at a time, and a site has one turn')
-    if (!response.ok) return await statusFailure(response, 'the content')
+    if (!response.ok) return request.unpin === true ? await statusFailure(response, 'the content') : await pinFailure(response)
     if (request.unpin === true) { await response.body?.cancel(); return { ok: true, pin: { cid } } }
     const pin = pinOf(await jsonOf(response))
     if (pin === undefined || pin.cid !== cid) return fail('unavailable', 'the node answered a pin with something unexpected')

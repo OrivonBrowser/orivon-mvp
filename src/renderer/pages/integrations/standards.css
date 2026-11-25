@@ -48,7 +48,7 @@
   /* The table scrolls inside its box when the window is narrower than its columns. */
   .std-tw { overflow-x: auto; border: 1px solid var(--pwo-line); border-radius: 12px; background: var(--pwo-panel); }
   .std-table { min-width: 890px; }
-  .std-tr { display: grid; grid-template-columns: 130px minmax(200px, 1.5fr) minmax(190px, 1.7fr) 136px 78px 84px 74px; align-items: stretch; border-top: 1px solid var(--pwo-line); }
+  .std-tr { display: grid; grid-template-columns: 130px minmax(190px, 1.5fr) minmax(180px, 1.7fr) 150px 78px 84px 74px; align-items: stretch; border-top: 1px solid var(--pwo-line); }
   .std-tr.std-th { border-top: 0; background: var(--pwo-raised); }
   .std-tr.cont { border-top-style: dashed; }
   .std-row:hover { background: var(--pwo-hover); }

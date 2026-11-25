@@ -5,6 +5,7 @@
 // any of it: it is drawn to the person, and the answer the page gets is the same whatever this says.
 import { CHANNEL_WORDS, SITE_CHANNEL_GROUPS } from '../integrations/reach-tables.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import type { BudgetHolding } from '../../broker/use-contracts.js'
 import { answersAlone } from '../standards/call-rules.js'
 import { answersGroup } from '../standards/standard-router.js'
@@ -91,8 +92,11 @@ export function firstAnswererOf (standards: Pick<StandardsService, 'view' | 'pro
   return first === undefined ? undefined : { id: first.provider.id, name: first.provider.name }
 }
 
-/** The facts of a code a page may use, or undefined for one no module defines. `spendsOf` finds what an integration that answers a group spends. */
-export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>, spendsOf?: SpendsOf): FactsOf {
+/**
+ * The facts of a code a page may use, or undefined for one no module defines. `spendsOf` finds what an integration that answers a group spends. `caller` is the site the facts are read
+ * for: the providers the router gives that caller alone, such as the integration the site runs for itself, answer then as they do for its calls.
+ */
+export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>, spendsOf?: SpendsOf, caller?: Principal): FactsOf {
   return (code) => {
     const described = standards.view.describe(code)
     const module = standards.view.lookup(code)
@@ -112,7 +116,7 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
       sends[group.id] = SITE_CHANNEL_GROUPS.has(channel) ? CHANNEL_WORDS[channel] : undefined
       meters[group.id] = standards.view.meterOf(code, group.id)?.unit
       // A group the browser answers itself is never answered by an added provider, as the router decides it.
-      const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
+      const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy, caller)
       const first = answererOf(table, described.definedBy, group.id)
       if (first === undefined) continue
       answeredBy[group.id] = { name: first.name, where: first.where, connection: standards.connectionLevels.levelOf(first.id) }

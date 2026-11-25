@@ -18,13 +18,28 @@ page could not be read, or that was left out by the cap, is said under the list 
 **The Web3 Score level is shown for an installed package only.** A built-in package has no offering origin to rate, so it shows none. An installed one shows
 the level and who judged it that `package` answers for its origin; nothing is worked out here.
 
-**A card wears the Web3 mark of its weakest integration, and the index follows it.** Main works the mark out from the verdicts the rows wear (`levelMark` of a package), so
-the card, the Info page's hero and the rows of the section never disagree; the page only draws it, with the painter every row uses. The cover and the hero are dark in both
-themes, and a stylesheet may place a mark but never recolour it (`web3-marks.css`), so in the light theme the mark stands on a light plate (`card-mark.css`) and in the dark one on
-the cover. The index skips a redraw for a verdict that lands (its tiles show no row's mark), but a card does show one, so `remark` there reads the cards again: when only marks
-changed (`PackagesFeed.marksOnly`) the new marks are shown on the cards that stand (`Shelf.showMarks`), because verdicts land one after another while the page opens and a card
-drawn again under the pointer would cut a press; any other change draws the index again. A new mark does not drop the picture the feed holds for its package. The list of every
-package has no `remark` and is drawn again for every announcement, which reads the cards as well.
+**A package wears the Web3 mark only when all of it is Web3, and the index follows it.** A package is a grouping for the person's eyes, never judged as a whole, so the card and the
+Info page's hero show the mark only when every integration of it that wears a mark is at Level 4, with none unjudged (Web?) and none lower; otherwise the slot beside the name is
+hidden and nothing stands in its place. A warning any integration carries stays on the mark that is shown. Main works the mark out from the verdicts the rows wear (`levelMark` of a
+package, `web3PackageMark`), so the card, the hero and the rows of the section never disagree; the page only draws it, with the painter every row uses. The Info page draws the mark of
+each integration too, beside its name, from the `levelMark` main puts on each member of the package (the same mark that member's row wears; an always-on protocol has none), so the person
+sees which integration keeps a package from wearing one. The cover and the hero are dark in both themes, and a stylesheet may place a mark but never recolour it (`web3-marks.css`), so
+in the light theme the mark stands on a light plate (`card-mark.css`) and in the dark one on the cover; the list of integrations is on the card's own surface and needs no plate. The index
+skips a redraw for a verdict that lands (its tiles show no row's mark), but a card does show one, so `remark` there reads the cards again: when only marks changed
+(`PackagesFeed.marksOnly`, which leaves out the card's mark and each member's: `withoutMarks`) the new marks are shown on the cards that stand (`Shelf.showMarks`), because verdicts
+land one after another while the page opens and a card drawn again under the pointer would cut a press; any other change draws the index again. The Info page does the same for its
+own slots (the hero's and one for each integration): a read that differs only in marks changes the chips where they stand. A new mark does not drop the picture the feed holds for its
+package. The list of every package has no `remark` and is drawn again for every announcement, which reads the cards as well.
+
+**Open GUI asks main to open the page; the link's address is for reading.** The card and the Info page are drawn inside the Settings page, and a page of the shell stays on its own
+place (`guardInternalView` refuses any navigation to another of the browser's pages and opens only websites), so following `orivon://integrations/GUI/<name>` from there opens nothing.
+`guiLink` makes the anchor keep that address, for reading and copying, and a press asks main through `ctx.openPage` for the package's page, as Settings' other links to another page do.
+
+**The wheel over the shelf moves the shelf, not the page.** A vertical turn over a shelf that holds more cards than it shows moves it sideways and holds the page still, so the
+person who points at the shelf and turns the wheel sees the shelf move; with all its cards in view the shelf takes nothing and the page scrolls. The rule is `shelf-wheel.ts` (a turn
+that is mostly sideways, a trackpad swipe, stays the browser's, which scrolls the shelf itself; a turn with the control key is a zoom). The listener is not passive, because it
+calls `preventDefault`. The shelf snaps on a card, which would put every notch of the wheel back, so it stops snapping while the wheel turns (`pwo-wheeling`) and snaps on the nearest
+card once the wheel rests.
 
 **A description and a homepage are text and a plain link.** The description is the site's own words: it is split into paragraphs and set as text, never read as markup.
 The homepage and the origin are links only when they are plain `https` addresses with no credentials; anything else is shown as text.
@@ -54,6 +69,11 @@ request is decided inside one group (the first row that is on answers, or the on
 rows (and the rows listed under it from another key), `views/path-strip.ts` draws any path, and a view with a path of its own builds one with `orderedPath` or
 `exclusivePath`. Additive groups have none: every row that is on is available, so nothing is decided. A group with nothing on ends in "no answer"; an AI agent
 that is chosen while the switch for AI agents is off ends in "AI agents are off", because the row is chosen and the request is still not answered.
+
+**The whole-browser tunnel's path reads two settings, and Default is one of them.** Default on a tunnel is `network.route.kind`, the value Settings sets: Make default writes it and main sends each row's state as the setting has it, so the row
+it names reads Default whichever page chose it, and an installed tunnel that is switched on without being named reads Make default. A request with no tunnel of its own
+goes through the default tunnel only while `network.tunnel.everywhere` is on, so `browserTunnelPath` reads both that and `network.route.kind` from `Snapshot.browserTunnel` (main sends them, and sends the list again when either changes) and draws
+no tunnel until the browser is sent through one. With it on, the carrier is the row the kind names (the switched-on installed tunnel only for `integration`), and a carrier that is failing ends the path in "<name> is failing" with its arrow unlit.
 
 **The Scores page has one PATH strip for the type, and it ends in no mark.** The providers are one group asked in order, and the path of a site is the same for
 every site: it opens, the provider that is on judges it (every provider that is on, while mixing is on, the first that answers setting the level), and the address

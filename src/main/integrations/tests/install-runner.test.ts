@@ -44,6 +44,16 @@ describe('adding what a site offers', () => {
     expect(made.integrations.grants.get(principalOf('score'))).toMatchObject({ origin: ORIGIN, declarationId: 'score', type: 'web3-score', scope: 'browser', grantedAt: 1234 })
   })
 
+  it('records the version the site\'s manifest wrote beside the declaration, with or without files to pin', async () => {
+    const plain = rig({ site: { version: '0.1.0', integrations: [scoreDeclaration()] } })
+    await plain.runner.install({ hintedUrl: ORIGIN })
+    expect(plain.integrations.grants.get(principalOf('score'))?.version).toBe('0.1.0')
+    const file = tradeFile()
+    const pinned = rig({ site: { version: '2.3.4-beta.1', integrations: [standardDeclaration(file)], files: { 'trade.json': file } } })
+    await pinned.runner.install({ hintedUrl: ORIGIN })
+    expect(pinned.integrations.grants.get(principalOf('trade'))?.version).toBe('2.3.4-beta.1')
+  })
+
   it('records the declaration it showed, so a later change of the site is ignored until accepted', async () => {
     const declaration = scoreDeclaration()
     const made = rig({ site: { integrations: [declaration] } })

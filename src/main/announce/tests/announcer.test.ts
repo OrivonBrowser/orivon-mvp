@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
+import { NODE_DOWN_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { PublishVerdict } from '../../publish-scan/gate.js'
 import { NO_WAY_WORDS, PAUSED_WORDS, createAnnouncer } from '../announcer.js'
@@ -368,6 +369,71 @@ describe('published', () => {
     const { announcer, state } = setup()
     state.pinsFailure = 'unavailable'
     expect((await rejection(announcer.published(callOf()))).code).toBe('unavailable')
+  })
+})
+
+describe('published before the person has said yes', () => {
+  it('lists every folder as held here and announced nowhere while the node is not started to publish, never unavailable, and asks it for no key', async () => {
+    const { announcer, sent, state, stats, lines } = setup({ relay: false, port: true })
+    state.idle = true
+    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
+    expect(sent.map(({ op }) => op.op)).toEqual(['provided'])
+    expect(stats.reading().lists).toMatchObject({ idle: 1, listed: 0, unavailable: 0 })
+    expect(lines).toContain('[ipfs-announce] list: idle')
+  })
+
+  it('records no reach for it, since nothing was asked of the router or the network', async () => {
+    const { announcer, state, stats } = setup({ relay: false, port: true })
+    state.idle = true
+    await announcer.published(callOf())
+    expect(stats.reading().reach.reach).toBe('unknown')
+  })
+
+  it('lists the folder as announced once the node publishes, with the same call', async () => {
+    const { announcer, state } = setup({ relay: false, port: true })
+    state.idle = true
+    expect(await announcer.published(callOf())).toMatchObject({ sites: [{ cid: CID, announced: 'no' }] })
+    state.idle = false
+    await announcer.provide(callOf(), CID)
+    expect(await announcer.published(callOf())).toMatchObject({ sites: [{ cid: CID, announced: 'pending' }] })
+  })
+
+  it('is still unavailable when the node does not answer, which is not a node that announces nothing', async () => {
+    const { announcer, state, stats } = setup({ relay: false, port: true })
+    state.nodeFailure = 'unavailable'
+    expect((await rejection(announcer.published(callOf()))).code).toBe('unavailable')
+    expect(stats.reading().lists).toMatchObject({ idle: 0, unavailable: 1 })
+  })
+
+  it('still refuses to name or announce, in the plain words of unavailable, while the node is not started to publish', async () => {
+    const { announcer, state } = setup({ relay: false, port: true })
+    state.idle = true
+    expect((await rejection(announcer.keyCreate(callOf(), 'site'))).code).toBe('unavailable')
+    expect((await rejection(announcer.namePublish(callOf(), 'site', CID))).code).toBe('unavailable')
+  })
+})
+
+describe('the words a page is told of why the node cannot answer', () => {
+  it.each([NO_NODE_WORDS, SPACE_FULL_WORDS])('passes on %j for a node that cannot list what the caller keeps', async (words) => {
+    const { announcer, state } = setup()
+    state.pinsFailure = 'unavailable'
+    state.failureReason = words
+    expect(await rejection(announcer.published(callOf()))).toEqual(expect.objectContaining({ code: 'unavailable', message: words }))
+    expect(await rejection(announcer.provide(callOf(), CID))).toEqual(expect.objectContaining({ code: 'unavailable', message: words }))
+  })
+
+  it('passes on the words of a node that is not running, and none of its own detail', async () => {
+    const { announcer, state } = setup()
+    state.nodeFailure = 'unavailable'
+    state.failureReason = `${NODE_DOWN_WORDS}: connect ECONNREFUSED 127.0.0.1:4001`
+    expect(await rejection(announcer.published(callOf()))).toEqual(expect.objectContaining({ code: 'unavailable', message: NODE_DOWN_WORDS }))
+  })
+
+  it('tells a page the one wording of every other reason', async () => {
+    const { announcer, state } = setup()
+    state.pinsFailure = 'unavailable'
+    state.failureReason = 'the node answered 503 to the list'
+    expect(await rejection(announcer.published(callOf()))).toEqual(expect.objectContaining({ code: 'unavailable', message: 'no provider can answer this call now' }))
   })
 })
 

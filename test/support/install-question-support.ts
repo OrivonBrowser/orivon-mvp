@@ -63,7 +63,8 @@ export function accountInstallQuestion (): QuestionSpec {
     uses: [{
       code: 'BTC_NET_0_1',
       optional: false,
-      why: 'To reach the keys it holds for you.',
+      // Markup in the reason: the question draws the characters, never the element.
+      why: 'To reach the keys it holds for <b>you</b> & nobody else.',
       defined: true,
       official: true,
       reachesKeys: false,

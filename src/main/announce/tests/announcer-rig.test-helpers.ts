@@ -4,6 +4,7 @@
 import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import type { MappingState, PunchFailure, PunchState } from '../../../protocols/ipfs-node/reach.js'
 import type { IpfsKey, IpfsProvided, IpfsPageOp, IpfsPublished } from '../../../protocols/verifier-host/keep-protocol.js'
+import { lacksWords } from '../../../protocols/verifier-host/keep-words.js'
 import type { CodeFailure, HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { PreviewAsk } from '../../preview/preview-ports.js'
 import type { GateContext, PublishVerdict } from '../../publish-scan/gate.js'
@@ -74,6 +75,10 @@ export interface Setup {
     keys: Record<string, IpfsKey[]>
     pinsFailure: CodeFailure | undefined
     nodeFailure: CodeFailure | undefined
+    /** The reason the host gives for the failure of the pins or of the node, as it states it. */
+    failureReason: string
+    /** The node runs but was not started to publish, as it is until the person's first yes: it answers the operations that announce and name with the words of a node that lacks them. */
+    idle: boolean
     askBefore: boolean
     /** What the person's mode answers in the person's place: nothing by default. */
     answeredBy: AnsweredByMode | undefined
@@ -116,6 +121,8 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     keys: { [SITE]: [{ label: 'site', name: NAME, cid: null, sequence: null, published: null }] },
     pinsFailure: undefined,
     nodeFailure: undefined,
+    failureReason: 'x',
+    idle: false,
     askBefore: true,
     answeredBy: undefined,
     retirements: 0,
@@ -124,8 +131,9 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
   }
   const stats = new AnnounceStats((line) => { lines.push(line) }, () => state.relay, () => ({ portOpening: state.portOpens, mapping: state.mapping.state, via: state.via, fellBack: state.fellBack }))
   const nodeReply = (caller: string, op: IpfsPageOp): HostReplies['ipfs-publish'] => {
-    const failed = (failure: CodeFailure): HostReplies['ipfs-publish'] => ({ ok: false, failure, reason: 'x' }) as HostReplies['ipfs-publish']
-    if (state.nodeFailure !== undefined) return failed(state.nodeFailure)
+    const failed = (failure: CodeFailure, reason = 'x'): HostReplies['ipfs-publish'] => ({ ok: false, failure, reason }) as HostReplies['ipfs-publish']
+    if (state.nodeFailure !== undefined) return failed(state.nodeFailure, state.failureReason)
+    if (state.idle) return failed('unavailable', lacksWords(op.op === 'provide' || op.op === 'unprovide' || op.op === 'provided' ? 'provide' : 'ipns'))
     const published = (answer: IpfsPublished): HostReplies['ipfs-publish'] => ({ ok: true, published: answer })
     const own = state.provided[caller] ?? (state.provided[caller] = [])
     const keys = state.keys[caller] ?? (state.keys[caller] = [])
@@ -156,7 +164,7 @@ export function setup (options: { relay?: boolean, announcing?: boolean, preview
     verifier: {
       verifierIpfsPins: async (caller) => {
         events.push('pins')
-        if (state.pinsFailure !== undefined) return { ok: false, failure: state.pinsFailure, reason: 'x' } as HostReplies['ipfs-pins']
+        if (state.pinsFailure !== undefined) return { ok: false, failure: state.pinsFailure, reason: state.failureReason } as HostReplies['ipfs-pins']
         return { ok: true, pins: (state.pins[caller] ?? []).map((cid) => ({ cid })) } as HostReplies['ipfs-pins']
       },
       verifierIpfsPublish: async (caller, op) => {

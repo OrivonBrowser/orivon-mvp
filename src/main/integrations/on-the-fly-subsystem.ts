@@ -15,6 +15,7 @@ import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { hostCodesOf, providesOf } from '../../integrations/dependency-graph.js'
 import { pageTracker } from '../children/children-subsystem.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
+import type { IntegrationChannel } from '../integration-host/channel.js'
 import { functionsAnsweredBy, hostProvides } from '../integration-host/installed-host-spec.js'
 import { onTheFlySkipsHostingCheck } from '../dev/dev-on-the-fly.js'
 import { publishOnTheFly } from '../registry.js'
@@ -81,6 +82,15 @@ export const onTheFlySubsystem: Subsystem = {
       reported.once(principal, () => noteProblem({ area: 'integration', summary: numbered(ON_THE_FLY_HELD, numbers.of(principal)), code: 'on-the-fly-held', detail: `${principal} is held by a record this version cannot read` }))
     }
 
+    // The files and the declaration are fetched and checked before the host may start; the channel hub exists once the standards are installed.
+    // One path for a call and for the start the person's choice begins: the host a call finds starting is the one that start made.
+    const channelOf = async (principal: Principal): Promise<IntegrationChannel> => {
+      await onTheFly.prepare(principal)
+      const hub = hostedChannelsOf(standards)
+      if (hub === undefined) throw new Error('the integration host is not available')
+      return await hub.channelFor(principal)
+    }
+
     const onTheFly = withProtocolScopes(createOnTheFly({
       choices,
       servedRoot: async (origin) => (await loader.pinFor(origin))?.content?.cid,
@@ -100,6 +110,7 @@ export const onTheFlySubsystem: Subsystem = {
       held,
       pages: pageTracker,
       bundles,
+      start: async (principal) => { await channelOf(principal) },
       endHost: async (principal) => { await ctx.integrationHost?.end(principal, 'on-the-fly') },
       endVisit: (principal) => {
         broker.use.endIntegrationVisit(principal)
@@ -116,13 +127,7 @@ export const onTheFlySubsystem: Subsystem = {
         codes: [...new Set(choice.codes.flatMap((code) => moduleCodeOf(code) ?? []))],
         groups: groupsProvided(choice.codes, standards.view),
         ...(choice.keys === undefined ? {} : { keys: choice.keys }),
-        // The files and the declaration are fetched and checked before the host may start; the channel hub exists once the standards are installed.
-        channelFor: async (principal) => {
-          await onTheFly.prepare(principal)
-          const hub = hostedChannelsOf(standards)
-          if (hub === undefined) throw new Error('the integration host is not available')
-          return await hub.channelFor(principal)
-        },
+        channelFor: channelOf,
         partiesOf: (context) => standards.router.partiesOf(context),
         registry: standards.view,
         strike

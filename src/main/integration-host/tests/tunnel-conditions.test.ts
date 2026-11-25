@@ -84,11 +84,51 @@ describe('a tunnel whose connections are refused', () => {
     expect(conditions.conditionOf('integration:https://other.example#relay')).toBeUndefined()
   })
 
-  it('counts a thrown error as the code failing, and keeps its words for the log of a folder loaded for testing alone', async () => {
+  it('counts a thrown error as the code failing, and keeps its words for the pages and the log of a folder loaded for testing alone', async () => {
     const { conditions, lines, open } = rig()
     for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(FOLDER, refusedBy(undefined, 'TypeError: x is not a function'))
-    expect(conditions.conditionOf(FOLDER)).toMatchObject({ reason: 'the tunnel\'s code failed' })
+    expect(conditions.conditionOf(FOLDER)).toMatchObject({ reason: 'the tunnel\'s code failed; the code said: "TypeError: x is not a function"' })
     expect(lines[0]).toBe(`[integration-host] ${FOLDER} tunnel connection to a name failed (unreachable): the tunnel's code failed; the code said: "TypeError: x is not a function"`)
+  })
+
+  it('says only that the code failed, on the pages of any other tunnel, whatever the error it threw said', async () => {
+    const lookalikes = [TUNNEL, integrationPrincipal('https://my-bank-secrets.unpacked.invalid', 'relay') ?? '', integrationPrincipal('http://relay-site-0a1b2c3d.unpacked.invalid', 'relay') ?? '']
+    for (const principal of lookalikes) {
+      const { conditions, open } = rig()
+      for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(principal, refusedBy(undefined, 'TypeError: alice.eth is not a function'))
+      expect(conditions.conditionOf(principal), principal).toMatchObject({ reason: 'the tunnel\'s code failed' })
+    }
+  })
+
+  it('shows the words of a thrown error as one cut, cleaned line on the pages of a folder loaded for testing, and its log line carries them whole once', async () => {
+    const { conditions, lines, open } = rig()
+    const long = `a${'b'.repeat(400)}`
+    for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(FOLDER, refusedBy(undefined, `boom\nline‮ two ${long}`))
+    const reason = (conditions.conditionOf(FOLDER) as { reason: string }).reason
+    expect(reason.startsWith('the tunnel\'s code failed; the code said: "boom line two a')).toBe(true)
+    expect(reason).not.toMatch(/[\n‮]/)
+    expect(reason.length).toBeLessThan(220)
+    expect(lines[0]).toContain(long)
+    expect(lines[0]).not.toMatch(/[\n‮]/)
+  })
+
+  it('has a thrown error with no words say only that the code failed, in a folder too', async () => {
+    const { conditions, lines, open } = rig()
+    for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(FOLDER, refusedBy(undefined, undefined))
+    expect(conditions.conditionOf(FOLDER)).toMatchObject({ reason: 'the tunnel\'s code failed' })
+    expect(lines[0]).toBe(`[integration-host] ${FOLDER} tunnel connection to a name failed (unreachable): the tunnel's code failed`)
+  })
+
+  it('tells a listener again when a folder\'s tunnel that already fails throws another error', async () => {
+    const { conditions, open } = rig()
+    let told = 0
+    conditions.onChange(() => { told += 1 })
+    for (let i = 0; i < STRIKE_LIMIT; i += 1) await open(FOLDER, refusedBy(undefined, 'first words'))
+    expect(told).toBe(1)
+    await open(FOLDER, refusedBy(undefined, 'first words'))
+    expect(told).toBe(1)
+    await open(FOLDER, refusedBy(undefined, 'other words'))
+    expect(told).toBe(2)
   })
 
   it('says a local network, or this computer, when the code reached for one that no integration may', async () => {
