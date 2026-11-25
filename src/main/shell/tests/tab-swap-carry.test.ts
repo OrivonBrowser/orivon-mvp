@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import type { SubsystemContext } from '../../registry.js'
+import { openWebContent } from '../../startup/web-ready.js'
+
+// Web pages may load: tab-open-web-ready.test.ts is the one that holds the gate shut.
+openWebContent()
 
 // A view swap made after its page has committed (tab-view.ts, `did-navigate`) loads the page again in another view. These tests
 // drive that swap through a TabManager with the fake WebContents tab-parking.test.ts uses, and read what the new view is given:

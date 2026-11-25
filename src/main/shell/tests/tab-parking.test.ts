@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import type { SubsystemContext } from '../../registry.js'
 import { LOCAL_FILES_PARTITION } from '../../local-files/partition.js'
+import { openWebContent } from '../../startup/web-ready.js'
+
+// Web pages may load: tab-open-web-ready.test.ts is the one that holds the gate shut.
+openWebContent()
 
 // A website's page keeps its sessionStorage in its view, so a tab that passes through an app and comes back to the
 // website needs the view it left. tab-parking.ts parks that view as it parks an app's; these tests drive it through a
