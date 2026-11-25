@@ -3,11 +3,12 @@
 // The fixture holds no key: the spec plays the device, so the spec decides what the Account answers, an honest signature or a lie.
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { hex } from '@scure/base'
-import { Transaction } from '@scure/btc-signer'
+import { SigHash, Transaction } from '@scure/btc-signer'
 import type { ElectronApplication } from 'playwright'
 import { encodeAddress, hash160, scriptOfKey } from '../../src/wallet/btc/btc-address.js'
 import type { BtcNetwork } from '../../src/wallet/btc/btc-address.js'
 import { pathSegments } from '../../src/wallet/btc/psbt-inspect.js'
+import { digestV0, ecdsaOver, withPartial } from '../../src/wallet/btc/tests/answer-fixtures.js'
 import { BIP84, funding } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { derivePrivateKey, derivePublicKey } from '../../src/wallet/keys/hd.js'
 import { seedFromPhrase } from '../../src/wallet/keys/mnemonic.js'
@@ -65,6 +66,25 @@ export function withFirstOutputChanged (psbt: Uint8Array, amount: bigint): Uint8
   const tx = Transaction.fromPSBT(psbt)
   tx.updateOutput(0, { amount })
   return tx.toPSBT(0)
+}
+
+/** The same PSBT with its first input naming `hashType`, as a page asks that wants a kind of signature the wallet signs none of, and so cannot judge an answer to. */
+export function withFirstInputHashType (psbt: Uint8Array, hashType: number): Uint8Array {
+  const tx = Transaction.fromPSBT(psbt)
+  tx.updateInput(0, { sighashType: hashType })
+  return tx.toPSBT(0)
+}
+
+/**
+ * What a device signs when it signs the transaction it was asked for, on the person's own input, in a way an honest signer never does: under the hash type `hashType`
+ * (default: all), or with the high half of S (still a signature the key made, which the wallet refuses all the same). Written as a partial signature, the rest as asked.
+ */
+export function deviceSignsAwry (payload: Uint8Array, way: { readonly hashType?: number, readonly high?: boolean }): Uint8Array {
+  const privateKey = derivePrivateKey(SEED, RECEIVE_PATH)
+  if (privateKey === null) throw new Error('the device holds no key at the receive path')
+  const hashType = way.hashType ?? SigHash.ALL
+  const digest = digestV0(Transaction.fromPSBT(payload), 0, RECEIVE_KEY, hashType)
+  return withPartial(payload, 0, RECEIVE_KEY, ecdsaOver(digest, privateKey, hashType, way.high === true))
 }
 
 /** What the device signs: the transaction in `psbt` with the signature of every input of its own, as the browser's own signer makes it. */

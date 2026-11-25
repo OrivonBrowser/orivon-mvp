@@ -7,14 +7,15 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { NETWORK, p2pkh, p2sh, p2wpkh, p2tr, TEST_NETWORK } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import type { SignRequest } from '../../account.js'
-import { answerCheckOf } from '../../answer-check.js'
+import type { Verdict } from '../../answer-verdict.js'
+import { answerCheckOf, answerKeysOf } from '../../answer-check.js'
 import type { AnswerKey } from '../../answer-check.js'
 import { PAYLOAD_HANDLERS } from '../../sign-payloads/handlers.js'
 import { BTC_BIP137, BTC_PAYLOAD_TYPES, ECDSA_SCHEME, SCHNORR_SCHEME, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
 import { PAYLOAD_TYPES } from '../../sign-payloads/index.js'
 import { bip137Answer } from '../answer-checks.js'
 import { messagePayload } from '../message-frame.js'
-import type { ReadKey } from '../own-scripts.js'
+import type { PinnedKey } from '../own-scripts.js'
 import { MASTER_FINGERPRINT, privateKeyAt, publicKeyAt } from './psbt-fixtures.js'
 
 const text = (value: string): Uint8Array => new TextEncoder().encode(value)
@@ -165,21 +166,23 @@ describe('signing a message the BIP-137 way', () => {
 })
 
 describe('the check of a BIP-137 answer', () => {
-  const readKey: ReadKey = async (_scheme, path) => publicKeyAt(path)
+  const pinned: PinnedKey = (_scheme, path) => publicKeyAt(path)
   const asked = (kind: Kind, index: number, message = MESSAGE) => ({ scheme: ECDSA_SCHEME, path: pathOf(kind, index), payload: messagePayload(addressOf(kind, publicKeyAt(pathOf(kind, index))), message) })
+  /** The bytes the Crypto is handed, or whose fault the refusal is: `answer:` is the Account's, `request:` is nobody's because the request could not be judged. */
+  const blamed = (verdict: Verdict<Uint8Array>): string => verdict.ok ? 'accepted' : `${verdict.side}:${verdict.reason}`
 
-  it.each(['p2pkh', 'p2sh', 'p2wpkh'] as const)('gives back the signature of a %s address when the key at the path signed it under the header range of the type', async (kind) => {
+  it.each(['p2pkh', 'p2sh', 'p2wpkh'] as const)('gives back the signature of a %s address when the key at the path signed it under the header range of the type', (kind) => {
     const answer = answerFor(kind, 4)
-    expect(await bip137Answer(asked(kind, 4), readKey, answer)).toEqual(answer)
+    expect(bip137Answer(asked(kind, 4), pinned, answer)).toEqual({ ok: true, value: answer })
   })
 
-  it('refuses a signature of another key, of another message, and of the key behind another address', async () => {
-    expect(await bip137Answer(asked('p2wpkh', 4), readKey, answerFor('p2wpkh', 5))).toBeNull()
-    expect(await bip137Answer(asked('p2wpkh', 4), readKey, answerFor('p2wpkh', 4, text('Hello Worle')))).toBeNull()
-    expect(await bip137Answer(asked('p2pkh', 4), readKey, answerFor('p2wpkh', 4))).toBeNull()
+  it('refuses a signature of another key, of another message, and of the key behind another address as the answer\'s fault', () => {
+    expect(blamed(bip137Answer(asked('p2wpkh', 4), pinned, answerFor('p2wpkh', 5)))).toBe('answer:signature')
+    expect(blamed(bip137Answer(asked('p2wpkh', 4), pinned, answerFor('p2wpkh', 4, text('Hello Worle'))))).toBe('answer:signature')
+    expect(blamed(bip137Answer(asked('p2pkh', 4), pinned, answerFor('p2wpkh', 4)))).toBe('answer:signature')
   })
 
-  it('refuses a header outside the range of the address type, though the signature recovers the key under another header', async () => {
+  it('refuses a header outside the range of the address type, though the signature recovers the key under another header', () => {
     for (const kind of ['p2pkh', 'p2sh', 'p2wpkh'] as const) {
       const answer = answerFor(kind, 4)
       const recovery = (answer[0] ?? 0) - RANGE[kind][0]
@@ -187,41 +190,48 @@ describe('the check of a BIP-137 answer', () => {
         if (other === kind) continue
         const moved = Uint8Array.from(answer)
         moved[0] = RANGE[other][0] + recovery
-        expect(await bip137Answer(asked(kind, 4), readKey, moved), `${kind} under ${other}`).toBeNull()
+        expect(blamed(bip137Answer(asked(kind, 4), pinned, moved)), `${kind} under ${other}`).toBe('answer:signature')
       }
-      for (const header of [0, 26, 27, 30, 43, 255]) expect(await bip137Answer(asked(kind, 4), readKey, Uint8Array.from(answer, (byte, at) => (at === 0 ? header : byte))), `${kind} header ${String(header)}`).toBeNull()
+      for (const header of [0, 26, 27, 30, 43, 255]) expect(blamed(bip137Answer(asked(kind, 4), pinned, Uint8Array.from(answer, (byte, at) => (at === 0 ? header : byte)))), `${kind} header ${String(header)}`).toBe('answer:signature')
     }
   })
 
-  it('refuses a recovery id that names another key, a high S and a signature of another length', async () => {
+  it('refuses a recovery id that names another key, a high S and a signature of another length', () => {
     const answer = answerFor('p2wpkh', 4)
     const otherPoint = Uint8Array.from(answer, (byte, at) => (at === 0 ? RANGE.p2wpkh[0] + ((byte - RANGE.p2wpkh[0]) ^ 1) : byte))
     expect(hex.encode(recovered(MESSAGE, otherPoint) ?? new Uint8Array())).not.toBe(hex.encode(publicKeyAt(pathOf('p2wpkh', 4))))
-    expect(await bip137Answer(asked('p2wpkh', 4), readKey, otherPoint)).toBeNull()
-    // The same key signs with the other half of S and the other point: valid for `verifymessage`, which takes either, and refused here.
+    expect(blamed(bip137Answer(asked('p2wpkh', 4), pinned, otherPoint))).toBe('answer:signature')
+    // The same key signs with the other half of S and the other point: valid for `verifymessage`, which takes either, and refused here. The layout is fixed, so the answer is refused and never rewritten.
     const high = Uint8Array.from(otherPoint)
     high.set(hex.decode((secp256k1.CURVE.n - BigInt(`0x${hex.encode(answer.subarray(33))}`)).toString(16).padStart(64, '0')), 33)
     expect(hex.encode(recovered(MESSAGE, high) ?? new Uint8Array())).toBe(hex.encode(publicKeyAt(pathOf('p2wpkh', 4))))
-    expect(await bip137Answer(asked('p2wpkh', 4), readKey, high)).toBeNull()
-    for (const length of [0, 1, 64, 66, 4096]) expect(await bip137Answer(asked('p2wpkh', 4), readKey, new Uint8Array(length).fill(40)), String(length)).toBeNull()
+    expect(blamed(bip137Answer(asked('p2wpkh', 4), pinned, high))).toBe('answer:signature')
+    for (const length of [0, 1, 64, 66, 4096]) expect(blamed(bip137Answer(asked('p2wpkh', 4), pinned, new Uint8Array(length).fill(40))), String(length)).toBe('answer:signature')
+    expect(blamed(bip137Answer(asked('p2wpkh', 4), pinned, undefined as never))).toBe('answer:signature')
   })
 
-  it('refuses a request for a Taproot address or for an address that is not the one of the key at the path, and a key the Account does not give', async () => {
+  it('refuses a request for a Taproot address, or for an address that is not the one of the key at the path, as the request\'s fault', () => {
     const answer = answerFor('p2wpkh', 4)
     const taproot = p2tr(publicKeyAt("m/86'/0'/0'/0/0").subarray(1), undefined, NETWORK).address ?? ''
-    expect(await bip137Answer({ scheme: ECDSA_SCHEME, path: "m/86'/0'/0'/0/0", payload: messagePayload(taproot, MESSAGE) }, readKey, answer)).toBeNull()
-    expect(await bip137Answer({ ...asked('p2wpkh', 4), payload: messagePayload(addressOf('p2wpkh', publicKeyAt(pathOf('p2wpkh', 5))), MESSAGE) }, readKey, answer)).toBeNull()
-    expect(await bip137Answer(asked('p2wpkh', 4), async () => null, answer)).toBeNull()
-    expect(await bip137Answer(asked('p2wpkh', 4), async () => { throw new Error('gone') }, answer)).toBeNull()
-    expect(await bip137Answer(asked('p2wpkh', 4), readKey, undefined as never)).toBeNull()
+    expect(blamed(bip137Answer({ scheme: ECDSA_SCHEME, path: "m/86'/0'/0'/0/0", payload: messagePayload(taproot, MESSAGE) }, pinned, answer))).toBe('request:request-unsupported')
+    expect(blamed(bip137Answer({ ...asked('p2wpkh', 4), payload: messagePayload(addressOf('p2wpkh', publicKeyAt(pathOf('p2wpkh', 5))), MESSAGE) }, pinned, answer))).toBe('request:address-not-key')
+    expect(blamed(bip137Answer({ ...asked('p2wpkh', 4), payload: new TextEncoder().encode('not an address\nHello') }, pinned, answer))).toBe('request:request-unreadable')
+    expect(blamed(bip137Answer({ ...asked('p2wpkh', 4), path: "m/84'/0'/0'/2/1" }, pinned, answer))).toBe('request:request-path')
   })
 
-  it('is the check the wallet runs on an answer to the type, whoever the Crypto is', async () => {
+  it('refuses as the request\'s fault when the key at the path was never pinned or the Account gave none, whatever it answered', () => {
+    const answer = answerFor('p2wpkh', 4)
+    expect(blamed(bip137Answer(asked('p2wpkh', 4), () => undefined, answer))).toBe('request:key-not-pinned')
+    expect(blamed(bip137Answer(asked('p2wpkh', 4), () => null, answer))).toBe('request:key-not-given')
+  })
+
+  it('is the check the wallet runs on an answer to the type, whoever the Crypto is, over the keys it pinned', async () => {
     const answer = answerFor('p2sh', 4)
-    const key: AnswerKey = { publicKey: publicKeyAt(pathOf('p2sh', 4)), text: '', readKey }
+    const key: AnswerKey = { publicKey: publicKeyAt(pathOf('p2sh', 4)), text: '', pinned }
     const request: SignRequest = { ...asked('p2sh', 4), payloadType: BTC_BIP137, context }
-    expect(await answerCheckOf(BTC_BIP137)?.(request, key, answer)).toEqual(answer)
-    expect(await answerCheckOf(BTC_BIP137)?.(request, key, answerFor('p2sh', 5))).toBeNull()
-    expect(await answerCheckOf(BTC_BIP137)?.(request, { ...key, readKey: async () => null }, answer)).toBeNull()
+    expect(await answerCheckOf(BTC_BIP137)?.(request, key, answer)).toEqual({ ok: true, value: answer })
+    expect(blamed(await answerCheckOf(BTC_BIP137)?.(request, key, answerFor('p2sh', 5)) as Verdict<Uint8Array>)).toBe('answer:signature')
+    expect(blamed(await answerCheckOf(BTC_BIP137)?.(request, { ...key, pinned: () => null }, answer) as Verdict<Uint8Array>)).toBe('request:key-not-given')
+    expect(answerKeysOf({ ...request })).toEqual([{ scheme: ECDSA_SCHEME, path: pathOf('p2sh', 4) }])
   })
 })
