@@ -60,8 +60,8 @@ function requestOf (value: unknown, code: string, from: { readonly path: string,
   return { scheme: from.scheme, path: from.path, payloadType, payload: payload.slice(), context }
 }
 
-/** Every path under a coin of Orivon's own: the subtrees its Cryptos ask an Account for, which hold every address its Address lists derive and the keys of its swap refunds. */
-const OFFICIAL_KEY_LISTS: readonly string[] = Object.values(CRYPTO_REQUIRES).flatMap((requires) => requires.keyList)
+/** Every path under a coin of Orivon's own: the subtrees its Cryptos ask an Account for, which hold every address its Address lists derive and the keys of its swap refunds, and the ones they hold back. */
+const OFFICIAL_KEY_LISTS: readonly string[] = Object.values(CRYPTO_REQUIRES).flatMap((requires) => [...requires.keyList, ...(requires.reserved ?? [])])
 
 /**
  * Why a request that a coin a site defines built may not go to an Account, in words the person can be shown, or undefined when it may. The site

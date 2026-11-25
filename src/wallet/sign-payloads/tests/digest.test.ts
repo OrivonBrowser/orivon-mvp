@@ -71,7 +71,8 @@ describe('the paths a digest is refused under', () => {
     'm/44\'/1237\'/0\'/0/0', 'm/44\'/1237\'',
     'm/84\'/0\'/0\'/0/0', 'm/84\'', 'm/86\'/0\'/0\'/0/0', 'm/86\'/1\'',
     'm/84h/0h/0h/0/0', 'm/44\'/60\'/0\'/0/0/',
-    'M/84\'', 'not a path', '', 'm/044\'/60\'', 'm/2147483648'
+    'M/84\'', 'not a path', '', 'm/044\'/60\'', 'm/2147483648',
+    'm/44\'/0\'/0\'', 'm/44\'/0\'/0\'/0/0', 'm/44\'/1\'/2\'/1/9', 'm/49\'/0\'/0\'', 'm/49\'/0\'/0\'/0/0', 'm/49\'/1\'/0\'/0/0'
   ])('refuses %s', async (path) => {
     const keys = keysFor()
     expect(underBuiltInPath(path)).toBe(true)
@@ -80,7 +81,7 @@ describe('the paths a digest is refused under', () => {
     expect(keys.handed).toEqual([])
   })
 
-  it.each(['m/9\'', 'm/44\'/61\'/0\'', 'm/44\'/0\'/0\'', 'm/44/60/0', 'm/84/0', 'm/1\'/84\'', 'm/49\'/0\'/0\'', 'm/0\'/44\'/60\''])('serves %s', async (path) => {
+  it.each(['m/9\'', 'm/44\'/61\'/0\'', 'm/44\'/2\'/0\'/0/0', 'm/44/60/0', 'm/44/0/0/0/0', 'm/84/0', 'm/1\'/84\'', 'm/49\'/2\'/0\'/0/0', 'm/49/0/0/0/0', 'm/0\'/44\'/60\'', 'm/0\'/44\'/0\'/0/0'])('serves %s', async (path) => {
     expect(underBuiltInPath(path)).toBe(false)
     expect((await signDigestPayload(request({ path }), keysFor())).ok).toBe(true)
   })

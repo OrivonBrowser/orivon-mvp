@@ -2,7 +2,7 @@
 // type that has a handler here and refuses every other; `index.ts` lists the same words.
 import type { SignRequest } from '../account.js'
 import { signSchnorr, xOnlyPublicKey } from '../keys/secp256k1.js'
-import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload } from './btc.js'
+import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload } from './btc.js'
 import { DIGEST_ECDSA, DIGEST_SCHNORR, signDigestPayload } from './digest.js'
 import { ETH_PAYLOAD_TYPES, ETH_SCHEME } from './eth.js'
 import { signEthPayload } from './eth-sign.js'
@@ -48,6 +48,7 @@ const entries: Array<readonly [string, PayloadHandler]> = [
   ...ETH_PAYLOAD_TYPES.map((type): readonly [string, PayloadHandler] => [type, signEth]),
   [BTC_PSBT, signBtc],
   [BTC_BIP322, signBtc],
+  [BTC_BIP137, signBtc],
   [BTC_SWAP_REFUND, signBtc],
   [DIGEST_ECDSA, signDigestPayload],
   [DIGEST_SCHNORR, signDigestPayload]

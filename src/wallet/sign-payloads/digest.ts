@@ -4,7 +4,8 @@
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1'
 import { concatBytes } from '@noble/hashes/utils.js'
 import type { SignRequest } from '../account.js'
-import { parsePath } from '../key-list.js'
+import { BTC_RESERVED_KEYS } from '../btc/btc-paths.js'
+import { keyListMatches, parsePath } from '../key-list.js'
 import { DIGEST_BYTES, signEcdsa, signSchnorr } from '../keys/secp256k1.js'
 import type { HandlerOutcome, SigningKeys } from './signing-keys.js'
 
@@ -19,14 +20,14 @@ export const DIGEST_SCHNORR_SCHEME = 'secp256k1-schnorr'
 export const DIGEST_ECDSA_SIGNATURE_BYTES = 65
 export const DIGEST_SCHNORR_SIGNATURE_BYTES = 64
 
-/** The first segments of every path a built-in Crypto's address list derives from: Ethereum, Nostr, BIP-84 and BIP-86. */
+/** The first segments of every path a built-in Crypto's address list derives from: Ethereum, Nostr, BIP-84 and BIP-86. Bitcoin's held-back accounts are added by `underBuiltInPath`. */
 const BUILT_IN_PREFIXES: readonly (readonly number[])[] = [[44, 60], [44, 1237], [84], [86]]
 
-/** Whether `path` is under a path a built-in list serves. A path that is not one of the grammar counts as under one, so it is refused too. */
+/** Whether `path` is under a path a built-in list serves or a subtree Bitcoin holds back. A path that is not one of the grammar counts as under one, so it is refused too. */
 export function underBuiltInPath (path: string): boolean {
   const segments = parsePath(path)
   if (segments === null) return true
-  return BUILT_IN_PREFIXES.some((prefix) => prefix.every((index, at) => segments[at]?.hardened === true && segments[at]?.index === index))
+  return BUILT_IN_PREFIXES.some((prefix) => prefix.every((index, at) => segments[at]?.hardened === true && segments[at]?.index === index)) || keyListMatches(BTC_RESERVED_KEYS, path)
 }
 
 /**

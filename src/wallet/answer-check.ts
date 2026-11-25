@@ -5,11 +5,11 @@
 // what a Crypto is handed is what the check rebuilt, never more than the signature the Account was asked for. A payload type with no check here
 // is not signed through the flow at all.
 import type { SignRequest } from './account.js'
-import { messageAnswer, psbtAnswer, refundAnswer } from './btc/answer-checks.js'
+import { bip137Answer, messageAnswer, psbtAnswer, refundAnswer } from './btc/answer-checks.js'
 import type { ReadKey } from './btc/own-scripts.js'
 import { ethAnswerHolds } from './eth/eth-crypto.js'
 import { nostrAnswerHolds, xOnlyOf } from './nostr/nostr-crypto.js'
-import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from './sign-payloads/btc.js'
+import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from './sign-payloads/btc.js'
 import { digestSignatureHolds, DIGEST_PAYLOAD_TYPES } from './sign-payloads/digest.js'
 import { isEthPayloadType } from './sign-payloads/eth.js'
 import { NOSTR_EVENT } from './sign-payloads/nostr.js'
@@ -43,7 +43,7 @@ const digest: AnswerCheck = async (request, key, signature) => await digestSigna
 
 const bitcoin = (check: typeof psbtAnswer): AnswerCheck => async (request, key, signature) => await check(request, key.readKey, signature)
 
-const BITCOIN: Readonly<Record<string, AnswerCheck>> = { [BTC_PSBT]: bitcoin(psbtAnswer), [BTC_BIP322]: bitcoin(messageAnswer), [BTC_SWAP_REFUND]: bitcoin(refundAnswer) }
+const BITCOIN: Readonly<Record<string, AnswerCheck>> = { [BTC_PSBT]: bitcoin(psbtAnswer), [BTC_BIP322]: bitcoin(messageAnswer), [BTC_BIP137]: bitcoin(bip137Answer), [BTC_SWAP_REFUND]: bitcoin(refundAnswer) }
 
 /** The check of a payload type, or undefined for a word that is no type the wallet signs. */
 export function answerCheckOf (payloadType: string): AnswerCheck | undefined {
