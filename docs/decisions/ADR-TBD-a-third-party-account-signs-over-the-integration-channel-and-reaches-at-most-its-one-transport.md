@@ -3,7 +3,7 @@
 - **Status:** proposed; extends [ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry](ADR-TBD-accounts-crypto-and-address-lists-are-three-layers-over-the-integration-registry.md), which made the Account a registry type with the built-in Account as its only provider
 - **Date:** 2026-10-31
 - **Type:** security
-- **Decided by:** AI recommendation; the owner's private-window answer (2026-10-27) applies: every Account follows its "Allow in private windows" switch, and an installed Account's private copy is given a copy of its own storage
+- **Decided by:** AI recommendation; the owner's private-window answer (2026-10-27) applies: every Account follows its "Allow in private windows" switch, and an installed Account's private copy is given a copy of its own storage. The owner ruled on 2026-11-24 that "verifying signatures shouldn't be a job of the core, it's all within the Wallet System and their Integrations": the proxy holds an Account to the key it gave and no longer reads a signature, and the Wallet System checks every answer, for every payload type it signs. The owner ruled on 2026-11-25, on the review of that change, to keep an Account's only limit as it is: being offline (the second accepted risk under Consequences)
 
 ## Decision
 
@@ -13,15 +13,24 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
 
 - **What the Account may be asked is what its pinned declaration says.** The proxy reads the descriptors (schemes, key lists,
   `held`, `maxPayloadSize`) from the declaration pinned at install, never from the reply of `getAccountDescriptor`. A request
-  outside them is refused before it is sent. Only an id, a scheme, a path, a payload type and bytes are sent: no caller, no origin,
-  no word about whom the signature is for.
-- **The key is the one it first gave, and every signature is checked against it.** The first public key answered for an account,
-  scheme and path is held for as long as the Account stays installed, in a file of the profile that outlives a run, a switch off and
-  on and an update of its declaration, and goes with the Account when it is removed; another one later ends the call and counts against the
-  integration. A signature is verified against that key over the digest the browser computes from the payload it sent
-  (`src/wallet/verify-signature.ts`), never one in the reply. A payload type the browser cannot recompute (a PSBT) is refused before
-  the Account is asked, not passed through unverified. A mismatch fails the call with "Your account returned a signature that does
-  not match its key." and counts as a strike. This stands in for a conformance badge: an Account is checked by what it does, call by call.
+  outside them is refused before it is sent. Only an id, a scheme, a path, a payload type and bytes are sent, and for a Bitcoin
+  payment the receive indexes it names (`ownIndexes`, at most 100, forwarded only as a list the wallet's own reader accepts): no
+  caller, no origin, no word about whom the signature is for. The payload type is any word of the Wallet System's own list
+  (`isPayloadType`) that the descriptor lets the Account sign; the proxy keeps no table of them.
+- **The key is the one it first gave, and the wallet checks every answer.** The first public key answered for an account, scheme
+  and path is held for as long as the Account stays installed, in a file of the profile that outlives a run, a switch off and
+  on and an update of its declaration, and goes with the Account when it is removed; another one later, or one read again at signing,
+  ends the call and counts against the integration. That is the identity the wallet's checks rely on, and the proxy's only part in
+  them: it does not read a signature. The Wallet System does, before the person's sheet closes, whoever the Account is and whoever
+  the Crypto is (`src/wallet/answer-check.ts`): a digest, an Ethereum type and a Nostr event against the key the request was prepared
+  for; a Bitcoin transaction against the scripts of the keys the Account gives for the request, input by input, with the form of
+  each signature and its sighash, and only the signatures that pass written into the request's own transaction; a message against
+  its address; a swap refund against its leaf key. The check computes what is signed from the payload the wallet sent, never from the
+  reply. An answer that fails ends the call with "Your account returned a signature that does not match its key." and counts as a
+  strike against the Account (against the Crypto instead when the answer passed and the Crypto refused it, and against neither for
+  a payload type with no check, which is refused). An answer that is not bytes, or is longer than the standard allows, ends the call
+  the same way from the proxy, so the person reads the same words for both, and each leaves a note for a report. This stands in for a conformance badge: an Account is checked by what it does,
+  call by call.
 - **What it may reach is fixed at install, for the whole declaration.** Keys held `here` or on a `device`: no uses and no network.
   An Account that lists USB devices (`hid`) holds every key on the `device` and has no uses, so the key label it gives cannot join the
   person's hardware to a network transport.
@@ -54,6 +63,9 @@ reader. A hardware wallet, a remote signer and a vault are all Accounts, and eac
 
 ## Alternatives considered
 
+- **The proxy reads every signature itself.** Rejected: verifying signatures is the Wallet System's job, for each payload type it
+  signs. A reader in the core gave Bitcoin none (a PSBT was refused, so no installed Account could sign a payment) and copied the
+  rules of each payload type into a second place.
 - **Trust the signature the Account returns, as a badge says it is honest.** Rejected: a badge is a claim about a past run, and a
   hostile Account can answer a fresh key with a matching signature. Checking against the held first key over a digest the browser
   computed is a property of each call.
@@ -74,7 +86,21 @@ is used, instead of a case in each reader.
 ## Consequences
 
 - Every wallet reader sees an installed Account as an `AccountProvider`; a new Account type needs no change in them.
-- A payload type the browser cannot verify cannot be signed by an installed Account until a verifier for it exists.
+- A payload type is signed through the sign flow only when the Wallet System has a check of it, and the proxy needs no change for a
+  new one; a payload type with no check is refused, so an Account is never trusted for one the wallet cannot judge.
+- An installed Account signs a Bitcoin payment, a Bitcoin message and a swap refund as it signs the other types, and an Account
+  author reads the layout of each payload type in `docs/architecture/integrations.md`.
+- **Accepted risk: a covert channel.** No check can close the choice a signer has among valid signatures: its nonce, and for a BIP-322
+  message of a P2WPKH key either half of S, or 64 bytes against 65 on Taproot, so valid signatures can carry a few bits each out of
+  an Account that may reach no network, to whoever reads the signature (a site, or a chain). What a check does close is any other
+  byte: an answer is the signature of its scheme's length, a transaction is the request's own with the checked signatures written
+  in, and a message is a witness the wallet rebuilds.
+- **Accepted risk: an offline Account is still a channel to a site that colludes with it.** An Account that reaches no network can hand data
+  to a site that works with it through answers that are not signatures and that no check of a signature reads: the public key at a path
+  a site's own coin picks (any point on the curve, held only from its first answer on), the plaintext and the ciphertext of
+  `accountCipher` (NIP-44), the entries of a vault, and camera frames when the Account holds the camera grant. The wallet judges what an
+  answer is of, never what it could say. Orivon accepts this, since the only limit of an Account is that it reaches no network (owner,
+  2026-11-25: "keep as is").
 - The picker offers a choice only at the question; changing the Account of a connected site is done by connecting again.
   *Provisional:* a row on the site's wallet page for it waits for the first person who asks.
 - The picker appears only when a question asks for one wallet code. A site that asks for two is answered by the default Account, and
@@ -85,5 +111,5 @@ is used, instead of a case in each reader.
 ## Reversibility
 
 - **Cost to reverse:** moderate. The module is additive; the proxy and the install rules can be loosened without a data change.
-- **What would make us revisit:** an Account that needs a second transport (a key service and a relay), or a payload type whose
-  digest the browser cannot compute and that people sign often.
+- **What would make us revisit:** an Account that needs a second transport (a key service and a relay), or a payload type with no
+  check in the Wallet System that people ask an Account to sign often.

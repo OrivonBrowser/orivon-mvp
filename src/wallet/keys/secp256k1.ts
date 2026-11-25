@@ -3,6 +3,13 @@ import { schnorr, secp256k1 } from '@noble/curves/secp256k1'
 
 export const DIGEST_BYTES = 32
 
+/** The words an Account's descriptors use for the two algorithms a key signs with. */
+export const ECDSA_SCHEME = 'secp256k1-ecdsa'
+export const SCHNORR_SCHEME = 'secp256k1-schnorr'
+
+/** The length of a public key in the form each scheme gives it: compressed for ECDSA, x-only for Schnorr. */
+const PUBLIC_KEY_BYTES: Readonly<Record<string, number>> = { [ECDSA_SCHEME]: 33, [SCHNORR_SCHEME]: 32 }
+
 export interface EcdsaSignature {
   /** r then s, 32 bytes each, with s in the lower half of the group order. */
   readonly compact: Uint8Array
@@ -42,4 +49,19 @@ export function compressedPublicKey (privateKey: Uint8Array): Uint8Array {
 /** The 32-byte x-only public key of BIP-340 and BIP-341. */
 export function xOnlyPublicKey (privateKey: Uint8Array): Uint8Array {
   return schnorr.getPublicKey(keyOf(privateKey))
+}
+
+/** Whether the browser can read a public key of `scheme`, which is what it needs to hold an Account to the key it first gave. */
+export const isKeyScheme = (scheme: unknown): scheme is string => typeof scheme === 'string' && Object.hasOwn(PUBLIC_KEY_BYTES, scheme)
+
+/** Whether `key` is a public key of `scheme`: the right length and a point on the curve. */
+export function isPublicKey (scheme: string, key: unknown): key is Uint8Array {
+  if (!isKeyScheme(scheme) || !(key instanceof Uint8Array) || key.length !== PUBLIC_KEY_BYTES[scheme]) return false
+  try {
+    if (scheme === ECDSA_SCHEME) secp256k1.ProjectivePoint.fromHex(key).assertValidity()
+    else schnorr.utils.lift_x(schnorr.utils.bytesToNumberBE(key))
+    return true
+  } catch {
+    return false
+  }
 }
