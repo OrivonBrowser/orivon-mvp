@@ -130,6 +130,29 @@ describe('connecting', () => {
     await Promise.all([first, second, third])
   })
 
+  it('does not let a page that replaced the one before join the connect the first left open', async () => {
+    const { handle } = handlerOf()
+    // An asker that never settles, as a provider that ignores the end of its call: only a join keyed by the document can keep the next page from waiting on it.
+    const before = worldOf({ document: 'one', ask: async () => await new Promise<void>(() => {}) })
+    void handle(ORIGIN, { method: 'eth_requestAccounts' }, before.tools)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const after = worldOf({ document: 'two' })
+    expect(await handle(ORIGIN, { method: 'eth_requestAccounts' }, after.tools)).toEqual(ok([MINE]))
+    expect(after.asks).toHaveLength(1)
+  })
+
+  it('still joins the connect of the same document', async () => {
+    const { handle } = handlerOf()
+    let release: () => void = () => {}
+    const world = worldOf({ document: 'one', ask: async (codes, groups, w) => { await new Promise<void>((resolve) => { release = resolve }); allowAll(codes, groups, w) } })
+    const first = handle(ORIGIN, { method: 'eth_requestAccounts' }, world.tools)
+    const second = handle(ORIGIN, { method: 'eth_requestAccounts' }, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    release()
+    await Promise.all([first, second])
+    expect(world.asks).toHaveLength(1)
+  })
+
   it('starts a new connect after the first ended', async () => {
     const { handle } = handlerOf()
     const world = worldOf({ ask: () => {} })

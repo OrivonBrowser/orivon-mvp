@@ -12,6 +12,7 @@ import { callsIdOf, callsStatusOf, includedSteps, seriesIdOf } from '../../walle
 import type { EthereumPlan } from '../../wallet/compat/eip1193.js'
 import { pageLimitWords } from '../standards/page-words.js'
 import type { CompatEvents } from './compat-events.js'
+import { pageKeyOf } from './compat-page.js'
 import { sendOutcomeOf, siteNonces } from './site-nonces.js'
 import type { SiteNonces } from './site-nonces.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
@@ -159,7 +160,7 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
   }
 
   function joinedConnect (origin: string, tools: CompatTools): Promise<readonly string[]> {
-    const tab = tools.caller.id
+    const tab = pageKeyOf(tools.caller)
     if (tab === undefined) return connect(origin, tools)
     const byOrigin = connecting.get(tab) ?? new Map<string, Promise<readonly string[]>>()
     connecting.set(tab, byOrigin)

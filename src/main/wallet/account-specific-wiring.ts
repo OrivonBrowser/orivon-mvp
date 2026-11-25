@@ -86,7 +86,8 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
 
   async function sign (job: DoorSignJob): Promise<Uint8Array> {
     const { account, request, serves, signal } = job
-    const context: ProviderContext = { depth: serves.depth, deadlineAt: serves.deadlineAt, signal }
+    // The chain this signature is asked in is the call's own: a context the router did not hand out is refused, so every question put to an installed Account would fail.
+    const context: ProviderContext = { ...serves, signal }
     const { scope, stop } = scopeOf(context)
     const key = await account.provider.accountGetKey(account.accountId, { scheme: request.scheme, path: request.path }, scope)
     if (!key.ok) throw fail('unavailable', 'the account has no key at this path')
