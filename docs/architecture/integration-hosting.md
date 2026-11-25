@@ -158,7 +158,7 @@ checked against the module's shape:
 `depth` is 1 for a call a site or the browser made and one more for each call made inside it. Apart from `progress`, which carries words out and nothing in, this is everything the router hands any provider (`ProviderContext`). The integration is told neither
 the site, nor whom the chain serves, nor the code as the asker wrote it, so it learns what its own call
 carries and nothing of what the person browses. The browser checks the result against the shape the
-module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw (the kind a component returned, for a component), as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`.
+module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw (the kind a component returned, for a component), as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`. The words a function gave when it failed (the message of its `refuse(...)` or of the error it threw) travel beside the code, as a bounded text, to the browser's debugging log, where a developer reads why a call failed; the same line names a `use` that came back null and says whether the grant is not held or nothing answers the code. They are never part of what the asker is answered.
 
 **Functions that stream.** A function whose standard declares a stream returns an async iterable instead of a value, such as an
 async generator: each value it yields is an item and the value it returns is the final value. The browser reads it one item at a
@@ -171,6 +171,24 @@ the standard declares, or the bytes a stream may carry, is answered the same way
 never ends the router's walk with `'invalid'` or `'limit'`. A function of a write section is answered
 `'timeout'` in all these cases, since the write may have left, and that ends the router's walk. A plain value for a stream function, or an iterable
 for any other, is an answer of the wrong shape. A component cannot answer a function that streams.
+
+**Reading why a call failed.** An asker is told `'unavailable'` and nothing more, so the reasons are in the browser's debugging log, which `orivon://report` sends: the log lines below are `WARN` lines (but for the install's check)
+and, apart from the page's own console lines, one for each failed call, within a budget of twenty lines a minute for each host (a looping function cannot flood the log: one line says the rest are
+left out until the minute ends).
+
+| Line | When |
+|---|---|
+| `[integration-host] <principal> <code>.<function> failed (<kind>)` and, when there are words, `: <words>` | A function of the integration threw or refused. `<code>` is the code the document provided and `<kind>` the code the function gave (`invalid`, `limit`, `unavailable`, ...). `<words>` is the message it threw or passed to `refuse(...)`, on one line and cut at 2,048 characters, **only for a folder loaded through Integrations > Unpacked**: for any other integration the line ends at the kind, because that text is the integration's own and a name resolver's message can hold the name the person looked up. The browser's own words are written for every integration, for a call it ended: `the integration did not answer before the call's deadline` (`timeout`), `the call's deadline came while the integration's host was still starting` and `the call's deadline came before the integration's document called provide for this code` (`timeout`: the host's start, or the document's `provide`, took the call's time, which is what the asker is told), `the integration has not provided this code: its document did not call provide for it` (`unavailable`: the document let the three seconds after its host connected pass without providing the code), `too many calls in flight on this host` (`limit`). A call whose asker left writes nothing |
+| `[integration-host] <principal> (install check) <code>.<function> refused (<kind>)` and, when there are words, `: <words>` | The host an install tests the integration with (its checks and vectors, before the integration is added) was refused by a function. A vector that expects a refusal makes it, so the line is written as ordinary news (`log`, not `warn`), in a budget of twenty lines a minute of its own, and says it is the install's check. `<words>` follow the same rule as the line above: only for a folder loaded through Integrations > Unpacked. The check host ending with code 0 once the check is done writes no line, while one that crashes still writes `[integration-host] <principal>: <reason>` as a `WARN` |
+| `[integration-host] <principal> tunnel connection to <kind> failed (<code>): <reason>` | A connection a tunnel integration was asked to open was refused by its code or not answered in time. `<kind>` is the kind of what the browser was asked to reach (`a name`, `a public address`, `a local network`, `this computer`, `a reserved address`), never the host; `<code>` the code the open ended with (`unreachable`, `timeout`); `<reason>` the browser's own words from the [tunnel failure table](#tunnels), without any text the tunnel's code gave (`the tunnel's code refused a connection (<code>)`, `the tunnel's code failed`, `the tunnel's code did not answer in time`, the reason for an address kind). **For a folder loaded through Integrations > Unpacked only**, `<reason>` is the one the person's pages show, with the code's words quoted, followed by `; the code said: "<words>"` when the code gave words that those do not already quote (up to 2,048 characters): the code's text is the integration's own and may quote a name the person looked up. Twenty lines a minute for each tunnel, and one line says the rest are left out |
+| `[integration-host] <principal> use(<CODE>) -> null: not granted` | The integration asked for a handle on a code that a provider answers, and the person has not granted it (or denied it) |
+| `[integration-host] <principal> use(<CODE>) -> null: unavailable, nothing answers this code` | The integration asked for a handle on a code that nothing installed answers |
+| `[integration-host] <principal> use(<codes>) failed (<kind>)` and `... call of <CODE>.<function> failed (<kind>)` | The browser failed while answering a `use`, or a call the integration made through another code |
+| `[orivon][integration-host <label>] <text>` | A line the document wrote to its console as a `warn` or an `error`, at the level it was written at, up to twenty a minute and five hundred characters each. The warnings the browser itself prints at the start of every host (Electron's security warning, which comes from its own script, and the warning about the sandbox every host document has) are left out, so they use none of the twenty. The SDK page runtime's summary of lines it left out (`... N more lines dropped this minute`) is always written, once a minute |
+
+`<principal>` is `integration:<origin>#<id>`. The report cuts every address in a line to its scheme and the kind of its site, with one exception: the host a folder loaded through Integrations > Unpacked is
+served at (`<folder name>-<eight digits>.unpacked.invalid`) is kept whole, with the `#<id>` of the integration after it, because it names a folder on this computer and is the host the Unpacked card
+shows, so a line is matched to the card it is about.
 
 **Saying what a call is doing.** `progress(detail, fraction?)` tells the loading screen of the page load the call serves what the
 call is doing now, and what is taking the time. It is always present. A call that serves no page load (a site's own `orivon.use`, a
@@ -238,7 +256,26 @@ route providers and fronts that carry a tunnel carry this one. It listens on loo
 each start, so another program on this computer is never carried. The user name a stream signs in with is the isolation name the
 route made for its identity; the server keys it again under a secret of the profile with the integration's principal, which is the
 token `open` receives. Two identities get different tokens, one identity the same token on every stream, and two tunnel integrations
-never see the same one. A stream asked for a destination on the local network is refused by the broker when the integration dials it.
+never see the same one. A relay reaches public addresses only: its sockets are the integration's `orivonIntegration.net`, which the broker holds to the public internet, so a relay whose code
+connects to this computer (a local Tor or SOCKS entry at `127.0.0.1`, or `0.0.0.0`) or to a local network address is refused as every integration is, and the connection through the tunnel
+fails. A program on this computer that carries traffic, such as a local Tor, is the person's own proxy in Settings > Tunnels (a SOCKS5 address), not a tunnel integration.
+
+**What the person sees when connections through a tunnel fail.** The tab shows `ERR_TUNNEL_CONNECTION_FAILED` and sends the person to Settings > Tunnels. The tunnel's row in Integrations > Tunnel and
+its details page read `Failing: <reason>`, and Settings > Tunnels says `<name> is failing: <reason>.` under the default tunnel, from the same record. A tunnel is failing when three connections it was asked to open
+were refused by its code, or not answered before the browser's deadline, with none carried between them, inside ten minutes (the strikes of every other integration, `src/integrations/strikes.ts`);
+one connection that is carried clears them, so a tunnel that fails one connection in three is never marked failing. A connection that ended for another reason (the client left, too many streams, the host
+went away) counts for nothing. The reason is the latest refusal's:
+
+| What the relay's code did | The reason |
+|---|---|
+| Connected to this computer, a local network address or a reserved address, and the broker refused it | `the tunnel's code tried to connect to this computer, and a tunnel reaches public addresses only` (`a local network`, `a reserved address`) |
+| Threw an error with a code, or passed one to `refuse(...)` | `the tunnel's code refused a connection (<code>): "<words>"`, the words cleaned to one line and cut at 120 characters, quoted as the tunnel's own |
+| Threw an error with no code | `the tunnel's code failed`. For a folder loaded for testing only, the thrown words follow, cleaned to one line and cut at 120 characters: `the tunnel's code failed; the code said: "<words>"` |
+| Did not answer before the deadline | `the tunnel's code did not answer in time` |
+
+A refusal for an address kind is read only when the host's own `net` refused a literal address (or a `localhost` name) during the connection that then failed: a name that resolves to a private address
+is refused as an unresolved name, whose words and code are those of a name that does not exist, so nothing here says which names the person's own network answers. The relay is told what it always was, `denied`
+or `unreachable`; the kind is for the person's pages and the log.
 
 A stream does not travel on the host's channel. The browser asks for one with `tunnel-open { id, host, port, isolation }` and the
 document answers `tunnel-opened { id, ok }`; the stream's bytes travel on a port made for it, which only the host's main frame
@@ -273,7 +310,7 @@ is dropped and its ports are closed. The types and their validators are in
 | `use { id, codes, groups? }`, `call-code { id, code, fn, args, serving?, stream? }` | from the document | The integration's `use` and the calls of its handles. With `stream`, a call of a function that streams its result: no `answer` comes back, and the document reads the stream with `pull`. |
 | `answer { id, ok, value \| code }` | to the document | The answer to a `use` or a `call-code`. |
 | `pull { id }`, `cancel { id }`, `step { id, ok, done, value \| code }` | from the document, to the document | A stream the document opened with a `call-code` with `stream`: each `pull` is one read and its `step` the answer (a refusal of the call is the answer to the first `pull`); `cancel` ends the stream. |
-| `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. The stream's bytes are on a port of their own. |
+| `tunnel-open { id, host, port, isolation }`, `tunnel-opened { id, ok, failure?, detail? }` | to the document, from the document | A connection routed through a tunnel integration, and whether the document opened it. When it did not, the code its opener refused with (one of the codes of `OrivonErrorCode`) and its words (cleaned, cut at 2,048 characters) may follow; neither is ever given to the client of the connection. The stream's bytes are on a port of their own. |
 
 - **Who speaks is the port.** A message that names a caller, an origin, a declaration, a depth, a deadline or a party is refused
   `'invalid'` and struck. The integration is sent its call's id, code, function, arguments, depth and deadline, and no party.

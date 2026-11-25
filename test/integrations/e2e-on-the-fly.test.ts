@@ -119,14 +119,24 @@ async function settled (app: ElectronApplication, url: string, field: 'handles' 
   return found
 }
 
+/** Whether a question panel is on screen and has drawn; a panel withdrawn before it draws answers false. */
+async function questionDrawn (app: ElectronApplication): Promise<boolean> {
+  try {
+    await waitQuestion(app, 2_000)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * The page's `orivon.use` for the price code, with the person's Allow: given to the question when `allow` is true, and when it is
- * `maybe` only if one comes. A page that was replaced after the message was posted never asks and never answers, so a message the
- * page does not settle is posted again.
+ * `maybe` only if one comes. A page that was replaced after the message was posted never asks and never answers, and a question it had
+ * opened is withdrawn with it, so a message the page does not settle, or whose question is gone before it draws, is posted again.
  */
 async function usePrice (app: ElectronApplication, url: string, allow: boolean | 'maybe'): Promise<PageState | undefined> {
-  let asked = false
-  for (let attempt = 0; attempt < 3 && !asked; attempt += 1) {
+  let answered = false
+  for (let attempt = 0; attempt < 3 && !answered; attempt += 1) {
     await post(app, url, { op: 'use', codes: [PRICE] })
     if (allow === false) {
       const state = await settled(app, url, 'handles', 12_000)
@@ -134,15 +144,18 @@ async function usePrice (app: ElectronApplication, url: string, allow: boolean |
       console.log(`[on-the-fly] no answer from ${url} after attempt ${String(attempt + 1)}: ${JSON.stringify(state)}`)
       continue
     }
-    asked = await waitFor(async () => !(await questionGone(app)), allow === true ? 12_000 : 6_000)
+    const asked = await waitFor(async () => !(await questionGone(app)), allow === true ? 12_000 : 6_000)
     if (!asked && allow === true) console.log(`[on-the-fly] no question for ${url} after attempt ${String(attempt + 1)}: ${JSON.stringify(await stateAt(app, url))}`)
     if (!asked && allow === 'maybe') break
-  }
-  expect(asked || allow !== true, `the page at ${url} asks to use the price`).toBe(true)
-  if (asked) {
-    await waitQuestion(app, 30_000)
+    if (!asked) continue
+    if (!await waitFor(async () => await questionDrawn(app), 30_000)) {
+      console.log(`[on-the-fly] the question for ${url} was withdrawn before it drew, after attempt ${String(attempt + 1)}: ${JSON.stringify(await stateAt(app, url))}`)
+      continue
+    }
     await answerQuestion(app, 'Allow on this site')
+    answered = true
   }
+  expect(answered || allow !== true, `the page at ${url} asks to use the price`).toBe(true)
   return await settled(app, url, 'handles')
 }
 
@@ -332,6 +345,8 @@ it('[app:integration-on-the-fly] runs a site\'s own integration for that site al
       await popup.waitForSelector('#brings-list')
       const rows = await popup.locator('#brings-list .brings-row').evaluateAll((list) => list.map((each) => [each.querySelector('.brings-name')?.textContent ?? '', each.querySelector('.brings-type')?.textContent ?? '', each.querySelector('.brings-scope')?.textContent ?? '', each.querySelector('.brings-add')?.textContent ?? ''].join('|')))
       check(`the row names the feed, its code and where it runs, beside a node that is not marked (${JSON.stringify(rows)})`, rows.join('/') === 'Site price feed| · BTC_PRICE_0_1| · runs only on this site|Add to browser/Site Bitcoin node| · network node||Add to browser')
+      const answering = await popup.locator(`.use-row[data-code="${PRICE}"] .use-provider`).allTextContents()
+      check(`and its Uses row names the feed as what answers, never no provider (${JSON.stringify(answering)})`, answering.length === 1 && answering[0]?.startsWith('Site price feed (a hidden page of ') === true)
       await closeSiteInfo(running, popup)
 
       // 8. Clearing site data ends the host and clears what it stored: the feed starts again with nothing.

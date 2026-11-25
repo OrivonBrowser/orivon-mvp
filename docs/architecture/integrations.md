@@ -65,7 +65,7 @@ widget `name` has the same 60-character bound as an integration's.
 | `module`, `hash`, `export` | A component's WebAssembly file, its SHA-256, and the interface it exports for the browser to call |
 | `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs; a protocol serves its scheme for the pages the site opens |
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
-| `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install |
+| `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install and again when an update adds it, with its `why` quoted as the integration's own words under the first row of the code (led by the integration's name, so it never reads as the browser's), and on the integration's page |
 | `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
 | `icon` | An image drawn beside the name, as a path in the site's bundle (section The icon) |
 
@@ -183,7 +183,7 @@ an empty list is a protocol that connects to no server; its rows say "connects o
 is a grant of its own, `net:<server>`, recorded beside the grant of the type:
 
 - A required need is a row marked Required, on from the install.
-- An optional need is a row the install question draws as "Off until you turn it on: <why>", and accepting the install never turns it on.
+- Every need is a row whose second line gives its `why` as the integration's own words, `<name> says: "<why>"` as a `uses` row does, so it never reads as the browser's. An optional need's line leads with `Off until you turn it on.`, and accepting the install never turns it on.
 - On the integration's page in Settings (section What it may do) each optional need is a switch, as Background and a device filter are.
 
 What a protocol that declares `net` reaches is the servers of the needs it holds and nothing else: a secure connection (`connectSecure`) to the exact name and
@@ -361,7 +361,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:thorchain` | Payment (additive), `payment` | provides nothing, uses the Ethereum and Bitcoin codes of the direct transfer and `THORNODE_NET_0_1` | its row in the registry |
-| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
+| `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels and Make default on these rows both write, through the settings store |
 | `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs` and `builtin:load-web3`, which use `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
@@ -662,6 +662,30 @@ row is installed below the engine row of its group (section The engine row) and 
 built-in serves (`.eth`) may be claimed too; the resolver's row lands under the built-in's, above the engine row (section The order of
 resolvers). The checks run for an install.
 
+**What a resolver's answer holds.** `resolve` answers `{ ownerDefault, records, provenance }` (`src/standards/official/names-0-1.json`), and the browser reads
+the records as it reads an ENS name's (`src/protocols/verifier-host/integration-resolver.ts`): it reads the default and at most sixteen `records`, each a
+`type` and a `value` of at most 2048 characters, and keeps a record only when its type is in the table, its value is that type's own form and, for a
+server, the URL fence passes it. It drops any other record on its own, and never reads `provenance`: the source is the name of the resolver's row. A
+reply that held something and kept nothing is a failure of the row, never a name with no records. A resolver that has no record for a name answers
+`ownerDefault: null` and `records: []`.
+
+| Field and `type` | The value is | The browser keeps it as |
+|---|---|---|
+| `ownerDefault`: `ipfs`, `ipns`, `bzz`, `arw`, `web3` | The address with its scheme: `ipfs://<cid>`, `ipns://<key or DNS name>`, `bzz://<64 hex digits>`, `ar://<id>`, `web3://<0x address>` (`:<chain>` after it when the contract is not on Ethereum) | The Site Owner Default |
+| `records`: `contentHash` | The contenthash as the chain stores it (EIP-1577, ENSIP-7): `0x` and whole bytes in hexadecimal, as ENS's `contenthash(bytes32)` returns them, in either case of digit | The Site Owner Default, after `ownerDefault` |
+| `records`: `ipfs` | `ipfs://<cid>`, or `ipns://<key or DNS name>` | The `content.ipfs` record |
+| `records`: `bzz`, `arw` | `bzz://<64 hex digits>`, `ar://<id>` | The `content.bzz`, `content.arw` record |
+| `records`: `magnet`, `ethfs`, `web3` | `magnet:?xt=urn:btih:<hash>`, `eth://0x<40 hex digits>` (the pointer of the EthFS file), `web3://<0x address>[:<chain>]` | The `content.magnet`, `content.ethfs` and `contentcontract` record |
+| `records`: `https`, `http` | An absolute URL with no credentials, on the port of its scheme and not on this computer or a private network | The `content.https`, `content.http` record |
+| `records`: `ddoc` | `sha256:<64 hex digits>`, the hash of a DDOC bundle | The `content.ddoc` record |
+
+A `contentHash` value is decoded as the bytes of an ENS contenthash are, and kept when they name IPFS content, an IPNS key or DNS name, Swarm content or an
+Arweave transaction. An empty `0x`, hexadecimal with an odd number of digits or a stray character, an `ipfs://` text (that is a `records` entry of type
+`ipfs`), the bytes of an `eth://` address, a codec this build does not read and a value longer than 2048 characters are dropped. A resolver that answers a
+name registry on a chain hands the bytes it read over as they are and writes no decoder. Several `contentHash` records load in the order the resolver gave them,
+after `ownerDefault`, each pointer once, through the rows of the type of what it names; the Site Owner Default row of Loading (`orivon://settings/integrations/loading`)
+decides whether they load at all. Any other `type`, `link` and a lower-case `contenthash` among them, is dropped.
+
 **Address records and every other name.** A namespace in a declaration is a dot and a label, or `*`, which stands for every top-level domain no other
 group of resolvers claims; the label may be a top-level domain ICANN delegates. A resolver may answer a name with the address of a server as well as
 with content: the names standard `NAMES_0_3` adds the record types `ipv4` and `ipv6` to `resolve` (`src/standards/official/names-0-3.json`), and a name is
@@ -838,13 +862,18 @@ section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/mo
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
 switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a move above the engine row of a group the internet answers asks first), and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
+On the Tunnel type, Default is the default tunnel: `network.route.kind`, the setting Settings > Tunnels sets, so Make default on a row writes it through the settings store, the function Settings calls (`default-tunnel.ts`), and a choice made
+in Settings shows on the rows at once. A built-in row is written and nothing else. An installed tunnel is asked about first, in the words Settings asks, and is switched on as well, so the tunnel button, the tunnel page of a site and Settings offer
+it. One that is switched on while Settings chose another tunnel reads Make default, keeps its own health, and is still offered. The default tunnel is what a request with no choice of its own goes through while `network.tunnel.everywhere` is on.
+The type's PATH draws that, and no more: no tunnel until a site is sent through one, then the default tunnel, and a tunnel that is failing is drawn as failing.
 
 Unpacked folders have a view of their own, `/integrations/unpacked`, with a line in the index after Libraries that counts the folders while the switch is on. The view opens
 with the switch (the same setting as the Developer row of Settings) and, with it on, the button 'Add folder...' and a card for each folder: its name and path, the bundle
 hash the SDK prints for the same files, the host it is served at, the provider id of each declaration, the state (loaded, changed since the last load, not found, or why
 the last try was refused, with the check's detail), and the buttons Reload, Remove, Show folder, Copy log and, once a try was refused and noted, Report this problem. Reload
-is the update path: it asks nothing while only code changed, asks the update question when a declaration widened, and leaves what runs as it was when the files fail the install's
-checks. Copy log puts the path, origin, bundle hash, provider ids, health and last outcome on the clipboard. A row loaded from a folder reads `Unpacked`, then the folder's name, where a site is
+reads what the folder declares now: it asks nothing while only code changed, asks the update question when a declaration widened, asks the install question for an entry the folder
+gained, asks whether to remove an entry the folder no longer declares, keeps what an unchanged entry was allowed, and leaves what runs as it was when an entry it adds would be refused.
+The card counts every entry the folder holds and, under the count, says what the last reload added, updated and removed. Copy log puts the path, origin, bundle hash, provider ids, health and last outcome on the clipboard. A row loaded from a folder reads `Unpacked`, then the folder's name, where a site is
 named. The folders written down (`integrations/unpacked.json` in the profile) persist as any installed site does; nothing is read from a folder until the person adds or reloads it. With the
 switch off the view is the switch alone and every other request answers that the feature is off, and a profile that never turned it on changes in nothing.
 
@@ -889,6 +918,12 @@ A declaration with `onTheFly` is not added to the browser: it is the site's own 
 - **Who it answers.** The site and its own on-the-fly integrations, only while one of the site's pages is open, and only for a
   code the browser has no provider for. The browser's own calls, an installed integration of the site and every other site are
   told what a browser without the integration tells them.
+- **Only for a code the browser describes.** A code the site defines itself (a `standard` entry whose definer is the site's own host) has
+  no definition in the browser until the person adds the site's `standard` entry with the rest, since a standard is added to the browser,
+  never run for one site. Until then a page that asks for it is shown a question that says the site defines it and nothing answers it,
+  is answered `null` after Allow, and is offered no sheet: a node of the site marked `onTheFly` is not chosen or started for it. Once the
+  definition is added the page's next ask draws the question again. Run on the fly beside an added `standard` entry, the node answers it
+  as it answers any code the browser describes.
 - **How it runs.** A sealed host of its own for the declaration, in memory (`integration-otf-<32 hex>`), serving the verified
   files the site's page loaded. It starts on a call, ends with the site's last page, and its session is cleared each time it ends.
   A call from a page that loaded other files is answered as unavailable.
@@ -1058,11 +1093,16 @@ every picture out and marks a card that has one with `hasPicture`; `packagePictu
 that package's origin alone, so the index draws every card at once and asks for a picture only when its card is in view. A built-in package is a line
 of [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which holds the rows of IPFS, Swarm, Ethereum and the rest and
 the always-on protocols (`ipfs://`, `.eth` names) as members that are no row and have no switch; an installed one is the rows of
-one origin. A row of the registry that is no integration of its own (the engine row of a group of name resolvers, a stand-in of
+one origin. The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
+(the Bitcoin node of mempool.space, Chainlink prices and the Gnosis Chain light client), EthFS, THORChain, Boltz, Uniswap, Default search (every search engine),
+Default Extensions (uBlock Origin, which opens its details page as its GUI), SQLite and Orivon Components (how a site is loaded, the new tab and Featured, the SOCKS5
+proxy, the Orivon agent, Attila and every standard Orivon defines). The standards are one row each, made from the standard modules the build holds, so
+Orivon Components names them by the prefix of their ids and no list. Orivon Components has no page of its own: the agent's page is the
+AI agent type's. A row of the registry that is no integration of its own (the engine row of a group of name resolvers, a stand-in of
 the load order, the "ask each time" row of a link scheme) is in no package.
 
 `/integrations/packages` lists every package as the shelf's cards in a grid, with a chip for each type some package holds and the count; `/integrations/package/<name>`
-is a package's Info page. It reads `package`, then the `entry` of each member (forty at most), and draws the grants of the whole package as read-only rows,
+is a package's Info page. It reads `package`, then the `entry` of each member (sixty-four at most), and draws the grants of the whole package as read-only rows,
 because an integration's own page is where a grant changes. An address whose name is no package name is the index, and a valid name that nothing holds says the
 package is not installed and links to its GUI address, where the catalogues' packages are listed. Settings' search has a row for All packages and one for each package by its title.
 

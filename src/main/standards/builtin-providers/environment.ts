@@ -3,6 +3,7 @@
 
 import { fail } from '../../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
+import { keepWordsOf } from '../../../protocols/verifier-host/keep-words.js'
 import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { FolderInspector, PreviewInspector, PreviewOpener } from '../../preview/preview-ports.js'
@@ -12,7 +13,7 @@ import type { NoteLogRead } from './log-reads.js'
 import type { NoteNameLookup } from './name-lookups.js'
 
 /** The host requests the built-in providers make: reads of Ethereum, the records of a name and the account it is paid to, IPFS (an IPNS name's content included) and Swarm, the content a record names, and the keeping of files. */
-export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNamePayTo' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpnsGet' | 'verifierIpnsResolve' | 'verifierIpfsFolder' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierSwarmFeedGet' | 'verifierRecordFetch'>
+export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNamePayTo' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpnsGet' | 'verifierIpnsResolve' | 'verifierIpfsFolder' | 'verifierIpfsStat' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierSwarmFeedGet' | 'verifierRecordFetch'>
 
 /** What the modules say a read of IPFS or Swarm may return. */
 export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
@@ -23,6 +24,8 @@ export interface BuiltinEnvironment {
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
   /** Whether `origin` is an installed app the person routed through a tunnel. The verifier host carries no app's route, so a read made for it would leave from this computer's own address. */
   readonly routedApp: (origin: string) => boolean
+  /** Whether the light client is switched off, by the person's setting or by a run started without it: the verifier host then answers every read `unavailable`. Absent, it is on. */
+  readonly lightClientOff?: () => boolean
   /** Remembers, for the person's Uses page, which source answered `caller`'s call of a group of `code`. */
   readonly noteServed?: (caller: Principal, code: string, group: string, name: string) => void
   /** Notes how a read of logs over a range of blocks ended, for the report: a count by chain and outcome, nothing a caller asked. */
@@ -104,8 +107,14 @@ export function codeFailureCode (failure: CodeFailure): OrivonErrorCode {
 
 /**
  * Throws what a failed reply of the host means to a page; the reason the host gave stays out of it. `words` is one of the closed set of
- * `../page-words.ts`, which the router passes on for a `limit`.
+ * `../page-words.ts`, which the router passes on for a `limit` and for an `unavailable`.
  */
 export function failedWith (code: OrivonErrorCode, words?: string): never {
   throw fail(code, words ?? (code === 'invalid' ? 'the request was refused' : code === 'limit' ? 'the answer is over the limit' : 'no provider can answer this call now'))
+}
+
+/** `failedWith` for a request to the node that keeps files: an `unavailable` carries the host's reason when it is one of the closed words of `keep-words.ts` (the setting that is off, the space that is full), and no other reason. */
+export function keepFailedWith (reply: { readonly failure: CodeFailure, readonly reason: string }): never {
+  const code = codeFailureCode(reply.failure)
+  return failedWith(code, code === 'unavailable' ? keepWordsOf(reply.reason) : undefined)
 }

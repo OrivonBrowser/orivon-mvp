@@ -377,6 +377,15 @@ describe('LoadProgressStore: the files a page asks for after its load ended', ()
     expect(store.latest('a.eth', 'https://a.eth', 'direct')?.files).toEqual(files({ asked: 6, served: 3, failed: 1, bytes: 5000 }))
   })
 
+  it('takes the files a reload cancelled after the load ended, and drops a count of them that went down', () => {
+    const store = new LoadProgressStore()
+    store.record('a.eth', 'https://a.eth', 'direct', withFiles(10, files({ asked: 12, served: 7, failed: 0, bytes: 5000 })))
+    store.record('a.eth', 'https://a.eth', 'direct', withFiles(10, files({ asked: 12, served: 7, failed: 0, cancelled: 5, bytes: 5200 })))
+    expect(store.latest('a.eth', 'https://a.eth', 'direct')?.files).toEqual(files({ asked: 12, served: 7, failed: 0, cancelled: 5, bytes: 5200 }))
+    store.record('a.eth', 'https://a.eth', 'direct', withFiles(10, files({ asked: 12, served: 7, failed: 0, cancelled: 4, bytes: 5200 })))
+    expect(store.latest('a.eth', 'https://a.eth', 'direct')?.files?.cancelled).toBe(5)
+  })
+
   it('takes counts that stay as they are, with another file waited for', () => {
     const store = new LoadProgressStore()
     store.record('a.eth', 'https://a.eth', 'direct', withFiles(10, files()))
@@ -414,6 +423,12 @@ describe('LoadProgressStore: the files a page asks for after its load ended', ()
     store.record('b.eth', 'https://b.eth', 'direct', ended(20))
     store.record('a.eth', 'https://a.eth', 'direct', withFiles(10, { asked: 9, served: 8, failed: 1, bytes: 900 }))
     expect(store.readings().map((reading) => reading.files)).toEqual([undefined, { asked: 9, served: 8, failed: 1, bytes: 900 }])
+  })
+
+  it('tells a report how many of the files the page asked for were cancelled, as a count', () => {
+    const store = new LoadProgressStore()
+    store.record('a.eth', 'https://a.eth', 'direct', withFiles(10, { asked: 12, served: 7, failed: 0, cancelled: 5, bytes: 50, lastEndedMs: 12 }))
+    expect(store.readings()[0]?.files).toEqual({ asked: 12, served: 7, failed: 0, cancelled: 5, bytes: 50, lastMs: 12 })
   })
 
   it('tells a report the files a load had counted when it ended', () => {

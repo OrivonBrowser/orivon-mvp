@@ -18,7 +18,7 @@ import type { PublisherStop, StopReason } from '../../integrations/publisher.js'
 import { BROWSER_SCOPE } from '../../integrations/registry-model.js'
 import type { ConformanceFailure } from '../../standards/conformance.js'
 import type { EntryScope } from '../../integrations/registry-model.js'
-import { MAX_ROWS } from './entry-codec.js'
+import { MAX_ROWS, isRecordedVersion } from './entry-codec.js'
 import type { UnreadHold, UnreadItem } from './entry-codec.js'
 import { GRANTS_FILE, INTEGRATIONS_DIR, isRecord, readStoredFile } from './stored-file.js'
 import type { Log } from './stored-file.js'
@@ -134,6 +134,7 @@ export function grantOf (item: unknown): IntegrationGrant | null {
     providerOverrides,
     declarationHash,
     ...(bundleHash === undefined ? {} : { bundleHash }),
+    ...(isRecordedVersion(item.version) ? { version: item.version } : {}),
     ...(held === undefined ? {} : { conformance: held }),
     ...(pins === undefined ? {} : { listPins: pins }),
     ...(publisher === undefined ? {} : { publisher }),

@@ -6,7 +6,7 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { packageCommands } from '../package-commands.js'
 import type { PackagesReply } from '../package-commands.js'
-import { packageMarkOf, weakestMark } from '../package-mark.js'
+import { packageMarkOf, web3PackageMark } from '../package-mark.js'
 import { createPackageNames } from '../package-names.js'
 import { packagesOf } from '../packages.js'
 import type { PackageDetail } from '../packages.js'
@@ -17,40 +17,42 @@ const judged = (level: 1 | 2 | 3 | 4, by = `P${String(level)}`): IntegrationMark
 const unjudged = (why: 'asking' | 'no-score' | 'no-answer' = 'no-score'): IntegrationMark => ({ level: null, why })
 
 describe('the mark of a package', () => {
-  it('is the lowest level when every member is judged', () => {
-    expect(weakestMark([judged(4), judged(3), judged(4)])).toEqual(judged(3))
-    expect(weakestMark([judged(4), judged(2), judged(3)])).toEqual(judged(2))
+  it('is the Web3 mark when every member that wears one is at Level 4', () => {
+    expect(web3PackageMark([judged(4), judged(4), judged(4)])).toEqual(judged(4))
+    expect(web3PackageMark([judged(4)])).toEqual(judged(4))
   })
 
-  it('is the first member at the lowest level when several are at it, with the provider that judged that one', () => {
-    expect(weakestMark([judged(3, 'First'), judged(3, 'Second'), judged(4)])).toEqual(judged(3, 'First'))
+  it('is the first member\'s own mark, with the provider that judged that one', () => {
+    expect(web3PackageMark([judged(4, 'First'), judged(4, 'Second')])).toEqual(judged(4, 'First'))
   })
 
-  it('is Web? when one member is unjudged beside judged ones, however high they are', () => {
-    expect(weakestMark([judged(4), unjudged('asking'), judged(3)])).toEqual(unjudged('asking'))
-    expect(weakestMark([judged(2), unjudged(), judged(4)])).toEqual(unjudged())
+  it('is none when one member is below Level 4, however high the others are', () => {
+    expect(web3PackageMark([judged(4), judged(3), judged(4)])).toBeUndefined()
+    expect(web3PackageMark([judged(4), judged(2)])).toBeUndefined()
+    expect(web3PackageMark([judged(4), judged(1, 'Strict'), judged(4)])).toBeUndefined()
   })
 
-  it('is Level 1 when a member is, whether or not another is unjudged', () => {
-    expect(weakestMark([judged(4), judged(1, 'Strict'), judged(3)])).toEqual(judged(1, 'Strict'))
-    expect(weakestMark([unjudged(), judged(1, 'Strict'), judged(4)])).toEqual(judged(1, 'Strict'))
-    expect(weakestMark([judged(4), unjudged('no-answer'), judged(1, 'Strict')])).toEqual(judged(1, 'Strict'))
+  it('is none when one member is unjudged (Web?), whatever the reason, and when all are', () => {
+    expect(web3PackageMark([judged(4), unjudged('asking'), judged(4)])).toBeUndefined()
+    expect(web3PackageMark([judged(4), unjudged('no-answer')])).toBeUndefined()
+    expect(web3PackageMark([unjudged()])).toBeUndefined()
   })
 
-  it('is the member\'s own mark when the package holds one, judged or not', () => {
-    expect(weakestMark([judged(4)])).toEqual(judged(4))
-    expect(weakestMark([unjudged('no-answer')])).toEqual(unjudged('no-answer'))
+  it('is none when the package holds no mark at all', () => {
+    expect(web3PackageMark([])).toBeUndefined()
   })
 
-  it('is none when the package holds nothing that is judged', () => {
-    expect(weakestMark([])).toBeUndefined()
-  })
-
-  it('keeps a warning a member carries, even when another member sets the level', () => {
+  it('keeps a warning a member carries, from whichever member', () => {
     const warned: IntegrationMark = { level: 4, by: 'P4', warning: 'It reads the clipboard' }
-    expect(weakestMark([judged(2), warned])).toEqual({ level: 2, by: 'P2', warning: 'It reads the clipboard' })
-    expect(weakestMark([judged(4), { level: null, why: 'asking', warning: 'It reads the clipboard' }, warned])).toEqual({ level: null, why: 'asking', warning: 'It reads the clipboard' })
-    expect(weakestMark([judged(3), judged(4)])).not.toHaveProperty('warning')
+    expect(web3PackageMark([judged(4), warned])).toEqual({ level: 4, by: 'P4', warning: 'It reads the clipboard' })
+    expect(web3PackageMark([warned, judged(4)])).toEqual(warned)
+    expect(web3PackageMark([judged(4), judged(4)])).not.toHaveProperty('warning')
+  })
+
+  it('drops a warning with the mark when the package is not Web3 all through', () => {
+    const warned: IntegrationMark = { level: 4, by: 'P4', warning: 'It reads the clipboard' }
+    expect(web3PackageMark([judged(3), warned])).toBeUndefined()
+    expect(web3PackageMark([unjudged(), warned])).toBeUndefined()
   })
 })
 
@@ -59,13 +61,14 @@ const row = (id: string, key = 'K'): IntegrationEntry => ({ id, type: 'network-n
 describe('the marks of the rows of a package', () => {
   it('count an integration once, however many codes it answers', () => {
     const asked: string[] = []
-    const mark = packageMarkOf([row('a', 'ONE'), row('a', 'TWO'), row('b')], (entry) => { asked.push(entry.id); return entry.id === 'a' ? judged(2) : judged(4) })
+    const mark = packageMarkOf([row('a', 'ONE'), row('a', 'TWO'), row('b')], (entry) => { asked.push(entry.id); return judged(4) })
     expect(asked).toEqual(['a', 'b'])
-    expect(mark).toEqual(judged(2))
+    expect(mark).toEqual(judged(4))
   })
 
   it('leave out a row that wears no mark, and give none when no row does', () => {
-    expect(packageMarkOf([row('a'), row('b')], (entry) => entry.id === 'a' ? undefined : judged(3))).toEqual(judged(3))
+    expect(packageMarkOf([row('a'), row('b')], (entry) => entry.id === 'a' ? undefined : judged(4))).toEqual(judged(4))
+    expect(packageMarkOf([row('a'), row('b')], (entry) => entry.id === 'a' ? undefined : judged(3))).toBeUndefined()
     expect(packageMarkOf([row('a')], () => undefined)).toBeUndefined()
     expect(packageMarkOf([], () => judged(4))).toBeUndefined()
   })
@@ -87,17 +90,29 @@ const named = (list: readonly PackageDetail[], name: string): PackageDetail | un
 describe('the card of a package', () => {
   const service = open()
 
-  it('wears the weakest mark of the rows it holds', () => {
-    const levels = new Map<string, IntegrationMark>([['builtin:ipfs-node', judged(4)], ['builtin:load-ipfs-node', judged(3)], ['builtin:load-ipfs-gateways', judged(4)]])
-    const ipfs = named(over(service, (entry) => levels.get(entry.id)), 'orivon.ipfs')
-    expect(ipfs?.levelMark).toEqual(judged(3))
+  it('wears the Web3 mark when every row it holds is at Level 4', () => {
+    expect(named(over(service, () => judged(4)), 'orivon.ipfs')?.levelMark).toEqual(judged(4))
   })
 
-  it('wears Web? while a member is not judged, and Level 1 over that', () => {
-    const everyone = (entry: IntegrationEntry): IntegrationMark | undefined => entry.id === 'builtin:load-ipfs-node' ? unjudged('asking') : judged(4)
-    expect(named(over(service, everyone), 'orivon.ipfs')?.levelMark).toEqual(unjudged('asking'))
-    const strict = (entry: IntegrationEntry): IntegrationMark | undefined => entry.id === 'builtin:ipfs-node' ? judged(1, 'Strict') : everyone(entry)
-    expect(named(over(service, strict), 'orivon.ipfs')?.levelMark).toEqual(judged(1, 'Strict'))
+  it('wears no mark when a row it holds is below Level 4, unjudged, or at Level 1', () => {
+    const lower = new Map<string, IntegrationMark>([['builtin:load-ipfs-node', judged(3)]])
+    expect(named(over(service, (entry) => lower.get(entry.id) ?? judged(4)), 'orivon.ipfs')).not.toHaveProperty('levelMark')
+    const asking = (entry: IntegrationEntry): IntegrationMark | undefined => entry.id === 'builtin:load-ipfs-node' ? unjudged('asking') : judged(4)
+    expect(named(over(service, asking), 'orivon.ipfs')).not.toHaveProperty('levelMark')
+    const strict = (entry: IntegrationEntry): IntegrationMark | undefined => entry.id === 'builtin:ipfs-node' ? judged(1, 'Strict') : asking(entry)
+    expect(named(over(service, strict), 'orivon.ipfs')).not.toHaveProperty('levelMark')
+  })
+
+  it('gives each member the mark its own row wears, and none to a protocol that has no row', () => {
+    const levels = new Map<string, IntegrationMark>([['builtin:ipfs-node', judged(4)], ['builtin:load-ipfs-node', judged(3)], ['builtin:load-ipfs-gateways', unjudged('asking')]])
+    const ipfs = named(over(service, (entry) => levels.get(entry.id)), 'orivon.ipfs')
+    const worn = (id: string): IntegrationMark | undefined => ipfs?.members.find((member) => member.entry === id)?.levelMark
+    expect(worn('builtin:ipfs-node')).toEqual(judged(4))
+    expect(worn('builtin:load-ipfs-node')).toEqual(judged(3))
+    expect(worn('builtin:load-ipfs-gateways')).toEqual(unjudged('asking'))
+    const alwaysOn = ipfs?.members.filter((member) => member.alwaysOn === true) ?? []
+    expect(alwaysOn.length).toBeGreaterThan(0)
+    expect(alwaysOn.every((member) => !('levelMark' in member))).toBe(true)
   })
 
   it('does not count the protocol a package serves with no row: its mark is its rows\'', () => {
@@ -107,17 +122,19 @@ describe('the card of a package', () => {
   })
 
   it('has no mark when the verdicts were not given, and when none of its rows wears one', () => {
-    expect(over(service).every((each) => each.levelMark === undefined)).toBe(true)
+    expect(over(service).every((each) => each.levelMark === undefined && each.members.every((member) => member.levelMark === undefined))).toBe(true)
     expect(over(service, () => undefined).every((each) => each.levelMark === undefined)).toBe(true)
   })
 
-  it('wears the weakest mark of an installed package, and a package is judged by its own members only', () => {
+  it('wears no mark for an installed package one of whose members is below Level 4, and a package is judged by its own members only', () => {
     const installing = open()
     expect(installing.install(installed(nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)).ok).toBe(true)
     expect(installing.install(installed(cryptoDeclaration('xmr'), 'XMR_0_1', PRICES)).ok).toBe(true)
     const list = over(installing, (entry) => entry.id === `${PRICES}#xmr` ? judged(2, 'Lowest') : judged(4))
-    expect(list.find((each) => each.origin === PRICES)?.levelMark).toEqual(judged(2, 'Lowest'))
+    expect(list.find((each) => each.origin === PRICES)).not.toHaveProperty('levelMark')
     expect(named(list, 'orivon.swarm')?.levelMark).toEqual(judged(4))
+    const allWeb3 = over(installing, () => judged(4))
+    expect(allWeb3.find((each) => each.origin === PRICES)?.levelMark).toEqual(judged(4))
   })
 
   it('is carried by the packages request, cut down to a card, and by the package request for the Info page', async () => {
@@ -127,7 +144,8 @@ describe('the card of a package', () => {
     const listed = await handle({ type: 'packages' }) as PackagesReply
     const cards = listed.ok ? listed.packages : []
     expect(cards.find((card) => card.name === 'orivon.ipfs')?.levelMark).toEqual(judged(4))
-    expect(cards.find((card) => card.origin === PRICES)?.levelMark).toEqual(unjudged('no-score'))
+    expect(cards.find((card) => card.origin === PRICES)).not.toHaveProperty('levelMark')
+    expect(cards.find((card) => card.origin === PRICES)?.members.every((member) => member.levelMark?.level === null)).toBe(true)
     const info = await handle({ type: 'package', name: 'orivon.ipfs' }) as { readonly ok: boolean, readonly package?: PackageDetail }
     expect(info.package?.levelMark).toEqual(judged(4))
   })

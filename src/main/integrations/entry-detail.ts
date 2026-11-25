@@ -68,6 +68,8 @@ export interface DetailFacts {
   readonly isCoreAnswered?: (code: string, group: string) => boolean
   /** Whether a row that is on can answer now (`BuiltinHealth.serves`), so a use is answered only by a row that works. */
   readonly serves?: (entry: IntegrationEntry) => boolean
+  /** Whether the provider that answers for a row is switched off now (`CodeProvider.switchedOff`), the fact the consent sheet reads to skip it. */
+  readonly switchedOff?: (entry: IntegrationEntry) => boolean
   /** What restarts a built-in node, by the id of its row. */
   readonly restarts: ReadonlyMap<string, () => Promise<void>>
   /** What deletes the data a built-in that keeps data of its own holds, by the id of its row. */
@@ -183,8 +185,8 @@ export interface EntryDetail {
   /** The metered groups the integration holds, each with today's use against its daily budget; empty for one that holds none. */
   readonly budgets: readonly BudgetRow[]
   readonly usedBy: readonly DetailSite[]
-  /** `heldBack`: why a newer version of the site is not applied, when it is not. */
-  readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
+  /** `hash`: the declaration the person accepted. `version`: the manifest's own, when the record kept one. `heldBack`: why a newer version of the site is not applied, when it is not. */
+  readonly update: { readonly hash?: string, readonly version?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   /** Why Orivon turned this integration off; set, the page shows no switch. */
   readonly turnedOffByOrivon?: string
@@ -408,7 +410,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     uses: usesOf(first, all, grant, facts),
     budgets: first.principal === undefined ? [] : facts.budgets?.rowsFor(first.principal) ?? [],
     usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants(), facts.standardOff ?? (() => false)),
-    update: { ...(first.declarationHash === undefined || first.builtIn ? {} : { hash: first.declarationHash }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
+    update: { ...(first.declarationHash === undefined || first.builtIn ? {} : { hash: first.declarationHash }), ...(first.builtIn || grant?.version === undefined ? {} : { version: grant.version }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension' && (first.origin === undefined || !isUnpackedOrigin(first.origin)), allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),
     removable: !first.builtIn,

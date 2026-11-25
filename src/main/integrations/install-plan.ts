@@ -1,7 +1,7 @@
 // What installing the integrations a site offers would do, and what refuses it. The plan reads the declarations
 // through the loader at the root the site's name leads to now, never from a page, and writes nothing.
 import type { Integration, IntegrationHosting, IntegrationType, ProtocolIntegration } from '../../contracts/index.js'
-import { isPersistableOrigin } from '../../broker/policy/origin.js'
+import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
@@ -43,7 +43,7 @@ import { packageOf } from './package-plan.js'
 import type { PlanPackage } from './package-plan.js'
 import { withoutOrigin } from './package-replace.js'
 import { paymentRefusals } from './payment-checks.js'
-import { plannedUses } from './planned-uses.js'
+import { integrationSays, plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
 import { installReachRefusals } from './reach-checks.js'
 
@@ -216,8 +216,8 @@ export interface PlannedGrant {
   readonly startsOff?: true
 }
 
-/** The second line of the row of a server a protocol declares: an optional one says it is off, and both say why the integration asks. */
-const netDetail = (optional: boolean, why: string): string => optional ? `Off until you turn it on: ${why}` : why
+/** The second line of the row of a server a protocol declares: an optional one says it is off, and both give the integration's own reason, led by its name as a use's is. */
+const netDetail = (optional: boolean, name: string, why: string): string => [...(optional ? ['Off until you turn it on.'] : []), integrationSays(name, why)].filter((part) => part !== '').join(' ')
 
 /** The grant of each server a protocol declares: one row each, in the declaration's order, an optional one starting off. */
 function netGrantsOf (declaration: Integration): readonly PlannedGrant[] {
@@ -225,7 +225,7 @@ function netGrantsOf (declaration: Integration): readonly PlannedGrant[] {
   return (declaration.net ?? []).map((need): PlannedGrant => {
     const optional = need.optional === true
     const row = netServerRow(need.server)
-    return { id: netGrantId(need.server), risk: row.risk, words: row.words, optional, ...(optional ? { startsOff: true as const } : {}), own: true, detail: netDetail(optional, need.why) }
+    return { id: netGrantId(need.server), risk: row.risk, words: row.words, optional, ...(optional ? { startsOff: true as const } : {}), own: true, detail: netDetail(optional, declaration.name, need.why) }
   })
 }
 
@@ -442,8 +442,9 @@ export async function readSite (deps: Pick<InstallPlanDeps, 'loader' | 'integrat
   if (refusedHere !== null) return { ok: false, refusal: refusedHere }
   if (request.read !== undefined) return { ok: true, read: request.read }
   const read = await deps.loader.readManifest(request.hintedUrl, request.boundMs)
-  if (read.kind === 'unread') return { ok: false, refusal: unreadable(request.hintedUrl, read.reason) }
-  if (read.kind === 'website') return { ok: false, refusal: noIntegrations(request.hintedUrl) }
+  const asked = originFromUrl(request.hintedUrl) ?? request.hintedUrl
+  if (read.kind === 'unread') return { ok: false, refusal: unreadable(asked, read.reason) }
+  if (read.kind === 'website') return { ok: false, refusal: noIntegrations(asked) }
   return { ok: true, read }
 }
 

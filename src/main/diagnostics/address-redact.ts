@@ -3,6 +3,7 @@
 import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
 import { SHELL_SCHEME } from '../shell/shell-session.js'
 import { MASK } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { isUnpackedHost } from '../../integrations/unpacked-origin.js'
 
 /** `scheme://` and what follows it up to a space or a quote. The scheme is at most 32 characters, so a long run of letters and dots cannot make the search quadratic. */
 const ADDRESS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}):\/\/([^\s'"<>`]+)/g
@@ -17,6 +18,9 @@ const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i
 const ADDRESS_LITERAL = /^(?:\d{1,3}(?:\.\d{1,3}){3}|\[.*\])$/
 /** What may stand as the last label of a host and be kept: short and made of a name's characters, so `.eth` and `.com` stay and a content identifier or a key does not. A domain found for a proxy stays whatever its length (`isFoundHost`). */
 const KIND_LABEL = /^[A-Za-z][A-Za-z0-9-]{0,23}$/
+
+/** The declaration id a log line writes after an integration's origin (`integration:<origin>#<id>`), the shape the broker's principal allows. */
+const ENTRY = /^#[a-z0-9][a-z0-9._-]{0,63}$/
 
 const count = (text: string, char: string): number => text.split(char).length - 1
 
@@ -44,6 +48,9 @@ function hostAndPort (authority: string): { host: string, port: string } {
 
 /**
  * What stands for the site: nothing for a file, whose host is a share's server or the `~` a home directory became; this computer's own host as it is, one of Orivon's own pages by its name,
+ * the host a folder is served at while a developer has it loaded as an integration (`https://<folder name>-<eight digits>.unpacked.invalid`), which names a folder on this computer and no site
+ * anyone visited, and is the name the Unpacked card shows, so a line of a report can be matched to the folder it is about (the path after it is cut as any is; the one thing kept after it is the
+ * `#<id>` of an integration's principal, which the developer wrote in the folder's manifest, so a line says which of the folder's integrations it is about: `keptEntry`),
  * otherwise `••••` with the last label of the name (`••••.eth`), or `••••` alone for an address, a single label such as a content identifier, and a last label that is no kind. A name under a
  * domain found for a proxy keeps that domain, which the report's own lines already name, even when it is longer than a kind of site is: the hidden part is the name before it, which can be a key.
  */
@@ -53,12 +60,18 @@ function shownSite (scheme: string, authority: string, isFoundHost: (host: strin
   if (host === '') return ''
   if (LOOPBACK.test(host)) return port === '' ? host : `${host}:${port}`
   if (OWN_SCHEMES.has(scheme.toLowerCase())) return host
+  if (scheme.toLowerCase() === 'https' && isUnpackedHost(host)) return host.toLowerCase().replace(/\.$/, '')
   if (ADDRESS_LITERAL.test(host)) return MASK
   const labels = host.split('.')
   const last = labels.at(-1) ?? ''
   if (labels.length > 1 && KIND_LABEL.test(last)) return `${MASK}.${last}`
   const named = host.replace(/\.$/, '').split('.')
   return named.length > 1 && isFoundHost(host) ? `${MASK}.${named.at(-1) ?? ''}` : MASK
+}
+
+/** The `#<id>` that follows the host of a folder loaded as an integration, when that is all that follows it: the entry of the folder's manifest a line is about. Nothing else of what follows a host is kept. */
+function keptEntry (scheme: string, authority: string, rest: string): string {
+  return scheme.toLowerCase() === 'https' && ENTRY.test(rest) && isUnpackedHost(hostAndPort(authority).host) ? rest : ''
 }
 
 /**
@@ -74,7 +87,9 @@ export function redactAddresses (text: string, isFoundHost: (host: string) => bo
     const address = body.slice(0, body.length - tail.length)
     const end = address.search(/[/?#]/)
     const rest = end === -1 ? '' : address.slice(end)
-    const site = shownSite(scheme, end === -1 ? address : address.slice(0, end), isFoundHost)
-    return `${scheme}://${site}${rest === '' || rest === '/' ? rest : `/${MASK}`}${tail}`
+    const authority = end === -1 ? address : address.slice(0, end)
+    const site = shownSite(scheme, authority, isFoundHost)
+    const entry = keptEntry(scheme, authority, rest)
+    return `${scheme}://${site}${entry !== '' ? entry : rest === '' || rest === '/' ? rest : `/${MASK}`}${tail}`
   })
 }

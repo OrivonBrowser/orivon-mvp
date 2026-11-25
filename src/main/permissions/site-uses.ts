@@ -66,8 +66,10 @@ export interface BringsRow {
   readonly name: string
   /** The type in the words a person reads: "Web3 Score", or "Widget". */
   readonly typeWords: string
-  /** False in a private window: the row is listed and cannot be added there. */
+  /** False in a private window: the row is listed and cannot be added there. False on a row that is added already. */
   readonly addable: boolean
+  /** Set when the integration is in the browser already, however it got there: the row reads Added and leads to its card. */
+  readonly added?: true
   /** Present when a record this version of Orivon cannot read holds the integration: why it does not run for the site, and the way out, in words. */
   readonly held?: string
   /** True for a widget, which is a page of the site and not an integration: the main page counts it apart. */
@@ -98,8 +100,9 @@ const UNDESCRIBED = 'A standard this browser does not describe'
 const UNDESCRIBED_RISK: RiskLevel = riskLevelOf(UNDESCRIBED_CODE_RISK)
 const TUNNEL_NAMES = { nym: 'Nym', socks5: 'Your proxy' } as const
 
-export function useFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>): UseFactsOf {
-  const facts = codeFactsOf(standards)
+/** The facts of a group for `origin`: who answers it is read as the router reads it for that site, so the integration the site runs for itself alone is named while it answers. */
+export function useFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>, origin?: string): UseFactsOf {
+  const facts = codeFactsOf(standards, undefined, origin)
   return (code, group) => {
     const described = standards.view.describe(code)
     const entry = facts(code)
@@ -232,10 +235,10 @@ export function carriedIds (origin: string, sources: readonly ExtensionSource[])
 }
 
 /**
- * What the site brings that the browser does not have: each declaration of its manifest whose integration is not among the
- * registry's rows yet, once, in the order the manifest lists them. `installed` holds the registry ids (`<origin>#<id>`). A
- * declaration the browser cannot add yet is listed all the same; the install says why when the person presses Add to browser.
- * The widgets the manifest lists follow the integrations, each once, unless the registry holds it already (`<origin>#widget:<id>`).
+ * What the site brings: each declaration of its manifest, once, in the order the manifest lists them. `installed` holds the registry ids
+ * (`<origin>#<id>`); a declaration among them is a row marked `added`, which has no button and no words of its own. A declaration the
+ * browser cannot add yet is listed all the same; the install says why when the person presses Add to browser.
+ * The widgets the manifest lists follow the integrations, each once, marked `added` the same way (`<origin>#widget:<id>`).
  * `accountOf` is the label of the account a declaration's integration was let use, when it was; `heldOf` the words saying why a record this version cannot read holds it, when one does.
  */
 export function bringsRows (origin: string, declared: readonly Integration[] | undefined, installed: ReadonlySet<string>, addable: boolean, widgets?: readonly IntegrationWidget[], accountOf: (declarationId: string) => string | undefined = () => undefined, heldOf: (declarationId: string) => string | undefined = () => undefined): readonly BringsRow[] {
@@ -244,8 +247,12 @@ export function bringsRows (origin: string, declared: readonly Integration[] | u
   for (const declaration of declared ?? []) {
     // A pinned manifest keeps an entry that a fresh read skips, and an install skips it too, so it is not offered.
     if (declaration.type === 'link-scheme' && declaration.id.startsWith(CHOICE_ROW_ID_PREFIX)) continue
-    if (seen.has(declaration.id) || installed.has(registryIdOf(origin, declaration))) continue
+    if (seen.has(declaration.id)) continue
     seen.add(declaration.id)
+    if (installed.has(registryIdOf(origin, declaration))) {
+      rows.push({ id: declaration.id, name: declaration.name, typeWords: typeWords(declaration.type), addable: false, added: true })
+      continue
+    }
     const code = declaration.onTheFly === true ? providesOf(declaration)[0] : undefined
     const account = code === undefined ? undefined : accountOf(declaration.id)
     // Only what the site runs on the fly is held back by a record: any other row is added to the browser, and the install says what holds it.
@@ -254,9 +261,10 @@ export function bringsRows (origin: string, declared: readonly Integration[] | u
   }
   for (const widget of widgets ?? []) {
     const id = widgetKey(widget.id)
-    if (seen.has(id) || installed.has(`${origin}#${id}`)) continue
+    if (seen.has(id)) continue
     seen.add(id)
-    rows.push({ id, name: widget.name, typeWords: WIDGET_WORDS, addable, widget: true })
+    const added = installed.has(`${origin}#${id}`)
+    rows.push({ id, name: widget.name, typeWords: WIDGET_WORDS, addable: addable && !added, ...(added ? { added: true as const } : {}), widget: true })
   }
   return rows
 }

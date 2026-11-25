@@ -2,6 +2,15 @@
 
 Why the code here has its shape. Read it only when changing one of these decisions; [README.md](README.md) is the map.
 
+**A row names the first provider of the person's order that is not switched off.** [`code-grant-facts.ts`](code-grant-facts.ts) reads the provider of each row from the standards, and skips one whose `CodeProvider.switchedOff` says so: the router goes on past a provider that answers every call `unavailable` (the light client's providers while the person or the run has it off), so the question names the provider that would answer the call, never one that is off. The Integrations page reads the same `switchedOff` (`../integrations/detail-facts.ts`, set on a row as `PageRow.switchedOff`), so the path over a code's rows skips what the question skips; and `codeFactsOf` takes the caller the facts are read for, so a site's Uses row names the integration the router gives that site alone, as the call is answered.
+
+**Each caller's closures are built where its sender frame is.** `../../broker/transport/ipc.ts` and `../install/manifest-hint.ts` build them independently,
+at the two places an Electron sender frame actually exists, rather than sharing one Electron-typed helper across a boundary neither side should depend on.
+
+**A code's row says the site defines it when the code names the asking site as its definer.** `code-grant-prompt.ts` reads `mayDefine` for that alone:
+a code the site defines has no definition in the browser until the person adds the site's `standard` entry, so its row says who defines it and that
+nothing answers it yet. No grant decision reads it.
+
 **A row can stand for several codes, and an answer to it is an answer to each.** A manifest declares the versions of a standard it can use (`IPFS_0_1`, `IPFS_0_2`, `IPFS_0_3`) so that it takes the newest one present, and one switch for each would say the same words three times. `code-grant-words.ts` folds a row into an earlier one of another code when the icon, the words and who answers it match. Nothing else folds. A row with a daily budget (its own, or a figure through an integration) never does, because its number is its own; two groups of one code never do, because the code could tell them apart where the person could not; and the row of a code no module describes never does. Versions of a group that word what it learns differently still fold, since the person is asked the same thing: the folded row's detail lists each distinct line of what the parts learn once, in the order of the codes, so no version's reading hides behind another's.
 
 The folded row is the earlier row of the two. It keeps that row's code as its own and lists the others in `also`; its tag is the first code and how many more it covers (`IPFS_0_1 +2`), its detail begins `Covers <every code>` in place of the line a long code would have and ends with the learns lines, and it is drawn at the highest risk of its parts (a softened row at the softened level of that highest part), listed where the riskiest-first order puts that risk. The first visit's room (`MAX_CHOICES`) counts folded rows, so a version folded into another costs no room.

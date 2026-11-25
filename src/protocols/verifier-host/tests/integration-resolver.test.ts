@@ -2,6 +2,11 @@
 // the source the records name is its registry row's name, never a word of its reply. The reply here is hostile on purpose.
 
 import { describe, expect, it, vi } from 'vitest'
+import { varint } from 'multiformats'
+import { bytesToHex } from 'viem'
+import { encodeContenthash } from '../../ens/contenthash-encode.js'
+import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
+import { planWalk } from '../../resolution/walk.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { StepReport } from '../../resolution/progress.js'
 import type { NameRecord } from '../../resolution/records.js'
@@ -117,6 +122,7 @@ describe('recordsOfReply, the checks an ENS record passes', () => {
         { type: 'ipfs', value: `ipfs://${CID}`.padEnd(2049, 'a') },
         { type: 'link', value: 'https://site.example/' },
         { type: 'contentHash', value: `ipfs://${CID}` },
+        { type: 'contenthash', value: '0xe30101' },
         { type: 'contenthash', value: `ipfs://${CID}` },
         { type: 5, value: 'x' },
         { type: 'ipfs', value: 5 },
@@ -140,6 +146,101 @@ describe('recordsOfReply, the checks an ENS record passes', () => {
 
   it.each([undefined, null, 'records', 5, [], { ownerDefault: null }, { ownerDefault: null, records: 'ipfs' }, { ownerDefault: null, records: {} }])('refuses %j, which is not a reply with records', async (reply) => {
     await expect(records(reply)).rejects.toMatchObject({ failure: 'unavailable' })
+  })
+})
+
+describe('recordsOfReply, a contentHash record', () => {
+  const records = async (reply: unknown): Promise<NameRecord[]> => await recordsOfReply(reply, ENTRY, false)
+  const hashes = async (...values: readonly string[]): Promise<NameRecord[]> => await records({ ownerDefault: null, records: values.map((value) => ({ type: 'contentHash', value })) })
+  const pointers = async (...values: readonly string[]): Promise<unknown[]> => (await hashes(...values)).map((record) => record.pointer)
+
+  /** The contenthash of `address` as the chain stores it (EIP-1577), written the way a resolver for a name registry hands it over. */
+  const hexOf = (address: string): string => {
+    const encoded = encodeContenthash(address)
+    if (!encoded.ok) throw new Error(`${address} has no contenthash`)
+    return bytesToHex(encoded.bytes)
+  }
+  /** A value that is a protocol code and then `body`, which `hexOf` cannot spell: an Arweave id, a DNSLink name, a codec Orivon does not read. */
+  const varintOf = (value: number): Uint8Array => varint.encodeTo(value, new Uint8Array(varint.encodingLength(value)))
+  const coded = (code: number, body: Uint8Array): string => bytesToHex(new Uint8Array([...varintOf(code), ...body]))
+  const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
+  const SWARM = 'ab'.repeat(32)
+  // The worked examples of EIP-1577: the IPFS one holds the CIDv0 Qm... in its first form, which Orivon keeps as the CIDv1 of the same content.
+  const EIP_1577_IPFS = '0xe3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f'
+  const EIP_1577_SWARM = '0xe40101fa011b20d1de9994b4d039f6548d191eb26786769f580809256b4685ef316805265ea162'
+
+  it('keeps the bytes the chain stores as the Site Owner Default, credited to the registry row, with no key of a text record', async () => {
+    const found = await hashes(hexOf(`ipfs://${CID}`))
+    expect(found).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: SOURCE }])
+    expect(await pointers(EIP_1577_IPFS)).toEqual([{ kind: 'ipfs', cid: 'bafybeibj6lixxzqtsb45ysdjnupvqkufgdvzqbnvmhw2kf7cfkesy7r7d4' }])
+    expect(await pointers(EIP_1577_SWARM)).toEqual([{ kind: 'swarm', cid: 'bah5acgza2hpjtffu2a47mvendeplez4go2pvqcajevvunbppgfuakjs6ufra' }])
+  })
+
+  it('reads an IPNS key, a DNSLink name, a Swarm hash and an Arweave id as an ENS contenthash does, and in either case of hexadecimal digit', async () => {
+    const dnslink = coded(0xe5, new Uint8Array([0x01, 0x55, 0x00, 'docs.example'.length, ...new TextEncoder().encode('docs.example')]))
+    const arweave = coded(0xb29910, new Uint8Array(32).fill(7))
+    const found = await pointers(hexOf(`ipns://${KEY}`), dnslink, hexOf(`bzz://${SWARM}`), arweave, hexOf(`ipfs://${CID}`).toUpperCase().replace('0X', '0x'))
+    expect(found.map((pointer) => (pointer as { kind: string }).kind)).toEqual(['ipns-key', 'dnslink', 'swarm', 'arweave', 'ipfs'])
+    expect(found[0]).toEqual({ kind: 'ipns-key', key: KEY })
+    expect(found[1]).toEqual({ kind: 'dnslink', domain: 'docs.example' })
+    expect(found[4]).toEqual({ kind: 'ipfs', cid: CID })
+  })
+
+  it('drops an empty value, malformed hexadecimal, bytes no contenthash is, a codec this build does not read, and a pointer a default may not name', async () => {
+    const ethfs = bytesToHex(new TextEncoder().encode(`eth://0x${'ab'.repeat(20)}`))
+    expect(await pointers(
+      '0x',
+      '0xe3010',
+      '0xe3zz',
+      'e3010170122029f2d17be6139079dc48696d1f582a8530eb9805b561eda517e22a892c7e3f1f',
+      `0X${EIP_1577_IPFS.slice(2)}`,
+      ` ${EIP_1577_IPFS}`,
+      `${EIP_1577_IPFS} `,
+      `ipfs://${CID}`,
+      '0xe301',
+      '0xe3010170',
+      '0xe40101fa011b20ab',
+      coded(0xb29910, new Uint8Array(31)),
+      coded(0x01bc, new Uint8Array(10).fill(1)),
+      coded(0xb19910, new Uint8Array(32).fill(1)),
+      coded(0xe7, new Uint8Array(4)),
+      ethfs,
+      `0x${'00'.repeat(1100)}`
+    )).toEqual([])
+  })
+
+  it('reads a hexadecimal value of at most the length a text record may have, and none longer', async () => {
+    // An IPFS content id whose identity hash holds `size` bytes is a whole contenthash of `2 * size + 12` hexadecimal digits or so.
+    const sized = (size: number): string => coded(0xe3, new Uint8Array([0x01, 0x70, 0x00, ...varintOf(size), ...new Uint8Array(size).fill(9)]))
+    expect(sized(1000).length).toBeLessThanOrEqual(2048)
+    expect(sized(1020).length).toBeGreaterThan(2048)
+    expect((await pointers(sized(1000))).map((pointer) => (pointer as { kind: string }).kind)).toEqual(['ipfs'])
+    expect(await pointers(sized(1020))).toEqual([])
+  })
+
+  it('puts the default first, then each contenthash and each text record in the order the resolver gave them, and loads a repeated pointer once', async () => {
+    const found = await records({
+      ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` },
+      records: [
+        { type: 'contentHash', value: hexOf(`bzz://${SWARM}`) },
+        { type: 'ipfs', value: `ipfs://${CID}` },
+        { type: 'contentHash', value: hexOf(`ipfs://${CID}`) }
+      ]
+    })
+    expect(found.map((record) => [record.type, record.pointer.kind])).toEqual([['contenthash', 'ipfs'], ['contenthash', 'swarm'], ['ipfs', 'ipfs'], ['contenthash', 'ipfs']])
+    const plan = planWalk(found, DEFAULT_LOAD_ORDER, { gathered: new Set(['ipfs-node', 'swarm-node']) })
+    expect(plan.steps.map((step) => step.kind === 'try' ? [step.row, step.record.pointer.kind] : [step.row, 'ask'])).toEqual([['ipfs-node', 'ipfs'], ['swarm-node', 'swarm']])
+  })
+
+  it('counts a contentHash record among the sixteen read, before any is decoded', async () => {
+    const seen = vi.fn()
+    const many = Array.from({ length: 10_000 }, (_, index) => ({ type: 'contentHash', get value () { seen(index); return EIP_1577_IPFS } }))
+    expect(await records({ ownerDefault: null, records: many })).toHaveLength(16)
+    expect(seen).toHaveBeenCalledTimes(16)
+  })
+
+  it('is no record for a contentHash given as a number or with no text, as for any other type', async () => {
+    expect(await records({ ownerDefault: null, records: [{ type: 'contentHash', value: 5 }, { type: 'contentHash' }, { type: 'contentHash', value: null }] })).toEqual([])
   })
 })
 
@@ -167,6 +268,13 @@ describe('the row of an installed resolver', () => {
   it('answers the records of a reply, credited to the registry row and to nobody else', async () => {
     const answer = await askOf(rowOver(answering({ ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] })))
     expect(answer).toMatchObject({ kind: 'records', answeredBy: 'name-resolver', records: [{ provenance: SOURCE }] })
+  })
+
+  it('answers a name whose only record is the contenthash the chain stores, and fails a name whose only record is one Orivon cannot read', async () => {
+    const hash = bytesToHex(new Uint8Array([0xe3, 0x01, 0x01, 0x70, 0x12, 0x20, ...new Uint8Array(32).fill(3)]))
+    const answer = await askOf(rowOver(answering({ ownerDefault: null, records: [{ type: 'contentHash', value: hash }] })))
+    expect(answer).toMatchObject({ kind: 'records', answeredBy: 'name-resolver', records: [{ type: 'contenthash', pointer: { kind: 'ipfs' }, provenance: SOURCE }] })
+    await expect(askOf(rowOver(answering({ ownerDefault: null, records: [{ type: 'contentHash', value: '0x' }] })))).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, answered something Orivon cannot use' })
   })
 
   it('answers a name nobody has records for with a nothing, and a name it could not be asked about with a failure', async () => {

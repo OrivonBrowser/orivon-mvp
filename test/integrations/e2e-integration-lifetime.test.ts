@@ -13,7 +13,7 @@ import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
 import { seam } from './channel-support.js'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
-import { ETH, PROBE, PROBE_ORIGIN, hostPids, integrationCardsOf, launchSites, lifetimeOf, liveHosts, openNetworks, reaches, startHost } from './lifetime-support.js'
+import { ETH, PROBE, PROBE_ORIGIN, hostPids, integrationCardsOf, launchSites, lifetimeOf, liveHostPid, liveHosts, openNetworks, reaches, startHost } from './lifetime-support.js'
 import type { LifetimeRun } from './lifetime-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + APP_CLOSE_RACE_MS * 3 + 600_000
@@ -125,13 +125,14 @@ it('a host that crashes is started again on the supervisor\'s backoff, and one t
       if (!first.ok) throw new Error(`the host did not start: ${JSON.stringify(first)}`)
       const restarts: number[] = []
       for (let crash = 1; crash <= 2; crash++) {
-        const [pid] = await hostPids(app)
+        const pid = await liveHostPid(app)
         if (pid === undefined) throw new Error('no host to crash')
         const killedAt = Date.now()
         process.kill(pid, 'SIGKILL')
+        // A host the supervisor started again has a renderer of its own: the dying one answers the old pid or 0, never a new live one.
         const back = await waitFor(async () => {
-          const [next] = await hostPids(app)
-          return next !== undefined && next !== pid && (await lifetimeOf(app, run.node)).state === 'running'
+          const started = (await hostPids(app)).some((next) => next > 0 && next !== pid)
+          return started && (await lifetimeOf(app, run.node)).state === 'running'
         }, 30_000)
         restarts.push(Date.now() - killedAt)
         check(`crash ${String(crash)}: the host is started again with a renderer of its own (${String(restarts[crash - 1])} ms)`, back)
@@ -139,7 +140,7 @@ it('a host that crashes is started again on the supervisor\'s backoff, and one t
       check(`and each wait is the supervisor's backoff: a second at first, then longer (${JSON.stringify(restarts)})`, (restarts[0] ?? 0) >= 900 && (restarts[1] ?? 0) >= 1_900 && (restarts[1] ?? 0) > (restarts[0] ?? 0))
       check('two crashes do not make it failing', (await lifetimeOf(app, run.node)).failing === undefined)
 
-      const [last] = await hostPids(app)
+      const last = await liveHostPid(app)
       if (last === undefined) throw new Error('no host to crash')
       process.kill(last, 'SIGKILL')
       const failed = await reaches(app, run.node, ['failed'], 30_000)

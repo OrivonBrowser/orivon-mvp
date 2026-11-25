@@ -163,4 +163,4 @@ export function gnosisBuild (): ClientBuild | undefined {
 }
 
 /** Said by the spec that fails when the build is required and absent. */
-export const NO_BUILD = 'the files of the Gnosis Chain light client are not in resources/gnosis-light-client or in ORIVON_GNOSIS_LIGHT_CLIENT_DIR: put the three files of the pinned build there (node scripts/fetch-local-nodes.mjs, once the release pins them), or run without ORIVON_REQUIRE_GNOSIS_BUILD'
+export const NO_BUILD = 'the files of the Gnosis Chain light client are not in resources/gnosis-light-client or in ORIVON_GNOSIS_LIGHT_CLIENT_DIR: put the three files of the pinned build there (node scripts/fetch-local-nodes.mjs fetches them), or run without ORIVON_REQUIRE_GNOSIS_BUILD'

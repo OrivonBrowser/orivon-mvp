@@ -296,6 +296,14 @@ describe('registerSiteInfoIpc -- addIntegration', () => {
     expect(controller.addIntegration).not.toHaveBeenCalled()
   })
 
+  it('refuses an integration the popup lists as added already, without asking the install again', async () => {
+    const controller = controllerBringing()
+    vi.mocked(controller.siteInfoFor).mockResolvedValue({ ...BASE, brings: [{ id: 'score', name: 'Site score', typeWords: 'Web3 Score', addable: false, added: true }] })
+    open(controller)
+    expect((await add({ type: 'addIntegration', id: 'score' }))?.outcome).toBe('refused')
+    expect(controller.addIntegration).not.toHaveBeenCalled()
+  })
+
   it('answers the install\'s own words when it refuses, and when the person declines', async () => {
     open(controllerBringing({ outcome: 'refused', words: 'Integrations cannot be added in a private window. Add them in a normal window.' }))
     expect(await add({ type: 'addIntegration', id: 'score' })).toMatchObject({ outcome: 'refused', words: 'Integrations cannot be added in a private window. Add them in a normal window.' })

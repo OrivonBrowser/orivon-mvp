@@ -73,6 +73,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierNamePayTo: vi.fn(async () => ({ ok: true as const, recipient: null, provenance: { by: 'Helios', proven: true, block: 3 } })),
     verifierIpfsGet: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]) })),
     verifierIpfsFolder: vi.fn(async () => unavailable),
+    verifierIpfsStat: vi.fn(async () => unavailable),
     verifierIpfsAdd: vi.fn(async () => unavailable),
     verifierIpfsPin: vi.fn(async () => unavailable),
     verifierIpfsPins: vi.fn(async () => unavailable),

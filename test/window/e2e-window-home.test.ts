@@ -119,7 +119,7 @@ it('turns the Home button on and off from Settings with no restart, and refuses 
   const { app, chrome } = await launchShell({ seedProfile: settingsJson({ 'home.url': `${server.origin}/home`, 'toolbar.home': true }) })
   try {
     expect(await waitFor(async () => await homeShown(chrome))).toBe(true)
-    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/startup') })
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/behavior') })
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
     const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
     await settings.waitForSelector('#row-home-url input.text')
@@ -288,7 +288,9 @@ it('opens the window at the place it was left, and never at one no display shows
     await closeElectron(saved.app)
   }
 
-  const gone = await launchShell({ seedProfile: stateJson({ x: 50_000, y: 40, width: 900, height: 620 }) })
+  // The launch keeps the real cap: a test launch on macOS lets a window pass the screen (ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN), and this
+  // asks what a person's window does there.
+  const gone = await launchShell({ seedProfile: stateJson({ x: 50_000, y: 40, width: 900, height: 620 }), env: { ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN: '0' } })
   try {
     const display = await primaryDisplay(gone.app)
     // Cocoa keeps a new window inside the visible frame (below the menu bar, above the Dock), so on macOS the work area bounds the height.

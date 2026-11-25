@@ -1,9 +1,11 @@
 // What the question for a code says that only the running browser knows: the module's title and icon, what each group
-// teaches the answering side, what a group can send out of the page it is given to, and which provider would answer it now.
+// teaches the answering side, what a group can send out of the page it is given to, and which provider would answer it now: the
+// first of the person's order that is not switched off, since a switched-off one answers every call `unavailable` and the call goes on.
 // Read from the standards at each ask, so a provider the person added a moment ago is the one named. The page never sees
 // any of it: it is drawn to the person, and the answer the page gets is the same whatever this says.
 import { CHANNEL_WORDS, SITE_CHANNEL_GROUPS } from '../integrations/reach-tables.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import type { BudgetHolding } from '../../broker/use-contracts.js'
 import { answersAlone } from '../standards/call-rules.js'
 import { answersGroup } from '../standards/standard-router.js'
@@ -41,6 +43,15 @@ function spentThrough (provider: { readonly id: string, readonly name: string },
     console.error('[consent] the metered groups of an integration could not be read for a question:', error)
     return undefined
   }
+}
+
+/**
+ * The provider of `table` that answers `group` of `moduleCode` now: the first in the table's order that is not switched off. When every one that answers it is
+ * switched off, the first of them, so the question still says who the person would turn on.
+ */
+function answererOf (table: readonly CodeProvider[], moduleCode: string, group: string): CodeProvider | undefined {
+  const answering = table.filter((provider) => answersGroup(provider, moduleCode, group))
+  return answering.find((provider) => provider.switchedOff?.() !== true) ?? answering[0]
 }
 
 /** Whether the router picks the provider of a call by the ending of the name asked, so that more than the first provider may answer. */
@@ -81,8 +92,11 @@ export function firstAnswererOf (standards: Pick<StandardsService, 'view' | 'pro
   return first === undefined ? undefined : { id: first.provider.id, name: first.provider.name }
 }
 
-/** The facts of a code a page may use, or undefined for one no module defines. `spendsOf` finds what an integration that answers a group spends. */
-export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>, spendsOf?: SpendsOf): FactsOf {
+/**
+ * The facts of a code a page may use, or undefined for one no module defines. `spendsOf` finds what an integration that answers a group spends. `caller` is the site the facts are read
+ * for: the providers the router gives that caller alone, such as the integration the site runs for itself, answer then as they do for its calls.
+ */
+export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>, spendsOf?: SpendsOf, caller?: Principal): FactsOf {
   return (code) => {
     const described = standards.view.describe(code)
     const module = standards.view.lookup(code)
@@ -102,8 +116,8 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
       sends[group.id] = SITE_CHANNEL_GROUPS.has(channel) ? CHANNEL_WORDS[channel] : undefined
       meters[group.id] = standards.view.meterOf(code, group.id)?.unit
       // A group the browser answers itself is never answered by an added provider, as the router decides it.
-      const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
-      const first = table.find((provider) => answersGroup(provider, described.definedBy, group.id))
+      const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy, caller)
+      const first = answererOf(table, described.definedBy, group.id)
       if (first === undefined) continue
       answeredBy[group.id] = { name: first.name, where: first.where, connection: standards.connectionLevels.levelOf(first.id) }
       if (keyedByNamespace(module)) answerers[group.id] = namespaceAnswerers(table, described.definedBy, group.id, (id) => standards.connectionLevels.levelOf(id))
@@ -132,7 +146,7 @@ export function connectionsRefresherOf (standards: Pick<StandardsService, 'view'
       if (described === null || module === null) continue
       for (const group of described.groups) {
         const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
-        const first = table.find((provider) => answersGroup(provider, described.definedBy, group.id))
+        const first = answererOf(table, described.definedBy, group.id)
         if (first !== undefined) ids.add(first.id)
         if (keyedByNamespace(module)) for (const provider of table) if (provider.codes.includes(described.definedBy) && answersGroup(provider, described.definedBy, group.id)) ids.add(provider.id)
       }

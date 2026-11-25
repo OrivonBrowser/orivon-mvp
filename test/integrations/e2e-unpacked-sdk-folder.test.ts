@@ -15,6 +15,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterAll, expect, it } from 'vitest'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
@@ -45,7 +46,6 @@ const TEST_TIMEOUT_MS = 360_000
 const BUNDLE_LINE = /^Bundle (sha256:[0-9a-f]{64}) · (\d+) files? · (\d+) bytes$/
 const CHECKED = /^Checked: (\d+) tests? passed$/
 /** The template's table: `shop` answers one IPv4 record. The code-only edit adds `blog`. */
-const SHOP = [{ type: 'ipv4', value: '93.184.216.34' }]
 const BLOG = [{ type: 'ipv4', value: '93.184.216.35' }]
 const WIDER = { code: 'WEB3_SCORE_0_1', why: 'To rate the sites a name it reads points at.' }
 
@@ -144,6 +144,7 @@ test(title, async () => {
       check(`(d) the card's Bundle line is the hash the SDK printed when it made the project (card ${facts.bundle}, SDK ${expected.bundleHash})`, facts.bundle === `Bundle ${expected.bundleHash}`)
       check(`(d) the card's Bundle line is the hash the SDK prints now (card ${facts.bundle}, SDK ${hash1})`, facts.bundle === `Bundle ${hash1}` && facts.bundle.split('sha256:').length === 2)
       check(`(d) it lists the one provider id the SDK's declaration makes (${JSON.stringify(facts.ids)})`, JSON.stringify(facts.ids) === JSON.stringify([providerIdOf(hash1, expected.declarationId)]))
+      check(`(d) it is titled with the manifest's name (${facts.name})`, facts.name === declared.name)
       check(`(d) it says what was loaded (${facts.state})`, facts.state === 'Loaded 1 integration')
       check(`(d) it shows the folder's host (${facts.host})`, facts.host.startsWith(`Host ${site.host}`))
 
@@ -166,10 +167,12 @@ test(title, async () => {
       const opened = await openSite(app, chrome, 'sdk-folder-asks', [{ code: 'NAMES_0_3', groups: ['resolve'] }])
       servers.push(opened.site)
       const shop = await lookup(opened.site, opened.view, `shop${namespace}`)
-      check(`(g) the resolver answers a name of its table (${JSON.stringify(shop)})`, JSON.stringify(shop) === JSON.stringify(answered(SHOP, declared.name)))
+      // What the template's own table answers for `shop`, read from the project the SDK wrote, so a new sample in the template moves the expectation with it.
+      const names = join(site.path, 'names.js')
+      const { NAMES } = await import(pathToFileURL(names).href) as { NAMES: Record<string, unknown[]> }
+      check(`(g) the resolver answers a name of its table (${JSON.stringify(shop)})`, JSON.stringify(shop) === JSON.stringify(answered(NAMES['shop'] ?? [], declared.name)))
 
       // (h) A code-only edit: the SDK hashes it, Reload moves it with no question.
-      const names = join(site.path, 'names.js')
       const before = readFileSync(names, 'utf8')
       const edited = before.replace('  shop: [', `  blog: [{ type: 'ipv4', value: '${BLOG[0]?.value ?? ''}' }],\n  shop: [`)
       if (edited === before) throw new Error(`${names} holds no "  shop: [" line to put the new name before: the template moved`)

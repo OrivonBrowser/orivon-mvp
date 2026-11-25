@@ -4,6 +4,7 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { readReportPreview } from '../support/report-preview.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { overlayShown, waitOverlay } from '../support/auth-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
@@ -50,8 +51,8 @@ it('tells a report how long after the load began its page was shown, once the co
     await page.fill('#report-what', 'the time a page was shown')
     let loads: LoadReading[] = []
     expect(await waitFor(async () => {
-      const report = JSON.parse(await page.locator('#report-preview').textContent() ?? '{}') as { diagnostics?: { loads?: LoadReading[] } }
-      loads = report.diagnostics?.loads ?? []
+      const { report } = await readReportPreview<{ diagnostics?: { loads?: LoadReading[] } }>(page)
+      loads = report?.diagnostics?.loads ?? []
       return loads.length > 0
     })).toBe(true)
 

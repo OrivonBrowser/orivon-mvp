@@ -3,6 +3,9 @@
 // its records pass the parsers and the URL fence an ENS record passes, its count and sizes are bounded before any of them is read, and the source its records
 // name is the name of its registry row, never a word of its reply.
 
+import { hexToBytes } from 'viem'
+import type { Hex } from 'viem'
+import { decodeContenthash } from '../ens/contenthash.js'
 import { MAX_TEXT_RECORD_LENGTH, parseTextRecord } from '../ens/text-records.js'
 import { RECORD_KEYS } from '../ens/record-keys.js'
 import type { TextRecordType } from '../ens/record-keys.js'
@@ -30,6 +33,10 @@ const OWNER_DEFAULTS: Readonly<Record<string, { readonly text: TextRecordType, r
   arw: { text: 'arw', prefix: 'ar://' },
   web3: { text: 'web3', prefix: 'web3://' }
 }
+
+/** The type a resolver gives a record whose value is a contenthash (`NAMES_0_1`'s `contentHash`), and the form it writes it in: `0x` and whole bytes in hexadecimal, as the chain stores it. */
+const CONTENT_HASH_TYPE = 'contentHash'
+const CONTENT_HASH_HEX = /^0x(?:[0-9a-fA-F]{2})+$/
 
 const HOST_NAME = /^[a-z0-9.-]{1,253}$/
 
@@ -63,6 +70,16 @@ function ownerDefaultOf (value: unknown, provenance: Provenance): NameRecord | u
   return pointer !== undefined && OWNER_POINTER_KINDS.has(pointer.kind) ? { type: 'contenthash', pointer, provenance } : undefined
 }
 
+/**
+ * The Site Owner Default a `contentHash` record holds: its bytes are decoded as ENS's own contenthash is, and kept only when they name what a default may.
+ * A value that is not hexadecimal bytes (an `ipfs://` text, say), an empty one and a codec this build does not read give none.
+ */
+function contentHashOf (value: string, provenance: Provenance): NameRecord | undefined {
+  if (!CONTENT_HASH_HEX.test(value)) return undefined
+  const pointer = decodeContenthash(hexToBytes(value as Hex))
+  return pointer !== undefined && OWNER_POINTER_KINDS.has(pointer.kind) ? { type: 'contenthash', pointer, provenance } : undefined
+}
+
 /** The fence a record's URL passes before it is believed, without a name lookup: the host dials it again under the full fence when a row loads from it. */
 async function fenced (pointer: ContentPointer, allowLoopback: boolean): Promise<boolean> {
   if (pointer.kind !== 'url') return true
@@ -71,8 +88,9 @@ async function fenced (pointer: ContentPointer, allowLoopback: boolean): Promise
 }
 
 /**
- * The records of a reply: the default, then up to `MAX_NAME_RECORDS` others. Anything that is not a record of a type ENS has a key for, that
- * its parser refuses, or whose server the fence refuses, is dropped on its own.
+ * The records of a reply: the default, then up to `MAX_NAME_RECORDS` others. Anything that is not a record of a type ENS has a key for (or a
+ * `contentHash`), that its parser refuses, or whose server the fence refuses, is dropped on its own. A `contentHash` record is a default of the
+ * name like `ownerDefault`: it follows it, and several are tried in the order the resolver gave them.
  */
 export async function recordsOfReply (reply: unknown, entry: NameResolverEntry, allowLoopback: boolean): Promise<NameRecord[]> {
   if (typeof reply !== 'object' || reply === null || Array.isArray(reply)) throw unusable(entry)
@@ -85,6 +103,11 @@ export async function recordsOfReply (reply: unknown, entry: NameResolverEntry, 
   // Counted before any is read: a reply of thousands costs the same as one of sixteen.
   for (const item of (records as readonly unknown[]).slice(0, MAX_NAME_RECORDS)) {
     const given = textOf(item)
+    if (given?.type === CONTENT_HASH_TYPE) {
+      const hashed = contentHashOf(given.value, provenance)
+      if (hashed !== undefined) found.push(hashed)
+      continue
+    }
     if (given === undefined || !(RECORD_TYPES as readonly string[]).includes(given.type) || !Object.hasOwn(RECORD_KEYS, given.type) || given.type === 'link') continue
     const type = given.type as TextRecordType
     const pointer = parseTextRecord(type, given.value)

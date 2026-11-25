@@ -32,7 +32,7 @@ const ROWS = [
   row('ETH_NET_0_1'), row('BTC_NET_0_1'), row('NAMES_0_1'), row('NAMES_0_2', { state: 'off' }), row('IPFS_0_1'), row('TICK_0_1', { id: 'https://site.example#tick', builtIn: false, site: 'site.example' })
 ]
 
-const CARD = { name: 'orivon.standards', title: 'Orivon Standards', builtIn: true, verified: false, hasGui: false, members: ROWS.map((each) => ({ type: 'standard', name: each.name, entry: each.id })) } as PackageCard
+const CARD = { name: 'orivon.components', title: 'Orivon Components', builtIn: true, verified: false, hasGui: false, members: ROWS.map((each) => ({ type: 'standard', name: each.name, entry: each.id })) } as PackageCard
 
 interface Drawn {
   readonly root: FakeNode
@@ -103,11 +103,11 @@ describe('the Standards list', () => {
     const { root } = draw()
     const first = all(root, 'std-row')[0] as FakeNode
     const cells = all(first, 'std-td').map((cell) => cell.textContent)
-    expect(cells.slice(0, 5)).toEqual(['Networks', 'BTC_NET_0_1', 'Meaning of BTC_NET_0_1', 'Orivon Standards', 'Built in'])
+    expect(cells.slice(0, 5)).toEqual(['Networks', 'BTC_NET_0_1', 'Meaning of BTC_NET_0_1', 'Orivon Components', 'Built in'])
     expect(cells[5]).toBe('On')
     expect(all(first, 'std-mk')).toHaveLength(1)
     const installed = all(root, 'std-row')[5] as FakeNode
-    expect(all(installed, 'std-td').map((cell) => cell.textContent).slice(0, 5)).toEqual(['Other', 'TICK_0_1', 'Meaning of TICK_0_1', 'Orivon Standards', 'site.example'])
+    expect(all(installed, 'std-td').map((cell) => cell.textContent).slice(0, 5)).toEqual(['Other', 'TICK_0_1', 'Meaning of TICK_0_1', 'Orivon Components', 'site.example'])
   })
 
   it('draws the Package column once the packages are read, and an empty one before', () => {
@@ -121,7 +121,7 @@ describe('the Standards list', () => {
     const run = (node: FakeNode | undefined): void => { (node as unknown as { onclick?: (event: { preventDefault: () => void }) => void }).onclick?.({ preventDefault: () => { prevented.push(true) } }) }
     run(all(root, 'std-cd')[0])
     run(all(root, 'std-pk')[0])
-    expect(navigated).toEqual([pathFor({ view: 'entry', id: 'builtin:std-BTC_NET_0_1' }), pathFor({ view: 'package', name: 'orivon.standards' })])
+    expect(navigated).toEqual([pathFor({ view: 'entry', id: 'builtin:std-BTC_NET_0_1' }), pathFor({ view: 'package', name: 'orivon.components' })])
     expect(prevented).toHaveLength(2)
   })
 

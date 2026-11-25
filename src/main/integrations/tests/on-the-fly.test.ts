@@ -97,6 +97,56 @@ describe('the choice of a site\'s own integration', () => {
   })
 })
 
+describe('the start the person\'s choice begins', () => {
+  // The start the app wires: the files are prepared as a call prepares them.
+  function starting (over: Partial<OnTheFlyDeps> = {}): { r: Rig, logs: string[], settle: () => Promise<void> } {
+    const logs: string[] = []
+    const late: { r?: Rig } = {}
+    const r = late.r = rig({ start: async (principal) => { await late.r?.otf.prepare(principal) }, log: (message) => { logs.push(message) }, ...over })
+    return { r, logs, settle: async () => { for (let turn = 0; turn < 20; turn++) await Promise.resolve() } }
+  }
+
+  it('prepares the host of the chosen integration at once, and the call that follows joins it instead of fetching the files again', async () => {
+    const { r, logs, settle } = starting()
+    await chosen(r)
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    r.otf.startChosen(ORIGIN, 'price')
+    await settle()
+    expect(r.otf.hostSpecOf(NODE)).toMatchObject({ principal: NODE, kind: 'on-the-fly' })
+    await r.otf.prepare(NODE)
+    expect(r.calls.filter((call) => call === 'stage')).toHaveLength(1)
+    expect(logs).toEqual([])
+  })
+
+  it('logs a start that fails once, never throws, and leaves the next call to start the host as it would have', async () => {
+    const { r, logs, settle } = starting()
+    await chosen(r)
+    r.staging.fail = true
+    r.otf.startChosen(ORIGIN, 'price')
+    await settle()
+    expect(logs).toHaveLength(1)
+    expect(logs[0]).toContain(NODE)
+    expect(logs[0]).toContain('offline')
+    expect(r.otf.hostSpecOf(NODE)).toBeNull()
+    r.staging.fail = false
+    await r.otf.prepare(NODE)
+    expect(r.otf.hostSpecOf(NODE)).not.toBeNull()
+    expect(logs).toHaveLength(1)
+  })
+
+  it('starts nothing for a declaration no one chose (and says so once), and nothing when no start is wired', async () => {
+    const unchosen = starting()
+    unchosen.r.otf.startChosen(ORIGIN, 'price')
+    await unchosen.settle()
+    expect(unchosen.r.otf.hostSpecOf(NODE)).toBeNull()
+    expect(unchosen.logs).toHaveLength(1)
+    const bare = rig()
+    await chosen(bare)
+    expect(() => { bare.otf.startChosen(ORIGIN, 'price') }).not.toThrow()
+    expect(bare.otf.hostSpecOf(NODE)).toBeNull()
+  })
+})
+
 describe('what a site offers to run on the fly', () => {
   it('says of a protocol what it serves, so the sheet and the scope it opens can be made from the offer alone', async () => {
     const r = rig()

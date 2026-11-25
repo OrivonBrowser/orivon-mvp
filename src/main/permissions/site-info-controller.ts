@@ -9,6 +9,7 @@ import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js
 import { isLocalFileKey, isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import type { SubsystemContext } from '../registry.js'
 import { modelsSlot } from '../registry-models.js'
+import { extensionsPath, integrationEntryPath } from '../pages/internal-pages.js'
 import { webFetchSlot } from '../registry-web-fetch.js'
 import type { AddOneReply } from '../integrations/install-entry-points.js'
 import { buildSiteInfo, emptySiteInfo } from './site-info.js'
@@ -110,6 +111,8 @@ export interface SiteInfoController {
   storageDeclarationFor: (url: string) => Promise<StorageDeclaration | null>
   /** Adds the integration `id` that the site at `origin` brings, asking the person in the tab that asked; the words of a refusal are the install's. */
   addIntegration: (origin: string, id: string, caller?: DialogCaller) => Promise<AddOneReply>
+  /** The path inside Settings of the card of the integration `id` that the site at `origin` brings and the browser holds: its own page, or the details of the extension a carried declaration became. */
+  integrationPathFor: (origin: string, id: string) => string
   /** Takes the update offered for `origin` (`../install/app-updates.ts`): refused for any CID but the pending offer. */
   applyUpdate: (origin: string, cid: string, caller?: DialogCaller) => Promise<ApplyOutcome>
   /** The tunnel popover's facts about the tab `tabId`: the tunnel its websites go through and what it is doing, and for a tab showing a website everything that website's own panel tells and its "Always" switch. Undefined for a tab that is not open, and while routes are not running. */
@@ -282,7 +285,7 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
       const standards = ctx.standards
       // The row says a standard is off only when the registry that holds the switch can be read: it is a display, and the broker refuses whatever the row says.
       const off = standards === undefined ? () => false : standardOffShown(standards.view, () => ctx.integrations)
-      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards), (code, group) => standards?.served.of(origin, code, group), budgets.of(origin), off)
+      return codeUseRows(broker.use.granted(origin), standards === undefined ? () => undefined : useFactsOf(standards, origin), (code, group) => standards?.served.of(origin, code, group), budgets.of(origin), off)
     } catch {
       return []
     }
@@ -368,6 +371,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
     async addIntegration (origin, id, caller) {
       const install = ctx.integrationInstall
       return install === undefined ? { outcome: 'refused', words: 'Adding integrations is not available.' } : await install.addOne(origin, id, caller)
+    },
+
+    integrationPathFor (origin, id) {
+      const carried = ctx.extensions?.list().find((entry) => entry.source.kind === 'site' && entry.source.origin === origin && entry.source.declarationId === id)
+      return carried === undefined ? integrationEntryPath(`${origin}#${id}`) : extensionsPath(`/details?id=${carried.id}`)
     },
 
     async applyUpdate (origin, cid, caller) {

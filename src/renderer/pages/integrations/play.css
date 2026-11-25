@@ -45,6 +45,7 @@
   /* Positioned, so the shelf clips everything inside its cards, a visually hidden label (which is absolute) included. */
   .pwo-shelf { position: relative; display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 6px; padding: 10px 6px 14px; scrollbar-width: none; }
   .pwo-shelf > .pwo-cap { flex: 0 0 min(320px, 100%); scroll-snap-align: start; }
+  .pwo-shelf.pwo-wheeling { scroll-snap-type: none; }
   .pwo-arr { position: absolute; top: 50%; z-index: 5; display: grid; place-items: center; width: 40px; height: 40px; margin-top: -30px; border: 1px solid var(--pwo-line); border-radius: 50%; background: var(--pwo-raised); color: var(--pwo-text); box-shadow: var(--pwo-shadow); cursor: pointer; }
   .pwo-arr[hidden] { display: none; }
   .pwo-arr:hover { border-color: var(--pwo-acc); color: var(--pwo-acc); }
@@ -190,7 +191,7 @@
   .pwo-imi.letter-tile { background: transparent; color: #142133; font-family: var(--pwo-cond); font-size: 18px; font-weight: 600; text-transform: uppercase; }
   .pwo-it { display: flex; flex: 1; flex-direction: column; min-width: 0; }
   .pwo-it b { font-size: 14px; overflow-wrap: anywhere; }
-  .pwo-it span { color: var(--pwo-dim); font-size: 12.5px; overflow-wrap: anywhere; }
+  .pwo-it > span { color: var(--pwo-dim); font-size: 12.5px; overflow-wrap: anywhere; }
   .pwo-irow .pwo-chev { margin-left: 0; }
 
   /* The side: what the package is in numbers, then its details. */

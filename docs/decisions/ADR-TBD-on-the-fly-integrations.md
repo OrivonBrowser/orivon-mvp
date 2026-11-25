@@ -30,8 +30,9 @@ one of the site's pages is open.
   prefix, in normal and private windows alike, and is cleared each time the host ends, so nothing a site stores in its own copy
   outlives the pages that ran it. A call from a page that loaded other files than the host runs from is answered as if the
   integration were not there, until the host ends with the last page.
-- **It lives with the site's pages.** The host starts on a call only while the site has a page open, is checked again when it is up,
-  and ends when the shared page count of the origin reaches zero. A reload passes through zero and the host starts again. The code
+- **It lives with the site's pages.** The host starts on a call, or when the person presses Continue on the sheet (so the page's next
+  call finds it starting or ready, not paying the whole start inside its deadline), only while the site has a page open, is checked
+  again when it is up, and ends when the shared page count of the origin reaches zero. A reload passes through zero and the host starts again. The code
   grants the site's copy was given this time end with it.
 - **Private windows offer it too.** The sheet, the host and the scoping are the same. The remembered choice lives in memory and ends
   with the window; nothing about it reaches the profile. The install candidates stay absent in a private window, and "Add to
@@ -72,6 +73,8 @@ with the pages.
 
 - Another site cannot tell whether a site's own integration is running. A test pins the answer and its shape for both cases.
 - A site's own integration answers only codes with no browser-wide provider; installing a provider for the code ends the site's copy.
+- A site's own integration answers only a code the browser describes. A code only the site defines (its own `standard` entry) has no
+  definition until that entry is added to the browser, which is an install; the integration is not offered or run for it before.
 - A choice the person forgot in Clear data does not revoke the site's grant for the code: the site is asked again after the use is
   switched off and on in site info. This follows from how a code grant is kept, not from this decision.
 - The files a site's copy runs from are fetched into a store apart from the installed integrations' bundles and removed at each

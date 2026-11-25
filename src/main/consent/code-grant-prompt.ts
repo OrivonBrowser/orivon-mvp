@@ -9,6 +9,7 @@
 // whole question to the person: an answer names every row it grants.
 import { fail } from '../../broker/errors.js'
 import type { DailyBudget, ThroughBudget } from '../../broker/grants/code-grant-storage.js'
+import { mayDefine } from '../../broker/policy/standard-code.js'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { isWalletConnectCode } from '../../wallet/policy/connect-policy.js'
 import type { ConnectOffer, WalletConnect } from '../wallet/wallet-connect.js'
@@ -72,7 +73,7 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
 
     const display = formatOriginForDisplay(origin)
-    const content = describeCodeGrant(display, plan, factsOf, { enabled: true, firstPriorityLevel4: softening.level === 4, anyWarning: (softening.warnings ?? []).length > 0 }, 'site')
+    const content = describeCodeGrant(display, plan, factsOf, { enabled: true, firstPriorityLevel4: softening.level === 4, anyWarning: (softening.warnings ?? []).length > 0 }, 'site', (code) => mayDefine(code, { official: false, host: origin }) && factsOf(code) === undefined)
     if (content.rows.length === 0) return { decision: 'this-time', groups: [] }
     // A wallet that cannot say what it would give is no wallet for this question: the plain one is asked.
     const asked = content.rows.flatMap(pairsOf)

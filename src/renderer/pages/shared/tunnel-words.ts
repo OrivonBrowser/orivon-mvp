@@ -22,6 +22,21 @@ export function ownRequestsWords (name: string): string {
   return `While all of Orivon's traffic goes through the default tunnel, Orivon's own requests depend on ${name}: the check for a new version of Orivon and the list that can switch integrations off go through it, and when it cannot carry them they fail, with no other tunnel and no direct connection to fall back to. A tunnel can hold back its own switch-off.`
 }
 
+/** What the page says of a tunnel integration whose connections fail: its name, and why in the words its row in Integrations gives after "Failing:". */
+export function failingTunnelWords (name: string, reason: string): string {
+  return `${name} is failing: ${reason}. Connections that go through it do not open until it carries one again.`
+}
+
+/** What the page says of a tunnel integration that is switched on while the default tunnel is another: the tunnel button offers it, it carries only what is sent through it, and there are two ways to make it the default. */
+export function switchedOnTunnelWords (name: string): string {
+  return `${name} is offered in the tunnel button but is not the default tunnel: it carries a tab or a site only when you pick it there. Choose it here, or press Make default in Integrations > Tunnel, to make it the default tunnel.`
+}
+
+/** Why the tunnel integration is failing as main described it, or null for anything else (a tunnel that works has no reason). */
+export function failingReasonOf (value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null
+}
+
 /** A tunnel integration as main described it, or null for anything else. */
 export function thirdPartyOf (value: unknown): ThirdPartyTunnelView | null {
   if (typeof value !== 'object' || value === null) return null

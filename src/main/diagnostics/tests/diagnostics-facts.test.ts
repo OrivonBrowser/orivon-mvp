@@ -69,6 +69,12 @@ describe('buildDiagnostics', () => {
     expect(buildDiagnostics({ ...FACTS, loads: [{ namespace: '.eth', outcome: 'loaded', ms: 10, steps: [] }] }).loads[0]).not.toHaveProperty('files')
   })
 
+  it('keeps the count of files the page\'s own client cancelled beside the others, and none when none was', () => {
+    const left = { namespace: '.eth', outcome: 'loaded' as const, ms: 10, steps: [], files: { asked: 12, served: 7, failed: 0, cancelled: 5, bytes: 120_000, lastMs: 3200 } }
+    expect(buildDiagnostics({ ...FACTS, loads: [left] }).loads).toEqual([left])
+    expect(Object.keys(buildDiagnostics({ ...FACTS, loads: [left] }).loads[0]?.files ?? {})).toEqual(['asked', 'served', 'failed', 'cancelled', 'bytes', 'lastMs'])
+  })
+
   it('copies only those four fields of a reading, so a reader that knows more cannot put it in a report', () => {
     const wider = { id: 'ipfs', status: 'Not running', tone: 'bad', on: true, note: 'it stopped at http://127.0.0.1:5001', reason: 'exit 1' }
     expect(buildDiagnostics({ ...FACTS, networks: [wider] }).networks).toEqual([{ id: 'ipfs', status: 'Not running', tone: 'bad', on: true }])
