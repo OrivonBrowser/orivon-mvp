@@ -184,12 +184,6 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
 
 const BTC_VERBS: Readonly<Record<string, string>> = { signTransaction: 'sign a Bitcoin payment', signMessage: 'sign a message', signSwapRefund: 'take back the coins of a Lightning payment that did not complete' }
 
-/** The public keys of the Account the caller was given, for the Crypto that builds a payment from them. */
-const keysOf = (session: Session) => async (scheme: string, path: string): Promise<Uint8Array | null> => {
-  const key = await session.account.accountGetKey(session.address.accountId, { scheme, path }).catch(() => null)
-  return key?.ok === true ? key.publicKey : null
-}
-
 function btcProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'BTC_0_1'
   return {
@@ -207,12 +201,12 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
         // The key of the next swap refund, from a chain no address list reaches. Only the browser's own payments ask (the group is browser-only).
         const index = args[0]
         const network = parseFormat(session.address.format)?.network ?? 'mainnet'
-        const key = typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 && index <= 0x7fffffff ? await keysOf(session)(ECDSA_SCHEME, swapRefundPath(network, index)) : null
+        const key = typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 && index <= 0x7fffffff ? await session.readKey(ECDSA_SCHEME, swapRefundPath(network, index)) : null
         return key ?? refused('failed')
       }
       // The browser's own payments spend the coins at the addresses the wallet took for the person's own receiving, which no page's call does.
       const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service, session.address) : []
-      const crypto = createBtcCrypto({ publicKey: keysOf(session), getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) })
+      const crypto = createBtcCrypto({ publicKey: session.readKey, getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) })
       if (fn === 'buildTransaction') {
         const built = await crypto.build(args as readonly PlainValue[], session.source)
         return built.ok ? built.result : refused(built.reason)

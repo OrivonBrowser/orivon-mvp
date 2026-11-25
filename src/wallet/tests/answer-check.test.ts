@@ -4,8 +4,12 @@ import { answerCheckOf } from '../answer-check.js'
 import type { AnswerKey } from '../answer-check.js'
 import { addressOfKey } from '../eth/tests/vector-rows.js'
 import { compressedPublicKey, xOnlyPublicKey } from '../keys/secp256k1.js'
-import { MASTER_FINGERPRINT } from '../btc/tests/psbt-fixtures.js'
-import { BTC_PAYLOAD_TYPES } from '../sign-payloads/btc.js'
+import { signSimple } from '../btc/bip322.js'
+import { checkPsbtAnswer } from '../btc/psbt-answer.js'
+import { messagePayload } from '../btc/message-frame.js'
+import { honest } from '../btc/tests/answer-fixtures.js'
+import { BIP84, MASTER_FINGERPRINT, buildPsbt, ownAddress, ownScript, privateKeyAt, publicKeyAt } from '../btc/tests/psbt-fixtures.js'
+import { BTC_BIP322, BTC_PAYLOAD_TYPES, BTC_PSBT } from '../sign-payloads/btc.js'
 import { ethPayload } from '../sign-payloads/eth.js'
 import { PAYLOAD_HANDLERS } from '../sign-payloads/handlers.js'
 import { PAYLOAD_TYPES } from '../sign-payloads/index.js'
@@ -17,7 +21,7 @@ const DIGEST = Uint8Array.from({ length: 32 }, (_unused, at) => 255 - at)
 const ECDSA = 'secp256k1-ecdsa'
 const SCHNORR = 'secp256k1-schnorr'
 
-const keyOf = (key: Uint8Array, scheme: string): AnswerKey => ({ publicKey: scheme === SCHNORR ? xOnlyPublicKey(key) : compressedPublicKey(key), text: addressOfKey(key) })
+const keyOf = (key: Uint8Array, scheme: string): AnswerKey => ({ publicKey: scheme === SCHNORR ? xOnlyPublicKey(key) : compressedPublicKey(key), text: addressOfKey(key), readKey: async () => null })
 
 async function answerOf (request: SignRequest, key: Uint8Array): Promise<Uint8Array> {
   const outcome = await PAYLOAD_HANDLERS.get(request.payloadType)?.(request, { fingerprint: MASTER_FINGERPRINT, privateKeyAt: () => key.slice() })
@@ -33,10 +37,9 @@ const requests: ReadonlyArray<readonly [string, SignRequest]> = [
 ]
 
 describe('the check of an Account\'s answer, by payload type', () => {
-  it('covers every payload type the wallet signs but the Bitcoin ones, which the build\'s own Bitcoin Crypto judges', () => {
-    for (const type of PAYLOAD_TYPES) {
-      expect(answerCheckOf(type) === undefined, type).toBe(BTC_PAYLOAD_TYPES.includes(type))
-    }
+  it('covers every payload type the wallet signs, the Bitcoin ones among them, and no word that is not one', () => {
+    for (const type of PAYLOAD_TYPES) expect(answerCheckOf(type), type).toBeDefined()
+    for (const type of BTC_PAYLOAD_TYPES) expect(answerCheckOf(type), type).toBeDefined()
     expect(answerCheckOf('constructor')).toBeUndefined()
     expect(answerCheckOf('made-up')).toBeUndefined()
   })
@@ -46,19 +49,46 @@ describe('the check of an Account\'s answer, by payload type', () => {
     if (check === undefined) throw new Error('no check')
     const key = keyOf(KEY, request.scheme)
     const signature = await answerOf(request, KEY)
-    expect(await check(request, key, signature)).toBe(true)
-    expect(await check(request, keyOf(OTHER, request.scheme), signature)).toBe(false)
-    expect(await check(request, key, await answerOf(request, OTHER))).toBe(false)
-    expect(await check(request, key, signature.map((byte, at) => at === 5 ? byte ^ 1 : byte))).toBe(false)
-    expect(await check(request, key, new Uint8Array([...signature, 7]))).toBe(false)
-    expect(await check(request, key, new Uint8Array(256 * 1024))).toBe(false)
+    expect(await check(request, key, signature)).toEqual(signature)
+    expect(await check(request, keyOf(OTHER, request.scheme), signature)).toBeNull()
+    expect(await check(request, key, await answerOf(request, OTHER))).toBeNull()
+    expect(await check(request, key, signature.map((byte, at) => at === 5 ? byte ^ 1 : byte))).toBeNull()
+    expect(await check(request, key, new Uint8Array([...signature, 7]))).toBeNull()
+    expect(await check(request, key, new Uint8Array(256 * 1024))).toBeNull()
   })
 
   it('never throws on an answer that is not bytes or a key that is no key', async () => {
     for (const [, request] of requests) {
       const check = answerCheckOf(request.payloadType)
-      expect(await check?.(request, { publicKey: new Uint8Array(), text: '' }, new Uint8Array(65))).toBe(false)
-      expect(await check?.(request, keyOf(KEY, request.scheme), undefined as never)).toBe(false)
+      expect(await check?.(request, { publicKey: new Uint8Array(), text: '', readKey: async () => null }, new Uint8Array(65))).toBeNull()
+      expect(await check?.(request, keyOf(KEY, request.scheme), undefined as never)).toBeNull()
     }
+  })
+})
+
+describe('the check of a Bitcoin payload type, read through the keys the Account gives', () => {
+  const readKey = async (_scheme: string, path: string): Promise<Uint8Array | null> => publicKeyAt(path)
+  const key: AnswerKey = { publicKey: publicKeyAt(BIP84(0)), text: ownAddress(BIP84(0), 'p2wpkh'), readKey }
+  const context = { chain: 'bitcoin', network: 'mainnet' } as const
+
+  it('hands the Crypto the PSBT with the checked signatures written in, and refuses an answer that changed an output', async () => {
+    const sent = buildPsbt([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n, proof: true, path: BIP84(0), kind: 'p2wpkh' }], [{ script: ownScript(BIP84(30), 'p2wpkh'), amount: 90_000n }]).bytes
+    const request: SignRequest = { scheme: ECDSA, path: BIP84(0), payloadType: BTC_PSBT, payload: sent, context }
+    const answer = honest(sent)
+    const checked = await answerCheckOf(BTC_PSBT)?.(request, key, answer)
+    const owned = [ownScript(BIP84(0), 'p2wpkh'), ownScript(BIP84(0, 1), 'p2wpkh')]
+    const expected = checkPsbtAnswer(sent, owned, answer)
+    expect(checked).toEqual(expected.ok ? expected.psbt : undefined)
+    expect(await answerCheckOf(BTC_PSBT)?.(request, key, new Uint8Array(80))).toBeNull()
+    expect(await answerCheckOf(BTC_PSBT)?.(request, { ...key, readKey: async () => null }, answer)).toBeNull()
+  })
+
+  it('hands the Crypto the signature of a message when it proves control of the address of the key at the path', async () => {
+    const text = new TextEncoder().encode('sign in')
+    const request: SignRequest = { scheme: ECDSA, path: BIP84(0), payloadType: BTC_BIP322, payload: messagePayload(ownAddress(BIP84(0), 'p2wpkh'), text), context }
+    const signature = signSimple(text, privateKeyAt(BIP84(0)), ownScript(BIP84(0), 'p2wpkh')) as Uint8Array
+    expect(await answerCheckOf(BTC_BIP322)?.(request, key, signature)).toEqual(signature)
+    expect(await answerCheckOf(BTC_BIP322)?.(request, key, signSimple(text, privateKeyAt(BIP84(1)), ownScript(BIP84(1), 'p2wpkh')) as Uint8Array)).toBeNull()
+    expect(await answerCheckOf(BTC_BIP322)?.(request, { ...key, readKey: async () => { throw new Error('gone') } }, signature)).toBeNull()
   })
 })

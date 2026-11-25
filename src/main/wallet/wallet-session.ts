@@ -7,6 +7,7 @@ import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincip
 import type { AccountProvider } from '../../wallet/account.js'
 import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
+import type { ReadKey } from '../../wallet/btc/own-scripts.js'
 import type { SiteAddress } from '../../wallet/triage.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { isOwnSend, rootOf } from './asking-place.js'
@@ -26,6 +27,16 @@ export interface Session {
   /** The address, spelled as the Crypto spells it. */
   readonly text: string
   readonly source: SigningSource
+  /** The public key the Account gives at a scheme and path, which the wallet pins; null when it gives none. */
+  readonly readKey: ReadKey
+}
+
+/** The keys of `account`, one reader for whatever the wallet needs to know of them: which scripts are the person's, and whether an answer was signed by them. */
+export function keyReaderOf (account: AccountProvider, accountId: string): ReadKey {
+  return async (scheme, path) => {
+    const key = await account.accountGetKey(accountId, { scheme, path }).catch(() => null)
+    return key?.ok === true ? key.publicKey : null
+  }
 }
 
 export interface SessionDeps {
@@ -111,7 +122,8 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CryptoProvide
     account,
     publicKey: key.publicKey,
     text,
-    source: { accountId: address.accountId, path: address.path, scheme: address.scheme, address: text }
+    source: { accountId: address.accountId, path: address.path, scheme: address.scheme, address: text },
+    readKey: keyReaderOf(account, address.accountId)
   }
 }
 
