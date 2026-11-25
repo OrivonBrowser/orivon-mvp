@@ -500,18 +500,17 @@ describe('the nonces a site\'s transaction takes from the payments', () => {
     expect(third.nonce).toBe(4)
   })
 
-  it('hold the address of an open sheet for the bound on the ledger\'s clock alone: the wall clock leaping ends nothing, the monotonic clock passing the bound ends it', async () => {
+  it('hold the address of an open sheet for as long as it is open, on neither clock: neither the wall clock leaping nor the monotonic clock passing the grace of a signature ends it, the end of the sheet does', async () => {
     const clocks = { wall: 1_800_000_000_000, mono: 5 }
     const { services: made } = services({ now: () => clocks.wall, monotonic: () => clocks.mono })
-    await made.siteNonces.claim(request(new AbortController().signal))
+    const first = await made.siteNonces.claim(request(new AbortController().signal))
     clocks.wall += 10 * UNCONFIRMED_HOLD_MS
+    clocks.mono += 10 * UNCONFIRMED_HOLD_MS
     const leaping = new AbortController()
     const second = made.siteNonces.claim(request(leaping.signal))
     expect(await waits(second)).toBe(true)
-    leaping.abort()
-    await second.catch(() => undefined)
-    clocks.mono += UNCONFIRMED_HOLD_MS
-    expect((await made.siteNonces.claim(request(new AbortController().signal))).nonce).toBe(4)
+    first.unsigned()
+    expect((await second).nonce).toBe(4)
   })
 
   it('ask the node, as the payments do and for the site, whether a block has the nonce of a transaction signed and not told over', async () => {

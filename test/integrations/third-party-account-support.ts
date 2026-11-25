@@ -22,6 +22,10 @@ export const PAIR_SITE = 'pair.eth'
 export const PAIR_ORIGIN = `https://${PAIR_SITE}`
 export const PAIR_ACCOUNT = `integration:${PAIR_ORIGIN}#keys`
 export const PAIR_NODE = `integration:${PAIR_ORIGIN}#node`
+/** A site that offers the Account with its Ethereum key as well, so a dApp's `window.ethereum` can be answered by it. */
+export const WAIT_SITE = 'wait.eth'
+export const WAIT_ORIGIN = `https://${WAIT_SITE}`
+export const WAIT_PRINCIPAL = `integration:${WAIT_ORIGIN}#keys`
 /** A site whose Account keeps its keys here and also asks for a code: the install refuses it. */
 export const GREEDY_SITE = 'greedy.eth'
 export const GREEDY_ORIGIN = `https://${GREEDY_SITE}`
@@ -33,26 +37,27 @@ export interface AccountRun {
   close: () => Promise<void>
 }
 
-/** The sites the rig serves: the Account alone, the Account beside a node, and an Account that asks for more than its transport. */
+/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, and the Account with its Ethereum key. */
 async function accountSites (): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
     pair: await withDeclaredTree(testAccountSiteFiles({ appId: 'pair.fixture.example', others: [testNode()] })),
-    greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] }))
+    greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] })),
+    wait: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true }))
   }
 }
 
 /** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. `reuse` is a profile kept by an earlier launch; `args` are extra command-line arguments, `--orivon-private` among them. */
 export async function launchAccountApp (rig: Rig, options: { readonly scheme?: 'light' | 'dark', readonly reuse?: string, readonly args?: readonly string[] } = {}): Promise<ElectronApplication> {
   const app = await launchPhase(rig, {
-    names: { [KEYS_SITE]: 'keys', [PAIR_SITE]: 'pair', [GREEDY_SITE]: 'greedy' },
+    names: { [KEYS_SITE]: 'keys', [PAIR_SITE]: 'pair', [GREEDY_SITE]: 'greedy', [WAIT_SITE]: 'wait' },
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
     ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
     ...(options.args === undefined ? {} : { args: [...options.args] }),
     env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }
   })
   try {
-    for (const [origin, id] of [[KEYS_ORIGIN, 'keys'], [PAIR_ORIGIN, 'pair'], [GREEDY_ORIGIN, 'greedy']] as const) {
+    for (const [origin, id] of [[KEYS_ORIGIN, 'keys'], [PAIR_ORIGIN, 'pair'], [GREEDY_ORIGIN, 'greedy'], [WAIT_ORIGIN, 'wait']] as const) {
       await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.accounts.${id}`, `Accounts ${id}`)))
     }
   } catch (error) {
@@ -96,14 +101,14 @@ export async function installFrom (app: ElectronApplication, origin: string, ids
 }
 
 /** What the host of `principal` did, as its own page reports it. */
-export async function accountState (app: ElectronApplication, principal: string): Promise<{ keyReads: number, operations: Array<{ path: string, kind: number }>, heardOn?: unknown, stored: Record<string, string> }> {
+export async function accountState (app: ElectronApplication, principal: string): Promise<{ keyReads: number, operations: Array<{ path: string, kind: number }>, asked: string[], cancelled: string[], heardOn?: unknown, stored: Record<string, string> }> {
   const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
   if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
   return await seam(app, 'call', principal, 'accountState')
 }
 
-/** Makes the Account lie about what it signs or which key it holds. */
-export async function misbehave (app: ElectronApplication, principal: string, change: { lieAboutSignature?: boolean, otherKeyEveryRead?: boolean }): Promise<void> {
+/** Makes the Account lie about what it signs or which key it holds, or take `holdMs` to answer a request for a signature. */
+export async function misbehave (app: ElectronApplication, principal: string, change: { lieAboutSignature?: boolean, otherKeyEveryRead?: boolean, holdMs?: number }): Promise<void> {
   await seam(app, 'start', principal)
   await seam(app, 'call', principal, 'accountBehaviour', change)
 }

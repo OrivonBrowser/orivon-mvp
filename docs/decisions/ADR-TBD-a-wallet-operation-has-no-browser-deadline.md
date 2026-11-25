@@ -56,9 +56,27 @@ every wait: the reads it makes of the chain, and the wait for a transaction to b
 their own limits (the change of a name's record stops waiting for the receipt a minute after it sent the transaction and
 answers `sent`, with the hash). A component that is asked for such a call has its Worker stopped when the asker leaves.
 
-**The page's side.** No budget of the page ends such a call: the three questions a site's call to an Account may raise
-(whether to connect, whether to sign, which Account) wait for the person's answer as long as the person takes, and the
-sheet that shows the call has a Cancel while the Account works.
+**The page's side.** No budget of the page ends such a call, and the page cannot use that to lengthen a deadline.
+
+- **The questions wait for the person.** The ordinary code question, a payment's question and a wallet shim's question
+  (`window.ethereum`, `window.bitcoin`, `window.nostr`, `window.webln`) end when the person answers or the page leaves, and
+  no clock of the browser cuts them: a slow answer is never turned into a refusal. A notice a shim shows in place of a
+  question ends the same way.
+- **A call with no deadline carries no budget of the page's.** The request has an infinite `timeoutMs`
+  (`NO_BUDGET`), which only the methods that wait for a person or a wallet may carry; every other method still refuses it,
+  so a file read, a dial, a stream, a long poll or a capability grant keeps its bound. The browser lists, with the handle
+  of each code, the functions whose module gives no deadline, and the page sends no budget for those alone. Whatever the
+  page sends, the broker applies the function's own deadline from the module, so a page that sends none for a function
+  that has one still meets that deadline.
+- **The sheet has a Cancel while the Account works.** The person's Cancel refuses the call as a Reject does (4001 for
+  `window.ethereum`), the signing log records a rejection, the integration that serves the Account is told the call is
+  cancelled, and an answer that comes after it is never passed on, never judged and never counted against the Account. A
+  sheet shows it only when its caller asks for it: a payment's sheet and the others keep the buttons they have.
+- **The holds follow the sheet.** The address of a site's transaction is held for as long as its sheet is open, and its
+  end (the signature, a refusal, the Cancel, the page leaving) lets it go; the grace of a signed transaction the node does
+  not know still counts from the signature. A site's transaction waits for the address ahead of it for 20 seconds when its
+  call has no deadline, as it waits half of what is left of a call that has one, so the wait is never what keeps a call
+  open. A deadline a site sets for itself (a payment's `deadline`, a quote's expiry) is the site's and stays.
 
 ## Context
 
@@ -84,6 +102,12 @@ against the integration), and an integration that took the person's time was put
 - **`null` for no deadline in the message to an integration.** `JSON.stringify(Infinity)` is `null`, and a protocol that
   read `null` back as "now" would end every call at once. Messages to an integration's document are structured clones,
   which keep `Infinity`, and the parser refuses a deadline that is `-Infinity`, `null` or not a number.
+- **One long budget on the page's side** (an hour, a day) for the questions and the calls. The browser would still decide how
+  long a person may think, only later, and a person who takes a coffee would meet a refusal they cannot tell from a Reject.
+  Rejected, as a longer deadline is.
+- **No budget for every `use.call`.** The broker applies a function's own deadline whatever the page sent, so this is safe,
+  but a function that has a deadline would then lose the page-side `timeout` that covers a broker that never answers. The
+  page sends none only for the functions the code lists as having no deadline.
 - **No deadline for every function with the effect `account`.** The two list reads ask nothing of the person and answer
   from what the browser holds; a hang there is a failure. They keep ten seconds.
 

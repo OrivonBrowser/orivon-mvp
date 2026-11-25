@@ -252,7 +252,7 @@ describe('a nonce the page names while a payment of the address is going on or h
     expect(w.fixture.operate).toHaveBeenCalledTimes(1)
   })
 
-  it('is not signed at a nonce a payment holds after the hold of a sheet nobody answered ran out, and that sheet\'s late end does not let go of the payment\'s hold', async () => {
+  it('is not signed at a nonce a payment holds once a sheet that stayed open past the grace was under it, and that sheet\'s late end does not let go of the payment\'s hold', async () => {
     const w = await world(7)
     const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
     w.time.advance(UNCONFIRMED_HOLD_MS + 1)
@@ -426,12 +426,43 @@ describe('the end of the hold of a site\'s transaction', () => {
     expect(w.ledger.holdsOf(KEY)).toEqual([{ nonce: 7 }])
   })
 
-  it('lapses the hold of a sheet nobody answered when its time is up on the ledger\'s clock, and a payment goes on at the nonce', async () => {
+  it('holds the address for as long as the sheet is open, however long the person takes, and a payment goes on at the nonce once the sheet ends without a signature', async () => {
     const w = await world(7)
     const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
     expect(claim.nonce).toBe(7)
     expect(w.ledger.heldAt(KEY, 7)).toBe(true)
-    w.time.advance(UNCONFIRMED_HOLD_MS + 1)
+    w.time.advance(100 * UNCONFIRMED_HOLD_MS)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+    const paying = w.payment()
+    expect(await waits(paying)).toBe(true)
+    claim.unsigned()
+    expect(w.ledger.heldAt(KEY, 7)).toBe(false)
+    expect(await paying).toBe(7)
+  })
+
+  it('keeps the hold of a sheet that stayed open past the grace until the signature, and counts the grace from the signature', async () => {
+    const w = await world(7)
+    const claim = await w.door.claim({ chainId: 1, origin: SITE, address: ETH_ADDRESS_0, latest: async () => 7, signal: new AbortController().signal, waiting: () => {} })
+    w.time.advance(10 * UNCONFIRMED_HOLD_MS)
+    claim.signed()
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+    const paying = w.payment()
+    await pass(w, UNCONFIRMED_HOLD_MS - PROBE_EVERY_MS)
+    expect(await waits(paying)).toBe(true)
+    await pass(w, 2 * PROBE_EVERY_MS)
+    expect(await paying).toBe(7)
+  })
+
+  it('ends a payment that waits behind a sheet that stays open with the words of the hold at the wait\'s own limit, and leaves the sheet\'s hold in force', async () => {
+    const w = await world(7)
+    const signing = w.send()
+    const sheet = await nextSheet(w.fixture)
+    const paying = w.payment().then(() => 'began', (error: unknown) => error)
+    await pass(w, 2 * HOLD_WAIT_MS)
+    expect(await paying).toBeInstanceOf(AddressHeldError)
+    expect(w.ledger.heldAt(KEY, 7)).toBe(true)
+    sheet.answer('reject')
+    expect(await codeOf(signing)).toBe('denied')
     expect(w.ledger.heldAt(KEY, 7)).toBe(false)
     expect(await w.payment()).toBe(7)
   })

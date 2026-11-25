@@ -1,0 +1,98 @@
+// The person's Cancel on the sheet that waits for the Account, through the wallet's real providers: the call is refused as Reject refuses it, the Account's call is
+// ended, and an answer that comes after is dropped before the wallet's check or the Crypto's finish can read it, so a wrong one costs the Account nothing.
+import { describe, expect, it } from 'vitest'
+import type { CallScope, SignResult } from '../../../wallet/account.js'
+import { codeOf, nextSheet, walletFixture } from './wallet-fixture.js'
+
+const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'hello' }
+const LIE = 'wallet: an Account answered a signature that does not match its key, so nothing was signed'
+const later = async (): Promise<void> => { for (let turn = 0; turn < 8; turn += 1) await new Promise((resolve) => { setTimeout(resolve, 0) }) }
+
+/** Has the Account's next signature wait for `answer`, as an Account that waits for a person does, and remembers the scope it was asked in. */
+async function holdSignature (fixture: Awaited<ReturnType<typeof walletFixture>>): Promise<{ readonly answer: (result: SignResult) => void, readonly scope: () => CallScope | undefined }> {
+  let answer: (result: SignResult) => void = () => {}
+  let scope: CallScope | undefined
+  fixture.operate.mockImplementationOnce(async (_id, _request, given) => {
+    scope = given
+    return await new Promise<SignResult>((resolve) => { answer = resolve })
+  })
+  return { answer: (result) => { answer(result) }, scope: () => scope }
+}
+
+describe('Cancel while the Account signs', () => {
+  it('refuses the page as Reject does, ends the Account\'s call and writes the person\'s Cancel in the log', async () => {
+    const fixture = await walletFixture()
+    const held = await holdSignature(fixture)
+    const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
+    const sheet = await nextSheet(fixture)
+    expect(sheet.cancellable).toBe(true)
+    sheet.answer('confirm')
+    for (let turn = 0; turn < 100 && held.scope() === undefined; turn += 1) await later()
+    expect(held.scope()?.signal?.aborted).toBe(false)
+
+    sheet.interrupt('cancel')
+
+    expect(await codeOf(asked)).toBe('denied')
+    expect(held.scope()?.signal?.aborted).toBe(true)
+    expect(held.scope()?.serving).toBeDefined()
+    expect(fixture.log.recent()).toHaveLength(1)
+    expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', outcome: 'rejected' })
+    expect(sheet.failures).toEqual([])
+  })
+
+  it('drops an answer that comes after it: never judged, so a wrong signature is no lie, and never logged', async () => {
+    const fixture = await walletFixture()
+    const held = await holdSignature(fixture)
+    const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
+    const sheet = await nextSheet(fixture)
+    sheet.answer('confirm')
+    for (let turn = 0; turn < 100 && held.scope() === undefined; turn += 1) await later()
+    sheet.interrupt('cancel')
+    expect(await codeOf(asked)).toBe('denied')
+
+    held.answer({ ok: true, signature: new Uint8Array(64).fill(7) })
+    await later()
+
+    expect(fixture.said).not.toContain(LIE)
+    expect(fixture.struck).toEqual([])
+    expect(fixture.log.recent()).toHaveLength(1)
+    expect(fixture.log.recent()[0]?.outcome).toBe('rejected')
+    expect(sheet.failures).toEqual([])
+  })
+
+  it('ends a private message\'s call the same way', async () => {
+    const fixture = await walletFixture()
+    let scope: CallScope | undefined
+    fixture.cipher.mockImplementationOnce(async (_id, _request, given) => {
+      scope = given
+      return await new Promise(() => {})
+    })
+    const asked = fixture.call('NOSTR_0_1', 'nip44Encrypt', ['ab'.repeat(32), 'a note'], { tab: fixture.newTab(1) })
+    const sheet = await nextSheet(fixture)
+    sheet.answer('confirm')
+    for (let turn = 0; turn < 100 && scope === undefined; turn += 1) await later()
+
+    sheet.interrupt('cancel')
+
+    expect(await codeOf(asked)).toBe('denied')
+    expect(scope?.signal?.aborted).toBe(true)
+    expect(fixture.log.recent()[0]).toMatchObject({ kind: 'cipher', outcome: 'rejected' })
+  })
+})
+
+describe('the page leaving while the Account signs', () => {
+  it('ends the Account\'s call and the call as closed, and logs nothing: nobody is left to read the answer', async () => {
+    const fixture = await walletFixture()
+    const held = await holdSignature(fixture)
+    const asked = fixture.call('NOSTR_0_1', 'signEvent', [event], { tab: fixture.newTab(1) })
+    const sheet = await nextSheet(fixture)
+    sheet.answer('confirm')
+    for (let turn = 0; turn < 100 && held.scope() === undefined; turn += 1) await later()
+
+    sheet.interrupt('gone')
+
+    expect(await codeOf(asked)).toBe('closed')
+    expect(held.scope()?.signal?.aborted).toBe(true)
+    expect(fixture.log.recent()).toEqual([])
+  })
+})

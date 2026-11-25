@@ -136,6 +136,60 @@ describe('openConfirmation: how a sheet ends', () => {
   })
 })
 
+describe('openConfirmation: what interrupts the wait after Confirm', () => {
+  const confirmed = (fake: ReturnType<typeof fakeWindow>, options: { cancellable?: true } = { cancellable: true }) => {
+    const asked = openConfirmation(fake.window, 'a', SPEC, options)
+    heldConfirmation(idOf(sheets().at(-1)))?.settle('confirm')
+    return asked
+  }
+  const settled = async (promise: Promise<unknown> | undefined): Promise<unknown> => await Promise.race([promise, new Promise((resolve) => { setTimeout(() => { resolve('still waiting') }, 20) })])
+
+  it('is the person\'s Cancel on the waiting sheet, which the sheet asked to offer it tells the caller', async () => {
+    const fake = fakeWindow()
+    const asked = confirmed(fake)
+    await expect(asked.answer).resolves.toBe('confirm')
+    expect(await settled(asked.interrupted)).toBe('still waiting')
+
+    heldConfirmation(idOf(sheets()[0]))?.onCancel?.()
+    slots.end(sheets()[0] as never, 'request')
+
+    expect(await asked.interrupted).toBe('cancel')
+  })
+
+  it('is the sheet ending with nobody to read the answer: the tab closing, the page navigating away or the window going', async () => {
+    for (const reason of ['tab-closed', 'window-closed'] as const) {
+      const fake = fakeWindow()
+      const asked = confirmed(fake)
+      slots.end(sheets().at(-1) as never, reason)
+      expect(await asked.interrupted).toBe('gone')
+    }
+    const fake = fakeWindow()
+    const asked = confirmed(fake)
+    navigate(fake.contents.get('a') as FakeContents)
+    expect(await asked.interrupted).toBe('gone')
+  })
+
+  it('is no interruption when the caller finishes the sheet or tells a failure itself', async () => {
+    const fake = fakeWindow()
+    const finished = confirmed(fake)
+    finished.finish()
+    expect(await settled(finished.interrupted)).toBe('still waiting')
+
+    const failing = confirmed(fake)
+    const told = failing.failed('The account could not sign')
+    slots.end(sheets().at(-1) as never, 'request')
+    await told
+    expect(await settled(failing.interrupted)).toBe('still waiting')
+  })
+
+  it('is left out of a sheet that was not asked to offer Cancel, which has no button for it', async () => {
+    const fake = fakeWindow()
+    const asked = confirmed(fake, {})
+    expect(asked.interrupted).toBeUndefined()
+    expect(heldConfirmation(idOf(sheets()[0]))?.onCancel).toBeUndefined()
+  })
+})
+
 describe('openConfirmation: a navigation of the tab', () => {
   it('cancels every sheet at the first main-frame cross-document navigation start, whoever started it', async () => {
     const fake = fakeWindow()

@@ -1,4 +1,4 @@
-// A small secp256k1 with BIP-340 Schnorr signatures on BigInt, for a fixture Account that keeps its keys in its own page. It is
+// A small secp256k1 with BIP-340 Schnorr signatures and ECDSA public keys on BigInt, for a fixture Account that keeps its keys in its own page. It is
 // slow and not constant-time; a fixture holding a key that guards nothing needs neither. Nothing here is imported from the browser.
 (() => {
 const P = 2n ** 256n - 2n ** 32n - 977n
@@ -48,6 +48,12 @@ function schnorrPublicKey (secret) {
   return toBytes(multiply(toInt(secret), G)[0])
 }
 
+/** The compressed public key (33 bytes) of a 32-byte secret, as an ECDSA account hands it out. */
+function ecdsaPublicKey (secret) {
+  const [x, y] = multiply(toInt(secret), G)
+  return concat(Uint8Array.of(y % 2n === 0n ? 2 : 3), toBytes(x))
+}
+
 /** A BIP-340 signature of the 32-byte `message` with a 32-byte `secret`. */
 async function schnorrSign (message, secret) {
   let d = toInt(secret)
@@ -70,5 +76,5 @@ async function secretFor (seed, path) {
   return toBytes(secret)
 }
 
-window.fixtureCurve = { schnorrPublicKey, schnorrSign, secretFor, sha256 }
+window.fixtureCurve = { ecdsaPublicKey, schnorrPublicKey, schnorrSign, secretFor, sha256 }
 })()

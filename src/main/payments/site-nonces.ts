@@ -15,10 +15,10 @@ import type { NonceLedger } from './executors/nonce-ledger.js'
 import type { EthPort } from './executors/ports.js'
 
 /**
- * How long the address of a site's transaction stays held for its sheet, and how long a signed transaction the node does not know holds it, counted from the signature and
- * again from the end of a send that gave no answer. It is longer than a send lasts (30 seconds). The grace counts from the signature, so the time the sheet was open adds
- * to what a payment begun before the signature waits: for bytes the node never learns of, that payment can wait past `HOLD_WAIT_MS` (two minutes), end told why, and leave the
- * hold let go for the next one.
+ * How long a signed transaction the node does not know holds the address, counted from the signature and again from the end of a send that gave no answer. It is longer than a
+ * send lasts (30 seconds). A sheet that is open holds it for as long as it is open, with no time of its own: the person takes what they take, and the end of the sheet (a signature,
+ * a refusal, a Cancel or the page leaving) is what lets it go. The grace counts from the signature, so the time the sheet was open adds to what a payment begun before it waits: for
+ * bytes the node never learns of, that payment can wait past `HOLD_WAIT_MS` (two minutes), end told why, and leave the hold let go for the next one.
  */
 export const UNCONFIRMED_HOLD_MS = 90_000
 
@@ -47,7 +47,7 @@ interface Placed {
   txid: string | undefined
   /** When the grace of a transaction the node does not know began, on the ledger's clock. */
   since: number
-  /** When the ledger would drop the hold for this transaction by time alone, on its clock. */
+  /** When the ledger would drop the hold for this transaction by time alone, on its clock: never while its sheet is open. */
   until: number
 }
 
@@ -104,14 +104,6 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   function ours (key: string, nonce: number): boolean {
     const held = holders.get(idOf(key, nonce))
     return held !== undefined && whose(held) === 'ours'
-  }
-
-  /** Drops a sheet that was left open past its time: the ledger dropped its hold, and nothing was signed. */
-  function dropExpired (slot: Slot): void {
-    for (let at = slot.entries.length - 1; at >= 0; at -= 1) {
-      const entry = slot.entries[at] as Placed
-      if (!entry.signed && entry.until <= nonces.now()) slot.entries.splice(at, 1)
-    }
   }
 
   /** The id of the newest signed transaction placed at the nonce of `slot`, which is the one the ledger names its hold by. */
@@ -176,7 +168,6 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
 
   /** What a payment that waits asks the chain of this hold: true when the hold is over. */
   async function settle (slot: Slot, signal: AbortSignal): Promise<boolean> {
-    dropExpired(slot)
     if (slot.entries.length === 0) {
       end(slot)
       return true
@@ -214,8 +205,7 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
       : { key, address: request.address, nonce, entries: [], ended: false, failing: false, settled: async (signal) => await settle(slot, signal) }
     // The slot this one takes the place of is over: an ask of the node still going on about it must not give the nonce back from under the new one.
     if (held !== undefined && held !== slot) end(held)
-    dropExpired(slot)
-    const entry: Placed = { origin: request.origin, signed: false, sent: false, later: request.sendsLater === true, atFree, floor: nonces.floorOf(key), txid: undefined, since: nonces.now(), until: nonces.now() + UNCONFIRMED_HOLD_MS }
+    const entry: Placed = { origin: request.origin, signed: false, sent: false, later: request.sendsLater === true, atFree, floor: nonces.floorOf(key), txid: undefined, since: nonces.now(), until: Number.POSITIVE_INFINITY }
     slot.entries.push(entry)
     holdSlot(slot)
     return { slot, entry }
