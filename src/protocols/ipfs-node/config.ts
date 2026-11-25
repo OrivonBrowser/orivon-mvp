@@ -139,9 +139,10 @@ export function nodeArguments (config: Pick<LocalNodeConfig, 'apiPort' | 'option
 
 /**
  * Makes the data directory, and takes away a lock a process left behind. SQLite locks the database with a directory beside it,
- * and a node killed in the middle of a write (the tunnel setting changing under it, a quit) leaves that directory, after which
- * every start fails with "database is locked". One process at a time uses this directory (the supervisor starts the next only
- * after the last has exited), so a lock found here is stale. The keys file takes its own lock the same way.
+ * and the node holds the block store exclusively for its whole run, so a node that ends without closing the store (a quit, the
+ * tunnel setting changing under it, a kill) always leaves that directory, after which every start fails with "database is
+ * locked". One process at a time uses this directory (the supervisor starts the next only after the last has exited), so a
+ * lock found here is stale. The keys file takes its own lock the same way.
  */
 export async function prepareDataDir (dataDir: string): Promise<void> {
   await mkdir(dataDir, { recursive: true })
