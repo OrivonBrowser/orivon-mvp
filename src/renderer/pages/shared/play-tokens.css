@@ -20,6 +20,8 @@
   --pwo-onacc: #ffffff;
   --pwo-play: #18b98c;
   --pwo-onplay: #04211a;
+  /* The amber of an item that needs attention: deepened in the light theme, where the plain amber is under 3:1 on the panel. */
+  --pwo-amber: #c2610a;
   --pwo-glow: rgba(10, 95, 184, 0.3);
   --pwo-hover: rgba(10, 95, 184, 0.09);
   --pwo-shadow: 0 12px 28px rgba(22, 44, 78, 0.22);
@@ -37,6 +39,7 @@
     --pwo-onacc: #04111f;
     --pwo-play: #2bd4a4;
     --pwo-onplay: #04211a;
+    --pwo-amber: #f5a524;
     --pwo-glow: rgba(62, 166, 255, 0.42);
     --pwo-hover: rgba(62, 166, 255, 0.1);
     --pwo-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
