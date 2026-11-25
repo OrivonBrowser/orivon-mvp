@@ -42,8 +42,7 @@ forwards (`no-port-mapping`, `router-not-public`) are not told again after it.
 ## The list before the first yes
 
 A node is started to publish only after the person's first yes, so until then it advertises no `provide` and has nothing announced. `published()` answers
-that state from what the caller keeps (every folder held here, announced nowhere) and counts it `idle`; it does not ask the node for keys, because a name points at a folder only once
-the person has said yes to announcing it (`keys()` lists what the node keeps from its first start). The leniency is the announcer's
+that state from what the caller keeps (every folder held here, announced nowhere) and counts it `idle`; it still asks the node for its keys, which it keeps from its first start, so the names are listed as on a publishing start. The leniency is the announcer's
 alone: the host's `provided` keeps failing in that state, because a withdrawal and a Delete read a failure as "cannot say what is announced" and must never read it as "nothing
 is". The announcer tells the state by the host's reason (`lacksWords('provide')` in `keep-words.ts`), which is data and so crosses the host's process boundary where a marker on an
 error would not. A node that does not answer, or does not run, is still `unavailable`, in the words of why.

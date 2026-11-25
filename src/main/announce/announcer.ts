@@ -199,7 +199,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
 
   /**
    * What the node announces, or `idle` when it runs but was not started to publish: it is started that way by the person's first yes (`../verifier/publish-port.ts`), so
-   * until then it announces nothing and keeps no key a page could list, which is an answer and no failure. A node that does not answer is still `unavailable`.
+   * until then it announces nothing, which is an answer and no failure; its keys answer as on every start. A node that does not answer is still `unavailable`.
    */
   async function providedOrIdle (call: AnnounceCall): Promise<({ readonly provided: readonly IpfsProvided[] } & NodeReach) | 'idle'> {
     const reply = await deps.verifier.verifierIpfsPublish(call.caller, { op: 'provided' }, call.ms, call.origin, call.signal, call.sender)
@@ -413,7 +413,7 @@ export function createAnnouncer (deps: AnnouncerDeps): Announcer {
         const found = asked ? await providedOrIdle(call) : undefined
         const idle = found === 'idle'
         const announced: { readonly provided: readonly IpfsProvided[] } & NodeReach = found === undefined || idle ? { provided: [], reachable: false } : found
-        const keys = found === undefined || idle ? [] : await keysOf(call)
+        const keys = found === undefined ? [] : await keysOf(call)
         // The service is asked only about folders this caller announced: a root it merely keeps would let it ask, one content id at a time, what the person's service holds.
         const announcedRoots = new Set(announced.provided.map((item) => item.cid))
         const held = await pinsOf(await serviceOf() === undefined ? undefined : deps.pinning, roots.filter((cid) => announcedRoots.has(cid)), AbortSignal.any([call.signal, AbortSignal.timeout(PIN_READ_MS)]))

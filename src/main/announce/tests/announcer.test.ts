@@ -373,11 +373,12 @@ describe('published', () => {
 })
 
 describe('published before the person has said yes', () => {
-  it('lists every folder as held here and announced nowhere while the node is not started to publish, never unavailable, and asks it for no key', async () => {
+  it('lists every folder as held here and announced nowhere while the node is not started to publish, never unavailable, with the names its keys point at', async () => {
     const { announcer, sent, state, stats, lines } = setup({ relay: false, port: true })
     state.idle = true
-    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [], pin: { state: 'none' } }] })
-    expect(sent.map(({ op }) => op.op)).toEqual(['provided'])
+    state.keys[SITE] = [{ label: 'site', name: NAME, cid: CID, sequence: 3, published: 1_800_000_000_000 }]
+    expect(await announcer.published(callOf())).toEqual({ relay: 'none', reachable: false, reach: 'unreachable', reason: 'no-port-mapping', sites: [{ cid: CID, held: 'this-computer', announced: 'no', names: [NAME], pin: { state: 'none' } }] })
+    expect(sent.map(({ op }) => op.op)).toEqual(['provided', 'keys'])
     expect(stats.reading().lists).toMatchObject({ idle: 1, listed: 0, unavailable: 0 })
     expect(lines).toContain('[ipfs-announce] list: idle')
   })
