@@ -54,6 +54,12 @@ describe('what a coin a site defined may ask an Account to sign', () => {
     expect(communityRequestRefusal({ payloadType: 'digest-schnorr', path })).toContain(path)
   })
 
+  it('says in words that a legacy Bitcoin key belongs to a coin Orivon supports itself, so a site\'s coin cannot have a sighash of a legacy input signed there', () => {
+    for (const path of ["m/44'/0'/0'/0/0", "m/49'/1'/0'/0/0"]) {
+      expect(communityRequestRefusal({ payloadType: 'digest-ecdsa', path })).toBe(`A coin a site defines cannot sign at ${path}: that key belongs to a coin Orivon supports itself.`)
+    }
+  })
+
   it('lets a coin of another chain keep its own BIP-44 and BIP-49 keys, which Bitcoin\'s reserved accounts do not reach', () => {
     for (const path of ["m/44'/2'/0'/0/0", "m/44'/145'/0'/0/0", "m/49'/2'/0'/0/0", "m/49'/60'/0'/0/0"]) {
       expect(communityRequestRefusal({ payloadType: 'digest-ecdsa', path }), path).toBeUndefined()
