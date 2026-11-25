@@ -17,6 +17,8 @@ export interface CryptoRequires {
   readonly scheme: string
   readonly capabilities: readonly string[]
   readonly keyList: readonly string[]
+  /** Subtrees the coin holds back though it asks for no key in them: a coin a site defines may not sign at one, which `keyList` does not say because it would make an Address list there fit the Crypto. */
+  readonly reserved?: readonly string[]
   readonly chain?: string
   readonly network?: string
 }

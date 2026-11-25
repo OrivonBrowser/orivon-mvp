@@ -12,6 +12,13 @@ export const SCHNORR_SCHEME = 'secp256k1-schnorr'
 
 export type BtcPurpose = 84 | 86
 
+/**
+ * The accounts of Bitcoin's older key paths, BIP-44 for P2PKH and BIP-49 for P2SH-wrapped P2WPKH, on the main chain and the test chains. No
+ * `BTC_0_1` function asks for a key there, but an Account signs a BIP-137 message under them, so a coin a site defines may not sign a digest
+ * at one: the sighash of a legacy input would be a digest too.
+ */
+export const BTC_RESERVED_KEYS: readonly string[] = ['m/44\'/0\'/{*}', 'm/44\'/1\'/{*}', 'm/49\'/0\'/{*}', 'm/49\'/1\'/{*}']
+
 export interface BtcPath {
   readonly purpose: BtcPurpose
   readonly coin: 0 | 1

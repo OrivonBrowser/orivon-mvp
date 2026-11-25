@@ -7,12 +7,12 @@
 import type { SignRequest } from './account.js'
 import { failed, holds } from './answer-verdict.js'
 import type { Verdict } from './answer-verdict.js'
-import { keyAtPath, messageAnswer, psbtAnswer, psbtKeys, refundAnswer } from './btc/answer-checks.js'
+import { bip137Answer, keyAtPath, messageAnswer, psbtAnswer, psbtKeys, refundAnswer } from './btc/answer-checks.js'
 import type { BtcAnswerRequest } from './btc/answer-checks.js'
 import type { KeyAsk, PinnedKey } from './btc/own-scripts.js'
 import { ethAnswerHolds } from './eth/eth-crypto.js'
 import { nostrAnswerHolds, xOnlyOf } from './nostr/nostr-crypto.js'
-import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from './sign-payloads/btc.js'
+import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from './sign-payloads/btc.js'
 import { digestSignatureHolds, DIGEST_PAYLOAD_TYPES } from './sign-payloads/digest.js'
 import { isEthPayloadType } from './sign-payloads/eth.js'
 import { NOSTR_EVENT } from './sign-payloads/nostr.js'
@@ -56,6 +56,7 @@ interface BitcoinCheck {
 const BITCOIN: Readonly<Record<string, BitcoinCheck>> = {
   [BTC_PSBT]: { check: psbtAnswer, keys: psbtKeys },
   [BTC_BIP322]: { check: messageAnswer, keys: keyAtPath },
+  [BTC_BIP137]: { check: bip137Answer, keys: keyAtPath },
   [BTC_SWAP_REFUND]: { check: refundAnswer, keys: keyAtPath }
 }
 

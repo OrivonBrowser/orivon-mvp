@@ -10,7 +10,7 @@ import { knownToken, PERMIT2 } from '../eth/eth-known.js'
 import { parseSignIn, signInUriIsOnDomain } from '../eth/eth-siwe.js'
 import type { SignIn } from '../eth/eth-siwe.js'
 import { nostrTonePayload } from '../nostr/nostr-decoder.js'
-import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
+import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
 import { ethBody, isEthPayloadType } from '../sign-payloads/eth.js'
 import { NOSTR_EVENT } from '../sign-payloads/nostr.js'
 
@@ -135,6 +135,8 @@ function screenEth (input: ScreeningInput): Screening {
   return { risk: ETH_RISK[reading.kind], warnings: [], ...named }
 }
 
+const isBtcMessage = (payloadType: string): boolean => payloadType === BTC_BIP322 || payloadType === BTC_BIP137
+
 /** The risk of one signing request. A payload the browser cannot read is severe, and so is a payload type it has no table for. */
 export function screenPayload (input: ScreeningInput): Screening {
   if (isEthPayloadType(input.payloadType)) return screenEth(input)
@@ -143,7 +145,8 @@ export function screenPayload (input: ScreeningInput): Screening {
     case BTC_PSBT:
     case BTC_SWAP_REFUND:
     case BTC_BIP322:
-      return hasPsbtMagic(input.payload) === (input.payloadType !== BTC_BIP322) ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [] } : UNREADABLE
+    case BTC_BIP137:
+      return hasPsbtMagic(input.payload) === !isBtcMessage(input.payloadType) ? { risk: btcPayloadRiskWith(input.payload, input.btc ?? {}), warnings: [] } : UNREADABLE
     case NOSTR_EVENT: {
       const tone = nostrTonePayload(input.payload)
       return tone === null ? UNREADABLE : { risk: tone, warnings: [] }

@@ -7,6 +7,7 @@ import { schnorr } from '@noble/curves/secp256k1'
 import type { SignRequest } from '../account.js'
 import { failed, holds, unjudged } from '../answer-verdict.js'
 import type { Verdict } from '../answer-verdict.js'
+import { keyPaysTo, readMessageRequest, signature137Holds } from './bip137.js'
 import { lowSimple, verifySimple } from './bip322.js'
 import { decodeAddress, scriptKind, scriptOfKey } from './btc-address.js'
 import { coinOf, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes } from './btc-paths.js'
@@ -72,6 +73,25 @@ export function messageAnswer (request: BtcAnswerRequest, pinned: PinnedKey, ans
     if (!verifySimple(frame.address, frame.message, answer)) return failed('signature')
     const low = lowSimple(answer)
     return low !== null && verifySimple(frame.address, frame.message, low) ? holds(low) : unjudged('unjudgeable')
+  } catch {
+    return unjudged('unjudgeable')
+  }
+}
+
+/**
+ * `answer` when it is the BIP-137 signature of the request's message by the key pinned at the request's path, that key pays to the address the request
+ * names, and the header is in the range of that address's type. A Taproot address has no such signature, so a request for one cannot be judged. The
+ * signature has one layout (65 bytes, a header, then r and s with a low S), so there is no choice of S for the signer to carry out, and it is handed on as it is.
+ */
+export function bip137Answer (request: BtcAnswerRequest, pinned: PinnedKey, answer: Uint8Array): Verdict<Uint8Array> {
+  try {
+    const read = readMessageRequest(request)
+    if (!read.ok) return unjudged(`request-${read.reason}`)
+    const key = pinned(request.scheme, request.path)
+    if (key === undefined) return unjudged('key-not-pinned')
+    if (key === null) return unjudged('key-not-given')
+    if (!keyPaysTo(key, read.kind, read.script)) return unjudged('address-not-key')
+    return signature137Holds(read.message, read.kind, key, answer) ? holds(answer) : failed('signature')
   } catch {
     return unjudged('unjudgeable')
   }

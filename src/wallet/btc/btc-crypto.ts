@@ -9,7 +9,7 @@ import { decodeAddress, encodeAddress, networkAccepts, scriptKind, scriptOfKey, 
 import { BTC_CODE, parseFormat, swapRefundPath, type BtcFormat } from './btc-address-lists.js'
 import { verifySimple } from './bip322.js'
 import { buildTransaction, MAX_DATA_BYTES, MAX_PROOF_READS, type BuildDeps, type BuildInput, type CoinArg, type RecipientArg } from './btc-build.js'
-import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, schemeOfPurpose } from './btc-paths.js'
+import { BTC_RESERVED_KEYS, btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, schemeOfPurpose } from './btc-paths.js'
 import { messagePayload, readMessagePayload } from './message-frame.js'
 import { ownScripts } from './own-scripts.js'
 import { checkPsbtAnswer } from './psbt-answer.js'
@@ -18,8 +18,8 @@ import { finishRefund, inspectSwapRefund, refundDigest, withRefundPayee } from '
 
 export { BTC_CODE }
 
-/** The keys this Crypto will ask an Account for: the BIP-84 and BIP-86 subtrees, whatever the coin type. */
-export const BTC_REQUIRES: CryptoRequires = { scheme: ECDSA_SCHEME, capabilities: ['sign'], keyList: ['m/84\'/{*}', 'm/86\'/{*}'] }
+/** The keys this Crypto will ask an Account for: the BIP-84 and BIP-86 subtrees, whatever the coin type; the BIP-44 and BIP-49 accounts are held back, asked for by nothing yet. */
+export const BTC_REQUIRES: CryptoRequires = { scheme: ECDSA_SCHEME, capabilities: ['sign'], keyList: ['m/84\'/{*}', 'm/86\'/{*}'], reserved: BTC_RESERVED_KEYS }
 
 /** The chain word of a sign request's context. */
 export const BTC_CHAIN = 'bitcoin'
