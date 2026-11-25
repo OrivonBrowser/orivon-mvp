@@ -51,6 +51,8 @@ interface World {
 
 interface WorldOptions {
   readonly tab?: unknown
+  /** The document in the tab that asked: the page after a reload is another document of the same tab. */
+  readonly document?: unknown
   /** Another question of the frame is open, so it has no place to give. */
   readonly questionOpen?: boolean
   readonly ask?: (codes: readonly string[], groups: readonly string[], world: World) => Promise<void> | void
@@ -97,7 +99,7 @@ function worldOf (options: WorldOptions = {}, noteOf: ReturnType<typeof createCo
     noticeSignal: () => noticeSignal,
     declined: () => declined,
     decline: (codes, groups) => { world.declines.push({ codes, groups }); declined = true },
-    caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab' },
+    caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab', ...(options.document === undefined ? {} : { document: options.document }) },
     holds: (code, group) => held.has(row(code, group)),
     ask: async (codes, groups) => {
       world.asks.push({ codes, groups, noted: noteOf.purposes(ORIGIN, 'BTC_0_1') })
@@ -413,6 +415,17 @@ describe('connecting', () => {
     release()
     expect(await Promise.all([first, second])).toEqual([expect.objectContaining({ ok: true }), expect.objectContaining({ ok: true })])
     expect(world.asks).toHaveLength(1)
+  })
+
+  it('does not let a page that replaced the one before join the connect the first left open', async () => {
+    const { handle } = handlerOf()
+    // An asker that never settles, as a provider that ignores the end of its call: only a join keyed by the document can keep the next page from waiting on it.
+    const before = worldOf({ document: 'one', ask: async () => await new Promise<void>(() => {}) })
+    void handle(ORIGIN, { method: 'wallet_connect' }, before.tools)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const after = worldOf({ document: 'two' })
+    expect(await handle(ORIGIN, { method: 'wallet_connect' }, after.tools)).toEqual(expect.objectContaining({ ok: true }))
+    expect(after.asks).toHaveLength(1)
   })
 })
 

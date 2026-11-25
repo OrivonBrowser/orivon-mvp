@@ -89,6 +89,8 @@ export interface CodeGrantCaller {
   readonly stillOn: (origin: string) => boolean
   /** An opaque identity for the tab, compared only by `===`. */
   readonly id?: unknown
+  /** An opaque identity for the document now in the tab, new for each document the tab shows and compared only by `===`: a join of calls keyed by it never joins a call of the page before. */
+  readonly document?: unknown
   /** The asking tab's `WebContents`, opaque here: the question is drawn in its panel. */
   readonly contents?: () => unknown
 }

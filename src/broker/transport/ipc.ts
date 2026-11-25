@@ -27,6 +27,7 @@ import { principalKind } from '../policy/principal.js'
 import { fail } from '../errors.js'
 import type { PendingDial } from './pending-dials.js'
 import { toFailureResponse } from './response-envelope.js'
+import { documentOf } from './page-leaving.js'
 import { withTimeout } from './with-timeout.js'
 import { dispatchApp } from './dispatch/app.js'
 import { dispatchFetch } from './dispatch/fetch.js'
@@ -275,6 +276,9 @@ export async function handleControlRequest (
   // A dial or a use call is findable by its request id from here on, even while the limiter below holds it, so a cancel
   // sent right behind it always finds it (ADR-0071).
   const pending = event.senderFrame === null ? undefined : beginPending(transport, event.senderFrame, origin, envelope)
+  // The document that asked ends every call it made that is still open, so the page's own cancel and its leaving withdraw a dial or a use call alike.
+  const page = documentOf(event.sender).signal
+  const cancelled = pending === undefined ? undefined : AbortSignal.any([pending.signal, page])
   try {
     // Checked before dispatch() ever runs, so a throttled call never reaches
     // the broker at all (A38). Which budget a method draws on, and why one of
@@ -285,8 +289,9 @@ export async function handleControlRequest (
 
     try {
       const result = await withTimeout(
-        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.id, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, pending?.signal, windowForSender),
-        envelope.timeoutMs
+        async (abandoned) => await dispatch(broker, origin, envelope.method, envelope.id, envelope.payload, event, transport, requestGrantCtx, fsTransport, abandoned, cancelled, windowForSender),
+        envelope.timeoutMs,
+        page
       )
       return { id: envelope.id, ok: true, result }
     } catch (error) {

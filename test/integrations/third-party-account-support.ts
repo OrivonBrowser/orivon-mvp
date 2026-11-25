@@ -126,14 +126,14 @@ export async function installFrom (app: ElectronApplication, origin: string, ids
 }
 
 /** What the host of `principal` did, as its own page reports it. */
-export async function accountState (app: ElectronApplication, principal: string): Promise<{ keyReads: number, operations: Array<{ path: string, kind: number }>, asked: string[], cancelled: string[], heardOn?: unknown, stored: Record<string, string> }> {
+export async function accountState (app: ElectronApplication, principal: string): Promise<{ keyReads: number, operations: Array<{ path: string, kind: number }>, asked: string[], cancelled: string[], siteCoin: { asked: Array<{ path: string, payloadType: string, payload: string }> }, heardOn?: unknown, stored: Record<string, string> }> {
   const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
   if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
   return await seam(app, 'call', principal, 'accountState')
 }
 
-/** Makes the Account lie about what it signs or which key it holds, or take `holdMs` to answer a request for a signature. */
-export async function misbehave (app: ElectronApplication, principal: string, change: { lieAboutSignature?: boolean, otherKeyEveryRead?: boolean, holdMs?: number }): Promise<void> {
+/** Makes the Account lie about what it signs or which key it holds, take `holdMs` to answer a request for a signature, or (`answerAfterCancel`) keep its Ethereum device at work for an answer after the call is over. */
+export async function misbehave (app: ElectronApplication, principal: string, change: { lieAboutSignature?: boolean, otherKeyEveryRead?: boolean, holdMs?: number, answerAfterCancel?: boolean }): Promise<void> {
   await seam(app, 'start', principal)
   await seam(app, 'call', principal, 'accountBehaviour', change)
 }
