@@ -23,7 +23,7 @@ describe('what the Bitcoin folder imports', () => {
   })
 
   it('is its own files, the pinned noble and scure packages, the wallet types it implements, and the one spelling of hidden characters', () => {
-    const allowed = /^(?:@noble\/(?:curves|hashes)(?:\/[\w./-]+)?|@scure\/(?:base|btc-signer)|\.\/[\w-]+\.js|\.\.\/(?:crypto|account|address-list|key-list)\.js|\.\.\/sign-payloads\/btc\.js|\.\.\/\.\.\/standards\/decoders\/hidden-characters\.js)$/
+    const allowed = /^(?:@noble\/(?:curves|hashes)(?:\/[\w./-]+)?|@scure\/(?:base|btc-signer)|\.\/[\w-]+\.js|\.\.\/(?:crypto|account|address-list|key-list|answer-verdict)\.js|\.\.\/sign-payloads\/btc\.js|\.\.\/\.\.\/standards\/decoders\/hidden-characters\.js)$/
     for (const file of sources(BTC)) {
       for (const specifier of importsOf(file)) expect(specifier, `${relative(WALLET, file)} imports ${specifier}`).toMatch(allowed)
     }

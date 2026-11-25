@@ -15,7 +15,7 @@ import type { AccountSpecificGrants, GrantedUnder } from './account-specific-gra
 import { placeOf } from './asking-place.js'
 import { confirmAndSign } from './sign-flow.js'
 import type { SignFlowDeps } from './sign-flow.js'
-import { keyReaderOf, scopeOf } from './wallet-session.js'
+import { keyReaderOf, pinningKeys, scopeOf } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 import type { WalletService } from './wallet-service.js'
 
@@ -99,7 +99,7 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
       publicKey: key.publicKey,
       text: '',
       source: { accountId: account.accountId, path: request.path, scheme: request.scheme, address: '' },
-      readKey: keyReaderOf(account.provider, account.accountId, scope),
+      ...pinningKeys(keyReaderOf(account.provider, account.accountId, scope)),
       scope,
       stop
     }

@@ -23,12 +23,14 @@ stands in the wallet where the built-in Account stands, so the triage, the addre
   ends the call and counts against the integration. That is the identity the wallet's checks rely on, and the proxy's only part in
   them: it does not read a signature. The Wallet System does, before the person's sheet closes, whoever the Account is and whoever
   the Crypto is (`src/wallet/answer-check.ts`): a digest, an Ethereum type and a Nostr event against the key the request was prepared
-  for; a Bitcoin transaction against the scripts of the keys the Account gives for the request, input by input, with the form of
+  for; a Bitcoin transaction against the scripts of the keys the wallet asked the Account for once, before the person was asked (the check never asks again), input by input, with the form of
   each signature and its sighash, and only the signatures that pass written into the request's own transaction; a message against
   its address; a swap refund against its leaf key. The check computes what is signed from the payload the wallet sent, never from the
-  reply. An answer that fails ends the call with "Your account returned a signature that does not match its key." and counts as a
-  strike against the Account (against the Crypto instead when the answer passed and the Crypto refused it, and against neither for
-  a payload type with no check, which is refused). An answer that is not bytes, or is longer than the standard allows, ends the call
+  reply. An answer the wallet judged and refused ends the call with "Your account returned a signature that does not match its key." and
+  counts as a strike against the Account. A request the wallet cannot judge (a transaction it cannot read, an input with no amount to
+  sign against, a hash type it signs none of, a key the Account would not give) ends the call with the generic words, a note for a
+  report and no strike, since nothing is known of the answer and an honest Account's would fail as well. A Crypto that refuses an answer
+  that passed is the Crypto's fault, and a payload type with no check is refused and is nobody's. An answer that is not bytes, or is longer than the standard allows, ends the call
   the same way from the proxy, so the person reads the same words for both, and each leaves a note for a report. This stands in for a conformance badge: an Account is checked by what it does,
   call by call.
 - **What it may reach is fixed at install, for the whole declaration.** Keys held `here` or on a `device`: no uses and no network.
@@ -90,11 +92,11 @@ is used, instead of a case in each reader.
   new one; a payload type with no check is refused, so an Account is never trusted for one the wallet cannot judge.
 - An installed Account signs a Bitcoin payment, a Bitcoin message and a swap refund as it signs the other types, and an Account
   author reads the layout of each payload type in `docs/architecture/integrations.md`.
-- **Accepted risk: a covert channel.** No check can close the choice a signer has among valid signatures: its nonce, and for a BIP-322
-  message of a P2WPKH key either half of S, or 64 bytes against 65 on Taproot, so valid signatures can carry a few bits each out of
-  an Account that may reach no network, to whoever reads the signature (a site, or a chain). What a check does close is any other
-  byte: an answer is the signature of its scheme's length, a transaction is the request's own with the checked signatures written
-  in, and a message is a witness the wallet rebuilds.
+- **Accepted risk: a covert channel.** No check can close the choice a signer has among valid signatures: its nonce, and 64 bytes
+  against 65 on Taproot, so valid signatures can carry a few bits each out of an Account that may reach no network, to whoever
+  reads the signature (a site, or a chain). What a check does close is any other byte: an answer is the signature of its scheme's
+  length, a transaction is the request's own with the checked signatures written in, and a message is a witness the wallet rebuilds,
+  with the low half of S whichever half the Account wrote.
 - **Accepted risk: an offline Account is still a channel to a site that colludes with it.** An Account that reaches no network can hand data
   to a site that works with it through answers that are not signatures and that no check of a signature reads: the public key at a path
   a site's own coin picks (any point on the curve, held only from its first answer on), the plaintext and the ciphertext of
