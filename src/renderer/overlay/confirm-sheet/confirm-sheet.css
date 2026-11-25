@@ -134,6 +134,9 @@ body[data-overlay='confirm-sheet'] .cs-top > * { flex: none; }
 /* In the band the head stays, and so do the facts' headline, pill and chips: the facts take what the head leaves (at least enough to read a
    headline) and their rows scroll inside; a band too short for even that scrolls as a whole. */
 body[data-overlay='confirm-sheet'] .cs-top .cs-facts { flex: 0 1 auto; min-height: 120px; margin-bottom: 8px; }
+/* The steps of a series that carries a panel follow the facts in this band, which scrolls as a whole: the totals keep their height (see the series rules below) and the steps
+   are what the person scrolls to, never a box of their own inside a band. */
+body[data-overlay='confirm-sheet'] .cs-top .cs-series { flex: none; overflow: visible; margin: 0 18px 12px; padding-right: 0; }
 body[data-overlay='confirm-sheet'] .cs-shownby { margin: 0; padding: 12px 18px 0; box-sizing: border-box; display: flex; gap: 0.4em; overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs-shownby-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 body[data-overlay='confirm-sheet'] .cs-shownby-origin { flex: none; }

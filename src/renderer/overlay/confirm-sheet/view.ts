@@ -1,7 +1,8 @@
 // What the confirmation sheet accepts from main, checked once at the edge so the drawing code can rely on the shape.
 // Anything else closes the sheet rather than drawing a half-formed confirmation.
 import type { RiskLevel } from '../../../main/consent/risk-scale.js'
-import type { ConfirmView, FailureKind } from '../../../main/shell/confirm-sheet/confirm-spec.js'
+import type { ConfirmBody, ConfirmView, FailureKind } from '../../../main/shell/confirm-sheet/confirm-spec.js'
+import type { SeriesPanel } from '../../../main/shell/confirm-sheet/series-body.js'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const RISKS: readonly unknown[] = ['low', 'medium', 'high', 'severe']
@@ -65,10 +66,27 @@ function isStepView (value: unknown): boolean {
     Array.isArray(value['checks']) && value['checks'].every((each) => typeof each === 'string') && typeof value['gas'] === 'string'
 }
 
-/** The body of a series sheet as main sends it: at least one step, each of the shape main writes. */
+/** The page of the Account that signs, as main names it: where its host serves it from. */
+const isPanelRef = (value: unknown): boolean => isRecord(value) && typeof value['origin'] === 'string' && typeof value['path'] === 'string'
+
+/** The body of a series sheet as main sends it: at least one step, each of the shape main writes, and the Account's panel when it has one. */
 function isSeriesBody (value: Record<string, unknown>): boolean {
   const { steps } = value
-  return optionalString(value['title']) && Array.isArray(steps) && steps.length > 0 && steps.every(isStepView)
+  return optionalString(value['title']) && Array.isArray(steps) && steps.length > 0 && steps.every(isStepView) && (value['panel'] === undefined || isPanelRef(value['panel']))
+}
+
+/** The panel a body asks to have laid over the sheet: an integration body's page, or the Account's page a series names beside its steps. */
+export function panelNamed (body: ConfirmBody): SeriesPanel | undefined {
+  if (body.kind === 'integration') return { origin: body.origin, path: body.path }
+  return body.kind === 'series' ? body.panel : undefined
+}
+
+/** The body the sheet draws once its panel is gone: the shell's own for an integration body, and the series with its steps alone. */
+export function withoutPanel (body: ConfirmBody): ConfirmBody {
+  if (body.kind === 'integration') return { kind: 'shell' }
+  if (body.kind !== 'series' || body.panel === undefined) return body
+  const { panel: _gone, ...steps } = body
+  return steps
 }
 
 function isBody (value: unknown): boolean {

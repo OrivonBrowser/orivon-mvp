@@ -34,9 +34,17 @@ export interface SeriesStepView {
   readonly gas: string
 }
 
+/** The page of the Account that signs, as the host serves it: the same pair an integration body names. */
+export interface SeriesPanel {
+  readonly origin: string
+  readonly path: string
+}
+
 export interface SeriesBody {
   readonly kind: 'series'
   /** The site's own words for the whole series: drawn as the site's. */
   readonly title?: string
   readonly steps: readonly SeriesStepView[]
+  /** The panel of the Account that signs, set by main from the Account's own row when it declares one: the sheet lays it under the steps, as it lays it under an integration body. */
+  readonly panel?: SeriesPanel
 }

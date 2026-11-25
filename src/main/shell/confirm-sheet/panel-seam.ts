@@ -76,7 +76,7 @@ export interface ResolvedPanel {
 }
 
 export interface ConfirmPanelSource {
-  /** The panel for `body`, or null: not an Account of the registry, off, its page not held, or its origin holds what an Account's origin may not. The sheet then draws the shell's own body. */
+  /** The panel for `body`, or null: not an Account of the registry, off, its page not held, or its origin holds what an Account's origin may not. The sheet then draws the body without a panel. */
   readonly resolve: (body: { readonly origin: string, readonly path: string }) => ResolvedPanel | null
 }
 

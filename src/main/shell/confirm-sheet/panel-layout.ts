@@ -1,8 +1,9 @@
 // Where an Account's panel may sit inside the confirmation sheet, worked out in main from the spec, the window and the sheet's own bounds.
-// The sheet that carries a panel is as tall as the window leaves it (between a least and a most height) and has fixed bands (the asker
-// and facts at the top, the buttons at the foot); the panel takes every pixel between them. So the panel's rectangle never depends on what
+// The sheet that carries a panel is as tall as the window leaves it (between a least and a most height) and has fixed bands (the asker,
+// the facts and the steps of a series at the top, the buttons at the foot); the panel takes every pixel between them. So the panel's rectangle never depends on what
 // the page measured or on text a payload wrote. What the page reports of its body is only narrowed by this, never widened. Pure, no Electron.
 import type { ConfirmSpec } from './confirm-spec.js'
+import type { SeriesBody, SeriesStepView } from './series-body.js'
 import type { PanelBox } from './panel-seam.js'
 
 /** The sheet's width while a panel is drawn, in CSS pixels. */
@@ -105,7 +106,39 @@ export function headLines (spec: ConfirmSpec): HeadLines {
 const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value: string }>, perLine: number): number =>
   rows.reduce((sum, row) => sum + linesOf(`${row.label} ${row.value}`, perLine) * ROW_LINE, 0) + Math.max(0, rows.length - 1) * ROW_GAP
 
-/** How tall the asker and the facts are, from the spec alone: a count of lines at fixed line heights, capped at what leaves the panel its room. */
+// A series carries its steps in the same band, under the facts: each is a card with its own padding, a headline, a line for its score and gas limit, its chips and rows,
+// the provider's block, the site's words and its conditions, and the steps are closed by one line of the browser's. The estimate leans high, since the band scrolls when it is short.
+const STEP_PAD = 28
+const STEP_HEADLINE_LINE = 19
+const STEP_HEADLINE_CHARS = 48
+const STEP_META_LINE = 18
+const EXPLAIN_PX = 90
+const SITE_WORDS_CHROME = 36
+const SITE_WORDS_LINE = 18
+const SITE_WORDS_CHARS = 60
+const CHECK_LINE = 17
+const CHECK_CHARS = 80
+const SERIES_CLOSING_PX = 40
+
+function stepHeight (step: SeriesStepView): number {
+  const shell = step.facts.rows.filter((row) => row.payload !== true)
+  const payload = step.facts.rows.filter((row) => row.payload === true)
+  return STEP_PAD + linesOf(step.facts.headline, STEP_HEADLINE_CHARS) * STEP_HEADLINE_LINE + STEP_META_LINE +
+    (step.facts.chips.length === 0 ? 0 : Math.ceil(step.facts.chips.length / CHIPS_PER_ROW) * CHIP_ROW) +
+    (shell.length === 0 ? 0 : rowsHeight(shell, ROW_CHARS)) +
+    (step.explained === undefined ? 0 : EXPLAIN_PX) +
+    (payload.length === 0 ? 0 : PAYLOAD_CHROME + rowsHeight(payload, PAYLOAD_CHARS)) +
+    (step.label === undefined ? 0 : SITE_WORDS_CHROME + linesOf(step.label, SITE_WORDS_CHARS) * SITE_WORDS_LINE) +
+    step.checks.reduce((sum, check) => sum + linesOf(check, CHECK_CHARS) * CHECK_LINE, 0)
+}
+
+/** How tall the title the site gave a series, its steps and the line that closes them are, one under the other. */
+function seriesHeight (body: SeriesBody): number {
+  const title = body.title === undefined ? 0 : SITE_WORDS_CHROME + linesOf(body.title, SITE_WORDS_CHARS) * SITE_WORDS_LINE + BLOCK_GAP
+  return title + body.steps.reduce((sum, step) => sum + stepHeight(step) + BLOCK_GAP, 0) + SERIES_CLOSING_PX
+}
+
+/** How tall the asker and the facts are, and the steps under them when the body is a series, from the spec alone: a count of lines at fixed line heights, capped at what leaves the panel its room. */
 export function topBand (spec: ConfirmSpec): number {
   if (spec.setup === true) return SETUP_TOP_PX
   const who = spec.asker.kind === 'site' ? spec.asker.origin : spec.asker.label
@@ -120,7 +153,7 @@ export function topBand (spec: ConfirmSpec): number {
     (chips.length === 0 ? 0 : BLOCK_GAP + Math.ceil(chips.length / CHIPS_PER_ROW) * CHIP_ROW) +
     (shell.length === 0 ? 0 : BLOCK_GAP + rowsHeight(shell, ROW_CHARS)) +
     (payload.length === 0 ? 0 : BLOCK_GAP + PAYLOAD_CHROME + rowsHeight(payload, PAYLOAD_CHARS))
-  return Math.min(MAX_TOP_PX, head + BLOCK_GAP + facts)
+  return Math.min(MAX_TOP_PX, head + BLOCK_GAP + facts + (spec.body.kind === 'series' ? BLOCK_GAP + seriesHeight(spec.body) : 0))
 }
 
 /** The least height the overlay host gives the sheet, whatever the room: a sliver reads as broken, so the floor wins over a tiny room. */
