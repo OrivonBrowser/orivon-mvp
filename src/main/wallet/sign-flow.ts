@@ -91,6 +91,8 @@ export interface SignJob extends Common {
   readonly rechecking?: string
   /** Whether the send this signature is for is still the one the wallet holds; asked after `recheck`, and the call ends `denied` once it is not. */
   readonly stillHeld?: () => boolean
+  /** Told once the person confirmed, before anything is asked of the Account: from then on the request waits for the Account, not for the person. */
+  readonly onConfirm?: () => void
 }
 
 export interface CipherJob extends Common {
@@ -138,6 +140,8 @@ export interface Work<T> {
   readonly rechecking?: string
   /** Asked after `recheck` (or on its own when there is none), before `act`: false ends the call `denied`. */
   readonly stillHeld?: () => boolean
+  /** Told once, as soon as the person confirmed: the request waits for the Account from then on, not for the person. */
+  readonly onConfirm?: () => void
 }
 
 /** What an answer that ended the work is: the refusal the person is told, and for an answer the wallet's check refused the fixed word of that check, which only the log and the report carry. */
@@ -263,6 +267,7 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
     }
     if (answer !== 'confirm') throw fail('closed', 'the call is no longer wanted')
     mustBeWanted(context)
+    work.onConfirm?.()
     void sheet.interrupted?.then((by) => {
       if (over) return
       interruption ??= by
@@ -399,6 +404,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
     ...(job.recheck === undefined ? {} : { recheck: job.recheck }),
     ...(job.rechecking === undefined ? {} : { rechecking: job.rechecking }),
     ...(job.stillHeld === undefined ? {} : { stillHeld: job.stillHeld }),
+    ...(job.onConfirm === undefined ? {} : { onConfirm: job.onConfirm }),
     act: async (signal) => {
       const result = await session.account.accountOperate(session.address.accountId, request, { serving: context, signal })
       if (!result.ok) return result

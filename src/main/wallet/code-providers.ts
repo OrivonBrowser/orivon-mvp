@@ -168,6 +168,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
           ...(rows.length === 0 ? {} : { rows }),
           ...(change === undefined ? {} : { eth: { nameChange: change } }),
           ...(nameCall === undefined ? {} : { nameCall }),
+          ...(placed === undefined ? {} : { onConfirm: placed.confirmed }),
           ...sendChecks(deps, send)
         })
         // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.

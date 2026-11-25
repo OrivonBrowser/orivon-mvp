@@ -5,13 +5,16 @@
 // own count passes it. A transaction signed and not yet in a block, whether its bytes are held unsent or were sent, holds its address (`ethereum-holds.ts`): a
 // payment begun from it meanwhile waits, before it reads the nonce, for the hold to be let go, to be shown over by the chain, or to run out, because the readers
 // give the latest block, which counts neither the nonce nor what the transaction is still to take; and a payment queued behind another's place waits for that place
-// to end. Either wait is two minutes at most from the call, since a later nonce taken behind an unsent one is stuck if that one never goes. Every time here, a hold's
+// to end. Either wait is two minutes at most from the call, since a later nonce taken behind an unsent one is stuck if that one never goes. A hold of a request of a site that the
+// person has not answered (`awaiting`) is no wait for a payment: no block ends it, so a payment that meets it is told at once, naming the site. A site's own transaction (`patient`) waits
+// for it with no clock instead, since the person works through a site's requests in order, and the two minutes count from the end of that wait. Every time here, a hold's
 // end and a wait's, is read on the clock the ledger was made with, which the executors give as the monotonic one, so a wall clock stepped forward ends none. A signer whose transaction was sent and is not in a block
 // holds its nonce passively: it is tracked, the nonce is spoken for and the chain ends it, but no payment waits for it. The person
 // can let go of the address of a transaction that waits behind a nonce nothing is known at (`letGo`): the transaction may still be mined, so it holds nothing from then on,
 // is still followed, and keeps its own nonce spoken for.
 
 import { AddressHeldError, LegError } from './executor.js'
+import type { RequestHold } from './executor.js'
 
 /** What a hold may carry beyond how long it lasts. */
 export interface HoldOptions {
@@ -29,6 +32,12 @@ export interface HoldOptions {
   readonly passive?: boolean
   /** The hold is of a transaction its signer sends later and has not sent yet: the signer will still send it, so the person has nothing to let go of. */
   readonly unsent?: boolean
+  /**
+   * The hold is of a request of a site that the person has not answered, which nothing but the person ends (a signature, a refusal, a Cancel, or the page leaving): no block, node or
+   * time lets it go. Asked each time a call meets the hold, it returns what the call is told, or undefined once the request is no longer the person's to answer or the Account's
+   * to sign. A payment that meets such a hold is not made to wait for it: it ends at once, since a wait would prove nothing. A `patient` call waits for it as long as the person takes.
+   */
+  readonly awaiting?: () => RequestHold | undefined
 }
 
 /**
@@ -53,10 +62,13 @@ export interface NonceLedger {
    * Runs `work` alone for `key`, after every earlier run for `key` has ended; `floor` is the lowest nonce the earlier payments left free. It waits for
    * the earlier runs, and then, while a hold on `key` is in force, for the hold to be let go, to be shown over, or to run out: for at most `HOLD_WAIT_MS` from this
    * call in all, queued and held together (then it throws `AddressHeldError`, and the run it waited for goes on undisturbed), and for no longer than `signal`
-   * allows (then it throws `unavailable`, at once, also while it is queued). Nothing is signed meanwhile. `waiting` is told `true` when it starts to wait, for a run
-   * or for a hold, and `false` when it stops; while it waits for a hold it is also given the id of the transaction that holds the address, when the hold has one.
+   * allows (then it throws `unavailable`, at once, also while it is queued). A hold of a request the person has not answered (`awaiting`) is not waited for: the call
+   * throws `AddressHeldError` naming the request at once, unless it is `patient`, which waits for the request and for the runs ahead of it with no limit but `signal`, and whose
+   * `HOLD_WAIT_MS` counts from the end of that wait. Nothing is signed meanwhile. `waiting` is told `true` when it starts to wait, for a run
+   * or for a hold, and `false` when it stops; while it waits for a hold it is also given the id of the transaction that holds the address, when the hold has one, and the request
+   * when the hold is one the person has not answered (which only a `patient` call waits for).
    */
-  exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal, waiting?: (waiting: boolean, holder?: string) => void) => Promise<T>
+  exclusive: <T>(key: string, work: (floor: number) => Promise<T>, signal?: AbortSignal, waiting?: (waiting: boolean, holder?: string, request?: RequestHold) => void, patient?: boolean) => Promise<T>
   /** Records that `nonce` is spoken for. */
   take: (key: string, nonce: number) => void
   /**
@@ -156,6 +168,7 @@ interface Hold {
   readonly settled?: HoldOptions['settled']
   readonly passive?: boolean
   readonly unsent?: boolean
+  readonly awaiting?: HoldOptions['awaiting']
   readonly gap?: { readonly missing: number, readonly since: number }
 }
 
@@ -205,6 +218,17 @@ export function createNonceLedger (clock: () => number = () => performance.now()
     return nonces.find(([, hold]) => hold.txid !== undefined)?.[1].txid
   }
 
+  /** The request of a site the person has not answered that holds `key` and that a payment waits for, lowest nonce first: only the person ends it. */
+  function unansweredOn (key: string): RequestHold | undefined {
+    for (const [, hold] of [...holds.get(key)?.entries() ?? []].filter(([, each]) => each.passive !== true).sort(([a], [b]) => a - b)) {
+      const request = hold.awaiting?.()
+      if (request !== undefined) return request
+    }
+    return undefined
+  }
+
+  /** The keys a `patient` call waits on for a request nobody has answered, and how many: a payment queued behind one is told of that request at once. */
+  const onRequests = new Map<string, number>()
   const wake = (key: string): void => { for (const watcher of [...(watchers.get(key) ?? [])]) watcher() }
 
   /** Ends the hold on `nonce` of `key` and wakes what waits for it. */
@@ -251,7 +275,8 @@ export function createNonceLedger (clock: () => number = () => performance.now()
         if (set.size === 0 && watchers.get(key) === set) watchers.delete(key)
         resolve()
       }
-      cancel = after(ms, done)
+      // A wait with no end of its own (`Infinity`) ends with a hold let go or `signal`: a timer given it would fire at once.
+      if (Number.isFinite(ms)) cancel = after(ms, done)
       set.add(done)
       signal?.addEventListener('abort', done, { once: true })
     })
@@ -260,7 +285,8 @@ export function createNonceLedger (clock: () => number = () => performance.now()
   /**
    * Waits for the holds of `key` to be gone and calls `mark` in the same step that finds none, so that nothing which reads `working` can fall between the two.
    */
-  async function waitForHolds (key: string, signal: AbortSignal | undefined, began: number, tell: (waiting: boolean, holder?: string) => void, mark: () => void): Promise<void> {
+  async function waitForHolds (key: string, signal: AbortSignal | undefined, began0: number, tell: (waiting: boolean, holder?: string, request?: RequestHold) => void, mark: () => void, patient: boolean): Promise<void> {
+    let began = began0
     for (;;) {
       if (signal?.aborted === true) {
         if (soonest(key) === undefined) { mark(); return }
@@ -269,6 +295,23 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       const asking = await askChain(key, signal)
       const until = soonest(key)
       if (until === undefined) { mark(); return }
+      // Asked of the chain first, so a request whose nonce a block has since taken is let go of rather than told. What is left is held by a person's answer, which no wait ends.
+      const unanswered = unansweredOn(key)
+      if (unanswered !== undefined) {
+        if (!patient) throw new AddressHeldError(undefined, unanswered)
+        // The person's turn: no clock runs, and the two minutes a chain's hold may be waited for count from the end of it.
+        tell(true, holderOf(key), unanswered)
+        onRequests.set(key, (onRequests.get(key) ?? 0) + 1)
+        try {
+          await pause(key, asking ? PROBE_EVERY_MS : Number.POSITIVE_INFINITY, signal)
+        } finally {
+          const left = (onRequests.get(key) ?? 1) - 1
+          if (left > 0) onRequests.set(key, left)
+          else onRequests.delete(key)
+        }
+        began = now()
+        continue
+      }
       const patience = began + HOLD_WAIT_MS - now()
       if (patience <= 0) throw new AddressHeldError(holderOf(key))
       tell(true, holderOf(key))
@@ -283,7 +326,7 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       if (signal?.aborted === true) { resolve('aborted'); return }
       const onAbort = (): void => { resolve('aborted') }
       signal?.addEventListener('abort', onAbort, { once: true })
-      const cancel = after(Math.max(0, ms), () => { resolve('late') })
+      const cancel = Number.isFinite(ms) ? after(Math.max(0, ms), () => { resolve('late') }) : () => {}
       leave = () => { signal?.removeEventListener('abort', onAbort); cancel() }
     })
     try {
@@ -302,15 +345,15 @@ export function createNonceLedger (clock: () => number = () => performance.now()
   }
 
   return {
-    exclusive (key, work, signal, waiting) {
-      const began = now()
+    exclusive (key, work, signal, waiting, patient = false) {
+      let began = now()
       const earlier = tails.get(key)
       const run = (async (): Promise<Awaited<ReturnType<typeof work>>> => {
-        let told: { readonly holder: string | undefined } | undefined
-        const tell = (on: boolean, holder?: string): void => {
-          if (on ? told?.holder === holder && told !== undefined : told === undefined) return
-          told = on ? { holder } : undefined
-          if (on) waiting?.(true, holder)
+        let told: { readonly holder: string | undefined, readonly request: boolean } | undefined
+        const tell = (on: boolean, holder?: string, request?: RequestHold): void => {
+          if (on ? told !== undefined && told.holder === holder && told.request === (request !== undefined) : told === undefined) return
+          told = on ? { holder, request: request !== undefined } : undefined
+          if (on) waiting?.(true, holder, request)
           else waiting?.(false)
         }
         let marked = false
@@ -319,12 +362,16 @@ export function createNonceLedger (clock: () => number = () => performance.now()
             // A payment cancelled while it is queued leaves at once; the runs ahead of it go on, and the ones behind wait for them (below). One queued longer than
             // a payment waits for a hold ends the same way: it is not begun, and says why.
             if (earlier !== undefined) {
+              // A run ahead that waits for a request nobody has answered waits for the person: a payment behind it is told which request, not made to wait out its two minutes.
+              const blocking = patient || !onRequests.has(key) ? undefined : unansweredOn(key)
+              if (blocking !== undefined) throw new AddressHeldError(undefined, blocking)
               tell(true)
-              const left = await waitBehind(earlier, signal, began + HOLD_WAIT_MS - now())
+              const left = await waitBehind(earlier, signal, patient ? Number.POSITIVE_INFINITY : began + HOLD_WAIT_MS - now())
               if (left === 'aborted') throw new LegError('unavailable', 'the payment was cancelled before it was signed')
               if (left === 'late') throw new AddressHeldError()
+              if (patient) began = now()
             }
-            await waitForHolds(key, signal, began, tell, () => { marked = true; running.add(key) })
+            await waitForHolds(key, signal, began, tell, () => { marked = true; running.add(key) }, patient)
           } finally {
             tell(false)
           }
@@ -355,10 +402,11 @@ export function createNonceLedger (clock: () => number = () => performance.now()
       const before = found !== undefined && found.until > now() ? found : undefined
       const txid = options.txid ?? before?.txid
       const settled = options.settled
-      nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...options.passive === true ? { passive: true } : {}, ...options.unsent === true ? { unsent: true } : {}, ...before?.gap === undefined ? {} : { gap: before.gap } })
+      nonces.set(nonce, { until, ...txid === undefined ? {} : { txid }, ...settled === undefined ? {} : { settled }, ...options.passive === true ? { passive: true } : {}, ...options.unsent === true ? { unsent: true } : {}, ...options.awaiting === undefined ? {} : { awaiting: options.awaiting }, ...before?.gap === undefined ? {} : { gap: before.gap } })
       holds.set(key, nonces)
-      // A hold that nothing waits for any more lets the payments that waited for it go on.
-      if (options.passive === true) wake(key)
+      // A hold that nothing waits for any more lets the payments that waited for it go on, and so does a request that is no longer the person's to answer: what waited for it
+      // looks again, and goes on to wait for what the chain ends.
+      if (options.passive === true || (options.awaiting !== undefined && options.awaiting() === undefined)) wake(key)
     },
     floorOf: (key) => next.get(key) ?? 0,
     unhold,

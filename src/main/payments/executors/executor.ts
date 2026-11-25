@@ -219,14 +219,32 @@ export class LegError extends Error {
 /** Why a payment waits for an address that another payment has not finished with (signed and held, sent and not in a block, or still being made), in Orivon's own words. */
 export const HELD_UNSENT_WORDS = 'an earlier payment from this address had not gone through yet'
 
+/** The words, for the log, of an address held by a request the person has not answered. They name no site: the report is read by others. */
+export const HELD_BY_REQUEST_WORDS = 'a request from a site on this address is waiting for the person\'s answer'
+
+/** The same for a request the person has confirmed and the Account is signing. */
+export const HELD_BY_SIGNING_WORDS = 'a request from a site on this address is being signed by the person\'s account'
+
+/**
+ * A request of a site that holds an address while the person has not answered it: its sheet is open or queued, or the Account is working on the answer. Nothing but the
+ * person ends it (a signature, a refusal, a Cancel, or the page leaving), so no wait for it proves anything. `origin` is the site, as the sheet names it; `elsewhere` is
+ * whether its sheet waits in a tab that is not in front of its window; `signing` is set once the person confirmed it and the Account is at work, which is no waiting for the person.
+ */
+export interface RequestHold {
+  readonly origin: string
+  readonly elsewhere: boolean
+  readonly signing?: true
+}
+
 /**
  * A payment could not begin because an earlier one from its address had still not gone through after the longest the ledger waits for it, whether that one was
- * held signed and unsent, sent and not in a block, or its turn was still under way: nothing of this leg was signed. The runner ends a first leg with its own
- * reason, keeps its record and logs why, and parks a later one, so the person is told why and not that the network failed.
+ * held signed and unsent, sent and not in a block, or its turn was still under way, or at once because a request of a site that only the person can end holds the address
+ * (`request`): nothing of this leg was signed. The runner ends a first leg with its own reason, keeps its record and logs why, and parks a later one, so the person is
+ * told why and not that the network failed.
  */
 export class AddressHeldError extends LegError {
-  /** `holder` is the id of the transaction whose hold was waited for, when the ledger knew it. */
-  constructor (readonly holder?: string) { super('unavailable', HELD_UNSENT_WORDS) }
+  /** `holder` is the id of the transaction whose hold was waited for, when the ledger knew it; `request` is the request of a site the person has not answered, when that is what holds the address. */
+  constructor (readonly holder?: string, readonly request?: RequestHold) { super('unavailable', request === undefined ? HELD_UNSENT_WORDS : request.signing === true ? HELD_BY_SIGNING_WORDS : `${HELD_BY_REQUEST_WORDS}${request.elsewhere ? ', in another tab' : ''}`) }
 }
 
 /**

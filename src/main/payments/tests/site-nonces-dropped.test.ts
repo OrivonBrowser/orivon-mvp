@@ -1,11 +1,11 @@
 // A site's transaction the network took and then dropped: its nonce goes back to the payments, or the gap it leaves is told to the payment stuck behind it, so no payment
 // waits for a transaction that is gone and none signs at a number that is still taken.
 import { describe, expect, it } from 'vitest'
-import { ETH_ADDRESS_0, nextSheet } from '../../wallet/tests/wallet-fixture.js'
+import { ETH_ADDRESS_0, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
 import { PENDING_STEP_HOLD_MS, watchGap } from '../executors/ethereum-holds.js'
 import type { LegState } from '../executors/executor.js'
 import { GAP_AFTER_MS } from '../executors/nonce-ledger.js'
-import { claimOf, KEY, later, nonceOf, rawAt, site, txidOf, world } from './site-nonces-rig.js'
+import { claimOf, KEY, later, nonceOf, rawAt, requestTold, site, txidOf, world } from './site-nonces-rig.js'
 import type { World } from './site-nonces-rig.js'
 
 /** A site's transaction sent at the free nonce and in the node's pool. */
@@ -49,15 +49,15 @@ describe('a site\'s transaction the network took and then dropped', () => {
     const sheet = await nextSheet(w.fixture, 1)
     w.node.pool.delete(txidOf(first))
     w.time.advance(31_000)
-    const paying = w.payment()
-    await later(20)
+    // A payment begun while the sheet is open is told at once, and has asked the node about the first on the way: its nonce is given back.
+    expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false })
     expect(w.ledger.floorOf(KEY)).toBe(7)
     sheet.answer('confirm')
     const second = await signing as Uint8Array
     expect(nonceOf(second)).toBe(8)
     w.pool(second)
     w.door.sent(ETH_ADDRESS_0, second, 'sent')
-    expect(await Promise.race([paying, later(500).then(() => -1)])).toBe(7)
+    expect(await Promise.race([w.payment(), later(500).then(() => -1)])).toBe(7)
     expect(w.ledger.heldAt(KEY, 8)).toBe(true)
     expect(w.ledger.floorOf(KEY)).toBe(7)
     expect(w.doorLogs.filter((line) => line.includes('above a nonce that is not taken yet'))).toHaveLength(1)
