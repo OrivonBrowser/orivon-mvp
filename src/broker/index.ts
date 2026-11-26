@@ -159,10 +159,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   async function manifest (origin: string): Promise<Manifest> {
     const found = registeredManifest(canonical(origin))
-    // A broker fault, not a denial: every real caller registers a manifest
-    // before wiring an origin's IPC at all (see Broker.registerApp's doc).
-    // An app asking its own broker "what is my manifest" and getting nothing
-    // back means something upstream never registered it.
+    // An origin with no registered manifest, as an ordinary tab's is, rejects
+    // 'internal' for want of a code of its own: src/contracts/errors.ts marks
+    // this case provisional.
     if (found === undefined) throw fail('internal', 'no manifest registered for this origin')
     return found
   }
