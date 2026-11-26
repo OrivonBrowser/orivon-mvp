@@ -12,10 +12,14 @@
 //      (a page in a folder at `/<folder>/` included) shows its title and full marker, and the console holds no policy violation.
 //   4. The visitor page of a built site (`orivon-gate/`, when the build placed one) answers 200, is linked by every page, and shows nothing inside Orivon, in both routes.
 //
-// Opt-in, since its inputs are made outside this repository: it runs only when all three are set, and is reported as skipped, with the reason in its name, otherwise.
+// Opt-in, since its inputs are made outside this repository: it runs only when the first three are set, and is reported as skipped, with the reason in its name, otherwise.
 //   ORIVON_BUILT_SITE         the site folder a build wrote (`<project>/out/site`)
 //   ORIVON_BUILT_SITE_RAW     the same project's output as the framework wrote it (`<project>/dist`), for the control
-//   ORIVON_BUILT_SITE_EXPECT  a JSON file { "bundleHash": "sha256:...", "pages": [{ "path": "/", "title": "...", "marker": "..." }, ...] } written from what the build printed
+//   ORIVON_BUILT_SITE_EXPECT  a JSON file { "bundleHash": "sha256:...", "pages": [{ "path": "/", "title": "...", "marker": "..." }, ...], "control": "dead" | "alive" } written from what the
+//                             build printed; `control` says whether the framework's own output goes dead after the answer (the default) or, carrying no script written into its pages, runs on
+//   ORIVON_BUILT_SITE_URL     optional: an address on this computer that already serves the folder (`http://127.0.0.1:<port>`). The first phase then opens that address and starts no
+//                             server of its own; the call of the first phase is answered through the page's own request interception, since the address serves nothing but the folder.
+//                             The spec first asks that address for the folder's manifest and entry page and fails unless both are the folder's own bytes.
 // The loopback origin must ask as in an ordinary run, so the launch sets `ORIVON_DEV_ORIGINS=0`. Nothing is written to either folder.
 //
 //   node scripts/build-e2e.mjs && ORIVON_BUILT_SITE=<dir> ORIVON_BUILT_SITE_RAW=<dir> ORIVON_BUILT_SITE_EXPECT=<file> node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-built-site-folder.test.ts
@@ -23,16 +27,17 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { asPage, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { answerAccepting, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findViewShowing } from '../support/smoke-helpers.mjs'
-import { CALL_SCRIPT_PATH, GATE_FILES, GATE_FOLDER, GATE_TRACES, MANIFEST_PATH, consoleOf, evaluateAt, expectationAt, gateTagsOf, holdsGate, installFolder, recordedBundleHash, serveFolder, setPhase, settledPage, startConsoleCapture, violationsIn, waitForPage } from './built-site-support.js'
+import { GATE_FILES, GATE_FOLDER, GATE_TRACES, MANIFEST_PATH, callOnSite, consoleOf, differencesFromFolder, evaluateAt, expectationAt, gateTagsOf, holdsGate, installFolder, recordedBundleHash, serveFolder, setPhase, settledPage, siteAt, startConsoleCapture, violationsIn, waitForPage } from './built-site-support.js'
 import type { Expectation, SiteServer } from './built-site-support.js'
 
 const FOLDER = process.env['ORIVON_BUILT_SITE'] ?? ''
 const RAW = process.env['ORIVON_BUILT_SITE_RAW'] ?? ''
 const EXPECT = process.env['ORIVON_BUILT_SITE_EXPECT'] ?? ''
+const ADDRESS = process.env['ORIVON_BUILT_SITE_URL'] ?? ''
 const NOT_RUN = FOLDER === '' || RAW === '' || EXPECT === ''
   ? 'set ORIVON_BUILT_SITE to the site folder orivon-sdk build wrote, ORIVON_BUILT_SITE_RAW to the output of the project\'s own build, and ORIVON_BUILT_SITE_EXPECT to the JSON of what the build printed'
   : undefined
@@ -73,7 +78,7 @@ test(title, async () => {
   const expected = expectationAt(EXPECT)
   const fitted = realpathSync(FOLDER)
   const raw = realpathSync(RAW)
-  const manifest = JSON.parse(readFileSync(join(fitted, MANIFEST_PATH), 'utf8')) as { capabilities?: Record<string, unknown> }
+  const manifest = JSON.parse(readFileSync(join(fitted, MANIFEST_PATH), 'utf8')) as { entry?: string, capabilities?: Record<string, unknown> }
   const first = expected.pages[0] as Page
   const servers: SiteServer[] = []
   const stopped: string[] = []
@@ -107,10 +112,14 @@ test(title, async () => {
 
     await phase('a built site opened the way a developer does', async (check) => {
       check(`(a) the folder holds the manifest the build wrote, and it asks for the fs capability the call below makes (${JSON.stringify(Object.keys(manifest.capabilities ?? {}))})`, typeof manifest.capabilities?.['fs'] === 'object')
-      const server = await serveFolder({ dir: fitted, withManifest: false })
+      const server = ADDRESS === '' ? await serveFolder({ dir: fitted, withManifest: false }) : siteAt(ADDRESS)
       servers.push(server)
       developer = server
       const at = (page: Page): string => `${server.origin}${page.path}`
+      if (server.serves === 'given') {
+        const different = await differencesFromFolder(server.origin, fitted, manifest.entry ?? 'index.html')
+        check(`(a2) the address ${server.origin} serves the folder: its manifest and its entry page are the folder's own bytes (${JSON.stringify(different)})`, different.length === 0)
+      }
       await setPhase(app, 'developer-asking')
       await clickAddressBarRetrying(chrome, at(first))
       const asked = await readQuestion(await waitQuestion(app, PAGE_WAIT_MS))
@@ -126,7 +135,7 @@ test(title, async () => {
       const view = findViewShowing(app, chrome, at(last))
       let answered: unknown
       try {
-        answered = view === undefined ? 'no page shows the last address' : await asPage(view, server.setCallScript, `${server.origin}${CALL_SCRIPT_PATH}`, FS_CALL)
+        answered = view === undefined ? 'no page shows the last address' : await callOnSite(view, server, FS_CALL)
       } catch (error) {
         answered = `the call threw: ${error instanceof Error ? error.message : String(error)}`
       }
@@ -134,7 +143,8 @@ test(title, async () => {
       check(`(f) no native message box was opened (${JSON.stringify(await noNativeDialogs(app))})`, (await noNativeDialogs(app)).length === 0)
     })
 
-    await phase('CONTROL: the same pages as the framework wrote them go dead', async (check) => {
+    const dead = (expected.control ?? 'dead') === 'dead'
+    await phase(dead ? 'CONTROL: the same pages as the framework wrote them go dead' : 'CONTROL: the same pages as the framework wrote them keep running', async (check) => {
       const server = await serveFolder({ dir: raw, withManifest: true })
       servers.push(server)
       const at = (page: Page): string => `${server.origin}${page.path}`
@@ -149,10 +159,12 @@ test(title, async () => {
         if (page !== first) await clickAddressBarRetrying(chrome, at(page))
         const after = await settledPage(app, at(page))
         check(`CONTROL: after the answer ${page.path} is a registered site's page titled "${page.title}" and has stopped changing (read ${JSON.stringify(after)})`, after?.routed === true && after.title === page.title)
-        check(`CONTROL: after the answer ${page.path} does not show its full marker "${page.marker}": the scripts written into the page are refused (read ${JSON.stringify(after?.marker)})`, after !== undefined && after.marker !== page.marker && isPartOf(after.marker ?? '', page.marker))
+        if (dead) check(`CONTROL: after the answer ${page.path} does not show its full marker "${page.marker}": the scripts written into the page are refused (read ${JSON.stringify(after?.marker)})`, after !== undefined && after.marker !== page.marker && isPartOf(after.marker ?? '', page.marker))
+        else check(`CONTROL: after the answer ${page.path} still shows its full marker "${page.marker}": the output carries no script written into the page, so the policy refuses none (read ${JSON.stringify(after?.marker)})`, after?.marker === page.marker)
       }
       const refused = violationsIn((await consoleOf(app, server.origin)).filter((entry) => entry.phase === 'control-granted')).filter((violation) => violation.directive.startsWith('script-src'))
-      check(`CONTROL: after the answer the console holds a script-src refusal (${refused.length}: ${JSON.stringify(refused.slice(0, 2))})`, refused.length > 0)
+      if (dead) check(`CONTROL: after the answer the console holds a script-src refusal (${refused.length}: ${JSON.stringify(refused.slice(0, 2))})`, refused.length > 0)
+      else check(`CONTROL: after the answer the console holds no script-src refusal (${refused.length}: ${JSON.stringify(refused.slice(0, 2))})`, refused.length === 0)
     })
 
     await phase('the same files installed', async (check) => {
