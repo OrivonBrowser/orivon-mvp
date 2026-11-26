@@ -186,6 +186,18 @@ describe('rejected before hashing', () => {
     }
   })
 
+  // A folder's address is answered with the pinned `<folder>/index.html` and a
+  // folder without its slash is redirected to its slash form, so the loader's
+  // redirect can only stay on the origin because no such path can be pinned.
+  it('a folder path that would send a redirect to another origin', async () => {
+    for (const path of ['//evil.example/index.html', '/%5Cevil/index.html', '/%2F%2Fevil/index.html', '/\\evil/index.html']) {
+      await expect(
+        bundleHash([manifestEntry(), { path, content: utf8('x') }]),
+        `should reject ${JSON.stringify(path)}`
+      ).rejects.toMatchObject({ code: 'invalid' })
+    }
+  })
+
   // Win32 strips trailing dots and spaces from a final component, so all of
   // '/a.js', '/a.js.' and '/a.js%20' name one file there. The first round
   // caught '/a.js.' against '/a.js%2E' and missed it against '/a.js' -- a rule

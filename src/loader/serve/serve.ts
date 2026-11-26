@@ -399,7 +399,7 @@ export async function createAppRequestHandler (
     const connectPatterns = grantedConnectPatterns === undefined ? [] : await grantedConnectPatterns()
     const securePatterns = grantedSecurePatterns === undefined ? [] : await grantedSecurePatterns()
     const mediaSources = grantedMediaSources === undefined ? {} : await grantedMediaSources()
-    if ('redirectTo' in resolved) return redirectResponse(resolved.redirectTo, connectPatterns, securePatterns, manifest.crossOriginIsolated === true, mediaSources)
+    if ('redirectTo' in resolved) return redirectResponse(resolved, connectPatterns, securePatterns, manifest.crossOriginIsolated === true, mediaSources)
 
     const shared = resolved.retainedLeaf === undefined ? await libraryRoutes?.servable(resolved.canonicalPath) : undefined
     const opened = shared === undefined ? await openServable(storage, origin, resolved.canonicalPath, resolved.retainedLeaf, retainedVerdicts) : { ok: true as const, file: shared }
