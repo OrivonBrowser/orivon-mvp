@@ -7,7 +7,8 @@ import type { Server } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, join, normalize, resolve, sep } from 'node:path'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Route } from 'playwright'
+import { asPage } from '../support/e2e-helpers.js'
 import { bundleTree } from '../../src/broker/policy/bundle-hash.js'
 import { fromBundleTree, parsePinRecord } from '../../src/broker/policy/pin.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -23,10 +24,15 @@ export const MANIFEST_PATH = '/.well-known/orivon.json'
 export const CALL_SCRIPT_PATH = '/__as-page-script.js'
 const HINT = `<link rel="orivon-manifest" href="${MANIFEST_PATH}">`
 
-/** What the build printed and what each page of the project reads when every one of its scripts ran. */
+/**
+ * What the build printed and what each page of the project reads when every one of its scripts ran. `control` says what the framework's own output does once the
+ * person has answered: `dead` (the default) when its pages carry a script written into the page, which the policy refuses, `alive` when it carries none and so
+ * runs the same after the answer as before it.
+ */
 export interface Expectation {
   readonly bundleHash: string
   readonly pages: ReadonlyArray<{ readonly path: string, readonly title: string, readonly marker: string }>
+  readonly control?: 'dead' | 'alive'
 }
 
 /** The expectation in `path`, or why it is none. */
@@ -35,7 +41,8 @@ export function expectationAt (path: string): Expectation {
   const pages = read.pages
   const sound = typeof read.bundleHash === 'string' && /^sha256:[0-9a-f]{64}$/.test(read.bundleHash) && Array.isArray(pages) && pages.length > 0
     && pages.every((page) => typeof page.path === 'string' && page.path.startsWith('/') && typeof page.title === 'string' && typeof page.marker === 'string' && page.marker !== '')
-  if (!sound) throw new Error(`${path} is no expectation: it must hold bundleHash (sha256:...) and pages, each with a path, a title and a marker, and holds ${JSON.stringify(read)}`)
+    && (read.control === undefined || read.control === 'dead' || read.control === 'alive')
+  if (!sound) throw new Error(`${path} is no expectation: it must hold bundleHash (sha256:...) and pages, each with a path, a title and a marker, and may hold control ("dead" or "alive"), and holds ${JSON.stringify(read)}`)
   return read as Expectation
 }
 
@@ -52,6 +59,8 @@ const CONTENT_TYPES: Record<string, string> = {
 
 export interface SiteServer {
   readonly origin: string
+  /** `own` for a server this file started, `given` for an address that was already serving: the first answers `CALL_SCRIPT_PATH` itself, the second is answered for by `callOnSite`. */
+  readonly serves: 'own' | 'given'
   /** Sets the script `CALL_SCRIPT_PATH` answers with. */
   readonly setCallScript: (js: string) => void
   readonly close: () => Promise<void>
@@ -111,8 +120,65 @@ export async function serveFolder (options: { dir: string, withManifest: boolean
   const port = typeof address === 'object' && address !== null ? address.port : 0
   return {
     origin: `http://127.0.0.1:${String(port)}`,
+    serves: 'own',
     setCallScript: (js) => { callScript = js },
     close: async () => await new Promise<void>((done) => { server.close(() => { done() }); server.closeAllConnections() })
+  }
+}
+
+const LOOPBACK_HOSTS: readonly string[] = ['127.0.0.1', 'localhost', '[::1]']
+
+/** An address on this computer that already serves the site folder: its origin, taken from the address, and nothing started. A host that is not this computer, a scheme that is not http and an address with no port are refused. */
+export function siteAt (address: string): SiteServer {
+  let url: URL
+  try {
+    url = new URL(address)
+  } catch {
+    throw new Error(`ORIVON_BUILT_SITE_URL is no address: ${JSON.stringify(address)}`)
+  }
+  if (url.protocol !== 'http:' || !LOOPBACK_HOSTS.includes(url.hostname) || url.port === '') {
+    throw new Error(`ORIVON_BUILT_SITE_URL must be an http address on this computer with a port (http://127.0.0.1:<port>), and is ${JSON.stringify(address)}`)
+  }
+  const refuse = (): never => { throw new Error('an address that was already serving answers no script of this file: the call goes through callOnSite') }
+  return { origin: url.origin, serves: 'given', setCallScript: refuse, close: async () => {} }
+}
+
+/**
+ * Where the folder at `dir` and the address at `origin` differ: the manifest and the entry page of the folder, each asked of the address and compared byte for byte.
+ * Nothing when the address serves the folder; one line per difference otherwise.
+ */
+export async function differencesFromFolder (origin: string, dir: string, entry: string): Promise<string[]> {
+  const found: string[] = []
+  for (const [path, file] of [[MANIFEST_PATH, MANIFEST_PATH.slice(1)], ['/', entry]] as const) {
+    const held = await readFile(join(dir, file))
+    try {
+      const answer = await fetch(`${origin}${path}`)
+      const body = Buffer.from(await answer.arrayBuffer())
+      if (answer.status !== 200) found.push(`${path} answers ${String(answer.status)}`)
+      else if (!body.equals(held)) found.push(`${path} answers ${String(body.length)} bytes, and ${file} of the folder holds ${String(held.length)} that are not the same`)
+    } catch (error) {
+      found.push(`${path} is not answered: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return found
+}
+
+type PageView = Parameters<typeof asPage>[0]
+
+/**
+ * Runs `fn` as a script the page showing `server`'s origin loaded itself (`asPage`). A server this file started answers the script's address; an address that was
+ * already serving does not know it, so the page's request for that one address is answered by this test, through the page's own request interception, and never on the network.
+ */
+export async function callOnSite<T> (view: PageView, server: SiteServer, fn: () => T | Promise<T>): Promise<T> {
+  const scriptUrl = `${server.origin}${CALL_SCRIPT_PATH}`
+  if (server.serves === 'own') return await asPage(view, server.setCallScript, scriptUrl, fn)
+  let held = ''
+  const pattern = new RegExp(`^${scriptUrl.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\?.*)?$`)
+  await view.route(pattern, async (route: Route) => { await route.fulfill({ status: 200, contentType: CONTENT_TYPES['.js'] as string, headers: { 'cache-control': 'no-store' }, body: held }) })
+  try {
+    return await asPage(view, (js) => { held = js }, scriptUrl, fn)
+  } finally {
+    await view.unroute(pattern)
   }
 }
 
