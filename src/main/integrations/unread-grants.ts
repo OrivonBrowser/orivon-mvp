@@ -14,7 +14,7 @@ const LIST_KEY = 'grants'
 const INTEGRATION_PREFIX = 'integration:'
 const MAX_NAMED_LENGTH = 4096
 /** The keys of a record this build reads and writes; any other key of a record it can read is kept as the file has it. */
-export const GRANT_KEYS: ReadonlySet<string> = new Set(['principal', 'origin', 'declarationId', 'type', 'scope', 'grants', 'uses', 'providerOverrides', 'declarationHash', 'bundleHash', 'conformance', 'listPins', 'publisher', 'stopped', 'grantedAt'])
+export const GRANT_KEYS: ReadonlySet<string> = new Set(['principal', 'origin', 'declarationId', 'type', 'scope', 'grants', 'uses', 'providerOverrides', 'declarationHash', 'bundleHash', 'version', 'conformance', 'listPins', 'publisher', 'stopped', 'grantedAt'])
 const FILE_KEYS: ReadonlySet<string> = new Set(['version', LIST_KEY])
 
 /** A record kept as the file had it. `position` is how many readable records stood before it. */

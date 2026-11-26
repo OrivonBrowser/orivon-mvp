@@ -3,7 +3,9 @@
 **What lives here.** `socket-bridge.ts`, the only file that listens on `PORT_CHANNEL`, mapping a
 handle id to its port whatever the socket's kind; and `socket.ts`, `datagram.ts` and
 `server.ts`, the per-connection state machines for TCP, UDP and server accepts. Those three are
-free of Electron: they hold a `PortLike`, not a `MessagePortMain`.
+free of Electron: they hold a `PortLike`, not a `MessagePortMain`. The body of an `orivon.fetch` read arrives
+the same way, over a port `socket-bridge.ts` correlates by handle id, and `socket.ts`'s `SocketPort` carries
+its read half and its credit; its write half stays unused.
 
 **What it depends on.** [`../orivon-error.ts`](../orivon-error.ts), and within this folder
 `socket.ts`, whose `PortLike` and plumbing the other three build on.

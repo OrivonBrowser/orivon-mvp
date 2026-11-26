@@ -39,6 +39,7 @@ interface OrivonSiteInfo {
   accountSwitch: (id: string) => Promise<UseSwitchResult | null>
   walletChoice: (code: string, mode?: 'main' | 'separate', listId?: string) => Promise<WalletChoiceResult | null>
   addIntegration: (id: string) => Promise<AddIntegrationResult | null>
+  openIntegration: (id: string) => Promise<boolean>
   applyUpdate: (cid: string) => Promise<ApplyOutcome>
   setTunnel: (kind: 'nym' | 'socks5' | 'integration' | null, shownOrigin?: string) => Promise<TunnelResult | null>
   setSiteAlways: (on: boolean, shownOrigin: string) => Promise<TunnelResult | null>
@@ -218,6 +219,7 @@ function renderCurrent (): void {
       onChange: (target) => { tunnelsFromUses = true; page = target; renderCurrent() },
       onChangeAddress: (code) => { addressCode = code; addressOpened = true; page = 'address'; renderCurrent() },
       onAdd: (row) => { void addIntegration(row) },
+      onOpen: (row) => { void bridge.openIntegration(row.id) },
       onAccountOff: (row) => { void switchAccount(row) }
     }, addNotice ?? undefined, budgetState ?? undefined)
   } else if (page === 'address' && info !== null) {

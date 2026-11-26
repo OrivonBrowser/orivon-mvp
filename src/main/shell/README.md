@@ -11,7 +11,7 @@ popovers, and the extension popup's panel for the overlay host) and `shell-state
 the `{ window, services }` pair a hook or an overlay handler receives.
 `tabs.ts` owns the tab collection, with `tab-state.ts` (the state a tab reports, plus what each
 `TAB_SIGNALS` entry adds), `tab-navigation.ts`, `tab-open.ts` (every way a tab is created) and
-`tab-panes.ts` (which views show where) as its parts; `tab-view.ts`, `tab-partition.ts`, `app-session.ts` (which session an allowed app runs in),
+`tab-panes.ts` (which views show where) as its parts; `tab-view.ts`, `tab-partition.ts` (`prepareTabPartition` makes a session ready for what runs in it), `tab-session.ts` (`tabSessionFor`: an address's session, ready, with no view), `app-session.ts` (which session an allowed app runs in),
 `app-tab-watch.ts`, `tab-log-lines.ts` (the log lines of a failed load and of a page that stops answering, with an address reduced to its origin; no `electron`), `tab-signals.ts`, `tab-types.ts`, `tab-factory.ts`, `tab-lifecycle.ts` and
 `tab-parking.ts` are the per-tab view; `load-in-tab.ts` is the one test that opens an address in the tab's own view or in a view of the session it needs, shared by the address bar and a link followed inside a tab, and the step Back or Forward past the view's own list. `tab-outer-history.ts` (no `electron`) holds the pages of a tab's history that its view does not hold. `eth-gateway-redirect.ts` opens an ENS gateway address (`<name>.eth.limo`, `<name>.eth.link`) as the `.eth` name it stands for: the web-request handler, which shares the rule in `eth-gateway-rule.ts` (`gatewayRedirectFor`, `gatewayEntries`; no `electron`) with the tab hooks below. `tab-origin-liveness.ts` is `tab-view.ts`'s own per-origin
 live-document counter. A local file's tab is always in a local-files session ([`../local-files/`](../local-files/)): `tab-partition.ts` routes it there, `tab-factory.ts`'s `localFile` makes it, and a tab that reached a file by history or a reload moves to the session it belongs in, on a 404 (`did-navigate`) or on the fence's -20 (`pre-partition.ts`'s `repartitionOnFileBlock`). `tab-order.ts` is where a tab sits in the strip, `tab-move.ts` moves one between windows keeping the
@@ -97,12 +97,12 @@ permission dialog shows), [`../consent/risk-scale.ts`](../consent/risk-scale.ts)
 [`../dev/`](../dev/) (the developer-mode flag, the score-level override, the local resolvers), [`../route/outside-dns.ts`](../route/outside-dns.ts) (`isNameOutsideDns`, for the address classifier),
 [`../verifier/`](../verifier/), the stores and services a window reads ([`../settings/`](../settings/),
 [`../history/`](../history/), [`../zoom/`](../zoom/), [`../devtools/`](../devtools/),
-[`../pages/`](../pages/), [`../launch/`](../launch/)), [`../os/`](../os/) (the launcher menu and the default-browser ask are installers and a window hook the shell runs), [`../self-update/`](../self-update/) (`shell-services.ts` builds the one update notice with `createBrowserUpdate`, and `shell-installers.ts` runs `installUpdateNotice`), [`../startup/`](../startup/) (the restore bar a window's hook offers, and the start-up plan the first window follows), plus the top-level `channels.ts` and `registry.ts`.
+`../pages/`, `../launch/`), `../os/` (the launcher menu and the default-browser ask are installers and a window hook the shell runs), `../self-update/` (`shell-services.ts` builds the one update notice with `createBrowserUpdate`, and `shell-installers.ts` runs `installUpdateNotice`), `../startup/` (the restore bar a window's hook offers, and the start-up plan the first window follows), plus the top-level `channels.ts` and `registry.ts`.
 
-**What it must never import.** [`../../renderer/`](../../renderer/) code (the repo-wide rule).
-Locally: [`tab-view.ts`](tab-view.ts), [`tab-types.ts`](tab-types.ts) and
-[`tab-parking.ts`](tab-parking.ts), [`tab-partition.ts`](tab-partition.ts) and
-[`tab-signals.ts`](tab-signals.ts) must never import [`tabs.ts`](tabs.ts): they are the per-tab view,
+**What it must never import.** `../../renderer/` code (the repo-wide rule).
+Locally: `tab-view.ts`, `tab-types.ts` and
+`tab-parking.ts`, `tab-partition.ts` and
+`tab-signals.ts` must never import `tabs.ts`: they are the per-tab view,
 with no `TabManager` state to depend on.
 
 **Durable or tied to Electron.** Tied to Electron throughout: every file here exists to drive
@@ -342,7 +342,7 @@ own throttling is not what slows a hidden page, only the page backing off when i
 Setting `web3.ethGatewayRedirect` is on by default and applies at once; each hook asks `gatewayRedirectFor`, which answers
 only while the setting is on and the verifier can load the name (`verifierServesName`), so with the light client off or unable
 to start every gateway address opens as it is, except a developer-mode name or a test-build fixture, which the verifier serves without it. The hooks map the address before the load, so the tab's session, the fragment and the address
-bar are those of the name from the start: `resolveTarget` in `tab-navigation.ts` (typed text, the dashboard box, paste-and-go, bookmarks,
+bar are those of the name from the start: `resolveTarget` in `tab-navigation.ts`, which reads it by `typedAddress` (typed text, the dashboard box, paste-and-go, bookmarks,
 Home), `TabFactory.content()` and `trusted()` (every new tab: middle clicks, links from other programs, startup pages, an
 extension's `tabs.create`), `loadServedAddresses` in `served-address.ts` (a link followed inside a tab in an app's own session, which has no web-request owner, or inside a tab that must move to the name's session or app-tab
 flag: `gatewayLinkTarget` in `load-in-tab.ts` answers only then,

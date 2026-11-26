@@ -42,6 +42,26 @@ export const NAVIGATION_HEADER = 'x-orivon-navigation'
  */
 export const NAVIGATION_SECRET = globalThis.crypto.randomUUID()
 
+/**
+ * Set by the main process on a read it makes for a page (`orivon.fetch`), to `<FETCH_SECRET> <partition>`: the origin of the page's top-level frame, which the
+ * shell stamps as `PARTITION_HEADER` on the request, filing the read under the cache a subresource of that page gets and treating it as a read the person did not
+ * start. Only a request with no frame that carries the secret is believed, and the mark is removed before the request leaves.
+ */
+export const FETCH_PARTITION_HEADER = 'x-orivon-fetch-partition'
+
+/**
+ * The secret `FETCH_PARTITION_HEADER` must carry. It is made at random in each run and known only to the shell: a service worker's request has no frame
+ * either, so without it a worker could name any site's partition and time what that site had opened.
+ */
+export const FETCH_SECRET = globalThis.crypto.randomUUID()
+
+/**
+ * Set by the verifier, to the kind of page, on every page it writes itself in place of a site's content (an error page, the page that says a scheme opens only from
+ * a site, the answer to a link that asks for a source), and on nothing else: a site's answer never carries it, whatever the integration serving it says.
+ * A reader that is not a tab tells such a page from the site's own by it.
+ */
+export const VERIFIER_PAGE_HEADER = 'x-orivon-verifier-page'
+
 /** The failure a request fails with when the file it named is not the file the app's declared tree says it is (`EXPECT_LEAF_HEADER`). */
 export const DDOC_MISMATCH = 'ddoc-mismatch'
 

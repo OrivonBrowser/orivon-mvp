@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { dispatchApp } from '../app.js'
 import type { AppControlMethod } from '../app.js'
+import { dispatchFetch } from '../fetch.js'
+import type { FetchControlMethod } from '../fetch.js'
 import { dispatchFs } from '../fs.js'
 import type { FsControlMethod } from '../fs.js'
 import { dispatchId } from '../id.js'
@@ -72,6 +74,14 @@ describe('dispatchFs/dispatchApp/dispatchId fail closed on an unrouted method, i
     const event = frameFor(APP)
 
     await expect(dispatchUse(broker, APP, UNROUTED as unknown as UseControlMethod, 'request-1', {}, undefined, event, undefined, new AbortController().signal, undefined))
+      .rejects.toMatchObject({ code: 'internal' })
+  })
+
+  it('dispatchFetch throws internal rather than resolving undefined', async () => {
+    const broker = stubBroker([])
+    const event = frameFor(APP)
+
+    await expect(dispatchFetch(broker, APP, UNROUTED as unknown as FetchControlMethod, {}, undefined, event, undefined, new AbortController().signal, undefined))
       .rejects.toMatchObject({ code: 'internal' })
   })
 

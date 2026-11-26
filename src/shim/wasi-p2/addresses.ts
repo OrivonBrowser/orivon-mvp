@@ -43,9 +43,23 @@ export type SocketNet = Pick<OrivonNet, 'listen' | 'udpBind' | 'lookup'> & {
    * Asked at `start-bind` of a TCP socket that names a port. It answers whether a connect from this socket may leave from that port, which the
    * socket then names as `localPort`; false leaves the bind as it always was (a listen decides it, a connect leaves from a port the system picks).
    * It throws to refuse the bind: the program gets an `access-denied` for a `denied` and can bind again, or connect without a port. Absent, as for
-   * every app's net, no bind names a source port.
+   * every app's net, no bind names a source port. Only the boolean `true` is a yes: any other answer (a Promise, nothing) is no rule.
    */
   readonly bindSource?: (local: SourceBind) => boolean
+}
+
+/**
+ * The `SocketNet` over an `orivon.net`: its `connect`, `listen`, `udpBind` and `lookup`, each read off it by name, and nothing else. A
+ * Worker's `orivon.net` answers every member name with a function that calls the page, so one handed over whole would seem to hold a rule
+ * for source ports (`bindSource`) that `orivon.net` has no such member for; a net with no rule has to be a net with no such member.
+ */
+export function socketNetOf (net: Pick<OrivonNet, 'connect' | 'listen' | 'udpBind' | 'lookup'>): SocketNet {
+  return {
+    connect: async (options) => await net.connect(options),
+    listen: async (options) => await net.listen(options),
+    udpBind: async (options) => await net.udpBind(options),
+    lookup: async (options) => await net.lookup(options)
+  }
 }
 
 export function formatAddress (address: IpAddress): string {

@@ -1,11 +1,12 @@
-// The road a page read leaves by. While the name relay runs a read is `pinned`: the relay looks the name up once, the fence judges every address, and the
+// The road a read of a public page leaves by. While the name relay runs a read is `pinned`: the relay looks the name up once, the fence judges every address, and the
 // request is made to the address that was judged, so what the session's proxy would do with a name is not in the road. Otherwise the road is told from the
 // answer the session gives for the proxy of its address (`resolveProxy`, a script's list such as `PROXY host:port; DIRECT`). A proxy resolves the name itself
 // and connects, so what a read reaches through one is what the proxy can reach: when the proxy sits on this computer or a local network that is the person's
 // own network, and nothing of the page's address can be judged from here. This judges the proxy's host with the fence every address of a read passes, and a
-// read is refused before any request when one is inside. Electron-free: the answer and the resolver are handed in by `install-web-fetch.ts`.
+// read is refused before any request when one is inside. Electron-free: the answer and the resolver are handed in by the installers (`session-ledger.ts`,
+// `../../standards/install-web-fetch.ts`, `../install-hosted-roads.ts`).
 import { checkUrl, type FenceHost } from '../../../protocols/verifier-host/url-fence.js'
-import { isFoundName, type IsFoundName } from '../../route/found-names.js'
+import { isFoundName, type IsFoundName } from '../found-names.js'
 
 /**
  * `server`: the response comes from the page's own server, whose address is judged. `proxied`: it comes from a proxy on a public host, whose network is
@@ -77,7 +78,7 @@ export interface ReadWhere {
 }
 
 /**
- * The road of one request of the page reader, the one place it is chosen. A tunnel's far end resolves the name, so its road is `unjudged`. While the relay runs
+ * The road of one request of a read of a public page, the one place it is chosen. A tunnel's far end resolves the name, so its road is `unjudged`. While the relay runs
  * and the request does not leave by a tunnel the road is `pinned`, and the session's proxy is not asked: the request goes to an address that was judged, so a
  * proxy on this computer or a local network resolves nothing that is used. Otherwise it is `roadOf` the answer for the address; `open` is the open road of a test build.
  */

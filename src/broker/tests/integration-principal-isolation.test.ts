@@ -1,6 +1,6 @@
 // An integration principal is a key of the net path alone. Every other capability keys on the broker's `canonical`, which
-// refuses a string that is not an origin, so a principal reaches no storage, derived identity, secret, web context, embed
-// or trust check. The same holds for a principal that only looks like one.
+// refuses a string that is not an origin, so a principal reaches no storage, derived identity, secret, web context, embed,
+// trust or fetch check. The same holds for a principal that only looks like one.
 
 import { describe, expect, it } from 'vitest'
 import { rejection, thrown } from '../handles/tests/handles.test-helpers.js'
@@ -39,6 +39,8 @@ describe('every capability but the net path refuses an integration principal', (
     for (const call of refused) expect((await rejection(call())).code).toBe('internal')
 
     expect(thrown(() => { broker.trust.requireScoreGrant(principal) }).code).toBe('internal')
+    expect(thrown(() => { broker.fetch.requireFetchGrant(principal) }).code).toBe('internal')
+    expect(thrown(() => broker.fetch.acquire(principal)).code).toBe('internal')
     expect(thrown(() => broker.fs.confineSync(principal, 'a.txt')).code).toBe('internal')
   })
 

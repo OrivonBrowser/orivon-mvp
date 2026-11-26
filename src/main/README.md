@@ -9,7 +9,8 @@ subsystem registry every other stream plugs into, one directory per job
 `registry-integrations.ts` holds the integrations' seven fields of that list (standards, integrations, host, install, catalogue, health, libraries), their slots and their `publish*` functions, which `registry.ts` re-exports;
 `registry-compat.ts` holds the one field of the wallet compatibility shims (`compat`: `window.ethereum` and `window.nostr`), its slot and `publishCompat`, which `registry.ts` re-exports;
 `registry-held-use.ts` holds the one field of the question put again when a page that came over plain HTTP uses a code (`heldUse`), its slot and `publishHeldUse`, which `registry.ts` re-exports;
-`registry-marks.ts` holds the two fields of the lookup behind a page's `<orivon-mark>` elements and `orivon.trust.mark` (`websiteMark`, `pageMark`), their slots and `publishWebsiteMark` and `publishPageMark`;
+`registry-marks.ts` holds the three fields of the lookups behind `orivon.trust.websiteScore`, a page's `<orivon-mark>` elements and `orivon.trust.mark` (`websiteScore`, `websiteMark`, `pageMark`), their slots and `publishWebsiteScore`, `publishWebsiteMark` and `publishPageMark`, which `registry.ts` does not re-export;
+`registry-page-fetch.ts` holds the one field of the reader behind `orivon.fetch` (`pageFetch`), its slot and `publishPageFetch`, which `src/main/page-fetch/install-page-fetch.ts` calls and `registry.ts` does not re-export;
 `registry-unpacked.ts` holds the one field of the folders loaded as integrations (`unpacked`), its slot and `publishUnpacked`, which the install's subsystem calls and `registry.ts` does not re-export;
 `subsystem-run.ts` runs the subsystems' lifecycle hooks and reports their failures (`registry.ts` re-exports it).
 `subsystem-timing.ts` times each subsystem's start hooks and writes the one line of the log that sums a start up.

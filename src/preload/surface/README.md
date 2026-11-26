@@ -1,12 +1,12 @@
 # `src/preload/surface/`: `window.orivon`'s page surface
 
-**What lives here.** The `orivon.*` exposure every ordinary tab gets: `orivon.ts`
-(`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback, so there is one
-definition), `control-call.ts` (the call and timeout machinery: `call` on `CONTROL_CHANNEL`, `callOn` on any channel, which the host of an integration uses for its own), `net.ts`, `socket-bridge-result.ts` (a socket's descriptor and port as the closures the main world gets, shared with an integration host),
+**What lives here.** `orivon.*` for every ordinary tab: `orivon.ts`
+(`exposeOrivon()`, shared by `../app.ts` and `../newtab.ts`'s fallback), `control-call.ts` (the call and timeout machinery: `call` on `CONTROL_CHANNEL`, `callOn` on any channel, which the host of an integration uses for its own), `net.ts`, `fetch.ts` (`orivon.fetch`'s head and the read half of its body's port), `socket-bridge-result.ts` (a socket's descriptor and port as the main world's closures, shared with an integration host),
 `web.ts`, `use.ts` and `pay.ts` (bridge closures), and `main-world-socket.ts`, the one function serialised into the
 main world, with its types in `main-world-bridges.ts`. `main-world-streams.ts` is the second function
-serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page, and the `IdentityHandle` of `id.requestIdentity`.
+serialised into the main world: it builds the socket, server and datagram streams `main-world-socket.ts` hands the page, the `IdentityHandle` of `id.requestIdentity`, and `creditedReadable`, the read stream a socket and a fetch body share.
 `main-world-code-stream.ts` is the fourth: it builds the `CodeStream` a handle gives for a function that streams its result, over the closures `use.ts`'s `useStreamBridge` bridged.
+`main-world-fetch.ts` is the fifth: it builds the page's `Response` over `fetch.ts`'s closures ([`DESIGN.md`](DESIGN.md)).
 `webauthn-probe.ts` is the third: a dev-only shim, compiled out of an ordinary build, that answers the page's `navigator.credentials` WebAuthn calls from a software authenticator in main (`../../main/dev/webauthn-probe-authenticator.ts`).
 
 **What it depends on.** `electron` (via `require`), [`../../contracts/`](../../contracts/) for
@@ -24,7 +24,7 @@ other capability lives in. `control-call.ts` is a leaf both import, which is how
 `call()` without a cycle back through `orivon.ts`.
 
 **A budget in `TIMEOUT_MS` whose step has a deadline in the broker sits above that deadline**, so the broker's specific
-answer reaches the page and this transport-level `timeout` never replaces it: `net`, `webEvaluate`, `trust` (60 s, over a
+answer reaches the page and this transport-level `timeout` never replaces it: `net`, `fetch`, `webEvaluate`, `trust` (60 s, over a
 `.eth` name the verifier takes up to 25 s to prove and then two provider files at 10 s each, 45 s in all) and `useCall`
 (65 s, over `USE_LIMITS.maxCallMs`, the latest deadline the broker sets for a handle call). `grant` waits on a
 person, has no deadline below it and is itself the bound. A call that waits for a person or a wallet (`useAsk`, `payAsk`, `compat`,
@@ -55,8 +55,6 @@ measures with a MAIN-world `document_start` extension script on a sandboxed laun
 function or throws leaves the install standing and makes `net.connect`, `connectSecure`, `udpBind` and `listen` reject
 `denied` before they reach the bridge. When a non-configurable property already sits at the slot's key,
 `installStreamBuilders` throws and `exposeOrivon` falls back to its fail-closed surface. `../child-host.ts` calls `installStreamBuilders` on its own isolated target first.
-The alternative, keeping the three builders inline and moving `buildFile`, `buildWebContext` and `buildDirectory` out
-instead, frees about 65 lines; it is the plan only if that spec ever finds the slot readable.
 
 **A `CodeStream` is built in the main world, over bridged closures, and the page's `for await` is the proof.** `contextBridge` drops
 symbol-keyed properties and prototypes, so an object the isolated world builds with `Symbol.asyncIterator` reaches the page with no way to be
@@ -72,12 +70,11 @@ iterator's are; leaving the loop is `cancel()`; `result` carries a no-op handler
 that reads it still sees the failure. `result` settles from the reads the page makes, so a page that awaits `result` and never reads the items leaves it
 pending: the browser ends the stream at its longest time, and a read after that is `closed`.
 
-**What is wired, and what is left off.** The broker side is
+**What is wired.** The broker side is
 `../../broker/transport/ipc.ts`'s `handleControlRequest`; `fs.readFileSync`, and the page's synchronous
 path-based `fs` twin (`Symbol.for('orivon.synchronous')`, no `open`), go over
 `SYNC_CONTROL_CHANNEL`
-([ADR-0016](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)). Nothing
-is left off. `id.requestIdentity` is built in the
+([ADR-0016](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)). `id.requestIdentity` is built in the
 main world over `use.request` and `use.call`, below.
 
 **`orivon.use` builds its handles in the main world, from an answer it does not trust.** `use.ts` carries two round

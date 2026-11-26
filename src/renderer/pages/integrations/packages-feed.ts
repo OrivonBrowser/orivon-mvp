@@ -1,6 +1,7 @@
 // The packages the index draws, read from main while the index is on show: every card without its picture, the icons of the installed integrations
 // the cards name, and each picture once, when its card comes into view. A picture can be up to 512 KiB, so the cards never carry them.
 import { vettedIcon } from '../shared/service-icon.js'
+import { withoutMarks } from './package-model.js'
 import type { PackageCard, PackagePictureAnswer, PackagesAnswer } from './types.js'
 
 type Ask = (type: string, body?: object) => Promise<unknown>
@@ -10,12 +11,6 @@ export function isCard (value: unknown): value is PackageCard {
   if (typeof value !== 'object' || value === null) return false
   const card = value as Partial<PackageCard>
   return typeof card.name === 'string' && typeof card.title === 'string' && typeof card.builtIn === 'boolean' && Array.isArray(card.members) && typeof card.hasGui === 'boolean'
-}
-
-/** A card as the page lays it out: the Web3 mark it wears is left out, since a verdict that lands changes the mark and nothing else. */
-const withoutMark = (card: PackageCard): Omit<PackageCard, 'levelMark'> => {
-  const { levelMark: _mark, ...rest } = card
-  return rest
 }
 
 export const vettedIcons = (icons: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> =>
@@ -95,7 +90,7 @@ export class PackagesFeed {
     const cards = list?.packages.filter(isCard) ?? []
     const icons = vettedIcons(list?.icons)
     const signature = JSON.stringify([listed, cards, icons])
-    const layout = JSON.stringify([listed, cards.map(withoutMark), icons])
+    const layout = JSON.stringify([listed, cards.map(withoutMarks), icons])
     const changed = !this.known || signature !== this.signature
     this.marksOnly = changed && this.known && layout === this.layout
     this.known = true
@@ -110,7 +105,7 @@ export class PackagesFeed {
 
   /** A package whose card changed may have a new picture: the one held is dropped, and asked for again when its card is next in view. A new mark is no new picture. */
   private forgetChangedPictures (cards: readonly PackageCard[]): void {
-    const next = new Map(cards.map((card) => [card.name, JSON.stringify(withoutMark(card))]))
+    const next = new Map(cards.map((card) => [card.name, JSON.stringify(withoutMarks(card))]))
     for (const [name, signature] of next) if (this.cardSignatures.has(name) && this.cardSignatures.get(name) !== signature) this.pictures.delete(name)
     for (const name of this.pictures.keys()) if (!next.has(name)) this.pictures.delete(name)
     this.cardSignatures.clear()

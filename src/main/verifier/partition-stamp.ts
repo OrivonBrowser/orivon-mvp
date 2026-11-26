@@ -4,9 +4,10 @@
 
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
-import { NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
+import { FETCH_PARTITION_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
+import type { NameDecision } from '../../protocols/name-router.js'
 import { holdsWorkerScript, refusesWorkerScript } from '../sessions/app-workers.js'
 import { noteMainFrameResponse } from '../sessions/shell-answered.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
@@ -17,7 +18,7 @@ import { protocolScopes } from './protocol-scopes-store.js'
 import { settledOrigin } from '../sessions/worker-settle.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
-import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withoutVerifierMarks, withPartition } from './partition.js'
+import { originOf, requestPartition, shellReadPartition, withHeader, withLoadChoice, withNavigation, withoutHttpCache, withoutVerifierMarks, withPartition } from './partition.js'
 import { canBeDecided } from './decision-gate.js'
 import type { DecisionGate } from './decision-gate.js'
 import { answerOnSession, decisionOnSession } from './session-decision.js'
@@ -29,6 +30,16 @@ let decisionGate: DecisionGate | undefined
 /** Called once at start by whoever runs the fronts: the first request of a session for a name waits for its front's decision, so that it is stamped like the rest. */
 export function setDecisionGate (gate: DecisionGate | undefined): void {
   decisionGate = gate
+}
+
+/**
+ * What the front that carries `target` decided for `host`, after the front has had its turn when none stands (the gate of `setDecisionGate`): the decision a request for `host` is
+ * stamped under. `gate` is the gate that waited, when one did.
+ */
+export async function settledDecision (target: Session, askRouteOf: AskRouteOf<Session>, host: string): Promise<{ readonly decision: NameDecision | undefined, readonly gate: DecisionGate | undefined }> {
+  const decided = (): NameDecision | undefined => decisionOnSession(NAME_ROUTER, askRouteOf, target, host)
+  const gate = decisionGate !== undefined && askRouteOf(target) !== undefined && canBeDecided(host) ? decisionGate : undefined
+  return { decision: gate === undefined ? decided() : await gate.settle(target, host, decided), gate }
 }
 
 /** Only a request whose host is on the integration path, read when the request is made: the table changes while the browser runs, and Electron fixes a
@@ -73,6 +84,9 @@ export function verifiedHostFilter (): WebRequestFilter {
  * `onBeforeSendHeaders` handlers there, so nothing that runs before it --
  * including a future extension rule -- can set or remove this header.
  * The navigation mark is kept only when it carries the run's secret, which the shell's own loader alone knows, and then reads `1`.
+ * A read the main process makes for a page (`orivon.fetch`) has no frame and names that page's partition in `FETCH_PARTITION_HEADER`, with the run's secret: it is stamped with that
+ * partition, as a subresource of the page would be, and is neither a read of the site's own nor a page load, so no choice of the person's is read or stamped for it and it carries no navigation mark. The mark is removed in every case, and
+ * one without the secret, or on a request that has a frame, changes nothing (see DESIGN.md for why a secret).
  * No mark says which route a request travels, tunnel profile or not: the verifier reads it from the listener the request's connection arrived on, since this handler runs before the
  * connection exists and a request to a host nobody has decided yet would carry none.
  * The person's choice of where a site loads from is stamped by the origin of the request's own URL, and only on a request of
@@ -89,9 +103,7 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     const host = new URL(details.url).hostname
     // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided may yet be:
     // every mark is stripped there, the page's and the loader's own, and none is set.
-    const decided = (): ReturnType<typeof decisionOnSession> => decisionOnSession(NAME_ROUTER, askRouteOf, target, host)
-    const gate = decisionGate !== undefined && askRouteOf(target) !== undefined && canBeDecided(host) ? decisionGate : undefined
-    const decision = gate === undefined ? decided() : await gate.settle(target, host, decided)
+    const { decision, gate } = await settledDecision(target, askRouteOf, host)
     const carries = BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, decision)
     // A wait that no front answered, for a site the person holds back from a source nothing can check, cancels the request: the connection Chromium makes next reaches the verifier,
     // which would load the site from that source. Every other request that ends so goes out stripped.
@@ -103,12 +115,15 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     } catch {
       frame = undefined
     }
-    const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
+    const forPage = frame === undefined || frame === null ? shellReadPartition(current.requestHeaders, FETCH_PARTITION_HEADER, FETCH_SECRET) : undefined
+    const headers = withHeader(current.requestHeaders, FETCH_PARTITION_HEADER, undefined)
+    const partition = forPage ?? requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
     const origin = originOf(details.url)
-    const own = origin !== undefined && (partition === undefined || partition === origin)
+    const own = forPage === undefined && origin !== undefined && (partition === undefined || partition === origin)
     const chosen = own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }
-    if (!carries) return (chosen.holdUnchecked ?? []).length > 0 ? { ...current, cancel: true } : { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
-    const stamped = withNavigation(withPartition(current.requestHeaders, PARTITION_HEADER, partition), NAVIGATION_HEADER, NAVIGATION_SECRET)
+    if (!carries) return (chosen.holdUnchecked ?? []).length > 0 ? { ...current, cancel: true } : { ...current, requestHeaders: withoutVerifierMarks(headers) }
+    const partitioned = withPartition(headers, PARTITION_HEADER, partition)
+    const stamped = forPage === undefined ? withNavigation(partitioned, NAVIGATION_HEADER, NAVIGATION_SECRET) : withHeader(partitioned, NAVIGATION_HEADER, undefined)
     // The scope is the tab's, not the site's: it is read from the tab and the host the request is for, and never from what the person chose for a site.
     const scope = protocolScopes.tokenFor({ tab: details.webContentsId, host, top: frame?.top?.url, mainFrame: details.resourceType === 'mainFrame' })
     const choice = withLoadChoice(stamped, scope === undefined ? chosen : { ...chosen, scope })

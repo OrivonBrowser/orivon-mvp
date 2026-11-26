@@ -219,6 +219,8 @@ export interface Capabilities {
   readonly secrets?: SecretsCapability
   /** What the Web3 Score providers the person has on say about other sites (ADR-0058). Presence-only, like `media`. */
   readonly trust?: TrustCapability
+  /** Read any address the way a tab loads it, with `orivon.fetch` (`fetch.ts`). Presence-only, like `secrets`: `"fetch": {}`. */
+  readonly fetch?: FetchCapability
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability
   /**
@@ -442,6 +444,12 @@ export interface SecretsCapability {}
 export interface TrustCapability { readonly score?: true }
 
 /**
+ * `orivon.fetch` (`fetch.ts`). No fields in v0: presence alone is the declaration, as `SecretsCapability` above,
+ * and the interface stays an object so a later option can be added without changing the type of `fetch`.
+ */
+export interface FetchCapability {}
+
+/**
  * One capability actually granted to one origin.
  *
  * KEYED ON (origin, capability, pattern set) -- capability-api.md's open item A9, point 2. The
@@ -486,5 +494,7 @@ export type CapabilityKind =
   | 'clipboard.read'
   | 'secrets'
   | 'trust.score'
+  /** `orivon.fetch` (`fetch.ts`). Carries no patterns: it reads any address. */
+  | 'fetch'
   /** One HID device filter per pattern, in `devices.ts`'s canonical string (ADR-0068). */
   | 'devices.hid'

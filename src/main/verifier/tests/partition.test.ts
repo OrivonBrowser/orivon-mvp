@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { originOf, requestPartition, withHeader, withLoadChoice, withNavigation, withoutHttpCache, withPartition } from '../partition.js'
+import { originOf, requestPartition, shellReadPartition, withHeader, withLoadChoice, withNavigation, withoutHttpCache, withPartition } from '../partition.js'
 
 describe('requestPartition', () => {
   it('gives a top-level navigation the partition of the page it opens', () => {
@@ -109,5 +109,32 @@ describe('withNavigation', () => {
     expect(withNavigation({ Accept: '*/*', 'x-orivon-navigation': 'run-secret' }, 'x-orivon-navigation', 'run-secret')).toEqual({ Accept: '*/*', 'x-orivon-navigation': '1' })
     expect(withNavigation({ Accept: '*/*', 'X-Orivon-Navigation': '1' }, 'x-orivon-navigation', 'run-secret')).toEqual({ Accept: '*/*' })
     expect(withNavigation({ Accept: '*/*' }, 'x-orivon-navigation', 'run-secret')).toEqual({ Accept: '*/*' })
+  })
+})
+
+describe('shellReadPartition', () => {
+  const HEADER = 'x-orivon-fetch-partition'
+
+  it('reads the partition after the run secret, whatever case the header name comes in', () => {
+    expect(shellReadPartition({ [HEADER]: 'run-secret https://caller.eth' }, HEADER, 'run-secret')).toBe('https://caller.eth')
+    expect(shellReadPartition({ 'X-Orivon-Fetch-Partition': 'run-secret https://caller.example:8443' }, HEADER, 'run-secret')).toBe('https://caller.example:8443')
+  })
+
+  it('reads none for another secret, for no secret, for a secret that merely starts the value, and for no header', () => {
+    expect(shellReadPartition({ [HEADER]: 'guess https://caller.eth' }, HEADER, 'run-secret')).toBeUndefined()
+    expect(shellReadPartition({ [HEADER]: 'https://caller.eth' }, HEADER, 'run-secret')).toBeUndefined()
+    expect(shellReadPartition({ [HEADER]: 'run-secretX https://caller.eth' }, HEADER, 'run-secret')).toBeUndefined()
+    expect(shellReadPartition({ [HEADER]: 'run-secret' }, HEADER, 'run-secret')).toBeUndefined()
+    expect(shellReadPartition({ Accept: '*/*' }, HEADER, 'run-secret')).toBeUndefined()
+  })
+
+  it('reads none when what follows the secret is not an origin, so only a partition requestPartition could have made is ever stamped', () => {
+    for (const named of ['not an origin', 'https://caller.eth/path', 'https://caller.eth ', 'https://caller.eth https://other.eth', 'about:blank', '', 'null']) {
+      expect(shellReadPartition({ [HEADER]: `run-secret ${named}` }, HEADER, 'run-secret'), named).toBeUndefined()
+    }
+  })
+
+  it('reads none when the header is there twice, since which one the shell wrote cannot be told', () => {
+    expect(shellReadPartition({ [HEADER]: 'run-secret https://caller.eth', 'X-Orivon-Fetch-Partition': 'run-secret https://other.eth' }, HEADER, 'run-secret')).toBeUndefined()
   })
 })

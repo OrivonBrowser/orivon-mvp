@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { LOAD_ORDER_PLACE, ROW_WORDS } from '../../../resolution/load-order.js'
 import type { NameRecord } from '../../../resolution/records.js'
-import { renderErrorPage } from '../error-pages.js'
-import type { SourceOffer } from '../error-pages.js'
+import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
+import { errorPageHeaders, renderErrorPage } from '../error-pages.js'
+import type { SourceOffer, VerifierPage } from '../error-pages.js'
 
 const offerOf = (row: string, extra: Partial<SourceOffer> = {}): SourceOffer => ({ row, href: `/.orivon/load-through?source=${row}&token=t&to=%2F`, tunnelled: false, ...extra })
 const escaped = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`)
@@ -146,3 +147,45 @@ describe('the words an integration says on an error page', () => {
   })
 })
 
+
+describe('the headers of a page the verifier writes itself', () => {
+  /** Every page kind: a new kind is a type error here until it is listed. */
+  const PAGES: Record<Exclude<VerifierPage, 'consent'>, true> = {
+    'not-synced': true, unverifiable: true, unavailable: true, 'not-found': true, 'invalid-name': true, held: true, 'held-node': true, 'held-resolver': true, 'no-integration': true, unsupported: true, 'opens-only': true
+  }
+  const KINDS = Object.keys(PAGES) as Array<keyof typeof PAGES>
+  const BASE = { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; treat-as-public-address; frame-ancestors 'self'", 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
+
+  it.each(KINDS)('says its kind on a %s page, over the policy and caching every page of its own has', (kind) => {
+    const headers = errorPageHeaders(kind, { sourceFault: true })
+    expect(headers[VERIFIER_PAGE_HEADER]).toBe(kind)
+    for (const [name, value] of Object.entries(BASE)) expect(headers[name], name).toBe(value)
+  })
+
+  it('adds nothing else to a page of no particular failure: the kind, and what every page has', () => {
+    for (const kind of ['not-found', 'invalid-name', 'unavailable', 'unsupported', 'no-integration', 'opens-only'] as const) {
+      expect(errorPageHeaders(kind), kind).toEqual({ ...BASE, [VERIFIER_PAGE_HEADER]: kind })
+    }
+  })
+
+  it('asks to retry after ten seconds on the page for a light client still syncing, and on no other', () => {
+    expect(errorPageHeaders('not-synced')['retry-after']).toBe('10')
+    for (const kind of KINDS.filter((each) => each !== 'not-synced')) expect(errorPageHeaders(kind)['retry-after'], kind).toBeUndefined()
+  })
+
+  it('says the content failed its check on an unverifiable page, unless the fault was a source that lied while none delivered the real bytes', () => {
+    expect(errorPageHeaders('unverifiable')[FAILURE_HEADER]).toBe('unverifiable')
+    expect(errorPageHeaders('unverifiable', { sourceFault: false })[FAILURE_HEADER]).toBe('unverifiable')
+    expect(errorPageHeaders('unverifiable', { sourceFault: true })[FAILURE_HEADER]).toBeUndefined()
+    for (const kind of KINDS.filter((each) => each !== 'unverifiable' && !each.startsWith('held'))) expect(errorPageHeaders(kind)[FAILURE_HEADER], kind).toBeUndefined()
+  })
+
+  it('tells an app\'s loader that the person is being asked on each of the three held pages', () => {
+    for (const kind of ['held', 'held-node', 'held-resolver'] as const) expect(errorPageHeaders(kind)[FAILURE_HEADER], kind).toBe(HELD_FAILURE)
+  })
+
+  it('names the root the name resolved to when the failure was reached after it, and none otherwise', () => {
+    expect(errorPageHeaders('not-found', { servedRoot: 'bafyroot' })[CONTENT_ROOT_HEADER]).toBe('bafyroot')
+    expect(errorPageHeaders('not-found')[CONTENT_ROOT_HEADER]).toBeUndefined()
+  })
+})

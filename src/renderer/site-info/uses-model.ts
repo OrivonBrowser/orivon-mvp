@@ -10,6 +10,8 @@ export const USES_INTRO = usesIntro('site')
 export const CHOSEN_HEADING = chosenHeading('site')
 export const BRINGS_HEADING = 'Brings its own'
 export const ADD_LABEL = 'Add to browser'
+export const ADDED_LABEL = 'Added'
+export const OPEN_LABEL = 'Open'
 export const NOT_IN_PRIVATE = 'Not available in a private window'
 export const ON_THE_FLY_WORDS = 'runs only on this site'
 /** What a metered group given only this time says in place of a box: nothing is kept, so there is no limit to change. */
@@ -59,6 +61,14 @@ export function switchLabel (row: CodeUseRow): string {
 export function addLabel (row: BringsRow): string {
   return `${ADD_LABEL}: ${row.name}, ${row.onTheFly === undefined ? row.typeWords : `${row.onTheFly.code}, ${ON_THE_FLY_WORDS}`}`
 }
+
+/** What the Added mark of a row is called to a screen reader: the same words the button had, with Added in place of Add to browser. */
+export function addedLabel (row: BringsRow): string {
+  return `${ADDED_LABEL}: ${row.name}, ${row.typeWords}`
+}
+
+/** What the Open link of an added row is called to a screen reader. */
+export const openLabel = (row: BringsRow): string => `${OPEN_LABEL} ${row.name} in Integrations`
 
 /** What the page says when an integration was not added; the words are the install's, or the browser's when main said none. */
 export function notAddedWords (name: string, words: string | undefined): string {

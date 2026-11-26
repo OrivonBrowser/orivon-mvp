@@ -227,6 +227,16 @@ describe('the publisher and the stop a record carries', () => {
     expect(grantOf({ ...base, stopped: { reason: 'new-publisher', at: 1, seen: { kind: 'ens', owner: 'x' } } })).toBeNull()
   })
 
+  it('keeps the manifest version the declaration was read from, and reads a record without one, or with one it cannot print, as one with no version', () => {
+    const userData = profile()
+    new GrantStore(userData, { writable: true, log: quiet }).put(grantFor(monero, undefined, { version: '0.1.0' }))
+    expect(new GrantStore(userData, { writable: true, log: quiet }).list()[0]?.version).toBe('0.1.0')
+    expect(JSON.parse(readFileSync(file(userData), 'utf8')).grants[0].version).toBe('0.1.0')
+    const base = stored(grantFor(monero))
+    expect(grantOf(base)).not.toHaveProperty('version')
+    for (const version of ['', ' 1.0.0', 'x'.repeat(257), '1.0.0\n', 4, null, {}]) expect(grantOf({ ...base, version })).toEqual(base)
+  })
+
   it('reads a record written before a publisher was recorded as one with no baseline', () => {
     const record = grantOf(stored(grantFor(monero)))
     expect(record).not.toBeNull()

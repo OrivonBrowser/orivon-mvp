@@ -30,6 +30,7 @@ import { toFailureResponse } from './response-envelope.js'
 import { documentOf } from './page-leaving.js'
 import { withTimeout } from './with-timeout.js'
 import { dispatchApp } from './dispatch/app.js'
+import { dispatchFetch } from './dispatch/fetch.js'
 import { dispatchFs } from './dispatch/fs.js'
 import type { FsTransport } from './dispatch/fs.js'
 import { dispatchId } from './dispatch/id.js'
@@ -49,7 +50,7 @@ import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/index.js
 export { CONTROL_CHANNEL, PORT_CHANNEL }
 export type {
   AppRequestGrantParams, ControlMethod, FsPathWithRecursiveParams, FsReaddirParams, FsReadFileParams, FsRenameParams,
-  FsStatParams, FsWriteFileParams, IdPublicKeyParams, IdSignParams,
+  FetchOpenParams, FsStatParams, FsWriteFileParams, IdPublicKeyParams, IdSignParams,
   NetCancelParams, NetConnectParams, NetCloseParams, NetSetKeepAliveParams, NetSetNoDelayParams, NetUdpBindParams, RequestGrantCtx,
   SecretsDecryptParams, SecretsEncryptParams, TrustCtx, TrustMarkParams, TrustWebsiteScoreParams,
   WebCloseParams, WebEvaluateParams, WebOpenContextParams
@@ -59,6 +60,7 @@ export type {
   UdpSocketDescriptor
 } from './relay/port-transport.js'
 export type { FsControlMethod, FsFileDescriptor, FsHandleDescriptor, FsTransport } from './dispatch/fs.js'
+export type { FetchControlMethod, FetchDescriptor } from './dispatch/fetch.js'
 export type { WebControlMethod } from './dispatch/web.js'
 
 /**
@@ -131,6 +133,8 @@ async function dispatch (
     case 'net.lookup':
     case 'net.cancel':
       return await dispatchNet(broker, origin, method, payload, event, transport, cancelled)
+    case 'fetch.open':
+      return await dispatchFetch(broker, origin, method, payload, requestGrantCtx, event, transport, abandoned, cancelled)
     case 'web.openContext':
     case 'web.evaluate':
     case 'web.close':
@@ -178,9 +182,9 @@ function extensionCaller (event: ControlEvent, method: string, running: ((id: st
   return extensionPrincipalOf(event.senderFrame, event.sender, running)
 }
 
-/** The cancel handle of a request a page may withdraw later: a dial (`net.cancel`) or a use call (`use.cancel`). */
+/** The cancel handle of a request a page may withdraw later: a dial or a read whose head is pending (`net.cancel`) or a use call (`use.cancel`). */
 function beginPending (transport: PortTransport | undefined, frame: object, origin: string, envelope: RequestEnvelope<unknown>): PendingDial | undefined {
-  if (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure') return transport?.dials.begin(frame, origin, envelope.id)
+  if (envelope.method === 'net.connect' || envelope.method === 'net.connectSecure' || envelope.method === 'fetch.open') return transport?.dials.begin(frame, origin, envelope.id)
   if (envelope.method === 'use.call' || envelope.method === 'use.stream') return transport?.uses.begin(frame, origin, envelope.id)
   return undefined
 }

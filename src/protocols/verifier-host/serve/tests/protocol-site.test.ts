@@ -72,6 +72,12 @@ describe('a row\'s mount served as a site', () => {
     expect(createProtocolSite({ mountId: 'm', identity: undefined }, { row: 'r', served: () => undefined, budget: { reserve: () => true, reserveWithin: async () => true, release: () => {} }, partition: undefined, read: async () => ({}) }).root).toBeUndefined()
   })
 
+  it('hands the server no verifier-page header whatever the row\'s answer says, so a page of the row\'s own can never read as one of the verifier\'s', async () => {
+    const { site } = harness({ '/a': { body: bytesOf(3), headers: [{ name: 'X-Orivon-Verifier-Page', value: 'held' }, { name: 'x-orivon-verifier-page', value: 'not-found' }, { name: 'Content-Language', value: 'it' }] } })
+    const file = await site.open('/a')
+    expect(file.headers).toEqual({ 'content-language': 'it' })
+  })
+
   it('serves a sized body chunk by chunk with its status, size and the headers the answer may carry', async () => {
     const body = bytesOf(2 * MIB + 5)
     const { site, calls } = harness({ '/a': { body, headers: [{ name: 'Content-Type', value: 'text/plain; charset=utf-8' }, { name: 'Set-Cookie', value: 'a=b' }, { name: 'Content-Language', value: 'it' }] } })

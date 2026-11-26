@@ -34,7 +34,8 @@ interface TcpServerDescriptor {
   readonly localPort: number
 }
 
-const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: PORT_CHANNEL, wrapPort })
+/** The one listener on PORT_CHANNEL, which ./fetch.ts shares for the ports of fetch bodies: a second would hold every port twice. */
+export const socketBridge = createSocketBridge({ ipcRenderer: ipcRenderer as unknown as IpcRendererLike, portChannel: PORT_CHANNEL, wrapPort })
 
 /**
  * The one net.connect closure handed into the main world. Correlates the

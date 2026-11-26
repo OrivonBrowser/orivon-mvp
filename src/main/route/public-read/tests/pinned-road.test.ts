@@ -36,7 +36,7 @@ async function connectThrough (endpoint: PinnedEndpoint, authority: string): Pro
 /** The relay as a caller sees it, over `names`, with a proxy that tunnels every address named in `targets` to a local echo. */
 async function startWorld (names: Record<string, readonly string[] | Error | (() => readonly string[])>, before?: (endpoint: PinnedEndpoint, url: string) => void): Promise<World> {
   const echo = await startEcho()
-  const proxy = await startConnectProxy({ targets: Object.fromEntries([A, B, V6].map((address) => [`${address.includes(':') ? `[${address}]` : address}:443`, echo.port])) })
+  const proxy = await startConnectProxy({ targets: Object.fromEntries([A, B, V6].flatMap((address) => ['443', '80'].map((port) => [`${address.includes(':') ? `[${address}]` : address}:${port}`, echo.port]))) })
   const lookups: Array<[string, string]> = []
   installRelayCallers({
     lookup: async (host, url) => {
@@ -52,7 +52,7 @@ async function startWorld (names: Record<string, readonly string[] | Error | (()
   const through = vi.fn(async (pointed: PinnedEndpoint): Promise<OwnFetch> => async (url) => {
     const target = new URL(url)
     before?.(pointed, url)
-    const status = await connectThrough(pointed, `${target.hostname}:${target.port === '' ? '443' : target.port}`)
+    const status = await connectThrough(pointed, `${target.hostname}:${target.port === '' ? (target.protocol === 'http:' ? '80' : '443') : target.port}`)
     if (status !== 200) throw new TypeError(`the endpoint answered ${String(status)}`)
     return new Response('the page', { status: 200 })
   })
@@ -74,6 +74,15 @@ describe('while the name relay runs', () => {
     expect((await read.send('https://cdn.example/page', { method: 'GET' })).status).toBe(200)
     expect(lookups, 'the lookup of the relay, for the name as a website').toEqual([['cdn.example', 'https://cdn.example/']])
     expect(proxy.seen.map((seen) => seen.requestLine)).toEqual([`CONNECT ${A}:443 HTTP/1.1`])
+  })
+
+  it('asks the relay about an http address as http and pins its default port, 80, where https is 443', async () => {
+    const { lookups, proxy, deps } = await startWorld({ 'cdn.example': [A] })
+    const read = createPinnedRoad(deps).forRead()
+    expect(await read.lookup('cdn.example', 'http')).toEqual([A])
+    expect((await read.send('http://cdn.example/page')).status).toBe(200)
+    expect(lookups).toEqual([['cdn.example', 'http://cdn.example/']])
+    expect(proxy.seen.map((seen) => seen.requestLine)).toEqual([`CONNECT ${A}:80 HTTP/1.1`])
   })
 
   it('reads a name\'s page at the address of the lookup that was judged, however the next answer of the relay would read', async () => {
