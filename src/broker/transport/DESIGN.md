@@ -33,6 +33,12 @@ download leaves the document in place; `did-navigate-in-page` (a hash change, a 
 is keyed by the document through `CodeGrantCaller.document`, never by the tab, so the page that replaced the one before is never joined to a call whose page is gone. A tab already closed gets an ended document, so a call that
 arrives late never starts. A sender that cannot be listened to has a document that never ends, which is how a test's stand-in sender behaves.
 
+**A frame below the top frame has no document of its own here, because it sends no call.** The tab's preload runs in the top frame only (`nodeIntegrationInSubFrames` is off), so a frame below it has no `orivon`
+and no wallet provider; and the control channel refuses any sender that is not the top frame of its `WebContents` (`isAttributedSession`, `../policy/origin.ts`) before a call is begun, held or dispatched,
+whatever its method. A script of a frame of the page's own origin (a plain frame or a `srcdoc` one) can still call its parent's API; that call is sent by the top frame, and the browser cannot tell it from the page's own,
+so it is held to the page's document and a frame that navigates or is removed ends nothing. Following `did-frame-navigate` for a frame's own document would add a listener for a sender that never exists.
+`tests/ipc-subframe-sender.test.ts` pins the refusal for every method; `test/integrations/e2e-frames-below-the-top-call-as-the-page.test.ts` pins the rest in the real shell.
+
 **`pay.request` answers with the payment's id and the sheet opens after.** A call whose budget ends while the person reads the sheet
 cannot be asked again unaware of it, and `pay.status` is a long poll on the id that the shell ends before the preload's budget does. A
 missing host (`ControlCtx.payHost`) is `unavailable`.
