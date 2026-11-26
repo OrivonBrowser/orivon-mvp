@@ -15,7 +15,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { seam } from './channel-support.js'
 import { checksumAddress } from '../apps/integrations/ledger-account/site/ledger-eth.js'
 import { LEDGER_ORIGIN, LEDGER_PANEL_URL, LEDGER_PRINCIPAL, launchLedgerSite, openLedgerSheet, plugLedgerIn } from './ledger-account-support.js'
-import { pageAt, windowViews } from './panel-support.js'
+import { waitForPageAt, windowViews } from './panel-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -74,7 +74,7 @@ async function addAccountInSheet (app: ElectronApplication, press: () => Promise
   expect(await sheet.locator('.cs-facts, .cs-asker, .cs-reject, .cs-confirm').count()).toBe(0)
   expect(await sheet.locator('.cs-foot button').allTextContents()).toEqual(['Close'])
   expect(await waitFor(async () => (await windowViews(app, LEDGER_PANEL_URL)).panel?.visible === true, 30_000)).toBe(true)
-  const panel = pageAt(app, LEDGER_PANEL_URL) as Page
+  const panel = await waitForPageAt(app, LEDGER_PANEL_URL)
   await panel.waitForLoadState('load')
   await panel.waitForSelector('#setup:not([hidden])')
   expect(await panel.evaluate(async () => await (window as unknown as { orivonPanel: { context: () => Promise<unknown> } }).orivonPanel.context())).toBeNull()

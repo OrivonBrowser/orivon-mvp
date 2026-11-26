@@ -11,7 +11,7 @@ import { pressPointer } from '../support/native-pointer.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
-import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, sheetLayout, windowViews } from './panel-support.js'
+import { PANEL_SPEC, PANEL_URL, launchPanelSite, sheetLayout, waitForPageAt, windowViews } from './panel-support.js'
 import type { Place } from './panel-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -32,7 +32,7 @@ async function openPanelSheet (app: ElectronApplication): Promise<{ sheet: Page,
   const n = await askConfirm(app, PANEL_SPEC)
   const sheet = await waitConfirm(app, false)
   expect(await waitFor(async () => (await windowViews(app)).panel?.visible === true, 30_000)).toBe(true)
-  const panel = pageAt(app, PANEL_URL) as Page
+  const panel = await waitForPageAt(app, PANEL_URL)
   await panel.waitForLoadState('load')
   return { sheet, panel, n }
 }

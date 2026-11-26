@@ -15,7 +15,7 @@ import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { LEDGER_PANEL_URL, launchLedgerSite } from '../integrations/ledger-account-support.js'
-import { pageAt, windowViews } from '../integrations/panel-support.js'
+import { waitForPageAt, windowViews } from '../integrations/panel-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -55,7 +55,7 @@ for (const scheme of SCHEMES) {
         await button.click()
         const sheet = await waitConfirm(app, false)
         check('the sheet is titled in the shell\'s words and its panel is laid in it', await waitFor(async () => (await windowViews(app, LEDGER_PANEL_URL)).panel?.visible === true, 30_000) && (await sheet.locator('.cs-headline').textContent()) === 'Ledger setup')
-        const panel = pageAt(app, LEDGER_PANEL_URL) as Page
+        const panel = await waitForPageAt(app, LEDGER_PANEL_URL)
         await panel.waitForLoadState('load')
         await panel.waitForSelector('#setup:not([hidden])')
         check('the sheet carries no facts, asker, Reject or Confirm, and one Close', (await sheet.locator('.cs-facts, .cs-asker, .cs-reject, .cs-confirm').count()) === 0 && (await sheet.locator('.cs-foot button').allTextContents()).join('|') === 'Close')

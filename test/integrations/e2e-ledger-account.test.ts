@@ -25,7 +25,7 @@ import { seam } from './channel-support.js'
 import { allowOnThisSite, refused, request } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
 import { LEDGER_PANEL_URL, LEDGER_PRINCIPAL, launchLedgerSite, openLedgerSheet } from './ledger-account-support.js'
-import { pageAt, windowViews } from './panel-support.js'
+import { waitForPageAt, windowViews } from './panel-support.js'
 import type { PanelRun } from './panel-support.js'
 import { startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
@@ -121,7 +121,7 @@ suite(availability === true ? 'a Ledger Account over an emulated Nano X' : `skip
     await page.locator('.irow', { hasText: 'Ledger' }).getByRole('button', { name: 'Set up: Ledger' }).click()
     const sheet = await waitConfirm(app, false)
     expect(await waitFor(async () => (await windowViews(app, LEDGER_PANEL_URL)).panel?.visible === true, 30_000)).toBe(true)
-    const panel = pageAt(app, LEDGER_PANEL_URL) as Page
+    const panel = await waitForPageAt(app, LEDGER_PANEL_URL)
     await panel.waitForLoadState('load')
     await panel.waitForSelector('#setup:not([hidden])', { timeout: 30_000 })
     await panel.click('#setup-connect', { noWaitAfter: true })

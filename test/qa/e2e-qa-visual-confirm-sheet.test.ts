@@ -23,7 +23,7 @@ import { ethPayload } from '../../src/wallet/sign-payloads/eth.js'
 import { screenPayload } from '../../src/wallet/policy/sign-screening.js'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { providerNameShown, QUALIFIER } from '../../src/trust/provider-name.js'
-import { PANEL_SPEC, PANEL_URL, launchPanelSite, pageAt, windowViews } from '../integrations/panel-support.js'
+import { PANEL_SPEC, PANEL_URL, launchPanelSite, waitForPageAt, windowViews } from '../integrations/panel-support.js'
 import { HID_PANEL_URL, askFromPanel, launchHidSite, openHidPanelSheet, plugKey } from '../integrations/hid-panel-support.js'
 import { virtualHidAvailable } from '../support/virtual-hid/index.ts'
 
@@ -252,8 +252,8 @@ for (const scheme of SCHEMES) {
         const n = await askConfirm(run.app, PANEL_SPEC)
         const sheet = await waitConfirm(run.app)
         check('the panel is laid over the sheet', await waitFor(async () => (await windowViews(run.app)).panel?.visible === true, 30_000))
-        const panel = pageAt(run.app, PANEL_URL)
-        check('the panel has drawn the operation it was told', panel !== undefined && await waitFor(async () => ((await panel.locator('#operation').textContent()) ?? '').includes('ETH_0_1') && ((await panel.locator('#heard').textContent()) ?? '') !== ''))
+        const panel = await waitForPageAt(run.app, PANEL_URL)
+        check('the panel has drawn the operation it was told', await waitFor(async () => ((await panel.locator('#operation').textContent()) ?? '').includes('ETH_0_1') && ((await panel.locator('#heard').textContent()) ?? '') !== ''))
         await waitConfirm(run.app)
         checkState(check, await captureState(run.app, 'confirm-sheet-integration-panel-' + scheme, {
           expected: WITH_PANEL[scheme],

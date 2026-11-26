@@ -59,7 +59,7 @@ async function shoot (sheet: Page, name: string): Promise<void> {
   await sheet.screenshot({ path: join(SHOTS, `${name}.png`) }).catch(() => {})
 }
 
-/** Installs the Account of the site at `origin` unless a case before this one did. */
+/** Installs the Account of the site at `origin` unless it is installed already, so a case passes alone and after the others. */
 async function accountInstalled (origin: string, principal: string): Promise<void> {
   if ((await seam<{ ok: boolean }>(app, 'start', principal)).ok) return
   const installed = await installFrom(app, origin, ['keys'])
@@ -120,8 +120,7 @@ async function startInPage<T> (server: AppServer, view: Page, fn: (...args: neve
 }
 
 it('[app:wallet-call-waits-as-long-as-the-account-takes] gives the page the signature of an Account that answers more than a minute after Confirm, with the sheet waiting and offering Cancel all along, and does not mark the Account failing', async () => {
-  const installed = await installFrom(app, KEYS_ORIGIN, ['keys'])
-  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  await accountInstalled(KEYS_ORIGIN, KEYS_PRINCIPAL)
   await accountState(app, KEYS_PRINCIPAL)
 
   const server = await startAppServer()
@@ -205,8 +204,7 @@ it('[app:wallet-cancel-while-the-account-works] refuses window.nostr\'s signEven
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:wallet-cancel-while-the-account-works] refuses a dApp\'s personal_sign with 4001 when the person presses Cancel or Escape after Confirm, and the Account\'s page is told the call is over', async () => {
-  const installed = await installFrom(app, WAIT_ORIGIN, ['keys'])
-  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  await accountInstalled(WAIT_ORIGIN, WAIT_PRINCIPAL)
   // The wallet holds an Account to the key it answered first for a path, so the key this Account's device has is given before anything reads it, as the case after this one needs.
   await giveDeviceKey(app, WAIT_PRINCIPAL)
   const server = await startAppServer()
