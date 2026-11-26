@@ -16,16 +16,16 @@ import { isUnreadableAnswer, type StandardRouter } from '../standards/standard-r
 import type { NameChangeBook } from '../wallet/name-change-book.js'
 import { sendOutcomeOf, siteNonces } from '../wallet/site-nonces.js'
 import type { SendOutcome, SiteNonces } from '../wallet/site-nonces.js'
-import { chainReader } from './chain-reader.js'
+import { chainReader, readMs } from './chain-reader.js'
 import type { NameChangeOutcome, NameJudgementWord } from '../diagnostics/name-change-hook.js'
 import type { NameChangeStats } from './name-change-stats.js'
 
 const MAINNET = 1
-/** How long the browser waits for one read of the receipt. */
-const READ_MS = 15_000
 /** How often it asks for the receipt, and how long before the call's end it stops, so the answer still arrives. */
 const POLL_MS = 3_000
 const FINISH_MARGIN_MS = 4_000
+/** The longest it waits for the transaction to be seen after sending it: a call has no deadline to count to, and the person is told the hash to read it by. */
+const SETTLE_MS = 60_000
 /** How long the host has to drop the mounts of a name. */
 const FORGET_MS = 2_000
 
@@ -39,6 +39,7 @@ export interface SetRecordCall {
   readonly origin: string | undefined
   readonly sender: number | undefined
   readonly depth: number
+  /** When the call ends; `Infinity` when it has no deadline, as the call of a function that reaches an Account does not. */
   readonly deadlineAt: number
   readonly signal: AbortSignal
 }
@@ -221,17 +222,17 @@ async function forgotten (deps: NameRecordsDeps, name: string): Promise<void> {
 type Settled = { readonly status: 'sent' | 'failed' } | { readonly status: 'seen', readonly block: number, readonly proven: boolean }
 
 /**
- * Waits for the transaction to be in a block the light client verified, as long as the call has time for, and then reads the name again at a block that
- * holds it. A transaction that cannot be seen in time stays `sent`.
+ * Waits for the transaction to be in a block the light client verified, as long as the call has time for and `SETTLE_MS` at most, and then reads the name
+ * again at a block that holds it. A transaction that cannot be seen in time stays `sent`.
  */
 async function settled (deps: NameRecordsDeps, call: SetRecordCall, reader: () => ChainRead, sent: { readonly name: string, readonly hash: string, readonly txid: string }): Promise<Settled> {
-  const stopAt = call.deadlineAt - FINISH_MARGIN_MS
+  const stopAt = Math.min(call.deadlineAt - FINISH_MARGIN_MS, deps.now() + SETTLE_MS)
   for (;;) {
     const left = stopAt - deps.now()
     if (left <= 0 || call.signal.aborted) return { status: 'sent' }
     await deps.wait(Math.min(POLL_MS, left), call.signal)
     if (call.signal.aborted || deps.now() >= stopAt) return { status: 'sent' }
-    const receipt = await deps.provenRead('getTransactionReceipt', [sent.txid], { caller: NAMES_PRINCIPAL, onBehalfOf: call.root, signal: call.signal, deadlineMs: Math.max(1, Math.min(READ_MS, call.deadlineAt - deps.now())) }).catch(() => null)
+    const receipt = await deps.provenRead('getTransactionReceipt', [sent.txid], { caller: NAMES_PRINCIPAL, onBehalfOf: call.root, signal: call.signal, deadlineMs: readMs(call.deadlineAt, deps.now()) }).catch(() => null)
     const found = receipt?.value as { status?: unknown, blockNumber?: unknown } | null | undefined
     if (receipt === null || found === null || found === undefined) continue
     if (found.status === 0) return { status: 'failed' }

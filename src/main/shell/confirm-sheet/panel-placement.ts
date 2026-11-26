@@ -7,6 +7,7 @@ import { bandsOf, panelRectFor } from './panel-layout.js'
 import type { PanelBands } from './panel-layout.js'
 import { cleanFailure, cleanPanelName } from './confirm-spec.js'
 import type { ConfirmBody, ConfirmSpec, PanelFrame } from './confirm-spec.js'
+import { panelOf, withoutPanel } from './panel-body.js'
 import { confirmPanelSource } from './panel-seam.js'
 import type { ConfirmPanelSource, DeviceChoice, OpenedPanel, PanelBox, ResolvedPanel } from './panel-seam.js'
 
@@ -14,8 +15,10 @@ export interface PanelPlacementDeps {
   readonly parent: BaseWindow
   /** The sheet's own view: where it sits in the window and its page's zoom factor. */
   readonly viewBounds: () => { readonly bounds: PanelBox, readonly zoom: number } | null
-  /** Whether the window's page area is tall enough for the sheet at its full height. */
-  readonly roomFor: () => boolean
+  /** How tall the window lets the sheet be, worked out from the window alone; null when it has no room for the least height. */
+  readonly sheetHeight: () => number | null
+  /** The window changed the sheet's height under the confirmation shown under `id`: the page lays its bands out to the new height. */
+  readonly resized: (id: string, height: number) => void
   /** The guard starts over: a key typed in the panel, a height asked for, a rectangle that changed. */
   readonly rearm: () => void
   /** The person left the panel by the keyboard: the sheet's own page takes the keyboard. */
@@ -26,12 +29,14 @@ export interface PanelPlacementDeps {
   readonly gone: (noRoom: boolean) => void
   /** The panel's integration asks to connect to a USB device in the confirmation shown under `id`: the strip above the panel, answered with the device connected or null. */
   readonly chooseDevice: (id: string, spec: DeviceChoice) => Promise<string | null>
+  /** The panel's camera went on or off in the confirmation shown under `id`: the band over the panel says so. */
+  readonly camera: (id: string, on: boolean) => void
   /** Where the panel's source is read from; the registered one by default. */
   readonly source?: () => ConfirmPanelSource | null
 }
 
 export interface PanelPlacement {
-  /** What the sheet draws for `spec` under `id`: the body, and the frame of a panel when one will be placed over it. Ends the panel of an earlier show. */
+  /** What the sheet draws for `spec` under `id`: the body (without the panel it names when none can be placed), and the frame of a panel when one will be placed over it. Ends the panel of an earlier show. */
   readonly begin: (id: string, spec: ConfirmSpec) => { readonly body: ConfirmBody, readonly panel?: PanelFrame, readonly noRoom?: true }
   /** The page's report of where its body box is. True when `command` was one; it is ignored unless it names the confirmation shown. */
   readonly frame: (command: unknown, shownId: string | null) => boolean
@@ -47,7 +52,8 @@ interface Current {
   readonly id: string
   readonly spec: ConfirmSpec
   readonly resolved: ResolvedPanel
-  readonly bands: PanelBands
+  /** Worked out from the spec once; its height follows the window. */
+  bands: PanelBands
   reported: PanelBox | null
   panel: OpenedPanel | null
   attempted: boolean
@@ -108,6 +114,7 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
         context: target.spec.setup === true ? null : { code: target.spec.code, facts: target.spec.facts, operationId: target.spec.operationId ?? target.id },
         hooks: {
           chooseDevice: async (spec) => current === target ? await deps.chooseDevice(target.id, spec) : null,
+          camera: (on) => { if (current === target) deps.camera(target.id, on) },
           key: () => { if (current === target) deps.rearm() },
           leave: () => { if (current === target) deps.leave() },
           reject: (reason) => {
@@ -134,11 +141,13 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
   return {
     begin: (id, spec) => {
       end()
-      if (spec.body.kind !== 'integration') return { body: spec.body }
-      const resolved = sourceOf()?.resolve({ origin: spec.body.origin, path: spec.body.path }) ?? null
-      if (resolved === null) return { body: { kind: 'shell' } }
-      if (!deps.roomFor()) return { body: { kind: 'shell' }, noRoom: true }
-      const bands = bandsOf(spec)
+      const named = panelOf(spec.body)
+      if (named === undefined) return { body: spec.body }
+      const resolved = sourceOf()?.resolve({ origin: named.origin, path: named.path }) ?? null
+      if (resolved === null) return { body: withoutPanel(spec.body) }
+      const height = deps.sheetHeight()
+      if (height === null) return { body: withoutPanel(spec.body), noRoom: true }
+      const bands = bandsOf(spec, height)
       current = { id, spec, resolved, bands, reported: null, panel: null, attempted: false, last: '' }
       return { body: spec.body, panel: { name: cleanPanelName(resolved.name), ...bands } }
     },
@@ -156,9 +165,15 @@ export function createPanelPlacement (deps: PanelPlacementDeps): PanelPlacement 
       return true
     },
     moved: () => {
-      // A window that shrank under an open panel leaves no room for the sheet at its full height, which is what keeps the buttons in view: the shell's own body takes its place.
-      if (current !== null && !deps.roomFor()) { current.panel?.close(); lose(current, true); return }
-      current?.panel?.reposition()
+      if (current === null) return
+      const height = deps.sheetHeight()
+      // A window that shrank under an open panel leaves no room for the sheet at its least height, which is what keeps the buttons in view: the shell's own body takes its place.
+      if (height === null) { current.panel?.close(); lose(current, true); return }
+      if (height !== current.bands.height) {
+        current.bands = { ...current.bands, height }
+        deps.resized(current.id, height)
+      }
+      current.panel?.reposition()
     },
     restacked: () => { current?.panel?.restack() },
     end

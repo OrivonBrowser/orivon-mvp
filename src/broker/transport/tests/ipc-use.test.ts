@@ -2,7 +2,7 @@
 // codes, the browser (never the page) setting caller and deadline, and the cancel and in-flight rules. The broker half is
 // ../../capabilities/tests/use.test.ts's; the router and the question are main's.
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { USE_LIMITS } from '../../../contracts/index.js'
 import type { RequestEnvelope } from '../../../contracts/ipc.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
@@ -21,10 +21,14 @@ import type { BrokerCall } from './ipc.test-helpers.js'
 const NET = 'BTC_NET_0_1'
 const tick = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
 
-function world (options: { deadlineMs?: number, resultOf?: unknown } = {}) {
+function world (options: { deadlineMs?: number, noDeadline?: true, resultOf?: unknown } = {}) {
   const calls: BrokerCall[] = []
   const module = moduleJson()
   if (options.deadlineMs !== undefined) module.functions.getBlockHeight.deadlineMs = options.deadlineMs
+  if (options.noDeadline === true) {
+    module.functions.getBlockHeight.effect = 'account'
+    delete module.functions.getBlockHeight.deadlineMs
+  }
   const ledger = new CodeGrantLedger({ now: Date.now })
   const registry = createStandardRegistry([module as StandardModule])
   const real = createUseCapability({ ledger, standards: registry, now: Date.now, canonical: (origin) => origin })
@@ -42,6 +46,8 @@ const grantAll = (w: ReturnType<typeof world>): void => { w.real.grant(APP, w.re
 function ctxWith ({ standards, ...parts }: Omit<UseCtx, 'standards'> & { standards?: UseRouter }): UseCtx & { requestGrant: undefined } {
   return { requestGrant: undefined, ...parts, ...(standards === undefined ? {} : { standards: { useRouter: standards } }) }
 }
+
+afterEach(() => { vi.useRealTimers() })
 
 describe('use.request', () => {
   it('asks once for two codes, in one plan, then answers one handle spec per code in the order asked', async () => {
@@ -462,6 +468,23 @@ describe('use.call', () => {
     expect(signals[0]?.aborted).toBe(true)
     const held = Array.from({ length: USE_LIMITS.inFlightPerCode }, () => w.real.authorize(APP, NET, 'getBlockHeight', []))
     for (const slot of held) slot.release()
+  })
+
+  it('sets no timer for a function whose module declares no deadline: it is ended by its asker, its router or its grant, and the router is given no deadline', async () => {
+    vi.useFakeTimers()
+    const w = world({ noDeadline: true })
+    grantRead(w)
+    const routed: UseCall[] = []
+    let answer: (value: number) => void = () => {}
+    const ctx = ctxWith({ standards: { hasProvider: () => true, call: async (c) => { routed.push(c); return await new Promise<number>((resolve) => { answer = resolve }) } } })
+    let response: unknown
+    const running = handleControlRequest(w.broker, frameFor(APP), call('c1', height, 36_000_000), w.transport, undefined, ctx).then((value) => { response = value })
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(response, 'an hour passed and nothing ended it').toBeUndefined()
+    expect(routed[0]?.deadlineAt).toBe(Infinity)
+    answer(812000)
+    await running
+    expect(response).toMatchObject({ ok: true, result: 812000 })
   })
 
   it('stops a call in flight when its grant is revoked: the router\'s signal aborts, the slot frees and the call answers denied', async () => {

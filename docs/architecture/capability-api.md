@@ -615,7 +615,8 @@ if (net) {
   person granted, and nothing else. A function of a group the person did not grant is absent, not refused.
 - Rejects `'denied'` when the person answers Not now, and when the caller is an extension's script (a frame
   of another origin has no `orivon`; a script the page itself loads acts as the page, whatever its origin).
-  Rejects `'closed'` when the question ends with no answer (Escape, the tab closing, the page leaving). Rejects
+  Rejects `'closed'` when the question ends with no answer (Escape, the tab closing, the page leaving). The question
+  waits for the person for as long as they take: no time of the browser's ends it. Rejects
   `'invalid'` for a malformed code or more than 8 codes.
 - From the load after a site first holds a code grant, its documents are served a `script-src` with no `unsafe-inline` and no `blob:`: inline scripts, inline event handlers and `javascript:` addresses stop running. Workers keep running, a `blob:` or `data:` one too.
 - A Not now ends all asking until the page's last document closes: a later `orivon.use` resolves `null` for
@@ -627,7 +628,12 @@ if (net) {
   after the person revoked the grant (the handle stays, its functions fail), `'unavailable'` when the
   integration that answered has gone, cannot answer now or answers something that breaks the shape the standard
   defines (the browser then asks the next provider), and `'timeout'` when the
-  deadline the browser set for that function passed. A page cannot lengthen a deadline.
+  deadline the browser set for that function passed. A page cannot lengthen a deadline. A function of an Account
+  that declares no deadline has none: the browser sets no time for a call of it, and neither does the page's side of the call
+  (it sends a call with no time only for a function its code lists as having no deadline, and the browser applies a function's
+  own deadline whatever the page sent), so the call ends only when the Account answers or refuses, the page cancels it, the
+  person ends it (Cancel on the sheet that shows it, which refuses it as Reject does, or taking the grant back) or the browser
+  closes, and it rejects `'timeout'` only when the Account says so. An answer that comes after a Cancel is dropped.
 - A function the standard declares as **streaming** returns a `CodeStream` at once, not a promise: an async
   iterable of items as the provider sends them, a `result` promise of the final value, and `cancel()`. The
   browser checks every item and the final value against the shapes the standard declares. A failure ends the
@@ -652,7 +658,7 @@ if (net) {
 | Codes in one `use` call | 8 |
 | Arguments of one call | 1 MiB |
 | Result of one call | 4 MiB |
-| Time one call may take | 60 s |
+| Time one call may take, for a function that has a deadline | 60 s |
 | Calls in flight per code | 16 |
 | Wait between two items of a stream | 60 s |
 | Time one stream may run | 15 min |
@@ -660,7 +666,7 @@ if (net) {
 | All a stream carries | 16 MiB |
 
 More codes than the first row rejects `'invalid'`; arguments or a result past their byte limit reject
-`'invalid'`; a call past its time rejects `'timeout'`; a call while 16 are in flight on that code rejects
+`'invalid'`; a call past its time rejects `'timeout'` (a function of an Account that declares no deadline has no such time); a call while 16 are in flight on that code rejects
 `'limit'`. A stream is held to its own four rows instead of the time and the result of a call. A call still in
 flight when its group stops being granted (the person switched it off, an Only this time grant ended with the
 visit, or the site was forgotten) is withdrawn: the provider's signal fires and the call rejects `'denied'`, as
@@ -823,12 +829,15 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
   `disconnect` (4900) the loss of the Account that answered. `wallet_revokePermissions` ends the connection and the reads with it.
   What a page is owed is kept per tab, at most one event of each name, and dropped when the tab goes to another document.
   `chainChanged` has no source while the provider serves mainnet alone.
-- **Errors.** A call that fails for the browser's own reason maps to the nearest EIP-1193 error: a Reject, a decline or a closed
+- **Time.** No time of the browser's ends a request: a question waits for the person, and a signature for the person and then the
+  Account, for as long as each takes. The request ends when it is answered, when the page leaves, or when the person presses Cancel (or Escape) on
+  the sheet while the Account works (4001, as a Reject). A read the request makes keeps the deadline of the function that reads it.
+- **Errors.** A call that fails for the browser's own reason maps to the nearest EIP-1193 error: a Reject, a Cancel, a decline or a closed
   question is 4001, too many calls in flight is -32005, a provider that has gone is 4900, and anything else is -32603 with no detail.
 - **No Account.** When no Account answers in the window, `eth_requestAccounts` shows a notice that says why (a private window, no
-  OS keyring, no account) and answers 4001 when the person closes it, or when the time a question is given runs out. A close is
+  OS keyring, no account) and answers 4001 when the person closes it. A close is
   remembered as a Not now would be: a repeated request, and any other ask of the visit, is answered at once with no notice, as in a
-  window with an Account. A notice cut by the clock leaves no mark, as a question cut by it leaves none, so a repeat draws a fresh one. A repeated request while the notice is open joins it.
+  window with an Account. A repeated request while the notice is open joins it.
 - **Another wallet global** is a handler behind another `compat.*` control method, published in the same slot, and is mapped onto
   the codes of its own wallet the same way. The Bitcoin one is below.
 
@@ -858,9 +867,8 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
   shim signs exactly the inputs the page named and the origin was given the address of, writes the wallet's own key origin on them,
   and strips the origins of every other input. An input whose amount cannot be proven (a native SegWit input with no previous
   transaction) is refused, with the previous transaction read from the Bitcoin node when the page left it out.
-- **No Account.** As the Ethereum shim: a connecting request shows a notice that says why and is answered -32000 when the person closes it
-  or the question's time runs out; after a close a repeat is answered -32000 at once, with no notice, and after a cut by the clock it
-  draws a fresh notice.
+- **No Account.** As the Ethereum shim: a connecting request shows a notice that says why and is answered -32000 when the person closes it;
+  after a close a repeat is answered -32000 at once, with no notice.
 
 `window.nostr` (NIP-07) is the second such handler, behind `compat.nostr`, mapped onto `NOSTR_0_1` under the same rules as above:
 
@@ -874,9 +882,8 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
 
 A Reject, a decline, a closed question and a withdrawn grant are all `denied` ("User rejected the request."). Asks are serialised
 per tab and site, so a client that fires several requests at login is answered as one that waited. When no Account answers in the
-window, a request that would ask shows the notice that says why instead, is `denied` when the person closes it or the question's time
-runs out, and a close is remembered as a Not now would be: a repeat is `denied` at once, with no notice. A cut by the clock leaves no
-mark, so a repeat draws a fresh notice.
+window, a request that would ask shows the notice that says why instead, is `denied` when the person closes it,
+and a close is remembered as a Not now would be: a repeat is `denied` at once, with no notice.
 
 ### Compatibility shims: `window.webln` over the payment sheet
 
@@ -923,7 +930,7 @@ and that page, and no other document, has `window.orivonIntegration` (`OrivonInt
 - `net` (`connect`, `connectSecure`, `lookup`) exists only on a type that reaches the network.
 - `provideTunnel(open)` exists only on a `tunnel` integration.
 
-A function the integration provides is handed a context with the depth of the chain, its deadline, a
+A function the integration provides is handed a context with the depth of the chain, its deadline (`Infinity` when its function declares none: never pass it to a timer), a
 signal and a `use` bound to the call it serves, and the arguments the standard defines; never the site, never the request it serves.
 A function the standard declares as streaming returns an async iterable (an async generator is one): each value it yields is an
 item and the value it returns is the final value, and it is read one item at a time as the asker reads; the signal fires and the

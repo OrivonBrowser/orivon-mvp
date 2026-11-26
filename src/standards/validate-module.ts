@@ -118,14 +118,14 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
   for (const name of names) {
     const path = `functions.${name}`
     if (!isUsableName(name)) errors.push(`${path}: not a usable function name`)
-    const fn = strictObject((value as Json)[name], path, ['group', 'args', 'result', 'deadlineMs', 'effect'], ['unmetered'], errors)
+    const fn = strictObject((value as Json)[name], path, ['group', 'args', 'result', 'effect'], ['deadlineMs', 'unmetered'], errors)
     if (fn === null) continue
     const group = typeof fn.group === 'string' ? groups.get(fn.group) : undefined
     if (group === undefined) errors.push(`${path}.group: ${JSON.stringify(fn.group)} is not a group of this module`)
     else used.add(fn.group as string)
     if (!(FUNCTION_EFFECTS as readonly unknown[]).includes(fn.effect)) errors.push(`${path}.effect: must be one of ${FUNCTION_EFFECTS.join(', ')}`)
     const stream = checkResultSpec(fn.result, `${path}.result`, errors)
-    checkWhole(fn.deadlineMs, `${path}.deadlineMs`, 1, stream ? USE_LIMITS.streamIdleMs : USE_LIMITS.maxCallMs, errors)
+    checkDeadline(fn, path, stream, errors)
     const args = checkArgs(fn.args, path, errors)
     argCounts.set(name, { min: args.filter((arg) => arg.optional !== true).length, max: args.length, stream })
     const browserOnly = module.browserOnly === true || group?.browserOnly === true
@@ -135,6 +135,20 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
     if (!used.has(id)) errors.push(`groups.${id}: no function uses this group`)
   }
   checkMetering(groups, value as Json, errors)
+}
+
+/**
+ * The deadline the browser sets for a call: a whole number of milliseconds within the longest a call (or the wait for an item of a stream) may take.
+ * Only a function that reaches an Account, and does not stream, may leave it out: the person at the Account's device sets the time, and the browser sets none.
+ */
+function checkDeadline (fn: Json, path: string, stream: boolean, errors: string[]): void {
+  const left = !Object.hasOwn(fn, 'deadlineMs')
+  if (left && fn.effect === 'account' && !stream) return
+  if (left) {
+    errors.push(`${path}.deadlineMs: required${stream ? ' for a function that streams its result' : ', unless the effect is "account"'}`)
+    return
+  }
+  checkWhole(fn.deadlineMs, `${path}.deadlineMs`, 1, stream ? USE_LIMITS.streamIdleMs : USE_LIMITS.maxCallMs, errors)
 }
 
 /** Checks what a function answers, a type or a stream of one type that ends with another; whether it streams. */

@@ -7,7 +7,7 @@ import type { CryptoOperation, SigningSource } from '../../crypto.js'
 import { nostrEventDigest } from '../../sign-payloads/nostr.js'
 import { MNEMONIC, kindOf, LEDGER, descriptor, ECDSA } from '../../tests/fixtures.js'
 import { signSchnorr } from '../../keys/secp256k1.js'
-import { createNostrCrypto, finishNostrCipher, NIP06_LABEL, NIP06_TEMPLATE, nip06List, NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrKeyAnswer, prepareNostrCipher } from '../nostr-crypto.js'
+import { createNostrCrypto, finishNostrCipher, NIP06_LABEL, NIP06_TEMPLATE, nip06List, NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrAnswerHolds, nostrKeyAnswer, prepareNostrCipher } from '../nostr-crypto.js'
 import table from '../nostr-vectors.json'
 import { hexOf } from '../npub.js'
 
@@ -133,6 +133,23 @@ describe('signing an event', () => {
       expect(await crypto.finish(operation, prepared.carry, signature)).toEqual({ ok: false, reason: 'failed' })
     }
     expect((await crypto.finish(operation, prepared.carry, good)).ok).toBe(true)
+  })
+
+  it('judges an answer by one check, which is the wallet\'s too: the Schnorr signature of the event\'s id under the key, and nothing else', async () => {
+    const operation = sign()
+    const prepared = await crypto.prepare(operation, from())
+    if (!prepared.ok) throw new Error('refused')
+    const digest = await nostrEventDigest(prepared.request.payload, PUBKEY)
+    const good = signSchnorr(digest ?? new Uint8Array(), KEY)
+    const secondKey = hexToBytes(second?.privateKey ?? '')
+    const signedByOther = signSchnorr(digest ?? new Uint8Array(), secondKey)
+    expect(await nostrAnswerHolds(prepared.request.payload, PUBKEY, good)).toBe(true)
+    for (const bad of [signedByOther, good.slice(1), new Uint8Array(64), good.subarray(0, 63), new Uint8Array([...good, 0]), new Uint8Array(256 * 1024), new Uint8Array()]) {
+      expect(await nostrAnswerHolds(prepared.request.payload, PUBKEY, bad)).toBe(false)
+    }
+    expect(await nostrAnswerHolds(prepared.request.payload, hexToBytes(second?.xOnlyPublicKey ?? ''), good)).toBe(false)
+    expect(await nostrAnswerHolds(new TextEncoder().encode('{}'), PUBKEY, good)).toBe(false)
+    expect(await nostrAnswerHolds(prepared.request.payload, PUBKEY.slice(1), good)).toBe(false)
   })
 
   it('finishes only from the carry it wrote', async () => {

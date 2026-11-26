@@ -265,6 +265,20 @@ export async function pressReject (page: Page): Promise<void> {
   }
 }
 
+/** Whether the sheet is in the phase that waits for the Account and offers Cancel, with its guard over. */
+export async function cancelOffered (sheet: Page): Promise<boolean> {
+  return await sheet.evaluate(() => document.querySelector('.cs-waiting .cs-cancel') !== null && document.querySelector('.arming') === null).catch(() => false)
+}
+
+/** Presses Cancel while the Account works. The sheet may be gone by the time the click settles. */
+export async function pressCancel (sheet: Page): Promise<void> {
+  try {
+    await sheet.locator('.cs-cancel').click({ timeout: 5_000 })
+  } catch (error) {
+    if (!gone(error)) throw error
+  }
+}
+
 /** One press of Confirm, however many the sheet wants: true once a second press is owed. */
 export async function pressConfirmOnce (page: Page): Promise<void> {
   await page.locator('.cs-confirm').click({ timeout: 10_000 })

@@ -1,20 +1,20 @@
 # `src/wallet/btc/`: the Bitcoin Crypto, and what a person confirms before it signs
 
 **What lives here.** Everything `BTC_0_1` needs that is not the key layer. `btc-crypto.ts` is the Crypto (`createBtcCrypto`):
-it turns a public key into a native SegWit or Taproot address, a site's call into the request an Account signs, and the
-signature back into the answer. It holds no key. `btc-build.ts` builds a payment from the coins a site lists (those at its receive address and its change address, and for the payments caller alone those at the receive addresses of the indexes it was given; `buildableCoins` is the largest coins of a list that one build can prove and fit, which the payments count so they count no coin the build cannot prove or fit; `selectSpend` is the coin selection of that build with no coins read, which the payments planner and executor ask whether an amount and its fee fit), `coin-select.ts`
+it turns a public key into a native SegWit or Taproot address, a site's call into the request an Account signs, and what the
+Account answered into the result, after judging it (`psbt-answer.ts`, `own-scripts.ts`; why: [`DESIGN.md`](DESIGN.md)). It holds no key. `answer-checks.ts` checks an answer to each payload type, whoever finishes the request (`../answer-check.ts`): it reads the pinned keys, never a Crypto's `carry`, says whose a refusal is, and gives back the request's PSBT or refund with only checked signatures. `btc-build.ts` builds a payment from the coins a site lists (those at its receive address and its change address, and for the payments caller alone those at the receive addresses of the indexes it was given; `buildableCoins` is the largest coins of a list that one build can prove and fit, the only ones the payments count; `selectSpend` is the coin selection of that build with no coins read, which the payments planner and executor ask whether an amount and its fee fit), `coin-select.ts`
 chooses the coins, `btc-address-lists.ts` is the six Address lists (BIP-84 and BIP-86, on mainnet, testnet and regtest, and the Taproot list that sits beside each), and
 `btc-signed.ts` reads a finished transaction back (its id and outputs), so a payment can check what was signed against what was confirmed. `btc-address.ts` and `btc-paths.ts` read and write addresses and derivation paths without throwing. `psbt-inspect.ts` is the
 one reader of a PSBT in the wallet, and `psbt-screen.ts` is what a page's PSBT is put through before it is signed for a page: it leaves the signer the inputs the page named and the site was given the address of, and takes the key origins off the rest. `btc-decoder.ts` is the decoder of `BTC_0_1`: the facts of a payment or a message request.
-`swap-refund.ts` builds, reads and finishes the one transaction that takes a Lightning swap's lockup back through its time-locked leaf, and `swap-spend.ts` reads how a transaction spent that lockup (the claim leaf, which shows the preimage, or the refund leaf). `bip322.ts` and `message-frame.ts` sign and verify BIP-322 simple message signatures and frame the request for the Account.
+`swap-refund.ts` builds, reads and finishes the one transaction that takes a Lightning swap's lockup back through its time-locked leaf, and `swap-spend.ts` reads how a transaction spent that lockup (the claim leaf, which shows the preimage, or the refund leaf). `bip322.ts`, `bip137.ts` and `message-frame.ts` sign, verify and frame the two message formats: BIP-322 simple, and BIP-137 for P2PKH, P2SH-P2WPKH and P2WPKH keys.
 `conformance.ts` presents the Crypto as the implementation the module's behaviour vectors run against. `btc-vectors.json` is the
 table of published values the code must reproduce; `scripts/vectors/btc-vectors.mjs` recomputes it with `node:crypto` alone.
 The handler that signs is [`../sign-payloads/btc.ts`](../sign-payloads/btc.ts), the module is
 [`../../standards/official/btc-0-1.json`](../../standards/official/btc-0-1.json).
 
 **What it depends on.** `@scure/btc-signer`, `@scure/base`, `@noble/hashes` and `@noble/curves`, as exact direct dependencies of
-`package.json`, and the types of [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts) and
-[`../address-list.ts`](../address-list.ts). `../sign-payloads/btc.ts` also depends on [`../keys/secp256k1.ts`](../keys/README.md).
+`package.json`, and the types of [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts),
+[`../address-list.ts`](../address-list.ts) and [`../answer-verdict.ts`](../answer-verdict.ts). `../sign-payloads/btc.ts` also depends on [`../keys/secp256k1.ts`](../keys/README.md).
 
 **What it must never import.** `electron`, `node:*`, `src/main/`, `src/broker/`, `src/preload/`, or anything that opens a
 connection. What a build reads from the network (`getTransaction`) and from the Account (`publicKey`) is passed in as functions,

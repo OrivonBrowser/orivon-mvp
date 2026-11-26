@@ -1,12 +1,13 @@
 // The closure the isolated world hands the installer: it asks main over `compat.nostr`, and it never rejects, because an error
 // thrown over `contextBridge` arrives without its `code`.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_BUDGET } from '../../main/channels.js'
 
 const sent = vi.hoisted(() => ({ calls: [] as Array<{ method: string, payload: unknown, timeoutMs: number }>, answer: undefined as unknown, failure: undefined as unknown }))
 
 vi.mock('electron', () => ({ contextBridge: {} }))
-vi.mock('../surface/control-call.js', () => ({
-  TIMEOUT_MS: { compat: 240_000 },
+vi.mock('../surface/control-call.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../surface/control-call.js')>(),
   call: async (method: string, payload: unknown, timeoutMs: number) => {
     sent.calls.push({ method, payload, timeoutMs })
     if (sent.failure !== undefined) throw sent.failure
@@ -23,15 +24,14 @@ beforeEach(() => {
 })
 
 describe('the request closure', () => {
-  it('sends the method and params over compat.nostr with a budget above the question and the signature', async () => {
+  it('sends the method and params over compat.nostr with no budget of the page, so an Account that takes as long as it needs is waited for', async () => {
     sent.answer = { ok: true, result: 'key' }
     expect(await nostrRequestBridge('getPublicKey', undefined)).toEqual({ ok: true, result: 'key' })
     expect(await nostrRequestBridge('signEvent', [{ kind: 1 }])).toEqual({ ok: true, result: 'key' })
     expect(sent.calls).toEqual([
-      { method: 'compat.nostr', payload: { method: 'getPublicKey' }, timeoutMs: 240_000 },
-      { method: 'compat.nostr', payload: { method: 'signEvent', params: [{ kind: 1 }] }, timeoutMs: 240_000 }
+      { method: 'compat.nostr', payload: { method: 'getPublicKey' }, timeoutMs: NO_BUDGET },
+      { method: 'compat.nostr', payload: { method: 'signEvent', params: [{ kind: 1 }] }, timeoutMs: NO_BUDGET }
     ])
-    expect(240_000).toBeGreaterThan(130_000 + 65_000)
   })
 
   it('hands a reply that carries an error code through as data', async () => {

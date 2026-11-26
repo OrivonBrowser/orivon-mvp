@@ -76,7 +76,7 @@ lower-case hexadecimal digits.
 
 | Type | Supplies | Members beyond the common ones | Default hosting |
 |---|---|---|---|
-| `account` | Key holding and signing | `descriptors` (required), `hid?` | `page` |
+| `account` | Key holding and signing | `descriptors` (required), `hid?`, `camera?` | `page` |
 | `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
 | `address-list` | Addresses for a crypto code | `codes` | `page` |
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
@@ -103,7 +103,56 @@ An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`
 the key is held elsewhere) and `context` (`chain?`, `network?`, `maxPayloadSize`). Its `hid` lists
 the USB devices it may be offered, each a filter written as for `Capabilities.devices.hid`
 (`vendorId`, and `productId`, `usagePage` and `usage` to narrow it), which is a grant of its own;
-each device is still asked.
+each device is still asked. Its `camera`, which is `true` or left out, asks for the camera as a grant of
+its own: the panel of the Account, in a signing sheet or in the Account's setup, may read what it is
+shown (a code on another screen, for an Account whose device shows and reads QR codes), and nothing else
+of the Account can. An Account that declares it keeps every key `here` or on a `device`, uses no code and
+reaches no network, so what the camera shows has no way out; it may declare `hid` as well. The install
+question has a row for it, `Use the camera in its panel`, at the risk an app's `media.camera` row has,
+which the person can switch off on the Account's page and keep the Account; an update that starts
+declaring it asks again, and one that stops drops the row. A private window's copy loses the row when the
+profile's does. What the camera is answered at run time is in
+[`ADR-TBD`](../decisions/ADR-TBD-an-account-that-reaches-no-network-may-use-the-camera-in-its-panel.md).
+
+An Account is asked to sign with `accountOperate(accountId, request)`, and answers `{ ok: true, signature }` or a reason. `request`
+holds `scheme`, `path`, `payloadType`, `payload`, `context` (`chain?`, `network?`) and, for a Bitcoin payment, `ownIndexes?`: at most 100
+receive indexes of the account the path is in, beside the path's own, whose coins the payment spends. The Account derives the key at
+each of them and signs an input there only when that is the key the input pays to. It is asked only for what its descriptors list: a
+scheme and a key list with `sign`, and a payload within `maxPayloadSize`. It is asked for the key at the path first (`accountGetKey`),
+and the first key it gives for a path is the one every later answer for it is held to. The payload types, and what the wallet checks
+the answer by:
+
+| `payloadType` | Scheme | `payload` | What the Account answers |
+|---|---|---|---|
+| `eth-transaction`, `eth-personal-message`, `eth-typed-data` | ECDSA | One byte naming the kind (1, 2, 3), then the unsigned EIP-1559 or EIP-155 transaction, the message (EIP-191), or the EIP-712 typed data as JSON | 65 bytes: r, s, then the recovery id 0 or 1, by the key whose address the call was made for |
+| `nostr-event` | Schnorr | The unsigned event `{ created_at, kind, tags, content }` as JSON | 64 bytes: BIP-340 over the event's NIP-01 id, with the public key of the key at the path |
+| `digest-ecdsa`, `digest-schnorr` | ECDSA, Schnorr | 32 bytes, for a path no coin of Orivon's own lists or holds back (Bitcoin's BIP-44 and BIP-49 accounts, `m/44'/0'`, `m/44'/1'`, `m/49'/0'` and `m/49'/1'`, are held back) | 65 bytes (r, s, recovery id) or 64 bytes (BIP-340) over exactly those 32 bytes |
+| `btc-psbt` | ECDSA under `m/84'`, Schnorr under `m/86'` | A version 0 PSBT with the amount of every input proven | The same PSBT with a signature on each input of the person's own that the Account was asked to sign: for P2WPKH a witness of a DER signature with SIGHASH_ALL and the key, for Taproot a key-path signature of 64 bytes (the default hash type) or 65 (SIGHASH_ALL). The wallet reads the signatures from it and writes only those that verify into its own copy |
+| `btc-bip322` | ECDSA or Schnorr | The address, a line feed (`0x0a`), the message | The BIP-322 simple signature: the consensus encoding of the witness stack |
+| `btc-bip137` | ECDSA | The address, a line feed (`0x0a`), the message. The address is P2PKH, P2SH-wrapped P2WPKH or P2WPKH, and the path is the BIP-44, BIP-49 or BIP-84 key of the same type, on the address's own network | The Bitcoin Core `signmessage` format: 65 bytes, a header, then r and s with the lower S, over the double SHA-256 of the length-prefixed `Bitcoin Signed Message:` line and the length-prefixed message. The header is the recovery id (0 to 3) added to 31 for P2PKH, 35 for P2SH-wrapped P2WPKH or 39 for P2WPKH, and the key those bytes recover must be the one given for the path. A Taproot address has no such signature: answer `unsupported` |
+| `btc-swap-refund` | Schnorr, at the swap refund path | The PSBT that spends a swap's lockup through its refund leaf | The PSBT with the 64-byte BIP-340 signature of the refund as the first item of the input's final witness |
+
+The wallet judges the answer before the person's sheet closes, whoever the Account is, and an answer it judged and refuses is refused in words and
+counted against the Account, as is an answer that is not bytes or is longer than a request may be; each is noted for a report. A request it
+cannot judge (a transaction it cannot read, an input with no amount to sign against, a hash type it signs none of, a key the Account would not give
+when the wallet asked) is refused with the generic words and a note, and counted against nobody. The keys a check reads are the ones the wallet asked the
+Account for once, before the person was asked, never asked again. It reads nothing from a Bitcoin answer but the signatures, so a field an Account adds, or an output it
+changes, never reaches the page. A payload type outside this list is refused. Valid signatures leave an Account some choice (a nonce,
+64 bytes or 65 on Taproot), which no check can close; the half of S of a BIP-322 message is not one, since the wallet hands on the low one.
+
+An Account that signs several requests in one call lists the capability word `sign-many` on the descriptor that serves them, and
+answers `accountOperateMany(accountId, requests)`: `requests` is at most 8 (`MAX_BATCH_REQUESTS`), each shaped as the request of
+`accountOperate`, `ownIndexes?` included, and the answer is `{ ok: true, signatures }` with exactly one signature for each request,
+in the order asked, or `{ ok: false, reason }`. The call is all or none: an Account that cannot sign every request, or whose person
+refuses one of them, answers a reason and no signature, and an answer with any other number of signatures is refused, never read
+as a part. Each request is held to the rules of `accountOperate` alone (the descriptor that serves its scheme and path lists `sign`
+and `sign-many`, its payload fits `maxPayloadSize`, the key at its path is the one the Account first gave), the Account is asked
+for each distinct key once, and it has no deadline, as `accountOperate` has none. An Account whose descriptor lacks the word
+answers `unsupported`, and an Account that does not sign several at once still provides the function, answering `unsupported`.
+The word only says what the Account can do; it is never a reason to list an Account or to prefer one. The wallet asks for a series
+(a site's `sendSeries`, an EthFS node's `signTransactions`) in calls of at most 8 requests and 1 MiB of payloads, and one request at a time of an Account
+that does not offer it, and judges every signature before it keeps any: one that fails ends the series with nothing sent. The reasons are in
+[`ADR-TBD`](../decisions/ADR-TBD-an-account-may-sign-several-requests-in-one-call.md).
 
 An `ai-agent` entry has no members of its own. It is a logic type (section Reach in
 [`integration-hosting.md`](integration-hosting.md)), so it has no network: everything it does outside its own

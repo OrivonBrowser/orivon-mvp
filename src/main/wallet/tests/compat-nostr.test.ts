@@ -32,6 +32,8 @@ interface World {
 
 interface WorldOptions {
   readonly tab?: unknown
+  /** The document in the tab that asked: the page after a reload is another document of the same tab. */
+  readonly document?: unknown
   readonly ask?: (codes: readonly string[], groups: readonly string[], world: World) => Promise<void> | void
   readonly call?: (code: string, fn: string, args: readonly unknown[], world: World) => Promise<unknown> | unknown
   readonly held?: readonly string[]
@@ -67,7 +69,7 @@ function worldOf (options: WorldOptions = {}): World {
     noticeSignal: () => noticeSignal,
     declined: () => declined,
     decline: (codes, groups) => { world.declines.push({ codes, groups }); declined = true },
-    caller: { window: () => undefined, stillOn: () => true, id: options.tab ?? 'tab' },
+    caller: { window: () => undefined, stillOn: () => true, id: options.tab ?? 'tab', ...(options.document === undefined ? {} : { document: options.document }) },
     holds: (code, group) => held.has(`${code}/${group}`),
     ask: async (codes, groups) => {
       world.asks.push({ codes, groups })
@@ -368,6 +370,25 @@ describe('a window with no Account', () => {
     expect(await Promise.all([first, second])).toEqual([refused('denied'), refused('denied')])
     expect(world.holds).toBe(0)
     expect(world.asks).toEqual([])
+  })
+
+  it('does not let a page that replaced the one before join the notice the first left open', async () => {
+    let calls = 0
+    const { handle, noticed } = handlerOf({
+      provided: () => false,
+      notice: async (why, origin) => {
+        calls += 1
+        noticed.push({ reason: why, origin })
+        // The first notice never closes, as one whose provider ignores the end of its call.
+        if (calls === 1) await new Promise<void>(() => {})
+      }
+    })
+    const before = worldOf({ document: 'one' })
+    void handle(ORIGIN, { method: 'getPublicKey' }, before.tools)
+    await settle()
+    const after = worldOf({ document: 'two' })
+    expect(await handle(ORIGIN, { method: 'getPublicKey' }, after.tools)).toEqual(refused('denied'))
+    expect(noticed).toHaveLength(2)
   })
 
   it('shows no notice while another question of the frame is open, as a window with an Account would not', async () => {

@@ -276,11 +276,13 @@ describe('a Bitcoin request', () => {
   it('rates a message proof medium', () => {
     const frame = messagePayload(ownAddress(BIP84(0), 'p2wpkh'), text('prove it'))
     expect(btc(frame, 'btc-bip322').risk).toBe('medium')
+    expect(btc(frame, 'btc-bip137').risk).toBe('medium')
   })
 
   it('does not rate a message as a transaction or a transaction as a message', () => {
     const frame = messagePayload(ownAddress(BIP84(0), 'p2wpkh'), text('prove it'))
     expect(btc(frame, 'btc-psbt').risk).toBe('severe')
     expect(btc(psbt([spend(1_000_000n)], [{ script: stranger, amount: 300_000n }]), 'btc-bip322').risk).toBe('severe')
+    expect(btc(psbt([spend(1_000_000n)], [{ script: stranger, amount: 300_000n }]), 'btc-bip137').risk).toBe('severe')
   })
 })

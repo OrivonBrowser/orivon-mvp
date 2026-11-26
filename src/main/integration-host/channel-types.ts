@@ -43,6 +43,8 @@ export interface ChannelDeps extends ChannelAgentDeps {
   readonly declared: { readonly provides: readonly string[], readonly uses: readonly string[] }
   /** The functions of a code, as the standard names them for the groups the code covers. */
   readonly functionsOf: (code: string) => readonly string[]
+  /** The deadline the standard declares for `fn` of `code`, in milliseconds; undefined for a function of an Account that declares none, which no timer of the browser ends. */
+  readonly deadlineMsOf: (code: string, fn: string) => number | undefined
   /** The module code a provided code belongs to (a profile removed). */
   readonly moduleOf: (code: string) => string | undefined
   readonly strike: (reason: string) => void

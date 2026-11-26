@@ -15,6 +15,7 @@ import {
   planRequest, sameNetwork, SatsRpcError, SERVED, userRejected
 } from '../../wallet/compat/sats-connect.js'
 import type { BitcoinPlan, GivenAddress } from '../../wallet/compat/sats-connect.js'
+import { pageKeyOf } from './compat-page.js'
 import type { ConnectNotes } from './connect-notes.js'
 import type { GivenBitcoin, SiteBitcoin } from './bitcoin-site-addresses.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
@@ -87,7 +88,7 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
   async function givenTo (origin: string, tools: CompatTools): Promise<GivenBitcoin> {
     const answered = await tools.call(ACCOUNTS, 'getAddresses', [])
     const first = Array.isArray(answered) && typeof answered[0] === 'string' ? answered[0] : undefined
-    const given = first === undefined ? null : await deps.site.given(origin)
+    const given = first === undefined ? null : await deps.site.given(origin, tools.abandoned)
     if (given === null || given.addresses[0]?.address !== first) throw userRejected()
     return given
   }
@@ -129,7 +130,7 @@ export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
   }
 
   function joinedConnect (origin: string, tools: CompatTools): Promise<GivenBitcoin> {
-    const tab = tools.caller.id
+    const tab = pageKeyOf(tools.caller)
     if (tab === undefined) return connect(origin, tools)
     const byOrigin = connecting.get(tab) ?? new Map<string, Promise<GivenBitcoin>>()
     connecting.set(tab, byOrigin)

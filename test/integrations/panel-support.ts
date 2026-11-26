@@ -27,14 +27,14 @@ export interface PanelRun {
 export interface SiteOverride { readonly name: string, readonly files: Record<string, string>, readonly appId: string }
 
 /** Launches the shell on a site that offers the fixture Account, installs it and leaves its host stopped. */
-export async function launchPanelSite (options: { readonly scheme?: 'light' | 'dark', readonly keyHeld?: string, readonly panel?: string | null, readonly others?: readonly object[], readonly ids?: readonly string[], readonly site?: SiteOverride } = {}): Promise<PanelRun> {
+export async function launchPanelSite (options: { readonly scheme?: 'light' | 'dark', readonly keyHeld?: string, readonly panel?: string | null, readonly others?: readonly object[], readonly ids?: readonly string[], readonly site?: SiteOverride, readonly args?: readonly string[] } = {}): Promise<PanelRun> {
   const name = options.site?.name ?? PANEL_SITE
   const origin = `https://${name}`
   const files = options.site?.files ?? panelFixtureSiteFiles({ ...(options.keyHeld === undefined ? {} : { keyHeld: options.keyHeld }), ...(options.panel === undefined ? {} : { panel: options.panel }), ...(options.others === undefined ? {} : { others: [...options.others] }) })
   const rig = await startRig({ v1: await withDeclaredTree(files) }, {})
   let app: ElectronApplication | undefined
   try {
-    app = await launchPhase(rig, { names: { [name]: 'v1' }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }) })
+    app = await launchPhase(rig, { names: { [name]: 'v1' }, ...(options.scheme === undefined ? {} : { scheme: options.scheme }), ...(options.args === undefined ? {} : { args: [...options.args] }) })
     await devGrant(app, grantRequest(origin, manifestOf(options.site?.appId ?? 'app.orivon.integrations.panel', options.site?.name ?? 'Panel site')))
     const installed = await seam<{ outcome: string }>(app, 'install', `${origin}/`, options.ids ?? ['ledger'])
     if (installed.outcome !== 'installed') throw new Error(`the Account was not installed: ${JSON.stringify(installed)}`)

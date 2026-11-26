@@ -89,6 +89,8 @@ export interface CodeGrantCaller {
   readonly stillOn: (origin: string) => boolean
   /** An opaque identity for the tab, compared only by `===`. */
   readonly id?: unknown
+  /** An opaque identity for the document now in the tab, new for each document the tab shows and compared only by `===`: a join of calls keyed by it never joins a call of the page before. */
+  readonly document?: unknown
   /** The asking tab's `WebContents`, opaque here: the question is drawn in its panel. */
   readonly contents?: () => unknown
 }
@@ -181,6 +183,8 @@ export interface CodeHandleSpec {
   readonly functions: readonly string[]
   /** The functions among `functions` whose result is a stream, so the handle returns a `CodeStream` for them. Absent when none is. */
   readonly streams?: readonly string[]
+  /** The functions among `functions` that declare no deadline (an Account's, which waits for a person). The page sets no clock of its own on a call to one. Absent when every function has one. */
+  readonly noDeadline?: readonly string[]
 }
 
 /** A call the broker let through. `release` frees its in-flight slot and is safe to call twice. */
@@ -188,7 +192,7 @@ export interface UseAuthorization {
   readonly caller: Principal
   readonly code: string
   readonly fn: string
-  /** Milliseconds since the epoch: now plus the function's own deadline, never more than `USE_LIMITS.maxCallMs`. */
+  /** Milliseconds since the epoch: now plus the function's own deadline, never more than `USE_LIMITS.maxCallMs`; `NO_DEADLINE` (`Infinity`) for a function that declares none. */
   readonly deadlineAt: number
   /** False once the group was revoked, so a result that arrives late can still be refused. */
   stillGranted (): boolean

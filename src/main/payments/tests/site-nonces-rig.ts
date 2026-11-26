@@ -6,6 +6,8 @@ import { readSignedTransaction } from '../../../wallet/eth/eth-signed.js'
 import { ETH_ADDRESS_0, SITE, walletFixture } from '../../wallet/tests/wallet-fixture.js'
 import type { SiteNonceRequest, SiteNonces } from '../../wallet/site-nonces.js'
 import { holdLeg, keyOfLeg } from '../executors/ethereum-holds.js'
+import { AddressHeldError } from '../executors/executor.js'
+import type { RequestHold } from '../executors/executor.js'
 import { createNonceLedger, PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
 import { createSiteNonces } from '../site-nonces.js'
 
@@ -36,6 +38,10 @@ export const claimOf = (address: string, given?: number, series = false): SiteNo
 
 /** Whether `work`, a payment that begins now, is still waiting for the address after a moment. */
 export const waits = async (work: Promise<unknown>): Promise<boolean> => await Promise.race([work.then(() => false, () => false), later(30).then(() => true)])
+
+/** The request of a site that nobody has answered which `work`, a payment that begins now, was told holds the address; undefined when it began, or waited, or was told otherwise. */
+export const requestTold = async (work: Promise<unknown>): Promise<RequestHold | undefined> =>
+  await work.then(() => undefined, (error: unknown) => error instanceof AddressHeldError ? error.request : undefined)
 
 /** A clock and a timer that a test moves, so that nothing waits in real time. */
 export function fakeTime (start = 1_000) {

@@ -21,6 +21,8 @@ export interface RequestGrantCaller {
   readonly stillOn: (origin: string) => boolean
   /** An opaque per-tab identity -- `../../main/consent/request-grant.js`'s `DialogCaller.id`, same doc, same reason. */
   readonly id?: unknown
+  /** An opaque identity for the document now in the tab that asked, new for each document, compared only by `===`: `CodeGrantCaller.document`. */
+  readonly document?: unknown
   /** The calling tab's `WebContents`, opaque here: `../../main/consent/request-grant.js`'s `DialogCaller.contents`. */
   readonly contents?: () => unknown
 }
@@ -128,7 +130,7 @@ export interface SchemeCtx {
  * one is made for the origin the transport derived from the sending frame; a handler names no origin, caller or deadline.
  */
 export interface CompatTools {
-  /** Aborts when the page no longer waits for the answer (the request's own budget ran out). */
+  /** Aborts when the page no longer waits for the answer: a budget the page set ran out. A request that sent none (`NO_BUDGET`) never aborts it, and what ends such a request is the person's answer or the page leaving. */
   readonly abandoned: AbortSignal
   /** The tab that asked, for a question or notice drawn in it. */
   readonly caller: CodeGrantCaller
@@ -138,7 +140,7 @@ export interface CompatTools {
   readonly ask: (codes: readonly string[], groups: readonly string[]) => Promise<void>
   /** Takes the frame's one place for an open question, as `ask` does while it waits, for a notice the shim shows in its stead; `limit` while another question holds it. Returns the release. */
   readonly holdQuestion: () => () => void
-  /** The signal a notice shown in a question's stead ends on: the page no longer waits (`abandoned`), or the question's own clock (`COMPAT_ASK_MS`) ran out. */
+  /** The signal a notice shown in a question's stead ends on: the page no longer waits (`abandoned`). No clock of the browser's ends it, as none ends a question. */
   readonly noticeSignal: () => AbortSignal
   /** Whether asking for `codes` and `groups` would draw nothing because the person already answered Not now (for these codes or for the visit) and nothing is granted in full. */
   readonly declined: (codes: readonly string[], groups: readonly string[]) => boolean

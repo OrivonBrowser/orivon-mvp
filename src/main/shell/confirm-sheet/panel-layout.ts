@@ -1,13 +1,17 @@
-// Where an Account's panel may sit inside the confirmation sheet, worked out in main from the spec and the sheet's own bounds. The
-// sheet that carries a panel has a fixed height and fixed bands (the asker and facts at the top, the buttons at the foot), so the
-// panel's rectangle never depends on what the page measured or on text a payload wrote. What the page reports of its body is only
-// narrowed by this, never widened. Pure, no Electron.
+// Where an Account's panel may sit inside the confirmation sheet, worked out in main from the spec, the window and the sheet's own bounds.
+// The sheet that carries a panel is as tall as the window leaves it (between a least and a most height) and has fixed bands (the asker,
+// the facts and the steps of a series at the top, the buttons at the foot); the panel takes every pixel between them. So the panel's rectangle never depends on what
+// the page measured or on text a payload wrote. What the page reports of its body is only narrowed by this, never widened. Pure, no Electron.
 import type { ConfirmSpec } from './confirm-spec.js'
+import type { SeriesBody, SeriesStepView } from './series-body.js'
 import type { PanelBox } from './panel-seam.js'
 
-/** The sheet's width and its fixed height while a panel is drawn, in CSS pixels. */
+/** The sheet's width while a panel is drawn, in CSS pixels. */
 export const PANEL_SHEET_WIDTH = 800
+/** The least height of a sheet that carries a panel, and the height the band of the asker and the facts is worked out on. */
 export const PANEL_SHEET_HEIGHT = 600
+/** The most height it grows to when the window has the room: everything above `PANEL_SHEET_HEIGHT` goes to the panel, so a code the person must scan from the screen fits. */
+export const PANEL_SHEET_MAX_HEIGHT = 820
 /** The sheet's side padding, the row of small caps over the panel, and the foot that holds the buttons. */
 export const SIDE_PX = 18
 export const LABEL_PX = 30
@@ -21,7 +25,7 @@ const AREA_EDGE_PX = 8
 /** The gap kept between the panel and everything the shell draws, taken after the rectangle is rounded inwards. */
 export const GAP_PX = 3
 
-/** What the page lays out, handed to it by main: the fixed rows of the sheet that carries a panel. */
+/** What the page lays out, handed to it by main: the fixed rows of the sheet that carries a panel and the height of the sheet, which follows the window. */
 export interface PanelBands {
   readonly top: number
   readonly label: number
@@ -102,7 +106,39 @@ export function headLines (spec: ConfirmSpec): HeadLines {
 const rowsHeight = (rows: ReadonlyArray<{ readonly label: string, readonly value: string }>, perLine: number): number =>
   rows.reduce((sum, row) => sum + linesOf(`${row.label} ${row.value}`, perLine) * ROW_LINE, 0) + Math.max(0, rows.length - 1) * ROW_GAP
 
-/** How tall the asker and the facts are, from the spec alone: a count of lines at fixed line heights, capped at what leaves the panel its room. */
+// A series carries its steps in the same band, under the facts: each is a card with its own padding, a headline, a line for its score and gas limit, its chips and rows,
+// the provider's block, the site's words and its conditions, and the steps are closed by one line of the browser's. The estimate leans high, since the band scrolls when it is short.
+const STEP_PAD = 28
+const STEP_HEADLINE_LINE = 19
+const STEP_HEADLINE_CHARS = 48
+const STEP_META_LINE = 18
+const EXPLAIN_PX = 90
+const SITE_WORDS_CHROME = 36
+const SITE_WORDS_LINE = 18
+const SITE_WORDS_CHARS = 60
+const CHECK_LINE = 17
+const CHECK_CHARS = 80
+const SERIES_CLOSING_PX = 40
+
+function stepHeight (step: SeriesStepView): number {
+  const shell = step.facts.rows.filter((row) => row.payload !== true)
+  const payload = step.facts.rows.filter((row) => row.payload === true)
+  return STEP_PAD + linesOf(step.facts.headline, STEP_HEADLINE_CHARS) * STEP_HEADLINE_LINE + STEP_META_LINE +
+    (step.facts.chips.length === 0 ? 0 : Math.ceil(step.facts.chips.length / CHIPS_PER_ROW) * CHIP_ROW) +
+    (shell.length === 0 ? 0 : rowsHeight(shell, ROW_CHARS)) +
+    (step.explained === undefined ? 0 : EXPLAIN_PX) +
+    (payload.length === 0 ? 0 : PAYLOAD_CHROME + rowsHeight(payload, PAYLOAD_CHARS)) +
+    (step.label === undefined ? 0 : SITE_WORDS_CHROME + linesOf(step.label, SITE_WORDS_CHARS) * SITE_WORDS_LINE) +
+    step.checks.reduce((sum, check) => sum + linesOf(check, CHECK_CHARS) * CHECK_LINE, 0)
+}
+
+/** How tall the title the site gave a series, its steps and the line that closes them are, one under the other. */
+function seriesHeight (body: SeriesBody): number {
+  const title = body.title === undefined ? 0 : SITE_WORDS_CHROME + linesOf(body.title, SITE_WORDS_CHARS) * SITE_WORDS_LINE + BLOCK_GAP
+  return title + body.steps.reduce((sum, step) => sum + stepHeight(step) + BLOCK_GAP, 0) + SERIES_CLOSING_PX
+}
+
+/** How tall the asker and the facts are, and the steps under them when the body is a series, from the spec alone: a count of lines at fixed line heights, capped at what leaves the panel its room. */
 export function topBand (spec: ConfirmSpec): number {
   if (spec.setup === true) return SETUP_TOP_PX
   const who = spec.asker.kind === 'site' ? spec.asker.origin : spec.asker.label
@@ -117,7 +153,7 @@ export function topBand (spec: ConfirmSpec): number {
     (chips.length === 0 ? 0 : BLOCK_GAP + Math.ceil(chips.length / CHIPS_PER_ROW) * CHIP_ROW) +
     (shell.length === 0 ? 0 : BLOCK_GAP + rowsHeight(shell, ROW_CHARS)) +
     (payload.length === 0 ? 0 : BLOCK_GAP + PAYLOAD_CHROME + rowsHeight(payload, PAYLOAD_CHARS))
-  return Math.min(MAX_TOP_PX, head + BLOCK_GAP + facts)
+  return Math.min(MAX_TOP_PX, head + BLOCK_GAP + facts + (spec.body.kind === 'series' ? BLOCK_GAP + seriesHeight(spec.body) : 0))
 }
 
 /** The least height the overlay host gives the sheet, whatever the room: a sliver reads as broken, so the floor wins over a tiny room. */
@@ -125,7 +161,7 @@ export const SHEET_MIN_PX = 260
 
 /**
  * The tallest the sheet that carries no panel may be in a window whose content is `content` tall, with `chrome` of it above the tab area:
- * the room the overlay host leaves a centred view (the area less its edges), at most the sheet's full height and at least the floor. The
+ * the room the overlay host leaves a centred view (the area less its edges), at most `PANEL_SHEET_HEIGHT` and at least the floor. The
  * page bounds the sheet to it, so a long statement scrolls only its rows and the headline, the pill and the two buttons stay in view. It is
  * worked out from the window alone, never from the sheet's own height, which would make the page's size report chase itself.
  */
@@ -134,13 +170,25 @@ export function roomForSheet (content: number, chrome: number): number {
   return Math.round(Math.max(SHEET_MIN_PX, Math.min(PANEL_SHEET_HEIGHT, Number.isFinite(room) ? room : PANEL_SHEET_HEIGHT)))
 }
 
-/** Whether a window whose content is `content` tall, with `chrome` of it above the tab area, leaves the sheet its full height and the room the overlay host keeps to the area's edges. */
+/** Whether a window whose content is `content` tall, with `chrome` of it above the tab area, leaves the sheet its least height and the room the overlay host keeps to the area's edges. */
 export function roomForPanelSheet (content: number, chrome: number): boolean {
   return content - chrome - 2 * AREA_EDGE_PX >= PANEL_SHEET_HEIGHT
 }
 
-export function bandsOf (spec: ConfirmSpec): PanelBands {
-  return { top: topBand(spec), label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT }
+/**
+ * How tall the sheet that carries a panel is in a window whose content is `content` tall, with `chrome` of it above the tab area: the room the
+ * overlay host leaves a centred view, at least `PANEL_SHEET_HEIGHT` and at most `PANEL_SHEET_MAX_HEIGHT`; null when the window leaves less than the
+ * least, so the sheet draws the shell's own body. Like `roomForSheet` it comes from the window alone, never from what the page measured, so a page
+ * that lays itself out to it does not make the height it reports chase itself.
+ */
+export function panelSheetHeight (content: number, chrome: number): number | null {
+  if (!roomForPanelSheet(content, chrome)) return null
+  return Math.round(Math.min(PANEL_SHEET_MAX_HEIGHT, content - chrome - 2 * AREA_EDGE_PX))
+}
+
+/** The bands of a sheet `height` tall (`PANEL_SHEET_HEIGHT` when none is given); the band at the top is the same at every height, so only the panel grows. */
+export function bandsOf (spec: ConfirmSpec, height: number = PANEL_SHEET_HEIGHT): PanelBands {
+  return { top: topBand(spec), label: LABEL_PX, foot: FOOT_PX, height }
 }
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
@@ -154,7 +202,7 @@ const isBox = (value: unknown): value is PanelBox => {
 /**
  * The rectangle, in the window's content pixels, that the panel may take: what the sheet's page reported for its body (CSS pixels, from
  * the sheet's own origin) times the sheet's zoom factor, rounded inwards with a gap, and narrowed to the room between the bands main
- * computed. Null when nothing was reported, when the sheet is not at its full height (its page has not grown yet, or the window has no
+ * computed. Null when nothing was reported, when the sheet is not the height main computed for it (its page has not grown yet, or the window has no
  * room), or when what is left is too small to be a page. `sheet` is the sheet view's bounds as main reads them.
  */
 export function panelRectFor (sheet: PanelBox, reported: unknown, bands: PanelBands, zoom: number): PanelBox | null {

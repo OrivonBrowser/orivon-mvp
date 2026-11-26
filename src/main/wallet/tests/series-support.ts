@@ -85,7 +85,7 @@ export function recordingDoor (options: { readonly replacesAt?: number } = {}): 
       const at = claims.length
       claims.push(request)
       const nonce = request.given ?? await request.latest()
-      return { nonce, ahead: 0, replaces: request.given !== undefined && request.given === options.replacesAt, signed: (raw) => { signed[at] = raw }, unsigned: () => { unsigned.push(at) } }
+      return { nonce, ahead: 0, replaces: request.given !== undefined && request.given === options.replacesAt, signed: (raw) => { signed[at] = raw }, confirmed: () => {}, unsigned: () => { unsigned.push(at) } }
     },
     sent: (_address, raw, outcome) => { told.push({ raw, outcome }) }
   }

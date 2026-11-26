@@ -80,6 +80,28 @@ describe('a single-press confirmation', () => {
   })
 })
 
+describe('Cancel of the sheet that waits for the Account', () => {
+  it('is ignored until the guard has run since the sheet began to wait, so the press that confirmed cannot also cancel, and answers after it, whatever the keyboard did', () => {
+    const { gate, advance } = setup(true)
+    advance(GUARD_MS)
+    gate.rearm()
+    expect(gate.cancel()).toBe('ignored')
+    advance(GUARD_MS - 1)
+    expect(gate.cancel()).toBe('ignored')
+    advance(1)
+    gate.key({ key: 'Tab', isAutoRepeat: false })
+    expect(gate.cancel()).toBe('answer')
+  })
+
+  it('is ignored on a sheet that was never drawn', () => {
+    const clock = { at: 0 }
+    const gate = createConfirmGate({ now: () => clock.at, doublePress: false })
+    gate.show()
+    clock.at += 5_000
+    expect(gate.cancel()).toBe('ignored')
+  })
+})
+
 describe('a high or severe confirmation needs two presses', () => {
   const armed = () => {
     const made = setup(true)

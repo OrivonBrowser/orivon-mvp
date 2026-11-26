@@ -13,7 +13,8 @@ import { integrationHid, markIntegrationSession } from '../sessions/integration-
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { createHostHandler, sealVerdict } from './host-handler.js'
 import type { HostSource } from './host-handler.js'
-import { panelStripFor } from './hid-panel-route.js'
+import { placedPanelOfFrame } from './hid-panel-route.js'
+import { cameraCheckAllowed, cameraRequestAllowed } from './panel-camera.js'
 import { partitionOfKind } from './host-partition.js'
 import type { HostKind } from './host-partition.js'
 
@@ -40,6 +41,8 @@ export interface HostSessionSpec {
   readonly kind?: HostKind
   /** The session answers USB device questions for this integration, from the person's record of what it was granted. Every other session denies every device. */
   readonly devices?: boolean
+  /** The session answers the camera for the panel of this integration, from the same record. Every other session denies every `media` question. */
+  readonly camera?: boolean
 }
 
 const sealedFor = new WeakMap<Session, string>()
@@ -88,7 +91,7 @@ export async function assertHostConfined (target: Session, tunnelOf: TunnelOf): 
 
 function denyEverything (target: Session): void {
   // The device handler too: the gate answers it from the origin alone, so the host would be given a device a tab was. A host that holds
-  // the device grant gets handlers of its own after this (`answerDevices`).
+  // a grant gets handlers of its own after this (`answerGrants`).
   target.setDevicePermissionHandler(() => false)
   target.setPermissionCheckHandler(() => false)
   target.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false) })
@@ -96,14 +99,34 @@ function denyEverything (target: Session): void {
   target.on('will-download', (event) => { event.preventDefault() })
 }
 
+/** A question the code behind a permission handler fails to answer is answered no, so a fault never grants and never leaves the call pending. */
+function noOnFailure (decide: () => boolean): boolean {
+  try {
+    return decide()
+  } catch (error) {
+    console.error('[orivon][integration-host] a permission question failed and was refused:', error)
+    return false
+  }
+}
+
 /**
- * Hands the session's `hid` check and device questions to the device feature, which answers for the principal of this session alone and
- * only for the integration's own origin: the handlers close over the principal, so nothing the session's pages say can name another.
+ * Hands the session's `hid` and `media` questions to the code that answers for the principal of this session alone and only for the
+ * integration's own origin: the handlers close over the principal, so nothing the session's pages say can name another. The `hid` check
+ * and the device handler go to the device feature, `media` to `panel-camera.ts`; every other permission is refused as before.
  */
-function answerDevices (target: Session, origin: string, principal: string): void {
-  target.setDevicePermissionHandler((details) => details.deviceType === 'hid' && originFromUrl(details.origin) === origin && integrationHid()?.devicePermission(principal, details.device) === true)
-  target.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) =>
-    permission === 'hid' && originFromUrl(requestingOrigin) === origin && (details.embeddingOrigin === undefined || originFromUrl(details.embeddingOrigin) === origin) && integrationHid()?.mayUse(principal) === true)
+function answerGrants (target: Session, origin: string, principal: string, answers: { readonly devices: boolean, readonly camera: boolean }): void {
+  if (answers.devices) {
+    target.setDevicePermissionHandler((details) => details.deviceType === 'hid' && originFromUrl(details.origin) === origin && integrationHid()?.devicePermission(principal, details.device) === true)
+  }
+  target.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
+    if (permission === 'media') return answers.camera && noOnFailure(() => cameraCheckAllowed(principal, origin, contents, requestingOrigin, details))
+    return answers.devices && permission === 'hid' && originFromUrl(requestingOrigin) === origin && (details.embeddingOrigin === undefined || originFromUrl(details.embeddingOrigin) === origin) && integrationHid()?.mayUse(principal) === true
+  })
+  if (answers.camera) {
+    target.setPermissionRequestHandler((contents, permission, callback, details) => {
+      callback(permission === 'media' && noOnFailure(() => cameraRequestAllowed(principal, origin, contents, details)))
+    })
+  }
 }
 
 /** Whether each session's latest start gave it device questions; its listeners read this when an event comes, so the latest start decides. */
@@ -120,7 +143,7 @@ function answerSelections (target: Session, principal: string, devices: boolean)
   target.on('select-hid-device', (event, details, callback) => {
     event.preventDefault()
     const hid = integrationHid()
-    const strip = answersDevices.get(target) === true ? panelStripFor(details.frame) : undefined
+    const strip = answersDevices.get(target) === true ? placedPanelOfFrame(details.frame)?.strip : undefined
     if (hid === undefined || strip === undefined) { callback(''); return }
     hid.select(principal, details.deviceList, strip).then((deviceId) => { callback(deviceId) }, (error: unknown) => {
       console.error('[orivon][integration-host] the device question failed:', error)
@@ -154,7 +177,8 @@ export async function serveHostBundle (target: Session, source: HostSource, orig
 export async function openHostSession (spec: HostSessionSpec): Promise<Session> {
   const partition = partitionOfKind(spec.kind ?? 'installed', spec.origin, spec.declarationId)
   if (partition === null) throw new Error('not a declaration an integration host can be made for')
-  return await openSealedSession(partition, { ...spec, devices: (spec.kind ?? 'installed') === 'installed' })
+  const installed = (spec.kind ?? 'installed') === 'installed'
+  return await openSealedSession(partition, { ...spec, devices: installed, camera: installed })
 }
 
 /** `openHostSession` for the session named `partition`, which the caller derived from the declaration: what a tab that shows an integration's own page is given. */
@@ -166,7 +190,7 @@ export async function openSealedSession (partition: string, spec: HostSessionSpe
   installSeal(target, spec.origin)
   markIntegrationSession(target, principal)
   denyEverything(target)
-  if (spec.devices === true) answerDevices(target, spec.origin, principal)
+  if (spec.devices === true || spec.camera === true) answerGrants(target, spec.origin, principal, { devices: spec.devices === true, camera: spec.camera === true })
   answerSelections(target, principal, spec.devices === true)
   silenceSpellcheck(target)
   await confineHostSession(target, spec.tunnelOf)

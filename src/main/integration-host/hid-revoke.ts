@@ -1,10 +1,11 @@
-// What taking an Account's device grant away does to what the grant opened. A device the host or the panel already holds open stays
-// usable after the handler starts answering no (the handler is asked when a device is listed or opened, not on each report), so the
-// ends are the page's own: the panel is closed and the host leaves, and a later start finds no device approved. No Electron.
+// What taking an Account's device or camera grant away does to what the grant opened. A device the host or the panel already holds open stays
+// usable after the handler starts answering no (the handler is asked when a device is listed or opened, not on each report), and a camera
+// already running keeps running, so the ends are the page's own: the panel is closed and the host leaves, and a later start finds no
+// device approved. One revocation reads one grant: `holding` names who has it. No Electron.
 import type { Principal } from '../../broker/policy/principal.js'
 
 export interface HidRevocationDeps {
-  /** The integrations that hold their device grant now. */
+  /** The integrations that hold the grant now. */
   readonly holding: () => Iterable<Principal>
   /** Ends what `principal` has open: its panels, and its host, whose session keeps what it stored. Never throws. */
   readonly end: (principal: Principal) => void

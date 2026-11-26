@@ -60,15 +60,17 @@ type ReadWithBody = PageFetchResult & { readonly body: ReadableStream<Uint8Array
 
 /**
  * Wires the body of a read to a port and hands the port to the sending frame. From the moment the slot holds the body, a
- * revoked grant, an ended session, the body's own end or failure, and the page closing its side each end it the same way:
- * the pump stops (the page is told why, unless it left), the read is aborted, the port closes and the place is freed.
+ * revoked grant, an ended session, the body's own end or failure, the page closing its side and the page's document ending
+ * (`gone`: a reload, a crash or the tab closing) each end it the same way: the pump stops (the page is told why, unless it
+ * left), the read is aborted, the port closes and the place is freed.
  */
 async function carryBody (
   read: ReadWithBody,
   slot: FetchSlot,
   origin: string,
   event: ControlEvent,
-  transport: PortTransport
+  transport: PortTransport,
+  gone: AbortSignal
 ): Promise<string> {
   const id = newBodyId()
   const pair = transport.createPortPair()
@@ -98,7 +100,13 @@ async function carryBody (
     onStreamFailed: () => { slot.release() },
     onStreamEnded: () => { slot.release() }
   })
+  // The document that was handed the port ending is the page leaving, whether or not the port reports its other end closing.
+  const left = (): void => {
+    pageLeft = true
+    slot.release()
+  }
   const end = (reason: CloseReason): void => {
+    gone.removeEventListener('abort', left)
     pump.stop(endCodeOf(reason))
     read.abort()
     closePort()
@@ -106,6 +114,8 @@ async function carryBody (
 
   // Refuses 'revoked' when the grant went while the head was on its way, after stopping what was just built.
   slot.attach(end)
+  if (gone.aborted) left()
+  else gone.addEventListener('abort', left, { once: true })
 
   // Only a page's credit is read: a body has no write half, so anything else a hostile page sends on this port is ignored.
   pair.port1.onMessage((raw) => {
@@ -182,7 +192,7 @@ async function openRead (
       return { ...descriptor, hasBody: false }
     }
     try {
-      const id = await carryBody({ ...read, body }, slot, origin, event, transport)
+      const id = await carryBody({ ...read, body }, slot, origin, event, transport, gone)
       bodyHeld = true
       return { id, ...descriptor, hasBody: true }
     } catch (error) {

@@ -7,6 +7,11 @@ import { bytes, hexOf } from '../standards/builtin-providers/eth-values.js'
 /** How long one read may take, within what the call has left. */
 const READ_MS = 15_000
 
+/** The time one read of the light client is given at `at`: what the call has left, never over `READ_MS`; a call that has no deadline gives it `READ_MS`. */
+export function readMs (deadlineAt: number, at: number): number {
+  return Math.max(1, Math.min(READ_MS, deadlineAt - at))
+}
+
 export interface ChainReaderDeps {
   readonly provenRead: (fn: string, args: readonly unknown[], options: ProvenReadOptions) => Promise<ProvenRead>
   readonly now: () => number
@@ -32,7 +37,7 @@ export function chainReader (deps: ChainReaderDeps): ChainRead {
   let first: Promise<unknown> | undefined
   return async ({ to, data, from }) => {
     if (first !== undefined) await first.catch(() => undefined)
-    const deadlineMs = Math.max(1, Math.min(READ_MS, deps.deadlineAt - deps.now()))
+    const deadlineMs = readMs(deps.deadlineAt, deps.now())
     const asked = deps.provenRead('call', [{ to, data: bytes(data), ...(from === undefined ? {} : { from }) }, block, { ccipRead: false }], { caller: NAMES_PRINCIPAL, onBehalfOf: deps.root, signal: deps.signal, deadlineMs })
     if (block === 'latest') first ??= asked
     const answer = await asked

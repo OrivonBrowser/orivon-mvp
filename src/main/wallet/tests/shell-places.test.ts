@@ -21,6 +21,22 @@ const contentsAt = (url: string, origin = new URL(url, 'null:').origin): FakeCon
 
 const places = shellPlaces({ findTab: () => null }).places
 
+describe('whether the tab that holds some contents is the one in front of its window', () => {
+  const windowWith = (activeTabId: string | null) => ({ tabs: { getState: () => ({ activeTabId }) } })
+
+  it('is yes for the active tab of its window and no for any other tab of it', () => {
+    const contents = contentsAt('https://shop.example/')
+    const found = (activeTabId: string | null) => shellPlaces({ findTab: () => ({ window: windowWith(activeTabId) as never, tabId: 'tab-2' }) }).places
+    expect(found('tab-2').inFront?.(contents)).toBe(true)
+    expect(found('tab-1').inFront?.(contents)).toBe(false)
+    expect(found(null).inFront?.(contents)).toBe(false)
+  })
+
+  it('is yes for contents that are in no tab, which have no sheet that waits behind another', () => {
+    expect(places.inFront?.(contentsAt('https://shop.example/'))).toBe(true)
+  })
+})
+
 describe('the wallet page\'s tab, asked whether it is still where the own send was asked', () => {
   it('is true while the main frame shows the wallet page, whatever path of it', () => {
     for (const url of ['orivon://wallet', 'orivon://wallet/', 'orivon://wallet/activity', 'orivon://wallet/activity?tab=sends#top', 'ORIVON://Wallet/send']) {

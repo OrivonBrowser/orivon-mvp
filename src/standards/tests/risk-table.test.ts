@@ -4,7 +4,7 @@ import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/i
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
 import { protocolReachOf } from '../net-need.js'
-import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, CAMERA_GRANT_ID, cameraAccessRow, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -323,5 +323,17 @@ describe('hidAccessRow', () => {
     const many = Array.from({ length: 9 }, (_, index) => ({ vendorId: 0x1200 + index }))
     expect(hidAccessRow(many).words).toMatch(/ and \d+ more$/)
     expect(hidAccessRow([]).words).toBe('Use USB devices')
+  })
+})
+
+describe('cameraAccessRow', () => {
+  it('has the risk an app\'s camera row has, and words that say where the camera may be used', () => {
+    expect(CAMERA_GRANT_ID).toBe('camera')
+    expect(cameraAccessRow()).toEqual({ risk: capabilityRisk('media.camera', []), words: 'Use the camera in its panel' })
+    expect(isBroadRisk(cameraAccessRow().risk)).toBe(false)
+  })
+
+  it('writes plain ASCII, as every row of the prompt does', () => {
+    expect(cameraAccessRow().words).toMatch(/^[\x20-\x7e]+$/)
   })
 })

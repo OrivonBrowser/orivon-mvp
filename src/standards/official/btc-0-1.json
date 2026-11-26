@@ -208,7 +208,6 @@
           }
         }
       },
-      "deadlineMs": 60000,
       "effect": "account"
     },
     "signMessage": {
@@ -226,7 +225,6 @@
         "kind": "string",
         "maxLength": 1024
       },
-      "deadlineMs": 60000,
       "effect": "account"
     },
     "swapRefundKey": {
@@ -291,7 +289,6 @@
           }
         }
       },
-      "deadlineMs": 60000,
       "effect": "account"
     }
   },

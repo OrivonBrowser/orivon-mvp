@@ -32,6 +32,17 @@ export type ControlMethod =
   | 'pay.request' | 'pay.status'
   | 'compat.ethereum' | 'compat.awaitEvent' | 'compat.bitcoin' | 'compat.nostr' | 'compat.webln'
 
+/**
+ * The methods whose request may carry no budget of the page's (`NO_BUDGET`, ../../main/channels.ts): each waits for the person or for a wallet, and the broker
+ * ends it by what it knows. A question ends when the person answers it or the page leaves; a handle call ends at the deadline of its function, or, for a function
+ * that has none, when its Account answers, the page withdraws it or its grant is taken back. A stream, a long poll, a dial, a file or a capability grant keeps
+ * the bound it has.
+ */
+export function mayCarryNoBudget (method: string): boolean {
+  return method === 'use.request' || method === 'use.call' || method === 'pay.request' ||
+    method === 'compat.ethereum' || method === 'compat.bitcoin' || method === 'compat.nostr' || method === 'compat.webln'
+}
+
 export function isControlMethod (method: string): method is ControlMethod {
   return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
     method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' ||

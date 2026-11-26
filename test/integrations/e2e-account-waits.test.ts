@@ -1,0 +1,310 @@
+// A wallet call that an Account takes its time over, in the real shell. The browser puts no time of its own on it: an installed Account that answers
+// more than a minute after the person confirmed (longer than any call that has a deadline may take) gives the page its signature and is not marked
+// failing; and while the Account works the sheet offers Cancel (Escape does the same), which refuses the page as Reject does (error 4001 for
+// `window.ethereum`, `denied` for `window.nostr`), tells the Account's own page that the call is over, and closes the sheet. A signature the Account
+// gives after that is neither passed on nor logged as signed, and the same signature given in time is the page's answer.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-waits.test.ts
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { cancelOffered, confirmGone, pressCancel, pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
+import { signingLog } from '../support/wallet-send-pays-support.js'
+import { runCode } from './code-support.js'
+import type { AppServer, CodeRun } from './code-support.js'
+import { allowOnThisSite, refused, request } from './ethereum-support.js'
+import type { Dapp } from './ethereum-support.js'
+import { lifetimeOf } from './lifetime-support.js'
+import { DECLINED, EVENT, nostr } from './nostr-support.js'
+import type { Where } from './nostr-support.js'
+import { seam } from './channel-support.js'
+import { KEYS_ORIGIN, KEYS_PRINCIPAL, KEYS_SITE, WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, accountState, installFrom, launchAccountRig, misbehave, verifies } from './third-party-account-support.js'
+import type { AccountRun } from './third-party-account-support.js'
+import { DEVICE_ADDRESS, answerOne, answeredOne, askedOne, deviceSigns, giveDeviceKey } from './third-party-account-series-support.js'
+import { registerBareSite, startAppServer } from './use-support.js'
+
+/** An Account that answers this long after it was asked: more than the longest call a deadline allows (60 s), with room to read the sheet at 65 s. */
+const SLOW_ANSWER_MS = 75_000
+const LONGER_THAN_ANY_DEADLINE_MS = 65_000
+/** Where the pictures of the sheet go, for reading what the person sees; nothing is written when the variable is not set. */
+const SHOTS = process.env['ORIVON_SHOTS_DIR']
+
+const servers: AppServer[] = []
+let run: AccountRun
+let app: ElectronApplication
+let chrome: Page
+
+beforeAll(async () => {
+  run = await launchAccountRig()
+  app = run.app
+  chrome = run.chrome
+  await stubNativeDialogs(app)
+}, 180_000)
+
+afterAll(async () => {
+  await Promise.all(servers.map(async (server) => { await server.close() }))
+  await run?.close().catch(() => {})
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+/** Writes a picture of `sheet` for whoever reads the run; the sheet is an overlay page of its own. */
+async function shoot (sheet: Page, name: string): Promise<void> {
+  if (SHOTS === undefined) return
+  mkdirSync(SHOTS, { recursive: true })
+  await sheet.screenshot({ path: join(SHOTS, `${name}.png`) }).catch(() => {})
+}
+
+/** Installs the Account of the site at `origin` unless a case before this one did. */
+async function accountInstalled (origin: string, principal: string): Promise<void> {
+  if ((await seam<{ ok: boolean }>(app, 'start', principal)).ok) return
+  const installed = await installFrom(app, origin, ['keys'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+}
+
+/** Answers the question of a wallet code with the Account of the site `where` picked and Allow on this site, as a person who has two Accounts called alike does. */
+async function allowWith (where: string): Promise<void> {
+  const question = await waitQuestion(app)
+  await question.waitForSelector('.q:not(.arming)')
+  await question.locator('.q .q-option').filter({ hasText: where }).first().click()
+  await answerQuestion(app, 'Allow on this site')
+}
+
+/** How many requests of `type` the Account of `principal` was asked for (`asked`) or told are over (`cancelled`), counted from the start of its host. */
+const countOf = async (principal: string, list: 'asked' | 'cancelled', type: string): Promise<number> => (await accountState(app, principal))[list].filter((each) => each === type).length
+
+/** What the wallet logged of the signatures asked since `from` lines were in the log. */
+const loggedSince = async (from: number): Promise<string[]> => (await signingLog(app)).slice(from).map((line) => line.outcome)
+
+const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed by an Account that takes its time' }
+
+/** What a page call that was started and may still be running tells: whether it ended, and how. */
+interface PageCall<T> {
+  readonly ended: () => Promise<boolean>
+  readonly result: () => Promise<{ readonly ok: true, readonly value: T } | { readonly ok: false, readonly code: string }>
+}
+
+let startedInPage = 0
+
+/**
+ * Starts `fn` in the page as a script the page loaded itself and returns at once; `result` waits for it as long as the test does. The harness's own page call gives up after
+ * 30 seconds, which is shorter than the Account takes here, and a call that ends by its time is exactly what this spec must not do.
+ */
+async function startInPage<T> (server: AppServer, view: Page, fn: (...args: never[]) => Promise<T>, ...args: readonly unknown[]): Promise<PageCall<T>> {
+  const marker = `__accountWaits${String(startedInPage++)}`
+  server.setAsPageScript(`(async () => {
+    try {
+      const fn = (${fn.toString()})
+      window['${marker}'] = { ok: true, value: await fn(${args.map((arg) => JSON.stringify(arg)).join(', ')}) }
+    } catch (error) {
+      window['${marker}'] = { ok: false, code: error && typeof error === 'object' && typeof error.code === 'string' ? error.code : String(error) }
+    }
+  })()`)
+  await view.evaluate(({ url, name }: { url: string, name: string }) => {
+    const script = document.createElement('script')
+    script.src = `${url}?asPage=${encodeURIComponent(name)}`
+    document.head.appendChild(script)
+  }, { url: `${server.origin}/__as-page-script.js`, name: marker })
+  const read = async (): Promise<unknown> => await view.evaluate((name: string) => (window as unknown as Record<string, unknown>)[name], marker)
+  return {
+    ended: async () => (await read()) !== undefined,
+    result: async () => {
+      await view.waitForFunction((name: string) => (window as unknown as Record<string, unknown>)[name] !== undefined, marker, { timeout: SLOW_ANSWER_MS + 60_000, polling: 100 })
+      return await read() as Awaited<ReturnType<PageCall<T>['result']>>
+    }
+  }
+}
+
+it('[app:wallet-call-waits-as-long-as-the-account-takes] gives the page the signature of an Account that answers more than a minute after Confirm, with the sheet waiting and offering Cancel all along, and does not mark the Account failing', async () => {
+  const installed = await installFrom(app, KEYS_ORIGIN, ['keys'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  await accountState(app, KEYS_PRINCIPAL)
+
+  const server = await startAppServer()
+  servers.push(server)
+  await registerBareSite(app, server.origin, 'waits-slow')
+  const view = await visit(app, chrome, `${server.origin}/`)
+  const steps = async (calls: Parameters<typeof runCode>[3]): Promise<CodeRun> => await runCode(server, view, 'NOSTR_0_1', calls, { groups: ['public-key', 'sign'] })
+
+  const connecting = steps([{ fn: 'getPublicKey' }])
+  const question = await waitQuestion(app)
+  await question.waitForSelector('.q:not(.arming)')
+  await question.locator('.q .q-option').filter({ hasText: 'Fixture Keys' }).first().click()
+  await answerQuestion(app, 'Allow on this site')
+  const key = ((await connecting).steps[0] as { value: { hex: string } }).value.hex
+
+  await misbehave(app, KEYS_PRINCIPAL, { holdMs: SLOW_ANSWER_MS })
+  const signing = await startInPage(server, view, async (asked: string, groups: string[], given: unknown) => {
+    const orivon = (window as unknown as { orivon: { use: (code: string, options?: unknown) => Promise<Record<string, (...args: unknown[]) => Promise<unknown>> | null> } }).orivon
+    const handle = await orivon.use(asked, { groups })
+    if (handle === null) throw new Error('the page was given no handle')
+    return await handle['signEvent']?.(given) as { pubkey: string, id: string, sig: string }
+  }, 'NOSTR_0_1', ['public-key', 'sign'], event)
+  const sheet = await waitConfirm(app)
+  expect((await readConfirm(sheet)).payloadRows.join(' ')).toContain('signed by an Account that takes its time')
+  await pressConfirm(sheet)
+  expect(await waitFor(async () => (await accountState(app, KEYS_PRINCIPAL)).asked.length === 1, 30_000), 'the Account was never asked').toBe(true)
+  const asked = Date.now()
+  expect(await waitFor(async () => await cancelOffered(sheet), 20_000), 'the sheet does not offer Cancel while the Account works').toBe(true)
+  await shoot(sheet, 'account-waits-cancel-at-start')
+
+  await delay(LONGER_THAN_ANY_DEADLINE_MS - (Date.now() - asked))
+  expect(await signing.ended(), 'the call ended before the Account answered').toBe(false)
+  expect(await cancelOffered(sheet)).toBe(true)
+  await shoot(sheet, 'account-waits-cancel-after-a-minute')
+
+  const signed = await signing.result()
+  expect(Date.now() - asked).toBeGreaterThanOrEqual(SLOW_ANSWER_MS - 2_000)
+  if (!signed.ok) throw new Error(`the page was refused: ${signed.code}`)
+  expect(signed.value.pubkey).toBe(key)
+  expect(verifies(signed.value.sig, signed.value.id, signed.value.pubkey)).toBe(true)
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+  expect(await lifetimeOf(app, KEYS_PRINCIPAL)).not.toHaveProperty('failing')
+  expect((await accountState(app, KEYS_PRINCIPAL)).cancelled).toEqual([])
+  await misbehave(app, KEYS_PRINCIPAL, { holdMs: 0 })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS + SLOW_ANSWER_MS)
+
+it('[app:wallet-cancel-while-the-account-works] refuses window.nostr\'s signEvent as the person\'s decline when Cancel is pressed after Confirm, and the event the Account signs once it is told the call is over is never passed on', async () => {
+  await accountInstalled(KEYS_ORIGIN, KEYS_PRINCIPAL)
+  await accountState(app, KEYS_PRINCIPAL)
+  const server = await startAppServer()
+  servers.push(server)
+  const where: Where = { server, view: await visit(app, chrome, `${server.origin}/`) }
+
+  // An answer that takes ten minutes: only the person's Cancel ends the call here.
+  await misbehave(app, KEYS_PRINCIPAL, { holdMs: 10 * 60_000 })
+  const operations = (await accountState(app, KEYS_PRINCIPAL)).operations.length
+  const askedBefore = await countOf(KEYS_PRINCIPAL, 'asked', 'nostr-event')
+  const toldBefore = await countOf(KEYS_PRINCIPAL, 'cancelled', 'nostr-event')
+  const logged = (await signingLog(app)).length
+  const signing = nostr(where, 'signEvent', EVENT)
+  await allowWith(KEYS_SITE)
+  const sheet = await waitConfirm(app)
+  await pressConfirm(sheet)
+  expect(await waitFor(async () => await countOf(KEYS_PRINCIPAL, 'asked', 'nostr-event') === askedBefore + 1, 30_000), 'the Account was never asked').toBe(true)
+  expect(await waitFor(async () => await cancelOffered(sheet), 20_000), 'the sheet does not offer Cancel while the Account works').toBe(true)
+  await shoot(sheet, 'account-waits-cancel-nostr')
+
+  await pressCancel(sheet)
+  expect(await signing).toEqual({ ok: false, code: 'denied', message: DECLINED })
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+  expect(await waitFor(async () => await countOf(KEYS_PRINCIPAL, 'cancelled', 'nostr-event') === toldBefore + 1, 20_000), 'the Account was never told the call is over').toBe(true)
+  // The Account goes on and signs the event for real once it is told, as a device that finished what it was doing does: that answer is the browser's to drop.
+  expect(await waitFor(async () => (await accountState(app, KEYS_PRINCIPAL)).operations.length === operations + 1, 20_000), 'the Account did not sign after the call was over').toBe(true)
+  await delay(ABSENCE_SETTLE_MS)
+  expect(await loggedSince(logged), 'a signature that came after Cancel was logged as signed').toEqual(['rejected'])
+  expect(await lifetimeOf(app, KEYS_PRINCIPAL)).not.toHaveProperty('failing')
+  expect(await questionGone(app) && await confirmGone(app)).toBe(true)
+  await misbehave(app, KEYS_PRINCIPAL, { holdMs: 0 })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:wallet-cancel-while-the-account-works] refuses a dApp\'s personal_sign with 4001 when the person presses Cancel or Escape after Confirm, and the Account\'s page is told the call is over', async () => {
+  const installed = await installFrom(app, WAIT_ORIGIN, ['keys'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  // The wallet holds an Account to the key it answered first for a path, so the key this Account's device has is given before anything reads it, as the case after this one needs.
+  await giveDeviceKey(app, WAIT_PRINCIPAL)
+  const server = await startAppServer()
+  servers.push(server)
+  const dapp: Dapp = { server, view: await visit(app, chrome, `${server.origin}/`) }
+
+  const connecting = request(dapp, 'eth_requestAccounts')
+  const question = await waitQuestion(app)
+  await question.waitForSelector('.q:not(.arming)')
+  await question.locator('.q .q-option').filter({ hasText: 'Fixture Keys' }).first().click()
+  await answerQuestion(app, 'Allow on this site')
+  const connected = await connecting
+  if (!connected.ok) throw new Error(`the dApp was not connected: ${JSON.stringify(connected)}`)
+  const [address] = connected.result as string[]
+  expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/)
+
+  // An answer that takes ten minutes: only the person's Cancel ends the call here.
+  await misbehave(app, WAIT_PRINCIPAL, { holdMs: 10 * 60_000 })
+  const signing = request(dapp, 'personal_sign', [`0x${Buffer.from('Log in to the exchange').toString('hex')}`, address])
+  await allowOnThisSite(app)
+  const sheet = await waitConfirm(app)
+  expect((await readConfirm(sheet)).headline).toBe('Sign a message')
+  await pressConfirm(sheet)
+  expect(await waitFor(async () => (await accountState(app, WAIT_PRINCIPAL)).asked.includes('eth-personal-message'), 30_000), 'the Account was never asked').toBe(true)
+  expect(await waitFor(async () => await cancelOffered(sheet), 20_000), 'the sheet does not offer Cancel while the Account works').toBe(true)
+  await shoot(sheet, 'account-waits-cancel-personal-sign')
+
+  await sheet.locator('.cs-cancel').click({ timeout: 5_000 })
+  expect(await signing).toEqual(refused(4001))
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+  expect(await waitFor(async () => (await accountState(app, WAIT_PRINCIPAL)).cancelled.includes('eth-personal-message'), 20_000), 'the Account was never told the call is over').toBe(true)
+
+  // The same call again, ended by the key: Escape is the person's Cancel while the Account works, and no longer keeps the sheet on screen.
+  const again = request(dapp, 'personal_sign', [`0x${Buffer.from('Log in to the exchange again').toString('hex')}`, address])
+  const second = await waitConfirm(app)
+  await pressConfirm(second)
+  const personalSigns = async (key: 'asked' | 'cancelled'): Promise<number> => (await accountState(app, WAIT_PRINCIPAL))[key].filter((each) => each === 'eth-personal-message').length
+  expect(await waitFor(async () => await personalSigns('asked') === 2, 30_000), 'the Account was never asked the second time').toBe(true)
+  expect(await waitFor(async () => await cancelOffered(second), 20_000), 'the second sheet does not offer Cancel while the Account works').toBe(true)
+  await second.keyboard.press('Escape')
+  expect(await again).toEqual(refused(4001))
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+  expect(await waitFor(async () => await personalSigns('cancelled') === 2, 20_000), 'the Account was never told the second call is over').toBe(true)
+  expect(await lifetimeOf(app, WAIT_PRINCIPAL)).not.toHaveProperty('failing')
+  await misbehave(app, WAIT_PRINCIPAL, { holdMs: 0 })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:wallet-cancel-while-the-account-works] answers 4001 to a personal_sign cancelled after Confirm and passes on nothing of the real signature the Account gives once it is told, while the same kind of signature given in time is the page\'s answer', async () => {
+  await accountInstalled(WAIT_ORIGIN, WAIT_PRINCIPAL)
+  // The Account's device holds a key of its own that the spec knows, so the spec can give the signature a real device would.
+  await giveDeviceKey(app, WAIT_PRINCIPAL)
+  const server = await startAppServer()
+  servers.push(server)
+  const dapp: Dapp = { server, view: await visit(app, chrome, `${server.origin}/`) }
+
+  const connecting = request(dapp, 'eth_requestAccounts')
+  await allowWith(WAIT_SITE)
+  const connected = await connecting
+  if (!connected.ok) throw new Error(`the dApp was not connected: ${JSON.stringify(connected)}`)
+  const [address] = connected.result as string[]
+  expect(address?.toLowerCase()).toBe(DEVICE_ADDRESS)
+
+  const logged = (await signingLog(app)).length
+  // The device was asked, and answered, in the cases before this one too: what this case reads is what comes after these.
+  const askedOfDevice = (await askedOne(app, WAIT_PRINCIPAL)).length
+  const answeredByDevice = (await answeredOne(app, WAIT_PRINCIPAL)).length
+  const personal = (text: string): unknown[] => [`0x${Buffer.from(text).toString('hex')}`, address]
+  // In time, the device's signature is what the page is given.
+  const inTime = request(dapp, 'personal_sign', personal('Log in to the exchange'))
+  await allowOnThisSite(app)
+  await pressConfirm(await waitConfirm(app))
+  expect(await waitFor(async () => (await askedOne(app, WAIT_PRINCIPAL)).length === askedOfDevice + 1, 30_000), 'the Account was never asked').toBe(true)
+  await answerOne(app, WAIT_PRINCIPAL, deviceSigns((await askedOne(app, WAIT_PRINCIPAL))[askedOfDevice] as Parameters<typeof deviceSigns>[0]))
+  const given = await inTime
+  expect(given.ok && typeof given.result === 'string' && /^0x[0-9a-f]{130}$/.test(given.result), JSON.stringify(given)).toBe(true)
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+
+  // Cancelled, the same device still answers, and its signature comes after the page was refused.
+  const askedBefore = await countOf(WAIT_PRINCIPAL, 'asked', 'eth-personal-message')
+  const toldBefore = await countOf(WAIT_PRINCIPAL, 'cancelled', 'eth-personal-message')
+  await misbehave(app, WAIT_PRINCIPAL, { holdMs: 10 * 60_000, answerAfterCancel: true })
+  const late = request(dapp, 'personal_sign', personal('Log in to the exchange again'))
+  const sheet = await waitConfirm(app)
+  await pressConfirm(sheet)
+  expect(await waitFor(async () => await countOf(WAIT_PRINCIPAL, 'asked', 'eth-personal-message') === askedBefore + 1, 30_000), 'the Account was never asked the second time').toBe(true)
+  expect(await waitFor(async () => await cancelOffered(sheet), 20_000), 'the sheet does not offer Cancel while the Account works').toBe(true)
+  await pressCancel(sheet)
+  expect(await late).toEqual(refused(4001))
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+  expect(await waitFor(async () => await countOf(WAIT_PRINCIPAL, 'cancelled', 'eth-personal-message') === toldBefore + 1, 20_000), 'the Account was never told the call is over').toBe(true)
+  expect(await waitFor(async () => (await askedOne(app, WAIT_PRINCIPAL)).length === askedOfDevice + 2, 20_000), 'the device did not go on after the call was over').toBe(true)
+  await answerOne(app, WAIT_PRINCIPAL, deviceSigns((await askedOne(app, WAIT_PRINCIPAL))[askedOfDevice + 1] as Parameters<typeof deviceSigns>[0]))
+  expect(await waitFor(async () => (await answeredOne(app, WAIT_PRINCIPAL)).length === answeredByDevice + 2, 20_000), 'the Account did not give its signature after the call was over').toBe(true)
+  await delay(ABSENCE_SETTLE_MS)
+  expect(await loggedSince(logged), 'a signature that came after Cancel was logged as signed').toEqual(['signed', 'rejected'])
+  expect(await lifetimeOf(app, WAIT_PRINCIPAL)).not.toHaveProperty('failing')
+  expect(await questionGone(app) && await confirmGone(app)).toBe(true)
+  await misbehave(app, WAIT_PRINCIPAL, { holdMs: 0, answerAfterCancel: false })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)

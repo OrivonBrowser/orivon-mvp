@@ -22,6 +22,18 @@ export const PAIR_SITE = 'pair.eth'
 export const PAIR_ORIGIN = `https://${PAIR_SITE}`
 export const PAIR_ACCOUNT = `integration:${PAIR_ORIGIN}#keys`
 export const PAIR_NODE = `integration:${PAIR_ORIGIN}#node`
+/** A site that offers the Account with its Ethereum key as well, so a dApp's `window.ethereum` can be answered by it. */
+export const WAIT_SITE = 'wait.eth'
+export const WAIT_ORIGIN = `https://${WAIT_SITE}`
+export const WAIT_PRINCIPAL = `integration:${WAIT_ORIGIN}#keys`
+/** A site that offers the Account with its Ethereum key listing `sign-many`, served in a rig started with `signMany`: its device signs a whole series from one call. */
+export const MANY_SITE = 'many.eth'
+export const MANY_ORIGIN = `https://${MANY_SITE}`
+export const MANY_PRINCIPAL = `integration:${MANY_ORIGIN}#keys`
+/** A site that offers the Account with a descriptor for Bitcoin's ECDSA keys under `m/84'/`, served in a rig started with `bitcoin`. */
+export const BITCOIN_SITE = 'btcacct.eth'
+export const BITCOIN_ORIGIN = `https://${BITCOIN_SITE}`
+export const BITCOIN_PRINCIPAL = `integration:${BITCOIN_ORIGIN}#keys`
 /** A site whose Account keeps its keys here and also asks for a code: the install refuses it. */
 export const GREEDY_SITE = 'greedy.eth'
 export const GREEDY_ORIGIN = `https://${GREEDY_SITE}`
@@ -33,26 +45,44 @@ export interface AccountRun {
   close: () => Promise<void>
 }
 
-/** The sites the rig serves: the Account alone, the Account beside a node, and an Account that asks for more than its transport. */
-async function accountSites (): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
+/** The sites the rig serves: the Account alone, the Account beside a node, an Account that asks for more than its transport, the Account with its Ethereum key and, for a rig started with `bitcoin`, the Account that also holds Bitcoin keys. */
+async function accountSites (bitcoin: boolean, signMany: boolean): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
     pair: await withDeclaredTree(testAccountSiteFiles({ appId: 'pair.fixture.example', others: [testNode()] })),
-    greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] }))
+    greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] })),
+    wait: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true })),
+    ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {}),
+    ...(signMany ? { many: await withDeclaredTree(testAccountSiteFiles({ appId: 'many.fixture.example', ethereum: true, signMany: true })) } : {})
   }
 }
 
-/** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. `reuse` is a profile kept by an earlier launch; `args` are extra command-line arguments, `--orivon-private` among them. */
-export async function launchAccountApp (rig: Rig, options: { readonly scheme?: 'light' | 'dark', readonly reuse?: string, readonly args?: readonly string[] } = {}): Promise<ElectronApplication> {
+export interface AccountLaunch {
+  readonly scheme?: 'light' | 'dark'
+  /** A profile kept by an earlier launch. */
+  readonly reuse?: string
+  /** Extra command-line arguments, `--orivon-private` among them. */
+  readonly args?: readonly string[]
+  /** The rig serves the site whose Account also holds Bitcoin keys. */
+  readonly bitcoin?: boolean
+  /** The rig serves the site whose Account signs several requests in one call. */
+  readonly signMany?: boolean
+  /** More of the environment the shell starts with. */
+  readonly env?: Readonly<Record<string, string>>
+}
+
+/** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. */
+export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): Promise<ElectronApplication> {
+  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : [])] as const
   const app = await launchPhase(rig, {
-    names: { [KEYS_SITE]: 'keys', [PAIR_SITE]: 'pair', [GREEDY_SITE]: 'greedy' },
+    names: Object.fromEntries(sites.map(([site, , id]) => [site, id])),
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
     ...(options.reuse === undefined ? {} : { reuse: options.reuse }),
     ...(options.args === undefined ? {} : { args: [...options.args] }),
-    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE }
+    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ...options.env }
   })
   try {
-    for (const [origin, id] of [[KEYS_ORIGIN, 'keys'], [PAIR_ORIGIN, 'pair'], [GREEDY_ORIGIN, 'greedy']] as const) {
+    for (const [, origin, id] of sites) {
       await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.integrations.accounts.${id}`, `Accounts ${id}`)))
     }
   } catch (error) {
@@ -63,13 +93,13 @@ export async function launchAccountApp (rig: Rig, options: { readonly scheme?: '
 }
 
 /** The sites of the rig, served and waiting for a launch. */
-export async function startAccountSites (): Promise<Rig> {
-  return await startRig(await accountSites(), {})
+export async function startAccountSites (bitcoin = false, signMany = false): Promise<Rig> {
+  return await startRig(await accountSites(bitcoin, signMany), {})
 }
 
 /** Launches the shell on a new rig. Nothing is installed yet. */
-export async function launchAccountRig (options: { readonly scheme?: 'light' | 'dark' } = {}): Promise<AccountRun> {
-  const rig = await startAccountSites()
+export async function launchAccountRig (options: Pick<AccountLaunch, 'scheme' | 'bitcoin' | 'signMany' | 'env'> = {}): Promise<AccountRun> {
+  const rig = await startAccountSites(options.bitcoin === true, options.signMany === true)
   let app: ElectronApplication
   try {
     app = await launchAccountApp(rig, options)
@@ -96,14 +126,14 @@ export async function installFrom (app: ElectronApplication, origin: string, ids
 }
 
 /** What the host of `principal` did, as its own page reports it. */
-export async function accountState (app: ElectronApplication, principal: string): Promise<{ keyReads: number, operations: Array<{ path: string, kind: number }>, heardOn?: unknown, stored: Record<string, string> }> {
+export async function accountState (app: ElectronApplication, principal: string): Promise<{ keyReads: number, operations: Array<{ path: string, kind: number }>, asked: string[], cancelled: string[], siteCoin: { asked: Array<{ path: string, payloadType: string, payload: string }> }, heardOn?: unknown, stored: Record<string, string> }> {
   const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
   if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
   return await seam(app, 'call', principal, 'accountState')
 }
 
-/** Makes the Account lie about what it signs or which key it holds. */
-export async function misbehave (app: ElectronApplication, principal: string, change: { lieAboutSignature?: boolean, otherKeyEveryRead?: boolean }): Promise<void> {
+/** Makes the Account lie about what it signs or which key it holds, take `holdMs` to answer a request for a signature, or (`answerAfterCancel`) keep its Ethereum device at work for an answer after the call is over. */
+export async function misbehave (app: ElectronApplication, principal: string, change: { lieAboutSignature?: boolean, otherKeyEveryRead?: boolean, holdMs?: number, answerAfterCancel?: boolean }): Promise<void> {
   await seam(app, 'start', principal)
   await seam(app, 'call', principal, 'accountBehaviour', change)
 }

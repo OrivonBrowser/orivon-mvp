@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_BUDGET } from '../../../main/channels.js'
 import { asPage } from './main-world-socket.test-helpers.js'
 
 // surface/orivon.ts imports `contextBridge`/`ipcRenderer` directly from
@@ -773,7 +774,7 @@ describe('exposeOrivon -- orivon.use, real wiring end to end', () => {
       { method: 'use.request', payload: { codes: ['BTC_0_1', 'ETH_0_1'] } },
       { method: 'use.call', payload: { code: 'BTC_0_1', fn: 'balance', args: ['addr'] } }
     ])
-    expect(sent.map((envelope) => envelope.timeoutMs)).toEqual([TIMEOUT_MS.useAsk, TIMEOUT_MS.useCall])
+    expect(sent.map((envelope) => envelope.timeoutMs)).toEqual([NO_BUDGET, TIMEOUT_MS.useCall])
   })
 
   it('rejects with the broker\'s code when the person says Not now', async () => {
