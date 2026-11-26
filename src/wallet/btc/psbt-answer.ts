@@ -6,7 +6,7 @@ import { hex } from '@scure/base'
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1'
 import { SigHash, type Transaction } from '@scure/btc-signer'
 import { hash160, scriptKind, scriptOfKey } from './btc-address.js'
-import { derivationsOf, readPsbt, viewInput, type PsbtInput } from './psbt-inspect.js'
+import { derivationsOf, readPsbt, signsHashType, viewInput, type PsbtInput } from './psbt-inspect.js'
 
 /**
  * What an answer is refused for when the Account is to blame, each judged against a request that could be judged. `unreadable`: the answer is not a PSBT the wallet reads.
@@ -95,7 +95,7 @@ function segwitClaims (added: Added, program: Uint8Array): { readonly key: Uint8
 function judgeSegwit (carried: Transaction, index: number, added: Added, script: Uint8Array): Judged {
   const input = carried.getInput(index)
   // What the request itself says is looked at first: a request that names a hash type the wallet signs none of, or states no amount to sign against, cannot be judged whoever answers it.
-  if (input.sighashType !== undefined && input.sighashType !== SigHash.ALL) return unjudged('sighash-asked')
+  if (!signsHashType('p2wpkh', input.sighashType)) return unjudged('sighash-asked')
   const prevout = prevoutOf(carried, index)
   if (prevout === null) return unjudged('missing-prevout')
   const claims = segwitClaims(added, script.subarray(2))
@@ -131,7 +131,7 @@ function judgeTaproot (carried: Transaction, index: number, added: Added, script
   const input = carried.getInput(index)
   const named = input.sighashType
   // As for a SegWit input, the request is judged before the answer: a hash type the wallet signs none of, and an input of the transaction with nothing to commit to.
-  if (named !== undefined && named !== SigHash.DEFAULT && named !== SigHash.ALL) return unjudged('sighash-asked')
+  if (!signsHashType('p2tr', named)) return unjudged('sighash-asked')
   const prevouts = Array.from({ length: carried.inputsLength }, (_, at) => prevoutOf(carried, at))
   if (prevouts.some((prevout) => prevout === null)) return unjudged('missing-prevout')
   const claims = taprootClaims(added)

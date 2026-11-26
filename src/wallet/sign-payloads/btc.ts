@@ -8,7 +8,7 @@ import { signSimple } from '../btc/bip322.js'
 import { keyPaysTo, messageDigest, messageSignature, readMessageRequest } from '../btc/bip137.js'
 import { readMessagePayload } from '../btc/message-frame.js'
 import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, SCHNORR_SCHEME, type BtcPath } from '../btc/btc-paths.js'
-import { derivationsOf, readPsbt, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
+import { derivationsOf, readPsbt, signsHashType, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
 import { BTC_SWAP_REFUND, finishRefund, inspectSwapRefund, parseSwapRefundPath, payeeIsKey, readRefundPayee, refundDigest } from '../btc/swap-refund.js'
 import type { InspectedRefund } from '../btc/swap-refund.js'
 import type { SignRequest } from '../account.js'
@@ -83,10 +83,6 @@ interface OwnInput {
   readonly internalKey: Uint8Array
 }
 
-function sighashAllowed (kind: 'p2wpkh' | 'p2tr', type: number | undefined): boolean {
-  return type === undefined || (kind === 'p2wpkh' ? type === SigHash.ALL : type === SigHash.DEFAULT || type === SigHash.ALL)
-}
-
 /**
  * Whether `entry` names a key of this seed that controls the input: its fingerprint is this seed's or zero (a filter),
  * its path is the receive or change key of the request's own index (the two scripts the sheet counts as the person's) or
@@ -133,7 +129,7 @@ function signPsbt (request: SignRequest, signer: BtcSigner): BtcSignResult {
       for (const entry of kind === 'p2wpkh' ? origins.ecdsa : origins.taproot) {
         const key = ownKey(entry, view, kind, requested, refunds, signer)
         if (key === null) continue
-        if (!sighashAllowed(kind, view.sighashType)) { key.fill(0); zeroAll(); return refuse('sighash') }
+        if (!signsHashType(kind, view.sighashType)) { key.fill(0); zeroAll(); return refuse('sighash') }
         if (view.proof !== 'previous-transaction' && !(kind === 'p2tr' && view.proof === 'taproot-commitment')) { key.fill(0); zeroAll(); return refuse('unproven') }
         own.push({ index: view.index, kind, key, internalKey: xOnlyOf(compressedPublicKey(key)) ?? new Uint8Array() })
         break

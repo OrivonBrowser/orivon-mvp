@@ -6,7 +6,7 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-bitcoin-provider.test.ts
 import { base64, hex } from '@scure/base'
-import { Transaction } from '@scure/btc-signer'
+import { SigHash, Transaction } from '@scure/btc-signer'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { xOnlyOf } from '../../src/wallet/btc/btc-address.js'
@@ -228,6 +228,31 @@ it('[app:bitcoin-provider-sign-psbt-confirms] refuses an input of an address the
   expect(answer.ok).toBe(true)
   expect(signedInputs(answer as { result: unknown })).toEqual([true, false])
   expect(broadcasts()).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:bitcoin-provider-sign-psbt-refuses-a-hash-type-it-never-signs] answers -32001 in words of its own, before any question or sheet, when an input to sign names a hash type the wallet signs none of, and signs the named input when only another input does', async () => {
+  const where = await dapp()
+  await connect(where)
+  const asksAnother = { ...spend, sighashType: SigHash.SINGLE_ANYONECANPAY }
+  const hidden = { script: ownScript(BIP84(1), 'p2wpkh'), amount: 1_000n, path: BIP84(1), fingerprint: MASTER_FINGERPRINT, proof: true, sighashType: SigHash.SINGLE_ANYONECANPAY }
+
+  for (const params of [{ psbt: psbtOf([asksAnother]), signInputs: { [PAYMENT]: [0] } }, { psbt: psbtOf([asksAnother]) }, { psbt: psbtOf([asksAnother]), signInputs: { [PAYMENT]: [0] }, broadcast: true }]) {
+    const reply = await request(where, 'signPsbt', params)
+    expect(reply, JSON.stringify(params)).toEqual(refused(-32001))
+    expect((reply as { message: string }).message).toContain('hash type')
+  }
+  expect(await questionGone(app)).toBe(true)
+  expect(await confirmGone(app)).toBe(true)
+  expect(broadcasts()).toEqual([])
+
+  // The hash type of an input the page did not ask the wallet to sign is the page's own.
+  const signing = request(where, 'signPsbt', { psbt: psbtOf([spend, hidden]), signInputs: { [PAYMENT]: [0] } })
+  await allowOnThisSite(app)
+  await pressConfirm(await waitConfirm(app))
+  const answer = await signing
+  expect(answer.ok).toBe(true)
+  expect(signedInputs(answer as { result: unknown })).toEqual([true, false])
+  expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('[app:bitcoin-provider-sign-psbt-confirms] reads the transaction that proves an input\'s amount from the Bitcoin node when the page left it out, and sends the signed payment once when asked', async () => {
