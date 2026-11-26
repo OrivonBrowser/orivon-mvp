@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { net } from 'electron'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import { LOCAL_MANIFEST_REFUSALS } from '../local-manifest-note.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { setOwnReadDecider } from '../../route/own-read-decision.js'
@@ -6,7 +9,7 @@ import { setOwnRequests } from '../../route/own-requests.js'
 import { DEFAULT_SESSION, deciderOver } from '../../route/tests/own-read-decision.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing(); setOwnReadDecider(undefined); setOwnRequests(undefined) })
+afterEach(() => { routeNothing(); setOwnReadDecider(undefined); setOwnRequests(undefined); setProblemNoter(() => undefined) })
 
 // The consent prompts ask through askQuestion; nothing here opens a question,
 // so it is replaced outright. `session.defaultSession` is touched
@@ -26,6 +29,7 @@ const { createSubsystemContext, publishBroker, publishLoader } = await import('.
 const { stubBroker } = await import('../../../broker/transport/tests/ipc.test-helpers.js')
 
 import type { App } from 'electron'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import type { Loader } from '../../../loader/index.js'
 
@@ -80,6 +84,22 @@ describe('appInstallSubsystem', () => {
     await appInstallSubsystem.afterReady?.(ctx)
 
     expect(await ctx.installApp?.('file:///home/u/notes/app.html', 'file:///home/u/notes/orivon.json')).toMatchObject({ outcome: 'rejected' })
+  })
+
+  it('notes a refused manifest of a loopback origin for orivon://report, with the origin for the log only, and still answers the refusal', async () => {
+    const notes: NewProblem[] = []
+    setProblemNoter((problem) => { notes.push(problem); return '0123456789abcdef' })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const ctx = createSubsystemContext(fakeApp)
+    publishBroker(ctx, stubBroker([]) as unknown as Broker)
+    publishLoader(ctx, fakeLoader)
+    await appInstallSubsystem.afterReady?.(ctx)
+    vi.mocked(net.fetch).mockResolvedValueOnce(new Response('', { status: 404 }))
+
+    const answer = await ctx.installApp?.('http://127.0.0.1:5173', 'http://127.0.0.1:5173/.well-known/orivon.json')
+
+    expect(answer).toMatchObject({ outcome: 'rejected', kind: 'http-status' })
+    expect(notes).toEqual([{ area: 'app-install', summary: LOCAL_MANIFEST_REFUSALS['http-status'], code: 'local-manifest:http-status', detail: 'http://127.0.0.1:5173 manifest fetch returned HTTP 404' }])
   })
 
   it('is not marked critical -- an unwired install path must never take the real browser down', () => {
