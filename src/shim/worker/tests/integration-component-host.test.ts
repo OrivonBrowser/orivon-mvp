@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { OrivonUse } from '../../../contracts/standards.js'
-import { createComponentHost } from '../integration-component-host.js'
+import { UNBOUNDED_REMAINING_MS, createComponentHost } from '../integration-component-host.js'
 import type { ComponentWorker, ProvidedCallContext } from '../integration-component-host.js'
 import type { NetSession } from '../integration-component-net.js'
 import type { FromComponent, NetOutcome, ToComponent } from '../integration-component-protocol.js'
@@ -493,5 +493,77 @@ describe('a component that holds the network', () => {
     host.background.stop()
     expect(sessions).toHaveLength(1)
     expect(sessions[0]!.closed).toBe(true)
+  })
+})
+
+describe('a call that has no deadline', () => {
+  const unbounded = (extra: Partial<ProvidedCallContext> = {}): Partial<ProvidedCallContext> => ({ deadlineAt: Number.POSITIVE_INFINITY, ...extra })
+
+  it('tells the component it has all the time there is, and arms no timer for it', async () => {
+    const { host, workers, context, timers } = rig()
+    const result = host.call('C', 'sign', [1], context(unbounded()))
+    await ready((await settledWorker(workers))!)
+    expect(workers[0]!.calls()[0]!.context.remainingMs).toBe(UNBOUNDED_REMAINING_MS)
+    expect(timers.filter((timer) => !timer.cleared), 'only the call\'s own timer could end it, and it has none').toEqual([])
+    await answer(workers[0]!, workers[0]!.calls()[0]!.id, integer(7))
+    expect(await result).toBe(7)
+  })
+
+  it('stops the Worker when its asker leaves, and serves the next call with a fresh one', async () => {
+    const { host, workers, context } = rig()
+    const leaving = new AbortController()
+    const waiting = host.call('C', 'sign', [1], context(unbounded({ signal: leaving.signal })))
+    const behind = host.call('C', 'add', [1, 1], context())
+    await ready((await settledWorker(workers))!)
+    leaving.abort()
+    await expect(waiting).rejects.toMatchObject({ code: 'unavailable' })
+    expect(workers[0]!.terminated).toBe(true)
+    await settled()
+    expect(workers).toHaveLength(2)
+    await ready(workers[1]!)
+    await answer(workers[1]!, workers[1]!.calls()[0]!.id, integer(2))
+    expect(await behind).toBe(2)
+  })
+
+  it('is dropped from the queue when its asker leaves while it waits, and never sent', async () => {
+    const { host, workers, context } = rig()
+    const first = host.call('C', 'add', [1, 1], context())
+    const leaving = new AbortController()
+    const queued = host.call('C', 'sign', [2], context(unbounded({ signal: leaving.signal })))
+    await ready((await settledWorker(workers))!)
+    leaving.abort()
+    await expect(queued).rejects.toMatchObject({ code: 'unavailable' })
+    expect(workers[0]!.terminated).toBe(false)
+    await answer(workers[0]!, workers[0]!.calls()[0]!.id)
+    await first
+    expect(workers[0]!.calls()).toHaveLength(1)
+  })
+
+  it('is refused at once when its asker has already left', async () => {
+    const { host, workers, context } = rig()
+    const gone = new AbortController()
+    gone.abort()
+    await expect(host.call('C', 'sign', [1], context(unbounded({ signal: gone.signal })))).rejects.toMatchObject({ code: 'unavailable' })
+    expect(workers).toHaveLength(0)
+  })
+
+  it('no longer listens for the asker once it has answered', async () => {
+    const { host, workers, context } = rig()
+    const asker = new AbortController()
+    const result = host.call('C', 'sign', [1], context(unbounded({ signal: asker.signal })))
+    await ready((await settledWorker(workers))!)
+    await answer(workers[0]!, workers[0]!.calls()[0]!.id, integer(3))
+    expect(await result).toBe(3)
+    asker.abort()
+    await settled()
+    expect(workers[0]!.terminated).toBe(false)
+  })
+
+  it('ends when the host closes', async () => {
+    const { host, workers, context } = rig()
+    const result = host.call('C', 'sign', [1], context(unbounded()))
+    await ready((await settledWorker(workers))!)
+    host.close()
+    await expect(result).rejects.toMatchObject({ code: 'unavailable' })
   })
 })

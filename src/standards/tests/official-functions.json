@@ -5,6 +5,7 @@
       "accountGetKey": "identity",
       "accountList": "identity",
       "accountOperate": "operate",
+      "accountOperateMany": "operate",
       "accountTypes": "identity"
     }
   },

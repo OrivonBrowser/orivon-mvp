@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { USE_LIMITS } from '../../../contracts/index.js'
+import { NO_DEADLINE } from '../../../standards/call-context.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { keyedModuleJson, moduleJson, streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { StandardModule } from '../../../standards/module-format.js'
@@ -404,6 +405,18 @@ describe('use.handleFor', () => {
     expect(use.handleFor(SITE, NET, { provided: true, groups: ['broadcast'] })).toEqual({ code: NET, functions: ['broadcastTransaction'] })
   })
 
+  it('names the functions that have no deadline, among those of the granted groups, and only those: the page sets no clock of its own for them', () => {
+    const built = build()
+    const account = moduleJson()
+    account.functions.getBlockHeight.effect = 'account'
+    delete account.functions.getBlockHeight.deadlineMs
+    built.registry.install(account as StandardModule)
+    built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    expect(built.use.handleFor(SITE, NET, { provided: true })).toEqual({ code: NET, functions: ['getBlockHeight', 'getUTXOs'], noDeadline: ['getBlockHeight'] })
+    built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['broadcast']]))
+    expect(built.use.handleFor(SITE, NET, { provided: true, groups: ['broadcast'] })).toEqual({ code: NET, functions: ['broadcastTransaction'] })
+  })
+
   it('narrows to the groups the page asked for', () => {
     const { use } = build()
     use.grant(SITE, use.plan(SITE, [NET]), allow('remembered', [NET, ['read', 'broadcast']]))
@@ -465,6 +478,21 @@ describe('use.authorize', () => {
     built.registry.install(long as StandardModule)
     built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
     expect(built.use.authorize(SITE, NET, 'getBlockHeight', []).deadlineAt).toBeLessThanOrEqual(USE_LIMITS.maxCallMs)
+  })
+
+  it('gives no deadline to a function of an Account whose module declares none, and the deadline it declared to every other', () => {
+    const built = build({ now: 5000 })
+    const account = moduleJson()
+    account.functions.getBlockHeight.effect = 'account'
+    delete account.functions.getBlockHeight.deadlineMs
+    built.registry.install(account as StandardModule)
+    built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['read']]))
+    const open = built.use.authorize(SITE, NET, 'getBlockHeight', [])
+    expect(open.deadlineAt).toBe(NO_DEADLINE)
+    open.release()
+    const bounded = built.use.authorize(SITE, NET, 'getUTXOs', [new Uint8Array(2)])
+    expect(bounded.deadlineAt).toBe(5000 + 20000)
+    bounded.release()
   })
 
   it('says denied for an ungranted group, an unknown function, an unknown code and a browser-only group, all alike', () => {

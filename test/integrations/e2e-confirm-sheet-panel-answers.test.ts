@@ -9,7 +9,7 @@ import { askConfirm, confirmResults, finishConfirm, pressReject, readConfirm, wa
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { PANEL_SPEC, PANEL_URL, hostHeard, launchPanelSite, pageAt, sheetLayout, windowViews } from './panel-support.js'
+import { PANEL_SPEC, PANEL_URL, hostHeard, launchPanelSite, pageAt, sheetLayout, waitForPageAt, windowViews } from './panel-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -32,7 +32,7 @@ async function openPanelSheet (app: ElectronApplication, ready = true): Promise<
   const n = await askConfirm(app, PANEL_SPEC)
   const sheet = await waitConfirm(app, ready)
   expect(await waitFor(async () => (await windowViews(app)).panel?.visible === true, 30_000)).toBe(true)
-  const panel = pageAt(app, PANEL_URL) as Page
+  const panel = await waitForPageAt(app, PANEL_URL)
   await panel.waitForLoadState('load')
   return { sheet, panel, n }
 }

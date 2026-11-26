@@ -1,7 +1,12 @@
 // What travels with a call that one integration makes on another's behalf:
 // who is calling, whom the whole chain serves, how deep it is and when it
 // must be over. A nested call gets what is left of its caller's deadline,
-// less a margin for the answer to travel back.
+// less a margin for the answer to travel back. A call may have no deadline
+// (`NO_DEADLINE`): the function it calls reaches an Account, and the browser
+// sets no time for the person at the Account's device. `NO_DEADLINE` is the
+// number `Infinity`, so every comparison and `Math.min` that holds for a
+// moment holds for it, and the one thing it must never reach is a timer:
+// `armDeadline` is how a timer is armed for a deadline.
 
 import { USE_LIMITS } from '../contracts/index.js'
 import type { Principal } from '../broker/policy/principal.js'
@@ -10,6 +15,29 @@ import type { Principal } from '../broker/policy/principal.js'
 export const MAX_CALL_DEPTH = 4
 /** What a nested call leaves its caller for the return trip, in milliseconds. */
 export const HOP_MARGIN_MS = 250
+/**
+ * The deadline of a call the browser sets no time for. It is `Infinity`, so it is later than every moment and a nested call under it keeps its own
+ * function's deadline (the earlier of the two wins); it must never be subtracted into a timer's delay, because a delay that is not a finite
+ * number of at most 2^31 - 1 milliseconds fires at once.
+ */
+export const NO_DEADLINE = Number.POSITIVE_INFINITY
+
+/** Whether the browser sets a time for the call whose deadline is `deadlineAt`. */
+export const hasDeadline = (deadlineAt: number): boolean => deadlineAt !== NO_DEADLINE
+
+/**
+ * Runs `fire` after `ms` and returns the timer; for `Infinity` (what `NO_DEADLINE` less the time now is) arms nothing and returns undefined, which
+ * `clearTimeout` takes as it takes a timer already cleared. Every timer a deadline feeds is armed here, so that none is ever armed for a call that has
+ * no deadline, and none is armed with a delay that a timer would read as zero.
+ */
+export function armIn (ms: number, fire: () => void, setTimer: (fire: () => void, ms: number) => ReturnType<typeof setTimeout> = setTimeout): ReturnType<typeof setTimeout> | undefined {
+  return ms === Number.POSITIVE_INFINITY ? undefined : setTimer(fire, Math.max(0, ms))
+}
+
+/** `armIn` the time from `now` to `deadlineAt`. */
+export function armDeadline (deadlineAt: number, now: number, fire: () => void, setTimer?: (fire: () => void, ms: number) => ReturnType<typeof setTimeout>): ReturnType<typeof setTimeout> | undefined {
+  return armIn(hasDeadline(deadlineAt) ? deadlineAt - now : Number.POSITIVE_INFINITY, fire, setTimer)
+}
 
 /** The page that made a call, as the transport knows it: the tab's contents and whether the page is still on `origin`. Only the browser's own providers are handed it; a nested call has none. */
 export interface CallingPage {
@@ -33,7 +61,7 @@ export interface CallContext {
   readonly background?: true
   /** 1 for a call a page made, one more for each call made inside it. */
   readonly depth: number
-  /** Milliseconds since the epoch at which the call must have answered. */
+  /** Milliseconds since the epoch at which the call must have answered; `NO_DEADLINE` when the browser sets no time for it. */
   readonly deadlineAt: number
   /** Set on the first call of a chain a page made. */
   readonly page?: CallingPage
@@ -45,16 +73,17 @@ export type NestedCall =
   | { readonly ok: true, readonly context: CallContext }
   | { readonly ok: false, readonly code: 'limit' | 'timeout' }
 
-/** The context of a call a page made at `now`, with `deadlineMs` (never above `USE_LIMITS.maxCallMs`) to answer. */
-export function topLevel (caller: Principal, now: number, deadlineMs: number, onBehalfOf?: string, sender?: number, background?: true, lane?: CallLane): CallContext {
-  const allowed = Math.min(deadlineMs, USE_LIMITS.maxCallMs)
-  return { caller, ...(onBehalfOf === undefined ? {} : { onBehalfOf }), ...(sender === undefined ? {} : { sender }), ...(background === undefined ? {} : { background }), ...(lane === undefined ? {} : { lane }), depth: 1, deadlineAt: now + allowed }
+/** The context of a call a page made at `now`, with `deadlineMs` (never above `USE_LIMITS.maxCallMs`) to answer, or with no deadline when the function declares none. */
+export function topLevel (caller: Principal, now: number, deadlineMs: number | undefined, onBehalfOf?: string, sender?: number, background?: true, lane?: CallLane): CallContext {
+  const deadlineAt = deadlineMs === undefined ? NO_DEADLINE : now + Math.min(deadlineMs, USE_LIMITS.maxCallMs)
+  return { caller, ...(onBehalfOf === undefined ? {} : { onBehalfOf }), ...(sender === undefined ? {} : { sender }), ...(background === undefined ? {} : { background }), ...(lane === undefined ? {} : { lane }), depth: 1, deadlineAt }
 }
 
 /**
  * The context of a call `caller` makes inside `parent`: one level deeper,
  * serving the same party, with the parent's deadline less `hopMarginMs`.
- * Refused as `'limit'` past `MAX_CALL_DEPTH` and as `'timeout'` when no time is left.
+ * Refused as `'limit'` past `MAX_CALL_DEPTH` and as `'timeout'` when no time is left. A call with no deadline leaves its nested calls none to run
+ * out of: they take their own function's deadline, when it has one (`deadlineAt` is the earlier of the two), or none.
  */
 export function nested (parent: CallContext, caller: Principal, now: number, hopMarginMs: number = HOP_MARGIN_MS): NestedCall {
   if (parent.depth + 1 > MAX_CALL_DEPTH) return { ok: false, code: 'limit' }

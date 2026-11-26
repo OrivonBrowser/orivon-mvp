@@ -564,6 +564,44 @@ describe('the body of a series sheet', () => {
     expect(viewOf('id', worst, 'ask')).toMatchObject({ risk: 'severe', riskWord: 'Severe', doublePress: true })
   })
 
+  describe('that names the Account\'s panel', () => {
+    const panel = { origin: 'https://keys.eth', path: '/panel.html' }
+
+    it('keeps the panel beside the steps, as an integration body keeps its origin and path, and hands it to the page', () => {
+      const body = bodyOf(series({ panel }))
+      expect(body.panel).toEqual(panel)
+      expect(body.steps).toHaveLength(2)
+      expect(viewOf('id', cleanConfirmSpec(series({ panel })), 'ask').body).toEqual(body)
+      expect(cleanConfirmSpec({ ...SPEC, body: { kind: 'integration', ...panel } }).body).toEqual({ kind: 'integration', ...panel })
+    })
+
+    it('cleans the origin and the path like any text, and cuts them as an integration body\'s are cut', () => {
+      const body = bodyOf(series({ panel: { origin: 'https://keys\u202E.eth', path: `/${'p'.repeat(400)}\u200B.html` } }))
+      expect(body.panel?.origin).toBe('https://keys\\u{202e}.eth')
+      expect(body.panel?.path.length).toBeLessThanOrEqual(300)
+      expect(body.panel?.origin.length).toBeLessThanOrEqual(300)
+      const same = cleanConfirmSpec({ ...SPEC, body: { kind: 'integration', origin: 'https://keys\u202E.eth', path: `/${'p'.repeat(400)}\u200B.html` } }).body as { origin: string, path: string }
+      expect(body.panel).toEqual({ origin: same.origin, path: same.path })
+    })
+
+    it('has no panel at all when it names none, and keeps no field a series was never given', () => {
+      expect(bodyOf(series())).not.toHaveProperty('panel')
+      expect(Object.keys(bodyOf(series({ panel }))).sort()).toEqual(['kind', 'panel', 'steps', 'title'])
+      expect(Object.keys(bodyOf(series())).sort()).toEqual(['kind', 'steps', 'title'])
+    })
+
+    it('leaves a panel out when its origin or its path says nothing once cleaned, or it is not a pair of texts, so the sheet is drawn without one', () => {
+      for (const bad of [{ origin: '', path: '/panel.html' }, { origin: 'https://keys.eth', path: '' }, { origin: '\u200B', path: '/panel.html' }, { origin: 'https://keys.eth', path: 7 }, { origin: 4, path: '/panel.html' }, { origin: 'https://keys.eth' }, 'https://keys.eth/panel.html', null, 7, []]) {
+        expect(bodyOf(series({ panel: bad })), JSON.stringify(bad)).not.toHaveProperty('panel')
+      }
+    })
+
+    it('still refuses a series with no step or a step that reads as nothing, whatever panel it names', () => {
+      expect(() => cleanConfirmSpec(series({ panel, steps: [] }))).toThrow(/needs steps/)
+      expect(() => cleanConfirmSpec(series({ panel, steps: [step({ facts: reading({ headline: '\u200B' }) })] }))).toThrow(/step 1/)
+    })
+  })
+
   it('hands the page the body as cleaned, and leaves a spec of any other kind with the risk it said', () => {
     expect(viewOf('id', cleanConfirmSpec(series()), 'ask').body.kind).toBe('series')
     expect(cleanConfirmSpec({ ...SPEC, risk: 'low' }).risk).toBe('low')

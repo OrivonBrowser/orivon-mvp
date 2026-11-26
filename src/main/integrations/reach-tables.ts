@@ -44,6 +44,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'ACCOUNT_0_1.accountList': 'free',
   'ACCOUNT_0_1.accountGetKey': 'free',
   'ACCOUNT_0_1.accountOperate': 'free',
+  'ACCOUNT_0_1.accountOperateMany': 'free',
   'ACCOUNT_0_1.accountCipher': 'free',
   // Browser-only: the browser's payments ask a facilitator, and no integration can use it, so these only keep the table whole.
   'FACILITATOR_0_1.quote': 'free',

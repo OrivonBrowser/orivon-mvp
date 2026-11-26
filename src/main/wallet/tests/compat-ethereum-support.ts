@@ -32,6 +32,8 @@ export interface World {
 
 export interface WorldOptions {
   readonly tab?: unknown
+  /** The document in the tab that asked: the page after a reload is another document of the same tab. */
+  readonly document?: unknown
   /** What the person answers; the default allows every row asked. */
   readonly ask?: (codes: readonly string[], groups: readonly string[], world: World) => Promise<void> | void
   readonly call?: (code: string, fn: string, args: readonly unknown[], world: World) => Promise<unknown> | unknown
@@ -63,7 +65,7 @@ export function worldOf (options: WorldOptions = {}): World {
     noticeSignal: () => noticeSignal,
     declined: () => declined,
     decline: (codes, groups) => { world.declines.push({ codes, groups }); declined = true },
-    caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab' },
+    caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab', ...(options.document === undefined ? {} : { document: options.document }) },
     holds: (code, group) => held.has(row(code, group)),
     payGrant: async () => await Promise.reject(new Error('window.ethereum asks for no payment')),
     ask: async (codes, groups) => {

@@ -83,6 +83,7 @@ const NOUNS: Readonly<Record<string, string>> = {
   'btc-swap-refund': 'a transaction',
   'eth-personal-message': 'a message',
   'btc-bip322': 'a message',
+  'btc-bip137': 'a message',
   'eth-typed-data': 'typed data',
   'nostr-event': 'a Nostr event',
   'digest-ecdsa': 'a digest',

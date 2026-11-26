@@ -12,7 +12,7 @@ import type { AddressListInfo } from '../../wallet/address-list.js'
 import type { CryptoProvider } from '../../wallet/crypto.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import type { CryptoOffer } from '../../wallet/triage.js'
-import { nested, topLevel } from '../../standards/call-context.js'
+import { NO_DEADLINE, nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
 import type { SubsystemContext } from '../registry.js'
 import { hostedChannelsOf } from '../standards/hosted-providers.js'
@@ -218,7 +218,7 @@ async function callHost (ctx: SubsystemContext, principal: string, code: string,
     const parent: CallContext = { caller: parties.caller, onBehalfOf: rootOf(parties), ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: serving.depth, deadlineAt: serving.deadlineAt }
     const next = nested(parent, WALLET_PRINCIPAL, started)
     if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
-    serves = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + spec.deadlineMs) }
+    serves = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, spec.deadlineMs === undefined ? NO_DEADLINE : started + spec.deadlineMs) }
     signal = serving.signal
   }
   const channel = await channels.channelFor(principal)

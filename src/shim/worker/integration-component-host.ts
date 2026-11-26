@@ -20,6 +20,7 @@ export interface ComponentWorker {
 /** The part of the call a function of a provided code is handed (`IntegrationCallContext`). */
 export interface ProvidedCallContext {
   readonly depth: number
+  /** When the call must end, as a time in milliseconds; `Infinity` for a call that has no deadline, which no timer here ends. */
   readonly deadlineAt: number
   readonly signal: AbortSignal
   readonly use: OrivonUse
@@ -68,7 +69,10 @@ interface Pending {
   readonly context: ProvidedCallContext
   readonly resolve: (value: unknown) => void
   readonly reject: (error: Error) => void
+  /** The timer that ends the call at its deadline; none for a call that has no deadline. */
   timer: unknown
+  /** Stops listening for the asker to leave, which ends a call that has no deadline. */
+  release: (() => void) | undefined
 }
 
 interface Instance {
@@ -92,7 +96,13 @@ function failureFor (error: unknown): ComponentFailure {
 /** How long a Worker may take to compile and instantiate before it is stopped, whatever the calls waiting. */
 const START_MS = 30_000
 
+/** What a component is told remains of a call that has no deadline: the largest whole number of milliseconds JavaScript holds exactly, which no call spends. */
+export const UNBOUNDED_REMAINING_MS = Number.MAX_SAFE_INTEGER
+
 const failed = (code: ComponentFailure, message: string): Error => Object.assign(new Error(message), { code })
+
+/** Milliseconds until `deadlineAt`, never negative; the browser's infinite deadline, which a call with no deadline has, leaves no end to wait for. */
+const remainingTo = (deadlineAt: number, at: number): number => Number.isFinite(deadlineAt) ? Math.max(0, deadlineAt - at) : UNBOUNDED_REMAINING_MS
 
 export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
   const now = deps.now ?? Date.now
@@ -181,11 +191,16 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
     return made
   }
 
+  const drop = (pending: Pending): void => {
+    if (pending.timer !== undefined) clearTimer(pending.timer)
+    pending.release?.()
+  }
+
   const settleCurrent = (run: (pending: Pending) => void): void => {
     const pending = current
     current = undefined
     if (pending === undefined) return
-    clearTimer(pending.timer)
+    drop(pending)
     run(pending)
     queueMicrotask(drain)
   }
@@ -210,24 +225,27 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
     settleCurrent((pending) => { pending.reject(failed(code, message)) })
   }
 
-  const overran = (pending: Pending): void => {
-    if (current === pending && instance?.started === false) { settleCurrent((p) => { p.reject(failed('timeout', 'the call outlived its deadline while the component started')) }); return }
-    if (current === pending) { lose('timeout', 'the call outlived its deadline'); return }
+  /** A call ends before its answer: its Worker is stopped when it runs one, and it is dropped from the queue when it waits for one. */
+  const ended = (pending: Pending, code: ComponentFailure, why: string): void => {
+    if (current === pending && instance?.started === false) { settleCurrent((p) => { p.reject(failed(code, `${why} while the component started`)) }); return }
+    if (current === pending) { lose(code, why); return }
     const at = queue.indexOf(pending)
-    if (at >= 0) { queue.splice(at, 1); pending.reject(failed('timeout', 'the call outlived its deadline while waiting')) }
+    if (at >= 0) { queue.splice(at, 1); drop(pending); pending.reject(failed(code, `${why} while waiting`)) }
   }
+
+  const overran = (pending: Pending): void => { ended(pending, 'timeout', 'the call outlived its deadline') }
 
   const drain = (): void => {
     if (current !== undefined || closed) return
     const pending = queue.shift()
     if (pending === undefined) return
-    if (pending.context.signal.aborted) { clearTimer(pending.timer); pending.reject(failed('unavailable', 'the asker left')); queueMicrotask(drain); return }
+    if (pending.context.signal.aborted) { drop(pending); pending.reject(failed('unavailable', 'the asker left')); queueMicrotask(drain); return }
     current = pending
     instance ??= open('provider', () => current, (gone) => { if (instance === gone) lose('unavailable', 'the component stopped') })
     const running = instance
     running.ready.then(() => {
       if (current !== pending || instance !== running) return
-      const remainingMs = Math.max(0, pending.context.deadlineAt - now())
+      const remainingMs = remainingTo(pending.context.deadlineAt, now())
       const context: ComponentCallContext = { id: pending.id, depth: pending.context.depth, remainingMs }
       try {
         running.worker.postMessage({ type: 'component-call', id: pending.id, code: pending.code, function: pending.fn, args: pending.args.map(toTable), context })
@@ -243,15 +261,23 @@ export function createComponentHost (deps: ComponentHostDeps): ComponentHost {
     call: async (code, fn, args, context) => await new Promise<unknown>((resolve, reject) => {
       if (closed) { reject(failed('unavailable', 'the host is closed')); return }
       nextId += 1
-      const pending: Pending = { id: nextId, code, fn, args, context, resolve, reject, timer: undefined }
-      pending.timer = setTimer(() => { overran(pending) }, Math.max(0, context.deadlineAt - now()))
+      const pending: Pending = { id: nextId, code, fn, args, context, resolve, reject, timer: undefined, release: undefined }
+      if (Number.isFinite(context.deadlineAt)) {
+        pending.timer = setTimer(() => { overran(pending) }, Math.max(0, context.deadlineAt - now()))
+      } else {
+        // No timer ends this call, so the asker leaving does: a component cannot be told to stop, only stopped.
+        if (context.signal.aborted) { reject(failed('unavailable', 'the asker left')); return }
+        const left = (): void => { ended(pending, 'unavailable', 'the asker left') }
+        context.signal.addEventListener('abort', left, { once: true })
+        pending.release = () => { context.signal.removeEventListener('abort', left) }
+      }
       queue.push(pending)
       drain()
     }),
     close: () => {
       closed = true
       lose('unavailable', 'the host is closed')
-      for (const pending of queue.splice(0)) { clearTimer(pending.timer); pending.reject(failed('unavailable', 'the host is closed')) }
+      for (const pending of queue.splice(0)) { drop(pending); pending.reject(failed('unavailable', 'the host is closed')) }
       if (background !== undefined) stop(background)
       background = undefined
     },

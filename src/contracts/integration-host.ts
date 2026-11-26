@@ -22,7 +22,10 @@ import type { StandardCode, OrivonUse } from './standards.js'
 export interface IntegrationCallContext {
   /** 1 for a call a site or the browser made, one more for each call made inside it; past 4 the browser refuses it `'limit'`. */
   readonly depth: number
-  /** Milliseconds since the epoch at which the call is over. A nested call inherits what is left. */
+  /**
+   * Milliseconds since the epoch at which the call is over; `Infinity` when the function declares no deadline, as a
+   * function of an Account may, and the call then has no time limit: never pass it to a timer. A nested call inherits what is left.
+   */
   readonly deadlineAt: number
   /**
    * Fires when the answer is no longer wanted: the deadline passed or the asker left. For a function that streams

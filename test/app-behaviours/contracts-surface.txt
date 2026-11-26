@@ -595,6 +595,7 @@ export interface AccountIntegration extends IntegrationBase {
   readonly type: 'account'
   readonly descriptors: readonly AccountDescriptor[]
   readonly hid?: readonly HidDeviceFilter[]
+  readonly camera?: true
 }
 export interface CryptoIntegration extends IntegrationBase {
   readonly type: 'crypto'

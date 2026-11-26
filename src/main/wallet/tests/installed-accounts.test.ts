@@ -4,7 +4,8 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { VAULT_DESCRIPTOR } from '../../passwords/vault-account.js'
 import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 import { createAccountKeyPins } from '../account-key-pins.js'
-import { createInstalledAccounts, LIST_TTL_MS, LIST_WAIT_MS } from '../installed-accounts.js'
+import { createInstalledAccounts, endOfCall, LIST_TTL_MS, LIST_WAIT_MS } from '../installed-accounts.js'
+import type { ProviderContext } from '../../standards/standard-router.js'
 import type { InstalledAccountsDeps } from '../installed-accounts.js'
 
 const ORIGIN = 'https://acct.example'
@@ -185,5 +186,31 @@ describe('the Accounts the person installed', () => {
     const { accounts } = setup([row('v', {}, vaultDescriptors), row('a')])
     const refs = await accounts.vaults()
     expect(refs.map((ref) => [ref.entryId, ref.accountId, ref.name])).toEqual([[`${ORIGIN}#v`, 'one', 'Savings (acct.example)']])
+  })
+})
+
+describe('what ends a call to an Account', () => {
+  const served = (controller: AbortController): ProviderContext => ({ depth: 1, deadlineAt: Infinity, signal: controller.signal })
+
+  it('is the end of the call it serves, the scope\'s own signal (the person\'s Cancel), or whichever comes first; nothing for a call that serves none', () => {
+    expect(endOfCall(undefined, undefined)).toBeUndefined()
+    expect(endOfCall(undefined, {})).toBeUndefined()
+
+    const call = new AbortController()
+    expect(endOfCall(served(call), { serving: {} })).toBe(call.signal)
+
+    const cancel = new AbortController()
+    expect(endOfCall(undefined, { signal: cancel.signal })).toBe(cancel.signal)
+
+    const both = endOfCall(served(call), { signal: cancel.signal })
+    expect(both?.aborted).toBe(false)
+    cancel.abort()
+    expect(both?.aborted).toBe(true)
+
+    const other = new AbortController()
+    const later = endOfCall(served(other), { signal: new AbortController().signal })
+    expect(later?.aborted).toBe(false)
+    other.abort()
+    expect(later?.aborted).toBe(true)
   })
 })

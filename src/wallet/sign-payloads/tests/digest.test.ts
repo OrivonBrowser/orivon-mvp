@@ -3,7 +3,7 @@ import { bytesToHex } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import type { SignRequest } from '../../account.js'
 import { compressedPublicKey, xOnlyPublicKey } from '../../keys/secp256k1.js'
-import { DIGEST_ECDSA, DIGEST_ECDSA_SCHEME, DIGEST_PAYLOAD_TYPES, DIGEST_SCHNORR, DIGEST_SCHNORR_SCHEME, signDigestPayload, underBuiltInPath } from '../digest.js'
+import { DIGEST_ECDSA, DIGEST_ECDSA_SCHEME, DIGEST_PAYLOAD_TYPES, DIGEST_SCHNORR, DIGEST_SCHNORR_SCHEME, digestSignatureHolds, signDigestPayload, underBuiltInPath } from '../digest.js'
 import { PAYLOAD_HANDLERS } from '../handlers.js'
 import { PAYLOAD_TYPES, isPayloadType } from '../index.js'
 import type { SigningKeys } from '../signing-keys.js'
@@ -71,7 +71,8 @@ describe('the paths a digest is refused under', () => {
     'm/44\'/1237\'/0\'/0/0', 'm/44\'/1237\'',
     'm/84\'/0\'/0\'/0/0', 'm/84\'', 'm/86\'/0\'/0\'/0/0', 'm/86\'/1\'',
     'm/84h/0h/0h/0/0', 'm/44\'/60\'/0\'/0/0/',
-    'M/84\'', 'not a path', '', 'm/044\'/60\'', 'm/2147483648'
+    'M/84\'', 'not a path', '', 'm/044\'/60\'', 'm/2147483648',
+    'm/44\'/0\'/0\'', 'm/44\'/0\'/0\'/0/0', 'm/44\'/1\'/2\'/1/9', 'm/49\'/0\'/0\'', 'm/49\'/0\'/0\'/0/0', 'm/49\'/1\'/0\'/0/0'
   ])('refuses %s', async (path) => {
     const keys = keysFor()
     expect(underBuiltInPath(path)).toBe(true)
@@ -80,7 +81,7 @@ describe('the paths a digest is refused under', () => {
     expect(keys.handed).toEqual([])
   })
 
-  it.each(['m/9\'', 'm/44\'/61\'/0\'', 'm/44\'/0\'/0\'', 'm/44/60/0', 'm/84/0', 'm/1\'/84\'', 'm/49\'/0\'/0\'', 'm/0\'/44\'/60\''])('serves %s', async (path) => {
+  it.each(['m/9\'', 'm/44\'/61\'/0\'', 'm/44\'/2\'/0\'/0/0', 'm/44/60/0', 'm/44/0/0/0/0', 'm/84/0', 'm/1\'/84\'', 'm/49\'/2\'/0\'/0/0', 'm/49/0/0/0/0', 'm/0\'/44\'/60\'', 'm/0\'/44\'/0\'/0/0'])('serves %s', async (path) => {
     expect(underBuiltInPath(path)).toBe(false)
     expect((await signDigestPayload(request({ path }), keysFor())).ok).toBe(true)
   })
@@ -94,5 +95,56 @@ describe('the payload handlers', () => {
   it('find nothing for a name an object would inherit', () => {
     expect(PAYLOAD_HANDLERS.get('constructor')).toBeUndefined()
     expect(PAYLOAD_HANDLERS.get('__proto__')).toBeUndefined()
+  })
+})
+
+describe('the check of an answer to a digest request', () => {
+  const OTHER = Uint8Array.from({ length: 32 }, (_unused, at) => at + 90)
+  const ecdsa = request({})
+  const schnorrRequest = request({ scheme: DIGEST_SCHNORR_SCHEME, payloadType: DIGEST_SCHNORR })
+  const answerTo = async (asked: SignRequest, key: Uint8Array = KEY): Promise<Uint8Array> => {
+    const outcome = await signDigestPayload(asked, { fingerprint: 0, privateKeyAt: () => key.slice() })
+    if (!outcome.ok) throw new Error(`could not sign: ${outcome.reason}`)
+    return outcome.signature
+  }
+
+  it('holds for the signature of the digest by the key that was read, ECDSA and Schnorr alike', async () => {
+    expect(digestSignatureHolds(ecdsa, compressedPublicKey(KEY), await answerTo(ecdsa))).toBe(true)
+    expect(digestSignatureHolds(schnorrRequest, xOnlyPublicKey(KEY), await answerTo(schnorrRequest))).toBe(true)
+  })
+
+  it('refuses a signature by another key, of another digest, or that was changed', async () => {
+    const signature = await answerTo(ecdsa)
+    expect(digestSignatureHolds(ecdsa, compressedPublicKey(OTHER), signature)).toBe(false)
+    expect(digestSignatureHolds({ ...ecdsa, payload: DIGEST.map((byte) => byte ^ 1) }, compressedPublicKey(KEY), signature)).toBe(false)
+    expect(digestSignatureHolds(ecdsa, compressedPublicKey(KEY), signature.map((byte, at) => at === 3 ? byte ^ 1 : byte))).toBe(false)
+    const schnorrSignature = await answerTo(schnorrRequest)
+    expect(digestSignatureHolds(schnorrRequest, xOnlyPublicKey(OTHER), schnorrSignature)).toBe(false)
+    expect(digestSignatureHolds(schnorrRequest, xOnlyPublicKey(KEY), schnorrSignature.map((byte, at) => at === 3 ? byte ^ 1 : byte))).toBe(false)
+  })
+
+  it('refuses an answer that is not the length of the scheme, whatever it carries: nothing else of what an Account holds may pass through a signature', async () => {
+    const signature = await answerTo(ecdsa)
+    expect(digestSignatureHolds(ecdsa, compressedPublicKey(KEY), signature.slice(0, 64))).toBe(false)
+    expect(digestSignatureHolds(ecdsa, compressedPublicKey(KEY), new Uint8Array([...signature, 0]))).toBe(false)
+    expect(digestSignatureHolds(ecdsa, compressedPublicKey(KEY), new Uint8Array(256 * 1024))).toBe(false)
+    expect(digestSignatureHolds(ecdsa, compressedPublicKey(KEY), new Uint8Array())).toBe(false)
+    const schnorrSignature = await answerTo(schnorrRequest)
+    expect(digestSignatureHolds(schnorrRequest, xOnlyPublicKey(KEY), new Uint8Array([...schnorrSignature, 1]))).toBe(false)
+    expect(digestSignatureHolds(schnorrRequest, xOnlyPublicKey(KEY), schnorrSignature.slice(0, 63))).toBe(false)
+  })
+
+  it('refuses a recovery id that is neither 0 nor 1, and an ECDSA signature given for a Schnorr request or the other way', async () => {
+    const signature = await answerTo(ecdsa)
+    expect(digestSignatureHolds(ecdsa, compressedPublicKey(KEY), signature.map((byte, at) => at === 64 ? 27 : byte))).toBe(false)
+    expect(digestSignatureHolds(schnorrRequest, xOnlyPublicKey(KEY), signature)).toBe(false)
+    expect(digestSignatureHolds(ecdsa, compressedPublicKey(KEY), await answerTo(schnorrRequest))).toBe(false)
+  })
+
+  it('refuses a request that is not a digest of its scheme and a type that is not a digest at all', async () => {
+    const signature = await answerTo(ecdsa)
+    expect(digestSignatureHolds({ ...ecdsa, scheme: DIGEST_SCHNORR_SCHEME }, compressedPublicKey(KEY), signature)).toBe(false)
+    expect(digestSignatureHolds({ ...ecdsa, payload: new Uint8Array(31) }, compressedPublicKey(KEY), signature)).toBe(false)
+    expect(digestSignatureHolds({ ...ecdsa, payloadType: 'eth-personal-message' }, compressedPublicKey(KEY), signature)).toBe(false)
   })
 })

@@ -130,8 +130,11 @@ export interface FunctionSpec {
    * The deadline the browser sets for a call, in milliseconds; never above `USE_LIMITS.maxCallMs`. For a function that
    * streams its result it is the longest the browser waits for an item, the first and each after, and never above
    * `USE_LIMITS.streamIdleMs`; the stream as a whole is bound by `USE_LIMITS.maxStreamMs`, which a module cannot change.
+   * Absent only on a function whose `effect` is `account` and that does not stream: the browser then sets no deadline,
+   * no timer ends the call and a provider that is slow is never counted as failing; the person, the page that asked,
+   * the Account's own answer or the browser closing end it. The Account takes the time it needs.
    */
-  readonly deadlineMs: number
+  readonly deadlineMs?: number
   readonly effect: FunctionEffect
   /** In a metered group: this function spends nothing and is neither counted nor refused past the budget (a list of the models on offer). */
   readonly unmetered?: true

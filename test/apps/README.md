@@ -15,6 +15,7 @@ and [`library-a/`](integrations/library-a/) and [`library-b/`](integrations/libr
 [`extension-carrier/`](integrations/extension-carrier/), a site that carries a browser extension and pins its package by hash,
 [`panel-fixture/`](integrations/panel-fixture/), an Account whose panel the confirmation sheet draws,
 [`hid-fixture/`](integrations/hid-fixture/), an Account that asks for USB devices and has a panel that connects one,
+[`camera-fixture/`](integrations/camera-fixture/), an Account that declares the camera and has a panel with one button for each question a panel may be asked (video, video with audio, audio, the screen, video from a frame),
 [`test-account/`](integrations/test-account/), an Account that keeps its keys in its own page and signs Nostr events,
 [`ledger-account/`](integrations/ledger-account/), an Account whose keys stay on a Ledger and that signs Ethereum payloads through its USB interface,
 [`crypto-fixture/`](integrations/crypto-fixture/), a Crypto that answers the rules of Nostr and holds no key,

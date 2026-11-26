@@ -4,6 +4,7 @@
 // forgotten, with the panel told, so a press made long after is a first one again.
 import { createPairArm, DISMISS_ARM_MS } from '../wallet/dismiss-arm.js'
 import { AddressHeldError } from './executors/executor.js'
+import type { RequestHold } from './executors/executor.js'
 import type { NonceLedger } from './executors/nonce-ledger.js'
 import type { StoredPayment } from './in-progress-model.js'
 import { siteHoldOf } from './payment-holds.js'
@@ -15,11 +16,13 @@ const afterMs = (ms: number, fire: () => void): (() => void) => {
 }
 
 export interface SiteHolds {
-  /** Remembers the transaction an address-held payment waited for, when the ledger named it; any other end of a start forgets it. */
+  /** Remembers the transaction an address-held payment waited for, or the request of a site it was told of, when the ledger named one; any other end of a start forgets it. */
   readonly stopped: (paymentId: string, error: unknown) => void
   readonly forget: (paymentId: string) => void
   /** The transaction that held the address of each payment that stopped for it. */
   readonly heldBy: ReadonlyMap<string, string>
+  /** The request of a site that held the address of each payment that stopped for it before the person had answered: only the person ended it, so nothing was waited for. */
+  readonly requests: ReadonlyMap<string, RequestHold>
   /** Payments whose Let go was pressed once. */
   readonly armed: ReadonlySet<string>
   /** A press of Let go: the first shows what it does, the second lets the hold go; the panel is told of either. False when the payment has no site's hold to let go. */
@@ -31,6 +34,7 @@ export interface SiteHolds {
 /** `now` is the clock the presses are timed on; `after` calls `fire` after `ms` and returns what cancels it; `changed` tells the panel that a press was made or forgotten. */
 export function createSiteHolds (holds: Pick<NonceLedger, 'holdOn' | 'letGo'> | undefined, log: (message: string) => void, changed: () => void, now: () => number, after = afterMs): SiteHolds {
   const heldBy = new Map<string, string>()
+  const requests = new Map<string, RequestHold>()
   const armed = new Set<string>()
   const pairs = createPairArm(now)
   const timers = new Map<string, () => void>()
@@ -42,15 +46,18 @@ export function createSiteHolds (holds: Pick<NonceLedger, 'holdOn' | 'letGo'> | 
   }
   const forget = (paymentId: string): void => {
     heldBy.delete(paymentId)
+    requests.delete(paymentId)
     disarm(paymentId)
   }
   return {
     stopped (paymentId, error) {
       forget(paymentId)
       if (error instanceof AddressHeldError && error.holder !== undefined) heldBy.set(paymentId, error.holder)
+      if (error instanceof AddressHeldError && error.request !== undefined) requests.set(paymentId, error.request)
     },
     forget,
     heldBy,
+    requests,
     armed,
     press (paymentId, payments) {
       const txid = siteHoldOf(payments, heldBy.get(paymentId), holds)

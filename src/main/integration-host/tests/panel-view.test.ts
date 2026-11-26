@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BaseWindow, Session, WebContents } from 'electron'
+import { placedPanelOf } from '../hid-panel-route.js'
 import { isIntegrationHost } from '../host-view.js'
 import { createPanelView, restackPanelViews } from '../panel-view.js'
 import type { PanelClosedReason, PanelViewSpec } from '../panel-view.js'
@@ -300,6 +301,79 @@ describe('a panel of an integration', () => {
     const panel = await createPanelView(spec)
     expect(() => { panel.close() }).not.toThrow()
     expect(window.children).toEqual([])
+    error.mockRestore()
+  })
+})
+
+describe('the camera of a panel', () => {
+  const entryOf = (panel: { webContents: unknown }): ReturnType<typeof placedPanelOf> => placedPanelOf(panel.webContents as WebContents, true)
+
+  it('is served only to a panel whose owner takes it, and only while the panel is placed and shown', async () => {
+    const plain = await createPanelView(opened().spec)
+    expect(entryOf(plain)).toBeUndefined()
+    const told: boolean[] = []
+    let rect: unknown = { x: 100, y: 80, width: 600, height: 400 }
+    const panel = await createPanelView(opened({ camera: (on) => { told.push(on) }, placement: () => rect as never }).spec)
+    expect(entryOf(panel)?.cameraOn).toBeTypeOf('function')
+    rect = { x: 0, y: 0, width: 10, height: 10 }
+    // Hidden with the camera off: only what is placed is served.
+    expect(panel.reposition()).toBe(false)
+    expect(panel.isOpen()).toBe(true)
+    expect(entryOf(panel)).toBeUndefined()
+    expect(told).toEqual([])
+  })
+
+  it('tells its owner once that the camera is on when the browser answers the request, and that it is off when the panel closes', async () => {
+    const told: boolean[] = []
+    const panel = await createPanelView(opened({ camera: (on) => { told.push(on) } }).spec)
+    entryOf(panel)?.cameraOn?.()
+    entryOf(panel)?.cameraOn?.()
+    expect(told).toEqual([true])
+    panel.close()
+    expect(told).toEqual([true, false])
+    panel.close()
+    expect(told).toEqual([true, false])
+  })
+
+  it('says nothing when the panel ends with the camera never on, and is not served after it ends', async () => {
+    const told: boolean[] = []
+    const panel = await createPanelView(opened({ camera: (on) => { told.push(on) } }).spec)
+    panel.close()
+    expect(told).toEqual([])
+    expect(entryOf(panel)).toBeUndefined()
+  })
+
+  it('ends when it is hidden while the camera is on, and tells its owner that it is gone and the camera off', async () => {
+    const told: boolean[] = []
+    let rect: unknown = { x: 100, y: 80, width: 600, height: 400 }
+    const { spec, window, closed } = opened({ camera: (on) => { told.push(on) }, placement: () => rect as never })
+    const panel = await createPanelView(spec)
+    entryOf(panel)?.cameraOn?.()
+    rect = null
+    expect(panel.reposition()).toBe(false)
+    expect(panel.isOpen()).toBe(false)
+    expect(told).toEqual([true, false])
+    expect(closed).toEqual(['gone'])
+    expect(window.children).toEqual([])
+    expect(lastView().webContents.closed).toBe(1)
+  })
+
+  it('ends with the camera off when its renderer goes, and goes on closing when its owner throws about the camera', async () => {
+    const told: boolean[] = []
+    const first = opened({ camera: (on) => { told.push(on) } })
+    const gone = await createPanelView(first.spec)
+    entryOf(gone)?.cameraOn?.()
+    lastView().webContents.destroyed = true
+    lastView().webContents.listeners.get('destroyed')?.forEach((listener) => { listener() })
+    expect(told).toEqual([true, false])
+    expect(first.closed).toEqual(['gone'])
+
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const second = opened({ camera: () => { throw new Error('owner failed') } })
+    const panel = await createPanelView(second.spec)
+    expect(() => { entryOf(panel)?.cameraOn?.() }).not.toThrow()
+    panel.close()
+    expect(second.closed).toEqual(['closed'])
     error.mockRestore()
   })
 })

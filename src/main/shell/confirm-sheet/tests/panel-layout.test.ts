@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH, SHEET_MIN_PX, SIDE_PX, bandsOf, headLines, panelRectFor, roomForPanelSheet, roomForSheet, topBand } from '../panel-layout.js'
+import { FOOT_PX, GAP_PX, LABEL_PX, MAX_TOP_PX, MIN_BODY_PX, MIN_SIDE_PX, PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SHEET_MIN_PX, SIDE_PX, bandsOf, headLines, panelRectFor, panelSheetHeight, roomForPanelSheet, roomForSheet, topBand } from '../panel-layout.js'
 import { providerNameShown } from '../../../../trust/provider-name.js'
 import { SPEC } from './confirm-support.js'
 
@@ -35,6 +35,127 @@ describe('the band the asker and the facts take', () => {
     expect(PANEL_SHEET_HEIGHT - MAX_TOP_PX - LABEL_PX - FOOT_PX).toBeGreaterThanOrEqual(140)
     expect(bandsOf(SPEC)).toEqual({ top: topBand(SPEC), label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT })
   })
+
+  it('is the same at every height of the sheet, so what the sheet gains goes to the panel and the facts never take it', () => {
+    const long = { ...SPEC, facts: { ...SPEC.facts, headline: 'x'.repeat(160), rows: Array.from({ length: 8 }, (_, index) => ({ label: `Row ${String(index)}`, value: 'v'.repeat(120), payload: true })) } }
+    for (const spec of [SPEC, long]) {
+      const least = bandsOf(spec)
+      const most = bandsOf(spec, PANEL_SHEET_MAX_HEIGHT)
+      expect(most).toEqual({ ...least, height: PANEL_SHEET_MAX_HEIGHT })
+      expect(most.height - most.top - most.label - most.foot).toBe(least.height - least.top - least.label - least.foot + (PANEL_SHEET_MAX_HEIGHT - PANEL_SHEET_HEIGHT))
+    }
+  })
+})
+
+describe('the band is counted from what the page draws, line by line', () => {
+  const facts = (over: Partial<typeof SPEC.facts>): typeof SPEC => ({ ...SPEC, facts: { ...SPEC.facts, ...over } })
+  const message = facts({ headline: 'Sign a message', rows: [{ label: 'Message', value: '"hello from the site"', payload: true }] })
+  const HEAD = 26 + 21 + 2 + 19
+  const FLOOR = 120
+  const GAP_BELOW = 8
+
+  it('is the head, the facts at their floor and the gap under them for a one-line message, which the page draws in exactly that', () => {
+    // The facts hold 110 pixels of lines and boxes, and the band keeps them 120 tall.
+    expect(topBand(message)).toBe(HEAD + FLOOR + GAP_BELOW)
+    expect(topBand(facts({ rows: [] }))).toBe(HEAD + FLOOR + GAP_BELOW)
+  })
+
+  it('counts the facts above their floor as their lines, gaps and boxes: a chip, two lines of the shell\'s and a payload\'s box', () => {
+    const transaction = facts({ chips: [{ kind: 'caution', text: 'New address' }], rows: [{ label: 'Network', value: 'Ethereum' }, { label: 'Fee', value: '0.0004 ETH' }, { label: 'Memo', value: 'coffee', payload: true }] })
+    const natural = 24 + 22 + (10 + 22) + (10 + 2 * 18 + 4) + (10 + 39 + 15)
+    expect(natural).toBeGreaterThan(FLOOR)
+    expect(topBand(transaction)).toBe(HEAD + natural + GAP_BELOW)
+  })
+
+  it('draws the lines of what came out of the request shorter than the shell\'s own, in their own box', () => {
+    const rows = (payload: boolean): typeof SPEC.facts.rows => Array.from({ length: 4 }, (_, index) => ({ label: `field ${String(index)}`, value: 'v', ...(payload ? { payload: true } : {}) }))
+    expect(topBand(facts({ rows: rows(true) }))).toBe(HEAD + 24 + 22 + 10 + 39 + 4 * 15 + 3 * 4 + GAP_BELOW)
+    expect(topBand(facts({ rows: rows(false) }))).toBe(HEAD + 24 + 22 + 10 + 4 * 18 + 3 * 4 + GAP_BELOW)
+  })
+
+  it('counts a second row of chips with the gap between the rows, three chips to a row', () => {
+    const chips = (count: number): typeof SPEC.facts.chips => Array.from({ length: count }, (_, index) => ({ kind: 'caution' as const, text: `Chip ${String(index)}` }))
+    const rows = Array.from({ length: 4 }, (_, index) => ({ label: `field ${String(index)}`, value: 'v' }))
+    const one = topBand(facts({ chips: chips(1), rows }))
+    expect(topBand(facts({ chips: chips(3), rows }))).toBe(one)
+    expect(topBand(facts({ chips: chips(4), rows }))).toBe(one + 22 + 6)
+  })
+
+  it('counts the lines under the asker with the gap between them: the step a signature is, and whom the asker works for', () => {
+    expect(topBand({ ...message, step: 'Step 1 of 2: sign the swap' })).toBe(topBand(message) + 2 + 18)
+    expect(topBand({ ...SPEC, onBehalfOf: 'https://shop.eth', step: 'Step 1 of 2: sign the swap', facts: { headline: 'h', rows: [{ label: 'a', value: 'b' }, { label: 'c', value: 'd' }, { label: 'e', value: 'f' }, { label: 'g', value: 'h' }, { label: 'i', value: 'j' }], chips: [] } })).toBe(26 + 21 + 2 + 19 + 2 + 18 + 2 + 18 + 24 + 22 + 10 + 5 * 18 + 4 * 4 + 8)
+  })
+
+  it('draws a badge that cannot sit beside the origin on a row of its own, under the gap between the rows of the asker', () => {
+    const wide = { ...SPEC, asker: { kind: 'site' as const, origin: 'https://bisq.eth', scoreLevel: 4 as const, provider: 'A provider that names itself with a long name' } }
+    expect(headLines(wide).badge).toBe(1)
+    expect(topBand(wide)).toBe(topBand(SPEC) + 4 + 17)
+  })
+})
+
+describe('the band of a series sheet that carries a panel', () => {
+  const step = (over: Record<string, unknown> = {}) => ({
+    number: 1,
+    facts: { headline: 'Send 0.1 ETH to 0x33..33', rows: [{ label: 'To', value: '0x3333333333333333333333333333333333333333' }, { label: 'Amount', value: '0.1 ETH' }], chips: [] },
+    risk: 'low' as const,
+    score: 'not rated' as const,
+    checks: [],
+    gas: '21,000',
+    ...over
+  })
+  const series = (steps: readonly ReturnType<typeof step>[], over: Record<string, unknown> = {}): typeof SPEC => ({ ...SPEC, body: { kind: 'series', steps, panel: { origin: 'https://keys.eth', path: '/panel.html' }, ...over } as never })
+  const long = (): ReturnType<typeof step> => step({ facts: { headline: 'Call register(label, owner) on 0x22..22', rows: Array.from({ length: 6 }, (_, index) => ({ label: `field ${String(index)}`, value: 'v'.repeat(90), payload: true })), chips: [{ kind: 'caution', text: 'New contract' }] }, checks: ['Sent only if balanceOf on 0xAbCd...1234 still answers your address'], label: 'Reserve the name' })
+
+  // The asker and the least facts the band holds take 196 pixels of the 346 it may be, so only a step with no rows fits under its cap with the line that closes the steps.
+  const small = (number = 1): ReturnType<typeof step> => step({ number, facts: { headline: 'Call publish() on 0x4a1f...a9e1', rows: [], chips: [] } })
+
+  it('holds the steps with the asker and the facts, so it is taller than the same facts alone and never past what leaves the panel its room', () => {
+    const alone = topBand(SPEC)
+    const one = topBand(series([small()]))
+    const two = topBand(series([small(), small(2)]))
+    expect(one).toBeGreaterThan(alone)
+    expect(one).toBeLessThan(MAX_TOP_PX)
+    expect(two).toBeGreaterThan(one)
+    expect(topBand(series([step(), step({ number: 2 }), step({ number: 3 })]))).toBe(MAX_TOP_PX)
+    expect(topBand(series(Array.from({ length: 8 }, long)))).toBe(MAX_TOP_PX)
+  })
+
+  it('counts a longer step as more of the band, and the site\'s own words as more again', () => {
+    const plain = topBand(series([small()]))
+    expect(topBand(series([step()]))).toBeGreaterThan(plain)
+    expect(topBand(series([small()], { title: 'List my offer on the exchange' }))).toBeGreaterThan(plain)
+  })
+
+  it('leaves the panel at least its least height at the least height of the sheet, whatever the steps', () => {
+    for (const spec of [series([step()]), series(Array.from({ length: 8 }, long))]) {
+      const bands = bandsOf(spec)
+      expect(bands).toEqual({ top: topBand(spec), label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT })
+      expect(bands.height - bands.top - bands.label - bands.foot).toBeGreaterThanOrEqual(MIN_BODY_PX)
+    }
+  })
+
+  it('gives the panel at every height of the sheet what the longest facts of a single transaction leave it, and the extra room of a taller window besides', () => {
+    const spec = series([step(), step({ number: 2 }), step({ number: 3 })])
+    for (const height of [PANEL_SHEET_HEIGHT, 700, PANEL_SHEET_MAX_HEIGHT]) {
+      const room = (bands: { top: number, label: number, foot: number, height: number }): number => bands.height - bands.top - bands.label - bands.foot
+      expect(room(bandsOf(spec, height))).toBeGreaterThanOrEqual(height - MAX_TOP_PX - LABEL_PX - FOOT_PX)
+    }
+    const least = bandsOf(spec)
+    const most = bandsOf(spec, PANEL_SHEET_MAX_HEIGHT)
+    expect(most).toEqual({ ...least, height: PANEL_SHEET_MAX_HEIGHT })
+  })
+
+  it('is the same for a series that names no panel, which is drawn with no band at all', () => {
+    const { panel: _named, ...plain } = series([step()]).body as unknown as { panel: unknown }
+    expect(topBand({ ...SPEC, body: plain as never })).toBe(topBand(series([step()])))
+  })
+
+  it('puts the panel between the band and the foot, whatever the page reports', () => {
+    const spec = series([step(), step({ number: 2 })])
+    const bands = bandsOf(spec)
+    const rect = panelRectFor(SHEET, { x: 0, y: 0, width: 5000, height: 5000 }, bands, 1)
+    expect(rect).toEqual({ x: SHEET.x + SIDE_PX, y: SHEET.y + bands.top + LABEL_PX, width: PANEL_SHEET_WIDTH - 2 * SIDE_PX, height: PANEL_SHEET_HEIGHT - bands.top - LABEL_PX - FOOT_PX })
+  })
 })
 
 describe('the lines the head draws for the asker\'s badge and the operation\'s score', () => {
@@ -66,12 +187,44 @@ describe('the lines the head draws for the asker\'s badge and the operation\'s s
   })
 })
 
-describe('the room for the sheet at its full height', () => {
+describe('the room for the sheet at its least height', () => {
   it('needs the page area to hold 600 and the host\'s margin to its edges', () => {
     expect(roomForPanelSheet(800, 100)).toBe(true)
     expect(roomForPanelSheet(716, 100)).toBe(true)
     expect(roomForPanelSheet(715, 100)).toBe(false)
     expect(roomForPanelSheet(0, 0)).toBe(false)
+  })
+})
+
+describe('the height of the sheet that carries a panel', () => {
+  it('is 820 in a window with the room for it and more, so a code of 260 pixels fits with the facts above it', () => {
+    expect(panelSheetHeight(936, 100)).toBe(PANEL_SHEET_MAX_HEIGHT)
+    expect(panelSheetHeight(1400, 104)).toBe(820)
+    expect(panelSheetHeight(4000, 0)).toBe(820)
+  })
+
+  it('is the room the host leaves a centred view in a window between the least and the most: the page area less its margin', () => {
+    expect(panelSheetHeight(935, 100)).toBe(819)
+    expect(panelSheetHeight(816, 100)).toBe(700)
+    expect(panelSheetHeight(780, 76)).toBe(688)
+    expect(panelSheetHeight(716, 100)).toBe(PANEL_SHEET_HEIGHT)
+  })
+
+  it('is nothing under the least, where the old rule keeps the shell\'s own body in the sheet', () => {
+    expect(panelSheetHeight(715, 100)).toBeNull()
+    expect(panelSheetHeight(560, 104)).toBeNull()
+    expect(panelSheetHeight(0, 0)).toBeNull()
+    expect(panelSheetHeight(Number.NaN, 0)).toBeNull()
+    for (const content of [0, 300, 715, 716, 900, 1500]) expect(panelSheetHeight(content, 100) !== null).toBe(roomForPanelSheet(content, 100))
+  })
+
+  it('comes from the window alone and never past what the host leaves the view, so the page\'s size report cannot chase it', () => {
+    for (const content of [716, 750, 800, 900, 936, 1200]) {
+      const height = panelSheetHeight(content, 100) as number
+      expect(height).toBeLessThanOrEqual(content - 100 - 16)
+      expect(height).toBeGreaterThanOrEqual(PANEL_SHEET_HEIGHT)
+      expect(height).toBeLessThanOrEqual(PANEL_SHEET_MAX_HEIGHT)
+    }
   })
 })
 
@@ -109,9 +262,25 @@ describe('where the panel may sit', () => {
     expect(panelRectFor(SHEET, 'a box', BANDS, 1)).toBeNull()
   })
 
-  it('is nothing while the sheet is not at its full height: its page has not grown yet, or the window has no room', () => {
+  it('is nothing while the sheet is not the height main computed for it: its page has not grown yet, or the window has no room', () => {
     expect(panelRectFor({ ...SHEET, height: 420 }, SLOT, BANDS, 1)).toBeNull()
     expect(panelRectFor({ ...SHEET, height: 599 }, SLOT, BANDS, 1)).toBeNull()
+    expect(panelRectFor({ ...SHEET, height: PANEL_SHEET_MAX_HEIGHT }, SLOT, BANDS, 1)).toBeNull()
+    expect(panelRectFor({ ...SHEET, height: 700 }, SLOT, { ...BANDS, height: PANEL_SHEET_MAX_HEIGHT }, 1)).toBeNull()
+  })
+
+  it('is 220 pixels taller in a sheet of 820 than in one of 600, for the same facts, and ends over the foot in both', () => {
+    const tall = { ...SHEET, height: PANEL_SHEET_MAX_HEIGHT }
+    const bands = { ...BANDS, height: PANEL_SHEET_MAX_HEIGHT }
+    const slot = { ...SLOT, height: SLOT.height + (PANEL_SHEET_MAX_HEIGHT - PANEL_SHEET_HEIGHT) }
+    const least = panelRectFor(SHEET, SLOT, BANDS, 1)
+    const most = panelRectFor(tall, slot, bands, 1)
+    expect(most?.y).toBe(least?.y)
+    expect((most?.height ?? 0) - (least?.height ?? 0)).toBe(PANEL_SHEET_MAX_HEIGHT - PANEL_SHEET_HEIGHT)
+    expect((most?.y ?? 0) + (most?.height ?? 0)).toBeLessThanOrEqual(tall.y + tall.height - FOOT_PX)
+    // A report that reaches into the foot of the taller sheet is cut at the foot, as in the shorter one.
+    const low = panelRectFor(tall, { ...slot, height: slot.height + 300 }, bands, 1)
+    expect((low?.y ?? 0) + (low?.height ?? 0)).toBe(tall.y + tall.height - FOOT_PX)
   })
 
   it('is cut back to the room between the bands whatever the page reports, so it never lies over the facts or the buttons', () => {
@@ -160,8 +329,9 @@ describe('where the panel may sit', () => {
     const next = (): number => { seed = (seed * 48271) % 2147483647; return seed / 2147483647 }
     for (let round = 0; round < 3000; round += 1) {
       const zoom = [1, 1, 1.25, 1.5, 0.8, 2][Math.floor(next() * 6)] as number
-      const bands = { top: Math.round(next() * MAX_TOP_PX), label: LABEL_PX, foot: FOOT_PX, height: PANEL_SHEET_HEIGHT }
-      const sheet = { x: Math.round(next() * 500), y: Math.round(next() * 200), width: Math.round(300 + next() * 700), height: Math.round(PANEL_SHEET_HEIGHT * zoom) }
+      const height = Math.round(PANEL_SHEET_HEIGHT + next() * (PANEL_SHEET_MAX_HEIGHT - PANEL_SHEET_HEIGHT))
+      const bands = { top: Math.round(next() * MAX_TOP_PX), label: LABEL_PX, foot: FOOT_PX, height }
+      const sheet = { x: Math.round(next() * 500), y: Math.round(next() * 200), width: Math.round(300 + next() * 700), height: Math.round(height * zoom) }
       const reported = { x: next() * 400, y: next() * 700, width: next() * 1200, height: next() * 800 }
       const rect = panelRectFor(sheet, reported, bands, zoom)
       if (rect === null) continue
