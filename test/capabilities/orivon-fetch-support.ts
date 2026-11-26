@@ -208,6 +208,9 @@ export const HOST_INSIDE = 'fetch-inside.test'
 export const HOST_REBIND = 'fetch-rebind.test'
 export const BIG_BYTES = 3 * 1024 * 1024
 export const STREAM_BYTES = 1536 * 1024
+/** What `/paced` writes: a chunk of this many bytes every `PACED_EVERY_MS`, the first at once. */
+export const PACED_CHUNK = 4 * 1024
+export const PACED_EVERY_MS = 100
 const FIXTURE_HOSTS = [HOST_A, HOST_B, HOST_INSIDE, HOST_REBIND]
 /** The names the address check is told are public, and the one it is told leads inside; the rebinding one is public to the check and leads to this computer for the connection. */
 export const PUBLIC_HOSTS: readonly string[] = [HOST_A, HOST_B]
@@ -228,10 +231,22 @@ export interface Holds {
   bytes: number
 }
 
+/** What the answers of `/paced` with one `tag` saw: how many were begun, how many were written to their last chunk, how many the browser ended before it, and how many bytes were written. */
+export interface Paced {
+  served: number
+  finished: number
+  closed: number
+  bytes: number
+}
+
 export interface FetchServer {
   readonly port: number
   readonly spki: string
   readonly hits: Hit[]
+  /** The record of the `/paced` answers of `tag`, the same object for as long as the server runs. */
+  paced: (tag: string) => Paced
+  /** Lets the `/paced` answers of `tag` that were asked to hold (`hold=1`) write on after their first chunk. */
+  release: (tag: string) => void
   /** The answers of `/hang`, which never send a head. */
   readonly hung: Holds
   /** The answers of `/endless`, which send a head and then bytes for as long as the browser takes them. */
@@ -258,6 +273,15 @@ export async function startFetchServer (): Promise<FetchServer> {
   const hits: Hit[] = []
   const hung: Holds = { served: 0, closed: 0, bytes: 0 }
   const endless: Holds = { served: 0, closed: 0, bytes: 0 }
+  const pacedByTag = new Map<string, Paced>()
+  const pacedOf = (tag: string): Paced => {
+    const known = pacedByTag.get(tag)
+    if (known !== undefined) return known
+    const made: Paced = { served: 0, finished: 0, closed: 0, bytes: 0 }
+    pacedByTag.set(tag, made)
+    return made
+  }
+  const waiting = new Map<string, Array<() => void>>()
   let port = 0
   const handler = (req: IncomingMessage, res: ServerResponse): void => {
     const host = (req.headers.host ?? '').replace(/:\d+$/, '')
@@ -333,6 +357,38 @@ export async function startFetchServer (): Promise<FetchServer> {
         pump()
         return
       }
+      case '/paced': {
+        // `chunks` chunks of PACED_CHUNK bytes, one every `every` ms, the first at once, and no length said: the body ends when the server ends it. `hold=1` writes the
+        // first chunk and waits for `release(tag)`. The record of `tag` says how each answer ended.
+        const tag = url.searchParams.get('tag') ?? ''
+        const total = Number(url.searchParams.get('chunks') ?? '1') * PACED_CHUNK
+        const every = Number(url.searchParams.get('every') ?? String(PACED_EVERY_MS))
+        const record = pacedOf(tag)
+        record.served += 1
+        res.writeHead(200, { 'content-type': 'application/octet-stream' })
+        let written = 0
+        let timer: ReturnType<typeof setInterval> | undefined
+        const stop = (): void => { if (timer !== undefined) clearInterval(timer); timer = undefined }
+        const step = (): void => {
+          res.write(Buffer.from(Uint8Array.from({ length: PACED_CHUNK }, (_, offset) => letterAt(written + offset))))
+          written += PACED_CHUNK
+          record.bytes += PACED_CHUNK
+          if (written >= total) { stop(); res.end() }
+        }
+        const go = (): void => { timer ??= setInterval(step, every) }
+        step()
+        if (written < total) {
+          if (url.searchParams.get('hold') === '1') waiting.set(tag, [...(waiting.get(tag) ?? []), go])
+          else go()
+        }
+        res.on('close', () => {
+          stop()
+          waiting.set(tag, (waiting.get(tag) ?? []).filter((release) => release !== go))
+          if (res.writableFinished) record.finished += 1
+          else record.closed += 1
+        })
+        return
+      }
       default: send(404, 'text/plain; charset=utf-8', 'not here')
     }
   }
@@ -344,6 +400,8 @@ export async function startFetchServer (): Promise<FetchServer> {
     port,
     spki: tls.spki,
     hits,
+    paced: pacedOf,
+    release: (tag) => { for (const go of waiting.get(tag) ?? []) go(); waiting.delete(tag) },
     hung,
     endless,
     url: (host, path) => `https://${host}:${String(port)}${path}`,
