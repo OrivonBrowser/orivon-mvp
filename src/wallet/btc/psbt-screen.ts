@@ -6,7 +6,7 @@
 import { hex } from '@scure/base'
 import type { Transaction } from '@scure/btc-signer'
 import { scriptKind, xOnlyOf } from './btc-address.js'
-import { pathSegments, readPsbt, viewInputs } from './psbt-inspect.js'
+import { pathSegments, readPsbt, signsHashType, viewInputs } from './psbt-inspect.js'
 
 /** An address the origin was given, with where the wallet's key for it is. */
 export interface GivenScript {
@@ -23,9 +23,11 @@ export interface GivenScript {
  * `unreadable`: not a PSBT the wallet reads, or a named input that is not in it. `unchecked`: an input the page names has no output
  * to read its script from. `not-given`: a named address or input is not one the origin was given. `unsupported`: given, but not
  * one the signer signs for now. `nothing-to-sign`: no input pays to an address the origin was given. `unsendable`: to send it, an
- * input the wallet does not sign would have to be finished already.
+ * input the wallet does not sign would have to be finished already. `sighash`: an input to sign names a hash type the wallet signs
+ * none of (SegWit is signed with ALL, a Taproot key-path input with DEFAULT or ALL), so every signature it could give would be refused;
+ * the hash type of an input the page did not ask the wallet to sign is the page's own.
  */
-export type ScreenRefusal = 'unreadable' | 'unchecked' | 'not-given' | 'unsupported' | 'nothing-to-sign' | 'unsendable'
+export type ScreenRefusal = 'unreadable' | 'unchecked' | 'not-given' | 'unsupported' | 'nothing-to-sign' | 'unsendable' | 'sighash'
 
 export type Screened =
   | { readonly ok: true, readonly psbt: Uint8Array, readonly inputs: readonly number[], readonly restore: (signed: Uint8Array) => Uint8Array }
@@ -89,6 +91,10 @@ export function screenPsbt (psbt: Uint8Array, signInputs: ReadonlyMap<string, re
   const found = targetsOf(tx, signInputs, given)
   if (typeof found === 'string') return refuse(found)
   const { inputs } = found
+  for (const [index, entry] of inputs) {
+    const kind = scriptKind(entry.script)
+    if ((kind === 'p2wpkh' || kind === 'p2tr') && !signsHashType(kind, tx.getInput(index).sighashType)) return refuse('sighash')
+  }
   const others = Array.from({ length: tx.inputsLength }, (_, index) => index).filter((index) => !inputs.has(index))
   if (broadcast && others.some((index) => !finished(tx, index))) return refuse('unsendable')
 

@@ -1,4 +1,4 @@
-import { Transaction } from '@scure/btc-signer'
+import { SigHash, Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import type { SignRequest } from '../../account.js'
 import { signBtcPayload } from '../../sign-payloads/btc.js'
@@ -13,6 +13,8 @@ import { ECDSA_SCHEME } from '../btc-paths.js'
 const PAYMENT: GivenScript = { address: ownAddress(BIP84(0), 'p2wpkh'), script: ownScript(BIP84(0), 'p2wpkh'), publicKey: publicKeyAt(BIP84(0)), path: BIP84(0), signs: true }
 const ORDINALS: GivenScript = { address: ownAddress(BIP86(0), 'p2tr'), script: ownScript(BIP86(0), 'p2tr'), publicKey: publicKeyAt(BIP86(0)), path: BIP86(0), signs: false }
 const GIVEN = [PAYMENT, ORDINALS]
+/** The Taproot address, in a list the signer does sign for. */
+const TAPROOT: GivenScript = { ...ORDINALS, signs: true }
 /** The person's other coin: the same account and the same fingerprint, at an index no address was given for. */
 const OTHER_PATH = BIP84(7)
 const DESTINATION = ownScript(BIP84(30), 'p2wpkh')
@@ -115,5 +117,46 @@ describe('screening the inputs a page asks to sign', () => {
 
   it('refuses bytes that are not a PSBT', () => {
     expect(screenPsbt(new Uint8Array([1, 2, 3]), undefined, GIVEN, false)).toEqual({ ok: false, reason: 'unreadable' })
+  })
+})
+
+describe('a hash type the wallet never signs', () => {
+  const taproot = (extra: Partial<SpendInput> = {}): SpendInput => ({ script: TAPROOT.script, amount: 100_000n, proof: true, ...extra })
+  const SEGWIT_REFUSED = [SigHash.NONE, SigHash.SINGLE, SigHash.ALL_ANYONECANPAY, SigHash.NONE_ANYONECANPAY, SigHash.SINGLE_ANYONECANPAY, SigHash.DEFAULT]
+  const TAPROOT_REFUSED = [SigHash.NONE, SigHash.SINGLE, SigHash.ALL_ANYONECANPAY, SigHash.NONE_ANYONECANPAY, SigHash.SINGLE_ANYONECANPAY]
+
+  it.each(SEGWIT_REFUSED)('refuses a SegWit input to sign that names hash type %i, whether the page named the input or the wallet found it', (type) => {
+    const built = buildPsbt([paying({ sighashType: type })], [{ script: DESTINATION, amount: 90_000n }])
+    expect(screenPsbt(built.bytes, new Map([[PAYMENT.address, [0]]]), GIVEN, false)).toEqual({ ok: false, reason: 'sighash' })
+    expect(screenPsbt(built.bytes, undefined, GIVEN, false)).toEqual({ ok: false, reason: 'sighash' })
+  })
+
+  it.each(TAPROOT_REFUSED)('refuses a Taproot input to sign that names hash type %i, whether the page named the input or the wallet found it', (type) => {
+    const built = buildPsbt([taproot({ sighashType: type })], [{ script: DESTINATION, amount: 90_000n }])
+    expect(screenPsbt(built.bytes, new Map([[TAPROOT.address, [0]]]), [PAYMENT, TAPROOT], false)).toEqual({ ok: false, reason: 'sighash' })
+    expect(screenPsbt(built.bytes, undefined, [PAYMENT, TAPROOT], false)).toEqual({ ok: false, reason: 'sighash' })
+  })
+
+  it('screens what the wallet signs: no hash type, ALL on either kind and DEFAULT on a Taproot input', () => {
+    const segwit = [undefined, SigHash.ALL]
+    for (const type of segwit) {
+      const built = buildPsbt([paying(type === undefined ? {} : { sighashType: type })], [{ script: DESTINATION, amount: 90_000n }])
+      expect(screenPsbt(built.bytes, new Map([[PAYMENT.address, [0]]]), GIVEN, false), String(type)).toMatchObject({ ok: true, inputs: [0] })
+    }
+    for (const type of [undefined, SigHash.ALL, SigHash.DEFAULT]) {
+      const built = buildPsbt([taproot(type === undefined ? {} : { sighashType: type })], [{ script: DESTINATION, amount: 90_000n }])
+      expect(screenPsbt(built.bytes, new Map([[TAPROOT.address, [0]]]), [PAYMENT, TAPROOT], false), String(type)).toMatchObject({ ok: true, inputs: [0] })
+    }
+  })
+
+  it('leaves the hash type of an input the page did not ask the wallet to sign to the page', () => {
+    const built = buildPsbt([paying(), foreignInput({ sighashType: SigHash.SINGLE_ANYONECANPAY }), { ...hiddenCoin(), sighashType: SigHash.NONE }], [{ script: DESTINATION, amount: 200_000n }])
+    expect(screenPsbt(built.bytes, new Map([[PAYMENT.address, [0]]]), GIVEN, false)).toMatchObject({ ok: true, inputs: [0] })
+    expect(screenPsbt(built.bytes, undefined, GIVEN, false)).toMatchObject({ ok: true, inputs: [0] })
+  })
+
+  it('is told apart from an input the signer signs nothing for: that one is still unsupported', () => {
+    const built = buildPsbt([taproot({ sighashType: SigHash.SINGLE })], [{ script: DESTINATION, amount: 90_000n }])
+    expect(screenPsbt(built.bytes, new Map([[ORDINALS.address, [0]]]), GIVEN, false)).toEqual({ ok: false, reason: 'unsupported' })
   })
 })
