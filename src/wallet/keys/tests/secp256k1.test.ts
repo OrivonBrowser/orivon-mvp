@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { schnorr, secp256k1 } from '@noble/curves/secp256k1'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
-import { compressedPublicKey, DIGEST_BYTES, signEcdsa, signSchnorr, xOnlyPublicKey } from '../secp256k1.js'
+import { compressedPublicKey, DIGEST_BYTES, ECDSA_SCHEME, isKeyScheme, isPublicKey, SCHNORR_SCHEME, signEcdsa, signSchnorr, xOnlyPublicKey } from '../secp256k1.js'
 
 const KEY = hexToBytes('0000000000000000000000000000000000000000000000000000000000000003')
 const digestOf = (text: string): Uint8Array => sha256(new TextEncoder().encode(text))
@@ -119,5 +119,30 @@ describe('the public keys', () => {
     expect([2, 3]).toContain(compressed[0])
     expect(xOnlyPublicKey(KEY)).toEqual(compressed.subarray(1))
     expect(bytesToHex(xOnlyPublicKey(KEY))).toBe('f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9')
+  })
+})
+
+describe('a public key as the browser reads it from an Account', () => {
+  it('is 33 bytes on the curve for ECDSA and 32 for Schnorr, and nothing else of either length', () => {
+    expect(isPublicKey(ECDSA_SCHEME, compressedPublicKey(KEY))).toBe(true)
+    expect(isPublicKey(SCHNORR_SCHEME, xOnlyPublicKey(KEY))).toBe(true)
+    for (const key of [new Uint8Array(32), new Uint8Array(33), compressedPublicKey(KEY).slice(0, 32), Uint8Array.of(...compressedPublicKey(KEY), 0), Uint8Array.of(2, ...new Uint8Array(32).fill(255))]) {
+      expect(isPublicKey(ECDSA_SCHEME, key)).toBe(false)
+    }
+    for (const key of [new Uint8Array(32), compressedPublicKey(KEY), xOnlyPublicKey(KEY).slice(0, 31), new Uint8Array(32).fill(255)]) {
+      expect(isPublicKey(SCHNORR_SCHEME, key)).toBe(false)
+    }
+  })
+
+  it('is no key when it is not bytes, or its scheme is none the browser reads', () => {
+    expect(isPublicKey(ECDSA_SCHEME, 'abcdef')).toBe(false)
+    expect(isPublicKey(ECDSA_SCHEME, undefined)).toBe(false)
+    expect(isPublicKey(SCHNORR_SCHEME, compressedPublicKey(KEY).buffer)).toBe(false)
+    for (const scheme of ['ed25519', 'constructor', '__proto__', '']) expect(isPublicKey(scheme, compressedPublicKey(KEY))).toBe(false)
+  })
+
+  it('names the two schemes whose keys the browser reads, and no other', () => {
+    expect([ECDSA_SCHEME, SCHNORR_SCHEME].map(isKeyScheme)).toEqual([true, true])
+    for (const scheme of ['ed25519', 'constructor', 'toString', '__proto__', '', 5, undefined]) expect(isKeyScheme(scheme)).toBe(false)
   })
 })

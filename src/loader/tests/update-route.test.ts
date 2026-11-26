@@ -59,6 +59,20 @@ describe('integrationsChangedBetween', () => {
     expect(integrationsChangedBetween(manifestWith([more]), manifestWith([account]))?.widened).toEqual([])
   })
 
+  it('names the camera an account newly declares, and does not count one it stops declaring', () => {
+    const account: Integration = { type: 'account', id: 'signer', name: 'Signer', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/{*}'], held: 'here' }, context: { maxPayloadSize: 4096 } }] }
+    const withCamera: Integration = { ...account, camera: true }
+    expect(integrationsChangedBetween(manifestWith([account]), manifestWith([withCamera]))?.widened).toEqual([{ id: 'signer', camera: true }])
+    expect(integrationsChangedBetween(manifestWith([withCamera]), manifestWith([account]))).toEqual({ added: [], widened: [], hashChanged: ['signer'] })
+    expect(integrationsChangedBetween(manifestWith([withCamera]), manifestWith([{ ...withCamera, name: 'Signer app' }]))?.widened).toEqual([])
+  })
+
+  it('names the camera beside a device filter when an update adds both', () => {
+    const account: Integration = { type: 'account', id: 'signer', name: 'Signer', descriptors: [{ algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/{*}'], held: 'device' }, context: { maxPayloadSize: 4096 } }] }
+    const both: Integration = { ...account, camera: true, hid: [{ vendorId: 0x2c97 }] }
+    expect(integrationsChangedBetween(manifestWith([account]), manifestWith([both]))?.widened).toEqual([{ id: 'signer', hid: true, camera: true }])
+  })
+
   it('names another hosting', () => {
     const facts = integrationsChangedBetween(manifestWith([node]), manifestWith([{ ...node, hosting: 'data' }]))
     expect(facts?.widened).toEqual([{ id: 'node', hosting: true }])

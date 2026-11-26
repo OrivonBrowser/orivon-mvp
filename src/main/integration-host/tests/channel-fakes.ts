@@ -114,6 +114,7 @@ export function rig (options: RigOptions = {}): Rig {
     },
     declared: options.declared ?? { provides: [NET], uses: options.account === undefined ? codes : [...codes, ACCOUNT_CODE] },
     functionsOf: (code) => view.functionsFor(code),
+    deadlineMsOf: (code, fn) => view.lookup(code)?.functions[fn]?.deadlineMs,
     moduleOf: moduleCodeOf,
     strike: (reason) => { strikes.push(reason) },
     log: (message, level) => { logged.push(message); levels.push(level ?? 'warn') },

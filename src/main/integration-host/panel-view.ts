@@ -11,7 +11,7 @@ import { validPanelRect } from './panel-rect.js'
 import type { PanelRect } from './panel-rect.js'
 import { assertHostConfined } from './host-session.js'
 import type { TunnelOf } from './host-session.js'
-import { servePanelStrip } from './hid-panel-route.js'
+import { servePanel } from './hid-panel-route.js'
 import { markIntegrationHost } from './host-view.js'
 
 /** Why a panel ended: `closed` is `close()`, `parent-gone` the window closing, `gone` the page's own renderer going away. */
@@ -30,6 +30,12 @@ export interface PanelViewSpec {
   readonly stackedByOwner?: boolean
   /** Draws a question about a USB device in the window the panel is placed in. When given, `navigator.hid.requestDevice()` in this panel is asked through it while the panel is placed and shown, and cancelled otherwise. */
   readonly deviceStrip?: DeviceStrip
+  /**
+   * Tells the window the panel is placed in that its camera is on (true), when the browser has answered the panel's camera request, and
+   * that it is off (false), when the panel ends. When given, the panel may be answered a camera request while it is placed and shown. A
+   * panel that is hidden while its camera is on ends, as an owner that cannot show the camera is on must not leave it running.
+   */
+  readonly camera?: (on: boolean) => void
   /** Where the panel goes in the window's content now, read at each `reposition`; anything that is not a rectangle inside the window hides the panel. */
   readonly placement: () => PanelRect | null
   /** Called once, when the panel ends for any reason after it opened. */
@@ -102,6 +108,7 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
   let ended = false
   let inWindow = false
   let visible = false
+  let cameraLive = false
 
   const panel: PanelView = {
     webContents,
@@ -112,6 +119,7 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
       try { wanted = spec.placement() } catch (error) { console.error('[orivon][integration-host panel] the placement failed:', error) }
       const rect = validPanelRect(wanted, contentSizeOf(parent))
       if (rect === null) {
+        if (cameraLive) { finish('gone'); return false }
         if (inWindow && visible) view.setVisible(false)
         visible = false
         return false
@@ -136,12 +144,31 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
 
   const registered = { principal: integrationSessionPrincipal(session), close: () => { finish('closed') } }
   running.add(registered)
-  const unserve = spec.deviceStrip === undefined ? undefined : servePanelStrip(webContents, { placed: () => !ended && inWindow && visible, strip: spec.deviceStrip })
+  /** The browser answered the panel's camera request. */
+  const cameraOn = (): void => {
+    if (ended || cameraLive || spec.camera === undefined) return
+    cameraLive = true
+    tellCamera(true)
+  }
+  function tellCamera (on: boolean): void {
+    try {
+      spec.camera?.(on)
+    } catch (error) {
+      console.error('[orivon][integration-host panel] the panel\'s owner failed when its camera changed:', error)
+    }
+  }
+  const unserve = spec.deviceStrip === undefined && spec.camera === undefined
+    ? undefined
+    : servePanel(webContents, { placed: () => !ended && inWindow && visible, ...(spec.deviceStrip === undefined ? {} : { strip: spec.deviceStrip }), ...(spec.camera === undefined ? {} : { cameraOn }) })
 
   function finish (reason: PanelClosedReason): void {
     if (ended) return
     ended = true
     unserve?.()
+    if (cameraLive) {
+      cameraLive = false
+      tellCamera(false)
+    }
     running.delete(registered)
     open.get(parent)?.delete(panel)
     if (!parent.isDestroyed()) {

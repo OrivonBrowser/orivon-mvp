@@ -18,6 +18,8 @@ export interface PlaceDeps {
   readonly contentsById: (id: number) => unknown
   /** Whether the top frame of `contents` is on `key` (a site's origin key) and the contents are alive. */
   readonly stillOnContents: (contents: unknown, key: string) => boolean
+  /** Whether the tab that holds `contents` is the one in front of its window, where the person sees its sheet; a tab behind shows its sheet when it comes to the front. Left out when the shell cannot say. */
+  readonly inFront?: (contents: unknown) => boolean
 }
 
 export type Place =

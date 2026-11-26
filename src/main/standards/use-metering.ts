@@ -5,6 +5,7 @@ import { isOrivonErrorLike } from '../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import type { RoutedStream, UseBudgets } from '../../broker/use-contracts.js'
 import { BUDGET_REASON } from '../../contracts/index.js'
+import { armDeadline } from '../../standards/call-context.js'
 import { callBound, usageReported } from '../../standards/meter.js'
 import type { FunctionSpec, MeterSpec } from '../../standards/module-format.js'
 import type { AskSpentSite } from './router-types.js'
@@ -153,7 +154,7 @@ export async function raisedAfterRefusal (error: unknown, source: UseBudgets | u
 
 /**
  * What a call does when `admit` refused it: a refusal for a figure a site has spent waits for the person, until its asker leaves or `ASK_MARGIN_MS` before
- * its deadline, and the call is admitted again, with everything checked afresh, when they raised the figure. Any other refusal, and every other end of the
+ * its deadline (never, for a call with no deadline), and the call is admitted again, with everything checked afresh, when they raised the figure. Any other refusal, and every other end of the
  * wait, throws the refusal as it was. Only a metered refusal gets here, so the path of every other call has no wait in it.
  */
 export async function admittedAfterAsking<T> (refusal: unknown, again: () => T, how: AskingOptions, call: { readonly deadlineAt: number, readonly sender?: number | undefined }, abandoned: AbortSignal): Promise<T> {
@@ -164,7 +165,8 @@ export async function admittedAfterAsking<T> (refusal: unknown, again: () => T, 
   if (waitMs <= 0) throw refusal
   const ending = new AbortController()
   const stop = (): void => { ending.abort() }
-  const timer = setTimeout(stop, waitMs)
+  // A call with no deadline has no moment to stop waiting at: the person's answer, or its asker leaving, ends the question.
+  const timer = armDeadline(call.deadlineAt, how.now() + ASK_MARGIN_MS, stop)
   abandoned.addEventListener('abort', stop, { once: true })
   let raised = false
   try {

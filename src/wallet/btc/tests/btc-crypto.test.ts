@@ -2,6 +2,7 @@ import { base64, hex } from '@scure/base'
 import { Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import type { CryptoOperation, PlainValue, SigningSource } from '../../crypto.js'
+import { keyListCovers, keyListsOverlap, parseTemplate } from '../../key-list.js'
 import { BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND, signBtcPayload, type BtcSigner } from '../../sign-payloads/btc.js'
 import { verifySimple } from '../bip322.js'
 import { decodeAddress } from '../btc-address.js'
@@ -38,6 +39,17 @@ describe('what the Crypto says it is', () => {
     expect(provider.requires).toEqual(BTC_REQUIRES)
     expect(provider.requires.keyList).toEqual(["m/84'/{*}", "m/86'/{*}"])
     expect(provider.requires.capabilities).toEqual(['sign'])
+  })
+
+  it('holds back the BIP-44 and BIP-49 accounts of the main chain and the test chains without asking for a key in them', () => {
+    const { requires } = crypto().provider
+    expect(requires.reserved).toEqual(["m/44'/0'/{*}", "m/44'/1'/{*}", "m/49'/0'/{*}", "m/49'/1'/{*}"])
+    expect(keyListsOverlap(requires.keyList, requires.reserved ?? [])).toBe(false)
+    for (const template of ["m/44'/0'/0'/0/{i}", "m/49'/1'/0'/0/{i}"]) {
+      const pattern = parseTemplate(template)?.pattern
+      if (pattern === undefined) throw new Error(template)
+      expect(keyListCovers(requires.keyList, pattern), template).toBe(false)
+    }
   })
 })
 
@@ -81,7 +93,8 @@ describe('signTransaction', () => {
     const prepared = await provider.prepare(op('signTransaction', built.bytes), source(BIP84(0)))
     expect(prepared.ok).toBe(true)
     if (!prepared.ok) return
-    expect(Object.keys(prepared).sort()).toEqual(['ok', 'request'])
+    expect(Object.keys(prepared).sort()).toEqual(['carry', 'ok', 'request'])
+    expect(structuredClone(prepared.carry)).toEqual(prepared.carry)
     expect(prepared.request).toMatchObject({ scheme: ECDSA_SCHEME, path: BIP84(0), payloadType: BTC_PSBT, context: { chain: BTC_CHAIN, network: 'mainnet' } })
     expect(readPsbt(prepared.request.payload)).not.toBeNull()
   })
@@ -176,7 +189,7 @@ describe('signTransaction', () => {
     expect(await provider.prepare(op('buildTransaction'), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
   })
 
-  it('gives back the signed PSBT and the transaction once every input is signed, and no transaction before', async () => {
+  it('gives back the carried PSBT with the checked signature written in and the transaction once every input is signed, and no signature, no answer', async () => {
     const { provider } = crypto()
     const built = buildPsbt([spend(0, true)], [{ script: destination, amount: 90_000n }])
     const prepared = await provider.prepare(op('signTransaction', built.bytes), source(BIP84(0)))
@@ -187,10 +200,10 @@ describe('signTransaction', () => {
     expect(done.ok).toBe(true)
     if (!done.ok) return
     const result = done.result as { psbt: Uint8Array, txHex: string }
-    expect(result.psbt).toEqual(signed.signature)
+    expect(readPsbt(result.psbt)?.getInput(0).finalScriptWitness).toHaveLength(2)
+    expect(result.txHex).toBe(hex.encode(readPsbt(signed.signature)?.extract() ?? new Uint8Array()))
     expect(Transaction.fromRaw(hex.decode(result.txHex), { allowUnknownOutputs: true }).getOutput(0).amount).toBe(90_000n)
-    const unsigned = await provider.finish(op('signTransaction', built.bytes), undefined, built.bytes)
-    expect(unsigned).toMatchObject({ ok: true, result: { txHex: null } })
+    expect(await provider.finish(op('signTransaction', built.bytes), prepared.carry, built.bytes)).toEqual({ ok: false, reason: 'failed' })
     expect(structuredClone(done.result)).toEqual(done.result)
   })
 

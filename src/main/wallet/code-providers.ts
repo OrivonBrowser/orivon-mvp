@@ -5,7 +5,7 @@ import { fail } from '../../broker/errors.js'
 import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { SignRequest } from '../../wallet/account.js'
-import type { PlainValue, CryptoProvider, CryptoRefusal, PreparedOperation } from '../../wallet/crypto.js'
+import type { CryptoOperation, CryptoProvider, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import { parseFormat, swapRefundPath } from '../../wallet/btc/btc-address-lists.js'
 import { ECDSA_SCHEME } from '../../wallet/btc/btc-paths.js'
@@ -15,6 +15,7 @@ import { createNostrCrypto, finishNostrCipher, nostrKeyAnswer, prepareNostrCiphe
 import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
 import type { NameChangeContext } from '../../wallet/eth/decoders/ens-resolver.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
+import { finishing } from './answer-finish.js'
 import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID } from './builtins.js'
 import { isOwnSend, payerOf, rootOf } from './asking-place.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
@@ -69,16 +70,14 @@ function refused (reason: CryptoRefusal): never {
   throw fail('unavailable', 'no provider can answer this call now')
 }
 
+/** The call of the code as the Crypto prepared it and will finish it. */
+const operationOf = (fn: string, args: readonly unknown[]): CryptoOperation => ({ name: fn, args: args as readonly PlainValue[] })
+
 type Prepared = PreparedOperation & { readonly ok: true }
 
 async function prepared (crypto: CryptoProvider, fn: string, args: readonly unknown[], session: Session): Promise<Prepared> {
-  const result = await crypto.prepare({ name: fn, args: args as readonly PlainValue[] }, session.source)
+  const result = await crypto.prepare(operationOf(fn, args), session.source)
   return result.ok ? result : refused(result.reason)
-}
-
-async function finished (crypto: CryptoProvider, fn: string, args: readonly unknown[], carry: PlainValue | undefined, signature: Uint8Array): Promise<PlainValue> {
-  const result = await crypto.finish({ name: fn, args: args as readonly PlainValue[] }, carry, signature)
-  return result.ok ? result.result : refused(result.reason)
 }
 
 const unknownFunction = (): never => { throw fail('invalid', 'not a function of this code') }
@@ -164,14 +163,14 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
         const send = ownSendOf(deps, parties, code, ready.request)
         const rows = [...(placed?.rows ?? []), ...(send?.rows ?? [])]
         const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text }) : undefined
-        const signature = await confirmAndSign(deps.flow, {
-          session, context, code, verb, request: ready.request, style: 'parts',
+        const answer = await confirmAndSign(deps.flow, {
+          session, context, code, verb, request: ready.request, style: 'parts', finish: finishing(crypto, operationOf(fn, asked), ready, session),
           ...(rows.length === 0 ? {} : { rows }),
           ...(change === undefined ? {} : { eth: { nameChange: change } }),
           ...(nameCall === undefined ? {} : { nameCall }),
+          ...(placed === undefined ? {} : { onConfirm: placed.confirmed }),
           ...sendChecks(deps, send)
         })
-        const answer = await finished(crypto, fn, asked, ready.carry, signature)
         // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
         if (context.signal.aborted) placed?.unsigned()
         else placed?.signed(answer instanceof Uint8Array ? answer : undefined)
@@ -185,12 +184,6 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
 }
 
 const BTC_VERBS: Readonly<Record<string, string>> = { signTransaction: 'sign a Bitcoin payment', signMessage: 'sign a message', signSwapRefund: 'take back the coins of a Lightning payment that did not complete' }
-
-/** The public keys of the Account the caller was given, for the Crypto that builds a payment from them. */
-const keysOf = (session: Session) => async (scheme: string, path: string): Promise<Uint8Array | null> => {
-  const key = await session.account.accountGetKey(session.address.accountId, { scheme, path }).catch(() => null)
-  return key?.ok === true ? key.publicKey : null
-}
 
 function btcProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'BTC_0_1'
@@ -209,12 +202,12 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
         // The key of the next swap refund, from a chain no address list reaches. Only the browser's own payments ask (the group is browser-only).
         const index = args[0]
         const network = parseFormat(session.address.format)?.network ?? 'mainnet'
-        const key = typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 && index <= 0x7fffffff ? await keysOf(session)(ECDSA_SCHEME, swapRefundPath(network, index)) : null
+        const key = typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 && index <= 0x7fffffff ? await session.readKey(ECDSA_SCHEME, swapRefundPath(network, index)) : null
         return key ?? refused('failed')
       }
       // The browser's own payments spend the coins at the addresses the wallet took for the person's own receiving, which no page's call does.
       const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service, session.address) : []
-      const crypto = createBtcCrypto({ publicKey: keysOf(session), getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) })
+      const crypto = createBtcCrypto({ publicKey: session.readKey, getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) })
       if (fn === 'buildTransaction') {
         const built = await crypto.build(args as readonly PlainValue[], session.source)
         return built.ok ? built.result : refused(built.reason)
@@ -224,8 +217,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       const btc = await btcContextOf(session, fn === 'signSwapRefund' ? refundPayScript(ready.request.payload) ?? undefined : undefined, ready.request.ownIndexes)
       mustBeWanted(context)
       const send = ownSendOf(deps, parties, code, ready.request, btc.owns)
-      const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', btc, ...(send === undefined ? {} : { rows: send.rows }), ...sendChecks(deps, send) })
-      return await finished(crypto, fn, args, ready.carry, signature)
+      return await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', finish: finishing(crypto, operationOf(fn, args), ready, session), btc, ...(send === undefined ? {} : { rows: send.rows }), ...sendChecks(deps, send) })
     }
   }
 }
@@ -245,8 +237,7 @@ function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
       if (fn === 'getPublicKey') return nostrKeyAnswer(session.publicKey) ?? refused('failed')
       if (fn === 'signEvent') {
         const ready = await prepared(crypto, fn, args, session)
-        const signature = await confirmAndSign(deps.flow, { session, context, code, verb: 'sign a Nostr event', request: ready.request, style: 'sentences' })
-        return await finished(crypto, fn, args, ready.carry, signature)
+        return await confirmAndSign(deps.flow, { session, context, code, verb: 'sign a Nostr event', request: ready.request, style: 'sentences', finish: finishing(crypto, operationOf(fn, args), ready, session) })
       }
       if (fn === 'nip44Encrypt' || fn === 'nip44Decrypt') {
         const operation = { name: fn, args: args as readonly PlainValue[] }

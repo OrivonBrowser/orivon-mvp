@@ -18,6 +18,8 @@ export interface ConfirmOptions {
   readonly ofPayment?: true | undefined
   /** The routes of a payment sheet, which are main's: the sheet draws them and a press names a row of them. */
   readonly payment?: PaymentControl | undefined
+  /** After Confirm the sheet offers Cancel while the caller works, and `Confirmation.interrupted` tells the caller what ended its wait. */
+  readonly cancellable?: true | undefined
 }
 
 /** A tab kept for one payment, from the moment its sheet is planned until its last signature is asked. */
@@ -49,6 +51,11 @@ export interface Confirmation {
   readonly note?: (words: string) => void
   /** The confirmation is over: the sheet closes. Does nothing once it has. */
   readonly finish: () => void
+  /**
+   * For a sheet asked `cancellable`, after Confirm: what ended the caller's wait. `cancel` is the person's Cancel on the sheet while the Account works; `gone` is
+   * the sheet ending with nobody left to read the answer (its page left, its tab or window closed). Never settles for a sheet the caller finished or failed itself.
+   */
+  readonly interrupted?: Promise<'cancel' | 'gone'>
 }
 
 /** How long a sheet waits for a page that holds the whole screen to let go before it gives up as cancelled. */
@@ -208,6 +215,10 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
   let hold: TabHold | undefined
   let resolveAnswer: (answer: ConfirmAnswer) => void = () => {}
   const answer = new Promise<ConfirmAnswer>((resolve) => { resolveAnswer = resolve })
+  let resolveInterrupted: (by: 'cancel' | 'gone') => void = () => {}
+  const interrupted = new Promise<'cancel' | 'gone'>((resolve) => { resolveInterrupted = resolve })
+  /** The caller closed the sheet itself (it finished, or told a failure): its end is not an interruption. */
+  let closedByCaller = false
   const whenEnded: Array<() => void> = []
   // Until start() hands the watch to the tab's hold, a page waiting for fullscreen to end is watched here.
   let stopWaitWatch: () => void = () => {}
@@ -229,6 +240,7 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
     ended = true
     stopWaitWatch()
     settle('cancelled')
+    if (!closedByCaller) resolveInterrupted('gone')
     if (id !== undefined) releaseConfirmation(id)
     options.signal?.removeEventListener('abort', onAbort)
     if (hold !== undefined) leave(window, tabId, hold, sheet)
@@ -244,7 +256,10 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
     stopWaitWatch()
     hold = holdFor(window, tabId)
     hold.sheets.add(sheet)
-    id = holdConfirmation(window, spec, settle, options.payment, { focusToChrome: ofPayment && heldTab !== undefined })
+    id = holdConfirmation(window, spec, settle, options.payment, {
+      focusToChrome: ofPayment && heldTab !== undefined,
+      ...(options.cancellable === true ? { onCancel: () => { resolveInterrupted('cancel') } } : {})
+    })
     handle = requestSlot({
       window,
       tabId,
@@ -286,8 +301,10 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
 
   return {
     answer,
+    ...(options.cancellable === true ? { interrupted } : {}),
     failed: async (reason, kind) => {
       if (ended) return
+      closedByCaller = true
       if (id !== undefined) setConfirmationPhase(id, 'failed', cleanFailure(reason), undefined, kind)
       await new Promise<void>((resolve) => { whenEnded.push(resolve) })
     },
@@ -296,6 +313,7 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
     },
     finish: () => {
       if (ended) return
+      closedByCaller = true
       if (started && handle !== undefined) handle.cancel()
       else end()
     }

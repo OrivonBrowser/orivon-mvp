@@ -8,6 +8,7 @@ import type { CompatHandler, CompatTools } from '../../broker/transport/control-
 import type { CompatReply } from '../../broker/transport/compat-validation.js'
 import { NostrRequestError, declined, errorOfOrivon, keyOfAnswer, moduleEventOf, planNostrRequest, signedEventOf } from '../../nostr/nip07.js'
 import type { NostrPlan } from '../../nostr/nip07.js'
+import { pageKeyOf } from './compat-page.js'
 import type { WalletNotice, WalletUnavailable } from './wallet-notice.js'
 
 const CODE = 'NOSTR_0_1'
@@ -54,13 +55,13 @@ export function createNostrCompat (deps: NostrCompatDeps): CompatHandler {
   const asking = new Map<unknown, Map<string, Promise<void>>>()
 
   function openAsk (tools: CompatTools, origin: string): Promise<void> | undefined {
-    const tab = tools.caller.id
+    const tab = pageKeyOf(tools.caller)
     return tab === undefined ? undefined : asking.get(tab)?.get(origin)
   }
 
   function ask (tools: CompatTools, origin: string, codes: readonly string[], groups: readonly string[]): Promise<void> {
     const started = tools.ask(codes, groups)
-    const tab = tools.caller.id
+    const tab = pageKeyOf(tools.caller)
     if (tab === undefined) return started
     const byOrigin = asking.get(tab) ?? new Map<string, Promise<void>>()
     asking.set(tab, byOrigin)
@@ -113,7 +114,7 @@ export function createNostrCompat (deps: NostrCompatDeps): CompatHandler {
     if (deps.provided(origin)) return
     const asked = askedBy(rows)
     if (tools.declined(asked.codes, asked.groups)) throw declined()
-    const tab = tools.caller.id
+    const tab = pageKeyOf(tools.caller)
     if (tab === undefined) {
       await showNotice(origin, tools, rows)
     } else {

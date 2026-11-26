@@ -81,6 +81,12 @@ export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterab
  * in flight. A call the page cancels, or one that times out, keeps its place
  * among them until the integration has finished its work.
  *
+ * A function of an Account that does not stream may declare no deadline, and
+ * the browser then sets none: nothing but the answer ends the call, the page
+ * cancelling it, the person ending it, or the browser closing; the Account
+ * takes the time it needs, and an integration is never counted as failing for
+ * being slow. Such a call rejects `'timeout'` only when the Account says so.
+ *
  * Some groups are metered, a language model's tokens for one: the browser
  * counts what each call used, and a site's grant of such a group carries a daily
  * budget by default, which the person can change. An integration's grant carries
@@ -89,7 +95,7 @@ export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterab
  * figure of its own. A call, or a stream, started once the day's total has
  * reached the budget is held before any provider is asked: the browser may ask
  * the person first, and the call waits for the answer, ending a moment before
- * its own deadline. If the person raises the budget the call goes on. Otherwise
+ * its own deadline when it has one. If the person raises the budget the call goes on. Otherwise
  * it rejects `'limit'` with `platformCode` `BUDGET_REASON`, never `'timeout'`,
  * until local midnight or until the person raises the budget. A call under way
  * when the budget is crossed finishes. What a call used is what the provider
@@ -153,7 +159,7 @@ export const USE_LIMITS = {
   callPayloadBytes: 1_048_576,
   /** Bytes of result of one handle call. */
   resultBytes: 4_194_304,
-  /** Milliseconds one handle call may take, whatever its function allows. A stream is bound by `maxStreamMs` instead. */
+  /** Milliseconds one handle call may take, whatever its function allows; a function of an Account may declare no deadline, and a call of it has no limit of time. A stream is bound by `maxStreamMs` instead. */
   maxCallMs: 60_000,
   /** Handle calls in flight at once, per code. A stream counts as one until it ends. */
   inFlightPerCode: 16,

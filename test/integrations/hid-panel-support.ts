@@ -8,7 +8,7 @@ import { askConfirm, waitConfirm } from '../support/confirm-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { startVirtualHidDevice } from '../support/virtual-hid/index.ts'
 import type { VirtualHidDevice } from '../support/virtual-hid/index.ts'
-import { PANEL_SPEC, launchPanelSite, pageAt, windowViews } from './panel-support.js'
+import { PANEL_SPEC, launchPanelSite, waitForPageAt, windowViews } from './panel-support.js'
 import type { PanelRun } from './panel-support.js'
 
 export const HID_SITE = 'usbsite.eth'
@@ -32,7 +32,7 @@ export async function openHidPanelSheet (app: ElectronApplication): Promise<{ re
   const n = await askConfirm(app, { ...PANEL_SPEC, body: { kind: 'integration', origin: HID_ORIGIN, path: '/panel.html' } })
   const sheet = await waitConfirm(app, false)
   expect(await waitFor(async () => (await windowViews(app, HID_PANEL_URL)).panel?.visible === true, 30_000)).toBe(true)
-  const panel = pageAt(app, HID_PANEL_URL) as Page
+  const panel = await waitForPageAt(app, HID_PANEL_URL)
   await panel.waitForLoadState('load')
   return { sheet, panel, n }
 }

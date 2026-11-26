@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { viewOf } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
-import { explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, UNPROTECTED_LINE, waitingWords } from '../view.js'
+import { asCamera, asPanelHeight, escapeOn, explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, panelNamed, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, shownByParts, shownByText, UNPROTECTED_LINE, waitingWords, withoutPanel } from '../view.js'
 
 const VIEW = {
   id: 'c1',
@@ -130,6 +130,34 @@ describe('isConfirmView and the steps of a series', () => {
     for (const body of bad) expect(isConfirmView({ ...VIEW, body }), JSON.stringify(body)).toBe(false)
   })
 
+  it('takes the panel a series names, a pair of texts, or none, and nothing else', () => {
+    const named = { origin: 'https://keys.eth', path: '/panel.html' }
+    expect(isConfirmView({ ...VIEW, body: { ...SERIES, panel: named } })).toBe(true)
+    expect(isConfirmView({ ...VIEW, body: { ...SERIES, panel: undefined } })).toBe(true)
+    for (const bad of [null, 'https://keys.eth/panel.html', 7, [], {}, { origin: 'https://keys.eth' }, { path: '/panel.html' }, { origin: 1, path: '/panel.html' }, { origin: 'https://keys.eth', path: null }]) {
+      expect(isConfirmView({ ...VIEW, body: { ...SERIES, panel: bad } }), JSON.stringify(bad)).toBe(false)
+    }
+  })
+
+  it('names the panel a body asks to have laid under it: an integration body\'s, or a series\', and none for the others', () => {
+    const named = { origin: 'https://keys.eth', path: '/panel.html' }
+    expect(panelNamed({ kind: 'integration', ...named })).toEqual(named)
+    expect(panelNamed({ ...SERIES, panel: named } as never)).toEqual(named)
+    expect(panelNamed(SERIES as never)).toBeUndefined()
+    expect(panelNamed({ kind: 'shell' })).toBeUndefined()
+    expect(panelNamed(VIEW.body as never)).toBeUndefined()
+  })
+
+  it('takes the panel away from the body the sheet falls back to when the panel goes, and keeps every step', () => {
+    const named = { origin: 'https://keys.eth', path: '/panel.html' }
+    expect(withoutPanel({ kind: 'integration', ...named })).toEqual({ kind: 'shell' })
+    const fallback = withoutPanel({ ...SERIES, panel: named } as never)
+    expect(fallback).toEqual(SERIES)
+    expect(fallback).not.toHaveProperty('panel')
+    expect(withoutPanel(SERIES as never)).toEqual(SERIES)
+    expect(withoutPanel({ kind: 'shell' })).toEqual({ kind: 'shell' })
+  })
+
   it('numbers a step by its place in the whole', () => {
     expect(stepName(1, 6)).toBe('Step 1 of 6')
     expect(stepName(8, 8)).toBe('Step 8 of 8')
@@ -166,6 +194,22 @@ describe('the words of a waiting sheet', () => {
   })
 })
 
+describe('what Escape does on the sheet', () => {
+  it('is the person\'s Cancel while a sheet that offers one waits for the account', () => {
+    expect(escapeOn({ phase: 'waiting', cancellable: true })).toBe('cancel')
+  })
+
+  it('does nothing while a sheet with no Cancel waits, so the sheet stays until the account answers', () => {
+    expect(escapeOn({ phase: 'waiting' })).toBe('keep')
+    expect(escapeOn({ phase: 'waiting', cancellable: undefined })).toBe('keep')
+  })
+
+  it('is left to the overlay, which closes the sheet as a Reject, in every other phase, and when nothing is shown', () => {
+    for (const phase of ['ask', 'failed'] as const) expect(escapeOn({ phase, cancellable: true })).toBe('close')
+    expect(escapeOn(undefined)).toBe('close')
+  })
+})
+
 describe('the words of a failed sheet', () => {
   it('puts the Account first for a failure of the Account, and says a refusal of the browser as it came, alone', () => {
     expect(failureWords('No device', undefined)).toBe('Your account could not sign: No device')
@@ -181,5 +225,30 @@ describe('the words of a failed sheet', () => {
     expect(isConfirmView({ ...VIEW, phase: 'failed', failure: 'x', failureKind: 'browser' })).toBe(true)
     expect(isConfirmView({ ...VIEW, phase: 'failed', failure: 'x', failureKind: 'sign' })).toBe(false)
     expect(isConfirmView({ ...VIEW, phase: 'failed', failure: 'x', failureKind: 7 })).toBe(false)
+  })
+})
+
+describe('the line over an Account\'s panel', () => {
+  it('names the Account and the origin the browser vouches for, with the camera as a part of its own only while it is on', () => {
+    expect(shownByParts('Signer', 'https://signer.example')).toEqual({ name: 'Shown by Signer', origin: '(https://signer.example)' })
+    expect(shownByParts('Signer', 'https://signer.example', true)).toEqual({ name: 'Shown by Signer', camera: ', camera on', origin: '(https://signer.example)' })
+    expect(shownByText('Signer', 'https://signer.example')).toBe('Shown by Signer (https://signer.example)')
+    expect(shownByText('Signer', 'https://signer.example', true)).toBe('Shown by Signer, camera on (https://signer.example)')
+  })
+
+  it('takes the camera event main sends and nothing else', () => {
+    expect(asCamera({ type: 'camera', id: 'c1', on: true })).toEqual({ id: 'c1', on: true })
+    expect(asCamera({ type: 'camera', id: 'c1', on: false })).toEqual({ id: 'c1', on: false })
+    for (const bad of [null, 'camera', {}, { type: 'camera', id: 'c1' }, { type: 'camera', id: 1, on: true }, { type: 'camera', id: 'c1', on: 'yes' }, { type: 'camera', id: 'c1', on: true, extra: 1 }, { type: 'strip', id: 'c1', on: true }]) expect(asCamera(bad)).toBeUndefined()
+  })
+})
+
+describe('the height main gives the sheet that carries a panel', () => {
+  it('takes the event main sends when the window changes it, with a height no taller than any window, and nothing else', () => {
+    expect(asPanelHeight({ type: 'panel-height', id: 'c1', height: 820 })).toEqual({ id: 'c1', height: 820 })
+    expect(asPanelHeight({ type: 'panel-height', id: 'c1', height: 600.5 })).toEqual({ id: 'c1', height: 600.5 })
+    const bad = [null, 'panel-height', {}, { type: 'panel-height', id: 'c1' }, { type: 'panel-height', id: 1, height: 700 }, { type: 'panel-height', id: 'c1', height: '700' }, { type: 'panel-height', id: 'c1', height: -1 },
+      { type: 'panel-height', id: 'c1', height: Number.NaN }, { type: 'panel-height', id: 'c1', height: Infinity }, { type: 'panel-height', id: 'c1', height: 2001 }, { type: 'panel-height', id: 'c1', height: 700, extra: 1 }, { type: 'room', id: 'c1', height: 700 }]
+    for (const event of bad) expect(asPanelHeight(event)).toBeUndefined()
   })
 })

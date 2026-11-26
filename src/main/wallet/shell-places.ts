@@ -45,6 +45,10 @@ export function shellPlaces (windows: Pick<WindowRegistry, 'findTab'>): ShellPla
         const live = contents as WebContents
         if (live.isDestroyed()) return false
         return isOwnSendRoot(key) ? showsWalletPage(live) : callerKeyFromSenderFrame(live.mainFrame) === key
+      },
+      inFront: (contents) => {
+        const place = windows.findTab(contents as WebContents)
+        return place === null || place.window.tabs.getState().activeTabId === place.tabId
       }
     },
     async siteScore (contents, origin) {

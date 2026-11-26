@@ -6,7 +6,6 @@ import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { gluePathOf } from '../../integrations/component-files.js'
-import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { claimedSchemes } from '../../integrations/claimed-schemes.js'
 import { keysOf } from '../../integrations/registry-model.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
@@ -17,7 +16,6 @@ import { subjectOfDeclaration, subjectOfEntry } from '../../integrations/revocat
 import type { RevocationSubject } from '../../integrations/revocations.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NewInstalled } from '../../integrations/registry-edit.js'
-import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
@@ -25,9 +23,7 @@ import { SCHEME } from '../../protocols/protocol.js'
 import { hasReservedSchemePrefix } from '../../protocols/reserved-names.js'
 import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
-import { SHARE_GROUP } from '../../standards/floors.js'
-import { netGrantId, protocolReachOf } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow, MAX_PROTOCOL_SCHEMES } from '../../standards/risk-table.js'
+import { MAX_PROTOCOL_SCHEMES } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { accountRefusals } from './account-checks.js'
 import { blockedWords } from './blocked-lists.js'
@@ -37,19 +33,22 @@ import { cycleRefusal, registryIdOf } from './cycle-check.js'
 import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
-import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import type { PackageNames } from './package-names.js'
 import { packageOf } from './package-plan.js'
 import type { PlanPackage } from './package-plan.js'
 import { withoutOrigin } from './package-replace.js'
 import { paymentRefusals } from './payment-checks.js'
-import { integrationSays, plannedUses } from './planned-uses.js'
+import { grantsOf } from './planned-grants.js'
+import type { PlannedGrant } from './planned-grants.js'
+import { plannedUses } from './planned-uses.js'
 import type { PlannedUse, StandardsRead } from './planned-uses.js'
 import { installReachRefusals } from './reach-checks.js'
 
 export type { Refusal, RefusalCode } from './install-refusals.js'
 export type { PlannedGroup, PlannedUse, StandardsRead } from './planned-uses.js'
 export type { PlanPackage } from './package-plan.js'
+export { ACCOUNT_DETAIL, CRYPTO_WORDS, grantsOf } from './planned-grants.js'
+export type { PlannedGrant } from './planned-grants.js'
 
 /**
  * The hostings this build can run, by type; `none` is a type that runs as an extension. A declaration of a type or a
@@ -196,39 +195,6 @@ export function checkDeclaration (declaration: Integration, context: Declaration
   return checksOf(declaration, context, plannedUses(declaration, context.standards))
 }
 
-/** What the install prompt adds under an Account's grant: the browser cannot see what an Account does with a key it holds. */
-export const ACCOUNT_DETAIL = 'Orivon cannot stop an Account from signing without asking.'
-
-/** The row of a Crypto's grant: what it decides for every site the person uses the coin on. */
-export const CRYPTO_WORDS = (coins: string): string => `Answers ${coins} for every site: builds what your account signs`
-
-/** A grant the install prompt lists for the integration itself, with its risk from the one table. */
-export interface PlannedGrant {
-  readonly id: string
-  readonly risk: number
-  readonly words: string
-  readonly optional: boolean
-  /** A second line under the words, for a grant that needs one the table's words cannot hold. */
-  readonly detail?: string
-  /** The words are a sentence of their own, shown without the type before them. */
-  readonly own?: boolean
-  /** An optional grant the question draws off: accepting the install never turns it on. Absent, an optional grant starts on. */
-  readonly startsOff?: true
-}
-
-/** The second line of the row of a server a protocol declares: an optional one says it is off, and both give the integration's own reason, led by its name as a use's is. */
-const netDetail = (optional: boolean, name: string, why: string): string => [...(optional ? ['Off until you turn it on.'] : []), integrationSays(name, why)].filter((part) => part !== '').join(' ')
-
-/** The grant of each server a protocol declares: one row each, in the declaration's order, an optional one starting off. */
-function netGrantsOf (declaration: Integration): readonly PlannedGrant[] {
-  if (declaration.type !== 'protocol') return []
-  return (declaration.net ?? []).map((need): PlannedGrant => {
-    const optional = need.optional === true
-    const row = netServerRow(need.server)
-    return { id: netGrantId(need.server), risk: row.risk, words: row.words, optional, ...(optional ? { startsOff: true as const } : {}), own: true, detail: netDetail(optional, declaration.name, need.why) }
-  })
-}
-
 export interface PlanItem {
   /** The registry id: the site's origin, then the declaration's id. */
   readonly id: string
@@ -319,46 +285,6 @@ export function runFilesOf (declaration: Integration): readonly string[] {
 /** The paths in the site's bundle that an install fetches: what the declaration runs from, and the icon it is drawn with. */
 export function filesOf (declaration: Integration): readonly string[] {
   return [...new Set([...runFilesOf(declaration), ...(declaration.icon === undefined ? [] : [declaration.icon])])]
-}
-
-/** The risk of the grant to share resources: the highest of the `share` groups the codes a network node answers define, or undefined when none does. */
-function sharingRisk (declaration: Integration, standards: StandardsRead): number | undefined {
-  if (declaration.type !== 'network-node') return undefined
-  const risks = declaration.codes.flatMap((code) => {
-    const group = standards.view.groupsFor(code).includes(SHARE_GROUP) ? standards.view.lookup(code)?.groups[SHARE_GROUP] : undefined
-    return group === undefined ? [] : [codeGroupRisk(group.risk, group.section)]
-  })
-  return risks.length === 0 ? undefined : Math.max(...risks)
-}
-
-/** The routes of a payment integration in the words the prompt shows; none when one of them cannot be read, and then the install is refused anyway. */
-function routeWords (legs: readonly string[]): readonly string[] {
-  const read = readDeclaredLegs(legs)
-  return read.ok ? read.legs.map(describeDeclaredLeg) : []
-}
-
-export function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
-  // A library has no grants of its own: it runs with its caller's.
-  if (declaration.type === 'library') return []
-  const own = declaration.type === 'payment'
-    ? paymentRoutesRow(routeWords(declaration.legs))
-    : declaration.type === 'name-resolution' ? nameResolutionRow(declaration.codes)
-    : declaration.type === 'protocol' ? protocolSchemesRow(declaration.schemes, protocolReachOf(declaration.net)) : integrationGrantRow(declaration.type)
-  // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
-  const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
-  const sharing = sharingRisk(declaration, standards)
-  // An Account that lists device filters is offered them as a grant of their own, which the person can switch off and keep the Account.
-  const devices = declaration.type === 'account' && declaration.hid !== undefined && declaration.hid.length > 0 ? hidAccessRow(declaration.hid) : undefined
-  return [
-    coins === undefined
-      ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : {}) }
-      : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true },
-    ...netGrantsOf(declaration),
-    ...(devices === undefined ? [] : [{ id: HID_GRANT_ID, risk: devices.risk, words: devices.words, optional: true }]),
-    ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
-    ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }]),
-    ...(declaration.type === 'name-resolution' && declaration.contracts !== undefined && declaration.contracts.length > 0 ? [{ id: NAME_CALLS_GRANT_ID, ...nameCallsRow(declaration.contracts), optional: false, own: true }] : [])
-  ]
 }
 
 /** A library is added without a question, so only from a site whose files the person keeps or whose integrations they have added (or are adding in the same step). */

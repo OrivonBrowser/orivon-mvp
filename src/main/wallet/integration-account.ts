@@ -1,19 +1,21 @@
 // An installed Account as the wallet layers know an Account: every member forwards over the integration channel (`ACCOUNT_0_1`,
-// called by the wallet alone) and every answer is checked before it is believed. The descriptors are the pinned declaration's,
-// never the reply's. A public key is checked for its curve and, once read for a path, is the key every later answer for that path is
-// held to; a signature is verified against it over a digest the browser computes from the payload it sent, so an Account that
-// answers a fresh key with a matching signature, or a signature for something else, is refused and counted against it.
+// called by the wallet alone) and every answer is checked for its shape before it is believed. The descriptors are the pinned
+// declaration's, never the reply's. A public key is checked for its curve and, once read for a path, is the key every later answer for
+// that path is held to, so an Account cannot answer a fresh key at signing. What a signature is of is not read here: the wallet checks
+// each answer by the rules of its payload type against the keys this Account gave, before the person's sheet closes, and counts an
+// answer that fails against the Account (`sign-flow.ts`, `../../wallet/answer-check.ts`). Several signatures in one call (`accountOperateMany`) are asked only
+// of an Account whose descriptor for each request lists `sign-many`; each request passes what one does alone, and the reply must be one string of bytes for each.
 import type { AccountDescriptor } from '../../contracts/index.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { ACCOUNT_STATES, CIPHER_DIRECTIONS, CIPHER_SCHEME } from '../../wallet/account.js'
-import type { AccountProvider, AccountRefusal, AccountState, AccountSummary, CallScope, CipherRequest, CipherResult, KeyRequest, KeyResult, RemoveResult, SignRequest, SignResult } from '../../wallet/account.js'
+import { ACCOUNT_STATES, CIPHER_DIRECTIONS, CIPHER_SCHEME, MAX_BATCH_REQUESTS } from '../../wallet/account.js'
+import type { AccountProvider, AccountRefusal, AccountState, AccountSummary, CallScope, CipherRequest, CipherResult, KeyRequest, KeyResult, RemoveResult, SignManyResult, SignRequest, SignResult } from '../../wallet/account.js'
 import { cleanAccountLabel } from '../../wallet/account-label.js'
-import { offersCipher } from '../../wallet/descriptor.js'
+import { offersCipher, offersSignMany } from '../../wallet/descriptor.js'
 import { keyListMatches } from '../../wallet/key-list.js'
+import { readOwnIndexes } from '../../wallet/btc/btc-paths.js'
+import { isKeyScheme, isPublicKey, SCHNORR_SCHEME } from '../../wallet/keys/secp256k1.js'
 import { hasPayloadShape, MAX_PLAINTEXT_BYTES } from '../../wallet/nostr/nip44.js'
-import { BTC_BIP322 } from '../../wallet/sign-payloads/btc.js'
 import { isPayloadType } from '../../wallet/sign-payloads/index.js'
-import { canVerify, isPublicKey, SCHNORR_SCHEME, SIGNATURE_BYTES, verifySignature } from '../../wallet/verify-signature.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../../protocols/account-signer/protocol.js'
 import { isVaultDescriptor, PASSWORD_ENTRY } from '../passwords/vault-account.js'
 import { createAccountKeyPins, scopedPins } from './account-key-pins.js'
@@ -39,6 +41,8 @@ const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$/
 const MAX_ACCOUNTS = 64
 const MAX_TYPES = 16
 const MAX_PATH = 1024
+/** The most bytes an answer to `accountOperate` may be: the standard's own bound, which the channel holds a reply to as well. */
+const MAX_ANSWER_BYTES = MAX_SIGN_PAYLOAD_BYTES
 /** The most a NIP-44 conversation decrypts to and the most it encrypts. */
 const MAX_UTF8 = MAX_PLAINTEXT_BYTES
 const REFUSALS: readonly string[] = ['unknown-account', 'locked', 'needs-setup', 'unsupported', 'path-not-served', 'payload-too-large', 'rejected', 'not-removable', 'failed']
@@ -50,6 +54,22 @@ const isBytes = (value: unknown): value is Uint8Array => value instanceof Uint8A
 const isRefusal = (value: unknown): value is AccountRefusal => typeof value === 'string' && REFUSALS.includes(value)
 const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
+
+/** One request that passed what is settled before the Account is asked, and what the Account is sent of it. */
+interface Settled {
+  readonly entries: boolean
+  readonly sent: { readonly scheme: string, readonly path: string, readonly payloadType: string, readonly payload: Uint8Array, readonly context: { readonly chain?: string, readonly network?: string }, readonly ownIndexes?: readonly number[] }
+}
+
+/** Whether the value is a list of exactly `count` byte strings, each within the size an answer to a request may be. A place the list leaves empty is no byte string. */
+function areSignatures (value: unknown, count: number): value is Uint8Array[] {
+  if (!Array.isArray(value) || value.length !== count) return false
+  for (let at = 0; at < count; at += 1) {
+    const each = (value as unknown[])[at]
+    if (!isBytes(each) || each.length > MAX_ANSWER_BYTES) return false
+  }
+  return true
+}
 
 /** Whether the bytes are well-formed UTF-8. */
 function isUtf8 (bytes: Uint8Array): boolean {
@@ -98,7 +118,37 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
   /** What an answer that is not a success says: the Account's own reason when it is one of the reasons, else a failure. */
   const reasonOf = (reply: Record<string, unknown>): Refusal => refused(isRefusal(reply['reason']) ? reply['reason'] : 'failed')
 
+  /**
+   * Everything that is settled about a request for a signature before the Account is asked, the same for one request and for each of several: the
+   * descriptor that serves it (one that lists `wants`, `sign` when none is named), the size of the payload, the chain and network, and the receive indexes
+   * a payment names. What the Account is sent is built here, from the request's own fields and nothing else.
+   */
+  function settle (request: SignRequest, wants: (descriptor: AccountDescriptor) => boolean = () => true): Settled | Refusal {
+    if (!isWord(request?.payloadType) || !isBytes(request.payload)) return refused('unsupported')
+    const entries = request.payloadType === PASSWORD_ENTRY
+    // A payload type is the wallet's to name and to check: this serves any of them the descriptor lets the Account sign, and none it does not list.
+    const found = entries
+      ? descriptors().find((descriptor) => descriptor.algorithm.scheme === request.scheme && isVaultDescriptor(descriptor)) ?? refused('unsupported')
+      : isPayloadType(request.payloadType)
+        ? serving(request.scheme, request.path, (descriptor) => descriptor.algorithm.capabilities.includes('sign') && wants(descriptor))
+        : refused('unsupported')
+    if ('ok' in found) return found
+    if (entries && request.path !== '') return refused('path-not-served')
+    if (request.payload.length > Math.min(found.context.maxPayloadSize, MAX_SIGN_PAYLOAD_BYTES)) return refused('payload-too-large')
+    const { chain, network } = found.context
+    const asked = record(request.context) ?? {}
+    if ((chain !== undefined && asked['chain'] !== chain) || (network !== undefined && asked['network'] !== network)) return refused('unsupported')
+    if ((asked['chain'] !== undefined && !isWord(asked['chain'])) || (asked['network'] !== undefined && !isWord(asked['network']))) return refused('unsupported')
+    const context = { ...(isWord(asked['chain']) ? { chain: asked['chain'] } : {}), ...(isWord(asked['network']) ? { network: asked['network'] } : {}) }
+    // The receive indexes a payment names go to the Account when they are a list of indexes a request may name, and a request that names anything else is no request.
+    const indexes = entries ? [] : readOwnIndexes(request.ownIndexes)
+    if (indexes === null) return refused('unsupported')
+    return { entries, sent: { scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload, context, ...(indexes.length === 0 ? {} : { ownIndexes: indexes }) } }
+  }
+
   async function keyOf (accountId: string, scheme: string, path: string, scope: CallScope | undefined): Promise<{ readonly ok: true, readonly publicKey: Uint8Array } | Refusal> {
+    // A key the browser cannot read cannot be held to, and the wallet signs nothing it cannot check the Account's key of.
+    if (!isKeyScheme(scheme)) return refused('unsupported')
     const reply = record(await ask('accountGetKey', [accountId, { scheme, path }], scope))
     if (reply === undefined) return refused('failed')
     if (reply['ok'] !== true) return reasonOf(reply)
@@ -164,44 +214,53 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
 
     accountOperate: async (accountId: string, request: SignRequest, scope?: CallScope): Promise<SignResult> => {
       if (!usable() || !isWord(accountId)) return refused('unknown-account')
-      if (!isWord(request?.payloadType) || !isBytes(request.payload)) return refused('unsupported')
-      const entries = request.payloadType === PASSWORD_ENTRY
-      const found = entries
-        ? descriptors().find((descriptor) => descriptor.algorithm.scheme === request.scheme && isVaultDescriptor(descriptor)) ?? refused('unsupported')
-        : isPayloadType(request.payloadType) && canVerify(request.scheme, request.payloadType)
-          ? serving(request.scheme, request.path, (descriptor) => descriptor.algorithm.capabilities.includes('sign'))
-          : refused('unsupported')
-      if ('ok' in found) return found
-      if (entries && request.path !== '') return refused('path-not-served')
-      if (request.payload.length > Math.min(found.context.maxPayloadSize, MAX_SIGN_PAYLOAD_BYTES)) return refused('payload-too-large')
-      const { chain, network } = found.context
-      const asked = record(request.context) ?? {}
-      if ((chain !== undefined && asked['chain'] !== chain) || (network !== undefined && asked['network'] !== network)) return refused('unsupported')
-      if ((asked['chain'] !== undefined && !isWord(asked['chain'])) || (asked['network'] !== undefined && !isWord(asked['network']))) return refused('unsupported')
-      const context = { ...(isWord(asked['chain']) ? { chain: asked['chain'] } : {}), ...(isWord(asked['network']) ? { network: asked['network'] } : {}) }
-      // The key the signature is held to is read before the Account signs, so a reply cannot choose it.
+      const settled = settle(request)
+      if ('ok' in settled) return settled
+      const { entries, sent } = settled
+      // The key the wallet holds the answer to is read before the Account signs, so a reply cannot choose it.
       const key = entries ? undefined : await keyOf(accountId, request.scheme, request.path, scope)
       if (key !== undefined && !key.ok) return key
-      const reply = record(await ask('accountOperate', [accountId, { scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload, context }], scope))
+      const reply = record(await ask('accountOperate', [accountId, sent], scope))
       if (reply === undefined) return refused('failed')
       if (reply['ok'] !== true) return reasonOf(reply)
       const signature = reply['signature']
-      if (!isBytes(signature)) {
-        deps.strike('answered a signature that is not bytes')
-        return refused('failed')
-      }
-      if (key === undefined) return { ok: true, signature: signature.slice() }
-      // A BIP-322 signature is a witness stack of the key's script, not a fixed-size signature: verifySignature bounds and reads it.
-      if (request.payloadType !== BTC_BIP322 && signature.length !== SIGNATURE_BYTES[request.scheme]) {
-        deps.strike('answered a signature of the wrong length')
-        return refused('failed')
-      }
-      const verdict = await verifySignature({ scheme: request.scheme, payloadType: request.payloadType, payload: request.payload, publicKey: key.publicKey, signature })
-      if (verdict !== 'valid') {
-        deps.strike('answered a signature that does not match its key')
+      if (!isBytes(signature) || signature.length > MAX_ANSWER_BYTES) {
+        deps.strike('answered a signature that is not bytes within the size the standard allows')
         return refused('bad-signature')
       }
       return { ok: true, signature: signature.slice() }
+    },
+
+    accountOperateMany: async (accountId: string, requests: readonly SignRequest[], scope?: CallScope): Promise<SignManyResult> => {
+      if (!usable() || !isWord(accountId)) return refused('unknown-account')
+      if (!Array.isArray(requests) || requests.length === 0 || requests.length > MAX_BATCH_REQUESTS) return refused('unsupported')
+      // Every request is held to what one is held to alone, by the descriptor that serves it, before the Account is asked for any.
+      const settled: Settled[] = []
+      for (let at = 0; at < requests.length; at += 1) {
+        const each = settle(requests[at] as SignRequest, offersSignMany)
+        if ('ok' in each) return each
+        // A vault answers an entry at a time: an entry is no signature to ask for with others.
+        if (each.entries) return refused('unsupported')
+        settled.push(each)
+      }
+      // One read for each key the answers are held to, before the Account signs, so that a reply cannot choose one.
+      const read = new Set<string>()
+      for (const { sent } of settled) {
+        const name = `${sent.scheme}\n${sent.path}`
+        if (read.has(name)) continue
+        read.add(name)
+        const key = await keyOf(accountId, sent.scheme, sent.path, scope)
+        if (!key.ok) return key
+      }
+      const reply = record(await ask('accountOperateMany', [accountId, settled.map(({ sent }) => sent)], scope))
+      if (reply === undefined) return refused('failed')
+      if (reply['ok'] !== true) return reasonOf(reply)
+      const signatures = reply['signatures']
+      if (!areSignatures(signatures, settled.length)) {
+        deps.strike('answered signatures that are not one string of bytes within the size the standard allows for each request asked')
+        return refused('bad-signature')
+      }
+      return { ok: true, signatures: signatures.map((signature) => signature.slice()) }
     },
 
     accountCipher: async (accountId: string, request: CipherRequest, scope?: CallScope): Promise<CipherResult> => {

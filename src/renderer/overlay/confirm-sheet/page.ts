@@ -13,7 +13,7 @@ import { explainBlock } from './explain-view.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { seriesBody } from './series-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asPanelHeight, asStrip, CANCEL_LABEL, confirmButtonText, escapeOn, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, panelNamed, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords, withoutPanel } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -101,6 +101,13 @@ function factsStrip (view: ConfirmView): HTMLElement {
   return strip
 }
 
+/** Draws the line over an Account's panel: whose it is, whether its camera is on, and the origin the browser vouches for. */
+function paintBand (band: HTMLElement, name: string, origin: string, cameraOn: boolean): void {
+  const parts = shownByParts(name, origin, cameraOn)
+  band.title = shownByText(name, origin, cameraOn)
+  replaceChildren(band, h('span', { className: 'cs-shownby-name' }, parts.name), parts.camera === undefined ? null : h('span', { className: 'cs-shownby-camera' }, parts.camera), h('span', { className: 'cs-shownby-origin' }, parts.origin))
+}
+
 const WAITING_FOR_PANEL = 'Details from your account appear here when they are ready.'
 const SETUP_NOTE = 'Nothing is signed here.'
 const SETUP_GONE = 'This page could not be shown. Close this and try again.'
@@ -111,7 +118,7 @@ const SETUP_NO_ROOM = 'Make the window taller to show this page.'
  * narrowed to the room between the fixed bands. `strips` is where a question about a USB device goes, above the box, which shrinks while it is there.
  */
 function panelBody (view: ConfirmView, slot: HTMLElement, strips: HTMLElement): HTMLElement {
-  slot.dataset['origin'] = view.body.kind === 'integration' ? view.body.origin : ''
+  slot.dataset['origin'] = panelNamed(view.body)?.origin ?? ''
   return h('section', { className: 'cs-body cs-body-panel', ariaLabel: 'Details from your account' }, strips, slot)
 }
 
@@ -130,8 +137,14 @@ export const confirmSheetPage: OverlayPage = {
     root.setAttribute('role', 'alertdialog')
     root.setAttribute('aria-modal', 'true')
     content.append(root)
-    // The answer is given and the account is signing: Escape must not take the sheet, and the wash with it, off the screen.
-    root.addEventListener('keydown', (event) => { if (event.key === 'Escape' && showing?.phase === 'waiting') event.preventDefault() })
+    // The answer is given and the account is working: Escape is the person's Cancel when the sheet offers one, and never takes the sheet, and the wash with it, off the screen.
+    root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return
+      const does = escapeOn(showing)
+      if (does === 'close') return
+      event.preventDefault()
+      if (does === 'cancel' && showing !== undefined) cancelWork(showing.id)
+    })
     // With a panel in the body the next view after this one is the panel, which Chromium would hand a Tab at the last button: Tab wraps among
     // the sheet's own buttons instead, and the panel is reached by a click.
     root.addEventListener('keydown', (event) => {
@@ -149,6 +162,9 @@ export const confirmSheetPage: OverlayPage = {
     let showing: ConfirmView | undefined
     let slot: HTMLElement | undefined
     let stripHost: HTMLElement | undefined
+    let band: HTMLElement | undefined
+    /** Main has answered the shown panel's camera request and the panel has not ended. Only main's word sets it. */
+    let cameraOn = false
     let stripEl: HTMLElement | undefined
     let stripTimer: ReturnType<typeof setTimeout> | undefined
     let slotObserver: ResizeObserver | undefined
@@ -228,6 +244,12 @@ export const confirmSheetPage: OverlayPage = {
       void overlay.request(route === undefined ? { type: 'press', id, button } : { type: 'press', id, button, route })
     }
 
+    /** Cancel while the Account works: main ends the work, answers the page as Reject does and closes the sheet, once its own guard has run. */
+    function cancelWork (id: string): void {
+      if (root.classList.contains('arming')) return
+      void overlay.request({ type: 'cancel', id })
+    }
+
     /** What a payment sheet's buttons do: a row or the rule is named to main, which draws the sheet again; opening a row or Details is the page's own. */
     const paymentActions: PaymentActions = {
       select: (route) => { if (showing !== undefined) void overlay.request({ type: 'select', id: showing.id, route }) },
@@ -243,7 +265,10 @@ export const confirmSheetPage: OverlayPage = {
         return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, SETUP_NOTE), h('div', { className: 'btn-row' }, close))
       }
       if (phase === 'waiting') {
-        return h('div', { className: 'cs-foot cs-waiting', role: 'status' }, h('span', { className: 'cs-spinner', ariaHidden: 'true' }), h('span', null, waitingWords(view)))
+        const wait = h('div', { className: 'cs-wait', role: 'status' }, h('span', { className: 'cs-spinner', ariaHidden: 'true' }), h('span', null, waitingWords(view)))
+        if (view.cancellable !== true) return h('div', { className: 'cs-foot cs-waiting' }, wait)
+        const cancel = h('button', { type: 'button', className: 'btn cs-cancel', onclick: () => { cancelWork(view.id) } }, CANCEL_LABEL)
+        return h('div', { className: 'cs-foot cs-waiting' }, wait, h('div', { className: 'btn-row' }, cancel))
       }
       if (phase === 'failed') {
         const close = h('button', { type: 'button', className: 'btn primary cs-close', onclick: () => { void overlay.request({ type: 'close', id: view.id }) } }, 'Close')
@@ -279,6 +304,7 @@ export const confirmSheetPage: OverlayPage = {
       slotObserver = undefined
       slot = undefined
       stripHost = undefined
+      band = undefined
       clearStrip()
       root.className = 'cs'
       root.dataset['phase'] = view.phase
@@ -287,18 +313,19 @@ export const confirmSheetPage: OverlayPage = {
       root.removeAttribute('style')
       if (view.room !== undefined) bound(view.room)
       root.setAttribute('aria-labelledby', 'cs-headline')
-      const panel = view.body.kind === 'integration' ? view.panel : undefined
+      const named = panelNamed(view.body)
+      const panel = named === undefined ? undefined : view.panel
       const setup = view.setup === true
       /** What stands over the body: the title of a setup, or the asker and the facts of a signature. */
       const top = (): HTMLElement[] => setup ? [setupHead(view)] : [signatureHead(view), factsStrip(view)]
       if (view.body.kind === 'payment') {
         replaceChildren(root, ...top(), paymentBody(view, view.body, payState, paymentActions), footer(view, view.phase, view.failure))
-      } else if (view.body.kind === 'series' && !setup) {
+      } else if (view.body.kind === 'series' && !setup && panel === undefined) {
         replaceChildren(root, ...top(), seriesBody(view.body), footer(view, view.phase, view.failure))
       } else if (setup && panel === undefined) {
         // The panel has no room or went away: the title and Close stay, and the words say so.
         replaceChildren(root, ...top(), h('section', { className: 'cs-body', ariaLabel: 'Setup' }, h('p', { className: 'cs-setup-gone' }, view.noRoom === true ? SETUP_NO_ROOM : SETUP_GONE)), footer(view, view.phase, view.failure))
-      } else if (panel === undefined || view.body.kind !== 'integration') {
+      } else if (panel === undefined || named === undefined) {
         replaceChildren(root, ...top(), body(view), footer(view, view.phase, view.failure))
       } else {
         // The rows are main's numbers, so the box the panel is laid over sits where main will place it, whatever the facts say.
@@ -307,13 +334,14 @@ export const confirmSheetPage: OverlayPage = {
         root.style.setProperty('--cs-label', `${String(panel.label)}px`)
         root.style.setProperty('--cs-foot', `${String(panel.foot)}px`)
         root.style.setProperty('--cs-height', `${String(panel.height)}px`)
-        const label = shownByText(panel.name, view.body.origin)
-        const parts = shownByParts(panel.name, view.body.origin)
+        band = h('p', { className: 'cs-shownby' })
+        paintBand(band, panel.name, named.origin, cameraOn)
         slot = h('div', { className: 'cs-body-slot' }, h('p', { className: 'cs-body-wait' }, WAITING_FOR_PANEL))
         stripHost = h('div', { className: 'cs-strip-host' })
+        // The steps of a series are drawn in the band over the panel, which scrolls as long facts do.
         replaceChildren(root,
-          h('div', { className: 'cs-top' }, ...top()),
-          h('p', { className: 'cs-shownby', title: label }, h('span', { className: 'cs-shownby-name' }, parts.name), h('span', { className: 'cs-shownby-origin' }, parts.origin)),
+          h('div', { className: 'cs-top' }, ...top(), ...(view.body.kind === 'series' ? [seriesBody(view.body)] : [])),
+          band,
           panelBody(view, slot, stripHost),
           footer(view, view.phase, view.failure))
         slotObserver = new ResizeObserver(reportFrame)
@@ -358,11 +386,24 @@ export const confirmSheetPage: OverlayPage = {
           bound(room)
         }
       }
+      const resized = asPanelHeight(event)
+      if (resized !== undefined && resized.id === showing.id && showing.panel !== undefined) {
+        // The window gave the sheet another height: the bands keep their rows and the panel's box takes the difference. What is drawn again later keeps it.
+        showing = { ...showing, panel: { ...showing.panel, height: resized.height } }
+        root.style.setProperty('--cs-height', `${String(resized.height)}px`)
+      }
+      const camera = asCamera(event)
+      const shownPanel = panelNamed(showing.body)
+      if (camera !== undefined && camera.id === showing.id && showing.panel !== undefined && shownPanel !== undefined) {
+        cameraOn = camera.on
+        if (band !== undefined) paintBand(band, showing.panel.name, shownPanel.origin, cameraOn)
+      }
       if (type === 'no-panel') {
         const { id, noRoom } = event as { id?: unknown, noRoom?: unknown }
         if (id === showing.id && showing.panel !== undefined) {
+          cameraOn = false
           const { panel: _gone, ...rest } = showing
-          draw({ ...rest, body: { kind: 'shell' }, ...(noRoom === true ? { noRoom: true as const } : {}) })
+          draw({ ...rest, body: withoutPanel(showing.body), ...(noRoom === true ? { noRoom: true as const } : {}) })
         }
       }
       const strip = asStrip(event)
@@ -376,14 +417,16 @@ export const confirmSheetPage: OverlayPage = {
         if (isConfirmView(view) && view.id === showing.id) draw(view)
       }
       if (type === 'phase') {
-        const { phase, failure, failureKind, note } = event as { phase?: unknown, failure?: unknown, failureKind?: unknown, note?: unknown }
-        if ((phase === 'waiting' || phase === 'failed') && (failure === undefined || typeof failure === 'string') && isFailureKind(failureKind) && (note === undefined || typeof note === 'string')) draw({ ...showing, phase, failure, failureKind, note })
+        const { phase, failure, failureKind, note, cancellable } = event as { phase?: unknown, failure?: unknown, failureKind?: unknown, note?: unknown, cancellable?: unknown }
+        if ((phase === 'waiting' || phase === 'failed') && (failure === undefined || typeof failure === 'string') && isFailureKind(failureKind) && (note === undefined || typeof note === 'string') && (cancellable === undefined || cancellable === true)) draw({ ...showing, phase, failure, failureKind, note, cancellable })
       }
     })
 
     return {
       shown (payload) {
         if (!isConfirmView(payload)) { overlay.close(); return }
+        // A show opens the panel afresh, and a panel opens with its camera off.
+        cameraOn = false
         draw(payload)
       }
     }

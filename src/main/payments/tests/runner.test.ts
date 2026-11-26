@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
-import { AddressHeldError, HELD_UNSENT_WORDS, LegError } from '../executors/executor.js'
+import { AddressHeldError, HELD_BY_REQUEST_WORDS, HELD_UNSENT_WORDS, LegError } from '../executors/executor.js'
 import { closes, fakeExecutor, fakeFacilitator, legOf, NOW, planOf, rejects, SITE } from './payments-fixture.js'
 import { rig, TWO } from './runner-rig.js'
 
@@ -562,6 +562,32 @@ describe('a payment whose address another payment holds unsent', () => {
     expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop: 'address-held' })
     expect(ctx.runner.dismiss(ctx.runner.view().items[0]?.id as string)).toBe(true)
     expect(ctx.runner.view().items).toEqual([])
+  })
+
+  it('ends a first leg told at once of a request of a site that waits for the person, names the site in the panel and no site in the log, and leaves nothing to let go of', async () => {
+    const logs: string[] = []
+    const executor = fakeExecutor('fake', { start: () => { throw new AddressHeldError(undefined, { origin: SITE, elsewhere: true }) } })
+    const ctx = rig({ executors: [executor], logs })
+    const begun = ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(begun.ok && await begun.outcome).toBe('failed')
+    expect(executor.started).toHaveLength(1)
+    expect(logs.join('\n')).toContain(`${HELD_BY_REQUEST_WORDS}, in another tab`)
+    expect(logs.join('\n')).not.toContain(new URL(SITE).hostname)
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'stopped', now: expect.stringContaining(`a request from ${new URL(SITE).hostname} was waiting for your answer in another tab`), ifItStops: 'Nothing was sent.', actions: ['dismiss'] })
+    expect(JSON.parse(ctx.file()).payments[0].legs[0]).toMatchObject({ state: 'failed', stop: 'address-held' })
+  })
+
+  it('parks a later leg told of such a request with the site named, and forgets the request when the person asks again and the leg goes on', async () => {
+    const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2) throw new AddressHeldError(undefined, { origin: SITE, elsewhere: false }) } })
+    const ctx = rig({ executors: [executor] })
+    ctx.runner.begin(planOf(TWO))
+    await ctx.runner.settled()
+    expect(ctx.runner.view().items[0]).toMatchObject({ status: 'waiting', now: expect.stringContaining(`a request from ${new URL(SITE).hostname} was waiting for your answer, so this step did not begin`) })
+    const id = ctx.runner.view().items[0]?.id as string
+    expect(ctx.runner.askAgain(id)).toBe(true)
+    await ctx.runner.settled()
+    expect(ctx.runner.view().items.filter((item) => item.now.includes('was waiting for your answer'))).toEqual([])
   })
 
   it('words a leg that waits for the address as a wait for an earlier payment, not as a request for a signature', async () => {

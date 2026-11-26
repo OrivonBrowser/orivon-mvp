@@ -16,7 +16,7 @@ const { slotClosed } = await import('../../../overlays/tab-slots.js')
 const clock = { at: 100_000 }
 const advance = (ms: number): void => { clock.at += ms }
 
-function setup (spec = SPEC, held: { control?: undefined, toChrome?: boolean } = {}) {
+function setup (spec = SPEC, held: { control?: undefined, toChrome?: boolean, onCancel?: () => void } = {}) {
   const base = new EventEmitter()
   const sent: unknown[] = []
   const overlaySent: unknown[] = []
@@ -25,7 +25,7 @@ function setup (spec = SPEC, held: { control?: undefined, toChrome?: boolean } =
   const answers: string[] = []
   const toChrome: number[] = []
   const handler = createConfirmSheet(() => clock.at)({ window, services: {}, send: (event: unknown) => { sent.push(event) }, close: () => { closes.push(clock.at) }, returnFocusToChrome: () => { toChrome.push(clock.at) } } as never)
-  const id = holdConfirmation(window as never, spec, (answer) => { answers.push(answer) }, held.control, held.toChrome === true ? { focusToChrome: true } : undefined)
+  const id = holdConfirmation(window as never, spec, (answer) => { answers.push(answer) }, held.control, { ...(held.toChrome === true ? { focusToChrome: true } : {}), ...(held.onCancel === undefined ? {} : { onCancel: held.onCancel }) })
   const view = handler.show?.({ id }) as { id: string, phase: string, doublePress: boolean } | undefined
   return { handler, id, view, sent, overlaySent, closes, answers, base, window, toChrome }
 }
@@ -41,8 +41,8 @@ function ready (spec = SPEC) {
 beforeEach(() => { clock.at = 100_000; cover.up = true; vi.mocked(slotClosed).mockClear() })
 
 describe('the sheet\'s overlay', () => {
-  it('is a centred sheet that takes focus, hides on a tab switch, and may be 600 high and 800 wide inside a margin', () => {
-    expect(confirmSheetOverlay).toMatchObject({ name: 'confirm-sheet', focus: 'take', placement: { kind: 'area', at: 'center', width: 800, margin: 24 }, height: { max: 600 } })
+  it('is a centred sheet that takes focus, hides on a tab switch, and may be 800 wide inside a margin and as tall as the sheet that carries a panel grows', () => {
+    expect(confirmSheetOverlay).toMatchObject({ name: 'confirm-sheet', focus: 'take', placement: { kind: 'area', at: 'center', width: 800, margin: 24 }, height: { max: 820 } })
     expect(confirmSheetOverlay.closeOn).toEqual({ blur: false, tabSwitch: true, navigation: false, layout: false })
   })
 
@@ -340,6 +340,92 @@ describe('after Confirm', () => {
     made.handler.request({ type: 'press', id: made.id, button: 'confirm' })
     made.handler.closed?.('tab-switch')
     expect(made.handler.show?.({ id: made.id })).toMatchObject({ phase: 'waiting' })
+  })
+})
+
+describe('Cancel while the Account works', () => {
+  const low = { ...SPEC, risk: 'low' as const }
+  /** A sheet that offers Cancel, confirmed, and past the guard of its waiting phase. */
+  function waiting (onCancel: () => void) {
+    const made = setup(low, { onCancel })
+    made.handler.request({ type: 'drawn', id: made.id })
+    advance(GUARD_MS)
+    made.handler.request({ type: 'press', id: made.id, button: 'confirm' })
+    return made
+  }
+
+  it('is offered to the page only while the sheet waits, and only for a sheet asked to offer it', () => {
+    const asked = setup(low, { onCancel: () => {} })
+    asked.handler.request({ type: 'drawn', id: asked.id })
+    advance(GUARD_MS)
+    expect(asked.view).not.toHaveProperty('cancellable')
+    asked.handler.request({ type: 'press', id: asked.id, button: 'confirm' })
+    expect(asked.overlaySent.at(-1)).toMatchObject({ type: 'phase', phase: 'waiting', cancellable: true })
+    setConfirmationPhase(asked.id, 'failed', 'No device')
+    expect(asked.overlaySent.at(-1)).not.toHaveProperty('cancellable')
+
+    const plain = ready(low)
+    plain.handler.request({ type: 'press', id: plain.id, button: 'confirm' })
+    expect(plain.overlaySent.at(-1)).not.toHaveProperty('cancellable')
+  })
+
+  it('starts the guard over when the sheet begins to wait: a press that comes inside it cancels nothing', () => {
+    const cancelled: number[] = []
+    const made = waiting(() => { cancelled.push(clock.at) })
+    expect(made.sent).toContainEqual({ type: 'arm' })
+    made.handler.request({ type: 'cancel', id: made.id })
+    expect(cancelled).toEqual([])
+    expect(made.closes).toEqual([])
+  })
+
+  it('tells its caller and closes the sheet once the guard has run', () => {
+    const cancelled: number[] = []
+    const made = waiting(() => { cancelled.push(clock.at) })
+    advance(GUARD_MS)
+    made.handler.request({ type: 'cancel', id: made.id })
+    expect(cancelled).toHaveLength(1)
+    expect(made.closes).toHaveLength(1)
+    expect(made.answers).toEqual(['confirm'])
+  })
+
+  it('is no button of the first phase, of a failed sheet, of another sheet or of a sheet whose caller was not asked to offer it', () => {
+    const cancelled: string[] = []
+    const asking = setup(low, { onCancel: () => { cancelled.push('asking') } })
+    asking.handler.request({ type: 'drawn', id: asking.id })
+    advance(GUARD_MS)
+    asking.handler.request({ type: 'cancel', id: asking.id })
+
+    const failed = waiting(() => { cancelled.push('failed') })
+    advance(GUARD_MS)
+    setConfirmationPhase(failed.id, 'failed', 'No device')
+    failed.handler.request({ type: 'cancel', id: failed.id })
+
+    const plain = ready(low)
+    plain.handler.request({ type: 'press', id: plain.id, button: 'confirm' })
+    advance(GUARD_MS)
+    plain.handler.request({ type: 'cancel', id: plain.id })
+
+    const named = waiting(() => { cancelled.push('named') })
+    advance(GUARD_MS)
+    named.handler.request({ type: 'cancel', id: 'another' })
+
+    expect(cancelled).toEqual([])
+    expect([asking, failed, plain, named].flatMap((each) => each.closes)).toEqual([])
+  })
+
+  it('reads only the command of the exact shape, and waits for the wash behind the sheet', () => {
+    const cancelled: string[] = []
+    const made = waiting(() => { cancelled.push('cancelled') })
+    advance(GUARD_MS)
+    made.handler.request({ type: 'cancel', id: made.id, extra: true })
+    made.handler.request({ type: 'cancel' })
+    made.handler.request({ type: 'cancel', id: 7 })
+    cover.up = false
+    made.handler.request({ type: 'cancel', id: made.id })
+    expect(cancelled).toEqual([])
+    cover.up = true
+    made.handler.request({ type: 'cancel', id: made.id })
+    expect(cancelled).toEqual(['cancelled'])
   })
 })
 

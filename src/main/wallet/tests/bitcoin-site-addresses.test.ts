@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { AccountProvider, CallScope } from '../../../wallet/account.js'
 import { createSiteBitcoin } from '../bitcoin-site-addresses.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import { applyChoices } from '../site-choice.js'
@@ -10,6 +11,22 @@ async function siteOf () {
   const fixture = await walletFixture()
   return { ...fixture, site: createSiteBitcoin({ service: fixture.service, triage: fixture.triage }) }
 }
+
+describe('the questions put to the Account for what a site was given', () => {
+  it('are asked under the signal of the call that wants the addresses, so the page leaving ends them', async () => {
+    const fixture = await walletFixture()
+    const scopes: Array<CallScope | undefined> = []
+    const watched = (entryId: string): AccountProvider | undefined => {
+      const real = fixture.service.accountOf(entryId)
+      return real === undefined ? undefined : { ...real, accountGetKey: async (id, request, scope) => { scopes.push(scope); return await real.accountGetKey(id, request, scope) } }
+    }
+    const site = createSiteBitcoin({ service: { siteAddress: fixture.service.siteAddress, sources: fixture.service.sources, usableLists: fixture.service.usableLists, accountOf: watched }, triage: fixture.triage })
+    const call = new AbortController()
+    expect(await site.given(SITE, call.signal)).not.toBeNull()
+    expect(scopes.length).toBeGreaterThan(1)
+    expect(scopes.every((scope) => scope?.signal === call.signal)).toBe(true)
+  })
+})
 
 describe('what a site was given', () => {
   it('is the native SegWit address at its index as payment, and the Taproot address at the same index as ordinals', async () => {

@@ -1,5 +1,6 @@
 import { base64, hex } from '@scure/base'
-import { describe, expect, it } from 'vitest'
+import { SigHash } from '@scure/btc-signer'
+import { describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { CompatReply } from '../../../broker/transport/compat-validation.js'
 import type { CompatTools } from '../../../broker/transport/control-ctx.js'
@@ -51,6 +52,8 @@ interface World {
 
 interface WorldOptions {
   readonly tab?: unknown
+  /** The document in the tab that asked: the page after a reload is another document of the same tab. */
+  readonly document?: unknown
   /** Another question of the frame is open, so it has no place to give. */
   readonly questionOpen?: boolean
   readonly ask?: (codes: readonly string[], groups: readonly string[], world: World) => Promise<void> | void
@@ -97,7 +100,7 @@ function worldOf (options: WorldOptions = {}, noteOf: ReturnType<typeof createCo
     noticeSignal: () => noticeSignal,
     declined: () => declined,
     decline: (codes, groups) => { world.declines.push({ codes, groups }); declined = true },
-    caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab' },
+    caller: { window: () => undefined, stillOn: options.stillOn ?? (() => true), id: options.tab ?? 'tab', ...(options.document === undefined ? {} : { document: options.document }) },
     holds: (code, group) => held.has(row(code, group)),
     ask: async (codes, groups) => {
       world.asks.push({ codes, groups, noted: noteOf.purposes(ORIGIN, 'BTC_0_1') })
@@ -183,6 +186,17 @@ describe('what answers without a connection', () => {
     ]) expect(await handle(ORIGIN, request, world.tools), request.method).toEqual(refused(-32002))
     expect(world.asks).toEqual([])
     expect(world.calls).toEqual([])
+  })
+})
+
+describe('what the wallet reads for a page that asked', () => {
+  it('is read under the signal that ends when the page leaves, so a read an Account never answers does not outlive the page', async () => {
+    const given = vi.fn(async (_origin: string, _signal?: AbortSignal) => GIVEN)
+    const { handle } = handlerOf({ site: { given, network: async () => 'mainnet' } })
+    const world = worldOf()
+    await handle(ORIGIN, { method: 'getAddresses', params: { purposes: ['payment'] } }, world.tools)
+    expect(given).toHaveBeenCalled()
+    for (const call of given.mock.calls) expect(call[1]).toBe(world.tools.abandoned)
   })
 })
 
@@ -403,6 +417,17 @@ describe('connecting', () => {
     expect(await Promise.all([first, second])).toEqual([expect.objectContaining({ ok: true }), expect.objectContaining({ ok: true })])
     expect(world.asks).toHaveLength(1)
   })
+
+  it('does not let a page that replaced the one before join the connect the first left open', async () => {
+    const { handle } = handlerOf()
+    // An asker that never settles, as a provider that ignores the end of its call: only a join keyed by the document can keep the next page from waiting on it.
+    const before = worldOf({ document: 'one', ask: async () => await new Promise<void>(() => {}) })
+    void handle(ORIGIN, { method: 'wallet_connect' }, before.tools)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    const after = worldOf({ document: 'two' })
+    expect(await handle(ORIGIN, { method: 'wallet_connect' }, after.tools)).toEqual(expect.objectContaining({ ok: true }))
+    expect(after.asks).toHaveLength(1)
+  })
 })
 
 describe('the balance', () => {
@@ -492,6 +517,29 @@ describe('signPsbt', () => {
     expect(world.asks).toEqual([])
     // Only the wallet's own read of the addresses it gave: no signature was asked for.
     expect(new Set(world.calls.map((call) => call.fn))).toEqual(new Set(['getAddresses']))
+  })
+
+  it('refuses an input to sign that names a hash type the wallet never signs, in words of its own, before any question or sheet', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf({ held: CONNECTED })
+    for (const type of [SigHash.NONE, SigHash.SINGLE_ANYONECANPAY]) {
+      const psbt = psbtOf([spend({ sighashType: type })])
+      for (const params of [{ psbt, signInputs: { [PAYMENT]: [0] } }, { psbt }, { psbt, broadcast: true }]) {
+        const reply = await handle(ORIGIN, { method: 'signPsbt', params }, world.tools)
+        expect(reply, JSON.stringify(params)).toMatchObject({ ok: false, code: -32001, message: expect.stringContaining('hash type') as unknown as string })
+      }
+    }
+    expect(world.asks).toEqual([])
+    expect(world.calls.some((call) => call.fn === 'signTransaction')).toBe(false)
+  })
+
+  it('signs the input the page named when only an input it did not name asks for another hash type', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf({ held: CONNECTED })
+    const psbt = psbtOf([spend(), { ...hidden(), sighashType: SigHash.SINGLE_ANYONECANPAY }])
+    const reply = await handle(ORIGIN, { method: 'signPsbt', params: { psbt, signInputs: { [PAYMENT]: [0] } } }, world.tools)
+    expect(reply).toMatchObject({ ok: true })
+    expect(signedInputsOf((reply as { result: { psbt: string } }).result.psbt)).toEqual([0])
   })
 
   it('refuses bytes that are not a PSBT and text that is not base64 before any question', async () => {

@@ -65,7 +65,7 @@ describe('the Account door built from the wallet\'s parts', () => {
     const asked = (prompt.mock.calls[0] as unknown as [{ accounts: unknown, code: string, origin: string }])[0]
     expect(asked.accounts).toEqual([{ id: 'a0', label: 'Main account', where: 'this computer' }, { id: 'a1', label: 'Signer account', where: 'signer.example' }])
     expect(asked.origin).toBe(SITE)
-    expect(providers['signer']?.accountGetKey).toHaveBeenCalledWith('x', { scheme: 'secp256k1-ecdsa', path: PATH })
+    expect(providers['signer']?.accountGetKey).toHaveBeenCalledWith('x', { scheme: 'secp256k1-ecdsa', path: PATH }, { signal: expect.any(AbortSignal) })
     expect(providers['builtin']?.accountGetKey).not.toHaveBeenCalled()
     expect(answer).toEqual({ ok: true, publicKey: KEY })
   })
@@ -128,6 +128,25 @@ describe('the Account door built from the wallet\'s parts', () => {
     expect(job.code).toBe(CODE)
     expect(job.unreadable).toBe(UNREADABLE_COMMUNITY_FACTS)
     expect(job.notes).toEqual([{ label: 'Payload', value: '07'.repeat(32) }])
+  })
+
+  it('reads the key it signs with, and every key it reads for the sheet, in a scope the sheet\'s Cancel ends', async () => {
+    const { seat, grants, providers } = seatWith()
+    grants.grant({ principal: PRINCIPAL, origin: SITE, declarationHash: HASH, account: { entryId: 'builtin', accountId: 'main', label: 'Main account' }, duration: 'remembered' })
+    confirmAndSign.mockResolvedValueOnce(new Uint8Array([1]))
+    const call = signCall()
+    await seat.call(call)
+    const [, job] = confirmAndSign.mock.calls[0] as [unknown, { session: { scope?: { serving?: object, signal?: AbortSignal }, stop?: () => void, readKey: (scheme: string, path: string) => Promise<unknown> }, context: { signal: AbortSignal } }]
+    const read = providers['builtin']?.accountGetKey.mock.calls ?? []
+    expect(read.length, 'the key was read to sign with').toBeGreaterThan(0)
+    const scope = job.session.scope
+    expect(scope?.serving).toBe(job.context)
+    expect(scope?.signal?.aborted).toBe(false)
+    expect(job.context.signal).toBe(call.signal)
+    await job.session.readKey('secp256k1-ecdsa', PATH)
+    expect(providers['builtin']?.accountGetKey.mock.calls.at(-1)?.[2], 'a later read made for the call').toBe(scope)
+    job.session.stop?.()
+    expect(scope?.signal?.aborted).toBe(true)
   })
 
   it('shortens a long payload on the sheet, and fails the call when the person rejects', async () => {

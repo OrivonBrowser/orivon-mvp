@@ -129,7 +129,6 @@
           }
         }
       },
-      "deadlineMs": 60000,
       "effect": "account"
     },
     "nip44Encrypt": {
@@ -154,7 +153,6 @@
         "kind": "string",
         "maxLength": 87472
       },
-      "deadlineMs": 60000,
       "effect": "account"
     },
     "nip44Decrypt": {
@@ -179,7 +177,6 @@
         "kind": "string",
         "maxLength": 65535
       },
-      "deadlineMs": 60000,
       "effect": "account"
     }
   },

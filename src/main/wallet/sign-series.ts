@@ -12,6 +12,7 @@ import { payloadMatches, signedMatches } from '../../wallet/eth/series-verify.js
 import type { StepFields } from '../../wallet/eth/series-verify.js'
 import { parseAddress, toChecksumAddress } from '../../wallet/sign-payloads/eth-address.js'
 import type { ConfirmChip, ConfirmSpec, OperationScore } from '../shell/confirm-sheet/confirm-spec.js'
+import { panelOf } from '../shell/confirm-sheet/panel-body.js'
 import { MAX_SERIES_STEPS, MAX_STEP_CHECKS } from '../shell/confirm-sheet/series-body.js'
 import type { SeriesBody, SeriesStepView } from '../shell/confirm-sheet/series-body.js'
 import type { ProviderContext } from '../standards/standard-router.js'
@@ -240,7 +241,9 @@ async function signPlaced (deps: SignFlowDeps, job: SeriesJob, ask: Ask, placed:
   const facts = { headline: count === 1 ? 'Send 1 transaction' : `Send ${String(count)} transactions in a row`, rows: totals.rows, chips }
   const verb = count === 1 ? 'send 1 transaction' : `send ${String(count)} transactions, one after another`
   const framed = await frame(deps, { session, context, code: CODE, verb, confirmLabel: 'Send all' }, facts, worstRisk(views.map((view) => view.risk)), lowestScore(views.map((view) => view.score)))
-  const body: SeriesBody = { kind: 'series', ...(ask.title === undefined ? {} : { title: ask.title }), steps: views }
+  // The steps replace the body `frame` made for the Account, so the Account's panel is named beside them: the sheet lays it under the steps, and an Account that signs in its panel has it.
+  const panel = panelOf(framed.spec.body)
+  const body: SeriesBody = { kind: 'series', ...(ask.title === undefined ? {} : { title: ask.title }), steps: views, ...(panel === undefined ? {} : { panel }) }
 
   const signed = await confirmed(deps, {
     session,
@@ -248,7 +251,9 @@ async function signPlaced (deps: SignFlowDeps, job: SeriesJob, ask: Ask, placed:
     spec: { ...framed.spec, body },
     place: framed.place,
     entry: members.map(({ ready }, at) => ({ kind: 'sign' as const, operation: ready.request.payloadType, scheme: ready.request.scheme, path: ready.request.path, headline: readings[at]?.facts.headline ?? '' })),
+    onConfirm: () => { for (const each of placed) each.confirmed() },
     act: signAll({
+      deps,
       session,
       context,
       crypto,

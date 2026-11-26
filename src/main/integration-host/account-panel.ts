@@ -7,6 +7,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { AccountIntegration, Integration } from '../../contracts/index.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { holdsCamera } from '../integrations/camera-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import { hostPartition } from './host-partition.js'
@@ -88,4 +89,17 @@ export function setupPanelOf (registry: Registry, id: string): AccountPanel | nu
     return path === null ? null : accountPanelOf(registry, { origin: entry.origin, path })
   }
   return null
+}
+
+/**
+ * Whether the Account `principal` may use the camera in its panel now: it holds its camera grant (`holdsCamera`) and its origin still
+ * leaves it a panel (`originAllowsPanel`), both read from the registry at the moment of the question. A panel an origin no longer allows
+ * is one the sheet would not open, so it gets no camera either.
+ */
+export function panelMayUseCamera (registry: Registry, principal: Principal): boolean {
+  if (!holdsCamera(registry, principal)) return false
+  const entries = registry.entries()
+  const row = entries.find((entry) => !entry.builtIn && entry.principal === principal && entry.origin !== undefined)
+  const declaration = row?.declaration
+  return row?.origin !== undefined && declaration?.type === 'account' && originAllowsPanel(declaration, declarationsOf(entries, row.origin))
 }

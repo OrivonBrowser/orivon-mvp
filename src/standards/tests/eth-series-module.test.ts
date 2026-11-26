@@ -28,7 +28,8 @@ describe('ETH_0_1 series group', () => {
 
   it('asks the person on every call of sendSeries, and answers the other two from what the browser keeps', () => {
     const module = byCode('ETH_0_1')
-    expect(module?.functions['sendSeries']).toMatchObject({ deadlineMs: 60_000, effect: 'account' })
+    expect(module?.functions['sendSeries']).toMatchObject({ effect: 'account' })
+    expect(module?.functions['sendSeries']).not.toHaveProperty('deadlineMs')
     expect(module?.functions['seriesStatus']).toMatchObject({ deadlineMs: 10_000, effect: 'local' })
     expect(module?.functions['seriesCancel']).toMatchObject({ deadlineMs: 10_000, effect: 'local' })
     expect(registry.needsConfirmation('ETH_0_1', 'sendSeries')).toBe(true)
