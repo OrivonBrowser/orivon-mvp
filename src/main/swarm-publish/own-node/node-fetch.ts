@@ -4,8 +4,8 @@
 // route, after the name was looked up and found to lead nowhere inside, and an answer that came by a name is judged by the address it came from.
 
 import type { FenceHost } from '../../../protocols/verifier-host/url-fence.js'
-import { ConnectedInside, connectionChecked, ProxyInside } from '../../standards/web-fetch/connection-watch.js'
-import type { ConnectionCheck } from '../../standards/web-fetch/connection-watch.js'
+import { ConnectedInside, connectionChecked, ProxyInside } from '../../route/public-read/connection-watch.js'
+import type { ConnectionCheck } from '../../route/public-read/connection-watch.js'
 import type { NodeAddress } from './address.js'
 import { cappedAnswer, withinTime } from './bounded.js'
 import { reachRefusal } from './reach.js'

@@ -69,9 +69,7 @@ import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { dialogCallerFor } from './install/dialog-caller.js'
 import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
-import { createPageScoreLookup } from './browsing/page-score-lookup.js'
-import { resultOf } from './marks/mark-display.js'
-import { publishPageMark, publishWebsiteMark } from './registry-marks.js'
+import { installPageReads } from './browsing/install-page-reads.js'
 import { forgetEvents } from './verifier/forget-events.js'
 import { forgetStats } from './verifier/forgotten-stats.js'
 import { payKeyDebtsWhenReady } from './verifier/key-forget.js'
@@ -96,7 +94,6 @@ import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf,
 import { migrateLoadOrder } from './integrations/migrate-load-order.js'
 import { migrateScoreProvider } from './integrations/migrate-score-provider.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
-import { netFetchJson } from './browsing/score-provider-client.js'
 import { mainNodeSources } from './network-nodes/main-nodes.js'
 import { isDevEthName } from './dev/eth-resolver.js'
 import { needsNoVerifierHost } from './shell/app-session.js'
@@ -285,20 +282,8 @@ export function boot (runtime: Runtime): void {
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
     // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
     publishScoreSofteningFor(ctx, createShellSoftening({ tabOn: (origin) => { const tabs = shell.windows.liveTabsOn(origin); return strictestTabOn(tabs, origin, { uncheckedHttpIn: (tab, site) => documentLoads.uncheckedHttpIn(tab, site), uncheckedHttpsIn })?.id }, siteTrustFor: (origin, tab) => shell.windows.focused()?.siteTrustFor?.(origin, tab), enabled: () => shell.settings.get('consent.softenForLevel4'), connectAtLevel4: () => shell.settings.get('wallet.connectAtLevel4') }))
-    // Read lazily by the control channel, which was wired before the settings it reads existed (ADR-0058). Published by the standards, so a score is asked the same way by trust and by use.
-    const websiteScore = createPageScoreLookup({
-      sources: shell.scoreSources.list,
-      mixOn: () => shell.settings.get('web3.scoreMix'),
-      isDevEthName,
-      fetchJson: netFetchJson,
-      routedCaller: (caller) => ctx.routes?.hub.isRouted(caller) === true,
-      resolveEthContent: verifierEthContentCid,
-      manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' },
-      marksFor: shell.scoreMarks.lookup
-    })
-    // `orivon.trust.mark` and the `<orivon-mark>` element read this same lookup, so one origin spends one allowance on both.
-    publishWebsiteMark(ctx, async (origin, of) => resultOf(await websiteScore.markFor(origin, of)))
-    publishPageMark(ctx, websiteScore.markFor)
+    // The lookups behind a page's score and marks; the standards publish the score one as `websiteScore`.
+    const websiteScore = installPageReads(ctx, shell, { isDevEthName, resolveEthContent: verifierEthContentCid })
     const publishing = installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, lightClientOff: lightClientSwitchedOff, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpnsGet, verifierIpnsResolve, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsStat, verifierIpfsBlock, verifierIpfsProviders, verifierIpnsRecord, verifierNameForget, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet, verifierSwarmFeedGet }, nodes: mainNodeSources(), models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: { opens: ipfsOpenPort, yes: ipfsPublishPort.yes, reach: { mapping: ipfsPublishPort.mapping, tunnel: nodesRunThroughTunnel, settled: ipfsPublishPort.settled, port: ipfsPublishPort.port, via: ipfsPublishPort.via, punchable: ipfsPublishPort.punchable, punchFailed: ipfsPublishPort.punchFailed, fellBack: ipfsPublishPort.fellBack } }, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading() })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)

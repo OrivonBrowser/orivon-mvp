@@ -31,7 +31,36 @@ export interface IdentityHelpers {
   callCode: (fn: string, args: unknown[]) => Promise<unknown>
 }
 
+/** The read half of a port `creditedReadable` turns into a stream: a socket's, or the body of an `orivon.fetch` read. */
+export interface CreditedReadPort {
+  readonly onData: (cb: (chunk: Uint8Array) => void) => void
+  readonly onReadEnd: (cb: (code: OrivonErrorCode | undefined, platformCode?: string) => void) => void
+  /** Bytes the stream's consumer has taken, so the sender may send that many more. */
+  readonly reportConsumed: (bytesConsumed: number) => void
+}
+
+export interface CreditedReadHooks {
+  /** Runs after the stream is errored by an abrupt end of the read, with the error it was errored with. */
+  readonly onError?: (error: Error) => void
+  /** Runs when the stream's consumer cancels it. */
+  readonly onCancel?: () => void
+  /** Runs once, when the stream reaches its end however it got there: the read ended, the consumer cancelled, or `close` or `fail` was called. */
+  readonly onSettled?: () => void
+}
+
+export interface CreditedRead {
+  readonly readable: ReadableStream<Uint8Array>
+  /** Closes the stream for a close the page asked for; a stream already over stays as it is. */
+  readonly close: () => void
+  /** Errors the stream with `error`; a stream already over stays as it is. */
+  readonly fail: (error: Error) => void
+}
+
+export type CreditedReadable = (port: CreditedReadPort, limits: Pick<OrivonLimits, 'readWindowBytes'>, hooks?: CreditedReadHooks) => CreditedRead
+
 export interface StreamBuilders {
+  /** A `ReadableStream` over `port`'s read half with the window `limits.readWindowBytes`, the one both a socket and an `orivon.fetch` body are built from. */
+  creditedReadable: CreditedReadable
   buildSocket: (s: MainWorldSocketBridge) => unknown
   buildServer: (s: MainWorldServerBridge) => unknown
   buildUdpSocket: (u: MainWorldUdpBridge) => UdpSocket
@@ -56,35 +85,48 @@ export function installStreamBuilders (
       }
     }
 
-    function buildSocket (s: MainWorldSocketBridge): unknown {
+    // Captured here, at install: a page replacing the globals later changes nothing a stream built below is made of.
+    const NativeReadableStream = ReadableStream
+    const NativeByteLengthQueuingStrategy = ByteLengthQueuingStrategy
+
+    function creditedReadable (port: CreditedReadPort, limits: Pick<OrivonLimits, 'readWindowBytes'>, hooks: CreditedReadHooks = {}): CreditedRead {
       let totalEnqueued = 0
       let consumedTotal = 0
       let readCancelled = false
+      let settled = false
       let readController: ReadableStreamDefaultController<Uint8Array>
-      let writeController: WritableStreamDefaultController
+      function settle (): void {
+        if (settled) return
+        settled = true
+        hooks.onSettled?.()
+      }
 
-      const readable = new ReadableStream<Uint8Array>({
+      const readable = new NativeReadableStream<Uint8Array>({
         start (controller) {
           readController = controller
-          s.onData((chunk) => {
+          port.onData((chunk) => {
             // A cancelled readable has no queue left -- credit dropped bytes at once so the peer is not stalled.
-            if (readCancelled) { s.reportConsumed(chunk.byteLength); return }
+            if (readCancelled) { port.reportConsumed(chunk.byteLength); return }
             totalEnqueued += chunk.byteLength
             controller.enqueue(chunk)
           })
-          s.onReadEnd((code, platformCode?: string) => {
+          port.onReadEnd((code, platformCode?: string) => {
             if (readCancelled) return
             if (code === undefined) {
               controller.close()
             } else {
-              // An abrupt read-end errors BOTH sides, not just this callback's own.
               const error = toOrivonError(code, platformCode === undefined ? {} : { platformCode })
               controller.error(error)
-              try { writeController.error(error) } catch { /* already settled */ }
+              hooks.onError?.(error)
             }
+            settle()
           })
         },
-        cancel () { readCancelled = true },
+        cancel () {
+          readCancelled = true
+          hooks.onCancel?.()
+          settle()
+        },
         pull (controller) {
           // Bytes consumed since the last pull(), derived from desiredSize, never tracked separately -- README.md's Design notes.
           const desiredSize = controller.desiredSize ?? 0
@@ -93,10 +135,32 @@ export function installStreamBuilders (
           const delta = consumedNow - consumedTotal
           if (delta > 0) {
             consumedTotal = consumedNow
-            s.reportConsumed(delta)
+            port.reportConsumed(delta)
           }
         }
-      }, new ByteLengthQueuingStrategy({ highWaterMark: limits.readWindowBytes }))
+      }, new NativeByteLengthQueuingStrategy({ highWaterMark: limits.readWindowBytes }))
+
+      return {
+        readable,
+        close: () => {
+          try { readController.close() } catch { /* already closed or errored */ }
+          settle()
+        },
+        fail: (error) => {
+          try { readController.error(error) } catch { /* already settled */ }
+          settle()
+        }
+      }
+    }
+
+    function buildSocket (s: MainWorldSocketBridge): unknown {
+      let writeController: WritableStreamDefaultController
+
+      const read = creditedReadable(s, limits, {
+        // An abrupt read-end errors BOTH sides, not just this callback's own.
+        onError: (error) => { try { writeController.error(error) } catch { /* already settled */ } }
+      })
+      const readable = read.readable
 
       const writable = new WritableStream<Uint8Array>({
         start (controller) { writeController = controller },
@@ -107,7 +171,7 @@ export function installStreamBuilders (
 
       s.onFatal((code) => {
         const error = toOrivonError(code)
-        try { readController.error(error) } catch { /* already settled */ }
+        read.fail(error)
         try { writeController.error(error) } catch { /* already settled */ }
       })
 
@@ -124,7 +188,7 @@ export function installStreamBuilders (
         close: async () => {
           await callRevived(s.close())
           // Reflects the closure on both streams -- error() is the closest WritableStream has to an externally-triggered close.
-          try { readController.close() } catch { /* already closed or errored */ }
+          read.close()
           try { writeController.error(toOrivonError('closed')) } catch { /* already settled */ }
         },
         setNoDelay: async (on: boolean) => { await callRevived(s.setNoDelay(on)) },
@@ -327,7 +391,7 @@ export function installStreamBuilders (
         })
       })
     }
-    return { buildSocket, buildServer, buildUdpSocket, buildIdentity }
+    return { creditedReadable, buildSocket, buildServer, buildUdpSocket, buildIdentity }
   }
   if (!Reflect.defineProperty(target, Symbol.for('orivon.stream-builders'), { value: makeStreamBuilders, writable: false, configurable: true, enumerable: false })) {
     throw new Error('orivon: the stream-builders slot is taken')

@@ -2,6 +2,10 @@
 
 Why things here are as they are. The map of the directory is [`README.md`](README.md); a decision is read here only when it is being changed.
 
+## Every page the verifier writes in place of content says so in `x-orivon-verifier-page`, and nothing else does
+
+[`error-pages.ts`](error-pages.ts)'s `errorPageHeaders` is the one place the headers of such a page are made (every error page, and the page that says a scheme opens only from a site), and [`gateway-offer.ts`](gateway-offer.ts)'s `answerConsent` sets the same header, as `consent`, on both of its answers. The value is the page's kind, so a reader that is not a tab (`orivon.fetch`) tells a page from a site's content, and the interstitial's kind with it. A site cannot write it: an integration's answer passes `protocol-answer.ts`'s allow-list, which drops every header it does not name, and a file of an app the shell serves has headers the shell chose. The plain-text refusals of the connection itself (`400`, `405`, `409`, `421`, `500`, `503`, and the `403` for a worker script) and the redirects that move an address to its origin carry none: they are statuses, not pages, and a reader takes them as the status they are.
+
 ## A page's file its client closed is cancelled, never failed
 
 The files a page asks for after its document are counted on the load of that document ([`page-files.ts`](page-files.ts) says which requests they are), and each ends served, failed or cancelled, once. A tab that reloads (the reload that follows a first visit's grant) closes the requests it still had open, and nothing about those files went wrong. Counted failed, they put "5 failed" on the loading cover of a site where nothing failed, at the moment the person decides whether to trust it.

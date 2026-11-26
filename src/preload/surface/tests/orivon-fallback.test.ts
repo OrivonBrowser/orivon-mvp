@@ -27,6 +27,7 @@ vi.mock('electron', () => ({
 const { exposeOrivon } = await import('../orivon.js')
 const { installStreamBuilders } = await import('../main-world-streams.js')
 const { installCodeStreamBuilder } = await import('../main-world-code-stream.js')
+const { installFetchBuilder } = await import('../main-world-fetch.js')
 const { installOrivon } = await import('../main-world-socket.js')
 
 /** `orivon.test.ts`'s own `installViaFakeMainWorld` -- only this file's "does NOT fall back" test needs it. */
@@ -129,13 +130,13 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
 
   // installOrivon takes the stream builders and the code-stream builder off the window in the turn that installed them: with anything
   // between the calls, or the order reversed, it finds no slot and every net method or code function that builds a stream rejects 'denied'.
-  it('serialises installStreamBuilders, installCodeStreamBuilder and then installOrivon, back to back', () => {
+  it('serialises installStreamBuilders, installCodeStreamBuilder, installFetchBuilder and then installOrivon, back to back', () => {
     executeInMainWorld = vi.fn()
 
     exposeOrivon()
 
     const funcs = (executeInMainWorld as ReturnType<typeof vi.fn>).mock.calls.map((call) => (call[0] as { func: unknown }).func)
-    expect(funcs).toEqual([installStreamBuilders, installCodeStreamBuilder, installOrivon])
+    expect(funcs).toEqual([installStreamBuilders, installCodeStreamBuilder, installFetchBuilder, installOrivon])
   })
 
   it('does NOT fall back when executeInMainWorld exists and succeeds', () => {
@@ -170,9 +171,10 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
       net: { lookup: AnyCall }
       use: AnyCall
       pay: AnyCall
+      fetch: AnyCall
       web: { openContext: AnyCall, setEmbedScript: AnyCall }
     }
-    const { app, site, fs, id, secrets, trust, integrations, net, use, pay, web } = surface as unknown as FallbackSurface
+    const { app, site, fs, id, secrets, trust, integrations, net, use, pay, fetch, web } = surface as unknown as FallbackSurface
 
     const calls: Array<Promise<unknown>> = [
       app.manifest(), app.grants(), app.requestGrant({ capability: 'net' }), app.clientId(),
@@ -186,6 +188,7 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
       net.lookup({ hostname: 'x.example' }),
       use(['BTC_0_1']), use('BTC_0_1', { groups: ['read'] }),
       pay({ amount: { value: '1', unit: 'USD' }, accepts: [] }),
+      fetch('vitalik.eth'),
       web.openContext('https://example.com'), web.setEmbedScript('x')
     ]
 

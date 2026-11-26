@@ -50,6 +50,7 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp, OrivonSite } from './app.js'
+import type { OrivonFetch } from './fetch.js'
 import type { OrivonIntegrations } from './installed.js'
 import type { ConnectOptions, SecureConnectOptions } from './net-options.js'
 import type { OrivonPay } from './pay.js'
@@ -69,6 +70,7 @@ export interface Orivon {
   readonly integrations: OrivonIntegrations
   readonly use: OrivonUse
   readonly pay: OrivonPay
+  readonly fetch: OrivonFetch
 }
 export type BindScope = 'local' | 'network'
 export interface OrivonNet {
@@ -159,6 +161,18 @@ export interface OrivonError extends Error {
   readonly platformCode?: string
   readonly handleId?: string
 }
+== fetch.ts
+export interface OrivonFetchInit {
+  readonly method?: 'GET' | 'HEAD'
+  readonly signal?: AbortSignal
+  readonly headers?: { readonly range?: string }
+}
+export interface OrivonFetchResponse extends Response {
+  readonly url: string
+  readonly redirected: boolean
+  readonly checked: boolean
+}
+export type OrivonFetch = (input: string, init?: OrivonFetchInit) => Promise<OrivonFetchResponse>
 == handles.ts
 import type { OrivonErrorCode } from './errors.js'
 export interface Handle {
@@ -293,6 +307,7 @@ export type {
   ClipboardCapability,
   SecretsCapability,
   TrustCapability,
+  FetchCapability,
   IntegrationsCapability,
   InstallCapability,
   Grant,
@@ -358,6 +373,7 @@ export type {
 } from './capability-api.js'
 export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
+export type { OrivonFetch, OrivonFetchInit, OrivonFetchResponse } from './fetch.js'
 export type { InstallOutcome, InstallRequest, InstalledPackage, OrivonIntegrations } from './installed.js'
 export type {
   OrivonMarkAttributes,
@@ -861,7 +877,10 @@ export const LIMITS = {
   embedScriptBytes: 4 * 1024 * 1024,
   embedEventUrlBytes: 2 * 1024 * 1024,
   secretBytes: 64 * 1024,
-  hidFilters: 16
+  hidFilters: 16,
+  concurrentFetches: 16,
+  fetchHeadMs: 90_000,
+  fetchBodyIdleMs: 300_000
 } as const
 export type Limits = typeof LIMITS
 == manifest-net.ts
@@ -931,6 +950,7 @@ export interface Capabilities {
   readonly clipboard?: ClipboardCapability
   readonly secrets?: SecretsCapability
   readonly trust?: TrustCapability
+  readonly fetch?: FetchCapability
   readonly integrations?: IntegrationsCapability
   readonly install?: InstallCapability
   readonly devices?: DevicesCapability
@@ -958,6 +978,7 @@ export interface SecretsCapability {}
 export interface TrustCapability { readonly score?: true }
 export interface IntegrationsCapability { readonly list?: true }
 export interface InstallCapability { readonly id?: true }
+export interface FetchCapability {}
 export interface Grant {
   readonly id: GrantId
   readonly origin: string
@@ -983,6 +1004,7 @@ export type CapabilityKind =
   | 'clipboard.read'
   | 'secrets'
   | 'trust.score'
+  | 'fetch'
   | 'integrations.list'
   | 'install.id'
   | 'devices.hid'

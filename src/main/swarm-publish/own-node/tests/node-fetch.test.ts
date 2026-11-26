@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { parseNodeAddress } from '../address.js'
 import { AnswerTooLarge } from '../bounded.js'
-import { createConnectLedger } from '../../../standards/web-fetch/connection-watch.js'
+import { createConnectLedger } from '../../../route/public-read/connection-watch.js'
 import { createNodeFetch, NodeRefused } from '../node-fetch.js'
 import type { NodeFetch, Roads } from '../node-fetch.js'
 

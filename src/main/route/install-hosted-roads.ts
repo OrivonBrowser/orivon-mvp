@@ -5,19 +5,17 @@
 import type { FenceHost } from '../../protocols/verifier-host/url-fence.js'
 import { net, session } from 'electron'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
-import { fixtureAddress, fixtureConnects } from '../dev/dev-web-fetch.js'
 import { setHostedRoadReader } from '../diagnostics/hosted-road-hook.js'
-import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
-import { createConnectLedger } from '../standards/web-fetch/connection-watch.js'
-import type { ConnectLedger } from '../standards/web-fetch/connection-watch.js'
-import { roadOf } from '../standards/web-fetch/proxy-road.js'
-import type { ReadRoad } from '../standards/web-fetch/proxy-road.js'
 import { hostedRoad, RefusalCounts } from './hosted-road.js'
 import type { RoadName } from './hosted-road.js'
 import { ownFetch, ownRouteFor } from './own-requests.js'
 import type { OwnFetch } from './own-requests.js'
-
-const WEB_URLS = { urls: ['https://*/*'] }
+import { createConnectLedger } from './public-read/connection-watch.js'
+import type { ConnectLedger } from './public-read/connection-watch.js'
+import { roadOf } from './public-read/proxy-road.js'
+import type { ReadRoad } from './public-read/proxy-road.js'
+import { fixtureAddress, fixtureConnects } from './public-read/public-read-test-seam.js'
+import { proxyAnswerOf, watchConnections } from './public-read/session-ledger.js'
 
 /** What judging the requests made in the default session takes: the reports of where each response came from, the road each request leaves by, and the lookup of a name. */
 export interface DefaultSessionWatch {
@@ -29,14 +27,7 @@ export interface DefaultSessionWatch {
 
 export function watchDefaultSession (): DefaultSessionWatch {
   const ledger = createConnectLedger({
-    attach: () => {
-      const owner = webRequestOwnerFor(session.defaultSession)
-      const taken = [
-        owner.onResponseStarted(WEB_URLS, (url) => ledger.watching(url), (details) => { ledger.reached(details.url, (details as { ip?: string }).ip) }),
-        owner.onBeforeRedirect(WEB_URLS, (url) => ledger.watching(url), (details) => { ledger.reached(details.url, details.ip) })
-      ]
-      return () => { for (const handle of taken) handle.remove() }
-    },
+    attach: () => watchConnections(ledger, () => [session.defaultSession]),
     standsFor: (url) => fixtureConnects(url)
   })
   return {
@@ -44,13 +35,7 @@ export function watchDefaultSession (): DefaultSessionWatch {
     // Through a tunnel the far end resolves the name and the front is what connected; otherwise a proxy for the address, if the session has one, is told apart (`proxy-road.ts`).
     road: async (url) => {
       if (ownRouteFor() === 'tunnel') return 'unjudged'
-      let answer: string | undefined
-      try {
-        answer = await session.defaultSession.resolveProxy(url)
-      } catch {
-        answer = undefined
-      }
-      return await roadOf(answer, electronResolveHost)
+      return await roadOf(await proxyAnswerOf(session.defaultSession)(url), electronResolveHost)
     },
     fence: () => ({ resolveHost: async (name) => fixtureAddress(name) ?? await electronResolveHost(name), farEnd: ownRouteFor() === 'tunnel' })
   }

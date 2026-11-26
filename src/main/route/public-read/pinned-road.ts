@@ -2,11 +2,11 @@
 // request's own lookup with one on this computer, so the request is made to the address that was judged: the relay looks the name up once, the fence judges
 // every address that comes back, and the request is made through the pinned endpoint, which connects to the address pinned for the host and port and to nothing
 // else. Each hop of a read, a redirect included, is looked up and pinned before it is sent. Electron-free: the relay's lookup, the endpoint and the request in
-// the session pointed at it are handed in by `install-web-fetch.ts`.
+// the session pointed at it are handed in by `../../standards/install-web-fetch.ts`.
 import { canonicalAddress, isPublicUnicast } from '../../../broker/policy/address.js'
-import type { PinnedEndpoint } from '../../route/name-relay/pinned-endpoint.js'
-import type { RelayHostLookup } from '../../route/name-relay/relay-lookup.js'
-import type { OwnFetch } from '../../route/own-requests.js'
+import type { PinnedEndpoint } from '../name-relay/pinned-endpoint.js'
+import type { RelayHostLookup } from '../name-relay/relay-lookup.js'
+import type { OwnFetch } from '../own-requests.js'
 import { ConnectedInside, ReachRefused, watchPinned } from './connection-watch.js'
 
 export interface PinnedRoadDeps {
@@ -20,8 +20,8 @@ export interface PinnedRoadDeps {
 
 /** One read's use of the road: it keeps the addresses it looked up, so a request is made to an address its own fence judged. */
 export interface PinnedRead {
-  /** The relay's addresses for `name`, kept for the pin of the request that follows; undefined while the relay does not run, when the caller keeps its own lookup. */
-  readonly lookup: (name: string) => Promise<readonly string[]> | undefined
+  /** The relay's addresses for `name`, kept for the pin of the request that follows, asked as for the page's `scheme` (https unless a caller reads over http); undefined while the relay does not run, when the caller keeps its own lookup. */
+  readonly lookup: (name: string, scheme?: 'http' | 'https') => Promise<readonly string[]> | undefined
   /** Pins the host and port of `url` to the address that was judged for it and makes the request there. Sends nothing for a name no lookup of this read judged. */
   readonly send: OwnFetch
 }
@@ -55,15 +55,15 @@ export function createPinnedRoad (deps: PinnedRoadDeps): PinnedRoad {
       }
 
       return {
-        lookup (name) {
+        lookup (name, scheme = 'https') {
           const relay = deps.lookup()
           if (relay === undefined) return undefined
-          return relay(name, `https://${name}/`).then((addresses) => { found.set(name, addresses); return addresses })
+          return relay(name, `${scheme}://${name}/`).then((addresses) => { found.set(name, addresses); return addresses })
         },
         async send (url, init) {
           const target = new URL(url)
           const host = hostOf(target)
-          const port = target.port === '' ? 443 : Number(target.port)
+          const port = target.port === '' ? (target.protocol === 'http:' ? 80 : 443) : Number(target.port)
           const endpoint = await deps.endpoint()?.catch(() => undefined)
           if (endpoint === undefined) throw new ReachRefused('unresolved')
           const address = addressFor(host)
