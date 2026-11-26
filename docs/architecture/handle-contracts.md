@@ -58,7 +58,7 @@ class OrivonError extends Error {
 | `invalid` | malformed argument: bad path, bad address, bad option |
 | `notFound` | the named file or directory does not exist |
 | `exists` | the named file or directory already exists |
-| `internal` | a broker fault; should never be observed by an app, always logged |
+| `internal` | a broker fault: a part of the shell the call needs is missing, or a state it keeps could not be written; always logged. An app is not meant to meet it, except in one case that is *provisional*: `orivon.app.manifest()` from a page whose origin has no registered manifest (an ordinary tab) rejects `internal`. A dedicated answer for "no manifest registered for this page" would settle it, to be decided before `orivonApiVersion` reaches 1 |
 | `unavailable` | permitted, but not reachable right now -- `orivon.secrets` when the seed it derives from has no OS keyring to persist in (`ADR-0033`). Unlike `denied`, the same call may succeed later |
 
 **Rules:**

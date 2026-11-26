@@ -33,6 +33,7 @@ import { dialogCallerFor } from './dialog-caller.js'
 import { OPEN_TAB_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { backgroundPinDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { grantableWithoutInstall, grantWithoutInstall } from './grant-without-install.js'
+import { noteLocalManifestRefusal } from './local-manifest-note.js'
 import { grantLocalFile } from './local-file-grant.js'
 import { announceEntryChange } from '../app-setup/entry-changes.js'
 import { createLocalFileConsentPrompt } from '../consent/local-file-consent.js'
@@ -227,6 +228,7 @@ export const appInstallSubsystem: Subsystem = {
         ))
         if (outcome.outcome === 'rejected') {
           console.warn(`[app-install] grant without installing refused for ${hintingOrigin}: ${outcome.reason}`)
+          noteLocalManifestRefusal(hintingOrigin, outcome)
         }
         return outcome
       }
