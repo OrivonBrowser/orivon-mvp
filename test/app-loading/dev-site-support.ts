@@ -13,7 +13,7 @@ export type DocumentAfter = 'kept' | 'reloaded' | 'either'
 /**
  * What a site under development should show. `pages` are read as the built-site spec reads them: the title and the marker (`data-marker` of `<html>`) the page's own
  * scripts write once they ran. `hot`, when the change to the source is made by `ORIVON_DEV_SITE_EDIT`, says what the page shows before it (`before`, a text that is in
- * the page and does not contain `after`) and after it (`after`), and what becomes of the document.
+ * the page while `after` is not) and after it (`after`, which may contain `before`), and what becomes of the document.
  */
 export interface DevExpectation {
   readonly pages: ReadonlyArray<{ readonly path: string, readonly title: string, readonly marker: string }>
@@ -27,9 +27,9 @@ export function devExpectationAt (path: string): DevExpectation {
   const hot = read.hot
   const sound = Array.isArray(pages) && pages.length > 0
     && pages.every((page) => typeof page.path === 'string' && page.path.startsWith('/') && typeof page.title === 'string' && typeof page.marker === 'string' && page.marker !== '')
-    && (hot === undefined || (typeof hot.before === 'string' && typeof hot.after === 'string' && hot.before !== '' && hot.after.includes(hot.before) === false
+    && (hot === undefined || (typeof hot.before === 'string' && typeof hot.after === 'string' && hot.before !== '' && hot.after !== '' && hot.after !== hot.before
       && (hot.document === undefined || hot.document === 'kept' || hot.document === 'reloaded' || hot.document === 'either')))
-  if (!sound) throw new Error(`${path} is no expectation: it must hold pages, each with a path, a title and a marker, and may hold hot ({ before, after, document? }) with a before that the after does not contain, and holds ${JSON.stringify(read)}`)
+  if (!sound) throw new Error(`${path} is no expectation: it must hold pages, each with a path, a title and a marker, and may hold hot ({ before, after, document? }) with two different texts, and holds ${JSON.stringify(read)}`)
   return read as DevExpectation
 }
 
