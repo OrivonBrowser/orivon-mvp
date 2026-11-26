@@ -23,7 +23,7 @@ runs a real upstream app.
 | Folder | What it proves |
 |---|---|
 | [`app-behaviours/`](app-behaviours/README.md) | What a working app relies on: the catalogue, the specs for what no other area proves, and the rule for when a row and a spec are required |
-| `app-loading/` | How an app is found, consented to, pinned, served and isolated: the loader, install consent, served policy, session partitions |
+| `app-loading/` | How an app is found, consented to, pinned, served and isolated: the loader, install consent, served policy, session partitions; and, opt-in, a site folder `orivon-sdk build` wrote (`e2e-built-site-folder.test.ts`: the folder opened from a loopback server the way a developer does, the real question answered, every page's title and marker read against what the build's scripts of each kind leave, the same pages as the framework wrote them going dead after the answer, the folder installed with the bundle hash the build printed recorded by the profile, and the visitor page of a built site keeping out of the way; it runs only with `ORIVON_BUILT_SITE` (the site folder), `ORIVON_BUILT_SITE_RAW` (the framework's own output) and `ORIVON_BUILT_SITE_EXPECT` (a JSON file `{ bundleHash, pages: [{ path, title, marker }] }`) set, and is reported as skipped with the reason in its name otherwise) |
 | `capabilities/` | `orivon.*` grants enforced from a real page: net, fs, id, request routing, `web.embed`, web contexts, the permission gate |
 | `node-runtime/` | The Node shim in an app tab: child processes, native addons, WASI, sqlite, threads, `Buffer` |
 | `ported-apps/` | Real upstream apps running unchanged (the ones that need a ports checkout skip without it) |
