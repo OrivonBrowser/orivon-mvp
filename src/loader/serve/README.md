@@ -94,7 +94,7 @@ caller whose session loads no extension, a granted local file (`../../main/local
   that filter's document-type list were ever wrong, no such document loads at all.
 
 **A redirect the loader issues carries the destination's policy headers** ([`asset.ts`](asset.ts)'s `redirectResponse`).
-`/` answers 302 to an entry in a subdirectory, and a folder's address without its closing slash answers 302 to its slash form, so the document's relative URLs resolve against its own directory. On a
+`/` answers 302 to an entry in a subdirectory (query kept), and a folder's address without its closing slash answers 302 to its slash form, so the document's relative URLs resolve against its own directory. On a
 session with any `webRequest` listener, which is every session of the product, Electron gives the page the
 redirect's status and headers together with the final hop's body (measured on 44.0, 44.7 and 45 beta, for fetch,
 XHR and navigation), so a bare 302 would load the entry with no served CSP, no nosniff and no isolation. The 302

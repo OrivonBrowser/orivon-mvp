@@ -50,6 +50,17 @@ async function openAt (app: ElectronApplication, typed: string, landed: string, 
   return findViewShowing(app, chrome, landed) as ReturnType<typeof findChrome>
 }
 
+/** What this document's served policy refuses: an image from a host the site was not granted, as the CSP reports it. */
+async function refusedImages (view: ReturnType<typeof findChrome>): Promise<string[]> {
+  return await evaluateRetrying(view, async () => {
+    const seen: string[] = []
+    document.addEventListener('securitypolicyviolation', (event) => { seen.push(`${event.violatedDirective} <- ${event.blockedURI}`) })
+    await new Promise<void>((resolve) => { const img = new Image(); img.onload = () => { resolve() }; img.onerror = () => { resolve() }; img.src = 'https://elsewhere.orivon.test/x.png' })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    return seen
+  })
+}
+
 /** What a `fetch` of `path` from the open page sees: its final status, whether a redirect led there, and the body's first words. */
 async function fetched (view: ReturnType<typeof findChrome>, path: string): Promise<{ status: number, redirected: boolean, text: string }> {
   return await view.evaluate(async (target: string) => {
@@ -75,9 +86,14 @@ it('[app:installed-site-folder-answers-with-its-index] [app:installed-single-pag
       const folder = await evaluateRetrying(about, () => ({ path: location.pathname, ran: document.getElementById('h')?.dataset['ran'] }))
       check('/about/ shows about/index.html, and its relative page.js was read from the folder', folder.path === '/about/' && folder.ran === '/about/page.js', JSON.stringify(folder))
 
+      const direct = await refusedImages(about)
+      check('CONTROL: the folder\'s page opened at its own address refuses an image from a host the site was not granted', direct.some((entry) => entry.startsWith('img-src')), JSON.stringify(direct))
+
       const bare = await openAt(app, `${MULTI}/about`, `${MULTI}/about/`, 'folder index about')
       const sent = await evaluateRetrying(bare, () => ({ path: location.pathname, ran: document.getElementById('h')?.dataset['ran'] }))
       check('/about is sent to /about/, shows the same page, and its relative page.js was read from the folder', sent.path === '/about/' && sent.ran === '/about/page.js', JSON.stringify(sent))
+      const viaRedirect = await refusedImages(bare)
+      check('the page reached through the /about redirect refuses the same image under the same served CSP', JSON.stringify(viaRedirect) === JSON.stringify(direct), JSON.stringify({ direct, viaRedirect }))
 
       const team = await openAt(app, `${MULTI}/about/team?from=bar`, `${MULTI}/about/team/?from=bar`, 'folder index team')
       const nested = await evaluateRetrying(team, () => ({ path: location.pathname, search: location.search, ran: document.getElementById('h')?.dataset['ran'] }))

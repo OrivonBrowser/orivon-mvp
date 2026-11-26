@@ -11,7 +11,8 @@ import type { PinRecord } from '../../broker/policy/pin.js'
  * A request answered by sending the page to another address on the origin.
  * `destinationFile` is the pinned file that address answers with, when that
  * is not `redirectTo` itself (a folder's address answers with its
- * index.html): the redirect carries that file's type and policy.
+ * index.html, and an address with a query answers with the file without it):
+ * the redirect carries that file's type and policy.
  */
 export interface ResolvedRedirect {
   readonly ok: true
@@ -67,14 +68,16 @@ function pinnedFolderIndex (pin: Pick<PinRecord, 'assets'>, requestUrl: string):
  * file and never with anything unpinned:
  *
  * - `/` maps to `manifest.entry`. An entry in a subdirectory is REDIRECTED
- *   to rather than served at `/`, so the document's relative URLs resolve
- *   against its own directory.
- * - A folder maps to its own pinned `index.html`, as the first visit of the
- *   same site does for every kind of request: `/about/` answers with
+ *   to (query kept) rather than served at `/`, so the document's relative
+ *   URLs resolve against its own directory.
+ * - A folder maps to its own pinned `index.html`, the one index document this
+ *   copy knows, for every kind of request, as a first visit answers a folder
+ *   whose index document is `index.html`: `/about/` answers with
  *   `/about/index.html`, and `/about` is redirected to `/about/` (query
  *   kept) so the page's relative URLs resolve against its folder. Tried
  *   after the exact path and the retained files, before the history
- *   fallback; a folder with no pinned `index.html` is not one.
+ *   fallback; a folder with no pinned `index.html` is not one, whatever
+ *   else it pins.
  * - A NAVIGATION to an unpinned route (no file extension) serves the entry,
  *   the history fallback every SPA host provides: a reload of a client-side
  *   route must not 404. A subresource or `fetch()` for the same path is
@@ -96,7 +99,8 @@ export function resolveRequestPath (
 
   if (url.pathname === '/') {
     if (!entryPinned) return { ok: false, reason: 'entry point is not part of the pinned bundle' }
-    return entryPath.lastIndexOf('/') > 0 ? { ok: true, redirectTo: entryPath } : { ok: true, canonicalPath: entryPath }
+    if (entryPath.lastIndexOf('/') <= 0) return { ok: true, canonicalPath: entryPath }
+    return url.search === '' ? { ok: true, redirectTo: entryPath } : { ok: true, redirectTo: `${entryPath}${url.search}`, destinationFile: entryPath }
   }
 
   const canonicalPath = canonicalAssetPath(requestUrl)

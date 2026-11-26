@@ -295,6 +295,19 @@ describe('the handler an app runs on before its files are pinned', () => {
       await handle('/')
       expect(seen.map((each) => each.headers[NAVIGATION_HEADER])).toEqual([NAVIGATION_SECRET, undefined])
     })
+
+    it('spends the note of an address it redirects, as the request that answers the load, and no other note', async () => {
+      const take = loads(`${ORIGIN}/`, `${ORIGIN}/about`, `${ORIGIN}/about/`)
+      const { fetchVerified, seen } = verifier((url) => url.endsWith('/about/index.html') ? new Response('<h1>about</h1>', { headers: { 'content-length': '14' } }) : undefined)
+      const { handle } = await handlerOver({ manifest: manifestOf({ entry: 'app/index.html', assets: ['app.js', 'about/index.html'] }), declaration: undefined, takePageLoad: take }, { fetchVerified, seen })
+      expect((await handle('/')).status).toBe(302)
+      expect((await handle('/about')).status).toBe(302)
+      expect([take(`${ORIGIN}/`), take(`${ORIGIN}/about`)]).toEqual([false, false])
+      expect(seen).toEqual([])
+
+      expect((await handle('/about/')).status).toBe(200)
+      expect(seen.map((each) => each.headers[NAVIGATION_HEADER])).toEqual([NAVIGATION_SECRET])
+    })
   })
 
   describe('when the name leads to another root than the one asked for', () => {
@@ -415,6 +428,20 @@ describe('the handler an app runs on before its files are pinned', () => {
       const entry = await handle('/app/index.html')
       expect(redirect.status).toBe(302)
       expect(entry.headers.get('content-security-policy')).toContain("default-src 'self'")
+      for (const name of ['content-security-policy', 'x-content-type-options', 'content-type', 'cross-origin-opener-policy', 'cross-origin-embedder-policy', 'cross-origin-resource-policy']) {
+        expect(redirect.headers.get(name), `${name} (isolated=${String(crossOriginIsolated)})`).toBe(entry.headers.get(name))
+      }
+    }
+  })
+
+  it('keeps the query of the root in the redirect, which answers as the entry does', async () => {
+    for (const crossOriginIsolated of [false, true]) {
+      const { handle } = await handlerOver({ manifest: manifestOf({ entry: 'app/index.html', assets: ['app.js'], ...(crossOriginIsolated ? { crossOriginIsolated } : {}) }), declaration: undefined }, verifier((url) => url.endsWith('/app/index.html') ? new Response('<h1>app</h1>', { headers: { 'content-length': '12' } }) : undefined))
+      const redirect = await handle('/?ref=x')
+      const entry = await handle('/app/index.html')
+      expect(redirect.status).toBe(302)
+      expect(redirect.headers.get('location')).toBe('/app/index.html?ref=x')
+      expect(redirect.headers.get('content-type')).toBe('text/html; charset=utf-8')
       for (const name of ['content-security-policy', 'x-content-type-options', 'content-type', 'cross-origin-opener-policy', 'cross-origin-embedder-policy', 'cross-origin-resource-policy']) {
         expect(redirect.headers.get(name), `${name} (isolated=${String(crossOriginIsolated)})`).toBe(entry.headers.get(name))
       }

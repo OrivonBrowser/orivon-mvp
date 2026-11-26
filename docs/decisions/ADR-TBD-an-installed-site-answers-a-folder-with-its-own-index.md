@@ -14,12 +14,15 @@ query kept) so the page's relative URLs resolve against its own folder. The rule
 to navigations only, and it is tried after the exact pinned path and the retained files of an earlier pin and before the
 history fallback, so a single-page site that pins no such file behaves as before. The handler that serves a site between
 the person's answer and its pin follows the same rule over the files its manifest lists. The root is still the
-manifest's entry.
+manifest's entry, and its redirect to an entry in a subfolder keeps the query, as a folder's redirect does. The one
+index document the installed copy knows is `index.html`: a folder that pins another document answers for nothing here.
 
 ## Context
 
-A site visited for the first time over IPFS or a name is served by the verifier, which answers `/` and every folder with
-that folder's `index.html` and sends a folder's address without its closing slash to the slash form. Once the site is
+A site visited for the first time over IPFS is served by the verifier, which answers `/` and every folder with that
+folder's `index.html` and sends a folder's address without its closing slash to the slash form. A site read from Swarm is
+answered a folder with the index document its manifest names, whatever it is called, and only an `index.html` gets the
+slash redirect (`src/protocols/swarm/gatherer.ts`, `src/protocols/verifier-host/serve/server.ts`). Once a site is
 installed, `resolveRequestPath` knew only the root (the manifest's entry), an exact pinned path, and, for a navigation to
 a path whose last segment has no dot, the entry again. So `/about/` showed `about/index.html` on the first visit and the
 entry after the install, and a multi-page site (a static export of Next, Astro or Gatsby, or folders written by hand)
@@ -44,13 +47,19 @@ The rule changes which pinned file answers a path and never admits an unpinned b
 already reachable by its exact path, the file's path is made from the request as written and checked by
 `canonicalAssetPath` (a dot segment, encoded or not, and an empty segment name no folder), and only a path in the
 pinned set answers, so ADR-0007's fail-closed rule holds as it was. The files of an earlier pin that a process
-retains never make a folder answer. Mirroring what the first visit does, rather than designing the installed copy's
-rule apart, keeps one site from showing two pages for one address.
+retains never make a folder answer. Mirroring what a first visit does for a folder whose index document is
+`index.html`, rather than designing the installed copy's rule apart, keeps one site from showing two pages for one
+address.
 
 ## Consequences
 
 - A navigation to a folder whose `index.html` the site pins is no longer answered with the entry: a single-page site that
   pins a folder's `index.html` and routes that folder on the client now gets the file, as it did on its first visit.
+- A site whose index document has another name keeps what it had: a Swarm site that names `home.html` is answered that
+  document for a folder on a first visit, and once installed `/about/` gets the entry for a navigation and nothing for
+  any other request, since the installed copy knows only `index.html`.
+- A visit to `/` of a site whose entry is in a subfolder keeps its query across the redirect (`/?ref=x` reaches the
+  entry as `?ref=x`), as a folder's redirect does.
 - A `fetch` of a folder's address without the slash is redirected where it was refused; the status of a `fetch` that
   followed a redirect reads 302 (Electron's behaviour for every redirect the loader issues).
 - A page of a folder is answered only if the manifest lists it (ADR-0011): a multi-page site lists every folder's

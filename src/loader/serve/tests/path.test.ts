@@ -53,6 +53,14 @@ describe('resolveRequestPath: history fallback and a subdirectory entry', () => 
     const pin = await pinOf(['/app/index.html'])
     expect(resolveRequestPath('/app/index.html', pin, `${ORIGIN}/`)).toEqual({ ok: true, redirectTo: '/app/index.html' })
   })
+
+  it('/ keeps its query in the redirect, and the redirect still answers with the entry\'s own file', async () => {
+    const pin = await pinOf(['/app/index.html', '/index.html'])
+    expect(resolveRequestPath('/app/index.html', pin, `${ORIGIN}/?ref=x&b=%20`)).toEqual({ ok: true, redirectTo: '/app/index.html?ref=x&b=%20', destinationFile: '/app/index.html' })
+    expect(resolveRequestPath('/app/index.html', pin, `${ORIGIN}/?next=//evil.example`)).toEqual({ ok: true, redirectTo: '/app/index.html?next=//evil.example', destinationFile: '/app/index.html' })
+    expect(resolveRequestPath('/app/index.html', pin, `${ORIGIN}/?`)).toEqual({ ok: true, redirectTo: '/app/index.html' })
+    expect(resolveRequestPath('/index.html', pin, `${ORIGIN}/?ref=x`)).toEqual({ ok: true, canonicalPath: '/index.html' })
+  })
 })
 
 describe('resolveRequestPath: a folder answers with its own index.html, from pinned files only', () => {
@@ -114,7 +122,16 @@ describe('resolveRequestPath: a folder answers with its own index.html, from pin
     }
   })
 
-  it('a path with a dot segment, encoded or not, is never read as a folder', async () => {
+  it('a folder whose index document has another name is no folder to answer for: only index.html is known', async () => {
+    const pin = await pinOf(['/index.html', '/about/home.html'])
+    for (const path of ['/about/', '/about']) {
+      expect(resolveRequestPath('/index.html', pin, `${ORIGIN}${path}`, false).ok, path).toBe(false)
+      expect(resolveRequestPath('/index.html', pin, `${ORIGIN}${path}`, true), path).toEqual({ ok: true, canonicalPath: '/index.html' })
+    }
+    expect(resolveRequestPath('/index.html', pin, `${ORIGIN}/about/home.html`, false)).toEqual({ ok: true, canonicalPath: '/about/home.html' })
+  })
+
+  it('an address as written with a dot segment, encoded or not, is never read as a folder: it is refused before the URL parser collapses it', async () => {
     const pin = await pinOf(SITE)
     for (const path of ['/x/../about/', '/x/%2e%2e/about/', '/%2E%2E/about/', '/about/./', '/about/%2e/', '/x/..%2Fabout/', '/about%2F/', '//about/', '/about//']) {
       for (const navigation of both) {
@@ -125,12 +142,32 @@ describe('resolveRequestPath: a folder answers with its own index.html, from pin
     }
   })
 
-  it('a redirect always stays on the origin: its address starts with one slash, whatever the path', async () => {
-    const pin = await pinOf(['/index.html', '/about/index.html'])
-    for (const path of ['//evil.example', '/%2F%2Fevil.example', '/about?next=//evil.example', '/about?', '/%5Cevil.example']) {
-      const resolved = resolveRequestPath('/index.html', pin, `${ORIGIN}${path}`, true)
-      if ('redirectTo' in resolved) expect(resolved.redirectTo, path).toMatch(/^\/(?!\/|\\)/)
+  it('the address a handler is given is already serialized, so the dot segment is gone from it and the folder it names is answered', async () => {
+    const pin = await pinOf(SITE)
+    for (const written of ['/x/../about/', '/x/%2e%2e/about/', '/%2E%2E/about/', '/about/./', '/about/%2e/']) {
+      const serialized = new Request(`${ORIGIN}${written}`).url
+      expect(serialized, written).toBe(`${ORIGIN}/about/`)
+      expect(resolveRequestPath('/index.html', pin, serialized, true), written).toEqual({ ok: true, canonicalPath: '/about/index.html' })
     }
+  })
+
+  const NOT_AN_ASSET = { ok: false, reason: 'not a valid canonical asset path' } as const
+  const THE_ENTRY = { ok: true, canonicalPath: '/index.html' } as const
+
+  it.each([
+    ['//evil.example', NOT_AN_ASSET],
+    ['/%2F%2Fevil.example', NOT_AN_ASSET],
+    ['/%5Cevil.example', NOT_AN_ASSET],
+    ['/\\evil.example', NOT_AN_ASSET],
+    ['//evil', THE_ENTRY],
+    ['/%2F%2Fevil', THE_ENTRY],
+    ['/%5Cevil', THE_ENTRY],
+    ['/\\evil', THE_ENTRY],
+    ['/about?next=//evil.example', { ok: true, redirectTo: '/about/?next=//evil.example', destinationFile: '/about/index.html' }],
+    ['/about?', { ok: true, redirectTo: '/about/', destinationFile: '/about/index.html' }]
+  ])('%s never makes a redirect that leaves the origin: it is refused, answered with the entry as a route, or sent to the folder\'s own slash form', async (path, expected) => {
+    const pin = await pinOf(['/index.html', '/about/index.html'])
+    expect(resolveRequestPath('/index.html', pin, `${ORIGIN}${path}`, true)).toEqual(expected)
   })
 
   it('the root is still the manifest\'s entry and nothing else: a folder index is not looked for at /', async () => {
@@ -169,6 +206,17 @@ describe('createAppRequestHandler: the same rules end to end', () => {
 
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe('/app/index.html')
+  })
+
+  it('/ answers 302 to a subdirectory entry with the query it was asked with, typed and policed as the entry is', async () => {
+    const handler = await createAppRequestHandler(await servedStorage('app/index.html', { '/app/index.html': '<h1>app</h1>' }), ORIGIN)
+    const redirect = await handler(new Request(`${ORIGIN}/?ref=x`, { headers: NAVIGATION_HEADERS }))
+    const entry = await handler(new Request(`${ORIGIN}/app/index.html?ref=x`, { headers: NAVIGATION_HEADERS }))
+
+    expect(redirect.status).toBe(302)
+    expect(redirect.headers.get('location')).toBe('/app/index.html?ref=x')
+    expect(redirect.headers.get('content-type')).toBe('text/html; charset=utf-8')
+    for (const name of ['content-security-policy', 'x-content-type-options', 'content-type']) expect(redirect.headers.get(name), name).toBe(entry.headers.get(name))
   })
 
   it('the redirect to a subdirectory entry carries the policy headers the entry itself carries, because Electron hands the page the redirect\'s headers with the entry\'s body', async () => {
