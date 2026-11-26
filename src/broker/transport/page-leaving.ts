@@ -1,5 +1,6 @@
 // The document a call came from, and when it ends. Each tab that has made a call has one live `PageDocument`; the tab's own events end it, and the
 // next call finds a new one. Every call a page makes is held to its document, so what the page's leaving ends is one signal, never a timer.
+// The tab is the key because every call is sent by the tab's top frame; see DESIGN.md for why no frame below it has a document of its own.
 import { setMaxListeners } from 'node:events'
 
 /** One document of a tab: `signal` aborts when it is replaced, its process is gone or its tab is closed. A new document is a new object, so it can key what belongs to one page alone. */
