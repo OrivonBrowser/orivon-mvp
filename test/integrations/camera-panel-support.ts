@@ -11,7 +11,7 @@ import { cameraFixtureSiteFiles } from '../apps/integrations/camera-fixture/site
 import { askConfirm, waitConfirm } from '../support/confirm-support.js'
 import { snapshotWindows } from '../support/qa-evidence.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { PANEL_SPEC, launchPanelSite, pageAt, windowViews } from './panel-support.js'
+import { PANEL_SPEC, launchPanelSite, waitForPageAt, windowViews } from './panel-support.js'
 import type { PanelRun } from './panel-support.js'
 
 export const CAMERA_SITE = 'camsite.eth'
@@ -51,7 +51,7 @@ export async function openCameraPanel (app: ElectronApplication, spec: ConfirmSp
   const n = await askConfirm(app, spec)
   const sheet = await waitConfirm(app, false)
   expect(await waitFor(async () => (await windowViews(app, CAMERA_PANEL_URL)).panel?.visible === true, 30_000)).toBe(true)
-  const panel = pageAt(app, CAMERA_PANEL_URL) as Page
+  const panel = await waitForPageAt(app, CAMERA_PANEL_URL)
   await panel.waitForLoadState('load')
   return { sheet, panel, n }
 }

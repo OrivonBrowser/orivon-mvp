@@ -21,7 +21,7 @@ import type { AppServer } from './code-support.js'
 import { MANY_ORIGIN, MANY_PRINCIPAL, installFrom, launchAccountRig } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { DEVICE_ADDRESS, answerMany, askedMany, askedOne, deviceSigns, giveDeviceKey, waitAskedMany } from './third-party-account-series-support.js'
-import { pageAt, sheetLayout, windowViews } from './panel-support.js'
+import { sheetLayout, waitForPageAt, windowViews } from './panel-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
 
 const TARGET = '0x00000000000000000000000000000000000000c1'
@@ -161,11 +161,10 @@ it('[app:eth-0-1-series-signs-through-the-installed-accounts-panel] lays the pan
   const sheet = await waitConfirm(app)
 
   expect(await waitFor(async () => (await windowViews(app, MANY_PANEL)).panel?.visible === true, 30_000), 'the Account\'s panel was never laid over the sheet').toBe(true)
-  const panel = pageAt(app, MANY_PANEL)
-  expect(panel, 'the panel\'s page').toBeDefined()
-  await panel?.waitForLoadState('load')
+  const panel = await waitForPageAt(app, MANY_PANEL)
+  await panel.waitForLoadState('load')
   // The panel is told the series' own words and code, and nothing of the steps' or the site's.
-  expect(await waitFor(async () => (await panel?.locator('#operation').textContent()) === 'Send 3 transactions in a row (ETH_0_1)', 30_000), await panel?.locator('body').innerText()).toBe(true)
+  expect(await waitFor(async () => (await panel.locator('#operation').textContent()) === 'Send 3 transactions in a row (ETH_0_1)', 30_000), await panel.locator('body').innerText()).toBe(true)
   expect(await sheet.locator('.cs-shownby').getAttribute('title')).toBe(`Shown by Fixture Keys (${MANY_ORIGIN})`)
 
   // The steps are in the band over the panel, which scrolls; the totals keep their height whole and the buttons stay in the window.
