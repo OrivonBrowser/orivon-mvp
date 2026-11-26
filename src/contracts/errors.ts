@@ -47,7 +47,15 @@ export type OrivonErrorCode =
   | 'notFound'
   /** The named file or directory already exists. */
   | 'exists'
-  /** A broker fault. Should never be observed by an app, and is always logged. */
+  /**
+   * A broker fault: a part of the shell the call needs is missing, or a state
+   * it keeps could not be written. Always logged. An app is not meant to meet
+   * it, except in one case that is PROVISIONAL: `orivon.app.manifest()` from a
+   * page whose origin has no registered manifest (an ordinary tab) rejects
+   * `'internal'`. A dedicated answer for "no manifest registered for this
+   * page" would settle it, and is to be decided before orivonApiVersion
+   * reaches 1; until then an app must not switch on `'internal'` for it.
+   */
   | 'internal'
   /**
    * The operation was permitted but the resource it needs is not there right
