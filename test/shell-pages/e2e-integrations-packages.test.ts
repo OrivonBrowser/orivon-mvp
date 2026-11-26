@@ -69,6 +69,41 @@ it('opens every package as a grid of the shelf\'s cards from "See all packages",
   }
 }, QA_TEST_TIMEOUT_MS)
 
+it('groups what the browser ships by the job it does: the search engines, the Bitcoin, Chainlink and Gnosis nodes, the extensions and the parts of Orivon\'s own are one package each, and only the extensions have a GUI', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome, '/packages')
+    await card(page, 'orivon.ipfs').waitFor()
+    const shipped = await page.locator('.pwo-grid .pwo-cap').evaluateAll((cards) => cards.flatMap((each) => each.getAttribute('data-package') ?? []).filter((name) => name.startsWith('orivon.') && !name.startsWith('orivon.model-')))
+    expect(shipped).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
+    expect(await card(page, 'orivon.components').locator('.pwo-cname').textContent()).toBe('Orivon Components')
+    expect(await card(page, 'orivon.components').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
+    expect(await card(page, 'orivon.extensions').getByRole('link', { name: 'Open GUI of Default Extensions' }).getAttribute('href')).toBe('orivon://integrations/GUI/orivon.extensions')
+
+    await card(page, 'orivon.search').getByRole('link', { name: 'Info about Default search' }).click()
+    expect(await waitFor(() => page.url() === infoOf('orivon.search'))).toBe(true)
+    await page.locator('.pwo-grp').first().waitFor()
+    expect(await groupLabels(page)).toEqual(['Search'])
+    expect(await page.locator('a.pwo-irow.linked').count()).toBeGreaterThan(1)
+
+    const components = await openIntegrations(app, chrome, '/package/orivon.components')
+    await components.locator('.pwo-grp').first().waitFor()
+    expect(await groupLabels(components)).toEqual(expect.arrayContaining(['Standards', 'Loading', 'Scores', 'AI agent', 'Dashboard', 'Catalogue', 'Tunnel']))
+    expect(await components.locator('.pwo-hero').getByRole('link', { name: 'Open GUI' }).count()).toBe(0)
+    expect(await components.locator('.pwo-card', { hasText: 'What it may do' }).textContent()).not.toContain('Only the first')
+
+    const nodes = await openIntegrations(app, chrome, '/package/orivon.nodes')
+    await nodes.locator('.pwo-grp').first().waitFor()
+    expect(await nodes.locator('.pwo-irow').count()).toBe(3)
+    const ethfs = await openIntegrations(app, chrome, '/package/orivon.ethfs')
+    await ethfs.locator('.pwo-grp').first().waitFor()
+    expect(await ethfs.locator('div.pwo-irow', { hasText: 'eth://' }).textContent()).toContain('Always on')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
 it('shows IPFS on its Info page: its integrations by type each linking to its own page, the one the browser always serves as "Always on", Open GUI, and a way back to where the person came from', async () => {
   const { app, chrome } = await launchShell()
   try {
@@ -82,7 +117,12 @@ it('shows IPFS on its Info page: its integrations by type each linking to its ow
     expect(await page.locator('.pwo-hmeta code').textContent()).toBe('orivon.ipfs')
     expect(await page.locator('.pwo-origin').textContent()).toBe('Built in')
     expect(await page.locator('.pwo-level').count()).toBe(0)
-    expect(await page.locator('.pwo-hmeta .pwo-wm .web3-mark').count()).toBe(1)
+    // Each integration of the package wears its own Web3 mark beside its name; a protocol the browser always serves wears none. The hero wears one only when every integration is at Level 4.
+    const chips = await page.locator('a.pwo-irow.linked .pwo-mm .web3-mark').evaluateAll((marks) => marks.map((mark) => mark.getAttribute('aria-label') ?? ''))
+    expect(chips.length).toBeGreaterThan(0)
+    expect(chips.every((words) => words.startsWith('Integration level ') || words.startsWith('No Web3 Score provider has judged'))).toBe(true)
+    expect(await page.locator('div.pwo-irow .pwo-mm').count()).toBe(0)
+    expect(await page.locator('.pwo-hmeta .pwo-wm .web3-mark').count()).toBe(chips.length === await page.locator('a.pwo-irow.linked').count() && chips.every((words) => words.startsWith('Integration level 4')) ? 1 : 0)
     expect(await page.locator('.integrations-head').isHidden()).toBe(true)
     const play = page.locator('.pwo-hero').getByRole('link', { name: 'Open GUI' })
     expect(await play.getAttribute('href')).toBe('orivon://integrations/GUI/orivon.ipfs')

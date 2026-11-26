@@ -21,15 +21,17 @@ const SHELF: PackageDetail = {
 
 interface Requested { type: string, body?: object }
 
-function open (name: string, answers: Record<string, PackageAnswer>, entries: Record<string, EntryDetail | 'fail'> = {}): { root: Node, requests: Requested[], repaint: ReturnType<typeof vi.fn>, navigate: ReturnType<typeof vi.fn>, again: () => void } {
+function open (name: string, answers: Record<string, PackageAnswer>, entries: Record<string, EntryDetail | 'fail'> = {}): { root: Node, requests: Requested[], repaint: ReturnType<typeof vi.fn>, navigate: ReturnType<typeof vi.fn>, openPage: ReturnType<typeof vi.fn>, again: () => void } {
   const root = new Node('div')
   const requests: Requested[] = []
   const repaint = vi.fn()
   const navigate = vi.fn()
+  const openPage = vi.fn()
   const ctx = {
     snapshot: SNAPSHOT,
     repaint,
     navigate,
+    openPage,
     request: async (type: string, body?: object): Promise<unknown> => {
       requests.push({ type, ...(body === undefined ? {} : { body }) })
       if (type === 'package') return answers[(body as { name: string }).name]
@@ -40,7 +42,7 @@ function open (name: string, answers: Record<string, PackageAnswer>, entries: Re
   } as unknown as PageContext
   const again = (): void => { PAGE_VIEWS.package.render(root as unknown as HTMLElement, { view: 'package', name }, ctx) }
   again()
-  return { root, requests, repaint, navigate, again }
+  return { root, requests, repaint, navigate, openPage, again }
 }
 
 const loaded = async (page: ReturnType<typeof open>): Promise<void> => {
@@ -66,6 +68,15 @@ describe('the Info page of a package', () => {
     expect(play?.href).toBe('orivon://integrations/GUI/orivon.ipfs')
     expect(play?.attrs['aria-label']).toBe('Open GUI of IPFS')
     expect(page.root.all('pwo-verified')).toHaveLength(0)
+  })
+
+  it('opens the package\'s page through main when Open GUI is pressed, never by letting the page follow the address', async () => {
+    const page = open('orivon.ipfs', { 'orivon.ipfs': { ok: true, package: IPFS } }, { node: entry('node') })
+    await loaded(page)
+    const play = page.root.all('pwo-play')[0]
+    expect(play?.click().prevented).toBe(true)
+    expect(page.openPage).toHaveBeenCalledTimes(1)
+    expect(page.openPage).toHaveBeenCalledWith('package-gui', '/GUI/orivon.ipfs')
   })
 
   it('draws the package\'s Web3 mark in the hero as its card does, before its name, and none for a package with none', async () => {
@@ -135,6 +146,48 @@ describe('the Info page of a package', () => {
     expect(groups.flatMap((group) => group.all('pwo-glink')).map((link) => link.href)).toEqual(['/integrations/type/network-node', '/integrations/type/protocol'])
   })
 
+  it('draws each integration\'s own Web3 mark beside its name, hidden for one that wears none, and none for a protocol the browser always serves', async () => {
+    const mixed: PackageDetail = {
+      ...IPFS,
+      members: [
+        { type: 'network-node', name: 'IPFS node', entry: 'node', levelMark: { level: 4, by: 'Attila' } },
+        { type: 'network-node', name: 'IPFS gateways', entry: 'gateways', levelMark: { level: null, why: 'asking' } },
+        { type: 'network-node', name: 'Plain', entry: 'plain' },
+        { type: 'protocol', name: 'ipfs:// and ipns://', alwaysOn: true }
+      ]
+    }
+    const page = open('orivon.ipfs', { 'orivon.ipfs': { ok: true, package: mixed } }, { node: entry('node'), gateways: entry('gateways'), plain: entry('plain') })
+    await loaded(page)
+    const rows = page.root.all('pwo-irow')
+    const slotsOf = (row: Node | undefined): Node[] => row?.all('pwo-mm') ?? []
+    expect(rows).toHaveLength(4)
+    expect(slotsOf(rows[0]).map((slot) => slot.all('web3-mark').map((mark) => mark.attrs['aria-label']))).toEqual([['Integration level 4 (Web3), judged by Attila']])
+    expect(slotsOf(rows[1]).map((slot) => slot.all('web3-mark').map((mark) => (mark.attrs['aria-label'] ?? '').startsWith('No Web3 Score provider has judged')))).toEqual([[true]])
+    expect(slotsOf(rows[2]).map((slot) => slot.hidden)).toEqual([true])
+    expect(slotsOf(rows[3])).toHaveLength(0)
+    // The chip stands in the line of the name, in front of the codes.
+    const line = rows[0]?.all('pwo-itn')[0]
+    expect(line?.children.map((child) => (child as Node).className)).toEqual(['', 'pwo-mm'])
+    expect((line?.children[0] as Node).textContent).toBe('IPFS node')
+  })
+
+  it('shows a mark that lands on the integration\'s chip where it stands, and draws nothing again', async () => {
+    const answers: Record<string, PackageAnswer> = { 'orivon.ipfs': { ok: true, package: { ...IPFS, members: [{ type: 'network-node', name: 'IPFS node', entry: 'node', levelMark: { level: null, why: 'asking' } }] } } }
+    const page = open('orivon.ipfs', answers, { node: entry('node') })
+    await loaded(page)
+    const slot = page.root.all('pwo-irow')[0]?.all('pwo-mm')[0] as Node
+    const hero = page.root.all('pwo-hmeta')[0]?.all('pwo-wm')[0] as Node
+    expect(slot.all('web3-mark')[0]?.attrs['aria-label']).toContain('No Web3 Score provider has judged')
+    expect(hero.hidden).toBe(true)
+    const drawn = page.repaint.mock.calls.length
+    answers['orivon.ipfs'] = { ok: true, package: { ...IPFS, levelMark: { level: 4, by: 'Attila' }, members: [{ type: 'network-node', name: 'IPFS node', entry: 'node', levelMark: { level: 4, by: 'Attila' } }] } }
+    PAGE_VIEWS.package.remark?.(SNAPSHOT)
+    await vi.waitFor(() => { expect(slot.all('web3-mark')[0]?.attrs['aria-label']).toBe('Integration level 4 (Web3), judged by Attila') })
+    expect(hero.all('web3-mark').map((mark) => mark.attrs['aria-label'])).toEqual(['Integration level 4 (Web3), judged by Attila'])
+    expect(hero.hidden).toBe(false)
+    expect(page.repaint).toHaveBeenCalledTimes(drawn)
+  })
+
   it('lists the codes of its integrations and the link a site writes to open its page, in the details', async () => {
     const page = open('orivon.ipfs', { 'orivon.ipfs': { ok: true, package: IPFS } }, { node: entry('node', [], ['IPFS_0_1', 'IPFS_0_2']) })
     await loaded(page)
@@ -149,6 +202,8 @@ describe('the Info page of a package', () => {
     expect(page.root.text()).toContain('com.example.nothing')
     expect(page.root.all('pwo-glink')[0]?.href).toBe('orivon://integrations/GUI/com.example.nothing')
     expect(page.root.all('pwo-hero')).toHaveLength(0)
+    expect(page.root.all('pwo-glink')[0]?.click().prevented).toBe(true)
+    expect(page.openPage).toHaveBeenCalledWith('package-gui', '/GUI/com.example.nothing')
   })
 
   it('says packages are not available when main cannot say, and when the request fails', async () => {
@@ -174,7 +229,7 @@ describe('the Info page of a package', () => {
     expect(page.root.all('pwo-htitle')).toHaveLength(1)
   })
 
-  it('reads the package again when a verdict lands, and is drawn again only when what it shows changed', async () => {
+  it('reads the package again when a verdict lands, and is drawn again only when its words changed, not for a mark', async () => {
     const answers: Record<string, PackageAnswer> = { 'orivon.ipfs': { ok: true, package: IPFS } }
     const page = open('orivon.ipfs', answers, { node: entry('node') })
     await loaded(page)
@@ -184,6 +239,11 @@ describe('the Info page of a package', () => {
     await new Promise((resolve) => { setTimeout(resolve, 0) })
     expect(page.repaint).toHaveBeenCalledTimes(1)
     answers['orivon.ipfs'] = { ok: true, package: { ...IPFS, levelMark: { level: 2, by: 'Attila' } } }
+    PAGE_VIEWS.package.remark?.(SNAPSHOT)
+    await vi.waitFor(() => { expect(page.requests.length).toBeGreaterThanOrEqual(before + 4) })
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    expect(page.repaint).toHaveBeenCalledTimes(1)
+    answers['orivon.ipfs'] = { ok: true, package: { ...IPFS, summary: 'New words' } }
     PAGE_VIEWS.package.remark?.(SNAPSHOT)
     await vi.waitFor(() => { expect(page.repaint).toHaveBeenCalledTimes(2) })
   })

@@ -5,11 +5,12 @@
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { FenceHost } from '../../../protocols/verifier-host/url-fence.js'
 import type { OwnFetch } from '../../route/own-requests.js'
+import { checkReach } from '../../route/public-read/address-fence.js'
+import { ConnectedInside, ProxyInside, ReachRefused } from '../../route/public-read/connection-watch.js'
 import type { ReadOutcome } from './fetch-record.js'
-import { ConnectedInside, ProxyInside, ReachRefused } from './connection-watch.js'
 import { MAX_PAGE_BYTES, MAX_REDIRECTS, WEB_PORTS } from './limits.js'
 import { pageText, textKind } from './page-text.js'
-import { checkReach, parseTarget } from './target.js'
+import { parseTarget } from './target.js'
 
 /** What a read needs of the browser: the route it leaves by, how a name is judged on it, and the person's answer for a website. */
 export interface PageHost {

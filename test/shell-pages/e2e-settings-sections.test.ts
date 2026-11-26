@@ -153,7 +153,7 @@ it('summarises the load order, shows the node\'s state, and hides the lookup ser
   }
 }, TEST_TIMEOUT_MS)
 
-it('lists Integrations in the Privacy and accounts group of the sidebar as one line, draws the whole section in the page, and lists its types in an index that opens each one', async () => {
+it('lists Integrations in the Privacy and owning group of the sidebar as one line, draws the whole section in the page, and lists its types in an index that opens each one', async () => {
   const { app, chrome } = await launched()
   try {
     const page = await openSettings(app, chrome, '/integrations')
@@ -163,7 +163,7 @@ it('lists Integrations in the Privacy and accounts group of the sidebar as one l
     const sidebarLabels = await page.locator('.nav-item .nav-label').allTextContents()
     expect(sidebarLabels.filter((label) => label === 'Integrations')).toHaveLength(1)
     for (const place of ['Nodes', 'Loading', 'Health']) expect(sidebarLabels).not.toContain(place)
-    expect(await page.locator('.nav-group').allTextContents()).toContain('Privacy and accounts')
+    expect(await page.locator('.nav-group').allTextContents()).toContain('Privacy and owning')
     expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
     expect(await page.locator('.nav-item.current svg').count()).toBe(1)
     // The index is headed by the feature's own name; every place under it keeps the section's.

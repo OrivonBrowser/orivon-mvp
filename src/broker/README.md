@@ -54,6 +54,8 @@ which re-exports the five other `*-contracts.ts` files and [`broker-options.ts`]
 (`CreateBrokerOptions`), so import from it.
 [`embed-contracts.ts`](embed-contracts.ts) is what the shell's embed host asks before a
 `<webview>` attaches or loads a document (`ADR-0039`).
+[`presence-grant-contracts.ts`](presence-grant-contracts.ts) is the broker's half of `trust` and `fetch`, the two
+grants a manifest declares by presence and that carry no patterns; `Broker` extends it.
 
 **Reading order, cold:** [`src/contracts/`](../contracts/), then
 [`policy/connect.ts`](policy/connect.ts)'s header for how security is reasoned about here, then

@@ -108,10 +108,10 @@ describe('the sections a feature fills', () => {
     await state.load()
     const listed = sectionsFor(state).map((section) => section.id)
     expect(listed).not.toContain('addresses')
-    expect(listed.slice(0, 4)).toEqual(['appearance', 'search', 'default-browser', 'startup'])
+    expect(listed.slice(0, 5)).toEqual(['appearance', 'search', 'default-browser', 'behavior', 'downloads'])
   })
 
-  it('has an icon and the Privacy and accounts group for each', () => {
+  it('has an icon and the Privacy and owning group for each', () => {
     for (const id of ['sites', 'passwords', 'addresses', 'integrations']) {
       expect(NAV_ICON[id]).toBeTypeOf('function')
       expect(groupLabelFor({ id, title: id, rows: [] }, { id: 'privacy', title: 'Privacy', rows: [] })).toBeNull()

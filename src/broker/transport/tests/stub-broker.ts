@@ -121,6 +121,8 @@ export function stubBroker (
     secretsEncrypt: (origin: string, plaintext: Uint8Array) => Promise<Uint8Array>
     secretsDecrypt: (origin: string, ciphertext: Uint8Array) => Promise<Uint8Array>
     trustRequireScoreGrant: (origin: string) => void
+    fetchRequireFetchGrant: (origin: string) => void
+    fetchAcquire: Broker['fetch']['acquire']
     /** `Broker.use`, each member recorded as `use.<member>` and deferring to the override given. */
     use: Partial<BrokerUseMethods>
     registerApp: (origin: string, manifest: Manifest) => Promise<void>
@@ -310,6 +312,17 @@ export function stubBroker (
         calls.push({ method: 'trust.requireScoreGrant', origin, args: undefined })
         if (overrides.trustRequireScoreGrant === undefined) notStubbedSync()
         else overrides.trustRequireScoreGrant(origin)
+      }
+    },
+    fetch: {
+      requireFetchGrant: (origin) => {
+        calls.push({ method: 'fetch.requireFetchGrant', origin, args: undefined })
+        if (overrides.fetchRequireFetchGrant === undefined) notStubbedSync()
+        else overrides.fetchRequireFetchGrant(origin)
+      },
+      acquire: (origin) => {
+        calls.push({ method: 'fetch.acquire', origin, args: undefined })
+        return overrides.fetchAcquire === undefined ? notStubbedSync() : overrides.fetchAcquire(origin)
       }
     },
     use: stubUse(calls, overrides.use ?? {}),

@@ -132,12 +132,18 @@ export class TcpSocket {
     this.#state = 'bound'
   }
 
-  /** Whether the net, if it has a rule for source ports, accepts this bind as one; a refusal is the bind's failure, with the socket left unbound. */
+  /**
+   * Whether the net, if it has a rule for source ports, accepts this bind as one; a refusal is the bind's failure, with the socket left unbound.
+   * The rule is synchronous and its yes is the boolean `true`: an answer that is anything else, a Promise a stub of the page's returns included,
+   * is no rule, and a Promise that rejects is nobody's unhandled rejection.
+   */
   #askSource (local: IpSocketAddress): boolean {
     const { bindSource } = this.#context.net
-    if (bindSource === undefined || local.val.port === 0) return false
+    if (typeof bindSource !== 'function' || local.val.port === 0) return false
     try {
-      return bindSource({ port: local.val.port, family: local.tag, wildcard: isUnspecified(addressOf(local)) })
+      const answer: unknown = bindSource({ port: local.val.port, family: local.tag, wildcard: isUnspecified(addressOf(local)) })
+      if (typeof (answer as { then?: unknown } | null)?.then === 'function') void Promise.resolve(answer).catch(() => {})
+      return answer === true
     } catch (error) {
       throw socketFailure(error)
     }

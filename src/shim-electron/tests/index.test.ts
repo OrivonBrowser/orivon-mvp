@@ -38,7 +38,8 @@ function fakeOrivon (): Orivon {
     secrets: { available: unused, encrypt: unused, decrypt: unused },
     trust: { websiteScore: unused, mark: unused },
     use: unused,
-    pay: unused
+    pay: unused,
+    fetch: unused
   }
 }
 

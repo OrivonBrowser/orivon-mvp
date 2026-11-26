@@ -52,6 +52,17 @@ describe('PackagesFeed', () => {
     expect(feed.marksOnly).toBe(false)
   })
 
+  it('says a mark that landed on one integration of a package is a change of marks only', async () => {
+    const withMark = (levelMark?: { level: 4, by: string }): PackageCard => ({ ...card('a'), members: [{ type: 'network-node', name: 'Node', entry: 'n', ...(levelMark === undefined ? {} : { levelMark }) }] })
+    let packages = [withMark()]
+    const feed = new PackagesFeed(async () => ({ ok: true, packages }))
+    await feed.refresh()
+    feed.invalidate()
+    packages = [withMark({ level: 4, by: 'Attila' })]
+    expect(await feed.refresh()).toBe(true)
+    expect(feed.marksOnly).toBe(true)
+  })
+
   it('shares one read between callers that ask at once', async () => {
     const ask = vi.fn(async () => ({ ok: true, packages: [] }))
     const feed = new PackagesFeed(ask)

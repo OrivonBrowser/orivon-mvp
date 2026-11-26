@@ -36,7 +36,7 @@ export interface PackageFacts {
 }
 
 /**
- * The facts that are the page's own to give: the Web3 Score of a site, the mark each integration wears (a card wears the weakest of its package's), the icons the sites
+ * The facts that are the page's own to give: the Web3 Score of a site, the mark each integration wears (a card wears the Web3 mark only when all of its package is Web3, and the Info page the mark of each member), the icons the sites
  * gave their integrations and the folder each unpacked origin is served from.
  */
 export interface PackageExtras {

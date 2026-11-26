@@ -83,9 +83,19 @@ describe('who an integration is and how it connects', () => {
     expect(detail.update.hash).toMatch(/^[0-9a-f]{64}$/)
   })
 
+  it('carries the manifest version the record kept beside the declaration the person accepted, and none for a record that kept none', () => {
+    const all = seeded(installed(NODE, READ))
+    const detail = detailOf(all, `${ORIGIN}#mine`, grantFor(NODE, ORIGIN, { version: '0.1.0' }))
+    expect(detail.update.version).toBe('0.1.0')
+    expect(detail.update.hash).toMatch(/^[0-9a-f]{64}$/)
+    expect(detailOf(all, `${ORIGIN}#mine`, grantFor(NODE)).update).not.toHaveProperty('version')
+    expect(detailOf(all, `${ORIGIN}#mine`).update).not.toHaveProperty('version')
+  })
+
   it('gives a built-in that runs a bundle of its own no version of its own, as any built-in has none', () => {
     const detail = detailOf(seeded(...aiAgentSource()), 'builtin:orivon-agent')
     expect(detail.update).toEqual({ installedAt: 0 })
+    expect(detailOf(seeded(...aiAgentSource()), 'builtin:orivon-agent', grantFor(NODE, ORIGIN, { version: '1.0.0' })).update).toEqual({ installedAt: 0 })
     expect(detail.builtIn).toBe(true)
   })
 

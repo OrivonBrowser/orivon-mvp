@@ -1,13 +1,15 @@
-// The pages a protocol's tab shows instead of content, one per kind of failure.
+// The pages a protocol's tab shows instead of content, one per kind of failure, and the headers every page of the verifier's own is served with.
 // Each lead says only what that kind of failure establishes, and the detail
 // line beneath it says the rest. Static text only: each is served with
 // `default-src 'none'`, so nothing on it can run or load.
 
+import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
 import type { NameRecord, ResolutionFailure } from '../../resolution/records.js'
 import { rowWordsOf } from '../../resolution/load-order.js'
 import type { RowWords } from '../../resolution/load-order.js'
 import { shortDnslinkValue } from '../../resolution/pointer-text.js'
 import { recordTypeOf } from '../../resolution/walk.js'
+import { FRAME_ANCESTORS_SELF_CSP, PUBLIC_ADDRESS_CSP } from './send-body.js'
 
 /**
  * `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. `held-node` and `held-resolver`: the same, because an Ethereum node or an installed name resolver that does not prove its answers said where the name points.
@@ -15,7 +17,41 @@ import { recordTypeOf } from '../../resolution/walk.js'
  */
 export type ErrorPage = ResolutionFailure | 'held' | 'held-node' | 'held-resolver' | 'no-integration'
 
+/**
+ * Every value `VERIFIER_PAGE_HEADER` takes: the kinds of `ErrorPage`, `opens-only` for the page that says a scheme opens only from a site, and `consent` for the
+ * answer to the link that asks for a source (`gateway-offer.ts`).
+ */
+export type VerifierPage = ErrorPage | 'opens-only' | 'consent'
+
 export const ERROR_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'"
+
+/** What the headers of a page depend on besides its kind: whether the failure was a source that lied while none delivered the real bytes, and the root a name resolved to before the failure. */
+export interface PageFacts {
+  readonly sourceFault?: boolean
+  readonly servedRoot?: string
+}
+
+/**
+ * The headers of a page the verifier writes itself, `VERIFIER_PAGE_HEADER` among them, so a reader that is not a tab can tell it from the site's content.
+ * `servedRoot` is set only for a failure reached after the name resolved to a root: a 404 that carries it says that root has no such path, where one without it may say the name has no content.
+ * DESIGN.md says which other responses carry the header.
+ */
+export function errorPageHeaders (kind: Exclude<VerifierPage, 'consent'>, { sourceFault = false, servedRoot }: PageFacts = {}): Record<string, string> {
+  const headers: Record<string, string> = {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    [VERIFIER_PAGE_HEADER]: kind
+  }
+  if (kind === 'not-synced') headers['retry-after'] = '10'
+  // Only content that is itself wrong: a source that lied while none delivered the real bytes is a source problem, and says so only in the page.
+  if (kind === 'unverifiable' && !sourceFault) headers[FAILURE_HEADER] = kind
+  // Tells an app's loader to show this page, which says the person is being asked, instead of failing the load.
+  if (kind === 'held' || kind === 'held-node' || kind === 'held-resolver') headers[FAILURE_HEADER] = HELD_FAILURE
+  if (servedRoot !== undefined) headers[CONTENT_ROOT_HEADER] = servedRoot
+  return headers
+}
 
 /** The failures a later attempt may pass: the page offers to make one. */
 const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held', 'held-node', 'held-resolver', 'no-integration'])
