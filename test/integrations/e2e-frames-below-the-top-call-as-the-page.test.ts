@@ -12,14 +12,14 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { cancelOffered, confirmGone, pressConfirm, waitConfirm } from '../support/confirm-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
-import { startAppServer } from './use-support.js'
+import { registerBareSite, startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 import { allowOnThisSite, request } from './ethereum-support.js'
 import type { Dapp } from './ethereum-support.js'
-import { WAIT_ORIGIN, WAIT_PRINCIPAL, accountState, installFrom, launchAccountRig, misbehave } from './third-party-account-support.js'
+import { KEYS_ORIGIN, KEYS_PRINCIPAL, WAIT_ORIGIN, WAIT_PRINCIPAL, accountState, installFrom, launchAccountRig, misbehave } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { giveDeviceKey } from './third-party-account-series-support.js'
 
@@ -55,9 +55,12 @@ beforeAll(async () => {
   app = run.app
   chrome = run.chrome
   await stubNativeDialogs(app)
-  // The Account is installed before the page loads, as a person who has one has it when a site is opened.
-  const installed = await installFrom(app, WAIT_ORIGIN, ['keys'])
-  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+  // Two Accounts are installed before the page loads, as a person who has them has them when a site is opened: with fewer the wallet has nothing to ask the person to choose between.
+  for (const [origin, principal] of [[KEYS_ORIGIN, KEYS_PRINCIPAL], [WAIT_ORIGIN, WAIT_PRINCIPAL]] as const) {
+    const installed = await installFrom(app, origin, ['keys'])
+    expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+    await accountState(app, principal)
+  }
   await giveDeviceKey(app, WAIT_PRINCIPAL)
   // The frame of another origin is served by a second server: a port of its own is an origin of its own.
   other = await startAppServer({ '/frame.html': { type: HTML, body: '<!doctype html><title>other</title><body>other origin</body>' } })
@@ -80,6 +83,8 @@ beforeAll(async () => {
     '/frame-call.js': { type: 'text/javascript', body: FRAME_CALL_JS }
   })
   servers.push(top, other)
+  // A site the browser knows, as the question of its first wallet call offers the installed Accounts to it.
+  await registerBareSite(app, top.origin, 'frames-below-the-top')
   view = await visit(app, chrome, `${top.origin}/`)
 }, 180_000)
 
@@ -145,6 +150,8 @@ it('[app:frames-below-the-top-call-as-the-page] gives a frame below the top fram
 async function allowWith (where: string): Promise<void> {
   const question = await waitQuestion(app)
   await question.waitForSelector('.q:not(.arming)')
+  const asked = await readQuestion(question)
+  expect(asked.options.some((option) => option.includes(where)), `the Account is among those that could answer: ${JSON.stringify(asked)}`).toBe(true)
   await question.locator('.q .q-option').filter({ hasText: where }).first().click()
   await answerQuestion(app, 'Allow on this site')
 }
@@ -173,7 +180,9 @@ it('[app:frames-below-the-top-call-as-the-page] holds a call a frame makes throu
   await allowOnThisSite(app)
   const sheet = await waitConfirm(app)
   await pressConfirm(sheet)
-  expect(await waitFor(async () => (await accountState(app, WAIT_PRINCIPAL)).asked.includes('eth-personal-message'), 30_000), 'the Account was never asked').toBe(true)
+  const frameCall = async (): Promise<unknown> => await view.evaluate(() => ((document.querySelector('iframe[src="/frame.html"]') as HTMLIFrameElement).contentWindow as unknown as { __call: unknown }).__call)
+  const asked = await waitFor(async () => (await accountState(app, WAIT_PRINCIPAL)).asked.includes('eth-personal-message'), 30_000)
+  expect(asked, `the Account was never asked: ${JSON.stringify(await frameCall())} ${JSON.stringify(await accountState(app, WAIT_PRINCIPAL))}`).toBe(true)
   expect(await waitFor(async () => await cancelOffered(sheet), 20_000), 'the sheet does not offer Cancel while the Account works').toBe(true)
 
   const stands = async (why: string): Promise<void> => {
