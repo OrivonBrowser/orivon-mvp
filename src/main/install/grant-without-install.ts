@@ -82,9 +82,19 @@ export interface GrantedWithoutInstall {
   readonly newlyRegistered: boolean
 }
 
+/** Why a local page's manifest was refused: the closed set of reasons `grantWithoutInstall` gives, each worded for a report in `./local-manifest-note.ts`. */
+export type LocalManifestRefusal = 'fetch-failed' | 'http-status' | 'too-large' | 'not-json' | 'invalid-manifest' | 'widens-held-grants'
+
 export type GrantWithoutInstallOutcome =
   | GrantedWithoutInstall
   | { readonly outcome: 'rejected', readonly reason: string }
+
+/** What `grantWithoutInstall` answers: a `GrantWithoutInstallOutcome` whose refusal also says which of the closed set of reasons it was. */
+export type LocalGrantOutcome =
+  | GrantedWithoutInstall
+  | { readonly outcome: 'rejected', readonly reason: string, readonly kind: LocalManifestRefusal }
+
+const WIDENED = 'the manifest now asks for more than this session granted; restart Orivon to be asked again'
 
 /**
  * Whether `declared` asks for more than `held` on a capability kind the origin
@@ -114,26 +124,26 @@ export function widensHeldGrants (held: PatternSet, declared: PatternSet): boole
  * against the registered manifest, so an unregistered origin has nothing for
  * it to grant against.
  */
-export async function grantWithoutInstall (deps: GrantWithoutInstallDeps, origin: string, caller?: DialogCaller): Promise<GrantWithoutInstallOutcome> {
+export async function grantWithoutInstall (deps: GrantWithoutInstallDeps, origin: string, caller?: DialogCaller): Promise<LocalGrantOutcome> {
   let response: { ok: boolean, status: number, text: string }
   try {
     response = await deps.fetchManifest(`${origin}/.well-known/orivon.json`)
   } catch (error) {
-    return { outcome: 'rejected', reason: `manifest fetch failed: ${error instanceof Error ? error.message : String(error)}` }
+    return { outcome: 'rejected', kind: 'fetch-failed', reason: `manifest fetch failed: ${error instanceof Error ? error.message : String(error)}` }
   }
-  if (!response.ok) return { outcome: 'rejected', reason: `manifest fetch returned HTTP ${String(response.status)}` }
+  if (!response.ok) return { outcome: 'rejected', kind: 'http-status', reason: `manifest fetch returned HTTP ${String(response.status)}` }
   if (new TextEncoder().encode(response.text).length > MAX_MANIFEST_BYTES) {
-    return { outcome: 'rejected', reason: `manifest exceeds ${String(MAX_MANIFEST_BYTES)} bytes` }
+    return { outcome: 'rejected', kind: 'too-large', reason: `manifest exceeds ${String(MAX_MANIFEST_BYTES)} bytes` }
   }
 
   let parsed: unknown
   try {
     parsed = JSON.parse(response.text)
   } catch {
-    return { outcome: 'rejected', reason: 'manifest is not valid JSON' }
+    return { outcome: 'rejected', kind: 'not-json', reason: 'manifest is not valid JSON' }
   }
   const result = parseManifest(parsed)
-  if (!result.ok) return { outcome: 'rejected', reason: `manifest rejected: ${result.reason}` }
+  if (!result.ok) return { outcome: 'rejected', kind: 'invalid-manifest', reason: `manifest rejected: ${result.reason}` }
 
   const alreadyRegistered = deps.broker.app.isRegisteredSync(origin)
   // Checked BEFORE registerApp, so a refused manifest never replaces the one
@@ -142,7 +152,7 @@ export async function grantWithoutInstall (deps: GrantWithoutInstallDeps, origin
   if (alreadyRegistered) {
     const held = patternSetFromGrants(await deps.broker.app.grants(origin))
     if (widensHeldGrants(held, patternSetFromCapabilities(result.manifest.capabilities))) {
-      return { outcome: 'rejected', reason: 'the manifest now asks for more than this session granted; restart Orivon to be asked again' }
+      return { outcome: 'rejected', kind: 'widens-held-grants', reason: WIDENED }
     }
     // widensHeldGrants above is built on widensAuthority/covers(), which
     // cannot see id.curves/fs.quotaBytes/net.concurrentSockets widen
@@ -181,7 +191,7 @@ export async function grantWithoutInstall (deps: GrantWithoutInstallDeps, origin
         net: heldNet ? previousCapabilities.net : result.manifest.capabilities.net
       }
       if (widensInvisibleLimits(gated, result.manifest.capabilities)) {
-        return { outcome: 'rejected', reason: 'the manifest now asks for more than this session granted; restart Orivon to be asked again' }
+        return { outcome: 'rejected', kind: 'widens-held-grants', reason: WIDENED }
       }
     }
   }
