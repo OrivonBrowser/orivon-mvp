@@ -569,6 +569,8 @@ break every site written so far, and keeping only `app` would leave the word the
 reach of the code. Inside a Worker identity does not hold: every read of `orivon.site` or `orivon.app` is a fresh
 forwarding proxy, and both reach the same page-side object.
 
+`orivon.app.onOpenUrl` hears links by asking the shell for the next one in a loop. When the shell answers `denied` (the app may not be sent links) the loop stops, and only the next `onOpenUrl` call starts it again, so a listener registered before a grant arrives hears nothing until a new call is made.
+
 ### `orivon.use`
 
 A site does not talk to an integration. It asks for a **standard code** and gets a handle whose functions
