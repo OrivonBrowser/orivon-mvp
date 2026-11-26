@@ -1,4 +1,5 @@
 import { base64, hex } from '@scure/base'
+import { SigHash } from '@scure/btc-signer'
 import { describe, expect, it, vi } from 'vitest'
 import { fail } from '../../../broker/errors.js'
 import type { CompatReply } from '../../../broker/transport/compat-validation.js'
@@ -516,6 +517,29 @@ describe('signPsbt', () => {
     expect(world.asks).toEqual([])
     // Only the wallet's own read of the addresses it gave: no signature was asked for.
     expect(new Set(world.calls.map((call) => call.fn))).toEqual(new Set(['getAddresses']))
+  })
+
+  it('refuses an input to sign that names a hash type the wallet never signs, in words of its own, before any question or sheet', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf({ held: CONNECTED })
+    for (const type of [SigHash.NONE, SigHash.SINGLE_ANYONECANPAY]) {
+      const psbt = psbtOf([spend({ sighashType: type })])
+      for (const params of [{ psbt, signInputs: { [PAYMENT]: [0] } }, { psbt }, { psbt, broadcast: true }]) {
+        const reply = await handle(ORIGIN, { method: 'signPsbt', params }, world.tools)
+        expect(reply, JSON.stringify(params)).toMatchObject({ ok: false, code: -32001, message: expect.stringContaining('hash type') as unknown as string })
+      }
+    }
+    expect(world.asks).toEqual([])
+    expect(world.calls.some((call) => call.fn === 'signTransaction')).toBe(false)
+  })
+
+  it('signs the input the page named when only an input it did not name asks for another hash type', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf({ held: CONNECTED })
+    const psbt = psbtOf([spend(), { ...hidden(), sighashType: SigHash.SINGLE_ANYONECANPAY }])
+    const reply = await handle(ORIGIN, { method: 'signPsbt', params: { psbt, signInputs: { [PAYMENT]: [0] } } }, world.tools)
+    expect(reply).toMatchObject({ ok: true })
+    expect(signedInputsOf((reply as { result: { psbt: string } }).result.psbt)).toEqual([0])
   })
 
   it('refuses bytes that are not a PSBT and text that is not base64 before any question', async () => {

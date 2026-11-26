@@ -1,8 +1,8 @@
 import { hex } from '@scure/base'
-import { RawTx } from '@scure/btc-signer'
+import { RawTx, SigHash } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import { dustLimit } from '../btc-address.js'
-import { attachProof, derivationsOf, estimateVSize, hasPsbtMagic, MAX_PSBT_BYTES, pathSegments, pathText, readPsbt, signalsReplacement, viewInput, viewInputs, viewInputsForFee, viewOutputs } from '../psbt-inspect.js'
+import { attachProof, derivationsOf, estimateVSize, hasPsbtMagic, MAX_PSBT_BYTES, pathSegments, pathText, readPsbt, signalsReplacement, signsHashType, viewInput, viewInputs, viewInputsForFee, viewOutputs } from '../psbt-inspect.js'
 import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownScript, privateKeyAt } from './psbt-fixtures.js'
 
 const pay = { script: ownScript(BIP84(9), 'p2wpkh'), amount: 50_000n }
@@ -184,5 +184,26 @@ describe('attaching a proof', () => {
     const tr = { script: ownScript(BIP86(0), 'p2tr'), amount: 100_000n, path: BIP86(0), kind: 'p2tr' as const }
     expect(viewInputsForFee(readPsbt(buildPsbt([v0, tr], [pay]).bytes) as NonNullable<ReturnType<typeof readPsbt>>).map((view) => view.proof)).toEqual(['previous-transaction', 'none'])
     expect(viewInputsForFee(readPsbt(buildPsbt([tr], [pay]).bytes) as NonNullable<ReturnType<typeof readPsbt>>).map((view) => view.proof)).toEqual(['taproot-commitment'])
+  })
+})
+
+describe('the hash types the wallet signs', () => {
+  it('signs a SegWit input with ALL, and one that names none', () => {
+    expect(signsHashType('p2wpkh', undefined)).toBe(true)
+    expect(signsHashType('p2wpkh', SigHash.ALL)).toBe(true)
+  })
+
+  it('signs a Taproot key-path input with DEFAULT or ALL, and one that names none', () => {
+    expect(signsHashType('p2tr', undefined)).toBe(true)
+    expect(signsHashType('p2tr', SigHash.DEFAULT)).toBe(true)
+    expect(signsHashType('p2tr', SigHash.ALL)).toBe(true)
+  })
+
+  it('signs nothing that commits to less than the whole transaction, nor DEFAULT on a SegWit input, nor a type nobody defined', () => {
+    for (const type of [SigHash.NONE, SigHash.SINGLE, SigHash.ALL_ANYONECANPAY, SigHash.NONE_ANYONECANPAY, SigHash.SINGLE_ANYONECANPAY, 0x04, 0xff]) {
+      expect(signsHashType('p2wpkh', type), `p2wpkh ${String(type)}`).toBe(false)
+      expect(signsHashType('p2tr', type), `p2tr ${String(type)}`).toBe(false)
+    }
+    expect(signsHashType('p2wpkh', SigHash.DEFAULT)).toBe(false)
   })
 })

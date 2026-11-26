@@ -2,7 +2,7 @@
 // notes), so every reader of a PSBT in the wallet goes through here instead of trusting a field it finds.
 import { hex } from '@scure/base'
 import { sha256 } from '@noble/hashes/sha2.js'
-import { RawTx, Transaction } from '@scure/btc-signer'
+import { RawTx, SigHash, Transaction } from '@scure/btc-signer'
 import { parsePath } from '../key-list.js'
 import { inputVBytes, scriptKind, type ScriptKind } from './btc-address.js'
 
@@ -102,6 +102,15 @@ export function viewInput (tx: Transaction, index: number): InputView {
   // BIP-341 signs the amount of every input, so a false one makes the signature invalid instead of the fee wrong.
   if (kind === 'p2tr') return { ...base, script: claimed.script, kind, amount: claimed.amount, proof: 'taproot-commitment', contradictory: false }
   return { ...base, script: claimed.script, kind, amount: null, proof: 'none', contradictory: false }
+}
+
+/**
+ * Whether the wallet signs an input of this script kind that names `type` as its hash type, or none. The signer, the judging of an
+ * answer and the screen of a page's PSBT all ask this, so the three agree. A SegWit input is signed with ALL; a Taproot key-path input
+ * with DEFAULT or ALL. Anything else commits to less than the whole transaction, and is a signature the person was not shown.
+ */
+export function signsHashType (kind: 'p2wpkh' | 'p2tr', type: number | undefined): boolean {
+  return type === undefined || (kind === 'p2wpkh' ? type === SigHash.ALL : type === SigHash.DEFAULT || type === SigHash.ALL)
 }
 
 export function viewInputs (tx: Transaction): InputView[] {
