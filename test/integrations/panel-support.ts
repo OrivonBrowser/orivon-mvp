@@ -2,7 +2,7 @@
 // the confirmation that names its panel, and the reads of where the sheet and the panel sit in the window.
 import type { ElectronApplication, Page } from 'playwright'
 import { closeElectron } from '../support/launch-electron.mjs'
-import { findChrome } from '../support/smoke-helpers.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -114,6 +114,17 @@ export async function windowViews (app: ElectronApplication, panelUrl: string = 
 
 /** The pages of `app` at an address that starts with `prefix`. */
 export const pageAt = (app: ElectronApplication, prefix: string): Page | undefined => app.windows().find((window) => window.url().startsWith(prefix) && !window.isClosed())
+
+/** How long the driver gets to list the page of a view that main already shows: it registers a view's page after the view is visible, and under load that takes a while. */
+const PAGE_LISTED_MS = 30_000
+
+/** The page at an address that starts with `prefix`, once the driver lists it: for a view main shows, which is not listed in the same instant. A page that is expected to be absent is read with `pageAt`. */
+export async function waitForPageAt (app: ElectronApplication, prefix: string): Promise<Page> {
+  await waitFor(() => pageAt(app, prefix) !== undefined, PAGE_LISTED_MS)
+  const found = pageAt(app, prefix)
+  if (found === undefined) throw new Error(`the driver listed no page at ${prefix} within ${String(PAGE_LISTED_MS)} ms of the view being shown; it lists: ${app.windows().map((window) => window.url()).join(', ')}`)
+  return found
+}
 
 /** What the sheet's page has laid out, in its own pixels: the band over the panel, the box for it, and the foot. */
 export async function sheetLayout (sheet: Page): Promise<{ readonly top: Place, readonly slot: Place, readonly foot: Place, readonly confirm: Place, readonly reject: Place, readonly root: Place }> {
