@@ -2,6 +2,7 @@
 // Account can sign, and the signature back into the answer. The facts a person confirms are never produced here.
 import { base64, hex } from '@scure/base'
 import { schnorr } from '@noble/curves/secp256k1'
+import type { Transaction } from '@scure/btc-signer'
 import type { AddressRequest, CryptoOperation, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
 import type { SignRequest } from '../account.js'
 import { BTC_PSBT, BTC_BIP322, BTC_SWAP_REFUND } from '../sign-payloads/btc.js'
@@ -13,7 +14,7 @@ import { BTC_RESERVED_KEYS, btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, pars
 import { messagePayload, readMessagePayload } from './message-frame.js'
 import { ownScripts } from './own-scripts.js'
 import { checkPsbtAnswer } from './psbt-answer.js'
-import { attachProof, derivationsOf, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from './psbt-inspect.js'
+import { attachProof, derivationsOf, MAX_PSBT_BYTES, readPsbt, signsHashType, viewInputs, viewInputsForFee } from './psbt-inspect.js'
 import { finishRefund, inspectSwapRefund, refundDigest, withRefundPayee } from './swap-refund.js'
 
 export { BTC_CODE }
@@ -89,6 +90,26 @@ function transactionCarry (carry: PlainValue | undefined): { readonly psbt: Uint
   if (!isRecord(carry) || !(carry.psbt instanceof Uint8Array) || !Array.isArray(carry.owned)) return null
   const owned = carry.owned as readonly PlainValue[]
   return owned.every((script) => script instanceof Uint8Array) ? { psbt: carry.psbt, owned: owned as readonly Uint8Array[] } : null
+}
+
+/**
+ * Whether an input the wallet would sign for this request names a hash type it signs none of. Such an input pays to a script of the person's
+ * (`owned`) and lists the key origin of the key that pays to it: the two things the signer and the judging of an answer both ask before
+ * a signature counts. An input without them is not the wallet's to sign, so the hash type it names is the page's own.
+ */
+function namesUnsignedHashType (tx: Transaction, owned: readonly Uint8Array[]): boolean {
+  const mine = new Set(owned.map((script) => hex.encode(script)))
+  return viewInputs(tx).some((view) => {
+    const kind = view.kind
+    if (view.script === null || (kind !== 'p2wpkh' && kind !== 'p2tr') || signsHashType(kind, view.sighashType)) return false
+    const script = hex.encode(view.script)
+    if (!mine.has(script)) return false
+    const origins = derivationsOf(tx.getInput(view.index))
+    return (kind === 'p2wpkh' ? origins.ecdsa : origins.taproot).some((entry) => {
+      const paid = scriptOfKey(entry.publicKey, kind)
+      return paid !== null && hex.encode(paid) === script
+    })
+  })
 }
 
 function finishTransaction (carry: PlainValue | undefined, answer: Uint8Array): FinishResult {
@@ -187,6 +208,8 @@ export function createBtcCrypto (deps: BuildDeps): BtcCrypto {
     if (parts === null) return refuse('bad-arguments')
     const payload = tx.toPSBT(0)
     const owned = await ownScripts(parts, (scheme, path) => deps.publicKey(scheme, path).catch(() => null), named)
+    // The signer and the judging of an answer would refuse such an input after the sheet; the person is not shown a sheet that can only fail.
+    if (namesUnsignedHashType(tx, owned)) return refuse('sighash')
     return { ok: true, request: { scheme: schemeFor(from), path: from.path, payloadType: BTC_PSBT, payload, context: contextFor(network), ...(named.length === 0 ? {} : { ownIndexes: named }) }, carry: { psbt: payload, owned } }
   }
 

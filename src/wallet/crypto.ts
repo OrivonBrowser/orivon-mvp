@@ -43,7 +43,11 @@ export interface AddressRequest {
   readonly format?: string
 }
 
-export type CryptoRefusal = 'unsupported-operation' | 'bad-arguments' | 'unavailable' | 'failed'
+/**
+ * Why a Crypto refused. `unsupported-operation` and `bad-arguments`: the call itself. `unavailable` and `failed`: a source that cannot answer now. `sighash`: a Bitcoin PSBT
+ * with an input to sign that names a hash type the wallet signs none of, so every signature it could get would be refused: said before any sheet, in words of its own.
+ */
+export type CryptoRefusal = 'unsupported-operation' | 'bad-arguments' | 'unavailable' | 'failed' | 'sighash'
 
 /**
  * What `prepare` hands back: the request, and `carry`, plain data kept for `finish`. There is no field for facts and

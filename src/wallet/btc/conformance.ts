@@ -21,6 +21,7 @@ export interface BtcConformanceParts {
 const CODE_OF_REFUSAL: Readonly<Record<CryptoRefusal, string>> = {
   'bad-arguments': 'invalid',
   'unsupported-operation': 'unavailable',
+  sighash: 'invalid',
   unavailable: 'unavailable',
   failed: 'unavailable'
 }

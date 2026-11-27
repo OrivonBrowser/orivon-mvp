@@ -1,12 +1,13 @@
 // What a page is told when a log query is over what the browser can answer, when a name cannot be judged, when a lookup that follows no offchain gateway
 // meets a name one answers, when the record a name holds is no account of the coin asked, when the node that keeps and announces its folders cannot do so, or when a
-// transaction found its address held by an earlier request that still waits for the person, in a closed set of words. The router gives every failure one wording per code so that a page never reads which provider failed or why; these are the few
+// transaction found its address held by an earlier request that still waits for the person, or when a Bitcoin transaction names a hash type the wallet never signs, in a closed set of words. The router gives every failure one wording per code so that a page never reads which provider failed or why; these are the few
 // it passes on, because a page can act on them: by asking for fewer blocks, by telling the person why a name cannot be changed from here, by looking for the
-// name another way, by showing the person the setting that lets the browser keep and announce a folder, or by trying again once the person has answered.
+// name another way, by showing the person the setting that lets the browser keep and announce a folder, by trying again once the person has answered, or by building the transaction with a hash type the wallet signs.
 
 import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../protocols/ens/manager-words.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../protocols/ens/offchain-words.js'
 import { RECORD_NOT_AN_ACCOUNT } from '../../protocols/ens/pay-to-words.js'
+import { HASH_TYPE_REFUSAL_WORDS } from '../../wallet/btc/psbt-inspect.js'
 import { KEEP_PAGE_WORDS } from '../../protocols/verifier-host/keep-words.js'
 import { ASK_SMALLER_RANGE, LOG_RANGE_TOO_LARGE, LOG_RANGE_TOO_SLOW, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS } from '../../protocols/verifier-host/eth-rpc-params.js'
 
@@ -36,7 +37,7 @@ export function pageLimitWords (error: unknown): string | undefined {
   return typeof message === 'string' && LIMIT_WORDS.has(message) ? message : undefined
 }
 
-const UNAVAILABLE_WORDS: ReadonlySet<string> = new Set([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, ...KEEP_PAGE_WORDS])
+const UNAVAILABLE_WORDS: ReadonlySet<string> = new Set([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, HASH_TYPE_REFUSAL_WORDS, ...KEEP_PAGE_WORDS])
 
 /** The words of an `unavailable` a provider raised, when they are exactly one of the closed set; any other message is the router's own wording of the code. */
 export function pageUnavailableWords (error: unknown): string | undefined {
