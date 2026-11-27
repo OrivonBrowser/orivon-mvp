@@ -9,6 +9,7 @@ import { leafOf } from '../leaf-hash.js'
 import { contentTypeFor } from './content-type.js'
 import { cspHeaderValue, ISOLATION_HEADERS } from './csp.js'
 import type { CspOptions } from './csp.js'
+import type { ResolvedRedirect } from './path.js'
 import { parseRange } from './range.js'
 import type { LoaderStorage, OpenedAsset } from '../cache/storage.js'
 
@@ -108,20 +109,21 @@ function bodyOf (file: ServableFile, start: number, end: number): ReadableStream
 }
 
 /**
- * The answer to a request the app's own loader redirects (`/` to an entry in a subdirectory). It carries the headers
- * the destination's own response would, from the same `policyHeaders` and `contentTypeFor`: on a session with any
+ * The answer to a request the app's own loader redirects (`/` to an entry in a subdirectory, a folder to its slash
+ * form). It carries the headers the destination's own response would, from the same `policyHeaders` and
+ * `contentTypeFor` of the file the destination answers with: on a session with any
  * web-request listener, which is every session of the product, Electron hands the page the redirect's headers
  * together with the destination's body, and the destination's own are dropped. Without them the document would run
  * with no served CSP, no nosniff and no isolation.
  */
 export function redirectResponse (
-  location: string,
+  { redirectTo, destinationFile = redirectTo }: ResolvedRedirect,
   connectPatterns: readonly Pattern[],
   securePatterns: readonly Pattern[],
   crossOriginIsolated = false,
   liveCsp: Pick<CspOptions, 'ownListenerMedia' | 'appFiles'> = {}
 ): Response {
-  const headers = { 'content-type': contentTypeFor(location), ...policyHeaders(connectPatterns, securePatterns, crossOriginIsolated, liveCsp), location }
+  const headers = { 'content-type': contentTypeFor(destinationFile), ...policyHeaders(connectPatterns, securePatterns, crossOriginIsolated, liveCsp), location: redirectTo }
   return new Response(null, { status: 302, headers })
 }
 

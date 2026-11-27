@@ -43,7 +43,7 @@ export const developer: Section = {
     {
       id: 'developer-mode',
       label: 'Developer mode',
-      help: 'Set from outside the browser, never from a page or from here. When on, a local address can be treated as a Web3site for testing, and the shell\'s own pages can be inspected.',
+      help: 'Set from outside the browser, never from a page or from here. A page on this computer\'s own address (127.0.0.1 or localhost) that links its manifest is asked about, and what you allow lasts until Orivon closes, whether this is on or off. When on, a .eth name that points at this computer is treated the same way over plain http, and the shell\'s own pages can be inspected.',
       keywords: ['local', 'loopback', 'localhost', 'testing', 'override'],
       control: { type: 'info', text: (state) => state.about?.developerMode === true ? 'On' : 'Off' }
     }
