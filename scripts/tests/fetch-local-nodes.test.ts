@@ -534,7 +534,7 @@ describe('the IPFS node\'s manifest', () => {
   })
 
   it('pins the build whose key, put, kept and providers routes answer on a start without --publish: its CID and the hash of the one file that differs from the build before it', () => {
-    expect(manifest.cid).toBe('bafybeibytj4m5dy2hwfxnx7witmm23mioehud5gpmy27gilbbcmkj5elzy')
+    expect(manifest.cid).toBe('bafybeibfyawka6fqp62tix55af72nv3c3tecpfcjbkmkdbytgkwdwqsf44')
     const core = manifest.files.find((file) => file.name === 'ipfs-node.core.wasm')
     expect(core).toEqual({ name: 'ipfs-node.core.wasm', bytes: 18_383_110, sha256: '63f3be4ec211dc2c8163708c04c5d3547bd44107d195b4429462c86e585ba314' })
     const glue = manifest.files.find((file) => file.name === 'ipfs-node.js')

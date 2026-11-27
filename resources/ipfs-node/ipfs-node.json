@@ -1,5 +1,5 @@
 {
-  "cid": "bafybeibytj4m5dy2hwfxnx7witmm23mioehud5gpmy27gilbbcmkj5elzy",
+  "cid": "bafybeibfyawka6fqp62tix55af72nv3c3tecpfcjbkmkdbytgkwdwqsf44",
   "name": "ipfs-node",
   "features": ["add", "pin", "car", "publish", "sealed-keys", "punch"],
   "files": [
