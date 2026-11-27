@@ -75,6 +75,13 @@ export function withFirstInputHashType (psbt: Uint8Array, hashType: number): Uin
   return tx.toPSBT(0)
 }
 
+/** The same PSBT with the key origin of its first input taken off: an input the wallet has no key to sign it by, which an Account that signs it anyway answers. */
+export function withoutFirstInputOrigin (psbt: Uint8Array): Uint8Array {
+  const tx = Transaction.fromPSBT(psbt)
+  tx.updateInput(0, { bip32Derivation: undefined } as unknown as Parameters<Transaction['updateInput']>[1])
+  return tx.toPSBT(0)
+}
+
 /**
  * What a device signs when it signs the transaction it was asked for, on the person's own input, in a way an honest signer never does: under the hash type `hashType`
  * (default: all), or with the high half of S (still a signature the key made, which the wallet refuses all the same). Written as a partial signature, the rest as asked.

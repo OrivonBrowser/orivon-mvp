@@ -3,7 +3,7 @@
 // Account for the signature and judges the answer by the rules of a Bitcoin transaction before the sheet closes. An answer that signs the payment
 // the page sent is written into that payment and given to the page. An answer the wallet judged and refused is the Account's lie: it is shown in
 // words and counted against the Account, whether it signs another payment, signs this one under a hash type the wallet does not sign, or carries the
-// high half of S. A payment that names a hash type the wallet signs none of is refused before any sheet: the Account is asked for nothing and none is counted against.
+// high half of S. A request the wallet cannot judge says nothing of the answer: the page gets the generic words and no Account is counted against. A payment that names a hash type the wallet signs none of, on an input it has a key origin to sign by, is refused before any sheet: the Account is asked for nothing.
 // The last test sends the signed transaction to a real chain and has it mined: opt-in, with the devnets (ORIVON_DEVNETS=1).
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account-bitcoin.test.ts
@@ -25,13 +25,14 @@ import type { AppServer, CodeRun } from './code-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
 import { BITCOIN_ORIGIN, BITCOIN_PRINCIPAL, accountState, installFrom, launchAccountRig } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
-import { CHANGE_SCRIPT, RECEIVE_SCRIPT, addressOf, answerWith, askedOf, deviceSigns, deviceSignsAwry, giveKeys, inputIsSignedByReceiveKey, madeUpCoin, paymentOf, waitAsked, withFirstInputHashType, withFirstOutputChanged } from './third-party-account-bitcoin-support.js'
+import { CHANGE_SCRIPT, RECEIVE_SCRIPT, addressOf, answerWith, askedOf, deviceSigns, deviceSignsAwry, giveKeys, inputIsSignedByReceiveKey, madeUpCoin, paymentOf, waitAsked, withFirstInputHashType, withFirstOutputChanged, withoutFirstInputOrigin } from './third-party-account-bitcoin-support.js'
 
 const CODE = 'BTC_0_1'
 const GROUPS = ['addresses', 'sign']
 const OUTSIDE = hex.decode('0014' + '11'.repeat(20))
-/** The words a page's sheet gives for an answer the wallet judged and refused. */
+/** The words a page's sheet gives for an answer the wallet judged and refused, and for a request the wallet could not judge. */
 const BAD_SIGNATURE_WORDS = 'Your account returned a signature that does not match its key.'
+const GENERIC_WORDS = 'The account could not complete this request (failed).'
 /** What the main process logs when the Account is counted against: the integration and the reason the wallet gives it. */
 const STRIKE_LINE = `[integration-host] ${BITCOIN_PRINCIPAL}: answered a signature that does not match its key`
 const DEVNETS = skipReason()
@@ -157,15 +158,32 @@ async function strikesAfter (before: number, times: number): Promise<number> {
   return strikes()
 }
 
-it('[app:btc-0-1-counts-no-account-against-a-payment-it-cannot-judge] refuses the payment before any sheet, asks the Account for nothing and counts none against, when an input of the person\'s names a hash type the wallet signs none of', async () => {
+it('[app:btc-0-1-refuses-a-payment-naming-a-hash-type-it-never-signs-before-the-sheet] refuses the payment before any sheet, asks the Account for nothing and counts none against, when an input of the person\'s names a hash type the wallet signs none of', async () => {
   const before = strikes()
   const asked = (await askedOf(app, BITCOIN_PRINCIPAL)).length
-  const { signing } = await startPayment('btc-account-unjudged', { script: OUTSIDE }, madeUpCoin(100_000n), (psbt) => withFirstInputHashType(psbt, SigHash.NONE))
+  const { signing } = await startPayment('btc-account-refused-hash-type', { script: OUTSIDE }, madeUpCoin(100_000n), (psbt) => withFirstInputHashType(psbt, SigHash.NONE))
   // The call ends on its own: a sheet would wait for the person, and none is drawn.
   expect((await signing).steps).toEqual([{ ok: false, code: 'unavailable' }])
   expect(await confirmGone(app)).toBe(true)
   expect(await askedOf(app, BITCOIN_PRINCIPAL), 'the device is asked for no signature').toHaveLength(asked)
+  expect(logged('refused before any sheet, because an input to sign names a hash type')).toHaveLength(1)
   expect(logged('was not judged because the request could not be'), 'the request is refused, not judged').toEqual([])
+  expect(strikes()).toBe(before)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:btc-0-1-counts-no-account-against-a-payment-it-cannot-judge] gives the page the generic words and counts no Account against, though the Account signs the payment as it was asked, when the payment names a hash type the wallet signs none of on an input it has no key origin to sign by', async () => {
+  const before = strikes()
+  const { signing } = await startPayment('btc-account-unjudged', { script: OUTSIDE }, madeUpCoin(100_000n), (psbt) => withoutFirstInputOrigin(withFirstInputHashType(psbt, SigHash.NONE)))
+  const sheet = await waitConfirm(app)
+  const asked = await confirmAndRead(sheet)
+  expect(Transaction.fromPSBT(hex.decode(asked.payload)).getInput(0).sighashType, 'the device is asked for the payment as the page sent it').toBe(SigHash.NONE)
+  await answerWith(app, BITCOIN_PRINCIPAL, deviceSignsAwry(hex.decode(asked.payload), { hashType: SigHash.NONE }))
+  const words = await refusalWords(sheet, signing)
+  expect(words).toContain(GENERIC_WORDS)
+  expect(words).not.toContain('does not match its key')
+  // The line that names the request's fault is the end of the wallet's judging: a strike, when there is one, is logged before it.
+  expect(await waitFor(() => logged('was not judged because the request could not be').some((line) => line.endsWith('(sighash-asked)')), 10_000), 'the wallet logged why it could not judge').toBe(true)
   expect(strikes()).toBe(before)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

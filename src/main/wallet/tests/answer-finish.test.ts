@@ -107,8 +107,9 @@ describe('an installed Crypto that finishes a Bitcoin payment', () => {
 })
 
 describe('a Bitcoin request the wallet cannot judge', () => {
-  it('is the request\'s fault, and no Crypto sees the answer, when the input names a hash type the wallet signs none of', async () => {
-    const sent = buildPsbt([{ ...spend(0), sighashType: SigHash.NONE }], pays).bytes
+  it('is the request\'s fault, and no Crypto sees the answer, when the input names a hash type the wallet signs none of and the Account signs it all the same', async () => {
+    // The build's own Crypto refuses such an input before any sheet when it lists the key origin to sign by; one with no origin is let through, and an answer that signs it is judged against the request first.
+    const sent = buildPsbt([{ script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n, proof: true, sighashType: SigHash.NONE }], pays).bytes
     const ready = await prepared(op('signTransaction', sent))
     const { crypto, seen } = acceptingCrypto()
     const tx = readPsbt(ready.request.payload)

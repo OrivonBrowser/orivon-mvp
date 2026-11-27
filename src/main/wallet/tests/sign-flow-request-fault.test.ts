@@ -78,7 +78,8 @@ describe('a Bitcoin request the wallet cannot judge', () => {
     const { fixture, tab } = await ready()
     installed(fixture)
     answers(fixture, (request) => signedUnder(request.payload, SigHash.NONE))
-    expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [payment({ sighashType: SigHash.NONE })], { tab }))).toBe('unavailable')
+    // An input of the person's that lists its key origin and names such a hash type is refused before any sheet; without the origin it reaches the Account, whose answer is then judged against the request first.
+    expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [payment({ sighashType: SigHash.NONE, path: undefined })], { tab }))).toBe('unavailable')
     expect(fixture.sheets[0]?.failures).toEqual([GENERIC])
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
     expect(fixture.struck).toEqual([])
