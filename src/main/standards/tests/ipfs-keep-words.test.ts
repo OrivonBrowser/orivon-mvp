@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { NODE_DOWN_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS } from '../../../protocols/verifier-host/keep-words.js'
+import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, SPACE_FULL_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createIpfsProvider } from '../builtin-providers/ipfs.js'
 import { ImportBook } from '../builtin-providers/ipfs-imports.js'
@@ -35,8 +35,8 @@ async function told (promise: Promise<unknown>): Promise<{ code: string, message
 const CALLS: ReadonlyArray<readonly [string, unknown[]]> = [['add', [new Uint8Array([1])]], ['pin', [CID]], ['unpin', [CID]], ['pins', []]]
 
 describe('what a page is told when the node cannot keep what it asked', () => {
-  it.each(CALLS)('%s passes on the words of why: no node, a full space, a node that is down', async (fn, args) => {
-    for (const words of [NO_NODE_WORDS, SPACE_FULL_WORDS, NODE_DOWN_WORDS]) {
+  it.each(CALLS)('%s passes on the words of why: no node, a full space, a node that is down, a node that failed, a node busy, content it cannot check', async (fn, args) => {
+    for (const words of [NO_NODE_WORDS, SPACE_FULL_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS]) {
       expect(await told(providerOf(failed('unavailable', words)).call(fn, args))).toEqual({ code: 'unavailable', message: words })
     }
   })

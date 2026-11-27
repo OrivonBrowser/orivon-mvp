@@ -37,8 +37,8 @@ const ROUTER_WORDS = { code: 'unavailable', message: 'no provider can answer thi
 const CLOSED_WORDS = [CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, ...KEEP_PAGE_WORDS]
 
 describe('the words a page reads for a name that cannot be judged', () => {
-  it('are the seven of the closed set and the six of the node that keeps a site, and nothing else', () => {
-    expect(CLOSED_WORDS).toHaveLength(13)
+  it('are the seven of the closed set and the nine of the node that keeps a site, and nothing else', () => {
+    expect(CLOSED_WORDS).toHaveLength(16)
     for (const words of CLOSED_WORDS) expect(pageUnavailableWords(fail('unavailable', words))).toBe(words)
     expect(pageUnavailableWords(fail('unavailable', `${CANNOT_JUDGE_RESOLVER} at 0xabc`))).toBeUndefined()
     expect(pageUnavailableWords(fail('unavailable', 'the server at https://rpc.example said no'))).toBeUndefined()

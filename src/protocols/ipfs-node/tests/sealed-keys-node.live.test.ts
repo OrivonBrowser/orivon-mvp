@@ -6,11 +6,14 @@ import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { generateKeyPair } from '@libp2p/crypto/keys'
 import esbuild from 'esbuild'
 import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
 import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
+import { create as digestOf } from 'multiformats/hashes/digest'
+import { sha256 as multihashSha256 } from 'multiformats/hashes/sha2'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { PLAIN_START_FEATURES } from '../../../../test/apps/ipfs-gateway/gateway.mjs'
 import { SESSION_ONLY_STORAGE } from '../../../main/keyring/seed-store.js'
@@ -388,6 +391,62 @@ describe.skipIf(skipReason !== undefined)(`the IPFS node that seals its keys, ag
       expect(Date.now() - before).toBeLessThan(2000)
       expect(named).toMatchObject({ name: sealedName, cid, sequence: expect.any(Number) })
       expect(['done', 'pending']).toContain(named.put)
+    })
+
+    /** The pin of a CID in the partition, and the content id of bytes nobody on the network holds. */
+    const pinOf = async (node: Running, cid: string, signal?: AbortSignal): Promise<Response> =>
+      await fetch(`${base(node)}/orivon/pin/${cid}`, { method: 'POST', headers: { 'x-orivon-partition': partitionStoreKey(PARTITION_SALT, PARTITION) }, ...(signal === undefined ? {} : { signal }) })
+    const heldBy = async (node: Running): Promise<string> => {
+      const added = await fetch(`${base(node)}/orivon/add`, {
+        method: 'POST',
+        headers: { 'x-orivon-partition': partitionStoreKey(PARTITION_SALT, PARTITION), 'content-type': 'application/octet-stream' },
+        body: new TextEncoder().encode(`held by the node ${String(Date.now())}`),
+        signal: AbortSignal.timeout(30_000)
+      })
+      expect(added.status).toBe(200)
+      return ((await added.json()) as { cid: string }).cid
+    }
+    const nobodyHas = async (): Promise<string> => CID.createV1(0x55, await multihashSha256.digest(new TextEncoder().encode(`nobody has this ${String(Date.now())} ${String(Math.random())}`))).toString()
+
+    it('holds its one pin turn while a pin runs, and frees it at once when the request of that pin is dropped', { timeout: TEST_MS }, async () => {
+      const node = await startNode(await secretFrom(keyring(), PLAIN), PLAIN)
+      const held = await heldBy(node)
+      const dropped = new AbortController()
+      const running = pinOf(node, await nobodyHas(), dropped.signal).catch(() => undefined)
+      await sleep(2000)
+      const busy = await pinOf(node, held)
+      expect(busy.status).toBe(429)
+      await busy.body?.cancel()
+      dropped.abort()
+      await running
+      let status = 0
+      for (const attempt of [0, 1, 2, 3, 4]) {
+        const next = await pinOf(node, held)
+        status = next.status
+        await next.body?.cancel()
+        if (status !== 429) break
+        await sleep(100 * (attempt + 1))
+      }
+      expect(status).toBe(200)
+    })
+
+    it('ends a pin of content nobody has when no block has landed for its stall window, and tells what it could not find', { timeout: TEST_MS }, async () => {
+      const node = await startNode(await secretFrom(keyring(), PLAIN), PLAIN)
+      const before = Date.now()
+      const answered = await pinOf(node, await nobodyHas(), AbortSignal.timeout(150_000))
+      const took = Date.now() - before
+      expect(answered.status).toBe(404)
+      expect(await answered.text()).toContain('no provider')
+      expect(took).toBeGreaterThan(20_000)
+      expect(took).toBeLessThan(120_000)
+    })
+
+    it('refuses at once a pin of content under a hash it cannot check, and says why', { timeout: TEST_MS }, async () => {
+      const node = await startNode(await secretFrom(keyring(), PLAIN), PLAIN)
+      const blake2b256 = 0xb220
+      const answered = await pinOf(node, CID.createV1(0x55, digestOf(blake2b256, new Uint8Array(32))).toString(), AbortSignal.timeout(20_000))
+      expect(answered.status).toBe(400)
+      expect(await answered.text()).toContain('sha2-256')
     })
 
     it('puts a record somebody else signed once, says who provides a content id, and says a name has no record only after it looked', { timeout: TEST_MS }, async () => {
