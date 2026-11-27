@@ -7,7 +7,7 @@ import { warningFacts } from '../../trust/warning-words.js'
 import type { GrantedUse, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { HID_GRANT_ID, SHARE_GRANT_ID } from '../../standards/risk-table.js'
+import { CAMERA_GRANT_ID, HID_GRANT_ID, SHARE_GRANT_ID } from '../../standards/risk-table.js'
 import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import { askedBudget, budgetAmount } from '../consent/daily-budget.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -137,6 +137,7 @@ const BACKGROUND = 'background'
 const TAG_FITS = 40
 const NOT_DESCRIBED = 'Nothing in this browser describes it yet.'
 const HID_DETAIL = 'You pick the device when the Account asks. Devices of one model that report the same serial number count as one.'
+const CAMERA_DETAIL = 'Only the panel you see in a signing sheet or in the Account\'s setup can use it. This Account reaches no network.'
 
 const answeredLine = (use: PlannedUse): string => {
   if (use.answeredBy.length === 0) return 'No provider yet. You can choose one after adding.'
@@ -162,24 +163,28 @@ const reachLine = (namespaces: readonly string[]): string => `Sites already allo
 /** What a grant row says under its words: the device row's own line, or the line the plan gave it with, for a name resolver's grant, the reach of the endings it serves. */
 function detailOf (item: PromptItem, grant: PlannedGrant): string | undefined {
   if (grant.id === HID_GRANT_ID) return HID_DETAIL
+  if (grant.id === CAMERA_GRANT_ID) return CAMERA_DETAIL
   const reach = item.type === 'name-resolution' && grant.id === item.type && item.namespaces !== undefined && item.namespaces.length > 0 ? reachLine(item.namespaces) : undefined
   const lines = [grant.detail, reach].filter((line): line is string => line !== undefined)
   return lines.length === 0 ? undefined : lines.join('\n')
 }
+
+/** The mark of a grant's row: the device and camera rows have their own, every other is drawn as the code it names. */
+const iconOf = (grant: PlannedGrant): string => grant.id === HID_GRANT_ID ? 'devices.hid' : grant.id === CAMERA_GRANT_ID ? 'media.camera' : 'code-network'
 
 function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softening: Softening): Built {
   const detail = detailOf(item, grant)
   const base = riskLevelOf(grant.risk)
   const shown = shownRisk(base, softening)
   // The grants that are not about the type itself read as their own sentence.
-  const own = grant.id === BACKGROUND || grant.id === SHARE_GRANT_ID || grant.id === HID_GRANT_ID || grant.own === true
+  const own = grant.id === BACKGROUND || grant.id === SHARE_GRANT_ID || grant.id === HID_GRANT_ID || grant.id === CAMERA_GRANT_ID || grant.own === true
   const message = own ? grant.words : `${headOf(item.type)}: ${lowered(grant.words)}`
   return {
     row: { kind: 'grant', item: index, grant },
     base,
     shown,
     choice: {
-      icon: grant.id === HID_GRANT_ID ? 'devices.hid' : 'code-network',
+      icon: iconOf(grant),
       message,
       ...(detail === undefined ? {} : { detail }),
       risk: shown,

@@ -1,21 +1,23 @@
-// Signing Bitcoin payloads: a PSBT (`btc-psbt`) and a BIP-322 message (`btc-bip322`). The Account calls this with the
-// request it was asked for and the keys of its own seed; nothing here reads the Crypto's words about the payload.
+// Signing Bitcoin payloads: a PSBT (`btc-psbt`), a BIP-322 message (`btc-bip322`), a BIP-137 message (`btc-bip137`) and a swap's refund. The
+// Account calls this with the request it was asked for and the keys of its own seed; nothing here reads the Crypto's words about the payload.
 import { hex } from '@scure/base'
 import { SigHash } from '@scure/btc-signer'
-import { compressedPublicKey, signSchnorr } from '../keys/secp256k1.js'
+import { compressedPublicKey, signEcdsa, signSchnorr } from '../keys/secp256k1.js'
 import { decodeAddress, hash160, scriptKind, scriptOfKey, xOnlyOf } from '../btc/btc-address.js'
 import { signSimple } from '../btc/bip322.js'
+import { keyPaysTo, messageDigest, messageSignature, readMessageRequest } from '../btc/bip137.js'
 import { readMessagePayload } from '../btc/message-frame.js'
 import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, SCHNORR_SCHEME, type BtcPath } from '../btc/btc-paths.js'
-import { derivationsOf, readPsbt, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
+import { derivationsOf, readPsbt, signsHashType, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
 import { BTC_SWAP_REFUND, finishRefund, inspectSwapRefund, parseSwapRefundPath, payeeIsKey, readRefundPayee, refundDigest } from '../btc/swap-refund.js'
 import type { InspectedRefund } from '../btc/swap-refund.js'
 import type { SignRequest } from '../account.js'
 
 export const BTC_PSBT = 'btc-psbt'
 export const BTC_BIP322 = 'btc-bip322'
+export const BTC_BIP137 = 'btc-bip137'
 export { BTC_SWAP_REFUND }
-export const BTC_PAYLOAD_TYPES: readonly string[] = [BTC_PSBT, BTC_BIP322, BTC_SWAP_REFUND]
+export const BTC_PAYLOAD_TYPES: readonly string[] = [BTC_PSBT, BTC_BIP322, BTC_BIP137, BTC_SWAP_REFUND]
 
 export { ECDSA_SCHEME, SCHNORR_SCHEME }
 
@@ -58,15 +60,27 @@ function signMessage (request: SignRequest, signer: BtcSigner): BtcSignResult {
   }
 }
 
+/** A BIP-137 message for the address of the key at the path (BIP-44 P2PKH, BIP-49 P2SH-P2WPKH or BIP-84 P2WPKH); Taproot is `unsupported`. */
+function signMessageBip137 (request: SignRequest, signer: BtcSigner): BtcSignResult {
+  const read = readMessageRequest(request)
+  if (!read.ok) return refuse(read.reason)
+  const key = signer.privateKeyAt(request.path)
+  if (key === null) return refuse('path')
+  try {
+    if (!keyPaysTo(compressedPublicKey(key), read.kind, read.script)) return refuse('path')
+    return { ok: true, signature: messageSignature(read.kind, signEcdsa(messageDigest(read.message), key)) }
+  } catch {
+    return refuse('failed')
+  } finally {
+    key.fill(0)
+  }
+}
+
 interface OwnInput {
   readonly index: number
   readonly kind: 'p2wpkh' | 'p2tr'
   readonly key: Uint8Array
   readonly internalKey: Uint8Array
-}
-
-function sighashAllowed (kind: 'p2wpkh' | 'p2tr', type: number | undefined): boolean {
-  return type === undefined || (kind === 'p2wpkh' ? type === SigHash.ALL : type === SigHash.DEFAULT || type === SigHash.ALL)
 }
 
 /**
@@ -115,7 +129,7 @@ function signPsbt (request: SignRequest, signer: BtcSigner): BtcSignResult {
       for (const entry of kind === 'p2wpkh' ? origins.ecdsa : origins.taproot) {
         const key = ownKey(entry, view, kind, requested, refunds, signer)
         if (key === null) continue
-        if (!sighashAllowed(kind, view.sighashType)) { key.fill(0); zeroAll(); return refuse('sighash') }
+        if (!signsHashType(kind, view.sighashType)) { key.fill(0); zeroAll(); return refuse('sighash') }
         if (view.proof !== 'previous-transaction' && !(kind === 'p2tr' && view.proof === 'taproot-commitment')) { key.fill(0); zeroAll(); return refuse('unproven') }
         own.push({ index: view.index, kind, key, internalKey: xOnlyOf(compressedPublicKey(key)) ?? new Uint8Array() })
         break
@@ -181,6 +195,7 @@ export function signBtcPayload (request: SignRequest, signer: BtcSigner): BtcSig
   switch (request.payloadType) {
     case BTC_PSBT: return signPsbt(request, signer)
     case BTC_BIP322: return signMessage(request, signer)
+    case BTC_BIP137: return signMessageBip137(request, signer)
     case BTC_SWAP_REFUND: return signRefund(request, signer)
     default: return refuse('unsupported')
   }

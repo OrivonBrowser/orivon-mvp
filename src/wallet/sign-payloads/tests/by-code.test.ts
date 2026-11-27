@@ -24,6 +24,9 @@ describe('the payload types of each crypto code', () => {
     expect(payloadTypeFits('ETH_0_1', 'eth-typed-data')).toBe(true)
     expect(payloadTypeFits('ETH_0_1', 'btc-psbt')).toBe(false)
     expect(payloadTypeFits('BTC_0_1', 'btc-bip322')).toBe(true)
+    expect(payloadTypeFits('BTC_0_1', 'btc-bip137')).toBe(true)
+    expect(payloadTypeFits('ETH_0_1', 'btc-bip137')).toBe(false)
+    expect(payloadTypeFits('NOSTR_0_1', 'btc-bip137')).toBe(false)
     expect(payloadTypeFits('BTC_0_1', 'nostr-event')).toBe(false)
   })
 

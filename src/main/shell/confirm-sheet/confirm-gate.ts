@@ -28,6 +28,8 @@ export interface ConfirmGate {
   key: (key: OverlayKey) => boolean
   confirm: () => ConfirmPress
   reject: () => 'answer' | 'ignored'
+  /** The Cancel of the sheet that waits for the Account: ignored until the guard has run since the sheet began to wait (`rearm`), so the click that pressed Confirm cannot also cancel it. */
+  cancel: () => 'answer' | 'ignored'
 }
 
 export function createConfirmGate (options: { now: () => number, doublePress: boolean }): ConfirmGate {
@@ -59,6 +61,7 @@ export function createConfirmGate (options: { now: () => number, doublePress: bo
       first = null
       return 'answer'
     },
-    reject: () => guarded() ? 'answer' : 'ignored'
+    reject: () => guarded() ? 'answer' : 'ignored',
+    cancel: () => guarded() ? 'answer' : 'ignored'
   }
 }

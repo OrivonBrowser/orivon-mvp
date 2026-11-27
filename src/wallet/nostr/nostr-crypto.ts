@@ -5,7 +5,7 @@ import type { StandardCode } from '../../contracts/index.js'
 import { CIPHER_SCHEME, type CipherRequest, type CipherResult, type Refused } from '../account.js'
 import type { DerivationListInfo } from '../address-list.js'
 import type { AddressRequest, CryptoOperation, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
-import { encodeNostrEvent, NOSTR_EVENT, nostrEventId, parseNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
+import { encodeNostrEvent, NOSTR_EVENT, nostrEventDigest, nostrEventId, parseNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
 import { MAX_PAYLOAD_CHARS, MAX_PLAINTEXT_BYTES, MIN_PAYLOAD_CHARS } from './nip44.js'
 import { bytesOfHex, hexOf, npubOf, publicKeyOfNpub } from './npub.js'
 
@@ -29,7 +29,7 @@ export function nip06List (id: string): DerivationListInfo {
 const refused = (reason: CryptoRefusal): { readonly ok: false, readonly reason: CryptoRefusal } => ({ ok: false, reason })
 
 /** The x-only key of a key an Account gives for the schnorr scheme: 32 bytes, or 33 with the prefix of a compressed key. Null when it is not a point of the curve. */
-function xOnlyOf (publicKey: Uint8Array): Uint8Array | null {
+export function xOnlyOf (publicKey: Uint8Array): Uint8Array | null {
   if (!(publicKey instanceof Uint8Array) || (publicKey.length !== 32 && publicKey.length !== 33)) return null
   const compressed = publicKey.length === 32 ? Uint8Array.of(2, ...publicKey) : publicKey
   try {
@@ -62,6 +62,20 @@ function carryOf (carry: PlainValue | undefined): { readonly pubkey: string, rea
   return event !== null && typeof pubkey === 'string' && bytesOfHex(pubkey, 32) !== null && pubkey === pubkey.toLowerCase() ? { pubkey, event } : null
 }
 
+/**
+ * Whether an Account's answer to a Nostr request is the Schnorr signature of the event's id by the x-only `publicKey` the request was prepared for: exactly 64 bytes that verify over the id the
+ * payload's event has under that key. The wallet asks it of every answer, whoever prepared the request, so an installed Crypto never sees an answer another key gave; this Crypto's `finish` asks the same.
+ */
+export async function nostrAnswerHolds (payload: Uint8Array, publicKey: Uint8Array, signature: Uint8Array): Promise<boolean> {
+  if (!(signature instanceof Uint8Array) || signature.length !== 64) return false
+  const id = await nostrEventDigest(payload, publicKey)
+  try {
+    return id !== null && schnorr.verify(signature, id, publicKey)
+  } catch {
+    return false
+  }
+}
+
 export function createNostrCrypto (): CryptoProvider {
   return {
     code: NOSTR_CODE,
@@ -87,15 +101,10 @@ export function createNostrCrypto (): CryptoProvider {
     async finish (operation: CryptoOperation, carry: PlainValue | undefined, signature: Uint8Array): Promise<FinishResult> {
       if (operation.name !== 'signEvent') return refused('unsupported-operation')
       const kept = carryOf(carry)
-      if (kept === null || !(signature instanceof Uint8Array) || signature.length !== 64) return refused('failed')
+      const payload = kept === null ? null : encodeNostrEvent(kept.event)
+      const key = kept === null ? null : bytesOfHex(kept.pubkey, 32)
+      if (kept === null || payload === null || key === null || !await nostrAnswerHolds(payload, key, signature)) return refused('failed')
       const id = await nostrEventId(kept.event, kept.pubkey)
-      let valid = false
-      try {
-        valid = schnorr.verify(signature, bytesOfHex(id, 32) ?? new Uint8Array(), bytesOfHex(kept.pubkey, 32) ?? new Uint8Array())
-      } catch {
-        valid = false
-      }
-      if (!valid) return refused('failed')
       return { ok: true, result: { id, pubkey: kept.pubkey, createdAt: kept.event.created_at, kind: kept.event.kind, tags: kept.event.tags, content: kept.event.content, sig: hexOf(signature) } }
     }
   }

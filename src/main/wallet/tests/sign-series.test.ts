@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import { nativeFee } from '../../../wallet/eth/eth-known.js'
 import type { CryptoProvider, FinishResult, PrepareResult } from '../../../wallet/crypto.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
 import type { ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import { cleanConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
@@ -205,6 +206,54 @@ describe('a step with no gas of its own', () => {
     nodeAnswers(fixture, { estimateGas: 77_000 })
     const body = bodyOf(await sheetOf(fixture, seriesOf([callWithoutGas()])))
     expect(body.steps[0]?.gas).toBe('77,000 (estimated)')
+  })
+})
+
+describe('the panel of the Account that signs the series', () => {
+  /** The row of the Account the fixture signs with, as the registry would hold it for an installed Account whose manifest names a panel (or none). */
+  const withPanel = (fixture: WalletFixture, panel: string | undefined): void => {
+    const real = fixture.flow.entryOf
+    vi.spyOn(fixture.flow, 'entryOf').mockImplementation((id) => {
+      const row = real(id)
+      return row === undefined ? undefined : { ...row, type: 'account', origin: 'https://keys.eth', declaration: { type: 'account', id: 'keys', name: 'Keys', descriptors: [], ...(panel === undefined ? {} : { panel }) } } as unknown as IntegrationEntry
+    })
+  }
+
+  it('is named beside the steps, at the path its host serves it from, so the sheet can lay it under them', async () => {
+    const fixture = await walletFixture()
+    withPanel(fixture, 'panel.html')
+    const spec = await sheetOf(fixture, seriesOf([transfer(), call({ label: 'Deposit the funds' })], { title: 'Open a position' }))
+    const body = bodyOf(spec)
+    expect(body.panel).toEqual({ origin: 'https://keys.eth', path: '/panel.html' })
+    expect(body.steps.map((step) => step.number)).toEqual([1, 2])
+    expect(body.title).toBe('Open a position')
+    expect(bodyOf(cleanConfirmSpec(spec)).panel).toEqual(body.panel)
+  })
+
+  it('is named at the canonical path, however the manifest wrote it', async () => {
+    const fixture = await walletFixture()
+    withPanel(fixture, '/ui/./panel.html')
+    expect(bodyOf(await sheetOf(fixture, seriesOf([transfer()]))).panel).toEqual({ origin: 'https://keys.eth', path: '/ui/panel.html' })
+  })
+
+  it('is not named for an Account that declares none, nor for the wallet\'s own Account: the sheet is the one it always was', async () => {
+    const own = await walletFixture()
+    expect(bodyOf(await sheetOf(own, seriesOf([transfer()])))).not.toHaveProperty('panel')
+    const bare = await walletFixture()
+    withPanel(bare, undefined)
+    expect(bodyOf(await sheetOf(bare, seriesOf([transfer()])))).not.toHaveProperty('panel')
+  })
+
+  it('does not change what is asked of the Account or what is signed', async () => {
+    const door = recordingDoor()
+    const fixture = await walletFixture({ nonces: door })
+    withPanel(fixture, 'panel.html')
+    fixture.auto.answer = 'confirm'
+    fixture.newTab(1)
+    expect((await sendSeries(fixture, seriesOf([transfer(), call()]))).state).toBe('sending')
+    expect(fixture.sheets).toHaveLength(1)
+    expect(fixture.operate).toHaveBeenCalledTimes(2)
+    expect(door.signed).toHaveLength(2)
   })
 })
 

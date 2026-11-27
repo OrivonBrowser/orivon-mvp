@@ -27,6 +27,8 @@ import type { HostChannel, HostProcessAdapter } from './host-process.js'
 import { clearHostPartition } from './host-session.js'
 import { createRemovalHold, heldSpecs } from './removal-hold.js'
 import { createHidRevocation } from './hid-revoke.js'
+import { panelMayUseCamera } from './account-panel.js'
+import { bindIntegrationCamera } from '../sessions/integration-camera.js'
 import { openedHostOf, openHostView } from './host-view.js'
 import { installedHostSpec } from './installed-host-spec.js'
 import { panelOpen } from './panel-open.js'
@@ -256,16 +258,19 @@ export function createIntegrationHostSubsystem (): Subsystem {
       }
       integrations.onChange(settleBackground)
       integrations.grants.onChange(settleBackground)
-      // An Account that loses its device grant keeps no device open: its panel is closed and its host leaves (its session keeps what it stored).
-      const hidRevocation = createHidRevocation({
-        holding: () => installedPrincipals().filter((principal) => holdsHid(integrations, principal)),
-        end: (principal) => {
-          closePanelsOf(principal)
-          made.sleep(principal).catch((error: unknown) => { console.warn(`[integration-host] ${principal} lost its device grant and its host did not leave: ${String(error)}`) })
-        }
-      })
-      integrations.onChange(hidRevocation.settle)
-      integrations.grants.onChange(hidRevocation.settle)
+      // An Account that loses its device grant keeps no device open, and one that loses its camera grant keeps no camera open: its panel is
+      // closed and its host leaves (its session keeps what it stored). The camera is read from the record at each question as well.
+      const endHolder = (what: string) => (principal: Principal): void => {
+        closePanelsOf(principal)
+        made.sleep(principal).catch((error: unknown) => { console.warn(`[integration-host] ${principal} lost its ${what} grant and its host did not leave: ${String(error)}`) })
+      }
+      const hidRevocation = createHidRevocation({ holding: () => installedPrincipals().filter((principal) => holdsHid(integrations, principal)), end: endHolder('device') })
+      const cameraRevocation = createHidRevocation({ holding: () => installedPrincipals().filter((principal) => panelMayUseCamera(integrations, principal)), end: endHolder('camera') })
+      bindIntegrationCamera({ mayUse: (principal) => panelMayUseCamera(integrations, principal as Principal) })
+      for (const revocation of [hidRevocation, cameraRevocation]) {
+        integrations.onChange(revocation.settle)
+        integrations.grants.onChange(revocation.settle)
+      }
       // An integration switched off, or turned off by Orivon's list, keeps no host: the host leaves and its storage stays. Switched on again, its Background host starts.
       const offSwitch = createOffSwitch({
         pool: made,

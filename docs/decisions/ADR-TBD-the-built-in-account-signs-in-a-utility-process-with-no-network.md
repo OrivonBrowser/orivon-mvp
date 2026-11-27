@@ -37,8 +37,9 @@ with a public key, a signature or a text, and never with a seed, a phrase or a p
   decodes and signs it with the handler for that type (`src/wallet/sign-payloads/`), so the bytes shown to the person
   are the bytes signed. Two types sign 32 bytes that nobody decoded, `digest-ecdsa` and `digest-schnorr`, for a Crypto
   of a code this build does not know; they are refused under `m/44'/60'`, `m/44'/1237'`, `m/84'` and `m/86'`, the
-  paths a built-in list serves, so a digest cannot stand in for a transaction, a message or an event a built-in decoder
-  would have shown.
+  paths a built-in list serves, and under Bitcoin's BIP-44 and BIP-49 accounts (`m/44'/0'`, `m/44'/1'`, `m/49'/0'` and
+  `m/49'/1'`), which hold the keys of a `btc-bip137` message, so a digest cannot stand in for a transaction, a message or
+  an event a built-in decoder would have shown.
 - **A Bitcoin payment is signed at the request's own index, and for the payments at the indexes the request names.** The
   signer signs an input of a PSBT only after deriving the key at the path the input names and finding it is the key the
   entry names and the key the input pays to, and only at the receive and change keys of the request's own index. A request

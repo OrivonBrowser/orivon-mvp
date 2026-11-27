@@ -18,6 +18,7 @@ export interface ComponentCallContext {
   /** Names the call, so a call the component makes through `uses` can say whom it serves. */
   readonly id: number
   readonly depth: number
+  /** What is left of the call's time; a call that has no deadline is told the largest whole number a table of this language holds exactly. */
   readonly remainingMs: number
 }
 

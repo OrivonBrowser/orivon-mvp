@@ -1,7 +1,8 @@
 // What the confirmation sheet accepts from main, checked once at the edge so the drawing code can rely on the shape.
 // Anything else closes the sheet rather than drawing a half-formed confirmation.
 import type { RiskLevel } from '../../../main/consent/risk-scale.js'
-import type { ConfirmView, FailureKind } from '../../../main/shell/confirm-sheet/confirm-spec.js'
+import type { ConfirmBody, ConfirmView, FailureKind } from '../../../main/shell/confirm-sheet/confirm-spec.js'
+import type { SeriesPanel } from '../../../main/shell/confirm-sheet/series-body.js'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const RISKS: readonly unknown[] = ['low', 'medium', 'high', 'severe']
@@ -65,10 +66,27 @@ function isStepView (value: unknown): boolean {
     Array.isArray(value['checks']) && value['checks'].every((each) => typeof each === 'string') && typeof value['gas'] === 'string'
 }
 
-/** The body of a series sheet as main sends it: at least one step, each of the shape main writes. */
+/** The page of the Account that signs, as main names it: where its host serves it from. */
+const isPanelRef = (value: unknown): boolean => isRecord(value) && typeof value['origin'] === 'string' && typeof value['path'] === 'string'
+
+/** The body of a series sheet as main sends it: at least one step, each of the shape main writes, and the Account's panel when it has one. */
 function isSeriesBody (value: Record<string, unknown>): boolean {
   const { steps } = value
-  return optionalString(value['title']) && Array.isArray(steps) && steps.length > 0 && steps.every(isStepView)
+  return optionalString(value['title']) && Array.isArray(steps) && steps.length > 0 && steps.every(isStepView) && (value['panel'] === undefined || isPanelRef(value['panel']))
+}
+
+/** The panel a body asks to have laid over the sheet: an integration body's page, or the Account's page a series names beside its steps. */
+export function panelNamed (body: ConfirmBody): SeriesPanel | undefined {
+  if (body.kind === 'integration') return { origin: body.origin, path: body.path }
+  return body.kind === 'series' ? body.panel : undefined
+}
+
+/** The body the sheet draws once its panel is gone: the shell's own for an integration body, and the series with its steps alone. */
+export function withoutPanel (body: ConfirmBody): ConfirmBody {
+  if (body.kind === 'integration') return { kind: 'shell' }
+  if (body.kind !== 'series' || body.panel === undefined) return body
+  const { panel: _gone, ...steps } = body
+  return steps
 }
 
 function isBody (value: unknown): boolean {
@@ -77,6 +95,9 @@ function isBody (value: unknown): boolean {
   if (value['kind'] === 'series') return isSeriesBody(value)
   return value['kind'] === 'shell' || (value['kind'] === 'integration' && typeof value['origin'] === 'string' && typeof value['path'] === 'string')
 }
+
+/** A height main gave the sheet that carries a panel: a number of CSS pixels no taller than any window. */
+const isPanelHeight = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 2000
 
 function isPanelFrame (value: unknown): boolean {
   return isRecord(value) && typeof value['name'] === 'string' && ['top', 'label', 'foot', 'height'].every((key) => typeof value[key] === 'number' && Number.isFinite(value[key]) && (value[key] as number) >= 0 && (value[key] as number) <= 2000)
@@ -105,16 +126,34 @@ export function isConfirmView (value: unknown): value is ConfirmView {
     typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
-    PHASES.includes(value['phase']) && optionalString(value['failure']) && isFailureKind(value['failureKind']) && optionalString(value['note']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
+    PHASES.includes(value['phase']) && optionalString(value['failure']) && isFailureKind(value['failureKind']) && optionalString(value['note']) && (value['cancellable'] === undefined || value['cancellable'] === true) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
     (value['unprotected'] === undefined || value['unprotected'] === true) && optionalString(value['agentWords']) && (value['explained'] === undefined || isExplained(value['explained']))
 }
 
 /** The line under the red Unprotected mark of a sheet whose asker's files nothing checked. */
 export const UNPROTECTED_LINE = 'This page\'s files came over plain HTTP from a server nothing could check, so anyone on the network could have changed what it asks you to pay.'
 
-/** The line over an Account's panel, so the person knows whose words they are reading. The origin is the part the browser vouches for. */
-export const shownByParts = (name: string, origin: string): { readonly name: string, readonly origin: string } => ({ name: `Shown by ${name}`, origin: `(${origin})` })
-export const shownByText = (name: string, origin: string): string => { const parts = shownByParts(name, origin); return `${parts.name} ${parts.origin}` }
+/**
+ * The line over an Account's panel, so the person knows whose words they are reading. The origin is the part the browser vouches for, and so
+ * is `camera`, which main turns on when it has answered the panel's camera request: it is a part of its own, so a long name cannot cut it.
+ */
+export const shownByParts = (name: string, origin: string, cameraOn = false): { readonly name: string, readonly camera?: string, readonly origin: string } =>
+  ({ name: `Shown by ${name}`, ...(cameraOn ? { camera: ', camera on' } : {}), origin: `(${origin})` })
+export const shownByText = (name: string, origin: string, cameraOn = false): string => { const parts = shownByParts(name, origin, cameraOn); return `${parts.name}${parts.camera ?? ''} ${parts.origin}` }
+
+/** `{ type: 'camera', id, on }` as main sends it when the panel's camera goes on or off, or undefined. */
+export function asCamera (event: unknown): { readonly id: string, readonly on: boolean } | undefined {
+  if (!isRecord(event) || event['type'] !== 'camera' || Object.keys(event).length !== 3) return undefined
+  const { id, on } = event
+  return typeof id === 'string' && typeof on === 'boolean' ? { id, on } : undefined
+}
+
+/** `{ type: 'panel-height', id, height }` as main sends it when the window gives the sheet that carries a panel another height, or undefined. */
+export function asPanelHeight (event: unknown): { readonly id: string, readonly height: number } | undefined {
+  if (!isRecord(event) || event['type'] !== 'panel-height' || Object.keys(event).length !== 3) return undefined
+  const { id, height } = event
+  return typeof id === 'string' && isPanelHeight(height) ? { id, height } : undefined
+}
 
 /** The caption of the box that holds an AI agent's reason for a call, and the line when it gave none. */
 export const AGENT_CAPTION = 'The AI agent says (its words, not the browser\'s)'
@@ -166,6 +205,18 @@ export function askerScoreText (level: number | null, provider: string | undefin
 
 /** The word on the button that refuses. */
 export const REJECT_LABEL = 'Reject'
+
+/** The word on the button that stops the Account's work once the sheet waits for it. */
+export const CANCEL_LABEL = 'Cancel'
+
+/**
+ * What Escape does on the sheet. While the Account works it is the person's Cancel when the sheet offers one, so a key reaches what a click does, and nothing when it
+ * does not, so the sheet and the wash behind it never leave the screen with the answer still to come. In every other phase the overlay's own Escape closes the sheet as Reject.
+ */
+export function escapeOn (view: Pick<ConfirmView, 'phase' | 'cancellable'> | undefined): 'cancel' | 'keep' | 'close' {
+  if (view?.phase !== 'waiting') return 'close'
+  return view.cancellable === true ? 'cancel' : 'keep'
+}
 
 /** The line over the buttons: it names the two that answer by the words they wear, so it can never send the person to a button that is not there. */
 export function answerNote (view: Pick<ConfirmView, 'confirmLabel'>): string {

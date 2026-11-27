@@ -10,10 +10,9 @@ import { describe, expect, it } from 'vitest'
 import { signEcdsa } from '../../src/wallet/keys/secp256k1.js'
 import { readTypedData } from '../../src/wallet/sign-payloads/eth-typed-data.js'
 import { ethPayload } from '../../src/wallet/sign-payloads/eth.js'
-import { verifySignature } from '../../src/wallet/verify-signature.js'
 import { CHANNEL, createJoiner, findLedger, LedgerError, openTransport, PACKET_SIZE, splitMessage, splitResponse, TAG } from '../apps/integrations/ledger-account/site/ledger-hid.js'
 import { checksumAddress, compressPublicKey, keccak256, ledgerEth, legacyChainOffset, pathBytes, personalMessageDigest, recoveredSignature, typedDataHashes } from '../apps/integrations/ledger-account/site/ledger-eth.js'
-import { FakeHid, FakeHidDevice, FakeLedger } from './ledger-device-support.js'
+import { ethSignatureHolds, FakeHid, FakeHidDevice, FakeLedger } from './ledger-device-support.js'
 import type { FakeLedgerOptions } from './ledger-device-support.js'
 
 const bytesFor = (length: number, seed = 7): Uint8Array => Uint8Array.from({ length }, (_x, at) => (at * 31 + seed) & 0xff)
@@ -258,8 +257,8 @@ describe('EIP-712 typed data hashed for the device', () => {
 
 describe('the Ethereum app\'s commands', () => {
   const sealed = (type: 'eth-transaction' | 'eth-personal-message' | 'eth-typed-data', body: Uint8Array): Uint8Array => ethPayload(type, body)
-  const valid = async (fake: FakeLedger, payloadType: string, payload: Uint8Array, signature: Uint8Array, path = PATH): Promise<string> =>
-    await verifySignature({ scheme: 'secp256k1-ecdsa', payloadType, payload, publicKey: compressPublicKey(fake.publicKey(path)), signature })
+  const valid = (fake: FakeLedger, payloadType: string, payload: Uint8Array, signature: Uint8Array, path = PATH): boolean =>
+    ethSignatureHolds(payloadType, payload, compressPublicKey(fake.publicKey(path)), signature)
   const finish = (fake: FakeLedger, signature: { r: Uint8Array, s: Uint8Array }, digest: Uint8Array): Uint8Array => recoveredSignature(signature, digest, compressPublicKey(fake.publicKey(PATH)))
 
   it('gives the key and the checksummed address of a path without asking the person', async () => {
@@ -280,7 +279,7 @@ describe('the Ethereum app\'s commands', () => {
       const { ethereum, fake } = nano()
       const message = bytesFor(length)
       const signature = finish(fake, await ethereum.signPersonalMessage(PATH, message), personalMessageDigest(message))
-      expect(await valid(fake, 'eth-personal-message', sealed('eth-personal-message', message), signature), `length ${String(length)}`).toBe('valid')
+      expect(valid(fake, 'eth-personal-message', sealed('eth-personal-message', message), signature), `length ${String(length)}`).toBe(true)
       expect(fake.log.every((each) => each.length <= 150)).toBe(true)
       expect(fake.log.map((each) => each.p1)).toEqual(fake.log.map((_each, at) => at === 0 ? 0x00 : 0x80))
     }
@@ -292,12 +291,12 @@ describe('the Ethereum app\'s commands', () => {
     const legacy = hexToBytes(serializeTransaction({ type: 'legacy', chainId: 137, nonce: 3, gasPrice: 9n, gas: 21_000n, to, value: 7n }).slice(2))
     const first = nano()
     const typedSignature = finish(first.fake, await first.ethereum.signTransaction(PATH, typed), keccak_256(typed))
-    expect(await valid(first.fake, 'eth-transaction', sealed('eth-transaction', typed), typedSignature)).toBe('valid')
+    expect(valid(first.fake, 'eth-transaction', sealed('eth-transaction', typed), typedSignature)).toBe(true)
     expect(first.fake.log.length).toBeGreaterThan(2)
     expect(first.fake.log.every((each) => each.length <= 150)).toBe(true)
     const second = nano({ legacyChainId: 137 })
     const legacySignature = finish(second.fake, await second.ethereum.signTransaction(PATH, legacy), keccak_256(legacy))
-    expect(await valid(second.fake, 'eth-transaction', sealed('eth-transaction', legacy), legacySignature)).toBe('valid')
+    expect(valid(second.fake, 'eth-transaction', sealed('eth-transaction', legacy), legacySignature)).toBe(true)
   })
 
   it('keeps a legacy transaction whole when the first piece would end where its chain id starts', async () => {
@@ -308,7 +307,7 @@ describe('the Ethereum app\'s commands', () => {
     const legacy = build(size as number)
     const { ethereum, fake } = nano({ legacyChainId: 137 })
     const signature = finish(fake, await ethereum.signTransaction(PATH, legacy), keccak_256(legacy))
-    expect(await valid(fake, 'eth-transaction', sealed('eth-transaction', legacy), signature)).toBe('valid')
+    expect(valid(fake, 'eth-transaction', sealed('eth-transaction', legacy), signature)).toBe(true)
     expect(fake.log.every((each) => each.length <= 150)).toBe(true)
     expect(fake.log.length).toBeGreaterThan(1)
   })
@@ -318,7 +317,7 @@ describe('the Ethereum app\'s commands', () => {
     const payload = new TextEncoder().encode(JSON.stringify({ types: { Ping: [{ name: 'n', type: 'uint256' }] }, primaryType: 'Ping', domain: { chainId: 1 }, message: { n: 1 } }))
     const { domainSeparator, messageHash } = typedDataHashes(payload)
     const signature = finish(fake, await ethereum.signTypedHashes(PATH, domainSeparator, messageHash), keccak_256(Uint8Array.from([0x19, 0x01, ...domainSeparator, ...messageHash])))
-    expect(await valid(fake, 'eth-typed-data', sealed('eth-typed-data', payload), signature)).toBe('valid')
+    expect(valid(fake, 'eth-typed-data', sealed('eth-typed-data', payload), signature)).toBe(true)
   })
 
   it('names what went wrong when the person rejects, the app is not open, the device is locked and blind signing is off', async () => {

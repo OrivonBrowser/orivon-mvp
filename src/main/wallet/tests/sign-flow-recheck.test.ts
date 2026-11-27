@@ -140,13 +140,16 @@ describe('the sheet told a failure', () => {
 })
 
 describe('a signature with a recheck', () => {
-  it('lets the key sign once when the recheck answers nothing, and asks the recheck once, with the call\'s own signal', async () => {
+  it('lets the key sign once when the recheck answers nothing, and asks the recheck once, with a signal that fires when the call ends', async () => {
     const test = rig()
     const recheck = vi.fn(async (_signal: AbortSignal): Promise<string | undefined> => { test.events.push('recheck'); return undefined })
     test.settle('confirm')
     await expect(confirmed(test.deps, test.work(recheck))).resolves.toBe(SIGNATURE)
     expect(recheck).toHaveBeenCalledTimes(1)
-    expect(recheck.mock.calls[0]?.[0]).toBe(test.controller.signal)
+    const given = recheck.mock.calls[0]?.[0]
+    expect(given?.aborted).toBe(false)
+    test.controller.abort()
+    expect(given?.aborted).toBe(true)
     expect(test.operate).toHaveBeenCalledTimes(1)
     expect(test.failed).not.toHaveBeenCalled()
     expect(test.logged).toEqual(['signed'])

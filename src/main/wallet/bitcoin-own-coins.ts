@@ -134,7 +134,7 @@ export function paymentsFreshBitcoin (service: Pick<WalletService, 'freshAddress
       judged = undefined
       const account = service.accountOf(address.accountEntryId)
       if (account === undefined) { judged = { ok: false, reason: 'the Account that answers for Bitcoin is not available' }; return false }
-      const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }).catch(() => null)
+      const key = await account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, { signal }).catch(() => null)
       if (key === null || !key.ok) { judged = { ok: false, reason: 'the Account would not give the key of the new address' }; return false }
       const text = await speller.addressFromKey(key.publicKey, { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }).catch(() => null)
       if (text === null) { judged = { ok: false, reason: 'the new address could not be spelled' }; return false }

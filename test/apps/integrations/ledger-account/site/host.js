@@ -132,6 +132,7 @@ export function createLedgerAccount ({ store, open, notify = () => {} }) {
         })
       },
       accountCipher: () => refused('unsupported'),
+      accountOperateMany: () => refused('unsupported'),
       accountOperate: async (context, accountId, request) => {
         const bad = unserved(accountId, request?.scheme, request?.path)
         if (bad !== null) return bad

@@ -14,6 +14,7 @@ import { handleControlRequest } from '../ipc.js'
 import type { ControlEvent } from '../ipc.js'
 import type { BrokerCall } from './ipc.test-helpers.js'
 import { APP, OTHER, envelope, fakeMultiTransport, frameFor, stubBroker } from './ipc.test-helpers.js'
+import { leavingPage } from './page-sender.js'
 
 const HEAD: PageFetchHead = { status: 200, statusText: 'OK', headers: [['content-type', 'text/plain']], url: 'https://example.com/', redirected: false, checked: false }
 const CHUNK = new Uint8Array(1024).fill(7)
@@ -518,5 +519,81 @@ describe('fetch.open: a body in flight', () => {
 
     expect(transport.pairs[0]?.port1.sent).toEqual([{ kind: 'end', handleId: (first as { result: { id: string } }).result.id, code: 'reset', platformCode: 'ERR_CONNECTION_RESET' }])
     expect(transport.pairs[1]?.port1.sent).toEqual([{ kind: 'end', handleId: (second as { result: { id: string } }).result.id, code: 'internal' }])
+  })
+})
+
+describe('fetch.open: a page that leaves', () => {
+  /** A tab that can reload, with the id the reader is asked with. */
+  function reloadable () {
+    const page = leavingPage(APP)
+    Object.assign(page.tab, { id: 7 })
+    return page
+  }
+
+  it('ends a read whose head is pending when the page reloads: the page is answered closed, the read is aborted and the place is freed', async () => {
+    const { broker } = await brokerWithGrant()
+    const { pageFetch, asked } = pending()
+    const page = reloadable()
+    const open = ask(broker, page.event, fakeMultiTransport(), pageFetch, { input: 'example.com' }, 'r1', 60_000)
+    await settle()
+    expect(asked[0]?.signal.aborted).toBe(false)
+
+    page.navigate()
+
+    expect(await open).toMatchObject({ id: 'r1', ok: false, code: 'closed' })
+    await settle()
+    expect(asked[0]?.signal.aborted).toBe(true)
+    expect(await placesLeft(broker)).toBe(LIMITS.concurrentFetches)
+  })
+
+  it('ends a body that is streaming when the page reloads, whether or not its port is reported closed: the read is aborted, the port closed and the place freed', async () => {
+    const { broker } = await brokerWithGrant()
+    const transport = fakeMultiTransport()
+    const live = liveBody()
+    const { pageFetch, abort } = answering(live.body)
+    const page = reloadable()
+    await ask(broker, page.event, transport, pageFetch)
+    const port = transport.pairs[0]?.port1
+    live.push(CHUNK)
+    await settle()
+    expect(abort).not.toHaveBeenCalled()
+    expect(await placesLeft(broker)).toBe(LIMITS.concurrentFetches - 1)
+
+    page.navigate()
+    await settle()
+
+    expect(abort).toHaveBeenCalledTimes(1)
+    expect(port?.isClosed()).toBe(true)
+    expect(await placesLeft(broker)).toBe(LIMITS.concurrentFetches)
+    // The page that read it is gone: nothing more is sent to it.
+    expect(port?.sent).toHaveLength(1)
+  })
+
+  it('keeps a body that streams through a hash change, which leaves the document where it is', async () => {
+    const { broker } = await brokerWithGrant()
+    const transport = fakeMultiTransport()
+    const { pageFetch, abort } = answering(liveBody().body)
+    const page = reloadable()
+    await ask(broker, page.event, transport, pageFetch)
+
+    page.navigateInPage()
+    await settle()
+
+    expect(abort).not.toHaveBeenCalled()
+    expect(transport.pairs[0]?.port1.isClosed()).toBe(false)
+    expect(await placesLeft(broker)).toBe(LIMITS.concurrentFetches - 1)
+  })
+
+  it('keeps the body of a page that is still there when another tab reloads', async () => {
+    const { broker } = await brokerWithGrant()
+    const transport = fakeMultiTransport()
+    const { pageFetch, abort } = answering(liveBody().body)
+    await ask(broker, reloadable().event, transport, pageFetch)
+
+    reloadable().navigate()
+    await settle()
+
+    expect(abort).not.toHaveBeenCalled()
+    expect(await placesLeft(broker)).toBe(LIMITS.concurrentFetches - 1)
   })
 })

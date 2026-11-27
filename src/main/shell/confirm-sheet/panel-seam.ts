@@ -36,6 +36,8 @@ export interface PanelHooks {
    * resolves to the id of the one the person connected, or null. At most one strip is open per sheet; a second asked while it is open is cancelled.
    */
   readonly chooseDevice: (spec: DeviceChoice) => Promise<string | null>
+  /** The browser has answered the panel's camera request (true), or the camera ended with the panel (false): the band over the panel says so, in the shell's own words. */
+  readonly camera: (on: boolean) => void
   readonly key: () => void
   /** The keyboard goes back to the sheet's own frame. */
   readonly leave: () => void
@@ -74,7 +76,7 @@ export interface ResolvedPanel {
 }
 
 export interface ConfirmPanelSource {
-  /** The panel for `body`, or null: not an Account of the registry, off, its page not held, or its origin holds what an Account's origin may not. The sheet then draws the shell's own body. */
+  /** The panel for `body`, or null: not an Account of the registry, off, its page not held, or its origin holds what an Account's origin may not. The sheet then draws the body without a panel. */
   readonly resolve: (body: { readonly origin: string, readonly path: string }) => ResolvedPanel | null
 }
 

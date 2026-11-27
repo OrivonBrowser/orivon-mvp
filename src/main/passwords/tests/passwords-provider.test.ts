@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { topLevel } from '../../../standards/call-context.js'
+import type { CallScope } from '../../../wallet/account.js'
 import { createUseCapability } from '../../../broker/capabilities/use.js'
 import { CodeGrantLedger } from '../../../broker/grants/code-grant-ledger.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
@@ -69,6 +70,47 @@ describe('only the browser\'s own password code may call PASSWORD_0_1', () => {
     })
     await rig.standards.router.callInternal('internal:browser', 'IPFS_0_1', 'get', ['bafy'], {}).catch(() => undefined)
     expect(seen).toEqual(['denied'])
+  })
+})
+
+describe('a question put to a vault Account ends with the call that asked it', () => {
+  /** A vault Account that never answers, and remembers the scope of each question it was asked. */
+  function silentVault (): VaultAccountRef & { readonly scopes: Array<CallScope | undefined> } {
+    const scopes: Array<CallScope | undefined> = []
+    return { ...thirdParty(() => []), scopes, provider: { accountOperate: async (_id, _request, scope) => { scopes.push(scope); return await new Promise(() => {}) } } }
+  }
+  const settle = async (): Promise<void> => { for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => { setTimeout(resolve, 0) }) }
+
+  it('is ended when the call is, so a page that left holds no place among the calls in flight', async () => {
+    const rig = vaultCodeRig()
+    const vault = silentVault()
+    rig.refs.push(vault)
+    const left = new AbortController()
+    const pending = rig.standards.router.callInternal(PASSWORDS_PRINCIPAL, PASSWORDS_CODE, 'reveal', [accountHandle(vault), SITE, 'b1'], { signal: left.signal }).catch((error: unknown) => (error as { code: string }).code)
+    await settle()
+    expect(vault.scopes).toHaveLength(1)
+    expect(vault.scopes[0]?.signal?.aborted).toBe(false)
+    left.abort()
+    expect(await pending).toBe('closed')
+    expect(vault.scopes[0]?.signal?.aborted).toBe(true)
+  })
+
+  it('is ended for a vault the listing gave up on after LIST_WAIT_MS', async () => {
+    vi.useFakeTimers()
+    try {
+      const rig = vaultCodeRig()
+      const vault = silentVault()
+      rig.refs.push(vault)
+      const pending = call(PASSWORDS_PRINCIPAL, 'listForSite', [SITE], rig)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(vault.scopes).toHaveLength(1)
+      expect(vault.scopes[0]?.signal?.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(LIST_WAIT_MS + 1)
+      await pending
+      expect(vault.scopes[0]?.signal?.aborted).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 
@@ -270,6 +312,6 @@ describe('reveal stays bound to the origin the browser names', () => {
     const rig = vaultCodeRig()
     rig.refs[0] = { ...ref, provider: { accountOperate: operate } }
     await call(PASSWORDS_PRINCIPAL, 'listForSite', [SITE], rig)
-    expect(operate).toHaveBeenCalledWith(VAULT_ACCOUNT_ID, expect.objectContaining({ scheme: VAULT_SCHEME, payloadType: 'password-entry', path: '', context: {} }))
+    expect(operate).toHaveBeenCalledWith(VAULT_ACCOUNT_ID, expect.objectContaining({ scheme: VAULT_SCHEME, payloadType: 'password-entry', path: '', context: {} }), { signal: expect.any(AbortSignal) })
   })
 })

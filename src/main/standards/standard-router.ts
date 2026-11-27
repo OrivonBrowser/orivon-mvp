@@ -7,7 +7,7 @@ import { domainToASCII } from 'node:url'
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
-import { MAX_CALL_DEPTH, nested, topLevel, type CallContext } from '../../standards/call-context.js'
+import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, type CallContext } from '../../standards/call-context.js'
 import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { RoutedStream, UseCall } from '../../broker/use-contracts.js'
@@ -72,7 +72,8 @@ interface Declared {
   readonly moduleCode: string
   readonly group: string
   readonly keyed: boolean
-  readonly deadlineMs: number
+  /** The deadline the function declares; undefined for a function of an Account that declares none, which the browser sets no time for. */
+  readonly deadlineMs: number | undefined
   readonly spec: FunctionSpec
   /** The function streams its result. */
   readonly streams: boolean
@@ -139,7 +140,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     )
   }
 
-  /** Waits for `work`, the deadline or the end of interest, whichever comes first. */
+  /** Waits for `work`, the deadline or the end of interest, whichever comes first; a call with no deadline waits for the first and the last. */
   function settle (work: Promise<unknown>, context: CallContext, controller: AbortController, abandoned: AbortSignal): Promise<unknown> {
     return new Promise<unknown>((resolve, reject) => {
       const cleanup = (): void => {
@@ -152,7 +153,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         reject(fail(code, wordsFor(code)))
       }
       const onAbandoned = (): void => { stop('closed') }
-      const timer = setTimeout(() => { stop('timeout') }, Math.max(0, context.deadlineAt - now()))
+      const timer = armDeadline(context.deadlineAt, now(), () => { stop('timeout') })
       abandoned.addEventListener('abort', onAbandoned, { once: true })
       void work.then(
         (value) => { cleanup(); resolve(value) },
@@ -212,7 +213,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const kind = unreachable(error)
     // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
     // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears.
-    const late = (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= deadlineAt
+    // A call with no deadline has none to miss: its provider may take as long as the person at the Account's device does, and is never counted as failing for it.
+    const late = hasDeadline(deadlineAt) && (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= deadlineAt
     if (late && deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
     if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
     // A page may be told how to narrow a log query that cannot be answered, in the few words of `page-words.ts`; any other `limit` reads as every limit does.
@@ -267,7 +269,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
         })
-        const ended = hold(heldKey, work, context.deadlineAt)
+        const ended = hold(heldKey, work, context.deadlineAt, abandoned)
         watchers.get(context)?.(ended)
         let value: unknown
         try {
@@ -326,7 +328,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const { module, found, list, heldKey, heldLimit, metered } = admitted
     const started = now()
     const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)
-    const idleMs = Math.min(found.deadlineMs, USE_LIMITS.streamIdleMs)
+    const idleMs = Math.min(found.deadlineMs ?? USE_LIMITS.streamIdleMs, USE_LIMITS.streamIdleMs)
     const ticket = tracker?.start({
       caller: context.caller,
       ...(context.onBehalfOf === undefined ? {} : { onBehalfOf: context.onBehalfOf }),
@@ -355,7 +357,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           kindOf: unreachable,
           abandonedAs: () => abandonedAs(abandoned)
         })
-        hold(heldKey, session.finished, endAt) // orivon:floating-ok -- the promise only settles when the slot is freed and never rejects
+        hold(heldKey, session.finished, endAt, abandoned) // orivon:floating-ok -- the promise only settles when the slot is freed and never rejects
         let head: IteratorResult<unknown, unknown>
         try {
           head = await session.stream.next()
@@ -415,11 +417,15 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     stream: (call: UseCall, abandoned: AbortSignal) => routeStream(call.caller, call.code, call.fn, call.args, call, abandoned, false)
   }
 
-  /** The context of a call the browser's own code makes: a fresh chain, or one level inside the call `options.parent` is, with what is left of its time. */
+  /**
+   * The context of a call the browser's own code makes: a fresh chain, or one level inside the call `options.parent` is, with what is left of its time. A function that
+   * declares no deadline is ended by the signal of the call; a call that carries none is given the longest a call may take, so a caller that forgot it is bounded.
+   */
   function internalContext (principal: Principal, found: Declared, options: InternalCallOptions): CallContext {
     const started = now()
+    const unended = !found.streams && found.deadlineMs === undefined && options.signal === undefined
     if (options.parent === undefined) {
-      const context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane)
+      const context = topLevel(principal, started, unended ? USE_LIMITS.maxCallMs : found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane)
       if (options.progress !== undefined) lines.set(context, options.progress)
       if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
@@ -428,7 +434,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (parent === undefined) throw fail('invalid', wordsFor('invalid'))
     const next = nested(parent, principal, started)
     if (!next.ok) throw fail(next.code, wordsFor(next.code))
-    const own = found.streams ? USE_LIMITS.maxStreamMs : Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)
+    const own = found.streams ? USE_LIMITS.maxStreamMs : found.deadlineMs === undefined ? unended ? USE_LIMITS.maxCallMs : NO_DEADLINE : Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)
     const context = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + own) }
     if (options.onWork !== undefined) watchers.set(context, options.onWork)
     return context

@@ -5,7 +5,7 @@
 // notes for the rest of this split.
 
 import { ipcRenderer } from 'electron'
-import { CONTROL_CHANNEL } from '../../main/channels.js'
+import { CONTROL_CHANNEL, NO_BUDGET } from '../../main/channels.js'
 import { LIMITS, USE_LIMITS } from '../../contracts/index.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
@@ -76,14 +76,15 @@ export const TIMEOUT_MS = {
    */
   trust: 60_000,
   /**
-   * use.request: the question about a standard, a person's decision like `grant`'s. Neither has a deadline below it in the
-   * broker, so each budget is itself the bound; this one is kept above `grant` so a standard's question never gets less
-   * time than a capability's.
+   * use.request: the question about a standard. It ends when the person answers it or the page leaves, so the page sets no clock of its own
+   * (`NO_BUDGET`, ../../main/channels.ts).
    */
-  useAsk: 130_000,
+  useAsk: NO_BUDGET,
   /**
-   * use.call. Must exceed USE_LIMITS.maxCallMs (60 s), the latest deadline the broker sets for a handle call, so the
-   * broker's own `timeout` reaches the page and not this one.
+   * use.call of a function that declares a deadline. Must exceed USE_LIMITS.maxCallMs (60 s), the latest deadline the broker sets for a
+   * handle call, so the broker's own `timeout` reaches the page and not this one. A function that declares none, an Account's, which
+   * waits for a person, carries `NO_BUDGET` instead (./use.ts's `useCallBridge`): the page cannot lengthen a deadline by sending none,
+   * because the broker applies the function's own whatever the envelope says.
    */
   useCall: 65_000,
   /**
@@ -98,10 +99,10 @@ export const TIMEOUT_MS = {
    */
   fetch: LIMITS.fetchHeadMs + 5_000,
   /**
-   * pay.request: the question about the site's right to ask for payments, a person's decision like `useAsk`'s, then an answer as soon as the
-   * payment has an id; the sheet is read through `payStatus`, never waited for here. Kept at `useAsk`'s budget.
+   * pay.request: the question about the site's right to ask for payments, then an answer as soon as the payment has an id; the sheet is
+   * read through `payStatus`, never waited for here. The question ends when the person answers it or the page leaves (`NO_BUDGET`).
    */
-  payAsk: 130_000,
+  payAsk: NO_BUDGET,
   /**
    * integrations.install: the read of the package's files, then the sheet the person answers, which has no deadline below it in the browser (a sheet left
    * open ends when the call is abandoned). Kept above `useAsk`, so a person who reads the sheet for two minutes still gets the answer they gave.
@@ -113,19 +114,13 @@ export const TIMEOUT_MS = {
    */
   payStatus: 30_000,
   /**
-   * compat.*: one request of a wallet shim (`window.ethereum`, `window.nostr`), which can ask the person a question (`useAsk`),
-   * then a signature (`useCall`'s 60 s) and, for Ethereum, the broadcast (30 s). A `window.nostr` request that joins an open
-   * question can need two questions (the one it waited for, then its own) and a signature. Must exceed the larger sum, so the
-   * main process's own answer reaches the page and a slow confirmation is never reported as a timeout that a client then
-   * retries into a second sheet.
+   * compat.*: one request of a wallet shim (`window.ethereum`, `window.bitcoin`, `window.nostr`). It can ask the person a question, then a
+   * signature, then broadcast, and each of those waits for a person or an Account, so the page sets no clock of its own (`NO_BUDGET`): the
+   * request ends when the wallet answers, the person cancels, or the page leaves. Whatever the request reads has the deadline of the
+   * function that reads it.
    */
-  compat: 340_000,
-  /**
-   * compat.bitcoin: one request of the Bitcoin provider. The longest, sendTransfer, can ask the person a question (`useAsk`, 130 s), read
-   * the person's coins (20 s) and the fee rates (10 s), build the payment (60 s), sign it (`useCall`'s 60 s) and broadcast it (30 s). Must exceed
-   * all of them together, for the reason `compat` does.
-   */
-  compatBitcoin: 330_000,
+  compat: NO_BUDGET,
+  compatBitcoin: NO_BUDGET,
   /**
    * compat.awaitEvent: ../ethereum.ts's long poll. Main ends each wait after 25 s by its own clock (`EVENT_WAIT_MS`), so this
    * budget is always the later of the two and the answer is main's own, null for "none yet", as for `openUrl`.
@@ -151,9 +146,12 @@ function isCloneFailure (error: unknown): error is Error {
  */
 async function raceTimeout<T> (promise: Promise<ResponseEnvelope<T>>, timeoutMs: number, method: string): Promise<ResponseEnvelope<T>> {
   return await new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      resolve({ id: '', ok: false, code: 'timeout', message: `control call exceeded its ${timeoutMs}ms budget` })
-    }, timeoutMs)
+    // `NO_BUDGET` arms nothing: a timer given `Infinity` fires at once.
+    const timer = Number.isFinite(timeoutMs)
+      ? setTimeout(() => {
+        resolve({ id: '', ok: false, code: 'timeout', message: `control call exceeded its ${timeoutMs}ms budget` })
+      }, timeoutMs)
+      : undefined
     promise.then(
       (value) => { clearTimeout(timer); resolve(value) },
       (error: unknown) => {

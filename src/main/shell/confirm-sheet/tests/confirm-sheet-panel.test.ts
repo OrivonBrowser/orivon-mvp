@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GUARD_MS } from '../../question/question-spec.js'
 import { MIN_SECOND_PRESS_MS } from '../confirm-gate.js'
-import { PANEL_SHEET_HEIGHT, PANEL_SHEET_WIDTH, SETUP_TOP_PX } from '../panel-layout.js'
+import { PANEL_SHEET_HEIGHT, PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_WIDTH, SETUP_TOP_PX } from '../panel-layout.js'
 import { setConfirmPanelSource } from '../panel-seam.js'
 import type { OpenedPanel, PanelBox, PanelOpening } from '../panel-seam.js'
 import type { ConfirmSpec } from '../confirm-spec.js'
@@ -22,6 +22,9 @@ const REPORT = (id: string): unknown => ({ type: 'frame', id, rect: { x: 18, y: 
 
 interface Opened { opening: PanelOpening, panel: OpenedPanel & { closed: number, lifted: number } }
 
+/** The window's content height that leaves the sheet exactly `height` (the chrome and the host's margin are in it). */
+const contentFor = (height: number): number => height + 104 + 16
+
 function setup (room = true, spec: ConfirmSpec = WITH_PANEL) {
   const opened: Opened[] = []
   setConfirmPanelSource({
@@ -34,7 +37,8 @@ function setup (room = true, spec: ConfirmSpec = WITH_PANEL) {
       }
     })
   })
-  const base = Object.assign(new EventEmitter(), { getContentSize: () => [1200, room ? 800 : 500] })
+  const size = { content: room ? contentFor(PANEL_SHEET_HEIGHT) : 500 }
+  const base = Object.assign(new EventEmitter(), { getContentSize: () => [1200, size.content] })
   const window = { window: base, chromeHeight: () => 104, overlays: { send: () => {} } }
   const closes: number[] = []
   const sent: Array<{ type?: string }> = []
@@ -45,7 +49,7 @@ function setup (room = true, spec: ConfirmSpec = WITH_PANEL) {
   } as never)
   const id = holdConfirmation(window as never, spec, (answer) => { answers.push(answer) })
   const view = handler.show?.({ id }) as { body: { kind: string }, panel?: { name: string } } | undefined
-  return { handler, id, view, opened, closes, answers, focused, sent }
+  return { handler, id, view, opened, closes, answers, focused, sent, size }
 }
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => { setTimeout(resolve, 0) }) }
@@ -65,7 +69,7 @@ describe('the sheet with an Account\'s panel in its body', () => {
     expect(opened[0]?.opening.context).toEqual({ code: WITH_PANEL.code, facts: WITH_PANEL.facts, operationId: id })
   })
 
-  it('draws the shell\'s own body, and opens nothing, when the window has no room for the full sheet', async () => {
+  it('draws the shell\'s own body, and opens nothing, when the window has no room for the least sheet', async () => {
     const { handler, id, view, opened } = setup(false)
     expect(view?.body.kind).toBe('shell')
     expect(view?.panel).toBeUndefined()
@@ -99,7 +103,7 @@ describe('the sheet with an Account\'s panel in its body', () => {
     opened[0]?.opening.hooks.reject('no')
     expect(answers).toEqual(['reject'])
     expect(closes).toHaveLength(1)
-    expect(Object.keys(opened[0]?.opening.hooks ?? {}).sort()).toEqual(['chooseDevice', 'height', 'key', 'leave', 'reject'])
+    expect(Object.keys(opened[0]?.opening.hooks ?? {}).sort()).toEqual(['camera', 'chooseDevice', 'height', 'key', 'leave', 'reject'])
   })
 
   it('gives the keyboard to the sheet\'s own page when the person leaves the panel', async () => {
@@ -124,6 +128,62 @@ describe('the sheet with an Account\'s panel in its body', () => {
     clock.at += GUARD_MS
     handler.request({ type: 'press', id, button: 'reject' })
     expect(answers).toEqual(['reject'])
+  })
+})
+
+describe('the height of the sheet that carries a panel', () => {
+  const heightOf = (view: unknown): number | undefined => (view as { panel?: { height: number } } | undefined)?.panel?.height
+
+  it('is handed to the page as the window leaves it, from 600 up to 820, in a signature and in a setup', () => {
+    for (const spec of [WITH_PANEL, SETUP]) {
+      const least = setup(true, spec)
+      expect(heightOf(least.view)).toBe(PANEL_SHEET_HEIGHT)
+      for (const [height, expected] of [[700, 700], [PANEL_SHEET_MAX_HEIGHT, PANEL_SHEET_MAX_HEIGHT], [1200, PANEL_SHEET_MAX_HEIGHT]] as const) {
+        const tall = setup(true, spec)
+        tall.size.content = contentFor(height)
+        const shown = tall.handler.show?.({ id: tall.id })
+        expect(heightOf(shown)).toBe(expected)
+      }
+    }
+  })
+
+  it('is told to the page when a resize changes it while the sheet is open, once per change, and not for a window that only moved', async () => {
+    const { handler, id, size, sent } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    const heights = (): Array<unknown> => sent.filter((message) => message.type === 'panel-height')
+    handler.moved?.()
+    expect(heights()).toEqual([])
+    size.content = contentFor(PANEL_SHEET_MAX_HEIGHT)
+    handler.moved?.()
+    expect(heights()).toEqual([{ type: 'panel-height', id, height: PANEL_SHEET_MAX_HEIGHT }])
+    handler.moved?.()
+    expect(heights()).toHaveLength(1)
+    size.content = contentFor(700)
+    handler.moved?.()
+    expect(heights()).toEqual([{ type: 'panel-height', id, height: PANEL_SHEET_MAX_HEIGHT }, { type: 'panel-height', id, height: 700 }])
+  })
+
+  it('is the shell\'s body again, with nothing told of a height, when the window shrinks under the least', async () => {
+    const { handler, id, size, sent } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    size.content = 500
+    handler.moved?.()
+    expect(sent.some((message) => message.type === 'no-panel')).toBe(true)
+    expect(sent.some((message) => message.type === 'panel-height')).toBe(false)
+  })
+
+  it('is told of no sheet that is over', async () => {
+    const { handler, id, size, sent } = setup()
+    handler.request(REPORT(id))
+    await settle()
+    handler.closed?.('request')
+    size.content = contentFor(PANEL_SHEET_MAX_HEIGHT)
+    handler.moved?.()
+    expect(sent.some((message) => message.type === 'panel-height')).toBe(false)
   })
 })
 
@@ -175,6 +235,31 @@ describe('the sheet with an Account\'s panel opened to set the Account up', () =
     void opened[0]?.opening.hooks.chooseDevice({ name: 'Ledger', items: [{ id: '0', title: 'Nano X', sub: 'USB' }] }) // orivon:floating-ok -- the test ends the sheet
     expect(sent.some((message) => message.type === 'strip')).toBe(true)
     handler.closed?.('request')
+  })
+})
+
+describe('the camera a panel turns on', () => {
+  it('is sent to the page under the id of the sheet on screen, on and off, in a signature and in a setup', async () => {
+    for (const spec of [WITH_PANEL, SETUP]) {
+      const { handler, id, opened, sent } = setup(true, spec)
+      handler.request({ type: 'drawn', id })
+      handler.request(REPORT(id))
+      await settle()
+      opened[0]?.opening.hooks.camera(true)
+      opened[0]?.opening.hooks.camera(false)
+      expect(sent.filter((message) => message.type === 'camera')).toEqual([{ type: 'camera', id, on: true }, { type: 'camera', id, on: false }])
+      handler.closed?.('request')
+    }
+  })
+
+  it('is not sent once the sheet is over, so a panel that ends late tells nobody', async () => {
+    const { handler, id, opened, sent } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request(REPORT(id))
+    await settle()
+    handler.closed?.('request')
+    opened[0]?.opening.hooks.camera(true)
+    expect(sent.some((message) => message.type === 'camera')).toBe(false)
   })
 })
 

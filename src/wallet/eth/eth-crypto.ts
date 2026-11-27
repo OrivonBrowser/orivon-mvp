@@ -167,7 +167,7 @@ async function prepareOperation (operation: CryptoOperation, from: SigningSource
 }
 
 function recoveryOf (signature: Uint8Array, digest: Uint8Array, address: Uint8Array): { r: Uint8Array, s: Uint8Array, recovery: 0 | 1 } | null {
-  if (signature.length !== 64 && signature.length !== 65) return null
+  if (!(signature instanceof Uint8Array) || (signature.length !== 64 && signature.length !== 65)) return null
   const compact = signature.subarray(0, 64)
   const given = signature[64]
   const candidates: Array<0 | 1> = given === undefined ? [0, 1] : given === 0 || given === 27 ? [0] : given === 1 || given === 28 ? [1] : []
@@ -184,14 +184,26 @@ function recoveryOf (signature: Uint8Array, digest: Uint8Array, address: Uint8Ar
   return null
 }
 
+/** The parts of `signature` when it is the signature of `address` over the digest of a payload of `type`, which is the one check of an Account's answer to an Ethereum request. */
+function answerOf (type: string, payload: Uint8Array, address: string, signature: Uint8Array): { r: Uint8Array, s: Uint8Array, recovery: 0 | 1 } | null {
+  const signer = parseAddress(address)
+  const digest = ethDigest(type, payload)
+  return signer === null || digest === null ? null : recoveryOf(signature, digest, signer)
+}
+
+/**
+ * Whether an Account's answer to an Ethereum request is the signature of the request's payload by the address the request was prepared for: 64 or 65 bytes, low-S, and the signer it
+ * recovers is that address. The wallet asks it of every answer, whoever prepared the request, so an installed Crypto never sees an answer another key gave; this Crypto's `finish` asks the same.
+ */
+export function ethAnswerHolds (request: Pick<SignRequest, 'payloadType' | 'payload'>, address: string, signature: Uint8Array): boolean {
+  return answerOf(request.payloadType, request.payload, address, signature) !== null
+}
+
 async function finishOperation (operation: CryptoOperation, carry: PlainValue | undefined, signature: Uint8Array): Promise<FinishResult> {
   const type = Object.hasOwn(PAYLOAD_OF, operation.name) ? PAYLOAD_OF[operation.name] : undefined
   if (type === undefined) return refused('unsupported-operation')
   if (!isRecord(carry) || !(carry.payload instanceof Uint8Array) || typeof carry.address !== 'string') return refused('failed')
-  const address = parseAddress(carry.address)
-  const digest = ethDigest(type, carry.payload)
-  if (address === null || digest === null) return refused('failed')
-  const found = recoveryOf(signature, digest, address)
+  const found = answerOf(type, carry.payload, carry.address, signature)
   if (found === null) return refused('failed')
   if (type !== 'eth-transaction') {
     const out = new Uint8Array(65)

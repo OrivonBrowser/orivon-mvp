@@ -144,7 +144,6 @@
           "reason"
         ]
       },
-      "deadlineMs": 15000,
       "effect": "account"
     },
     "accountOperate": {
@@ -194,8 +193,20 @@
                   "chain",
                   "network"
                 ]
+              },
+              "ownIndexes": {
+                "kind": "array",
+                "items": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 2147483647
+                },
+                "maxItems": 100
               }
-            }
+            },
+            "optional": [
+              "ownIndexes"
+            ]
           }
         }
       ],
@@ -229,7 +240,110 @@
           "reason"
         ]
       },
-      "deadlineMs": 60000,
+      "effect": "account"
+    },
+    "accountOperateMany": {
+      "group": "operate",
+      "args": [
+        {
+          "name": "accountId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "requests",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "scheme": {
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "path": {
+                  "kind": "string",
+                  "maxLength": 1024
+                },
+                "payloadType": {
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "payload": {
+                  "kind": "bytes",
+                  "maxBytes": 262144
+                },
+                "context": {
+                  "kind": "object",
+                  "fields": {
+                    "chain": {
+                      "kind": "string",
+                      "maxLength": 64
+                    },
+                    "network": {
+                      "kind": "string",
+                      "maxLength": 64
+                    }
+                  },
+                  "optional": [
+                    "chain",
+                    "network"
+                  ]
+                },
+                "ownIndexes": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 2147483647
+                  },
+                  "maxItems": 100
+                }
+              },
+              "optional": [
+                "ownIndexes"
+              ]
+            },
+            "maxItems": 8
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ok": {
+            "kind": "boolean"
+          },
+          "signatures": {
+            "kind": "array",
+            "items": {
+              "kind": "bytes",
+              "maxBytes": 262144
+            },
+            "maxItems": 8
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "unknown-account",
+              "locked",
+              "needs-setup",
+              "unsupported",
+              "path-not-served",
+              "payload-too-large",
+              "rejected",
+              "not-removable",
+              "failed"
+            ]
+          }
+        },
+        "optional": [
+          "signatures",
+          "reason"
+        ]
+      },
       "effect": "account"
     },
     "accountCipher": {
@@ -317,12 +431,11 @@
           "reason"
         ]
       },
-      "deadlineMs": 30000,
       "effect": "account"
     }
   },
   "behaviour": {
-    "text": "accountTypes lists the kinds of account an Account holds. accountList lists its accounts, each with an id, a kind, a label it chose, when it was made, whether the person can recover it and whether it can be used now. accountGetKey answers the public key at a path of the key list its declaration names, in the form of its scheme (33 bytes compressed for ECDSA, 32 for Schnorr), or the reason it cannot. accountOperate answers the signature of a payload under the key at a path, over the digest the browser computes from the payload it sent, or the reason it will not sign. accountCipher answers the NIP-44 version 2 ciphertext or the plaintext of a message, with the conversation key computed inside the Account. An Account that lists no nip44-v2 capability still provides accountCipher, and answers unsupported. A key never leaves the Account. An answer that is not exactly what the declaration allows is dropped, and a signature that does not verify against the public key the browser first read for the path is refused and counted against the Account. Only the browser's wallet may call any of it.",
+    "text": "accountTypes lists the kinds of account an Account holds. accountList lists its accounts, each with an id, a kind, a label it chose, when it was made, whether the person can recover it and whether it can be used now. accountGetKey answers the public key at a path of the key list its declaration names, in the form of its scheme (33 bytes compressed for ECDSA, 32 for Schnorr), or the reason it cannot. accountOperate answers the signature of a payload under the key at a path, of the kind the payload type defines, or the reason it will not sign. A Bitcoin transaction may name ownIndexes: receive indexes of the account the path is in, beside the path's own, whose coins the transaction spends; the Account signs an input at one of them only after deriving the key there and finding that it is the one the input pays to. accountOperateMany asks for the signatures of several requests (at most 8, each as accountOperate takes it) in one call and answers one signature for each, in the order asked, or the reason it signed none: it is all or none, so an Account that cannot sign every request answers the reason and no signature. An Account does this for the requests a descriptor that lists sign-many serves; one with no sign-many still provides accountOperateMany and answers unsupported. accountCipher answers the NIP-44 version 2 ciphertext or the plaintext of a message, with the conversation key computed inside the Account. An Account that lists no nip44-v2 capability still provides accountCipher, and answers unsupported. A key never leaves the Account. An answer that is not exactly what the declaration allows is dropped. The browser's wallet checks each answer to accountOperate, and each signature of an accountOperateMany, by the rules of its payload type, against the public keys the Account gave, before the person's confirmation closes; an answer that fails is refused and counted against the Account. Only the browser's wallet may call any of it.",
     "vectors": [
       {
         "fn": "accountGetKey",
@@ -337,6 +450,17 @@
       },
       {
         "fn": "accountOperate",
+        "args": [
+          "account",
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "accountOperateMany",
         "args": [
           "account",
           5

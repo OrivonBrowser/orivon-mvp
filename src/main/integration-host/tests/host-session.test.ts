@@ -6,8 +6,10 @@ import type { Session } from 'electron'
 import { webRequestOwnerFor } from '../../sessions/web-request-owner.js'
 import { hasOwnProxy } from '../../route/own-proxy.js'
 import { UNREACHABLE_PROXY } from '../../route/route-controller.js'
+import { bindIntegrationCamera } from '../../sessions/integration-camera.js'
 import { bindIntegrationHid } from '../../sessions/integration-hid.js'
 import type { IntegrationHid } from '../../sessions/integration-hid.js'
+import { servePanel } from '../hid-panel-route.js'
 import { clearHostPartition, clearHostStorage, confineHostSession, openHostSession, SEAL_ORDER } from '../host-session.js'
 import { hostPartition } from '../host-partition.js'
 import { INDEX, pinInto, pinned } from './pinned-bundle.js'
@@ -32,6 +34,8 @@ interface Fake {
   /** The device and `hid` check handlers in the order the session was given them: the denying ones first. */
   readonly deviceHandlers: Array<(details: unknown) => boolean>
   readonly checkHandlers: Array<(contents: unknown, permission: string, origin: string, details: unknown) => boolean>
+  /** The permission request handlers in the order the session was given them. */
+  readonly requestHandlers: Array<(contents: unknown, permission: string, callback: (allowed: boolean) => void, details: unknown) => void>
   /** The listeners `on` was given for the events the fake does not fire by itself. */
   readonly listeners: Map<string, Array<(...args: unknown[]) => void>>
 }
@@ -49,6 +53,7 @@ function fakeSession (): Fake {
     answers: [DISCARD],
     deviceHandlers: [],
     checkHandlers: [],
+    requestHandlers: [],
     listeners: new Map(),
     listener: () => before!,
     ownAtFirstProxy: () => ownAtFirstProxy,
@@ -57,7 +62,7 @@ function fakeSession (): Fake {
   const target = {
     setDevicePermissionHandler: vi.fn((handler: (details: unknown) => boolean) => { fake.deviceHandlers.push(handler); calls.push(`device:${String(handler({ deviceType: 'usb', origin: '', device: {} }))}`) }),
     setPermissionCheckHandler: vi.fn((handler: (contents: unknown, permission: string, origin: string, details: unknown) => boolean) => { fake.checkHandlers.push(handler); calls.push(`check:${String(handler(undefined, 'media', '', {}))}`) }),
-    setPermissionRequestHandler: vi.fn((handler: (a: unknown, b: unknown, callback: (allowed: boolean) => void) => void) => { handler(undefined, 'media', (allowed) => { calls.push(`request:${String(allowed)}`) }) }),
+    setPermissionRequestHandler: vi.fn((handler: Fake['requestHandlers'][number]) => { fake.requestHandlers.push(handler); handler(undefined, 'media', (allowed) => { calls.push(`request:${String(allowed)}`) }, undefined) }),
     removeAllListeners: vi.fn((event: string) => { calls.push(`removeAll:${event}`) }),
     on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
       if (event === 'will-download') listener({ preventDefault: () => { calls.push(`${event}:prevented`) } })
@@ -203,6 +208,74 @@ describe('openHostSession', () => {
       fake.listeners.get('select-hid-device')![0]!({ preventDefault: () => { prevented += 1 } }, { frame: null, deviceList: [] }, (id: string) => { answers.push(id) })
       expect(prevented).toBe(1)
       expect(answers).toEqual([''])
+    })
+  })
+
+  describe('the camera of an installed integration\'s panel', () => {
+    const PRINCIPAL = 'integration:https://offer.example#node'
+    afterEach(() => { bindIntegrationCamera(undefined) })
+
+    async function installed (fake: Fake, kind: 'installed' | 'on-the-fly' = 'installed'): Promise<void> {
+      electron.fromPartition.mockReturnValue(fake.session)
+      const { storage, bundleHash } = await pinned(ORIGIN)
+      await openHostSession({ origin: ORIGIN, declarationId: 'node', kind, source: { storage, bundleHash }, tunnelOf: held })
+    }
+    const servedPanel = (): { readonly contents: unknown, readonly told: () => number } => {
+      let told = 0
+      const contents = { isDestroyed: () => false }
+      servePanel(contents as never, { placed: () => true, cameraOn: () => { told += 1 } })
+      return { contents, told: () => told }
+    }
+    const asks = (fake: Fake, contents: unknown, details: unknown): boolean[] => {
+      const answers: boolean[] = []
+      fake.requestHandlers.at(-1)!(contents, 'media', (allowed) => { answers.push(allowed) }, details)
+      return answers
+    }
+    const video = { isMainFrame: true, requestingUrl: `${ORIGIN}/panel.html`, mediaTypes: ['video'] }
+
+    it('answers video to the top frame of a served panel while the record holds the grant, and tells the panel', async () => {
+      bindIntegrationCamera({ mayUse: (principal) => principal === PRINCIPAL })
+      const fake = fakeSession()
+      await installed(fake)
+      const panel = servedPanel()
+      expect(asks(fake, panel.contents, video)).toEqual([true])
+      expect(panel.told()).toBe(1)
+      expect(fake.checkHandlers.at(-1)!(panel.contents, 'media', ORIGIN, { isMainFrame: true, mediaType: 'video', securityOrigin: ORIGIN })).toBe(true)
+    })
+
+    it('refuses the microphone, the screen and every other permission, the hidden host, and an integration the record does not give the camera', async () => {
+      const fake = fakeSession()
+      bindIntegrationCamera({ mayUse: () => true })
+      await installed(fake)
+      const panel = servedPanel()
+      expect(asks(fake, panel.contents, { ...video, mediaTypes: ['video', 'audio'] })).toEqual([false])
+      expect(asks(fake, panel.contents, { ...video, mediaTypes: [] })).toEqual([false])
+      expect(asks(fake, { isDestroyed: () => false }, video)).toEqual([false])
+      const answers: boolean[] = []
+      for (const permission of ['display-capture', 'geolocation', 'notifications', 'hid']) fake.requestHandlers.at(-1)!(panel.contents, permission, (allowed) => { answers.push(allowed) }, video)
+      expect(answers).toEqual([false, false, false, false])
+      for (const permission of ['display-capture', 'geolocation', 'notifications']) expect(fake.checkHandlers.at(-1)!(panel.contents, permission, ORIGIN, { isMainFrame: true, mediaType: 'video' }), permission).toBe(false)
+      expect(fake.checkHandlers.at(-1)!(panel.contents, 'media', ORIGIN, { isMainFrame: true, mediaType: 'audio' })).toBe(false)
+      bindIntegrationCamera({ mayUse: () => false })
+      expect(asks(fake, panel.contents, video)).toEqual([false])
+      bindIntegrationCamera(undefined)
+      expect(asks(fake, panel.contents, video)).toEqual([false])
+    })
+
+    it('answers no when the record cannot be read, and leaves the session of an integration the site brought for itself denying everything', async () => {
+      bindIntegrationCamera({ mayUse: () => { throw new Error('the record is gone') } })
+      const fake = fakeSession()
+      await installed(fake)
+      const panel = servedPanel()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      expect(asks(fake, panel.contents, video)).toEqual([false])
+      expect(fake.checkHandlers.at(-1)!(panel.contents, 'media', ORIGIN, { isMainFrame: true, mediaType: 'video' })).toBe(false)
+      const brought = fakeSession()
+      bindIntegrationCamera({ mayUse: () => true })
+      await installed(brought, 'on-the-fly')
+      expect(brought.requestHandlers).toHaveLength(1)
+      expect(brought.checkHandlers).toHaveLength(1)
+      expect(asks(brought, panel.contents, video)).toEqual([false])
     })
   })
 

@@ -161,14 +161,26 @@ describe('app.requestGrant builds a DialogCaller from the real sending frame', (
     expect(caller()?.stillOn(APP)).toBe(true)
   })
 
-  it('stillOn(origin) is false once the sender is destroyed', async () => {
+  it('stillOn(origin) is false once the sender is destroyed, read live by the dialog that outlives the call', async () => {
+    const { ctx, caller } = fakeCtxCapturingCaller()
+    const event: ControlEvent = frameFor(APP)
+
+    await handleControlRequest(stubBroker([]), event, envelope('app.requestGrant', { capability: 'fs' }), undefined, undefined, ctx)
+    expect(caller()?.stillOn(APP)).toBe(true)
+    event.sender.isDestroyed = () => true
+
+    expect(caller()?.stillOn(APP)).toBe(false)
+  })
+
+  it('never reaches the dialog for a sender that is already destroyed: the page that asked is gone', async () => {
     const { ctx, caller } = fakeCtxCapturingCaller()
     const event: ControlEvent = frameFor(APP)
     const destroyedEvent: ControlEvent = { ...event, sender: { ...event.sender, isDestroyed: () => true } }
 
-    await handleControlRequest(stubBroker([]), destroyedEvent, envelope('app.requestGrant', { capability: 'fs' }), undefined, undefined, ctx)
+    const response = await handleControlRequest(stubBroker([]), destroyedEvent, envelope('app.requestGrant', { capability: 'fs' }), undefined, undefined, ctx)
 
-    expect(caller()?.stillOn(APP)).toBe(false)
+    expect(response).toMatchObject({ ok: false, code: 'closed' })
+    expect(caller()).toBeUndefined()
   })
 
   it('stillOn(origin) is false for an origin other than the one the sender\'s top frame is now on -- read LIVE, not captured', async () => {

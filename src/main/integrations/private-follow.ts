@@ -1,6 +1,6 @@
 // A private session's integrations are copies of the opening profile's, taken once. This keeps them from outliving what the person does
 // to the originals in the meantime, in one direction only: a copy ends when its source row is removed, switched off or no longer allowed
-// in private windows, and its USB grant ends when the source's does. A built-in standard's row follows the same way: the switch the person
+// in private windows, and its USB and camera grants end when the source's do. A built-in standard's row follows the same way: the switch the person
 // turns off in the profile is turned off here, because a standard that is off is served to no one and a window that kept it on would still
 // serve it. That edit is made in memory, so everything that reacts to the person's own switch reacts to it (the devices are forgotten, the
 // open panel closes, the host leaves). Nothing is ever given back: a source that was switched on again, or granted more, changes no copy.
@@ -12,7 +12,7 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { setState } from '../../integrations/registry-edit.js'
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { HID_GRANT_ID } from '../../standards/risk-table.js'
+import { CAMERA_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
 import { readStoredGrantsIfPresent } from './grant-store.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { readBuiltInChoicesIfPresent, readInstalledFileIfPresent } from './registry-store.js'
@@ -83,13 +83,14 @@ export function followProfile (options: PrivateFollowOptions): PrivateFollow | u
     switchOff(integrations.entries().filter((row) => row.builtIn && row.type === 'standard' && off.has(`${row.id}\n${row.key}`)))
   }
 
-  const endUsb = (principal: string): void => {
+  /** Switches the copy's grant `id` off, when it is on there. `what` names it in the log. */
+  const endGrant = (principal: string, id: string, what: string): void => {
     const record = integrations.grants.get(principal)
-    if (record === undefined || !record.grants.some((item) => item.id === HID_GRANT_ID && item.on)) return
+    if (record === undefined || !record.grants.some((item) => item.id === id && item.on)) return
     try {
-      integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === HID_GRANT_ID ? { ...item, on: false } : item) })
+      integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === id ? { ...item, on: false } : item) })
     } catch (error) {
-      log(`[private] the USB grant of ${principal} could not be ended here when its source's was: ${String(error)}`)
+      log(`[private] the ${what} grant of ${principal} could not be ended here when its source's was: ${String(error)}`)
     }
   }
 
@@ -109,10 +110,12 @@ export function followProfile (options: PrivateFollowOptions): PrivateFollow | u
         for (const principal of new Set(copies.map((entry) => entry.principal as string))) {
           const rows = source.entries.filter((entry) => entry.principal === principal)
           const gone = rows.every((entry) => entry.state === 'off' || !allowedInPrivateWindows(entry))
-          // A source that no longer holds the grant on has ended it, whether the row is off or an update dropped the row with the filters.
-          const usbOff = records !== undefined && !records.some((record) => record.principal === principal && record.grants.some((item) => item.id === HID_GRANT_ID && item.on))
           if (gone) switchOff(copies.filter((entry) => entry.principal === principal))
-          if (gone || usbOff) endUsb(principal)
+          // A source that no longer holds a grant on has ended it, whether the row is off or an update dropped the row with the filters or the camera.
+          for (const [id, what] of [[HID_GRANT_ID, 'USB'], [CAMERA_GRANT_ID, 'camera']] as const) {
+            const off = records !== undefined && !records.some((record) => record.principal === principal && record.grants.some((item) => item.id === id && item.on))
+            if (gone || off) endGrant(principal, id, what)
+          }
         }
       } catch (error) {
         log(`[private] the integrations this window was copied from could not be followed: ${String(error)}`)

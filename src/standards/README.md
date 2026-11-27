@@ -4,7 +4,7 @@
 type language its functions are described in (`type-spec.ts`), the risk floors no module may lower
 (`floors.ts`), the one rule that says what each mode of an AI agent does to a call, and the words each mode is drawn with, which the browser's gate and picker and the built-in agent both read (`agent-modes.ts`), and the one risk table that reads a capability grant, a code group or an integration's grant as a risk from 0 to 10 (`risk-table.ts`), the grammar and bounds of a server a `protocol` integration declares in `net`, and the id of the grant each becomes (`net-need.ts`), the section check of a WebAssembly decoder's limits (`wasm-limits.ts`), and the validator that reads a module that arrived as JSON and refuses what the core
 must not use (`validate-module.ts`, with `validate-decoder.ts` and `validate-support.ts`), the shape check of a call and
-its result and of the items and final value of a stream (`call-shape.ts`), the context a nested call carries (`call-context.ts`), the registry of
+its result and of the items and final value of a stream (`call-shape.ts`), the context a nested call carries, whose deadline is an infinite one for a call that has none, and the timer helper that arms nothing for it (`call-context.ts`), the registry of
 validated modules (`registry.ts`) and the conformance run (`conformance.ts`). A group that spends something of the person's may
 declare a `meter`: `validate-meter.ts` checks it against the functions it counts, and `meter.ts` reads what a call used and the most a request lets it use, its input included. It also holds
 Orivon's own modules as JSON files (`official/`, pinned by the hash of their canonical JSON, `canonical-json.ts`),

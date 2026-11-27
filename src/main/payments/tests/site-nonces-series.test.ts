@@ -1,18 +1,18 @@
 // An EthFS series takes its nonces through the door a site's own transaction uses, so it never signs at a nonce a payment holds and a payment never signs at one of its nonces.
 import { describe, expect, it, vi } from 'vitest'
 import { ETHFS_PRINCIPAL } from '../../../broker/policy/principal.js'
-import { USE_LIMITS } from '../../../contracts/standards.js'
 import { encodeUpload } from '../../../protocols/ethfs/encoding.js'
 import { FakeChain } from '../../../protocols/ethfs/tests/chain.test-helpers.js'
 import { planWrite, signable } from '../../../protocols/ethfs/write.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { isAddressHeld } from '../../standards/standard-router.js'
+import { AddressAwaitsAnswer } from '../../wallet/site-nonces.js'
 import type { SiteNonceRequest } from '../../wallet/site-nonces.js'
-import { codeOf, ETH_ADDRESS_0, SITE } from '../../wallet/tests/wallet-fixture.js'
+import { codeOf, ETH_ADDRESS_0, nextSheet, SITE } from '../../wallet/tests/wallet-fixture.js'
 import { PROBE_EVERY_MS } from '../executors/nonce-ledger.js'
 import { siteHoldOf } from '../payment-holds.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
-import { claimOf, KEY, nonceOf, pass, rawAt, site, txidOf, waits, world } from './site-nonces-rig.js'
+import { claimOf, KEY, later, nonceOf, pass, rawAt, requestTold, site, txidOf, waits, world } from './site-nonces-rig.js'
 import type { World } from './site-nonces-rig.js'
 
 /** A series of `files` files, two transactions each, as the EthFS node plans it. */
@@ -85,6 +85,24 @@ describe('a series among the payments of its address', () => {
     for (const raw of raws) { sent(w, raw, 'sent'); w.pool(raw) }
     await paying
     expect(floor).toBe(11)
+  })
+
+  it('is told to a payment as a request the person has not answered while its sheet is open, and as one being signed by the Account once the person confirmed it', async () => {
+    const w = await world(7)
+    const { account } = w.fixture
+    w.fixture.operate.mockRestore()
+    const original = account.accountOperate.bind(account)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    vi.spyOn(account, 'accountOperate').mockImplementation(async (...args) => { await gate; return await original(...args) })
+    const asking = ask(w, await series(1))
+    const sheet = await nextSheet(w.fixture)
+    expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false })
+    sheet.answer('confirm')
+    await later(40)
+    expect(await requestTold(w.payment())).toEqual({ origin: SITE, elsewhere: false, signing: true })
+    release()
+    expect((await asking as Uint8Array[]).map(nonceOf)).toEqual([7, 8])
   })
 
   it('leaves nothing held or taken when the person rejects it, when the sheet closes, and when a member is refused', async () => {
@@ -241,12 +259,18 @@ describe('a site\'s own transaction beside a series', () => {
     expect(w.fixture.sheets).toHaveLength(sheets + 1)
   })
 
-  it('makes a series wait for a transaction of the site whose sheet is open, and end with the limit', async () => {
+  it('ends a series at once, with the limit and the words of a request that waits for the person, when a transaction of the site has its sheet open', async () => {
     const w = await world(7)
     const signing = w.send()
     await waits(signing)
     w.fixture.auto.answer = 'confirm'
-    expect(await codeOf(ask(w, await series(1), 800))).toBe('limit')
+    const began = Date.now()
+    const ended = await ask(w, await series(1), 60_000).then(() => undefined, (error: unknown) => error)
+    expect((ended as { code?: string }).code).toBe('limit')
+    expect((ended as Error).message).toContain('waiting for the person')
+    expect(isAddressHeld(ended)).toBe(true)
+    expect(Date.now() - began).toBeLessThan(5_000)
+    expect(w.fixture.operate).not.toHaveBeenCalled()
     w.fixture.sheets[0]?.answer('reject')
     await signing.catch(() => undefined)
   })
@@ -351,12 +375,11 @@ describe('the room the door keeps when uploads follow one another on other addre
 })
 
 describe('how long a site can take to sign', () => {
-  it('is less than the time the door holds an address for a sheet, since a series member that is not signed yet is held for that long alone', () => {
+  it('is not bounded by the standard, which gives the functions that sign no deadline: the time the door holds an address for a sheet is not set against one', () => {
     const eth = OFFICIAL_MODULES.find((module) => module.code === 'ETH_0_1')
     for (const fn of ['signTransaction', 'signTransactions']) {
-      const allowed = eth?.functions[fn]?.deadlineMs
-      expect(allowed, fn).toBeDefined()
-      expect(Math.min(allowed ?? Infinity, USE_LIMITS.maxCallMs), fn).toBeLessThan(UNCONFIRMED_HOLD_MS)
+      expect(eth?.functions[fn], fn).toMatchObject({ effect: 'account' })
+      expect(eth?.functions[fn], fn).not.toHaveProperty('deadlineMs')
     }
   })
 })
@@ -377,15 +400,17 @@ describe('what a transaction of the site is told it waits for', () => {
     expect(await toldWhileWaiting(w)).toEqual(['series'])
   })
 
-  it('is a series from the first member that holds a nonce and has not been signed yet', async () => {
+  it('is a request nobody has answered while the first member that holds a nonce has not been signed yet: the person owes the series an answer, which no clock of the transaction counts', async () => {
     const w = await world(7)
     await w.door.claim(claimOf(ETH_ADDRESS_0, undefined, true))
-    expect(await toldWhileWaiting(w)).toEqual(['series'])
+    expect(await toldWhileWaiting(w)).toEqual(['request'])
+    await expect(w.door.claim(claimOf(ETH_ADDRESS_0, undefined, true))).rejects.toBeInstanceOf(AddressAwaitsAnswer)
   })
 
   it('is another transaction of a site that is not told over when no series holds the address, and a payment or a turn when only that does', async () => {
     const site = await world(7)
-    await site.door.claim(claimOf(ETH_ADDRESS_0))
+    const signed = await site.door.claim(claimOf(ETH_ADDRESS_0))
+    signed.signed(rawAt(signed.nonce))
     expect(await toldWhileWaiting(site)).toEqual(['site'])
     const payment = await world(7)
     payment.inFlight(7)

@@ -1,4 +1,4 @@
-// A small secp256k1 with BIP-340 Schnorr signatures on BigInt, for a fixture Account that keeps its keys in its own page. It is
+// A small secp256k1 with BIP-340 Schnorr signatures, ECDSA public keys and ECDSA signatures of a digest on BigInt, for a fixture Account that keeps its keys in its own page. It is
 // slow and not constant-time; a fixture holding a key that guards nothing needs neither. Nothing here is imported from the browser.
 (() => {
 const P = 2n ** 256n - 2n ** 32n - 977n
@@ -48,6 +48,12 @@ function schnorrPublicKey (secret) {
   return toBytes(multiply(toInt(secret), G)[0])
 }
 
+/** The compressed public key (33 bytes) of a 32-byte secret, as an ECDSA account hands it out. */
+function ecdsaPublicKey (secret) {
+  const [x, y] = multiply(toInt(secret), G)
+  return concat(Uint8Array.of(y % 2n === 0n ? 2 : 3), toBytes(x))
+}
+
 /** A BIP-340 signature of the 32-byte `message` with a 32-byte `secret`. */
 async function schnorrSign (message, secret) {
   let d = toInt(secret)
@@ -64,11 +70,29 @@ async function schnorrSign (message, secret) {
   return concat(rx, toBytes(mod(k + e * d, N)))
 }
 
+/** An ECDSA signature of a 32-byte `digest` with a 32-byte `secret`: low-S, 65 bytes (r, s, then the recovery id 0 or 1), the nonce derived from both so the same request gets the same answer. */
+async function ecdsaSign (digest, secret) {
+  const d = toInt(secret)
+  const z = toInt(digest)
+  for (let counter = 0; counter < 256; counter += 1) {
+    const k = mod(toInt(await sha256(secret, digest, Uint8Array.of(counter))), N - 1n) + 1n
+    const [rx, ry] = multiply(k, G)
+    const r = mod(rx, N)
+    if (r === 0n || rx >= N) continue
+    let s = mod(inverse(k, N) * (z + r * d), N)
+    if (s === 0n) continue
+    let recovery = ry % 2n === 0n ? 0 : 1
+    if (s > N / 2n) { s = N - s; recovery ^= 1 }
+    return concat(toBytes(r), toBytes(s), Uint8Array.of(recovery))
+  }
+  throw new Error('no nonce')
+}
+
 /** A secret derived from a fixed seed and a path, never zero and below the order of the curve. */
 async function secretFor (seed, path) {
   const secret = mod(toInt(await sha256(new TextEncoder().encode(`${seed}\n${path}`))), N - 1n) + 1n
   return toBytes(secret)
 }
 
-window.fixtureCurve = { schnorrPublicKey, schnorrSign, secretFor, sha256 }
+window.fixtureCurve = { ecdsaPublicKey, ecdsaSign, schnorrPublicKey, schnorrSign, secretFor, sha256 }
 })()

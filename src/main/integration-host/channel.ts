@@ -10,7 +10,7 @@ import { USE_LIMITS } from '../../contracts/index.js'
 import { ACCOUNT_CODE } from '../../integrations/dependency-graph.js'
 import { parseFromIntegration } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
-import { nested, topLevel } from '../../standards/call-context.js'
+import { NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { createAgentMembers, createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
@@ -161,8 +161,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
             return stream
           }
         }
-        timer = setTimeout(() => { cancel(failures.ended(held.what, 'timeout', DEADLINE_WORDS, 'the call took too long')) }, Math.max(0, request.deadlineAt - now()))
-        timer.unref?.()
+        // A call with no deadline has no timer: the asker leaving, the document answering and the host closing end it.
+        timer = armDeadline(request.deadlineAt, now(), () => { cancel(failures.ended(held.what, 'timeout', DEADLINE_WORDS, 'the call took too long')) })
+        timer?.unref?.()
         request.signal.addEventListener('abort', onAbandoned, { once: true })
         turn.start(() => {
           id = nextId++
@@ -249,7 +250,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     }
     if (measureClonedBytes(message.args, USE_LIMITS.callPayloadBytes) === null) throw fail('invalid', 'the arguments are not plain data within the size a call may have')
     if (!door.offers()?.includes(message.fn)) throw fail('invalid', 'not a function of this code')
-    const deadlineAt = serves?.deadlineAt ?? started + USE_LIMITS.maxCallMs
+    // Its own function's deadline bounds a call inside one that has none, and a call that serves no chain is held to the longest a call may take (the door refuses it).
+    const own = deps.deadlineMsOf(message.code, message.fn)
+    const deadlineAt = Math.min(serves?.deadlineAt ?? started + USE_LIMITS.maxCallMs, own === undefined ? NO_DEADLINE : started + own)
     const value = await untilEnded(deadlineAt - started, [closing.signal, parent?.ended.signal], async (stop) => await door.call({ fn: message.fn, args: message.args, serves, signal: stop }))
     if (!doors.checkResult(message.code, message.fn, value)) throw fail('unavailable', `${message.fn}: the answer did not have the shape the standard defines`)
     if (answerRuleBroken(message.code, message.fn, value)) throw fail('invalid', `${message.fn}: the answer must set exactly one of its fields`)
@@ -262,17 +265,19 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     // A request is nested only inside a call this host is answering now; a `serving` it was never sent is a call on its own behalf.
     const parent = message.serving === undefined ? undefined : pending.get(message.serving)
     const started = now()
-    let context = topLevel(principal, started, USE_LIMITS.maxCallMs)
+    let inside: CallContext | undefined
     let chainRoot: string | undefined
     if (parent !== undefined) {
       const next = nested(parent.serves, principal, started)
       if (!next.ok) throw fail(next.code, 'the call cannot be made inside this one')
       chainRoot = parent.serves.onBehalfOf ?? parent.serves.caller
-      context = { ...next.context, onBehalfOf: chainRoot }
+      inside = { ...next.context, onBehalfOf: chainRoot }
     }
     if (measureClonedBytes(message.args, USE_LIMITS.callPayloadBytes) === null) throw fail('invalid', 'the arguments are not plain data within the size a call may have')
     const args = withoutCcipRead(deps.moduleOf(message.code), message.fn, message.args)
     const authorization = doors.authorize(message.code, message.fn, args, chainRoot)
+    // A call on the integration's own behalf may last the longest a call may, and one to a function with no deadline as long as the Account takes.
+    const context = inside ?? topLevel(principal, started, hasDeadline(authorization.deadlineAt) ? USE_LIMITS.maxCallMs : undefined)
     const deadlineAt = Math.min(context.deadlineAt, authorization.deadlineAt)
     return { authorization, deadlineAt, limitAt: context.deadlineAt, parentEnded: parent?.ended.signal, chainRoot, routed: { ...context, deadlineAt, code: message.code, fn: message.fn, args: [...args] } }
   }
@@ -289,7 +294,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         // The host is offered the door, so it is told why a switched-off Account waits (a host that is not is refused `denied` below, as always); an answer the switch went off during is withheld.
         doors.requireStandardOn(message.code)
         // An AI agent's call of the Account's door meets the floors like any other: a plan first, then the Account's own sheet.
-        await agentSteps.ask(message, message.args, [], now() + USE_LIMITS.maxCallMs)
+        // The person's answer to the floors is bound as a call is, and by nothing for a function of an Account that declares no deadline.
+        await agentSteps.ask(message, message.args, [], deps.deadlineMsOf(message.code, message.fn) === undefined ? NO_DEADLINE : now() + USE_LIMITS.maxCallMs)
         const value = await callAccount(message, door)
         if (doors.standardOff(message.code)) throw fail('denied', 'this code is not granted to this caller')
         answer(message.id, { ok: true, value })

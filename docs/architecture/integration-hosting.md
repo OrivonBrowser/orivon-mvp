@@ -37,7 +37,7 @@ A host:
   loopback bypass taken away, checked with `resolveProxy` before the first load, so a preconnect, WebRTC over TCP or a lookup
   reaches nothing, the verifier and the local nodes included. WebRTC is limited to proxied UDP, so with the discard proxy it reaches nothing, the spellchecker is off with its dictionary
   address on the same dead port, and a service worker's script is refused.
-- **Shows nothing and asks nothing.** Navigation away, popups, dialogs (`print()` included, by the sandbox every answer carries, which also drops the page's opener policy, so a host is never cross-origin isolated), downloads, every permission and every device are refused.
+- **Shows nothing and asks nothing.** Navigation away, popups, dialogs (`print()` included, by the sandbox every answer carries, which also drops the page's opener policy, so a host is never cross-origin isolated), downloads, every permission and every device are refused, except what an installed Account holds a grant for (a USB device it was approved, and the camera for its panel alone: see Panels).
 - **Is never attributed to a site the person browses.** Its session is no site's session, so the site's grants and the control
   channel never reach it, and the shell's own windows, history, zoom and shortcuts never see its view.
 - **Starts empty.** Removing the integration ends its host and clears every kind of data its session holds, so a later integration
@@ -65,7 +65,8 @@ Which hosts run, and when:
   the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
   leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for
   every other call until that one ends. Calls that were in flight when a node stalled count as one missed deadline, and a refusal that
-  came well before the deadline counts for nothing. A host that struck out is started again when its strikes age out if its
+  came well before the deadline counts for nothing. A call that has no deadline, which a function of an Account may, never counts as a
+  missed one, whatever code it ends in. A host that struck out is started again when its strikes age out if its
   integration has Background execution, and a background host that did not start is tried again each minute. Switching Background
   execution off ends the host that ran under it. In an ordered
   group the next row answers; in an exclusive group the built-in does, or the call ends `unavailable`. The Health view and a card
@@ -88,7 +89,7 @@ Which hosts run, and when:
 A hosted integration may draw a page of its own inside the browser's window, such as the runner of a network node (`runner` in its
 declaration). A panel is never a tab and never its site's page. It is a view attached over the window,
 in the session of the integration's own host, loading a page of the pinned bundle that the host's handler answers. It therefore has
-the host's seal (the integration's origin only, the discard proxy, no permission, no device, no download) and its storage, and it
+the host's seal (the integration's origin only, the discard proxy, no permission, no device, no download; an installed Account's panel is the one exception, below) and its storage, and it
 reaches the hosted document of the same declaration through a `BroadcastChannel`, which is not a new surface. It has no
 `window.orivonIntegration`, cannot navigate or open a window, and is not counted as an open page of its site. Only the browser draws
 the frame around it and decides where the panel goes; a placement that is not whole pixels inside the window, or smaller than 64
@@ -116,6 +117,28 @@ be loaded in its session. When it declares a background instance it still has a 
 ("Running in the background", or "Failing" with the reason) over the words "This node runs as a component and has no page of its own". A
 component without a background instance offers no runner. A short window shrinks the sheet down to 320 pixels high; a window too short for
 a usable body hides the page and the sheet asks for a larger window. The sheet closes when the tab it covers navigates.
+
+### An Account's panel and the camera
+
+An installed Account may declare the camera (`camera` in its declaration, a grant of its own that the install question shows as a red
+row and the person can switch off on its page). A panel that an Account's sheet shows (a signature's, or the Account's setup) may then
+open the camera with `getUserMedia({ video })`, and only from that panel: the Account's hidden host holds the same grant and is still
+refused, because there is no sheet to say the camera is on. No question is asked when it opens, because the grant the person gave at
+install is the consent. The session answers a camera request or check yes only when all of these hold at that moment, each read again
+at every question and never remembered from an earlier one:
+
+- the session is an installed Account's and its record holds the camera grant now;
+- the question comes from the top frame of a panel that the sheet has placed and shows, so a frame inside the panel, a panel the
+  sheet has hidden or closed, and the hidden host are refused;
+- the request asks for video alone: any audio, the screen or an empty request refuses the whole request; and
+- the origin still leaves the Account a panel (it holds nothing an Account's origin may not).
+
+The band above the panel reads "Shown by <Account>" and, from the moment the browser answers the panel's camera request until the panel
+is closed or hidden, "Shown by <Account>, camera on". The words come from main, never from the panel's page, so the page cannot
+draw them away or forge them, and the camera words are a separate element that a long Account name cannot cut off. A panel the sheet
+hides while the camera is on is ended, so the line never says the camera is off while a track runs. Switching the row off closes an
+open panel and ends the host, as the USB row does, and a private window's copy follows the profile's. A request made before the sheet
+has placed the panel is refused: a panel asks on a press of its own or asks again.
 
 ### Sharing resources
 
@@ -155,7 +178,7 @@ checked against the module's shape:
 (context: { depth: number; deadlineAt: number; signal: AbortSignal; use: OrivonUse; progress: (detail: string, fraction?: number) => void }, ...args) => result
 ```
 
-`depth` is 1 for a call a site or the browser made and one more for each call made inside it. Apart from `progress`, which carries words out and nothing in, this is everything the router hands any provider (`ProviderContext`). The integration is told neither
+`depth` is 1 for a call a site or the browser made and one more for each call made inside it. `deadlineAt` is `Infinity` when the function declares no deadline, as a function of an Account may: the call then has no time limit, and `deadlineAt` is never passed to a timer. Apart from `progress`, which carries words out and nothing in, this is everything the router hands any provider (`ProviderContext`). The integration is told neither
 the site, nor whom the chain serves, nor the code as the asker wrote it, so it learns what its own call
 carries and nothing of what the person browses. The browser checks the result against the shape the
 module defines before the asker sees it. A function that throws is answered `'unavailable'`, and so is a failure a component returns, of any kind: `'invalid'`, `'timeout'` and `'limit'` come only from the browser's own checks, so the router walks on to the next provider and a provider can never pass a `'denied'` off as the asker's revoked grant. The adapters that host a provider collapse its errors this way before they reach the router. Beneath the adapter the channel carries the code the function threw (the kind a component returned, for a component), as one of `OrivonError`'s spellings and `'unavailable'` for anything else, so the vectors the browser runs at install read a function's `'invalid'` or `'limit'` as it reported it, while an asker only ever reads `'unavailable'`. The words a function gave when it failed (the message of its `refuse(...)` or of the error it threw) travel beside the code, as a bounded text, to the browser's debugging log, where a developer reads why a call failed; the same line names a `use` that came back null and says whether the grant is not held or nothing answers the code. They are never part of what the asker is answered.
@@ -318,6 +341,7 @@ is dropped and its ports are closed. The types and their validators are in
   answering now; any other value, one that ended, one never sent or one another host is answering, makes a call on the integration's
   own behalf: depth 1, a fresh deadline, no party. A nested call takes depth plus one (refused `'limit'` past 4) and the deadline less
   one hop, never more than its own function allows, and serves the root of the chain: whom the asker's call served, or the asker.
+  Inside a call that has no deadline it has the deadline of its own function, and none when its function declares none.
 - **The broker's check wraps every call.** The code must be one the entry declares in `uses`; the integration's own grant is
   checked, its in-flight slot is held until the call ends, and the grant is checked again when the answer arrives. A slot of a
   nested call belongs to the integration and the root of the chain, as the router's meter does, so one site's flood of requests
@@ -368,8 +392,9 @@ is dropped and its ports are closed. The types and their validators are in
   person's, under saturation and only then. A flag on the call, which would tell it on every call, is not given:
   it would hand the integration a history of what the person opens, and the split view the context's rule against naming the request exists to prevent. The
   figures are provisional.
-- **Every wait ends.** A call to the document has a timer at its deadline; a request of the integration is withdrawn when the
-  call it serves ends; at most 32 calls are in flight each way, and a call to the document that serves a page the person asked to open may take any
+- **Every wait ends.** A call to the document has a timer at its deadline, and none when its function declares no deadline: such a call
+  ends when the document answers, when its asker leaves (the document is sent `cancel`) or when the host exits; a request of the
+  integration is withdrawn when the call it serves ends; at most 32 calls are in flight each way, and a call to the document that serves a page the person asked to open may take any
   of them, where every other call to it stops at 24; the integration's requests are metered with a burst of 128 and 64 a second;
   and when the host exits every call in either direction ends. A reply to a call that has ended is dropped, and one to an id never
   issued is struck. Strikes are logged; the integration's health record is what they are meant to feed (provisional).
@@ -423,7 +448,9 @@ code of the rejection, unchanged.
 **One call at a time.** A component has one instance, and a call that waits on `uses.call` leaves memory mid-call, so the host
 document queues calls and sends the next only when the last has answered. A call that passes its deadline cannot be stopped from
 inside (a loop in WebAssembly never yields), so the Worker is terminated, the call is `'timeout'`, and the next call starts a
-fresh Worker; a queued call whose deadline passes is dropped unsent. `serving` on `uses.call` names the call being served: it is
+fresh Worker; a queued call whose deadline passes is dropped unsent. A call that has no deadline is told that the largest whole number of
+milliseconds JavaScript holds exactly remains, has no timer, and ends `'unavailable'` when its asker leaves, the Worker terminated as for a
+call past its deadline; one still queued when its asker leaves is dropped unsent. `serving` on `uses.call` names the call being served: it is
 answered through the `use` bound to that call, and any other value is `'invalid'`.
 
 **Sockets.** A component of a type that reaches the network (a network node, data gathering) is given `wasi:sockets` only while
@@ -460,5 +487,5 @@ ends both instances. The two instances are Workers of one document, so they are 
 
 The errors are `OrivonError`'s: `'invalid'` for a malformed `provide` or `use`, `'denied'` for a code
 the integration did not declare in `uses`, `'unavailable'` for a call
-before `provide`, a function that throws or a failure a component returns, `'timeout'` past the deadline in the context, `'limit'` for
+before `provide`, a function that throws or a failure a component returns, `'timeout'` past the deadline in the context when it has one, `'limit'` for
 the in-flight bounds of `USE_LIMITS`.

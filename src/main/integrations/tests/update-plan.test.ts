@@ -32,6 +32,23 @@ async function planned (installedAs: Parameters<typeof createRig>[0], next: Para
 
 const kinds = (update: UpdatePlan): Record<string, string> => Object.fromEntries(update.items.map((item) => [item.id.split('#')[1], item.kind]))
 
+const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+const account = (hid: AccountIntegration['hid'], descriptors: AccountIntegration['descriptors'] = [descriptor], camera?: true): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', entry: 'account.html', descriptors, ...(hid === undefined ? {} : { hid }), ...(camera === undefined ? {} : { camera }) })
+// The Account is started like any page, and answers its tests the way a stand-in for the host does.
+const updateOf = async (installedAs: AccountIntegration, next: AccountIntegration): Promise<UpdatePlan> => {
+  const made = createRig({ site: { integrations: [installedAs], files: { 'account.html': '<!doctype html><title>account</title>' } } })
+  rigs.push(made)
+  const nodes: NodeHosting = {
+    start: async (request): Promise<StartedNode> => ({ ok: true, invokeFor: (code) => conformanceStandIn(made.registry.view)(request.declaration, code) as ConformanceInvoke, end: async () => {} })
+  }
+  const installed = await createInstallRunner({ ...made.deps, nodes, skipRunnableGate: true }).install({ hintedUrl: ORIGIN })
+  expect(installed, JSON.stringify(installed)).toMatchObject({ outcome: 'installed' })
+  made.serve({ integrations: [next] })
+  const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
+  if (!read.ok) throw new Error(read.refusal.words)
+  return planUpdate(made.deps, installedOf(made.integrations.entries(), ORIGIN), read.plan)
+}
+
 describe('what the next version of a site would do to what is installed', () => {
   it('names each installed integration by how its declaration moved, against what was accepted', async () => {
     const { update } = await planned(
@@ -112,22 +129,6 @@ describe('what the next version of a site would do to what is installed', () => 
   })
 
   it('lists the USB grant as new when an update adds a device filter, and only then', async () => {
-    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
-    const account = (hid: AccountIntegration['hid'], descriptors: AccountIntegration['descriptors'] = [descriptor]): AccountIntegration => ({ type: 'account', id: 'ledger', name: 'Ledger', entry: 'account.html', descriptors, ...(hid === undefined ? {} : { hid }) })
-    // The Account is started like any page, and answers its tests the way a stand-in for the host does.
-    const updateOf = async (installedAs: AccountIntegration, next: AccountIntegration): Promise<UpdatePlan> => {
-      const made = createRig({ site: { integrations: [installedAs], files: { 'account.html': '<!doctype html><title>account</title>' } } })
-      rigs.push(made)
-      const nodes: NodeHosting = {
-        start: async (request): Promise<StartedNode> => ({ ok: true, invokeFor: (code) => conformanceStandIn(made.registry.view)(request.declaration, code) as ConformanceInvoke, end: async () => {} })
-      }
-      const installed = await createInstallRunner({ ...made.deps, nodes, skipRunnableGate: true }).install({ hintedUrl: ORIGIN })
-      expect(installed, JSON.stringify(installed)).toMatchObject({ outcome: 'installed' })
-      made.serve({ integrations: [next] })
-      const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
-      if (!read.ok) throw new Error(read.refusal.words)
-      return planUpdate(made.deps, installedOf(made.integrations.entries(), ORIGIN), read.plan)
-    }
     const widened = await updateOf(account([{ vendorId: 0x2c97 }]), account([{ vendorId: 0x2c97 }, { vendorId: 0x1209 }]))
     expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { hid: true } })
     expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['hid'])
@@ -137,6 +138,18 @@ describe('what the next version of a site would do to what is installed', () => 
     expect(keys.items[0]?.facts).toEqual(['It now holds keys it did not hold before'])
     const narrowed = await updateOf(account([{ vendorId: 0x2c97 }, { vendorId: 0x1209 }]), account([{ vendorId: 0x2c97 }]))
     expect(narrowed.items[0]?.grants).toEqual([])
+  })
+
+  it('lists the camera grant as new when an update starts declaring the camera, and drops its row when it stops', async () => {
+    const widened = await updateOf(account(undefined, [descriptor]), account(undefined, [descriptor], true))
+    expect(widened.items[0]).toMatchObject({ kind: 'widened', widening: { camera: true } })
+    expect(widened.items[0]?.grants.map((grant) => grant.id)).toEqual(['camera'])
+    expect(widened.items[0]?.facts).toEqual(['It now asks for the camera'])
+    const both = await updateOf(account(undefined, [descriptor], true), account([{ vendorId: 0x2c97 }], [descriptor], true))
+    expect(both.items[0]?.grants.map((grant) => grant.id)).toEqual(['hid'])
+    const dropped = await updateOf(account(undefined, [descriptor], true), account(undefined, [descriptor]))
+    expect(dropped.items[0]?.kind).toBe('moved')
+    expect(dropped.items[0]?.grants).toEqual([])
   })
 
   it('lists a code that was optional and is now required', async () => {

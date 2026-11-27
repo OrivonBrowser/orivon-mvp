@@ -398,6 +398,15 @@ describe('its grants', () => {
     expect(detailOf(all, `${ORIGIN}#ledger`, grant).grants.find((item) => item.id === 'hid')?.detail).toBeUndefined()
   })
 
+  it('words the camera grant of an Account as its install did, a switch with the camera icon and the risk it was asked at', () => {
+    const descriptor = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'here' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
+    const signer: AccountIntegration = { type: 'account', id: 'signer', name: 'Signer', descriptors: [descriptor], camera: true }
+    const all = seeded(installed(signer, 'account'))
+    const grant = grantFor(signer, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }, { id: 'camera', risk: 5, optional: true, on: false }] })
+    const camera = detailOf(all, `${ORIGIN}#signer`, grant).grants.find((item) => item.id === 'camera')
+    expect(camera).toEqual({ id: 'camera', words: 'Use the camera in its panel', icon: 'media.camera', risk: 5, optional: true, on: false })
+  })
+
   it('words the grant of each server a protocol reaches by the server, with the why the declaration gave, and marks an optional one a switch', () => {
     const storage = 'rpc.mainnet.ethstorage.io:9545'
     const protocol: Integration = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], net: [{ server: storage, optional: true, why: 'Fetches the files kept in EthStorage.' }, { server: 'index.example:443', why: 'Lists names.' }] }
