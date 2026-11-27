@@ -11,6 +11,9 @@
 //      registered site's page with its marker, the console holds no policy refusal after the change, and the document is the one it was (a hot update) or a new one
 //      (the dev server reloaded the page), as the expectation says.
 //
+// A page is read as the one whose document was loaded from the address the spec opened (built-site-support.ts, proven by e2e-page-read-moved-address.test.ts): a page
+// whose own script replaced its address afterwards, as a router does, is still that page, and a message names both addresses when they differ.
+//
 // Opt-in, since the address and the project behind it are made outside this repository: it runs only when the first two are set, and is reported as skipped, with the reason
 // in its name, otherwise.
 //   ORIVON_DEV_SITE_URL     an address on this computer that serves a site under development (`http://127.0.0.1:<port>`); it must answer `/.well-known/orivon.json`
@@ -27,8 +30,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { answerAccepting, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { findViewShowing } from '../support/smoke-helpers.mjs'
-import { MANIFEST_PATH, callOnSite, consoleOf, setPhase, startConsoleCapture, violationsIn } from './built-site-support.js'
+import { MANIFEST_PATH, callOnSite, consoleOf, setPhase, startConsoleCapture, viewOfPage, violationsIn, whereRead } from './built-site-support.js'
 import { developmentSiteAt, devExpectationAt, keepOnWindow, readShown, runShell, waitForDevPage, waitForText, withoutProbe } from './dev-site-support.js'
 import type { DevPage } from './dev-site-support.js'
 
@@ -84,9 +86,11 @@ test(title, async () => {
     }
   }
 
-  const shows = (check: Check, label: string, page: Page, state: DevPage | undefined): void => {
-    check(`${label} ${page.path} runs under the policy of a registered site and is titled "${page.title}" (read ${JSON.stringify({ policy: state?.policy, title: state?.title })})`, state?.policy === true && state.title === page.title)
-    check(`${label} ${page.path} shows its full marker "${page.marker}": every script of the page ran (read ${JSON.stringify(state?.marker)})`, state?.marker === page.marker)
+  /** Checks the title and marker of the page loaded from `at(page)`; a message says where the tab is when the page's own script moved the address. */
+  const shows = async (check: Check, label: string, page: Page, state: DevPage | undefined): Promise<void> => {
+    const where = await whereRead(app, at(page), state !== undefined)
+    check(`${label} ${page.path} runs under the policy of a registered site and is titled "${page.title}" (read ${JSON.stringify({ policy: state?.policy, title: state?.title })}${where})`, state?.policy === true && state.title === page.title)
+    check(`${label} ${page.path} shows its full marker "${page.marker}": every script of the page ran (read ${JSON.stringify(state?.marker)}${where})`, state?.marker === page.marker)
   }
 
   try {
@@ -117,17 +121,16 @@ test(title, async () => {
       check(`(b) answering it turns the tab into a registered site's: an inline script written into the page is now refused (read ${JSON.stringify(registered?.policy)})`, registered?.policy === true)
       for (const page of expected.pages) {
         if (page !== first) await clickAddressBarRetrying(chrome, at(page))
-        shows(check, '(c)', page, await waitForDevPage(app, at(page), (state) => state.policy && state.title === page.title && state.marker === page.marker, PAGE_WAIT_MS))
+        await shows(check, '(c)', page, await waitForDevPage(app, at(page), (state) => state.policy && state.title === page.title && state.marker === page.marker, PAGE_WAIT_MS))
       }
       const violations = violationsIn(withoutProbe(await consoleOf(app, server.origin)))
       check(`(d) the console holds no policy violation (${JSON.stringify(violations)})`, violations.length === 0)
       const last = expected.pages[expected.pages.length - 1] as Page
-      const view = findViewShowing(app, chrome, at(last))
       let called: unknown
       try {
-        called = view === undefined ? 'no page shows the last address' : await callOnSite(view, server, FS_CALL)
+        called = await callOnSite(await viewOfPage(app, chrome, at(last)), server, FS_CALL)
       } catch (error) {
-        called = `the call threw: ${error instanceof Error ? error.message : String(error)}`
+        called = `the call did not answer: ${error instanceof Error ? error.message : String(error)}`
       }
       check(`(e) one granted call of the manifest's capability answers: fs wrote a file and read it back (${JSON.stringify(called)})`, called === 'proof')
       check(`(f) no native message box was opened (${JSON.stringify(await noNativeDialogs(app))})`, (await noNativeDialogs(app)).length === 0)

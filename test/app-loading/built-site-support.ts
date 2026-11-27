@@ -1,7 +1,8 @@
 // What e2e-built-site-folder.test.ts needs and no other spec does: a static server over a site folder the way a developer's own server answers it (with the
 // manifest and its link added for a folder that has neither), a capture of every console message of every tab (a refused script is reported there, with
-// the directive), a read of the page's title and marker from the main process, the folder installed from its own bytes, and what the visitor page of a built
-// site may leave in a document inside Orivon.
+// the directive) and of where each tab's document was loaded from, a read of the page's title and marker from the main process (the page whose document was loaded from
+// the address, wherever its own script moved the address since), the folder installed from its own bytes, and what the visitor page of a built site may leave in a
+// document inside Orivon.
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
@@ -9,6 +10,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import type { ElectronApplication, Route } from 'playwright'
 import { asPage } from '../support/e2e-helpers.js'
+import { findViewShowing } from '../support/smoke-helpers.mjs'
 import { bundleTree } from '../../src/broker/policy/bundle-hash.js'
 import { fromBundleTree, parsePinRecord } from '../../src/broker/policy/pin.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
@@ -190,15 +192,22 @@ export interface ConsoleEntry {
   readonly page: string
 }
 
-/** Keeps every console message of every web contents from now on, each tagged with the phase `setPhase` last named. */
+/**
+ * What the main process keeps from now on, for every web contents, tab or not: each console message tagged with the phase `setPhase` last named, and the address of
+ * the document the tab shows. `did-navigate` is a main frame's commit of a document (a reload too) and is not sent for a change a page's own script makes to its address
+ * (`history.replaceState`, a hash), so `documents` holds where the document was loaded from, however the address was moved since. Started before any address is opened:
+ * a tab that moved its address before then is recorded at the address it has.
+ */
 export async function startConsoleCapture (app: ElectronApplication): Promise<void> {
   await app.evaluate(({ app: electronApp, webContents }) => {
-    const g = globalThis as unknown as { __builtSite?: { phase: string, log: unknown[], seen: WeakSet<object> } }
-    const state = { phase: 'start', log: [] as unknown[], seen: new WeakSet<object>() }
+    const g = globalThis as unknown as { __builtSite?: CaptureState }
+    const state: CaptureState = { phase: 'start', log: [], seen: new WeakSet<object>(), documents: new WeakMap<object, string>() }
     g.__builtSite = state
     const attach = (wc: Electron.WebContents): void => {
       if (state.seen.has(wc)) return
       state.seen.add(wc)
+      state.documents.set(wc, wc.getURL())
+      wc.on('did-navigate', (_event, url) => { state.documents.set(wc, url) })
       wc.on('console-message', (details) => {
         let page = ''
         try { page = wc.isDestroyed() ? '' : wc.getURL() } catch { page = '' }
@@ -210,13 +219,21 @@ export async function startConsoleCapture (app: ElectronApplication): Promise<vo
   })
 }
 
+/** What `startConsoleCapture` leaves in the main process. */
+interface CaptureState {
+  phase: string
+  log: unknown[]
+  seen: WeakSet<object>
+  documents: WeakMap<object, string>
+}
+
 export async function setPhase (app: ElectronApplication, phase: string): Promise<void> {
-  await app.evaluate((_electron, name) => { (globalThis as unknown as { __builtSite: { phase: string } }).__builtSite.phase = name }, phase)
+  await app.evaluate((_electron, name) => { (globalThis as unknown as { __builtSite: CaptureState }).__builtSite.phase = name }, phase)
 }
 
 /** Every console message so far that belongs to a page at `origin`. */
 export async function consoleOf (app: ElectronApplication, origin: string): Promise<ConsoleEntry[]> {
-  const all = await app.evaluate(() => (globalThis as unknown as { __builtSite: { log: unknown[] } }).__builtSite.log) as ConsoleEntry[]
+  const all = await app.evaluate(() => (globalThis as unknown as { __builtSite: CaptureState }).__builtSite.log) as ConsoleEntry[]
   return all.filter((entry) => entry.page.startsWith(origin) || entry.sourceId.startsWith(origin))
 }
 
@@ -253,11 +270,18 @@ const PAGE_PROBE = `(() => ({
   ready: document.readyState
 }))()`
 
-/** What `expression` answers in the page that shows exactly `url`, run from the main process so that it does not depend on Playwright having attached the tab; undefined while no such page is done loading. */
+/**
+ * What `expression` answers in the page whose document was loaded from `url`, run from the main process so that it does not depend on Playwright having attached the tab;
+ * undefined while no such page is done loading. A page whose own script moved its address afterwards (`history.replaceState`) is still that page; a document that
+ * committed at another address (a redirect, a navigation, a typed address) is another one, and `url` then reads nothing. Needs `startConsoleCapture`, which records where
+ * each tab's document was loaded from.
+ */
 export async function evaluateAt<T> (app: ElectronApplication, url: string, expression: string): Promise<T | undefined> {
   return await app.evaluate(async ({ webContents }, [target, code]) => {
+    const documents = (globalThis as unknown as { __builtSite?: CaptureState }).__builtSite?.documents
+    if (documents === undefined) throw new Error(`startConsoleCapture was not called: nothing records where a tab's document was loaded from`)
     for (const wc of webContents.getAllWebContents()) {
-      if (wc.isDestroyed() || wc.getURL() !== target || wc.isLoading()) continue
+      if (wc.isDestroyed() || documents.get(wc) !== target || wc.isLoading()) continue
       try {
         return await wc.executeJavaScript(code as string) as unknown
       } catch {
@@ -268,29 +292,65 @@ export async function evaluateAt<T> (app: ElectronApplication, url: string, expr
   }, [url, expression] as const) as T | undefined
 }
 
+/** The address the tab shows now, of the tab whose document was loaded from `url`; undefined when no tab's document was loaded from there. */
+export async function tabAddressOf (app: ElectronApplication, url: string): Promise<string | undefined> {
+  return await app.evaluate(({ webContents }, target) => {
+    const documents = (globalThis as unknown as { __builtSite?: CaptureState }).__builtSite?.documents
+    if (documents === undefined) throw new Error(`startConsoleCapture was not called: nothing records where a tab's document was loaded from`)
+    return webContents.getAllWebContents().find((wc) => !wc.isDestroyed() && documents.get(wc) === target)?.getURL()
+  }, url)
+}
+
 export const readPage = async (app: ElectronApplication, url: string): Promise<PageState | undefined> => await evaluateAt<PageState>(app, url, PAGE_PROBE)
+
+/**
+ * Where the tab whose document was loaded from `from` is, for the end of a check's message: nothing when its address is still `from`, the address it was moved to when its
+ * own script replaced it, and that no tab's document was loaded from `from` when none was. `answered` says whether a read of that page answered.
+ */
+export async function whereRead (app: ElectronApplication, from: string, answered: boolean): Promise<string> {
+  const now = await tabAddressOf(app, from)
+  if (now === undefined) return `; no tab's document was loaded from ${from}`
+  const moved = now === from ? '' : ` and the tab is now at ${now}`
+  if (!answered) return `; the document loaded from ${from}${moved} could not be read (still loading, or it refused the read)`
+  return moved === '' ? '' : `; the document was loaded from ${from}${moved}`
+}
+
+/** The Playwright page of the tab whose document was loaded from `url`, found at the address the tab shows now; an error that says which of the two is missing when there is none. */
+export async function viewOfPage (app: ElectronApplication, chrome: PageView, url: string): Promise<PageView> {
+  const now = await tabAddressOf(app, url)
+  if (now === undefined) throw new Error(`no tab's document was loaded from ${url}`)
+  const view = findViewShowing(app, chrome, now) as PageView | undefined
+  if (view === undefined) throw new Error(`the tab whose document was loaded from ${url} shows ${now}, and no page of the browser shows that address`)
+  return view
+}
 
 const pause = async (ms: number): Promise<void> => { await new Promise((done) => setTimeout(done, ms)) }
 
-/** Polls the page at `url` until `done` accepts its state, or `timeoutMs` pass; the last state read either way. */
+/** A read that failed because the page went away or reloaded is no state; one that can never work, because nothing records where a tab's document was loaded from, ends the spec. */
+export function unlessNotStarted (error: unknown): undefined {
+  if (error instanceof Error && error.message.includes('startConsoleCapture was not called')) throw error
+  return undefined
+}
+
+/** Polls the page whose document was loaded from `url` until `done` accepts its state, or `timeoutMs` pass; the last state read either way. */
 export async function waitForPage (app: ElectronApplication, url: string, done: (state: PageState) => boolean, timeoutMs = 20_000): Promise<PageState | undefined> {
   const deadline = Date.now() + timeoutMs
   let last: PageState | undefined
   for (;;) {
-    last = await readPage(app, url).catch(() => undefined) ?? last
+    last = await readPage(app, url).catch(unlessNotStarted) ?? last
     if (last !== undefined && done(last)) return last
     if (Date.now() > deadline) return last
     await pause(300)
   }
 }
 
-/** The state of a page that is a registered site, loaded, and has not changed for `quietMs`: what a page that will never run a script looks like once nothing more is coming. */
+/** The state of the page loaded from `url` when it is a registered site, loaded, and has not changed for `quietMs`: what a page that will never run a script looks like once nothing more is coming. */
 export async function settledPage (app: ElectronApplication, url: string, quietMs = 2_000, timeoutMs = 30_000): Promise<PageState | undefined> {
   const deadline = Date.now() + timeoutMs
   let held: PageState | undefined
   let since = Date.now()
   for (;;) {
-    const now = await readPage(app, url).catch(() => undefined)
+    const now = await readPage(app, url).catch(unlessNotStarted)
     if (now !== undefined && now.routed && now.ready === 'complete') {
       if (held === undefined || held.marker !== now.marker || held.title !== now.title) { held = now; since = Date.now() }
       if (Date.now() - since >= quietMs) return held
