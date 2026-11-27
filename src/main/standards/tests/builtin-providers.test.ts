@@ -7,7 +7,7 @@ import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { BUILTIN_CONNECTION, connectionLine, rateBuiltins } from '../builtin-providers/builtin-connection.js'
 import { createEthNetProvider, ETH_NET_PROVIDER_ID } from '../builtin-providers/eth-net.js'
 import { createGnosisNetProvider, GNOSIS_NET_PROVIDER_ID } from '../builtin-providers/gnosis-net.js'
-import { createEnsNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
+import { createEnsNamesProvider, ENS_PROVIDER_ID, OG_PROVIDER_ID } from '../builtin-providers/names.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import { createIpfsProvider, IPFS_PROVIDER_ID } from '../builtin-providers/ipfs.js'
 import { createSwarmProvider, SWARM_PROVIDER_ID } from '../builtin-providers/swarm.js'
@@ -381,15 +381,16 @@ describe('WEB3_SCORE_0_1 over the chosen score provider', () => {
 })
 
 describe('the connection levels Orivon gives what it ships', () => {
-  it('rates Helios and the ENS resolver that reads through it 2, the IPFS node 3 and the Swarm node 3, by Orivon', () => {
+  it('rates Helios and the ENS and .og resolvers that read through it 2, the IPFS node 3 and the Swarm node 3, by Orivon', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
     expect(levels.levelOf(ETH_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
     expect(levels.levelOf(ENS_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
+    expect(levels.levelOf(OG_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
     expect(levels.levelOf(IPFS_PROVIDER_ID)).toEqual({ level: 3, by: 'Orivon' })
     expect(levels.levelOf(SWARM_PROVIDER_ID)).toEqual({ level: 3, by: 'Orivon' })
     expect(levels.levelOf(GNOSIS_NET_PROVIDER_ID)).toEqual({ level: 2, by: 'Orivon' })
-    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ETH_NET_PROVIDER_ID, ENS_PROVIDER_ID, GNOSIS_NET_PROVIDER_ID, IPFS_PROVIDER_ID, SWARM_PROVIDER_ID].sort())
+    expect(Object.keys(BUILTIN_CONNECTION).sort()).toEqual([ETH_NET_PROVIDER_ID, ENS_PROVIDER_ID, OG_PROVIDER_ID, GNOSIS_NET_PROVIDER_ID, IPFS_PROVIDER_ID, SWARM_PROVIDER_ID].sort())
   })
 
   it('says it as the person reads it, and says "not rated" for a provider nobody rated', () => {

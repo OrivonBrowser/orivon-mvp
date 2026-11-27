@@ -35,7 +35,7 @@ export interface SiteTrustSources {
   /** Whether the origin is an app that runs in a partition of its own, which the person's extensions do not reach: an app the shell serves in the shared session is reached as any website is. Defaults to `isOriginServedFromCacheSync`. */
   readonly hasOwnPartition?: (origin: string) => boolean
   readonly pinCoverageFor: (origin: string) => PinCoverageEvidence | undefined
-  /** How a `.eth` name led to this origin's content; undefined for any other origin. */
+  /** How a `.eth` or `.og` name led to this origin's content; undefined for any other origin. */
   /**
    * `webContentsId` names the tab that asked, whose own tunnel choice the read follows; without it the first tab showing the origin does. `shownIn` is the tab whose
    * document the evidence is for, read for the scope it is in and the integration that served its document, never for a route.
