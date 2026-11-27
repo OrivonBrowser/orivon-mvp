@@ -69,10 +69,10 @@ it('opens a .og name from verified IPFS content, shows it as its name, fails an 
       check(`the gateway was asked for raw blocks (${String(gateway.requests.length)} requests)`, gateway.requests.some((request) => request.endsWith('?format=raw')))
 
       // A name nothing maps is the verifier's to refuse: a name no rule sent to it would never have reached a page at all. No network
-      // is learned for it, so the bar keeps its plain origin.
+      // is learned for it, so the bar shows the bare name, as it does for any name.
       const chrome = findChrome(app)
       await clickAddressBarRetrying(chrome, 'https://nobody.og/')
-      const refused = await waitForTab(chrome, { address: 'https://nobody.og/', title: 'Cannot check this site right now' })
+      const refused = await waitForTab(chrome, { address: 'nobody.og', title: 'Cannot check this site right now' })
       check(`an unmapped .og name opens the verifier's error page (${JSON.stringify(refused.info)})`, refused.ok)
       const unmapped = findViewShowing(app, chrome, 'https://nobody.og/')
       if (unmapped === undefined) throw new Error('no view shows the unmapped name')
