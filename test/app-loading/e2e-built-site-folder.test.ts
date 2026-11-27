@@ -12,6 +12,9 @@
 //      (a page in a folder at `/<folder>/` included) shows its title and full marker, and the console holds no policy violation.
 //   4. The visitor page of a built site (`orivon-gate/`, when the build placed one) answers 200, is linked by every page, and shows nothing inside Orivon, in both routes.
 //
+// A page is read as the one whose document was loaded from the address the spec opened (built-site-support.ts, proven by e2e-page-read-moved-address.test.ts): a page
+// whose own script replaced its address afterwards, as a router does, is still that page, and a message names both addresses when they differ.
+//
 // Opt-in, since its inputs are made outside this repository: it runs only when the first three are set, and is reported as skipped, with the reason in its name, otherwise.
 //   ORIVON_BUILT_SITE         the site folder a build wrote (`<project>/out/site`)
 //   ORIVON_BUILT_SITE_RAW     the same project's output as the framework wrote it (`<project>/dist`), for the control
@@ -30,8 +33,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { answerAccepting, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { findViewShowing } from '../support/smoke-helpers.mjs'
-import { GATE_FILES, GATE_FOLDER, GATE_TRACES, MANIFEST_PATH, callOnSite, consoleOf, differencesFromFolder, evaluateAt, expectationAt, gateTagsOf, holdsGate, installFolder, recordedBundleHash, serveFolder, setPhase, settledPage, siteAt, startConsoleCapture, violationsIn, waitForPage } from './built-site-support.js'
+import { GATE_FILES, GATE_FOLDER, GATE_TRACES, MANIFEST_PATH, callOnSite, consoleOf, differencesFromFolder, evaluateAt, expectationAt, gateTagsOf, holdsGate, installFolder, recordedBundleHash, serveFolder, setPhase, settledPage, siteAt, startConsoleCapture, viewOfPage, violationsIn, waitForPage, whereRead } from './built-site-support.js'
 import type { Expectation, SiteServer } from './built-site-support.js'
 
 const FOLDER = process.env['ORIVON_BUILT_SITE'] ?? ''
@@ -101,9 +103,12 @@ test(title, async () => {
     return await waitForPage(app, url, (state) => state.routed && state.title === page.title && state.marker === page.marker, PAGE_WAIT_MS)
   }
 
-  const shows = (check: Check, label: string, page: Page, state: Awaited<ReturnType<typeof waitForPage>>): void => {
-    check(`${label} ${page.path} is a registered site's page titled "${page.title}" (read ${JSON.stringify(state?.title)})`, state?.routed === true && state.title === page.title)
-    check(`${label} ${page.path} shows its full marker "${page.marker}": every script of the page ran (read ${JSON.stringify(state?.marker)})`, state?.marker === page.marker)
+  /** Opens `url` as `openPage` does and checks the title and marker of the page loaded from it; a message says where the tab is when the page's own script moved the address. */
+  const showsAt = async (check: Check, label: string, page: Page, url: string, typed = true): Promise<void> => {
+    const state = await openPage(url, page, typed)
+    const where = await whereRead(app, url, state !== undefined)
+    check(`${label} ${page.path} is a registered site's page titled "${page.title}" (read ${JSON.stringify(state?.title)}${where})`, state?.routed === true && state.title === page.title)
+    check(`${label} ${page.path} shows its full marker "${page.marker}": every script of the page ran (read ${JSON.stringify(state?.marker)}${where})`, state?.marker === page.marker)
   }
 
   try {
@@ -128,16 +133,15 @@ test(title, async () => {
       await answerAccepting(app, PAGE_WAIT_MS)
       const registered = await waitForPage(app, at(first), (state) => state.routed, PAGE_WAIT_MS)
       check('(b) answering it turns the tab into a registered site: the routed fetch replaces the native one', registered?.routed === true)
-      for (const page of expected.pages) shows(check, '(c)', page, await openPage(at(page), page, page !== first))
+      for (const page of expected.pages) await showsAt(check, '(c)', page, at(page), page !== first)
       const violations = violationsIn(await consoleOf(app, server.origin))
       check(`(d) the console holds no policy violation (${JSON.stringify(violations)})`, violations.length === 0)
       const last = expected.pages[expected.pages.length - 1] as Page
-      const view = findViewShowing(app, chrome, at(last))
       let answered: unknown
       try {
-        answered = view === undefined ? 'no page shows the last address' : await callOnSite(view, server, FS_CALL)
+        answered = await callOnSite(await viewOfPage(app, chrome, at(last)), server, FS_CALL)
       } catch (error) {
-        answered = `the call threw: ${error instanceof Error ? error.message : String(error)}`
+        answered = `the call did not answer: ${error instanceof Error ? error.message : String(error)}`
       }
       check(`(e) one granted call of the manifest's capability answers: fs wrote a file and read it back (${JSON.stringify(answered)})`, answered === 'proof')
       check(`(f) no native message box was opened (${JSON.stringify(await noNativeDialogs(app))})`, (await noNativeDialogs(app)).length === 0)
@@ -174,7 +178,7 @@ test(title, async () => {
       const recorded = await recordedBundleHash(app, INSTALLED_ORIGIN)
       check(`(b) the bundle hash the browser recorded for the site is the one the build printed (recorded ${String(recorded)}, build ${expected.bundleHash})`, recorded === expected.bundleHash)
       await setPhase(app, 'installed')
-      for (const page of expected.pages) shows(check, '(c)', page, await openPage(`${INSTALLED_ORIGIN}${page.path}`, page))
+      for (const page of expected.pages) await showsAt(check, '(c)', page, `${INSTALLED_ORIGIN}${page.path}`)
       const violations = violationsIn(await consoleOf(app, INSTALLED_ORIGIN))
       check(`(d) the console holds no policy violation (${JSON.stringify(violations)})`, violations.length === 0)
     })

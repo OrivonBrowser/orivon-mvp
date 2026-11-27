@@ -1,0 +1,13 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Leaves for another document</title>
+<script>
+  // A navigation, not a router: the browser loads a new document at the other address.
+  document.documentElement.setAttribute('data-marker', 'left')
+  location.replace('/third.html')
+</script>
+</head>
+<body><h1>Leaves for another document</h1></body>
+</html>

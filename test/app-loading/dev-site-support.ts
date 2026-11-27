@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { ElectronApplication } from 'playwright'
-import { MARKER_ATTRIBUTE, evaluateAt, siteAt } from './built-site-support.js'
+import { MARKER_ATTRIBUTE, evaluateAt, siteAt, unlessNotStarted } from './built-site-support.js'
 import type { ConsoleEntry, SiteServer } from './built-site-support.js'
 
 /** Whether the document a change reached is the one the page had (a hot update) or a new one (the dev server reloaded the page), as the expectation asks for it. */
@@ -74,12 +74,12 @@ const pause = async (ms: number): Promise<void> => { await new Promise((done) =>
 
 export const readDevPage = async (app: ElectronApplication, url: string): Promise<DevPage | undefined> => await evaluateAt<DevPage>(app, url, PAGE_PROBE)
 
-/** Polls the page at `url` until `done` accepts its state, or `timeoutMs` pass; the last state read either way. */
+/** Polls the page whose document was loaded from `url` until `done` accepts its state, or `timeoutMs` pass; the last state read either way. */
 export async function waitForDevPage (app: ElectronApplication, url: string, done: (state: DevPage) => boolean, timeoutMs: number): Promise<DevPage | undefined> {
   const deadline = Date.now() + timeoutMs
   let last: DevPage | undefined
   for (;;) {
-    last = await readDevPage(app, url).catch(() => undefined) ?? last
+    last = await readDevPage(app, url).catch(unlessNotStarted) ?? last
     if (last !== undefined && done(last)) return last
     if (Date.now() > deadline) return last
     await pause(300)
@@ -101,12 +101,12 @@ export const readShown = async (app: ElectronApplication, url: string): Promise<
 /** Puts a value on the page's `window`, for `readShown` to find after a change. */
 export const keepOnWindow = async (app: ElectronApplication, url: string): Promise<boolean> => await evaluateAt<boolean>(app, url, `(() => { window.__devSiteKept = 'kept'; return true })()`) === true
 
-/** Polls the page at `url` until its visible text satisfies `done`, or `timeoutMs` pass; the last read either way, and how long it took. */
+/** Polls the page whose document was loaded from `url` until its visible text satisfies `done`, or `timeoutMs` pass; the last read either way, and how long it took. */
 export async function waitForText (app: ElectronApplication, url: string, done: (text: string) => boolean, timeoutMs: number): Promise<{ readonly shown: Shown | undefined, readonly ok: boolean, readonly ms: number }> {
   const started = Date.now()
   let last: Shown | undefined
   for (;;) {
-    last = await readShown(app, url).catch(() => undefined) ?? last
+    last = await readShown(app, url).catch(unlessNotStarted) ?? last
     if (last !== undefined && done(last.text)) return { shown: last, ok: true, ms: Date.now() - started }
     if (Date.now() - started > timeoutMs) return { shown: last, ok: false, ms: Date.now() - started }
     await pause(250)
