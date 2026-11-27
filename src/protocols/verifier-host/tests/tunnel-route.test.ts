@@ -21,7 +21,7 @@ import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
 import { IPFS_NOT_TUNNELLED, SWARM_NOT_TUNNELLED, tunnelCcipDeps } from '../tunnel-protocols.js'
 import { TunnelUnavailable } from '../routed-fetch.js'
-import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { ETH_OG_PATHS, ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
 const DIRECT_PACE = paceOn(DIRECT_ROUTE)
 const TUNNEL_PACE = paceOn(new RouteMeter(TUNNEL_PROFILE))
@@ -619,7 +619,7 @@ describe('the servers a `.og` name\'s old history is asked of', () => {
 
   it('is the shared light client\'s own servers, for a website outside a tunnel', async () => {
     const { clients, shared, tunnel } = started()
-    const host = await startHost(config({ lightClient: CONFIG }), deps({ startLightClient: (_config, _fetch, _report, route) => clients(route) }))
+    const host = await startHost(config({ lightClient: CONFIG, namePaths: ETH_OG_PATHS }), deps({ startLightClient: (_config, _fetch, _report, route) => clients(route) }))
     running.push(host)
     await get(host, `${NAME.label}.og`, false, '/', true)
     expect(shared.asked.logs.length).toBeGreaterThan(0)
@@ -628,7 +628,7 @@ describe('the servers a `.og` name\'s old history is asked of', () => {
 
   it('is the light client of its own servers, for a website in a tunnel\'s profile, and never the shared client\'s', async () => {
     const { clients, shared, tunnel } = started()
-    const host = await startHost(config({ lightClient: CONFIG }), deps({ startLightClient: (_config, _fetch, _report, route) => clients(route) }))
+    const host = await startHost(config({ lightClient: CONFIG, namePaths: ETH_OG_PATHS }), deps({ startLightClient: (_config, _fetch, _report, route) => clients(route) }))
     running.push(host)
     await get(host, `${NAME.label}.og`, true, '/', true)
     expect(tunnel.asked.logs.length).toBeGreaterThan(0)

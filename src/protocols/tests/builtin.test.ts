@@ -14,9 +14,9 @@ describe('a .og name is shown and canonicalised from the descriptors alone', () 
     expect(BUILTIN_ADDRESSES.nameOrigin('linagee.og')).toBe('https://linagee.og')
   })
 
-  it('opens from an ipfs:// address typed with it, and is shown as its plain origin until a network is learned', () => {
+  it('opens from an ipfs:// address typed with it, and is shown as its bare name until a network is learned', () => {
     expect(BUILTIN_ADDRESSES.servedUrl('ipfs://linagee.og/docs')).toBe('https://linagee.og/docs')
-    expect(BUILTIN_ADDRESSES.displayUrl('https://linagee.og/docs')).toBe('https://linagee.og/docs')
+    expect(BUILTIN_ADDRESSES.displayUrl('https://linagee.og/docs')).toBe('linagee.og/docs')
     expect(BUILTIN_ADDRESSES.loadingScreenFor('https://linagee.og/')?.title).toBe('Loading')
   })
 })
