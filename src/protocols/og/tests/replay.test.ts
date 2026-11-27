@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { HELIOS } from '../../resolution/records.js'
 import { recordsOf } from '../answer.js'
 import { censusEntryOf, CENSUS_FORMAT } from '../census.js'
 import type { Census, NameEntry } from '../census.js'
@@ -99,7 +100,7 @@ describe('the records a vector answers', () => {
       const found = await inspectOg(chain, vector.label, { session: createSession(), census: before(vector) })
       const counted = Object.fromEntries((found.verdict?.records ?? []).map((name) => [name, name === REGISTRY_CONTENT ? found.reads.registryContent : found.reads.values[name]]))
       const records = recordsOf(counted, found.block)
-      for (const record of records) expect(record.provenance).toEqual({ via: 'chain', block: world.head, offchain: false })
+      for (const record of records) expect(record.provenance).toEqual({ via: 'chain', block: world.head, offchain: false, answeredBy: HELIOS })
     }
   })
 })

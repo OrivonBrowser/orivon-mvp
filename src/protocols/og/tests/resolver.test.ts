@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ResolutionError } from '../../resolution/records.js'
+import { HELIOS, ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { Eip1193Provider } from '../../ens/resolver.js'
 import { hashOf } from '../hex.js'
@@ -32,7 +32,7 @@ describe('createOgResolver', () => {
   it("answers a name's counted records as proven contenthash records at the block every read was made at", async () => {
     const world = worldOf(PASSES, { spread: 300 })
     const { resolve } = resolverOver(world)
-    expect(await resolve(`${PASSES.label}.og`)).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: world.head, offchain: false } }])
+    expect(await resolve(`${PASSES.label}.og`)).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'chain', block: world.head, offchain: false, answeredBy: HELIOS } }])
   })
 
   it('answers no records for a name nobody holds, so the registry reports it as not found', async () => {

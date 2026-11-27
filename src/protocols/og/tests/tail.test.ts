@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { HELIOS } from '../../resolution/records.js'
 import { ChainError } from '../chain.js'
 import type { Chain, LogFilter } from '../chain.js'
 import type { NameEntry } from '../census.js'
@@ -156,7 +157,7 @@ describe('the block every read is pinned to', () => {
     expect([...reads]).toEqual([FIRST_BLOCK + 3_000])
     expect([...storage]).toEqual([FIRST_BLOCK + 3_000])
     expect(logsEnd).toBe(FIRST_BLOCK + 3_000)
-    expect(answer[0]?.provenance).toEqual({ via: 'chain', block: FIRST_BLOCK + 3_000, offchain: false })
+    expect(answer[0]?.provenance).toEqual({ via: 'chain', block: FIRST_BLOCK + 3_000, offchain: false, answeredBy: HELIOS })
   })
 
   it('is never before the census checkpoint', async () => {

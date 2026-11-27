@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { HELIOS } from '../../resolution/records.js'
 import { CID } from 'multiformats/cid'
 import { MAX_VALUE, pointerOf, recordsOf, slotPointer } from '../answer.js'
 import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from '../pins.js'
@@ -106,7 +107,7 @@ describe('slotPointer', () => {
 describe('recordsOf', () => {
   const SLOT = `0x${'12'.repeat(32)}`
   const FROM_SLOT = { kind: 'ipfs', cid: slotPointer(SLOT)?.cid }
-  const provenance = { via: 'chain', block: 26_000_000, offchain: false }
+  const provenance = { via: 'chain', block: 26_000_000, offchain: false, answeredBy: HELIOS }
 
   it('lists the records that counted in the fixed order of the keys, each a contenthash record proven at the block', () => {
     const records = recordsOf({ 'content.https': 'https://example.com/', 'content.ipfs': `ipfs://${CID_V1}`, 'content.bzz': `bzz://${REFERENCE}` }, 26_000_000)
