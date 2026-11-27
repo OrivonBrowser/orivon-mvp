@@ -3,7 +3,7 @@
 // the document loaded (`history.replaceState`), and the page is still the one that was loaded from the address the spec typed. A document committed at another address
 // (a typed address, a script's own `location.replace`) is another page, and the first address then reads no page, however the tab's address came to be.
 //
-// Four fixture pages in test/fixtures/moved-address/, one tab, each step a check of its own:
+// Four fixture pages in moved-address/, one tab, each step a check of its own:
 //   (a) typed /moves.html: its script replaces the tab's address with /other.html. The page loaded from /moves.html reads its title and marker, the tab is at /other.html, the
 //       browser's page of that tab is found by /moves.html, a message about the read names both addresses, and /other.html reads no page: no document was loaded from there.
 //   (b) typed /other.html: a new document at the address the first page had moved to reads as itself, and /moves.html reads no page, which a message says.
@@ -22,7 +22,7 @@ import { readPage, serveFolder, startConsoleCapture, tabAddressOf, viewOfPage, w
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'moved-address')
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'moved-address')
 const TEST_TIMEOUT_MS = 180_000
 const PAGE_WAIT_MS = 15_000
 
