@@ -8,6 +8,7 @@ import { isOrivonErrorLike } from '../../broker/errors.js'
 import type { CompatHandler, CompatTools } from '../../broker/transport/control-ctx.js'
 import type { CompatReply } from '../../broker/transport/compat-validation.js'
 import { messageHash } from '../../wallet/btc/bip322.js'
+import { HASH_TYPE_REFUSAL_WORDS } from '../../wallet/btc/psbt-inspect.js'
 import { screenPsbt } from '../../wallet/btc/psbt-screen.js'
 import type { ScreenRefusal } from '../../wallet/btc/psbt-screen.js'
 import {
@@ -69,7 +70,7 @@ const REFUSED: Readonly<Record<ScreenRefusal, () => SatsRpcError>> = {
   unsupported: () => notSupported('Only inputs of the payment address can be signed here.'),
   'nothing-to-sign': () => invalidParams('No input of the PSBT pays to an address this site was given.'),
   unsendable: () => invalidParams('To send it, every input this wallet does not sign must be finished already.'),
-  sighash: () => notSupported('An input to sign names a hash type this wallet does not sign. It signs SIGHASH_ALL, and Default or All for a Taproot input.')
+  sighash: () => notSupported(HASH_TYPE_REFUSAL_WORDS)
 }
 
 export function createBitcoinCompat (deps: BitcoinCompatDeps): CompatHandler {
