@@ -80,8 +80,14 @@ const operationOf = (fn: string, args: readonly unknown[]): CryptoOperation => (
 
 type Prepared = PreparedOperation & { readonly ok: true }
 
-async function prepared (crypto: CryptoProvider, fn: string, args: readonly unknown[], session: Session): Promise<Prepared> {
+async function prepared (crypto: CryptoProvider, fn: string, args: readonly unknown[], session: Session, deps: Pick<WalletProvidersDeps, 'log'>): Promise<Prepared> {
   const result = await crypto.prepare(operationOf(fn, args), session.source)
+  if (!result.ok && result.reason === 'sighash') {
+    // The person is shown nothing for it, so the log and a report say what a page's refused call was.
+    const say = deps.log ?? ((message: string) => { console.warn(message) })
+    say(HASH_TYPE_REFUSED_LINE)
+    noteProblem({ area: 'wallet', summary: 'A payment a site asked you to sign was refused before it was shown to you: an input names a hash type this wallet does not sign.', code: 'hash-type-refused', detail: 'an input to sign names a hash type the wallet does not sign' })
+  }
   return result.ok ? result : refused(result.reason)
 }
 
@@ -98,6 +104,8 @@ function nameChangeOf (deps: WalletProvidersDeps, parties: ServedParties, fn: st
   if (held === undefined) throw fail('denied', 'this call is not allowed')
   return held
 }
+
+const HASH_TYPE_REFUSED_LINE = 'wallet: a transaction was refused before any sheet, because an input to sign names a hash type the wallet does not sign'
 
 const OWN_SEND_MISS = 'wallet: a signature was asked for the wallet page\'s own send and the bytes matched no send the wallet holds, so it was denied'
 
@@ -164,7 +172,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
         : undefined
       const asked = placed?.args ?? args
       try {
-        const ready = await prepared(crypto, fn, asked, session)
+        const ready = await prepared(crypto, fn, asked, session, deps)
         const send = ownSendOf(deps, parties, code, ready.request)
         const rows = [...(placed?.rows ?? []), ...(send?.rows ?? [])]
         const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text }) : undefined
@@ -218,7 +226,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
         return built.ok ? built.result : refused(built.reason)
       }
       if (verb === undefined) return unknownFunction()
-      const ready = await prepared(crypto, fn, args, session)
+      const ready = await prepared(crypto, fn, args, session, deps)
       const btc = await btcContextOf(session, fn === 'signSwapRefund' ? refundPayScript(ready.request.payload) ?? undefined : undefined, ready.request.ownIndexes)
       mustBeWanted(context)
       const send = ownSendOf(deps, parties, code, ready.request, btc.owns)
@@ -241,7 +249,7 @@ function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
       const session = await openSession(deps, crypto, code, context, NOSTR_KEY_USES.has(fn) ? 'key' : 'address')
       if (fn === 'getPublicKey') return nostrKeyAnswer(session.publicKey) ?? refused('failed')
       if (fn === 'signEvent') {
-        const ready = await prepared(crypto, fn, args, session)
+        const ready = await prepared(crypto, fn, args, session, deps)
         return await confirmAndSign(deps.flow, { session, context, code, verb: 'sign a Nostr event', request: ready.request, style: 'sentences', finish: finishing(crypto, operationOf(fn, args), ready, session) })
       }
       if (fn === 'nip44Encrypt' || fn === 'nip44Decrypt') {
