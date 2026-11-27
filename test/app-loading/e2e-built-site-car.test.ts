@@ -199,7 +199,7 @@ test(title, async () => {
           check('CONTROL: the verifier host is listening', control.listening)
           await clickAddressBarRetrying(control.chrome, `ipfs://${expected.cid}`)
           const shown = await waitForTab(control.chrome, { title: ERROR_PAGE_TITLE }, CONTROL_WAIT_MS)
-          check(`CONTROL: the tab ends on the browser's error page "${ERROR_PAGE_TITLE}" at ${addressOfCid(expected.cid, '/')}, not on the site (the tab reads ${JSON.stringify(shown.info)})`, shown.ok && (shown.info as { address?: string }).address === addressOfCid(expected.cid, '/'))
+          check(`CONTROL: the tab ends on the browser's error page "${ERROR_PAGE_TITLE}" at ${addressOfCid(expected.cid, '/')}, not on the site (the tab reads ${JSON.stringify(shown.info)})`, shown.ok && (shown.info as { address?: string } | undefined)?.address === addressOfCid(expected.cid, '/'))
           const read = await readPage(control.app, `${origin}${first.path}`).catch(() => undefined)
           check(`CONTROL: no page loaded from the site's address shows its title "${first.title}" (read ${JSON.stringify(read)})`, read?.title !== first.title)
           check(`CONTROL: no install question is asked for it (${String(await questionGone(control.app))})`, await questionGone(control.app))
