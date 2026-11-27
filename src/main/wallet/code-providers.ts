@@ -9,6 +9,7 @@ import type { CryptoOperation, CryptoProvider, CryptoRefusal, PlainValue, Prepar
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import { parseFormat, swapRefundPath } from '../../wallet/btc/btc-address-lists.js'
 import { ECDSA_SCHEME } from '../../wallet/btc/btc-paths.js'
+import { HASH_TYPE_REFUSAL_WORDS } from '../../wallet/btc/psbt-inspect.js'
 import { refundPayScript } from '../../wallet/btc/swap-refund.js'
 import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import { createNostrCrypto, finishNostrCipher, nostrKeyAnswer, prepareNostrCipher } from '../../wallet/nostr/nostr-crypto.js'
@@ -64,8 +65,12 @@ const WHERE = 'this computer'
 
 const PROVIDER_FIELDS = (id: string, name: string, code: StandardCode): Pick<CodeProvider, 'id' | 'name' | 'where' | 'codes'> => ({ id, name, where: WHERE, codes: [code] })
 
-/** What a refusal of a Crypto is to the page: its own arguments, or a source that cannot answer now. */
+/**
+ * What a refusal of a Crypto is to the page: its own arguments, or a source that cannot answer now. A hash type the wallet never signs is the second, in the words of
+ * `page-words.ts` that the router passes on, since another provider of the code may sign it.
+ */
 function refused (reason: CryptoRefusal): never {
+  if (reason === 'sighash') throw fail('unavailable', HASH_TYPE_REFUSAL_WORDS)
   if (reason === 'bad-arguments' || reason === 'unsupported-operation') throw fail('invalid', 'the request was refused')
   throw fail('unavailable', 'no provider can answer this call now')
 }

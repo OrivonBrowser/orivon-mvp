@@ -1,4 +1,5 @@
 import { hex } from '@scure/base'
+import { SigHash } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import { readPsbt } from '../../../wallet/btc/psbt-inspect.js'
 import { swapRefundPath } from '../../../wallet/btc/btc-address-lists.js'
@@ -75,6 +76,23 @@ describe('a Bitcoin payment', () => {
     expect(`${sheet?.spec.facts.headline ?? ''} ${(sheet?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toMatch(/cannot be checked/)
     expect(sheet?.failures).toHaveLength(1)
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
+  })
+
+  it('is refused in words of its own, before any sheet and with the Account asked for nothing, when an input of the person\'s names a hash type the wallet never signs', async () => {
+    const { fixture, tab } = await ready()
+    const naming = (sighashType: number) => buildPsbt([{ ...spend(0, true), sighashType }], [{ script: outside, amount: 90_000n }])
+    for (const type of [SigHash.NONE, SigHash.SINGLE_ANYONECANPAY]) {
+      const refused = await fixture.call('BTC_0_1', 'signTransaction', [naming(type).bytes], { tab }).then(() => null, (error: unknown) => error as { code: string, message: string })
+      expect(refused, String(type)).toMatchObject({ code: 'unavailable', message: 'An input to sign names a hash type this wallet does not sign. It signs SIGHASH_ALL, and Default or All for a Taproot input.' })
+    }
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+    expect(fixture.struck).toEqual([])
+    expect(fixture.log.recent().every((line) => line.outcome !== 'signed')).toBe(true)
+    // The same payment naming ALL is signed after Confirm: only the hash type was in the way.
+    const signed = await fixture.call('BTC_0_1', 'signTransaction', [naming(SigHash.ALL).bytes], { tab }) as { txHex: string | null }
+    expect(signed.txHex).toMatch(/^0[0-9a-f]+$/)
+    expect(fixture.sheets).toHaveLength(1)
   })
 
   it('reads a mix of native segwit and taproot inputs with no proof as unchecked and severe, and the Account signs none of it', async () => {

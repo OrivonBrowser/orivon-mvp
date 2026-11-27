@@ -26,7 +26,7 @@ export const conformanceNet: EthNetCall = async (fn) => {
 const SIGNING = new Set(['signMessage', 'signTypedData', 'signTransaction'])
 
 function rejection (reason: CryptoRefusal): Error {
-  const code = reason === 'bad-arguments' || reason === 'unsupported-operation' ? 'invalid' : 'unavailable'
+  const code = reason === 'bad-arguments' || reason === 'unsupported-operation' || reason === 'sighash' ? 'invalid' : 'unavailable'
   return Object.assign(new Error(`refused: ${reason}`), { code })
 }
 

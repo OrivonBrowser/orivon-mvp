@@ -8,6 +8,7 @@ import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
 import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/ens/pay-to-words.js'
 import { KEEP_PAGE_WORDS } from '../../../protocols/verifier-host/keep-words.js'
+import { HASH_TYPE_REFUSAL_WORDS } from '../../../wallet/btc/psbt-inspect.js'
 import { pageUnavailableWords } from '../page-words.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { CodeProvider } from '../standard-router.js'
@@ -34,11 +35,11 @@ async function told (...providers: CodeProvider[]): Promise<{ code: string, mess
 }
 
 const ROUTER_WORDS = { code: 'unavailable', message: 'no provider can answer this call now' }
-const CLOSED_WORDS = [CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, ...KEEP_PAGE_WORDS]
+const CLOSED_WORDS = [CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, HASH_TYPE_REFUSAL_WORDS, ...KEEP_PAGE_WORDS]
 
 describe('the words a page reads for a name that cannot be judged', () => {
-  it('are the seven of the closed set and the six of the node that keeps a site, and nothing else', () => {
-    expect(CLOSED_WORDS).toHaveLength(13)
+  it('are the eight of the closed set and the six of the node that keeps a site, and nothing else', () => {
+    expect(CLOSED_WORDS).toHaveLength(14)
     for (const words of CLOSED_WORDS) expect(pageUnavailableWords(fail('unavailable', words))).toBe(words)
     expect(pageUnavailableWords(fail('unavailable', `${CANNOT_JUDGE_RESOLVER} at 0xabc`))).toBeUndefined()
     expect(pageUnavailableWords(fail('unavailable', 'the server at https://rpc.example said no'))).toBeUndefined()

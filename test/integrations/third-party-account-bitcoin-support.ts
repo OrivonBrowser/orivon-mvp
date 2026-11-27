@@ -68,7 +68,7 @@ export function withFirstOutputChanged (psbt: Uint8Array, amount: bigint): Uint8
   return tx.toPSBT(0)
 }
 
-/** The same PSBT with its first input naming `hashType`, as a page asks that wants a kind of signature the wallet signs none of, and so cannot judge an answer to. */
+/** The same PSBT with its first input naming `hashType`, as a page asks that wants a kind of signature the wallet signs none of, which the wallet refuses before it shows the payment. */
 export function withFirstInputHashType (psbt: Uint8Array, hashType: number): Uint8Array {
   const tx = Transaction.fromPSBT(psbt)
   tx.updateInput(0, { sighashType: hashType })

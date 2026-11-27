@@ -111,7 +111,7 @@ async function estimateOf (net: EthNetCall, from: string, step: Step): Promise<n
 
 /** What a refusal of the Crypto is to the site: its own arguments, or a source that cannot answer now. */
 function refusalOf (reason: CryptoRefusal | 'not-placed'): never {
-  if (reason === 'bad-arguments' || reason === 'unsupported-operation' || reason === 'not-placed') return refused()
+  if (reason === 'bad-arguments' || reason === 'unsupported-operation' || reason === 'sighash' || reason === 'not-placed') return refused()
   throw fail('unavailable', 'no provider can answer this call now')
 }
 

@@ -134,8 +134,9 @@ the answer by:
 
 The wallet judges the answer before the person's sheet closes, whoever the Account is, and an answer it judged and refuses is refused in words and
 counted against the Account, as is an answer that is not bytes or is longer than a request may be; each is noted for a report. A request it
-cannot judge (a transaction it cannot read, an input with no amount to sign against, a hash type it signs none of, a key the Account would not give
-when the wallet asked) is refused with the generic words and a note, and counted against nobody. The keys a check reads are the ones the wallet asked the
+cannot judge (a transaction it cannot read, an input with no amount to sign against, a key the Account would not give
+when the wallet asked) is refused with the generic words and a note, and counted against nobody. A Bitcoin transaction with an input of the person's own
+that names a hash type the wallet signs none of is refused before the sheet, in words that say so: the Account is asked nothing. The keys a check reads are the ones the wallet asked the
 Account for once, before the person was asked, never asked again. It reads nothing from a Bitcoin answer but the signatures, so a field an Account adds, or an output it
 changes, never reaches the page. A payload type outside this list is refused. Valid signatures leave an Account some choice (a nonce,
 64 bytes or 65 on Taproot), which no check can close; the half of S of a BIP-322 message is not one, since the wallet hands on the low one.

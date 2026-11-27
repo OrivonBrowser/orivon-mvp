@@ -60,7 +60,7 @@ function vectorError (code: VectorErrorCode): Error {
 }
 
 const codeOf = (reason: CryptoRefusal | AccountRefusal): VectorErrorCode =>
-  reason === 'bad-arguments' || reason === 'unsupported-operation' || reason === 'rejected' ? 'invalid' : 'unavailable'
+  reason === 'bad-arguments' || reason === 'unsupported-operation' || reason === 'sighash' || reason === 'rejected' ? 'invalid' : 'unavailable'
 
 /**
  * How the vectors of NOSTR_0_1 reach `crypto`: the address and the signing request come from the Crypto, the signature
