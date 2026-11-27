@@ -75,8 +75,7 @@ again as the app. A verifier-served origin's visit starts from its first request
 
 **[`grant-without-install.ts`](grant-without-install.ts): a loopback origin is asked, not
 refused,** so a local server gets the prompt a published app shows (`d-0118`). Its header lists
-the bounds: loopback only, manifest from the sender frame's origin, session-only grants, and a
-re-hint that would widen a held grant is refused.
+the bounds, and [`local-manifest-note.ts`](local-manifest-note.ts) tells `orivon://report` of a refusal.
 
 **[`granted-origin-csp.ts`](granted-origin-csp.ts): such an origin gets the installed CSP**
 (`d-0050`), because a port that works on its own server and breaks once installed was never

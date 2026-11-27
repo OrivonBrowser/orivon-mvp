@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { bundleTree } from '../../../broker/policy/bundle-hash.js'
 import { fromBundleTree } from '../../../broker/policy/pin.js'
 import { leafOf } from '../../leaf-hash.js'
+import { redirectResponse } from '../asset.js'
 import { createAppRequestHandler } from '../serve.js'
 import type { OpenedAsset } from '../../cache/storage.js'
 import { manifestJson, memoryStorage, ORIGIN, utf8 } from '../../tests/test-helpers.js'
@@ -188,5 +189,24 @@ describe('serving a previous version\'s retained file', () => {
 
     await m.storage.writeAsset(ORIGIN, '/old.js', utf8(OLD_JS))
     expect(await (await handler(new Request(`${ORIGIN}/old.js`))).text()).toBe(OLD_JS)
+  })
+})
+
+describe('a redirect the loader issues', () => {
+  const POLICY_HEADERS = ['content-security-policy', 'x-content-type-options', 'content-type', 'cross-origin-opener-policy', 'cross-origin-embedder-policy', 'cross-origin-resource-policy']
+
+  it('is typed and policed by the file it leads to, never by an address that carries a query', () => {
+    for (const isolated of [false, true]) {
+      const bare = redirectResponse({ ok: true, redirectTo: '/app/index.html' }, ['api.example.com:443'], [], isolated)
+      const withQuery = redirectResponse({ ok: true, redirectTo: '/app/index.html?ref=x', destinationFile: '/app/index.html' }, ['api.example.com:443'], [], isolated)
+      expect(withQuery.status).toBe(302)
+      expect(withQuery.headers.get('location')).toBe('/app/index.html?ref=x')
+      expect(withQuery.headers.get('content-type')).toBe('text/html; charset=utf-8')
+      for (const name of POLICY_HEADERS) expect(withQuery.headers.get(name), `${name} (isolated=${String(isolated)})`).toBe(bare.headers.get(name))
+    }
+  })
+
+  it('takes its type from the address it sends the page to when no other file answers there', () => {
+    expect(redirectResponse({ ok: true, redirectTo: '/app/index.html' }, [], []).headers.get('content-type')).toBe('text/html; charset=utf-8')
   })
 })

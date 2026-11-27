@@ -151,6 +151,18 @@ describe('parsePinRecord: never throws, denies by returning null', () => {
     }
   })
 
+  // The loader answers a folder with a pinned index.html and redirects a
+  // folder without its slash to the slash form, so what keeps that redirect
+  // on the origin is that none of these can be a pinned path.
+  it('a folder path that would send a redirect to another origin', () => {
+    for (const path of ['//evil.example/index.html', '/%5Cevil/index.html', '/%2F%2Fevil/index.html']) {
+      expect(
+        parsePinRecord({ ...validRaw(), assets: [MANIFEST_LEAF, { path, leaf: OTHER_HASH }] }),
+        `should refuse ${JSON.stringify(path)}`
+      ).toBeNull()
+    }
+  })
+
   it('duplicate asset paths', () => {
     expect(
       parsePinRecord({
@@ -294,6 +306,15 @@ describe('fromBundleTree: rejects a record that could not have come from bundleT
     expect(() =>
       fromBundleTree('https://x.example', VALID_HASH, [MANIFEST_LEAF, { path: '/../escape.js', leaf: OTHER_HASH }], '0.1.0', 0)
     ).toThrow()
+  })
+
+  it('a folder path that would send a redirect to another origin', () => {
+    for (const path of ['//evil.example/index.html', '/%5Cevil/index.html', '/%2F%2Fevil/index.html']) {
+      expect(
+        () => fromBundleTree('https://x.example', VALID_HASH, [MANIFEST_LEAF, { path, leaf: OTHER_HASH }], '0.1.0', 0),
+        `should refuse ${JSON.stringify(path)}`
+      ).toThrow()
+    }
   })
 
   it('a malformed leaf digest', () => {
