@@ -31,7 +31,7 @@ announced to no one.
   site that meets the shared budget that the space this computer keeps for sites is full.
 - **One pin at a time.** The node pins one DAG at a time for every partition and answers 429 to a second. The host gives pins
   turns instead: a site has one pin running or waiting, sites are served in the order they asked, and a turn ends at the deadline
-  the caller was given, so a site that pins content nobody serves cannot keep the others' pins from the node (*provisional*: this holds while the node ends a pin whose request is dropped, which the shipped node has not yet been measured doing). A site that waits for its turn spends its own deadline waiting.
+  the caller was given, so a site that pins content nobody serves cannot keep the others' pins from the node (this holds because the node ends a pin whose request is dropped and frees its turn at once; the live spec `src/protocols/ipfs-node/tests/sealed-keys-node.live.test.ts` measures it against the pinned build). A site that waits for its turn spends its own deadline waiting.
 - **Advertised, not assumed.** The node names what it can do in `x-orivon-node-features` on `/health` (`add,pin`). The verifier
   host answers `unavailable` to an add or pin when the running node does not advertise it, and Orivon passes `--store-cap-bytes`
   and `--pin-cap-bytes` only to a build whose manifest names `pin`, because a node built without pinning refuses the flags.
