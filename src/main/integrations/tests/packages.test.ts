@@ -39,7 +39,7 @@ describe('the built-in packages', () => {
 
   it('come first, in the shelf\'s order, each with the origin it has: none', () => {
     expect(list.slice(0, 6).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym'])
-    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
+    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.og', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
     for (const each of list) {
       expect(each.builtIn).toBe(true)
       expect(each.origin).toBeUndefined()

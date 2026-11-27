@@ -41,7 +41,6 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   { name: 'orivon.swarm', title: 'Swarm', summary: 'Reads and publishes sites on Swarm, and buys the storage they need.', mark: 'swarm', rows: ['builtin:swarm-node', 'builtin:load-swarm-node'], protocols: ['swarm'], gui: true },
   { name: 'orivon.ethereum', title: 'Ethereum', summary: 'A light client that checks every Ethereum answer against the chain.', mark: 'helios', rows: ['builtin:helios', 'builtin:load-web3', 'builtin:web3'] },
   { name: 'orivon.ens', title: 'ENS', summary: 'Turns .eth names into the records that say where a site is.', mark: 'ens', rows: ['builtin:ens'], protocols: ['ens'] },
-  { name: 'orivon.og', title: '.og names', summary: 'Turns .og names, from the Linagee registry, into the records that say where a site is.', mark: 'orivon', rows: ['builtin:og'], protocols: ['og'] },
   {
     name: 'orivon.wallet',
     title: 'Orivon Wallet',
@@ -60,6 +59,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     rows: ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client']
   },
   { name: 'orivon.ethfs', title: 'EthFS', mark: 'ethereum', rows: ['builtin:ethfs', 'builtin:load-ethfs'], protocols: ['ethfs'] },
+  { name: 'orivon.og', title: '.og names', summary: 'Turns .og names, from the Linagee registry, into the records that say where a site is.', mark: 'orivon', rows: ['builtin:og'], protocols: ['og'] },
   { name: 'orivon.thorchain', title: 'THORChain', mark: 'thorchain', rows: ['builtin:thornode', 'builtin:thorchain'] },
   { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz', 'builtin:boltz-swap'] },
   single('builtin:uniswap', 'orivon.uniswap', 'Uniswap'),

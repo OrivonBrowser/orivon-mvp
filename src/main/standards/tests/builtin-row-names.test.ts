@@ -9,7 +9,7 @@ import { BUILTIN_ROW_PROVIDERS } from '../builtin-providers/builtin-connection.j
 import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from '../builtin-providers/gnosis-net.js'
 import { createIpfsProvider } from '../builtin-providers/ipfs.js'
-import { createEnsNamesProvider } from '../builtin-providers/names.js'
+import { createEnsNamesProvider, createOgNamesProvider } from '../builtin-providers/names.js'
 import { createSwarmProvider } from '../builtin-providers/swarm.js'
 import type { CodeProvider } from '../standard-router.js'
 
@@ -20,6 +20,7 @@ function shippedProviders (): readonly CodeProvider[] {
     createEthNetProvider(unused, unused),
     createGnosisNetProvider(unused, unused),
     createEnsNamesProvider(unused, unused),
+    createOgNamesProvider(),
     createIpfsProvider(unused, unused),
     createSwarmProvider(unused, unused),
     createPasswordsProvider({ env: unused, accounts: async () => [] }),
