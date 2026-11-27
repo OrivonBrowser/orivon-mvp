@@ -35,6 +35,7 @@ function world (overrides: Partial<HostDeps> = {}): { deps: HostDeps, clients: C
       clients.started.push(route)
       clients.fetches[name] = fetch
       return {
+        serverReads: { request: async () => { throw new Error('no old history is read in this test') } },
         provider: { request: async () => { clients.asked[name] = (clients.asked[name] ?? 0) + 1; return ANSWERS[name] } },
         status: () => ({ state: 'synced', block: 256, at: 1 })
       }
@@ -209,6 +210,7 @@ describe('an offchain lookup a page\'s call reverts with', () => {
       routedFetch: () => async (url) => { sent.routed.push(url); return await answered() },
       outside: { send: async (url) => { sent.outside.push(url); return await answered() }, resolveHost: async (host) => { sent.resolved.push(host); return ['93.184.216.34'] } },
       startLightClient: () => ({
+        serverReads: { request: async () => { throw new Error('no old history is read in this test') } },
         provider: {
           request: async ({ method, params }) => {
             const reply = ethRpcHandler({ method, params: (params ?? []) as unknown[] }, 'https://track.example')

@@ -13,6 +13,10 @@ import type { CodeProvider, ProviderContext, ServedParties } from '../standard-r
 import { agentServed, codeFailureCode, failedWith, msLeft, protocolServed, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const ENS_PROVIDER_ID = 'builtin-ens'
+/** The provider behind the `.og` row: it answers no code, since the verifier host resolves `.og` names by itself and sites get no lookup of them. */
+export const OG_PROVIDER_ID = 'builtin-og'
+/** The providers whose rows the verifier host answers with resolvers of its own, never through main. */
+export const HOST_NAME_PROVIDERS: ReadonlySet<string> = new Set([ENS_PROVIDER_ID, OG_PROVIDER_ID])
 
 /** The principal whose request the whole chain serves: the party the call is for, else its caller. */
 const rootOf = (parties: { readonly caller: string, readonly onBehalfOf?: string }): string => parties.onBehalfOf ?? parties.caller

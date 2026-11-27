@@ -40,6 +40,7 @@ function world (overrides: Partial<HostDeps> = {}): { deps: HostDeps, started: S
       started.push({ network, route, config: clientConfig, fetch, report, pace, renewal })
       const name = `${network}/${route ?? 'direct'}`
       return {
+        serverReads: { request: async () => { throw new Error('no old history is read in this test') } },
         provider: { request: async () => { asked.push(name); return name } },
         status: () => ({ state: 'synced', block: 256, at: 1 })
       }
