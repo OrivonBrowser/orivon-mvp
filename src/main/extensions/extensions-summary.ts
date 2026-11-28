@@ -41,6 +41,7 @@ export function sourceChip (entry: InstalledExtension): Chip {
     case 'file': return plain('From a file')
     case 'site': return plain('From a site')
     case 'unpacked': return plain('Unpacked')
+    case 'bundled': return plain('Built in')
   }
 }
 

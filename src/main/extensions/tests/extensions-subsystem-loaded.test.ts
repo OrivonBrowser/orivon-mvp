@@ -38,7 +38,7 @@ vi.mock('../extensions-install-test-hook.js', () => ({ installExtensionsInstallT
 vi.mock('../api/install-apis.js', () => ({ installApis: vi.fn() }))
 vi.mock('../side-panel-runner.js', () => ({ closeSidePanels: vi.fn(async () => {}) }))
 vi.mock('../install-extension-commands.js', () => ({ installExtensionCommands: () => ({ whenReady: async () => {}, getAll: () => [] }) }))
-vi.mock('../registry-runner.js', () => ({ readRegistry: () => [{ id: 'a'.repeat(32), name: 'x', enabled: true, path: '/slot/1' }] }))
+vi.mock('../registry-runner.js', () => ({ readRegistry: () => [{ id: 'a'.repeat(32), name: 'x', enabled: true, path: '/slot/1', source: { kind: 'store', storeId: 'a'.repeat(32) } }] }))
 vi.mock('../../default-profile/profile-start.js', () => ({ startsFromDefaultProfile: () => false }))
 vi.mock('../seed-bundled.js', () => ({ seedBundledExtensions: vi.fn(async () => {}), refreshBundledExtensions: vi.fn() }))
 vi.mock('../../default-profile/default-profile-dir.js', () => ({ currentDefaultProfileDir: () => '/default-profile' }))
@@ -105,7 +105,7 @@ describe('ctx.extensions before the extensions are loaded', () => {
 
   it('answers a read that needs no loaded extension at once', async () => {
     await extensionsSubsystem.afterReady!(runtime)
-    expect(published.list()).toEqual([{ id: ID, name: 'x', enabled: true, path: '/slot/1' }])
+    expect(published.list()).toEqual([{ id: ID, name: 'x', enabled: true, path: '/slot/1', source: { kind: 'store', storeId: ID } }])
     expect(published.commandKeys).toBeDefined()
     expect(published.prefs).toBeDefined()
   })
