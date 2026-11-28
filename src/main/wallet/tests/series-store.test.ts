@@ -271,7 +271,8 @@ describe('how each end is worded and what state it gives the series', () => {
   it('keeps no signed transaction and no address in what it answers', async () => {
     const { start, over } = rig()
     const ended = await over(SITE, start().id)
-    expect(JSON.stringify(ended)).not.toMatch(/9858|0x[0-9a-f]{40}/i)
+    // The series' own id is random hex, so it may hold 9858 by chance.
+    expect(JSON.stringify({ ...ended, id: undefined })).not.toMatch(/9858|0x[0-9a-f]{40}/i)
     expect(Object.keys(ended).sort()).toEqual(['chainId', 'id', 'state', 'steps'])
     for (const step of ended.steps) expect(Object.keys(step).sort()).toEqual(['block', 'check', 'cost', 'error', 'hash', 'reason', 'state'])
   })
@@ -396,7 +397,8 @@ describe('what is written for a report of a problem', () => {
       const lines = await allLines(options)
       expect(lines.length).toBeGreaterThan(1)
       for (const line of lines) {
-        expect(line).not.toMatch(/0x|https?:|shop\.example|9858/i)
+        // The line opens with the first 8 hex digits of the random series id, which may hold 9858 by chance.
+        expect(line.replace(/^\[wallet\] series [0-9a-f]{8} /, '')).not.toMatch(/0x|https?:|shop\.example|9858/i)
         expect(line.length).toBeLessThan(160)
       }
     }
