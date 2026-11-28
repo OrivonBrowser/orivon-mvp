@@ -61,6 +61,13 @@ async function refusedImages (view: ReturnType<typeof findChrome>): Promise<stri
   })
 }
 
+/** Where the folder's page stands and the path its relative `page.js` named, read once that script ran: a tab shows the page's title before the body's script is fetched. */
+async function folderPage (view: ReturnType<typeof findChrome>): Promise<{ path: string, search: string, ran: string | undefined }> {
+  const read = async (): Promise<{ path: string, search: string, ran: string | undefined }> => await evaluateRetrying(view, () => ({ path: location.pathname, search: location.search, ran: document.getElementById('h')?.dataset['ran'] }))
+  await waitFor(async () => (await read()).ran !== undefined)
+  return await read()
+}
+
 /** What a `fetch` of `path` from the open page sees: its final status, whether a redirect led there, and the body's first words. */
 async function fetched (view: ReturnType<typeof findChrome>, path: string): Promise<{ status: number, redirected: boolean, text: string }> {
   return await view.evaluate(async (target: string) => {
@@ -83,20 +90,20 @@ it('[app:installed-site-folder-answers-with-its-index] [app:installed-single-pag
       await nodeLoaderStorage(userDataDir).writeAsset(MULTI, '/draft/index.html', page('folder index draft', '<h1>never pinned</h1>'))
 
       const about = await openAt(app, `${MULTI}/about/`, `${MULTI}/about/`, 'folder index about')
-      const folder = await evaluateRetrying(about, () => ({ path: location.pathname, ran: document.getElementById('h')?.dataset['ran'] }))
+      const folder = await folderPage(about)
       check('/about/ shows about/index.html, and its relative page.js was read from the folder', folder.path === '/about/' && folder.ran === '/about/page.js', JSON.stringify(folder))
 
       const direct = await refusedImages(about)
       check('CONTROL: the folder\'s page opened at its own address refuses an image from a host the site was not granted', direct.some((entry) => entry.startsWith('img-src')), JSON.stringify(direct))
 
       const bare = await openAt(app, `${MULTI}/about`, `${MULTI}/about/`, 'folder index about')
-      const sent = await evaluateRetrying(bare, () => ({ path: location.pathname, ran: document.getElementById('h')?.dataset['ran'] }))
+      const sent = await folderPage(bare)
       check('/about is sent to /about/, shows the same page, and its relative page.js was read from the folder', sent.path === '/about/' && sent.ran === '/about/page.js', JSON.stringify(sent))
       const viaRedirect = await refusedImages(bare)
       check('the page reached through the /about redirect refuses the same image under the same served CSP', JSON.stringify(viaRedirect) === JSON.stringify(direct), JSON.stringify({ direct, viaRedirect }))
 
       const team = await openAt(app, `${MULTI}/about/team?from=bar`, `${MULTI}/about/team/?from=bar`, 'folder index team')
-      const nested = await evaluateRetrying(team, () => ({ path: location.pathname, search: location.search, ran: document.getElementById('h')?.dataset['ran'] }))
+      const nested = await folderPage(team)
       check('a nested folder without its slash is sent to its slash form with the query kept', nested.path === '/about/team/' && nested.search === '?from=bar' && nested.ran === '/about/team/page.js', JSON.stringify(nested))
 
       const viaFetch = await fetched(team, '/about')
