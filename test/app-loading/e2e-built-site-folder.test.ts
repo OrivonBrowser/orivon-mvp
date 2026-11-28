@@ -33,7 +33,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { answerAccepting, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { GATE_FILES, GATE_FOLDER, GATE_TRACES, MANIFEST_PATH, callOnSite, consoleOf, differencesFromFolder, evaluateAt, expectationAt, gateTagsOf, holdsGate, installFolder, recordedBundleHash, serveFolder, setPhase, settledPage, siteAt, startConsoleCapture, viewOfPage, violationsIn, waitForPage, whereRead } from './built-site-support.js'
+import { FS_CALL, GATE_FILES, GATE_FOLDER, GATE_TRACES, MANIFEST_PATH, callOnSite, consoleOf, differencesFromFolder, evaluateAt, expectationAt, fileOfPage, gateTagsOf, holdsGate, installFolder, recordedBundleHash, serveFolder, setPhase, settledPage, siteAt, startConsoleCapture, viewOfPage, violationsIn, waitForPage, whereRead } from './built-site-support.js'
 import type { Expectation, SiteServer } from './built-site-support.js'
 
 const FOLDER = process.env['ORIVON_BUILT_SITE'] ?? ''
@@ -59,16 +59,6 @@ type Page = Expectation['pages'][number]
 function isPartOf (part: string, whole: string): boolean {
   const left = whole.split('')
   return part.split('').every((letter) => { const at = left.indexOf(letter); if (at < 0) return false; left.splice(at, 1); return true })
-}
-
-/** The file of the folder that answers the page at `path`. */
-const fileOfPage = (path: string): string => `${path.slice(1)}${path.endsWith('/') ? 'index.html' : ''}`
-
-/** The `fs` call a granted page makes: one write and the read of it, as a script the page loaded itself (`window.orivon` answers no other). */
-const FS_CALL = async (): Promise<string> => {
-  const orivon = (globalThis as unknown as { orivon: { fs: { writeFile: (path: string, data: Uint8Array) => Promise<void>, readFile: (path: string) => Promise<Uint8Array> } } }).orivon
-  await orivon.fs.writeFile('built-site-proof.txt', new TextEncoder().encode('proof'))
-  return new TextDecoder().decode(await orivon.fs.readFile('built-site-proof.txt'))
 }
 
 const title = NOT_RUN === undefined

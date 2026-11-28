@@ -19,6 +19,16 @@ import { listedFiles } from '../../src/main/shipped-bundle/listed-files.js'
 import { nodeLoaderStorage } from '../../src/loader/cache/node-storage.js'
 import type { CapabilityKind, Grant } from '../../src/contracts/index.js'
 
+/** The `fs` call a granted page makes: one write and the read of it, as a script the page loaded itself (`window.orivon` answers no other). It answers `proof` when the grant works. */
+export const FS_CALL = async (): Promise<string> => {
+  const orivon = (globalThis as unknown as { orivon: { fs: { writeFile: (path: string, data: Uint8Array) => Promise<void>, readFile: (path: string) => Promise<Uint8Array> } } }).orivon
+  await orivon.fs.writeFile('built-site-proof.txt', new TextEncoder().encode('proof'))
+  return new TextDecoder().decode(await orivon.fs.readFile('built-site-proof.txt'))
+}
+
+/** The file of a site folder (or of the archive of one) that answers the page at `path`: `/about/` is `about/index.html`. */
+export const fileOfPage = (path: string): string => `${path.slice(1)}${path.endsWith('/') ? 'index.html' : ''}`
+
 /** The attribute of `<html>` the proof project's scripts write their letters into: the page's marker. */
 export const MARKER_ATTRIBUTE = 'data-marker'
 export const MANIFEST_PATH = '/.well-known/orivon.json'
