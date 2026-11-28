@@ -102,15 +102,17 @@ change alone changes the bundle hash (`ADR-0009`, `architecture/bundle-hash.md`)
 **`orivon-node-shim`**: implements Node's `net`, `dgram` and `fs` over `orivon.*`, so existing
 Electron apps port mechanically. Load-bearing for every Node.js app (`ADR-0005`).
 
-**Developer mode**: off by default; loads unpacked, unsigned apps at the user's risk, with a
-reduced capability set.
+**Developer mode**: off by default, and set only from outside the browser (`ORIVON_DEV_ORIGINS=1`).
+It lets a plain-http `.eth` name that points at this computer be granted what its manifest asks for
+without being installed, and lets the shell's own pages be inspected. A page on a loopback address is
+granted the same way in every build.
 
 **Unpacked integration**: an integration loaded from a folder on the person's computer, under the
 Settings > Developer switch "Unpacked integrations" (off by default). It goes through the install every
 site's integrations go through, with its checks and its question, runs from the copy taken when the
 folder was loaded, and is served at a name under `.invalid`. Developer mode is another thing: it loads
-a whole app with a reduced capability set at the user's risk, while an unpacked integration is held to
-every check and grant of an installed one.
+nothing from a folder, and a local name it lets through is granted without being installed, while an
+unpacked integration is held to every check and grant of an installed one.
 
 ## Trust
 

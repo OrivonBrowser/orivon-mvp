@@ -1,5 +1,5 @@
 import { base64, hex } from '@scure/base'
-import { Transaction } from '@scure/btc-signer'
+import { SigHash, Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import type { CryptoOperation, PlainValue, SigningSource } from '../../crypto.js'
 import { keyListCovers, keyListsOverlap, parseTemplate } from '../../key-list.js'
@@ -187,6 +187,69 @@ describe('signTransaction', () => {
     expect(await provider.prepare(op('signTransaction', built.bytes), { ...source(BIP84(0)), address: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2' })).toEqual({ ok: false, reason: 'bad-arguments' })
     expect(await provider.prepare(op('sendEverything', built.bytes), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
     expect(await provider.prepare(op('buildTransaction'), source(BIP84(0)))).toEqual({ ok: false, reason: 'unsupported-operation' })
+  })
+
+  describe('a hash type the wallet never signs', () => {
+    const own = (kind: 'p2wpkh' | 'p2tr', sighashType?: number, index = 0) => {
+      const path = kind === 'p2wpkh' ? BIP84(index) : BIP86(index)
+      return { script: ownScript(path, kind), amount: 100_000n, proof: true, path, kind, ...(sighashType === undefined ? {} : { sighashType }) }
+    }
+    const prepareOf = async (inputs: Parameters<typeof buildPsbt>[0], from: SigningSource) => await crypto().provider.prepare(op('signTransaction', buildPsbt(inputs, [{ script: destination, amount: 90_000n }]).bytes), from)
+    const SEGWIT_REFUSED = [SigHash.NONE, SigHash.SINGLE, SigHash.ALL_ANYONECANPAY, SigHash.NONE_ANYONECANPAY, SigHash.SINGLE_ANYONECANPAY, SigHash.DEFAULT]
+    const TAPROOT_REFUSED = [SigHash.NONE, SigHash.SINGLE, SigHash.ALL_ANYONECANPAY, SigHash.NONE_ANYONECANPAY, SigHash.SINGLE_ANYONECANPAY]
+
+    it.each(SEGWIT_REFUSED)('refuses a PSBT whose own SegWit input names hash type %i, with the reason of its own', async (type) => {
+      expect(await prepareOf([own('p2wpkh', type)], source(BIP84(0)))).toEqual({ ok: false, reason: 'sighash' })
+    })
+
+    it.each(TAPROOT_REFUSED)('refuses a PSBT whose own Taproot input names hash type %i, with the reason of its own', async (type) => {
+      expect(await prepareOf([own('p2tr', type)], source(BIP86(0), 'p2tr'))).toEqual({ ok: false, reason: 'sighash' })
+    })
+
+    it('refuses when only one of several inputs is the person\'s and names the type, and when the proof is still to be read from the network', async () => {
+      const foreign = { script: destination, amount: 1_000n, proof: true }
+      expect(await prepareOf([foreign, own('p2wpkh', SigHash.NONE)], source(BIP84(0)))).toEqual({ ok: false, reason: 'sighash' })
+      const unproven = { ...own('p2wpkh', SigHash.SINGLE), proof: false }
+      expect(await prepareOf([unproven], source(BIP84(0)))).toEqual({ ok: false, reason: 'sighash' })
+    })
+
+    it('refuses an input at the change key of the request\'s own index, which the person owns as well', async () => {
+      const change = { script: ownScript(BIP84(0, 1), 'p2wpkh'), amount: 100_000n, proof: true, path: BIP84(0, 1), kind: 'p2wpkh' as const, sighashType: SigHash.SINGLE }
+      expect(await prepareOf([change], source(BIP84(0)))).toEqual({ ok: false, reason: 'sighash' })
+    })
+
+    it('refuses an input at a receive index the caller was given beside its own, and keeps another index out of the person\'s', async () => {
+      const given = createBtcCrypto({ publicKey: async (_scheme, path) => publicKeyAt(path), getTransaction: async () => null, ownIndexes: [3] })
+      const bytes = (index: number) => buildPsbt([own('p2wpkh', SigHash.NONE, index)], [{ script: destination, amount: 90_000n }]).bytes
+      expect(await given.prepare(op('signTransaction', bytes(3)), source(BIP84(0)))).toEqual({ ok: false, reason: 'sighash' })
+      expect(await given.prepare(op('signTransaction', bytes(4)), source(BIP84(0)))).toMatchObject({ ok: true })
+    })
+
+    it('signs what the wallet signs: no hash type, ALL on either kind and DEFAULT on a Taproot input', async () => {
+      for (const type of [undefined, SigHash.ALL]) {
+        expect(await prepareOf([own('p2wpkh', type)], source(BIP84(0))), `p2wpkh ${String(type)}`).toMatchObject({ ok: true })
+      }
+      for (const type of [undefined, SigHash.ALL, SigHash.DEFAULT]) {
+        expect(await prepareOf([own('p2tr', type)], source(BIP86(0), 'p2tr')), `p2tr ${String(type)}`).toMatchObject({ ok: true })
+      }
+    })
+
+    it('leaves the hash type of an input that is not the person\'s to the page: another script, another account, another coin, and one with no key origin to sign by', async () => {
+      const type = SigHash.SINGLE_ANYONECANPAY
+      const others = [
+        { script: destination, amount: 100_000n, proof: true, sighashType: type },
+        own('p2wpkh', type, 7),
+        { ...own('p2wpkh', type, 0), script: ownScript(`m/84'/0'/1'/0/0`, 'p2wpkh'), path: `m/84'/0'/1'/0/0` },
+        { ...own('p2wpkh', type, 0), script: ownScript(BIP84(0, 0, 1), 'p2wpkh'), path: BIP84(0, 0, 1) }
+      ]
+      for (const other of others) expect(await prepareOf([own('p2wpkh'), other], source(BIP84(0))), String(other.sighashType)).toMatchObject({ ok: true })
+      const withoutOrigin = { script: ownScript(BIP84(0), 'p2wpkh'), amount: 100_000n, proof: true, sighashType: type }
+      expect(await prepareOf([own('p2wpkh'), withoutOrigin], source(BIP84(0)))).toMatchObject({ ok: true })
+    })
+
+    it('asks nothing of a hash type for a message, which carries no input', async () => {
+      expect(await crypto().provider.prepare(op('signMessage', 'prove it'), source(BIP84(0)))).toMatchObject({ ok: true })
+    })
   })
 
   it('gives back the carried PSBT with the checked signature written in and the transaction once every input is signed, and no signature, no answer', async () => {

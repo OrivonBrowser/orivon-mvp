@@ -40,7 +40,7 @@ async function pinFixture (userDataDir: string): Promise<void> {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-it('[app:subdirectory-entry-opened-at-root-keeps-served-policy] an app whose entry is in a subdirectory, opened at its origin root, runs under the same served CSP as when the entry is opened directly', async () => {
+it('[app:subdirectory-entry-opened-at-root-keeps-served-policy] [app:subdirectory-entry-redirect-keeps-the-query] an app whose entry is in a subdirectory, opened at its origin root, runs under the same served CSP as when the entry is opened directly, and keeps the query it was opened with', async () => {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
     await runPhase('subdirectory entry opened through the root redirect', async (check) => {
@@ -78,12 +78,28 @@ it('[app:subdirectory-entry-opened-at-root-keeps-served-policy] an app whose ent
       const viaRoot = await violations()
       check('the document reached through the `/` redirect refuses the same image under the same served CSP', JSON.stringify(viaRoot) === JSON.stringify(direct), JSON.stringify({ direct, viaRoot }))
 
+      await view.evaluate(() => { (window as unknown as { __before?: boolean }).__before = true; setTimeout(() => { location.assign('/?ref=x') }, 50) })
+      const keptQuery = await waitFor(async () => {
+        try { return await view.evaluate(() => (window as unknown as { __before?: boolean }).__before === undefined && location.pathname === '/app/index.html' && location.search === '?ref=x') } catch { return false }
+      }, 15_000)
+      check('opening `/?ref=x` loaded a new document at the entry with the query kept', keptQuery)
+      const viaRootWithQuery = await violations()
+      check('and that document refuses the same image under the same served CSP', JSON.stringify(viaRootWithQuery) === JSON.stringify(direct), JSON.stringify({ direct, viaRootWithQuery }))
+
       const fetched = await evaluateRetrying(view, async () => {
         const res = await fetch('/')
         return { redirected: res.redirected, csp: res.headers.get('content-security-policy'), nosniff: res.headers.get('x-content-type-options'), type: res.headers.get('content-type') }
       })
       check('a `fetch` of `/` that follows the redirect sees the served policy headers and the entry\'s type',
         fetched.redirected && fetched.csp?.includes("default-src 'self'") === true && fetched.nosniff === 'nosniff' && fetched.type === 'text/html; charset=utf-8', JSON.stringify(fetched))
+
+      const fetchedWithQuery = await evaluateRetrying(view, async () => {
+        const res = await fetch('/?ref=x')
+        const landed = new URL(res.url)
+        return { redirected: res.redirected, landed: `${landed.pathname}${landed.search}`, type: res.headers.get('content-type') }
+      })
+      check('a `fetch` of `/?ref=x` follows the redirect to the entry with the query kept, typed as the entry',
+        fetchedWithQuery.redirected && fetchedWithQuery.landed === '/app/index.html?ref=x' && fetchedWithQuery.type === 'text/html; charset=utf-8', JSON.stringify(fetchedWithQuery))
     })
   } finally {
     await closeElectronApp(app)

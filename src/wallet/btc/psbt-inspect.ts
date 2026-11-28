@@ -113,6 +113,9 @@ export function signsHashType (kind: 'p2wpkh' | 'p2tr', type: number | undefined
   return type === undefined || (kind === 'p2wpkh' ? type === SigHash.ALL : type === SigHash.DEFAULT || type === SigHash.ALL)
 }
 
+/** What a page is told when an input to sign names a hash type the wallet does not sign, whichever door its PSBT came through. */
+export const HASH_TYPE_REFUSAL_WORDS = 'An input to sign names a hash type this wallet does not sign. It signs SIGHASH_ALL, and Default or All for a Taproot input.'
+
 export function viewInputs (tx: Transaction): InputView[] {
   return Array.from({ length: tx.inputsLength }, (_, index) => viewInput(tx, index))
 }
