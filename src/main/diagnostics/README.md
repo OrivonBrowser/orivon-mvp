@@ -52,26 +52,7 @@ which can name a site or a file, as the report says of any line (main's name ori
 the one that also runs code that prints what it likes, and is treated apart (below). A private session's log, with them, goes with
 its directory.
 
-**A host's lines are collapsed and capped for the log's sake.** A line a host prints again and again, such as the light client's
-refresh failure at every retry, is written once; the identical lines after it (same stream, same text, a stack counting as one) are
-counted, and one line says "the line above repeated N times" when a different line comes, when the minute ends or when the app
-quits, so a failure that never changes costs two lines a minute instead of twelve. Repeats do not count against the allowance; the
-line that counts them does, and is never refused. A host keeps at most 60 lines a minute written as they come, shared by its two
-streams and by every process it is forked as. At the first line past that, one marker line says so at once ("more than 60 lines this
-minute"); the rest are counted, the last 5 entries of them are kept, and when the minute ends they are written with the count, so
-the lines nearest a failure are in the log even when a flood came before them. It bounds the 1000-line ring against a host that
-loops, so a few minutes of main's own lines are not pushed out by one host. An entry (a stack) is never cut. `hostForker` has
-`HostLog.flush()` run on `will-quit`, from a listener placed ahead of this folder's own, which writes the log file out and ends the
-run: what a host held back is then in the file, not lost with the process. A host whose switch (`ORIVON_VERIFIER_LOG`,
-`ORIVON_IPFS_NODE_LOG`, `ORIVON_SWARM_NODE_LOG`, `ORIVON_NYM_TUNNEL_LOG`, `ORIVON_DECODER_HOST_LOG`, each `=1`) is on is neither collapsed, capped nor
-filtered: a developer running from a terminal sees everything the host prints. The 60 is *provisional*. A host writes mainly one
-line per site mounted, one per file of 256 KiB or more and one per failure, so only a failure flood reaches 60 a minute.
-A source run of the Swarm end-to-end spec (six sites mounted, one large file read, 13 s) made the verifier host write 6 lines, 4 within
-one second; the smoke run, which loads no `.eth` name, made it write none, and the other hosts ran in neither. A real person's log
-would settle the number.
-The decoder host's and the account signer's own code print nothing, so each asks for 4 a minute (`QUIET_HOST_LINES_PER_MINUTE`): the
-four hosts that talk at 60 and these two together stay under a quarter of the ring, which `host-fork.test.ts` checks against the forks
-it finds. A crash still reaches the log: past the allowance the minute's last entries are written when it ends.
+**A host's lines are collapsed and capped for the log's sake**: a repeated line is counted, and a host keeps 60 lines a minute ([`DESIGN.md`](DESIGN.md) says how, and why 60 is provisional).
 
 **The Nym tunnel's host writes only its own lines to the log**, so a library's lines that could name where an app connects never reach it: [`DESIGN.md`](DESIGN.md) says how.
 

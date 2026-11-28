@@ -379,7 +379,7 @@ on only `MEMPOOL_GIVE_UP_MS` after the later of the last send recorded and the l
 confirmations included), never in a step that sent or whose resend timed out. While sends keep timing out the leg waits with no bound of its own: with a
 deadline, abandon ends it a grace after the last send recorded; without one it waits until a send is answered.
 
-**A log line never names what could trace the person to a payment.** The report that orivon://report sends carries the log, so a line about a send or a swap names it by a number of the launch (`send #1`, `swap #2`, from `executors/log-labels.ts`; one swap has one number in every line) and by the payment's id (`executors/payment-scope.ts`), which also tells one launch's lines from another's, never by a transaction id, a swap's id or address, a Bitcoin address or an amount.
+**A log line never names what could trace the person to a payment**: a send or a swap is a number of the launch, never an address or an amount ([`DESIGN.md`](DESIGN.md)).
 
 **A payment in progress.** `runner.ts` keeps a payment's state in `in-progress.json` before the step the state describes, with the signed bytes
 of a leg in the same write that moves it to `broadcast`, so after a crash a leg is either sent again from the held bytes or asked for a signature
