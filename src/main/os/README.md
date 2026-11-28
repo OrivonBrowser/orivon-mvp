@@ -4,7 +4,7 @@
 app (`open-url.ts`: an http(s) address or an `orivon:open` link, read by `../launch/orivon-link.ts`), and a file the system hands it (`open-file.ts`: the open-file event joins the same queue as a second start's operands). Whether Orivon is the default browser and the call that makes it so (`default-browser.ts`, which on Linux also registers the three document types in `LINUX_DOCUMENT_TYPES`, its
 runner, `os-domain.ts` for the Settings page). When Orivon asks to be the default browser (`default-browser-ask.ts`
 is the rule over three facts and the clock; `install-default-browser-ask.ts` looks at it every hour). The entries a
-dock or a taskbar shows for Orivon's icon (`launcher-tasks.ts`, `install-launcher-menu.ts`, and
+dock or a taskbar shows for Orivon's icon (`launcher-tasks.ts`, `install-launcher-menu.ts`, set after the start, and
 `windows-taskbar.ts` for a run from source on Windows). The share commands, Copy link, Copy web link and Email link (`share.ts`,
 `share-commands.ts`, `share-runner.ts`; `web-link.ts` is the rewrite Copy web link copies). What the clipboard gets when any address is copied from Orivon's own UI (`address-clipboard.ts`: the address as text, and as a link to its web form where it has one; `address-clipboard-runner.ts` is the write: `copyAddress` and `copyAddresses` reject when it fails, for the share commands, the address bar's copy and the QR sheet, which tell the person; `copyAddressLogged` and `copyAddressesLogged` log a failure for the menus and pages that wait for nothing). A site's shortcut: the file's text (`site-shortcut.ts`), where it is
 written (`site-shortcut-runner.ts`), and the sheet that asks for it (`shortcut-open.ts`, `shortcut-overlay.ts`,
@@ -22,7 +22,8 @@ waits for the welcome screen), [`../overlays/`](../overlays/)
 (`OverlayDef`, and `tab-slots.ts`'s `hasAsk`), [`../shell/tab-partition.ts`](../shell/tab-partition.ts) (`appTabViews`, which tabs hold a registered app), [`../startup/restore-overlay.ts`](../startup/restore-overlay.ts) (the ask waits for the restore bar to
 go), [`../page-tools/toast.ts`](../page-tools/toast.ts), [`../launch/launch-context.ts`](../launch/launch-context.ts)
 [`../launch/local-operand.ts`](../launch/local-operand.ts) (which operand of an open-file event is a local file)
-and [`../launch/peer-spawn.ts`](../launch/peer-spawn.ts) (the command that starts Orivon again, one home for it),
+[`../launch/peer-spawn.ts`](../launch/peer-spawn.ts) (the command that starts Orivon again, one home for it)
+and [`../launch/unpacked-app-image.ts`](../launch/unpacked-app-image.ts) (the AppRun a site shortcut starts an unpacked AppImage through),
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (the ask's file).
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).

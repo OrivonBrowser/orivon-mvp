@@ -71,6 +71,7 @@ export function describeSource (source: ExtensionSource): string {
     case 'file': return `File ${basename(source.fileName)}`
     case 'store': return 'Chrome Web Store'
     case 'site': return `${basename(source.crxPath)} carried by ${source.origin}`
+    case 'bundled': return 'Comes with Orivon'
   }
 }
 

@@ -31,6 +31,7 @@ import type { ShellWindowOptions } from './window-options.js'
 import { runWindowHooks } from './window-hooks.js'
 import { introCovers, showIntro } from './intro-view.js'
 import { createWindowFrame, showWhenReady, windowBackgroundColor } from './window-frame.js'
+import { paintWhileHidden } from './hidden-paint.js'
 import { recordViewBackground } from './view-background-test-hook.js'
 import { onThemeUpdated } from './theme-colors.js'
 import { followActiveTabBacking } from './window-backing.js'
@@ -42,6 +43,8 @@ import { NATIVE_TAB_DRAG_ARGUMENT } from '../channels.js'
 import { pointerIsLocal } from './local-pointer.js'
 import { showFailure } from '../page-tools/toast.js'
 import { relayoutOnSizeChange } from './window-size-settle.js'
+import { markStartup } from '../startup/startup-marks-runner.js'
+import { noteWindowSystemEnd } from '../diagnostics/diagnostics-runner.js'
 
 /** The new-tab page's own URL: the dev server's nested path, or its address on the shell scheme. */
 export function resolveDashboardUrl (): string {
@@ -240,6 +243,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   // registers onState before that), so this re-sync is guaranteed to
   // land, not timing-dependent.
   chrome.webContents.on('did-finish-load', pushState)
+  if (firstOfLaunch === true) chrome.webContents.once('did-finish-load', () => { markStartup('chromeLoaded') })
   // The preload's gate and isFromChrome compare `chromeUrl` exactly; a
   // mismatch would leave the chrome dead with no other sign.
   chrome.webContents.on('did-finish-load', () => {
@@ -268,11 +272,21 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     reachChrome
   }))
   const forgetWindow = services.windows.add(entry)
+  let closeRan = false
   win.on('close', () => {
+    closeRan = true
     runWindowHooks('closing', context, options)
     tabs.dispose()
   })
   win.on('closed', () => {
+    // A window can end with no `close` (the display went away, `destroy()`, `app.exit()`). Its tabs are then still live
+    // and each page's end would put a neighbour in front of a window that is gone, so they are disposed here, before
+    // anything else touches them. The `closing` hooks stay out: they record a close the person made, and none was made.
+    // The next start is told first, on disk, so it words the end as the display's and not as a crash.
+    if (!closeRan) {
+      noteWindowSystemEnd()
+      tabs.dispose()
+    }
     forgetWindow()
     windowState.stop()
     overlays.dispose()
@@ -302,11 +316,13 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   created?.(win)
   if (first === undefined) tabs.createTab()
   else first(tabs)
+  // `did-stop-loading` ends a load that failed as well as one that finished: the mark says the tab settled.
+  if (firstOfLaunch === true) tabs.activeWebContents()?.once('did-stop-loading', () => { markStartup('firstTabLoaded') })
   // After the first tab, so the view stacks above it.
   if (intro !== undefined) showIntro(win, tabs, intro, () => { services.commands.run('nav.focusAddress', entry) })
   runWindowHooks('opened', context, options)
 
-  showWhenReady(frame, { firstOfLaunch, maximized, inactive, onShown: shown, onPainted: painted })
+  showWhenReady(frame, { firstOfLaunch, maximized, inactive, onShown: shown, onPainted: painted, holdPaint: () => paintWhileHidden(chrome.webContents) })
 
   return win
 }

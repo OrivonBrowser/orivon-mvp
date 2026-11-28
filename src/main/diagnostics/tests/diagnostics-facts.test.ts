@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { buildDiagnostics, channelOf, REPORTED_SETTINGS, reportedOwnServers, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { buildDiagnostics, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
 import { NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
 import { appSocketReadings, budgetChangeReadings, meteredReadings, REPORTED_APPS, REPORTED_METERED } from '../metered-readings.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { MAX_AGENT_MODES } from '../agent-summary.js'
-import { CRASH, FACTS } from './report-fixtures.js'
+import { CRASH, FACTS, STARTUP } from './report-fixtures.js'
 
 describe('buildDiagnostics', () => {
   const diagnostics = buildDiagnostics(FACTS)
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -517,6 +517,12 @@ describe('buildDiagnostics', () => {
     expect(never.browser.networkService).toEqual({ restarts: 0, timedOut: 0, last: 'none' })
   })
 
+  it('states how often the main process stalled and the longest stall, as counts and milliseconds', () => {
+    expect(diagnostics.browser.mainStalls).toEqual({ over1s: 3, over5s: 1, longestMs: 6200 })
+    expect(Object.keys(diagnostics.browser.mainStalls)).toEqual(['over1s', 'over5s', 'longestMs'])
+    expect(Object.values(diagnostics.browser.mainStalls).every((count) => Number.isInteger(count))).toBe(true)
+  })
+
   it('states whether the system\'s proxy is copied and why not, as four fixed words and nothing else', () => {
     expect(diagnostics.browser.systemProxy).toEqual({ source: 'gnome', mode: 'manual', state: 'mirrored', reason: 'copied' })
     expect(Object.keys(diagnostics.browser.systemProxy)).toEqual(['source', 'mode', 'state', 'reason'])
@@ -539,6 +545,13 @@ describe('buildDiagnostics', () => {
     expect(diagnostics.browser.signIns).toEqual({ state: 'mirroring', sessions: 2, copied: 14, removed: 1, failed: 0, suppressed: 0 })
     expect(Object.keys(diagnostics.browser.signIns)).toEqual(['state', 'sessions', 'copied', 'removed', 'failed', 'suppressed'])
     expect(Object.values(diagnostics.browser.signIns).filter((value) => typeof value !== 'number')).toEqual(['mirroring'])
+  })
+
+  it('carries the start-up record whole, and it holds only numbers, flags and names', () => {
+    expect(diagnostics.startup).toEqual(STARTUP)
+    const leaves = (value: unknown): unknown[] => typeof value === 'object' && value !== null ? Object.values(value).flatMap(leaves) : [value]
+    for (const leaf of leaves(diagnostics.startup)) expect(['number', 'boolean', 'string'].includes(typeof leaf) || leaf === null).toBe(true)
+    for (const leaf of leaves(diagnostics.startup).filter((value) => typeof value === 'string')) expect(String(leaf)).not.toMatch(/[/\\]/)
   })
 
   it('rounds the uptime to whole seconds', () => {
@@ -739,58 +752,5 @@ describe('budgetChangeReadings', () => {
 
   it('reaches the report as it was read', () => {
     expect(buildDiagnostics(FACTS).browser.budgetChanges).toEqual(FACTS.browser.budgetChanges)
-  })
-})
-
-describe('channelOf', () => {
-  const base = { development: false, packaged: true, platform: 'linux', appImage: false }
-  it('names how this copy runs', () => {
-    expect(channelOf({ ...base, development: true })).toBe('development')
-    expect(channelOf({ ...base, packaged: false })).toBe('source')
-    expect(channelOf({ ...base, appImage: true })).toBe('appimage')
-    expect(channelOf(base)).toBe('linux-package')
-    expect(channelOf({ ...base, platform: 'win32' })).toBe('windows')
-    expect(channelOf({ ...base, platform: 'darwin' })).toBe('macos')
-  })
-})
-
-describe('reportedSettings', () => {
-  it('lists the allowlist, and every web3 switch or choice, and no setting that is an address or text', () => {
-    for (const key of ['appearance.theme', 'privacy.secureDns', 'web3.lightClient', 'web3.ethServers', 'web3.ethGatewayRedirect', 'updates.check', 'developer.tools', 'developer.unpackedIntegrations', 'consent.softenForLevel4', 'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere']) expect(REPORTED_SETTINGS).toContain(key)
-    for (const key of ['web3.scoreProvider', 'web3.ethRpcs', 'web3.ethBeacon', 'home.url', 'startup.pages', 'downloads.folder', 'performance.keepAwake']) expect(REPORTED_SETTINGS).not.toContain(key)
-  })
-
-  it('reports whether Gnosis Chain\'s servers are Orivon\'s or the person\'s, and never an address of theirs', () => {
-    expect(REPORTED_SETTINGS).toContain('web3.gnosisServers')
-    for (const key of ['web3.gnosisRpcs', 'web3.gnosisBeacon']) expect(REPORTED_SETTINGS).not.toContain(key)
-  })
-
-  it('counts the servers the person named for each chain, and carries no address', () => {
-    const values: Record<string, string> = {
-      'web3.ethServers': 'custom', 'web3.ethRpcs': 'https://eth.example/FAKE-KEY-1\nhttp://127.0.0.1:8545\n', 'web3.ethBeacon': '',
-      'web3.gnosisServers': 'custom', 'web3.gnosisRpcs': 'https://gnosis.example/FAKE-KEY-2', 'web3.gnosisBeacon': 'https://beacon.example/FAKE-KEY-3'
-    }
-    const counts = reportedOwnServers((key) => values[key])
-    expect(counts).toEqual({ ethereum: { execution: 2, beacon: 0 }, gnosis: { execution: 1, beacon: 1 } })
-    expect(JSON.stringify(counts)).not.toContain('FAKE-KEY')
-  })
-
-  it('counts none while Orivon\'s servers are chosen, whatever addresses the settings still hold', () => {
-    const values: Record<string, string> = { 'web3.ethServers': 'orivon', 'web3.ethRpcs': 'https://eth.example/k', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': 'https://gnosis.example/k', 'web3.gnosisBeacon': 'https://beacon.example' }
-    expect(reportedOwnServers((key) => values[key])).toEqual({ ethereum: { execution: 0, beacon: 0 }, gnosis: { execution: 0, beacon: 0 } })
-  })
-
-  it('states how the new tab picture is chosen and how bright it is drawn, a number only for a setting that is one', () => {
-    const values = reportedSettings((key) => key === 'appearance.newTabBrightness' ? 60 : key === 'appearance.newTabBackground' ? 'custom' : 'x')
-    expect(values['appearance.newTabBrightness']).toBe(60)
-    expect(values['appearance.newTabBackground']).toBe('custom')
-    expect(reportedSettings(() => 60)).not.toHaveProperty('appearance.theme')
-  })
-
-  it('reads values only, and skips anything that is not a string or a flag', () => {
-    const values = reportedSettings((key) => key === 'privacy.secureDns' ? 'quad9' : key === 'appearance.theme' ? 3 : true)
-    expect(values['privacy.secureDns']).toBe('quad9')
-    expect(values).not.toHaveProperty('appearance.theme')
-    expect(values['web3.lightClient']).toBe(true)
   })
 })

@@ -181,6 +181,9 @@ export function registerLaunchForTeardown (app, { userDataDir } = {}) {
  *   CHROME_FRAMES_WAIT_MS but never fail the launch. The dev server's root counts as the chrome when
  *   ELECTRON_RENDERER_URL is set. A launch whose entry is not the shell (a bare Electron entry
  *   that opens no chrome) passes `chrome: false`.
+ * @param {boolean} [options.webReady] Default true: before returning, wait until the app says web pages may load
+ *   (src/main/startup/web-ready.ts), so an address opened right after the launch is not held by the gate. A spec of
+ *   the gap itself, the browser shown while the gate is shut, passes `false` and waits on `webReady` when it wants it.
  * @param {'light' | 'dark'} [options.scheme] Run the shell in this colour scheme,
  *   the way a real run follows its theme setting. Playwright pins every page it
  *   attaches to `prefers-color-scheme: light` unless the launch passes
@@ -213,6 +216,7 @@ export async function launchElectron ({
   scheme,
   reuseProfile,
   chrome = true,
+  webReady = true,
   freshDefaultBrowserAsk = false,
   onLaunch
 } = {}) {
@@ -266,6 +270,9 @@ export async function launchElectron ({
   if (env['ORIVON_UPDATE_CHECK'] === undefined) env['ORIVON_UPDATE_CHECK'] = 'off'
   // And secure DNS, which is on by default: off here unless a spec names a choice, so no run asks a DNS provider.
   if (env['ORIVON_SECURE_DNS'] === undefined) env['ORIVON_SECURE_DNS'] = 'off'
+  // And the first-paint hold: off, because Playwright already makes each page visible with the same focus emulation and
+  // a hold that ended would switch it off (src/main/shell/DESIGN.md). Read only by a test build (hidden-paint.ts).
+  if (env['ORIVON_TEST_NO_PAINT_HOLD'] === undefined) env['ORIVON_TEST_NO_PAINT_HOLD'] = '1'
   // A spec that turns it on sends to a loopback address of its own, or to this closed port: never the real server.
   if (env['ORIVON_TELEMETRY_URL'] === undefined) env['ORIVON_TELEMETRY_URL'] = 'http://127.0.0.1:9/'
   // And the built-in Account: a run has no OS keyring, so the first start would find none and show its card on every
@@ -380,8 +387,8 @@ export async function launchElectron ({
     )
   }
 
-  // src/main/index.ts opens the shell window only after every afterReady
-  // subsystem has run, so hooks such as __orivonDevGrant exist once it does.
+  // Hooks such as __orivonDevGrant exist once a window does: every afterReady subsystem has run by then. Whether web
+  // pages may load yet is another question, answered by the wait at the end of this function.
   await waitForShellWindow(app)
 
   // waitForShellWindow never throws (its own header) -- a plain sandboxed
@@ -423,7 +430,27 @@ export async function launchElectron ({
     await waitForChromeReady(view, CHROME_FRAMES_WAIT_MS)
   }
 
+  // A spec drives the page right after the launch returns, and an address opened while the gate is shut waits for it
+  // (src/main/startup/web-ready.ts), so the launch does not return before web pages may load.
+  if (webReady) await waitForWebReady(app)
+
   return app
+}
+
+/** How long launchElectron() waits for web pages to be allowed to load before returning anyway. */
+export const WEB_READY_WAIT_MS = 30_000
+
+/**
+ * Resolves once the app says web pages may load, when its main process is gone, or after `timeoutMs`, and never
+ * throws: a build with no test seam (an entry that is not the shell) has nothing to wait for and answers at once, and a
+ * launch that fails to start has nothing to wait on.
+ */
+async function waitForWebReady (app, timeoutMs = WEB_READY_WAIT_MS) {
+  const answer = app.evaluate(() => globalThis.__orivonDevStartup?.webReady).catch(() => undefined)
+  let timer
+  const expired = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs) })
+  await Promise.race([answer, expired])
+  clearTimeout(timer)
 }
 
 /** How long launchElectron() waits for the chrome view's frames to settle before returning anyway. */

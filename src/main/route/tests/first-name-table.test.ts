@@ -72,7 +72,7 @@ describe('where the route waits', () => {
 
   it('is the first thing its start does, before the launch\'s dead end is let go, a session is adopted or the requests made with no session are pointed', () => {
     expect(at('holdForFirstNameTable()')).toBeGreaterThan(-1)
-    for (const later of ['launchedDeadEnd()', 'releaseAppRequests(', 'adopt(session.defaultSession)', 'routes.controller.startShared()', 'proxyMirror.start()']) {
+    for (const later of ['launchedDeadEnd()', 'releaseAppRequests(', 'adopt(session.defaultSession)', 'routes.controller.startShared()', 'await mirror.start()']) {
       expect(at('holdForFirstNameTable()'), later).toBeLessThan(at(later))
     }
   })

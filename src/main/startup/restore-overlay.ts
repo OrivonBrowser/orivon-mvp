@@ -3,6 +3,7 @@
 import type { OverlayDef } from '../overlays/overlay-types.js'
 import { restoreWindows, takeOffStack } from './startup-open.js'
 import { deferUntilFuseKnown, holdsLocalFile } from '../session-restore/fuse-wait.js'
+import { deferUntilWebReady } from './web-ready.js'
 import type { Displays } from '../session-restore/restore.js'
 import { usableWindows } from './startup-plan.js'
 import { lastRunCrashId, reportPath } from '../diagnostics/crash-lookup.js'
@@ -36,9 +37,10 @@ export function restoreOverlayFor (deps: RestoreDeps): OverlayDef {
           stop()
           timer = setTimeout(close, OFFER_SHOWN_MS)
           timer.unref()
-          const asked = (typeof payload === 'object' && payload !== null ? payload : {}) as { restore?: unknown, report?: unknown }
+          const asked = (typeof payload === 'object' && payload !== null ? payload : {}) as { restore?: unknown, report?: unknown, reason?: unknown }
           // The offer to restore is the bar's reason by default; the report is only there when the last run left a crash to report.
-          return { keys: services.shortcuts.keysOf('tab.reopen'), restore: asked.restore !== false, report: asked.report === true }
+          // The crash's reason passes on as it is: the page words the few it knows and says the usual for the rest.
+          return { keys: services.shortcuts.keysOf('tab.reopen'), restore: asked.restore !== false, report: asked.report === true, ...(typeof asked.reason === 'string' ? { reason: asked.reason } : {}) }
         },
         request: (command) => {
           const type = typeof command === 'object' && command !== null ? (command as { type?: unknown }).type : undefined
@@ -54,7 +56,9 @@ export function restoreOverlayFor (deps: RestoreDeps): OverlayDef {
           // Only what Reopen has not already brought back: a second copy of a window is worse than none.
           const windows = takeOffStack(services.closedTabs, usableWindows(services.session.previous()))
           const open = (): void => { restoreWindows(windows, (options) => { services.commands.openWindow(options) }, deps.displays()) }
-          if (!deferUntilFuseKnown(windows.some((window) => holdsLocalFile(window.tabs)), open)) open()
+          // After web pages may load, and then, for a local file, after the binary's fuse is read.
+          const afterGate = (): void => { if (!deferUntilFuseKnown(windows.some((window) => holdsLocalFile(window.tabs)), open)) open() }
+          if (!deferUntilWebReady(afterGate)) afterGate()
           return undefined
         },
         closed: stop

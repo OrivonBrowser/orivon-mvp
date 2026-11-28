@@ -4,9 +4,11 @@
 import { randomBytes } from 'node:crypto'
 import { release } from 'node:os'
 import { join } from 'node:path'
+import { performance } from 'node:perf_hooks'
 import { app, crashReporter, ipcMain } from 'electron'
 import type { WebContents } from 'electron'
 import { devModeEnabled } from '../dev/dev-mode.js'
+import { unpackedAppRun } from '../launch/unpacked-app-image.js'
 import type { Subsystem } from '../registry.js'
 import { BUILD_COMMIT } from './build-commit.js'
 import { setCrashLookups, takeEndedOnPurpose } from './crash-lookup.js'
@@ -14,18 +16,22 @@ import { channelOf } from './diagnostics-facts.js'
 import type { Channel } from './diagnostics-facts.js'
 import { DiagnosticsService } from './diagnostics-service.js'
 import { captureConsole } from './log-ring.js'
+import { NO_STALLS, StallMonitor, STALL_TICK_MS } from './main-stalls.js'
+import type { StallCounts } from './main-stalls.js'
 import { registerPromptApiIpc } from './prompt-api-ipc.js'
 import { setProblemNoter } from './problem-hook.js'
 import { switchNames } from './run-facts.js'
 import type { RunFacts } from './run-facts.js'
 import { childGoneLine, childProcessName, isOrdinaryEnd, processName, rendererGoneLine } from './shell-console.js'
 import { attachShellPageLog } from './shell-page-log.js'
+import { exposeWindowSystemEnd } from './window-end-test-seam.js'
 import { isNetworkServiceEnd } from '../sessions/network-service-restart.js'
 import { isShellSchemeUrl } from '../shell/shell-session.js'
 
 let service: DiagnosticsService | undefined
 let classify: (contents: WebContents) => { internalPage: string | undefined, isTab: boolean } = () => ({ internalPage: undefined, isTab: true })
 let quitting = false
+let stalls: StallMonitor | undefined
 
 /** The one service of this process, once `startDiagnostics` has run. */
 export function diagnostics (): DiagnosticsService | undefined {
@@ -39,7 +45,7 @@ export function setPageClassifier (classifier: typeof classify): void {
 
 /** How this copy of Orivon was started and installed. */
 export function currentChannel (): Channel {
-  return channelOf({ development: devModeEnabled() || (process.env['ELECTRON_RENDERER_URL'] ?? '') !== '', packaged: app.isPackaged, platform: process.platform, appImage: (process.env['APPIMAGE'] ?? '') !== '' })
+  return channelOf({ development: devModeEnabled() || (process.env['ELECTRON_RENDERER_URL'] ?? '') !== '', packaged: app.isPackaged, platform: process.platform, appImage: (process.env['APPIMAGE'] ?? '') !== '' || unpackedAppRun(process.execPath) !== undefined })
 }
 
 function runFacts (isPrivate: boolean): RunFacts {
@@ -85,7 +91,12 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
     service = started
     captureConsole(console, (level, text) => { started.log(level, text) })
     started.begin()
-    setCrashLookups({ page: (id) => started.crashOfPage(id)?.id, lastRun: () => started.lastRunCrash()?.id })
+    // The clock that does not move with the wall clock: a computer that sleeps or has its time set must not read as a stall.
+    const stallMonitor = new StallMonitor({ now: () => performance.now(), log: (line) => { console.warn(line) } })
+    stalls = stallMonitor
+    exposeWindowSystemEnd(noteWindowSystemEnd)
+    setInterval(() => { stallMonitor.tick() }, STALL_TICK_MS).unref()
+    setCrashLookups({ page: (id) => started.crashOfPage(id)?.id, lastRun: () => started.lastRunCrash()?.id, lastRunReason: () => started.lastRunCrash()?.reason })
     setProblemNoter((problem) => started.noteProblem(problem)?.id)
     registerPromptApiIpc({ ipc: { on: (channel, listener) => { ipcMain.on(channel, (event, raw) => { listener(event, raw) }) } } })
 
@@ -120,6 +131,24 @@ export function startDiagnostics (runtime: { readonly dir: string, readonly isPr
     })
   } catch (error) {
     console.error('[orivon] diagnostics could not start:', error)
+  }
+}
+
+/** How often the main process stopped answering in this run: counts and the longest, for a report. */
+export function mainStalls (): StallCounts {
+  return stalls?.counts() ?? NO_STALLS
+}
+
+/**
+ * For the shell window's `closed` handler when `close` never ran: the window system ended it, so the display
+ * connection is gone and the process is ending. The next start words that run as `display-lost`, not as a crash.
+ * Does nothing in an orderly quit or after a fatal error, which have their own accounts. Never throws.
+ */
+export function noteWindowSystemEnd (): void {
+  try {
+    if (!quitting) service?.windowSystemEnded(mainStalls())
+  } catch {
+    // The process is already ending; this note must not become a second failure.
   }
 }
 

@@ -39,6 +39,7 @@ function universalAnswer (calldata: Hex): Hex {
 }
 
 const lightClient = (): LightClient => ({
+  serverReads: { request: async () => { throw new Error('no old history is read in this test') } },
   status: () => ({ state: 'off' }),
   provider: {
     request: async ({ method, params }) => {

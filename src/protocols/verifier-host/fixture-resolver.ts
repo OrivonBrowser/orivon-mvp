@@ -1,12 +1,13 @@
-// Test builds only: `.eth` names mapped to content with no light client, so
-// the end-to-end suite loads `fixture.eth` without reaching mainnet. A name maps
-// to one contenthash, or to an object of its records. The host installs it only
-// when the dev-grant build flag is compiled in.
+// Test builds only: `.eth` and `.og` names mapped to content with no light
+// client, so the end-to-end suite loads `fixture.eth` and `fixture.og`
+// without reaching mainnet. A name maps to one contenthash, or to an object
+// of its records. The host installs it only when the dev-grant build flag is
+// compiled in.
 
 import { parseEthUrl } from '../resolution/pointer-text.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { ContentPointer, NameRecord } from '../resolution/records.js'
-import type { NameResolver } from '../resolution/providers.js'
+import type { NameResolver, Namespace } from '../resolution/providers.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
 import { isPayableCoinType, recipientText } from '../ens/coin-types.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from '../ens/record-keys.js'
@@ -96,7 +97,7 @@ function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
   const contenthash = values['contenthash']
   if (contenthash !== undefined) {
     const pointer = fixturePointer(contenthash)
-    if (pointer === undefined) throw new Error(`fixture name ${name} -> ${contenthash} is not a .eth name mapped to ipfs://, ipns://, dnslink://, bzz:// or eth://`)
+    if (pointer === undefined) throw new Error(`fixture name ${name} -> ${contenthash} is not a .eth or .og name mapped to ipfs://, ipns://, dnslink://, bzz:// or eth://`)
     records.push({ type: 'contenthash', pointer, provenance })
   }
   for (const type of TEXT_RECORD_TYPES) {
@@ -110,19 +111,24 @@ function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
   return records
 }
 
+/** The top-level domains a fixture name may be under. */
+const FIXTURE_NAMESPACES: readonly Namespace[] = ['.eth', '.og']
+
 /**
- * Throws on a malformed map: a test that names content it cannot load should fail loudly, not fall through to real resolution.
- * An entry with `delayMs` answers after that long, and `post` hears of the wait on Ethereum around it.
+ * The fixture names under `namespace`. Throws on a malformed map, whichever namespace it is read for: a test that names content it cannot load should fail
+ * loudly, not fall through to real resolution. An entry with `delayMs` answers after that long, and `post` hears of the wait on Ethereum around it.
  */
-export function createFixtureResolver (names: Readonly<Record<string, FixtureRecords>>, post: (message: FromHost) => void = () => {}): NameResolver {
+export function createFixtureResolver (names: Readonly<Record<string, FixtureRecords>>, namespace: Namespace = '.eth', post: (message: FromHost) => void = () => {}): NameResolver {
   const records = new Map<string, { readonly records: NameRecord[], readonly delayMs: number }>()
   for (const [name, entry] of Object.entries(names)) {
-    if (!name.endsWith('.eth')) throw new Error(`fixture name ${name} is not a .eth name`)
-    records.set(name.toLowerCase(), { records: recordsOf(name, entry), delayMs: delayOf(name, entry) })
+    const under = FIXTURE_NAMESPACES.find((candidate) => name.endsWith(candidate))
+    if (under === undefined) throw new Error(`fixture name ${name} is not a .eth or .og name`)
+    const held = { records: recordsOf(name, entry), delayMs: delayOf(name, entry) }
+    if (under === namespace) records.set(name.toLowerCase(), held)
   }
   return {
     id: 'fixture',
-    namespaces: ['.eth'],
+    namespaces: [namespace],
     async resolve (name, signal = new AbortController().signal) {
       const held = records.get(name)
       // Not holding a name proves nothing about it, so this must not outrank another resolver's answer.
