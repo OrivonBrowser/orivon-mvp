@@ -45,8 +45,8 @@ export function errorOfOrivon (code: string): ProviderRpcError {
 }
 
 /**
- * The chain a page that holds no connection is told, and the one every request is held against when the caller names none: Ethereum mainnet. A connected origin is told the
- * chain `ETH_0_1.chainId` answers (the network the wallet sends on), which the caller reads and passes to `planRequest`; the codes name that chain, so nothing here guesses one.
+ * The chain `planRequest` holds a request against when its caller names none: Ethereum mainnet. The browser names the chain the wallet sends on (what its Ethereum
+ * reads answer to `chainId`) for every page, connected or not, and reads it only for the requests `asksChain` lists, so nothing here guesses one.
  */
 export const MAINNET = 1
 
@@ -376,7 +376,7 @@ function capabilitiesPlan (params: unknown, chain: number): EthereumPlan {
 
 /**
  * The plan for a request, or a thrown `ProviderRpcError`. `chain` is the one network the page is told it is on and every request naming a chain is held against
- * (`asksChain` says which do): the network the wallet sends on for a connected origin, mainnet for one that holds no connection. A method the shim does not know
+ * (`asksChain` says which do): the network the wallet sends on, whether the origin is connected or not. A method the shim does not know
  * is `-32601`, one it knows and will not serve is `4200`.
  */
 export function planRequest (request: EthereumRequest, chain: number = MAINNET): EthereumPlan {
