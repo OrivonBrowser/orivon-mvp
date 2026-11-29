@@ -1,0 +1,83 @@
+// The app of `site.mjs` with each kind of service worker a site can ship, for the specs that read what a site's own
+// worker runs and answers after the site's name has moved to another build. Every build says which it is on the page
+// (`data-build`), in `app.js` (`data-ran`) and in its worker, which answers a `state` message with its build, the names
+// of its caches and, for each cache, which build's `app.js` it holds. The page notes on `data-grants` what its grants call
+// said when it loaded, and registers its worker on every load, as a site that keeps an offline copy does. A page built with
+// `updatesOnLoad` also asks the registration to check for a new worker script on every load, as a site does that wants its
+// worker replaced without waiting for the browser's own check.
+import { updateApp } from './site.mjs'
+
+/** What each kind of worker does; a kind's worker file differs between builds unless it says it does not. */
+export const WORKER_KINDS = {
+  'takes-over': 'differs per build; skipWaiting and clients.claim; no fetch handler',
+  waits: 'differs per build; no skipWaiting, no claim, no fetch handler',
+  'same-file-cache': 'the same bytes in every build; fills a cache when it installs; answers navigations and scripts cache-first',
+  precache: 'differs per build; a cache named after the build is filled at install and older caches are deleted at activate; skipWaiting, claim, cache-first'
+}
+
+const registerScript = (updatesOnLoad) => [
+  "navigator.serviceWorker.register('/sw.js')",
+  `  .then((registration) => { document.body.dataset.registered = 'yes'; return ${updatesOnLoad ? 'registration.update()' : 'undefined'} })`,
+  "  .then(() => { document.body.dataset.checked = 'yes' }, (error) => { document.body.dataset.registered = document.body.dataset.registered ?? 'failed: ' + error })"
+].join('\n')
+
+const NOTE_GRANTS = [
+  "if (window.orivon && window.orivon.app) {",
+  "  window.orivon.app.grants().then((grants) => { document.body.dataset.grants = 'granted:' + grants.map((grant) => grant.capability).join(',') }, (error) => { document.body.dataset.grants = 'rejected:' + (error && error.code) })",
+  "} else document.body.dataset.grants = 'no-orivon'"
+].join('\n')
+
+const FILES = "const FILES = ['/', '/index.html', '/app.js']"
+
+const ANSWERS = `async function describe (build) {
+  const names = (await caches.keys()).sort()
+  const held = []
+  for (const name of names) {
+    const hit = await (await caches.open(name)).match('/app.js')
+    const found = hit === undefined ? null : /dataset\\.ran = "([^"]*)"/.exec(await hit.text())
+    held.push(found === null ? '-' : found[1])
+  }
+  return { build: build ?? held[0] ?? '-', caches: names, held }
+}
+self.addEventListener('message', (event) => { event.waitUntil(describe(BUILD).then((state) => { event.ports[0].postMessage(state) })) })`
+
+const CACHE_FIRST = `self.addEventListener('fetch', (event) => {
+  const request = event.request
+  if (request.method === 'GET' && (request.mode === 'navigate' || request.destination === 'script')) {
+    event.respondWith(caches.match(request, { ignoreSearch: true }).then((hit) => hit ?? fetch(request)))
+  }
+})`
+
+/** @param {string} build */
+const workers = (build) => ({
+  waits: `const BUILD = ${JSON.stringify(build)}\n${ANSWERS}`,
+  'same-file-cache': [
+    'const BUILD = null',
+    FILES,
+    "self.addEventListener('install', (event) => { event.waitUntil(caches.open('pages').then((cache) => cache.addAll(FILES))) })",
+    "self.addEventListener('activate', (event) => { event.waitUntil(self.clients.claim()) })",
+    CACHE_FIRST,
+    ANSWERS
+  ].join('\n'),
+  precache: [
+    `const BUILD = ${JSON.stringify(build)}`,
+    "const CACHE = 'precache-' + BUILD",
+    FILES,
+    "self.addEventListener('install', (event) => { self.skipWaiting(); event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(FILES))) })",
+    "self.addEventListener('activate', (event) => { event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim())) })",
+    CACHE_FIRST,
+    ANSWERS
+  ].join('\n')
+})
+
+/**
+ * @param {{ kind: keyof typeof WORKER_KINDS, version: string, build: string, domain?: string, net?: boolean, updatesOnLoad?: boolean }} options
+ *   `kind` picks the worker; the rest is `updateApp`'s.
+ * @returns {Record<string, string>} path -> content, ready for `startFixtureGateway`
+ */
+export function workerApp ({ kind, version, build, domain, net = false, updatesOnLoad = false }) {
+  const files = updateApp({ version, build, ...(domain === undefined ? {} : { domain }), net, extra: `${NOTE_GRANTS}\n${registerScript(updatesOnLoad)}` })
+  if (kind === 'takes-over') return files
+  const worker = workers(build)[kind]
+  return { ...files, 'sw.js': worker }
+}
