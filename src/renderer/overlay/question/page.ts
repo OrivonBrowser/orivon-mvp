@@ -41,6 +41,8 @@ export const questionPage: OverlayPage = {
     }
 
     let showing: QuestionView | undefined
+    /** The tick of the question's checkbox, kept across a redraw of the same question: main holds the rows and the pick, and this is the one answer it does not. */
+    let ticked: { readonly id: string, readonly checked: boolean } | undefined
     /** The buttons that are, or may become, double-press ones: each is watched for the pointer and the focus arriving on it. */
     let watched: readonly number[] = []
     let options: OptionList | undefined
@@ -104,6 +106,11 @@ export const questionPage: OverlayPage = {
         showDoubleNote(note)
       }
       if (kind === 'hint') showHint(arrivalHint(true))
+      if (kind === 'redraw') {
+        // The same question with words or a list that changed while it was open: drawn again as at a show, and the guard starts over with it.
+        const { view } = event as { view?: unknown }
+        if (isQuestionView(view) && view.id === showing?.id) draw(view)
+      }
       if (kind === 'room') {
         const { room } = event as { room?: unknown }
         if (typeof room === 'number' && isRoom(room)) setRoom(room)
@@ -241,7 +248,12 @@ export const questionPage: OverlayPage = {
           if (accept >= 0) answer(accept)
         })
       }
-      if (view.checkboxLabel !== undefined) tick = h('input', { type: 'checkbox' })
+      if (view.checkboxLabel !== undefined) {
+        const box = h('input', { type: 'checkbox' })
+        box.checked = ticked?.id === view.id && ticked.checked
+        box.addEventListener('change', () => { ticked = { id: view.id, checked: box.checked } })
+        tick = box
+      }
       const buttons = displayOrder(view.buttons, view.cancelId).map((index) => {
         const button = h('button', {
           type: 'button',

@@ -1,10 +1,12 @@
 // The load order a running shell has kept, read from the profile's registry file: the data-gathering built-ins in the
-// person's order, as the text form `encodeLoadOrder` gives. A spec that moves or switches a row checks it against this.
+// person's order, as the text form `encodeLoadOrder` gives. A spec that moves or switches a row checks it against this. Also the
+// drag of a row by its number, which holds the pointer where the list stands still.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { encodeLoadOrder, loadEntryId, loadTableOf, BUILTIN_ROW_IDS } from '../../src/protocols/resolution/load-order.js'
 import type { TableSource } from '../../src/protocols/resolution/load-order.js'
+import { dragRowBefore } from './list-drag-support.js'
 
 interface StoredChoice { readonly id?: unknown, readonly key?: unknown, readonly order?: unknown, readonly state?: unknown }
 
@@ -57,6 +59,15 @@ export async function loadRowModes (page: Page): Promise<string[]> {
     const mode = row.querySelector('.lo-switch')?.getAttribute('aria-checked') !== 'true' ? 'off' : row.querySelector('.lo-ask')?.getAttribute('aria-pressed') === 'true' ? 'ask' : 'on'
     return `${(row as HTMLElement).dataset['id'] ?? ''}:${mode}`
   }))
+}
+
+/**
+ * Presses on the grip of `id` and carries it to the gap above `onto`, the way a person does (`dragRowBefore`), with both rows shown in
+ * the window first. Returns only when the drop line stands at the upper edge of `onto` and the list is at rest; the release is the caller's.
+ */
+export async function dragBefore (page: Page, id: string, onto: string): Promise<void> {
+  if (!await showRows(page, [id, onto])) throw new Error(`${id} and ${onto} do not stand in the window together`)
+  await dragRowBefore(page, { grip: loadRow(page, id).locator('.drag-grip'), onto: loadRow(page, onto), pane: '.load-order' })
 }
 
 /** Scrolls the page so the places `ids` stand together in the middle of the window, and says whether they all fit: a pointer reaches only what is on screen, and a step of the ladder is tall, so a drag from one to another needs this first. */

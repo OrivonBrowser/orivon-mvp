@@ -62,10 +62,13 @@ describe('the question when more than one Account could answer', () => {
     expect(offer?.lists).toBeUndefined()
   })
 
-  it('never puts an Account\'s own id in an option id', async () => {
+  it('names each account by a word of its own that is the same in every offer, and never by the Account\'s own id', async () => {
     const { connect } = await twoAccounts()
     const offer = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
-    expect(offer?.accounts?.offers.map((choice) => choice.id)).toEqual(['a0', 'a1'])
+    const ids = offer?.accounts?.offers.map((choice) => choice.id) ?? []
+    expect(new Set(ids).size).toBe(2)
+    for (const id of ids) expect(id).toMatch(/^a[0-9a-f]{16}$/)
+    expect((await connect.offer(SITE, 'shop.example', ROWS, ASKED))?.accounts?.offers.map((choice) => choice.id)).toEqual(ids)
   })
 
   it('shows a label that passes for the browser\'s own name as the fallback, and still names the host', async () => {
@@ -84,7 +87,7 @@ describe('the question when more than one Account could answer', () => {
     const { connect } = await twoAccounts('Savings', -1)
     const offer = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
     expect(offer?.accounts?.offers.map((choice) => choice.where)).toEqual(['acct.example', 'this computer'])
-    expect(offer?.accounts?.selected).toBe('a0')
+    expect(offer?.accounts?.selected).toBe(offer?.accounts?.offers[0]?.id)
   })
 
   it('offers none when several codes are asked at once', async () => {
@@ -98,14 +101,14 @@ describe('what is kept when the Account was picked', () => {
   it('keeps the Account the person was shown, even the default, so a later reorder does not move the site\'s address', async () => {
     const { connect, triage } = await twoAccounts()
     const offer = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
-    await offer?.settle('asked', { codes: ['ETH_0_1'], separate: false, account: 'a0' })
+    await offer?.settle('asked', { codes: ['ETH_0_1'], separate: false, account: offer.accounts?.offers[0]?.id ?? '' })
     expect(choiceFor(triage.state(), SITE, 'ETH_0_1')).toMatchObject({ accountEntryId: MNEMONIC_ACCOUNT_ID })
   })
 
   it('gives the site the address of the Account that was picked', async () => {
     const { connect, service, deps } = await twoAccounts()
     const offer = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
-    await offer?.settle('asked', { codes: ['ETH_0_1'], separate: false, account: 'a1' })
+    await offer?.settle('asked', { codes: ['ETH_0_1'], separate: false, account: offer.accounts?.offers[1]?.id ?? '' })
     const given = await service.siteAddress(SITE, 'ETH_0_1')
     expect(given.ok && given.address.accountEntryId).toBe(ENTRY)
     const text = given.ok ? await addressText(deps, given.address) : null
@@ -132,7 +135,7 @@ describe('what is kept when the Account was picked', () => {
   it('keeps each site its own choice', async () => {
     const { connect, service } = await twoAccounts()
     const first = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
-    await first?.settle('asked', { codes: ['ETH_0_1'], separate: false, account: 'a1' })
+    await first?.settle('asked', { codes: ['ETH_0_1'], separate: false, account: first.accounts?.offers[1]?.id ?? '' })
     const given = await service.siteAddress(OTHER_SITE, 'ETH_0_1')
     expect(given.ok && given.address.accountEntryId).toBe(MNEMONIC_ACCOUNT_ID)
   })

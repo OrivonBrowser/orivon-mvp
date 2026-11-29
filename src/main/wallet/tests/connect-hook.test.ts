@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { publishWallet, walletConnect } from '../connect-hook.js'
 import type { WalletConnect } from '../wallet-connect.js'
 import type { WalletSite } from '../site-wallet.js'
@@ -21,5 +21,16 @@ describe('the wallet the consent question finds when it is used', () => {
     expect(walletConnect.marksUnknown(SITE)).toBe(true)
     publishWallet(undefined)
     expect(walletConnect.marksUnknown(SITE)).toBe(true)
+  })
+
+  it('hands the wallet that is published the listener of an open question, and follows nothing while none is', () => {
+    const heard: Array<() => void> = []
+    const removed = vi.fn()
+    expect(walletConnect.onAccountsChange?.(() => {})()).toBeUndefined()
+    publishWallet({ connect: { ...connect(false), onAccountsChange: (listener) => { heard.push(listener); return removed } }, site })
+    const listener = (): void => {}
+    walletConnect.onAccountsChange?.(listener)?.()
+    expect(heard).toEqual([listener])
+    expect(removed).toHaveBeenCalledTimes(1)
   })
 })

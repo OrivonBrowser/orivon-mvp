@@ -9,12 +9,24 @@ import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS } from '../../standards/pag
 import { CONNECTED, HASH, MINE, ORIGIN, OTHER, RAW, SIGNATURE, allowAll, handlerOf, ok, refused, row, worldOf } from './compat-ethereum-support.js'
 import type { World, WorldOptions } from './compat-ethereum-support.js'
 
+const SEPOLIA = 11_155_111
+const onSepolia = async (): Promise<number> => await Promise.resolve(SEPOLIA)
+
 describe('what answers without a connection', () => {
   it('gives the chain and the network version to a page that was never connected, with no question and no call', async () => {
     const { handle } = handlerOf()
     const world = worldOf()
     expect(await handle(ORIGIN, { method: 'eth_chainId' }, world.tools)).toEqual(ok('0x1'))
     expect(await handle(ORIGIN, { method: 'net_version' }, world.tools)).toEqual(ok('1'))
+    expect(world.asks).toEqual([])
+    expect(world.calls).toEqual([])
+  })
+
+  it('gives the chain the wallet is on, Sepolia included, to a page that was never connected, with no question and no call', async () => {
+    const { handle } = handlerOf({ chain: onSepolia })
+    const world = worldOf()
+    expect(await handle(ORIGIN, { method: 'eth_chainId' }, world.tools)).toEqual(ok('0xaa36a7'))
+    expect(await handle(ORIGIN, { method: 'net_version' }, world.tools)).toEqual(ok('11155111'))
     expect(world.asks).toEqual([])
     expect(world.calls).toEqual([])
   })
@@ -57,6 +69,62 @@ describe('refusals of the mapping', () => {
     expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: '0x1' }] }, world.tools)).toEqual(ok(null))
     expect(world.asks).toEqual([])
     expect(world.calls).toEqual([])
+  })
+})
+
+describe('a wallet on another network than mainnet', () => {
+  it('switches to the chain the wallet is on with null and answers 4902 for every other, mainnet included, and asks and calls nothing', async () => {
+    const { handle } = handlerOf({ chain: onSepolia })
+    const world = worldOf({ held: CONNECTED })
+    expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: '0xaa36a7' }] }, world.tools)).toEqual(ok(null))
+    expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: '0x1' }] }, world.tools)).toMatchObject({ ok: false, code: 4902 })
+    expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: '0x89' }] }, world.tools)).toMatchObject({ ok: false, code: 4902 })
+    expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: 'one' }] }, world.tools)).toMatchObject({ ok: false, code: -32602 })
+    expect(world.asks).toEqual([])
+    expect(world.calls).toEqual([])
+  })
+
+  it('tells a page the provider is disconnected (4900), and never a chain it was not given, while the wallet\'s chain is not known; a request that names no chain is answered', async () => {
+    const { handle } = handlerOf({ chain: async () => await Promise.reject(fail('unavailable', 'not yet')) })
+    const world = worldOf({ held: CONNECTED })
+    for (const method of ['eth_chainId', 'net_version']) expect(await handle(ORIGIN, { method }, world.tools), method).toMatchObject({ ok: false, code: 4900 })
+    expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: '0x1' }] }, world.tools)).toMatchObject({ ok: false, code: 4900 })
+    expect(await handle(ORIGIN, { method: 'eth_accounts' }, world.tools)).toEqual(ok([MINE]))
+  })
+
+  it('holds the chainId a call names against the wallet\'s chain once the origin is connected, and reads the chain for the requests that name one and for no other', async () => {
+    const reads: string[] = []
+    const { handle } = handlerOf({ chain: async () => { reads.push('read'); return await Promise.resolve(SEPOLIA) } })
+    const world = worldOf({ held: CONNECTED, call: (_code, fn) => fn === 'getAddresses' ? [MINE] : fn === 'call' ? { data: new Uint8Array([1]), revert: null, offchainLookup: null } : '0x1' })
+    expect(await handle(ORIGIN, { method: 'eth_call', params: [{ to: OTHER, chainId: '0x1' }] }, world.tools)).toMatchObject({ ok: false, code: -32602 })
+    expect(reads).toHaveLength(1)
+    expect(await handle(ORIGIN, { method: 'eth_call', params: [{ to: OTHER, chainId: '0xaa36a7' }] }, world.tools)).toMatchObject({ ok: true })
+    expect(reads).toHaveLength(2)
+    expect(await handle(ORIGIN, { method: 'eth_call', params: [{ to: OTHER }] }, world.tools)).toMatchObject({ ok: true })
+    for (const method of ['eth_accounts', 'wallet_getPermissions', 'eth_getBalance']) await handle(ORIGIN, { method, params: method === 'eth_getBalance' ? [MINE] : [] }, world.tools)
+    expect(reads, 'a request that names no chain reads none').toHaveLength(2)
+  })
+
+  it('reads no chain for a page that holds no connection: a call that names one is 4100 and reaches no node', async () => {
+    const reads: string[] = []
+    const { handle } = handlerOf({ chain: async () => { reads.push('read'); return await Promise.resolve(SEPOLIA) } })
+    const world = worldOf()
+    expect(await handle(ORIGIN, { method: 'eth_call', params: [{ to: OTHER, chainId: '0x1' }] }, world.tools)).toMatchObject({ ok: false, code: 4100 })
+    expect(reads).toEqual([])
+    expect(world.calls).toEqual([])
+  })
+
+  it('tells the events the chain each answer of eth_chainId and net_version gave the tab, so a later change is measured against it', async () => {
+    const told: Array<[unknown, string, number]> = []
+    const { handle } = handlerOf({ chain: onSepolia, events: { told: () => {}, toldChain: (tab, origin, chain) => { told.push([tab, origin, chain]) } } })
+    const world = worldOf({ tab: 'tab-1' })
+    await handle(ORIGIN, { method: 'eth_chainId' }, world.tools)
+    await handle(ORIGIN, { method: 'net_version' }, world.tools)
+    expect(told).toEqual([['tab-1', ORIGIN, SEPOLIA], ['tab-1', ORIGIN, SEPOLIA]])
+    const left = handlerOf({ chain: onSepolia, events: { told: () => {}, toldChain: (...args) => { told.push(args as never) } } })
+    told.length = 0
+    await left.handle(ORIGIN, { method: 'eth_chainId' }, worldOf({ tab: 'tab-1', stillOn: () => false }).tools)
+    expect(told, 'a page that left is told of nothing').toEqual([])
   })
 })
 
@@ -588,7 +656,7 @@ describe('reading the chain', () => {
 describe('what a page was told is what a later change is measured against', () => {
   it('tells the events the accounts every answer of accounts gave the tab, and the connect that was just made', async () => {
     const told: Array<[unknown, string, readonly string[]]> = []
-    const { handle } = handlerOf({ events: { told: (tab, origin, accounts) => { told.push([tab, origin, accounts]) } } })
+    const { handle } = handlerOf({ events: { told: (tab, origin, accounts) => { told.push([tab, origin, accounts]) }, toldChain: () => {} } })
     const closed = worldOf({ tab: 'tab-1' })
     await handle(ORIGIN, { method: 'eth_accounts' }, closed.tools)
     await handle(ORIGIN, { method: 'wallet_getPermissions' }, closed.tools)
@@ -600,7 +668,7 @@ describe('what a page was told is what a later change is measured against', () =
 
   it('tells nothing for a request that gives no accounts, such as a read or a revoke', async () => {
     const told: unknown[] = []
-    const { handle } = handlerOf({ events: { told: (...args) => { told.push(args) } } })
+    const { handle } = handlerOf({ events: { told: (...args) => { told.push(args) }, toldChain: () => {} } })
     const world = worldOf({ held: CONNECTED, call: () => 256 })
     await handle(ORIGIN, { method: 'eth_blockNumber' }, world.tools)
     await handle(ORIGIN, { method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }, world.tools)
@@ -613,7 +681,7 @@ describe('waiting for events', () => {
 
   it('owes a connected page accountsChanged([]) once its connection is turned off, read live as its own accounts', async () => {
     const events = createCompatEvents({ waitMs: 2_000 })
-    const waiter = createEthereumEvents({ events, provided: () => true })
+    const waiter = createEthereumEvents({ events, provided: () => true, chain: async () => await Promise.resolve(1) })
     const world = worldOf({ held: CONNECTED, tab: 'tab-1' })
     const waiting = waiter(ORIGIN, wait, world.tools)
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -625,7 +693,7 @@ describe('waiting for events', () => {
 
   it('reads no account for a page that holds no connection, so it owes it none and learns nothing of the wallet', async () => {
     const events = createCompatEvents({ waitMs: 30 })
-    const waiter = createEthereumEvents({ events, provided: () => true })
+    const waiter = createEthereumEvents({ events, provided: () => true, chain: async () => await Promise.resolve(1) })
     const world = worldOf({ tab: 'tab-1' })
     expect(await waiter(ORIGIN, wait, world.tools)).toBeNull()
     expect(world.calls).toEqual([])
@@ -634,7 +702,7 @@ describe('waiting for events', () => {
   it('says a disconnect only when no Account answers any more', async () => {
     const events = createCompatEvents({ waitMs: 2_000 })
     let provided = true
-    const waiter = createEthereumEvents({ events, provided: () => provided })
+    const waiter = createEthereumEvents({ events, provided: () => provided, chain: async () => await Promise.resolve(1) })
     const world = worldOf({ held: CONNECTED, tab: 'tab-1' })
     const waiting = waiter(ORIGIN, wait, world.tools)
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -647,7 +715,7 @@ describe('waiting for events', () => {
   it('owes accountsChanged([]) and disconnect when the Account goes while the rows stay, without asking the gone Account for addresses', async () => {
     const events = createCompatEvents({ waitMs: 2_000 })
     let provided = true
-    const waiter = createEthereumEvents({ events, provided: () => provided })
+    const waiter = createEthereumEvents({ events, provided: () => provided, chain: async () => await Promise.resolve(1) })
     const world = worldOf({ held: CONNECTED, tab: 'tab-1' })
     const waiting = waiter(ORIGIN, wait, world.tools)
     await new Promise((resolve) => setTimeout(resolve, 5))
@@ -658,9 +726,29 @@ describe('waiting for events', () => {
     expect(world.calls.filter((call) => call.fn === 'getAddresses')).toHaveLength(reads)
   })
 
+  it('owes chainChanged with the new chain when the wallet moves to another network while the page waits, and nothing while it stays', async () => {
+    let chain = 1
+    const events = createCompatEvents({ waitMs: 2_000, chainRecheckMs: 5 })
+    const waiter = createEthereumEvents({ events, provided: () => true, chain: async () => await Promise.resolve(chain) })
+    const world = worldOf({ held: CONNECTED, tab: 'tab-1' })
+    const waiting = waiter(ORIGIN, wait, world.tools)
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    chain = SEPOLIA
+    expect(await waiting).toEqual([{ name: 'chainChanged', value: '0xaa36a7' }])
+    expect(world.calls.filter((call) => call.fn === 'getAddresses'), 'a change of chain reads no account').toHaveLength(1)
+  })
+
+  it('owes a page that eth_chainId told another chain than the wallet is on now chainChanged with the chain it is on', async () => {
+    const events = createCompatEvents({ waitMs: 2_000 })
+    const waiter = createEthereumEvents({ events, provided: () => true, chain: async () => await Promise.resolve(1) })
+    const world = worldOf({ held: CONNECTED, tab: 'tab-1' })
+    events.toldChain('tab-1', ORIGIN, SEPOLIA)
+    expect(await waiter(ORIGIN, wait, world.tools)).toEqual([{ name: 'chainChanged', value: '0x1' }])
+  })
+
   it('answers none for a call that cannot name its tab', async () => {
     const events = createCompatEvents({ waitMs: 30 })
-    const waiter = createEthereumEvents({ events, provided: () => true })
+    const waiter = createEthereumEvents({ events, provided: () => true, chain: async () => await Promise.resolve(1) })
     const world = worldOf({ held: CONNECTED })
     const tools = { ...world.tools, caller: { window: () => undefined, stillOn: () => true } }
     expect(await waiter(ORIGIN, wait, tools)).toBeNull()

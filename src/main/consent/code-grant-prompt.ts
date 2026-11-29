@@ -12,11 +12,13 @@ import type { DailyBudget, ThroughBudget } from '../../broker/grants/code-grant-
 import { mayDefine } from '../../broker/policy/standard-code.js'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { isWalletConnectCode } from '../../wallet/policy/connect-policy.js'
+import type { QuestionSpec } from '../shell/question/question-spec.js'
 import type { ConnectOffer, WalletConnect } from '../wallet/wallet-connect.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import { ALLOW_ON_THIS_SITE, NOT_NOW, ONLY_THIS_TIME, codeGrantQuestion, describeCodeGrant } from './code-grant-words.js'
 import type { CodeGrantRow, FactsOf } from './code-grant-words.js'
 import { pairsOf } from './code-row-pairs.js'
+import { followOffer } from './code-grant-follow.js'
 import { budgetOf, throughFigureOf } from './daily-budget.js'
 import type { CodeGrantShow } from './code-grant-request.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
@@ -77,7 +79,8 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     if (content.rows.length === 0) return { decision: 'this-time', groups: [] }
     // A wallet that cannot say what it would give is no wallet for this question: the plain one is asked.
     const asked = content.rows.flatMap(pairsOf)
-    const offer = wallet === undefined ? undefined : await withinOffer(wallet.offer(origin, display, asked, { unlock: softening.unlock === true, autoConnectOn: softening.autoConnect === true }), signal)
+    const walletOffer = async (): Promise<ConnectOffer | undefined> => wallet === undefined ? undefined : await withinOffer(wallet.offer(origin, display, asked, { unlock: softening.unlock === true, autoConnectOn: softening.autoConnect === true }), signal)
+    const offer = await walletOffer()
     if (signal.aborted || !caller.stillOn(origin)) throw fail('closed', 'the page that asked has left')
     // Read here, not through the offer: an offer that is slow, fails or has nothing to say must not turn into a grant that is kept for a site whose switch-offs are not known.
     const thisTimeOnly = wallet !== undefined && asked.some((row) => isWalletConnectCode(row.code)) && wallet.marksUnknown(origin)
@@ -89,7 +92,11 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
     }
     const release = holdCaller(caller)
     try {
-      const result = await askCaller(caller, codeGrantQuestion(display, content, softening, names, offer, thisTimeOnly, !isWeb3site(origin)), signal)
+      const drawnFrom = (from: ConnectOffer | undefined): QuestionSpec => codeGrantQuestion(display, content, softening, names, from, thisTimeOnly, !isWeb3site(origin))
+      const spec = drawnFrom(offer)
+      // An Account that answers its first list after the question was drawn joins the open question (`./code-grant-follow.ts`); the answer is settled with the offer the question was last drawn from.
+      const following = followOffer({ wallet, drawn: { offer, spec }, again: walletOffer, specOf: drawnFrom })
+      const result = await askCaller(caller, spec, signal, following?.follow)
       if (result.clicked !== true) throw fail('closed', 'the question was closed without an answer')
       if (result.response === NOT_NOW) return { decision: 'not-now', groups: [] }
       if (result.response !== ONLY_THIS_TIME && result.response !== ALLOW_ON_THIS_SITE) throw fail('closed', 'the question was closed without an answer')
@@ -97,8 +104,9 @@ export function createCodeGrantPrompt ({ softeningFor = NO_SOFTENING, extensions
       const groups = groupsOf(content.rows, (index) => chosen.has(`r${String(index)}`), result.amounts)
       const walletCodes = groups.map((entry) => entry.code).filter(isWalletConnectCode)
       const answer: CodeGrantAnswer = { decision: result.response === ONLY_THIS_TIME || thisTimeOnly ? 'this-time' : 'remembered', groups }
-      if (offer !== undefined && walletCodes.length > 0) {
-        await settled(() => offer.settle('asked', { codes: walletCodes, separate: result.checkboxChecked, decision: answer.decision, groups, ...(result.option === undefined ? {} : offer.accounts === undefined ? { listId: result.option } : { account: result.option }) }))
+      const answeredFrom = following?.current() ?? offer
+      if (answeredFrom !== undefined && walletCodes.length > 0) {
+        await settled(() => answeredFrom.settle('asked', { codes: walletCodes, separate: result.checkboxChecked, decision: answer.decision, groups, ...(result.option === undefined ? {} : answeredFrom.accounts === undefined ? { listId: result.option } : { account: result.option }) }))
       }
       return answer
     } finally {
