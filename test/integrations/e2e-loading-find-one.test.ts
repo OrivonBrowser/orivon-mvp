@@ -16,6 +16,7 @@ import type { Integration } from '../../src/contracts/index.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { builtIn, describeBuiltIns, installRow, openIntegrations, installedRow, seedInstalled } from '../support/integrations-page-support.js'
+import { dragRowBefore } from '../support/list-drag-support.js'
 import { loadRowMode, showRows } from '../support/load-order-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -50,16 +51,10 @@ function keptOrder (userData: string): string[] {
   return kept.filter((entry) => entry.id.startsWith('builtin:load-') || entry.id.startsWith('builtin:no-source-')).sort((a, b) => a.order - b.order).map((entry) => entry.id.replace('builtin:load-', '').replace('builtin:no-source-', 'gap:'))
 }
 
-/** Presses on the grip of the row `id`, moves past the drag threshold and on to the upper edge of the row `onto`, and returns before the release. */
+/** Presses on the grip of the row `id` and carries it to the gap above the row `onto` (`dragRowBefore`); returns once the drop line stands there and the list is at rest, before the release. A row that holds a place for a record type is no `.lo-row`, so the rows are found among every place of the list. */
 async function dragAbove (page: Page, id: string, onto: string): Promise<void> {
   if (!await showRows(page, [id, onto])) throw new Error(`${id} and ${onto} do not stand in the window together`)
-  const grip = await page.locator(`${PLACES}[data-id="${id}"] .drag-grip`).boundingBox()
-  const target = await page.locator(`${PLACES}[data-id="${onto}"]`).boundingBox()
-  if (grip === null || target === null) throw new Error('the list is not drawn')
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 12, { steps: 3 })
-  await page.mouse.move(grip.x + grip.width / 2, target.y + 4, { steps: 8 })
+  await dragRowBefore(page, { grip: page.locator(`${PLACES}[data-id="${id}"] .drag-grip`), onto: page.locator(`${PLACES}[data-id="${onto}"]`), pane: '.load-order' })
 }
 
 /** The question on screen, once its title is the wanted one. */
