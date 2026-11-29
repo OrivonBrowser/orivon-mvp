@@ -44,15 +44,24 @@ export function errorOfOrivon (code: string): ProviderRpcError {
   }
 }
 
-/** The chain this shim answers for: Ethereum mainnet. The codes name no other network, so nothing here pretends to serve one. */
+/**
+ * The chain a page that holds no connection is told, and the one every request is held against when the caller names none: Ethereum mainnet. A connected origin is told the
+ * chain `ETH_0_1.chainId` answers (the network the wallet sends on), which the caller reads and passes to `planRequest`; the codes name that chain, so nothing here guesses one.
+ */
 export const MAINNET = 1
 
-/** `eth_chainId` and `net_version` answer before any connection, so they are plans of their own. */
 export const chainIdHex = (chain: number): string => `0x${chain.toString(16)}`
+
+/** The requests that are held against the chain the page is told, so a caller that has to read it reads it for these and for no other. */
+const CHAIN_METHODS: ReadonlySet<string> = new Set(['eth_chainId', 'net_version', 'wallet_switchEthereumChain', 'wallet_getCapabilities', 'wallet_sendCalls', 'eth_call', 'eth_estimateGas'])
+
+export const asksChain = (method: string): boolean => CHAIN_METHODS.has(method)
 
 /** The work a request asks for. A `value` plan is answered with no grant and no call. */
 export type EthereumPlan =
   | { readonly kind: 'value', readonly value: unknown }
+  /** `eth_chainId` and `net_version`: the chain the page is told and how it is written (hexadecimal, or decimal text). They need no grant; the handler notes what the page was told, so a later change of chain is measured against it. */
+  | { readonly kind: 'chain', readonly chain: number, readonly value: string }
   /** `eth_accounts`: the addresses already given to this origin, or none. It never starts a connect, not even a silent one. */
   | { readonly kind: 'accounts' }
   /** `eth_requestAccounts` and `wallet_requestPermissions`: connect, then answer in the form asked. */
@@ -242,10 +251,10 @@ function blockParam (value: unknown): string {
 const optionalBlock = (value: unknown): readonly string[] => value === undefined ? [] : [blockParam(value)]
 
 /** The transaction object of `eth_call` and `eth_estimateGas`: the fields the module reads, from the one a dApp builds. */
-function callParam (value: unknown): Record<string, unknown> {
+function callParam (value: unknown, chain: number): Record<string, unknown> {
   const { transaction, from } = transactionParam(value)
   const { chainId, ...rest } = transaction
-  if (chainId !== undefined && chainId !== MAINNET) throw invalidParams('chainId is not the chain of this provider.')
+  if (chainId !== undefined && chainId !== chain) throw invalidParams('chainId is not the chain of this provider.')
   return from === undefined ? rest : { ...rest, from }
 }
 
@@ -329,7 +338,7 @@ function stepParam (call: Record<string, unknown>): SeriesAsk['steps'][number] {
  * `wallet_sendCalls`: what the request means as a series. What is wrong in its shape is -32602 whatever else it asks; then the chain, atomicity, a capability it needs and
  * its size are refused with the codes EIP-5792 gives. The calls are not read when there are too many.
  */
-function sendCallsPlan (params: unknown, chains: readonly number[]): EthereumPlan {
+function sendCallsPlan (params: unknown, chain: number): EthereumPlan {
   const [ask] = paramList(params, 1)
   const given = fieldsOf(ask, 'The request', ['version', 'id', 'from', 'chainId', 'atomicRequired', 'calls', 'capabilities'])
   if (given['version'] !== CALLS_VERSION) throw invalidParams(`version must be ${CALLS_VERSION}.`)
@@ -346,31 +355,32 @@ function sendCallsPlan (params: unknown, chains: readonly number[]): EthereumPla
     needed = needsCapability(call['capabilities']) || needed
     return stepParam(call)
   })
-  if (!chains.includes(chainId)) throw unsupportedChainId()
+  if (chainId !== chain) throw unsupportedChainId()
   if (atomic) throw atomicityNotSupported()
   if (needed) throw unsupportedCapability()
   if (list.length > MAX_CALLS) throw callsTooLarge()
   return { kind: 'send-calls', id, from, series: { chainId, steps } }
 }
 
-/** `wallet_getCapabilities`: no chain this browser serves sends a batch atomically; a chain it does not serve is left out of the answer. */
-function capabilitiesPlan (params: unknown, chains: readonly number[]): EthereumPlan {
+/** `wallet_getCapabilities`: the browser does not send a batch atomically on the chain it is on; a chain it is not on is left out of the answer. */
+function capabilitiesPlan (params: unknown, chain: number): EthereumPlan {
   const [address, queried] = paramRange(params, 1, 2)
   if (queried !== undefined && !(Array.isArray(queried) && queried.length <= 64)) throw invalidParams('The chains must be a list of at most 64 hexadecimal quantities.')
-  const asked = queried === undefined ? undefined : (queried as readonly unknown[]).map((chain) => chainQuantity(chain))
-  const served = asked === undefined ? chains : chains.filter((chain) => asked.includes(chain))
-  return { kind: 'capabilities', address: addressParam(address, 'The address'), result: Object.fromEntries(served.map((chain) => [chainIdHex(chain), { atomic: { status: 'unsupported' } }])) }
+  const asked = queried === undefined ? undefined : (queried as readonly unknown[]).map((entry) => chainQuantity(entry))
+  const served = asked === undefined || asked.includes(chain) ? [chain] : []
+  return { kind: 'capabilities', address: addressParam(address, 'The address'), result: Object.fromEntries(served.map((one) => [chainIdHex(one), { atomic: { status: 'unsupported' } }])) }
 }
 
 /**
- * The plan for a request, or a thrown `ProviderRpcError`. `chains` are the networks this browser can serve; `MAINNET` is the one
- * the codes name. A method the shim does not know is `-32601`, one it knows and will not serve is `4200`.
+ * The plan for a request, or a thrown `ProviderRpcError`. `chain` is the one network the page is told it is on and every request naming a chain is held against
+ * (`asksChain` says which do): the network the wallet sends on for a connected origin, mainnet for one that holds no connection. A method the shim does not know
+ * is `-32601`, one it knows and will not serve is `4200`.
  */
-export function planRequest (request: EthereumRequest, chains: readonly number[] = [MAINNET]): EthereumPlan {
+export function planRequest (request: EthereumRequest, chain: number = MAINNET): EthereumPlan {
   const { method, params } = request
   switch (method) {
-    case 'eth_chainId': return { kind: 'value', value: chainIdHex(MAINNET) }
-    case 'net_version': return { kind: 'value', value: String(MAINNET) }
+    case 'eth_chainId': return { kind: 'chain', chain, value: chainIdHex(chain) }
+    case 'net_version': return { kind: 'chain', chain, value: String(chain) }
     case 'eth_blockNumber': paramRange(params, 0, 0); return read('blockNumber', [], 'quantity')
     case 'eth_gasPrice': paramRange(params, 0, 0); return read('gasPrice', [], 'text')
     case 'eth_maxPriorityFeePerGas': paramRange(params, 0, 0); return read('maxPriorityFeePerGas', [], 'text')
@@ -388,11 +398,11 @@ export function planRequest (request: EthereumRequest, chains: readonly number[]
     }
     case 'eth_call': {
       const [transaction, block] = paramRange(params, 1, 2)
-      return read('call', [callParam(transaction), ...optionalBlock(block)], 'call')
+      return read('call', [callParam(transaction, chain), ...optionalBlock(block)], 'call')
     }
     case 'eth_estimateGas': {
       const [transaction, block] = paramRange(params, 1, 2)
-      return read('estimateGas', [callParam(transaction), ...optionalBlock(block)], 'quantity')
+      return read('estimateGas', [callParam(transaction, chain), ...optionalBlock(block)], 'quantity')
     }
     case 'eth_getTransactionReceipt': return read('getTransactionReceipt', [hashParam(paramRange(params, 1, 1)[0], 'The hash')], 'receipt')
     case 'eth_getTransactionByHash': return read('getTransaction', [hashParam(paramRange(params, 1, 1)[0], 'The hash')], 'transaction')
@@ -415,8 +425,7 @@ export function planRequest (request: EthereumRequest, chains: readonly number[]
     case 'wallet_requestPermissions': permissionParam(params); return { kind: 'connect', answer: 'permissions' }
     case 'wallet_revokePermissions': permissionParam(params); return { kind: 'revoke' }
     case 'wallet_switchEthereumChain': {
-      const chain = chainParam(params)
-      if (!chains.includes(chain)) throw unrecognizedChain()
+      if (chainParam(params) !== chain) throw unrecognizedChain()
       return { kind: 'value', value: null }
     }
     case 'personal_sign': {
@@ -431,8 +440,8 @@ export function planRequest (request: EthereumRequest, chains: readonly number[]
       const [transaction] = paramList(params, 1)
       return { kind: 'send', ...transactionParam(transaction) }
     }
-    case 'wallet_getCapabilities': return capabilitiesPlan(params, chains)
-    case 'wallet_sendCalls': return sendCallsPlan(params, chains)
+    case 'wallet_getCapabilities': return capabilitiesPlan(params, chain)
+    case 'wallet_sendCalls': return sendCallsPlan(params, chain)
     case 'wallet_getCallsStatus': return { kind: 'calls-status', id: callsIdParam(paramList(params, 1)[0]) }
     case 'wallet_showCallsStatus': return { kind: 'show-calls', id: callsIdParam(paramList(params, 1)[0]) }
     default:

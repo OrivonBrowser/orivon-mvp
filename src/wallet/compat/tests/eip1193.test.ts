@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { errorOfOrivon, hexOfBytes, isAddress, MAINNET, permissionsOf, planRequest, ProviderRpcError, sameAccounts, sameAddress } from '../eip1193.js'
+import { asksChain, errorOfOrivon, hexOfBytes, isAddress, MAINNET, permissionsOf, planRequest, ProviderRpcError, sameAccounts, sameAddress } from '../eip1193.js'
 import { readResult } from '../eip1193-reads.js'
 import type { EthereumPlan } from '../eip1193.js'
 
 const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const OTHER = '0x1111111111111111111111111111111111111111'
+const SEPOLIA = 11_155_111
 
-function refusal (method: string, params?: unknown): ProviderRpcError {
+function refusal (method: string, params?: unknown, chain?: number): ProviderRpcError {
   try {
-    planRequest({ method, ...(params === undefined ? {} : { params }) })
+    planRequest({ method, ...(params === undefined ? {} : { params }) }, chain)
   } catch (error) {
     expect(error).toBeInstanceOf(ProviderRpcError)
     return error as ProviderRpcError
@@ -16,23 +17,30 @@ function refusal (method: string, params?: unknown): ProviderRpcError {
   throw new Error(`${method} was planned`)
 }
 
-const plan = (method: string, params?: unknown): EthereumPlan => planRequest({ method, ...(params === undefined ? {} : { params }) })
+const plan = (method: string, params?: unknown, chain?: number): EthereumPlan => planRequest({ method, ...(params === undefined ? {} : { params }) }, chain)
 
-describe('the answers that need no grant and no call', () => {
-  it('answers eth_chainId in hex and net_version in decimal for Ethereum mainnet', () => {
+describe('the chain the page is told', () => {
+  it('answers eth_chainId in hex and net_version in decimal for mainnet when it is given no chain', () => {
     expect(MAINNET).toBe(1)
-    expect(plan('eth_chainId')).toEqual({ kind: 'value', value: '0x1' })
-    expect(plan('net_version')).toEqual({ kind: 'value', value: '1' })
+    expect(plan('eth_chainId')).toEqual({ kind: 'chain', chain: 1, value: '0x1' })
+    expect(plan('net_version')).toEqual({ kind: 'chain', chain: 1, value: '1' })
   })
 
-  it('switches to mainnet with null and answers 4902 for every other chain', () => {
-    expect(plan('wallet_switchEthereumChain', [{ chainId: '0x1' }])).toEqual({ kind: 'value', value: null })
+  it('answers eth_chainId and net_version for the chain it is given: the wallet on Sepolia is told Sepolia', () => {
+    expect(plan('eth_chainId', undefined, SEPOLIA)).toEqual({ kind: 'chain', chain: SEPOLIA, value: '0xaa36a7' })
+    expect(plan('net_version', undefined, SEPOLIA)).toEqual({ kind: 'chain', chain: SEPOLIA, value: '11155111' })
+  })
+
+  it('switches to the chain it is given with null, changing nothing, and answers 4902 for every other chain', () => {
     expect(plan('wallet_switchEthereumChain', [{ chainId: '0x1' }])).toEqual({ kind: 'value', value: null })
     for (const chainId of ['0x89', '0xaa36a7', '0x88bb0']) expect(refusal('wallet_switchEthereumChain', [{ chainId }]).code).toBe(4902)
+    expect(plan('wallet_switchEthereumChain', [{ chainId: '0xaa36a7' }], SEPOLIA)).toEqual({ kind: 'value', value: null })
+    for (const chainId of ['0x1', '0x89', '0x88bb0']) expect(refusal('wallet_switchEthereumChain', [{ chainId }], SEPOLIA).code, chainId).toBe(4902)
   })
 
-  it('serves another chain only when the caller names it among the chains it can serve', () => {
-    expect(planRequest({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0xaa36a7' }] }, [1, 11155111])).toEqual({ kind: 'value', value: null })
+  it('names the methods that are asked against the chain, so the caller reads it for those and no others', () => {
+    for (const method of ['eth_chainId', 'net_version', 'wallet_switchEthereumChain', 'wallet_getCapabilities', 'wallet_sendCalls', 'eth_call', 'eth_estimateGas']) expect(asksChain(method), method).toBe(true)
+    for (const method of ['eth_accounts', 'eth_requestAccounts', 'eth_getBalance', 'eth_sendTransaction', 'personal_sign', 'wallet_getCallsStatus', 'nothing_known']) expect(asksChain(method), method).toBe(false)
   })
 
   it('refuses a chain id that is not an EIP-3326 quantity with -32602', () => {
@@ -211,6 +219,9 @@ describe('the reads a connected page makes', () => {
     expect(planned.args[1]).toBe('latest')
     expect(planned.args[0]).toEqual({ to: OTHER, data: new Uint8Array([0x11, 0x11, 0x11, 0x11]), gas: 0x5208 })
     expect(refusal('eth_call', [{ to: OTHER, chainId: '0x89' }]).code).toBe(-32602)
+    expect(refusal('eth_call', [{ to: OTHER, chainId: '0xaa36a7' }]).code, 'the wallet is on mainnet').toBe(-32602)
+    expect(plan('eth_call', [{ to: OTHER, chainId: '0xaa36a7' }], SEPOLIA)).toMatchObject({ kind: 'read', fn: 'call', args: [{ to: OTHER }] })
+    expect(refusal('eth_estimateGas', [{ to: OTHER, chainId: '0x1' }], SEPOLIA).code, 'the wallet is on Sepolia').toBe(-32602)
     expect(refusal('eth_call', [{ to: OTHER, data: '0xzz' }]).code).toBe(-32602)
     expect(refusal('eth_call', [{ to: OTHER, extra: 1 }]).code).toBe(-32602)
     expect(refusal('eth_call', [{ to: OTHER }, 'latest', { [OTHER]: { balance: '0x1' } }]).code, 'a state override is not served').toBe(-32602)
