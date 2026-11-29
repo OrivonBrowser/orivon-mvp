@@ -4,11 +4,13 @@
 // of its caches and, for each cache, which build's `app.js` it holds. The page notes on `data-grants` what its grants call
 // said when it loaded, and registers its worker on every load, as a site that keeps an offline copy does. A page built with
 // `updatesOnLoad` also asks the registration to check for a new worker script on every load, as a site does that wants its
-// worker replaced without waiting for the browser's own check.
+// worker replaced without waiting for the browser's own check. The page also keeps a value in local storage and a record in
+// IndexedDB the first build that runs writes and every later build only reads (`data-kept`), which shows what an update leaves
+// alone while it removes the workers and caches.
 import { updateApp } from './site.mjs'
 
 /** What each kind of worker does; a kind's worker file differs between builds unless it says it does not. */
-export const WORKER_KINDS = {
+const WORKER_KINDS = {
   'takes-over': 'differs per build; skipWaiting and clients.claim; no fetch handler',
   waits: 'differs per build; no skipWaiting, no claim, no fetch handler',
   'same-file-cache': 'the same bytes in every build; fills a cache when it installs; answers navigations and scripts cache-first',
@@ -26,6 +28,27 @@ const NOTE_GRANTS = [
   "  window.orivon.app.grants().then((grants) => { document.body.dataset.grants = 'granted:' + grants.map((grant) => grant.capability).join(',') }, (error) => { document.body.dataset.grants = 'rejected:' + (error && error.code) })",
   "} else document.body.dataset.grants = 'no-orivon'"
 ].join('\n')
+
+/** The page writes `kept` into local storage and IndexedDB when they hold none, and notes what both hold as `local/idb`. */
+const keepsData = (build) => `;(async () => {
+  try {
+    const local = localStorage.getItem('kept') ?? (localStorage.setItem('kept', ${JSON.stringify(build)}), ${JSON.stringify(build)})
+    const db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open('kept', 1)
+      open.onupgradeneeded = () => { open.result.createObjectStore('rows') }
+      open.onsuccess = () => { resolve(open.result) }
+      open.onerror = () => { reject(open.error) }
+    })
+    const idb = await new Promise((resolve, reject) => {
+      const rows = db.transaction('rows', 'readwrite').objectStore('rows')
+      const read = rows.get('first')
+      read.onsuccess = () => { if (read.result === undefined) rows.put(${JSON.stringify(build)}, 'first'); resolve(read.result ?? ${JSON.stringify(build)}) }
+      read.onerror = () => { reject(read.error) }
+    })
+    db.close()
+    document.body.dataset.kept = local + '/' + idb
+  } catch (error) { document.body.dataset.kept = 'failed: ' + error }
+})()`
 
 const FILES = "const FILES = ['/', '/index.html', '/app.js']"
 
@@ -76,7 +99,7 @@ const workers = (build) => ({
  * @returns {Record<string, string>} path -> content, ready for `startFixtureGateway`
  */
 export function workerApp ({ kind, version, build, domain, net = false, updatesOnLoad = false }) {
-  const files = updateApp({ version, build, ...(domain === undefined ? {} : { domain }), net, extra: `${NOTE_GRANTS}\n${registerScript(updatesOnLoad)}` })
+  const files = updateApp({ version, build, ...(domain === undefined ? {} : { domain }), net, extra: `${NOTE_GRANTS}\n${keepsData(build)}\n${registerScript(updatesOnLoad)}` })
   if (kind === 'takes-over') return files
   const worker = workers(build)[kind]
   return { ...files, 'sw.js': worker }
