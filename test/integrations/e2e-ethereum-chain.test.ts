@@ -54,7 +54,7 @@ async function dapp (): Promise<Dapp> {
 
 const batch = (chainId: string): unknown[] => [{ version: '2.0.0', from: WALLET_ADDRESS, chainId, atomicRequired: false, calls: [{ to: TARGET, data: '0x0102beef' }] }]
 
-it('[app:ethereum-chain-is-the-wallets-network] tells a page the chain the wallet is on, Sepolia here, connected or not, and holds every request that names a chain against it', async () => {
+it('[app:ethereum-chain-is-the-wallets-network] [app:ethereum-chain-switch-refused-off-the-wallets-chain] tells a page the chain the wallet is on, Sepolia here, connected or not, and holds every request that names a chain against it', async () => {
   answering = SEPOLIA
   const where = await dapp()
 
