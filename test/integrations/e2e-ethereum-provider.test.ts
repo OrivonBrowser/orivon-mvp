@@ -154,7 +154,7 @@ it('[app:ethereum-eth-sign-refused] answers 4200 to the methods it will not serv
   expect(await confirmGone(app)).toBe(true)
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:ethereum-chain-switch-refused-off-mainnet] switches to mainnet and answers 4902 for any other chain, without a question', async () => {
+it('[app:ethereum-chain-switch-refused-off-the-wallets-chain] switches to the chain the wallet is on (mainnet here) and answers 4902 for any other chain, without a question', async () => {
   const where = await dapp()
   expect(await request(where, 'wallet_switchEthereumChain', [{ chainId: '0x1' }])).toEqual({ ok: true, result: null })
   expect(await request(where, 'wallet_switchEthereumChain', [{ chainId: '0xaa36a7' }])).toEqual(refused(4902))

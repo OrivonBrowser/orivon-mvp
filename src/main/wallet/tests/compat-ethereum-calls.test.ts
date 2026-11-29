@@ -45,6 +45,36 @@ const noSigning = (world: World): void => {
   expect(world.calls.some((call) => ['signTransaction', 'signTransactions', 'sendRawTransaction', 'signMessage'].includes(call.fn))).toBe(false)
 }
 
+const SEPOLIA_BATCH = { chainId: '0xaa36a7' }
+const onSepolia = async (): Promise<number> => await Promise.resolve(11_155_111)
+
+describe('on a wallet that is on Sepolia', () => {
+  it('says the browser is not atomic for Sepolia alone, whichever chains the site lists', async () => {
+    const { handle } = handlerOf({ chain: onSepolia })
+    const world = worldOf({ held: CONNECTED, call: answers() })
+    expect(await handle(ORIGIN, { method: 'wallet_getCapabilities', params: [MINE] }, world.tools)).toEqual(ok({ '0xaa36a7': { atomic: { status: 'unsupported' } } }))
+    expect(await handle(ORIGIN, { method: 'wallet_getCapabilities', params: [MINE, ['0x1', '0xaa36a7']] }, world.tools)).toEqual(ok({ '0xaa36a7': { atomic: { status: 'unsupported' } } }))
+    expect(await handle(ORIGIN, { method: 'wallet_getCapabilities', params: [MINE, ['0x1']] }, world.tools)).toEqual(ok({}))
+  })
+
+  it('starts a batch that names Sepolia as a series on Sepolia, and refuses one that names mainnet with 5710 before any question', async () => {
+    const { handle } = handlerOf({ chain: onSepolia })
+    const started: unknown[] = []
+    const world = worldOf({ held: CONNECTED, call: answers({ started }) })
+    expect(await handle(ORIGIN, batch({ chainId: '0x1' }), world.tools)).toEqual(refused(5710))
+    expect(world.asks).toEqual([])
+    expect(started).toEqual([])
+    expect(await handle(ORIGIN, batch(SEPOLIA_BATCH), world.tools)).toEqual(ok({ id: callsIdOf(SERIES_ID) }))
+    expect(started).toMatchObject([{ chainId: 11_155_111 }])
+  })
+
+  it('refuses a batch that names Sepolia with 5710 when the wallet is on mainnet', async () => {
+    const { handle } = handlerOf()
+    const world = worldOf({ held: CONNECTED, call: answers() })
+    expect(await handle(ORIGIN, batch(SEPOLIA_BATCH), world.tools)).toEqual(refused(5710))
+  })
+})
+
 describe('wallet_getCapabilities', () => {
   it('answers that the browser is not atomic, to a site connected with the address it asks about, with no question', async () => {
     const { handle } = handlerOf()

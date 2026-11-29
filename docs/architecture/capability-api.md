@@ -810,16 +810,16 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 
 | Request | Answer |
 |---|---|
-| `eth_chainId`, `net_version` | Mainnet (`0x1`, `1`), with no connection |
+| `eth_chainId`, `net_version` | The chain the wallet sends on (`0x1`, `1` on mainnet; `0xaa36a7`, `11155111` on Sepolia), with no connection: what the wallet's Ethereum reads answer to `chainId`, read as the wallet and for no site |
 | `eth_accounts`, `wallet_getPermissions` | The address the origin was given, or none; never a question |
 | `eth_requestAccounts`, `wallet_requestPermissions` | The ordinary code question for `ETH_0_1` `addresses` and `ETH_NET_0_1_READONLY`; a decline is error 4001 |
 | `wallet_revokePermissions` | Takes back every row the shim asked for |
 | `personal_sign`, `eth_signTypedData_v4` | Error 4100 unless the address is the one the origin was given; asks once for `ETH_0_1` `sign`; the confirmation sheet draws on every call |
 | `eth_sendTransaction` | As a signature, and asks for `ETH_NET_0_1` `broadcast` in the same question; the signed bytes are sent once, and only if the page still waits |
-| `wallet_switchEthereumChain` | `null` for mainnet, error 4902 for any other chain: the codes name no other network |
-| `wallet_sendCalls` (EIP-5792) | A batch that does not require atomicity runs as a series of `ETH_0_1`'s `series` group: the same error 4100 for a `from` the origin was not given, one question for the `series` group, one sheet that lists every call, and every call sent after the one before is in a block. Answers `{ id }`: the id the site gave, or one the browser made. Refused before any question: atomic (5760), another chain than the browser's (5710), a capability not marked `optional` (5700), more than eight calls (5740), a site id still in use (5720), and a call with no `to` (-32602) |
+| `wallet_switchEthereumChain` | `null` for the chain the wallet is on, which changes nothing, error 4902 for any other chain: a site never changes the wallet's network, which is the person's setting |
+| `wallet_sendCalls` (EIP-5792) | A batch that does not require atomicity runs as a series of `ETH_0_1`'s `series` group: the same error 4100 for a `from` the origin was not given, one question for the `series` group, one sheet that lists every call, and every call sent after the one before is in a block. Answers `{ id }`: the id the site gave, or one the browser made. Refused before any question: atomic (5760), another chain than the wallet's (5710), a capability not marked `optional` (5700), more than eight calls (5740), a site id still in use (5720), and a call with no `to` (-32602) |
 | `wallet_getCallsStatus`, `wallet_showCallsStatus` | The batch the id names, for the origin that sent it and no other (5730 for any other id): status 100 while it goes on, 200 when every call succeeded, 500 or 600 when one reverted, 600 when it stopped after calls that succeeded, 400 when it stopped with none in a block; `atomic` is false and the receipts are the node's, in the order of the calls. `wallet_showCallsStatus` is error 4200 |
-| `wallet_getCapabilities` (EIP-5792) | `atomic` is `unsupported` for mainnet; error 4100 unless the origin holds the address it asks about |
+| `wallet_getCapabilities` (EIP-5792) | `atomic` is `unsupported` for the chain the wallet is on, and a chain it is not on is left out; error 4100 unless the origin holds the address it asks about |
 | `eth_blockNumber`, `eth_getBalance`, `eth_call`, `eth_estimateGas`, `eth_getTransactionCount`, `eth_getCode`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getLogs`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`, `eth_getBlockByNumber` | Error 4100 until the origin is connected; then a read under `ETH_NET_0_1_READONLY`, answered as a node answers (a revert is error 3 with its data; a log range past the module's limit is -32005; `pending` reads as `latest`; transactions of a block are hashes) |
 | `eth_sign`, `eth_signTransaction`, `wallet_addEthereumChain`, `wallet_watchAsset`, `eth_subscribe` | Error 4200 |
 | any other method | Error -32601 |
@@ -830,7 +830,9 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
   site info or on the wallet page, a new address, the same addresses in another order), `connect` the first account, and
   `disconnect` (4900) the loss of the Account that answered. `wallet_revokePermissions` ends the connection and the reads with it.
   What a page is owed is kept per tab, at most one event of each name, and dropped when the tab goes to another document.
-  `chainChanged` has no source while the provider serves mainnet alone.
+  `chainChanged` follows the chain the wallet sends on, read again by the wait every 5 s (no account is read for it): a page that listens is owed it,
+  connected or not, when the chain it was last told (by `eth_chainId`, `net_version` or the wait's first read) is no longer the wallet's, and the `connect` it is
+  owed names that chain.
 - **Time.** No time of the browser's ends a request: a question waits for the person, and a signature for the person and then the
   Account, for as long as each takes. The request ends when it is answered, when the page leaves, or when the person presses Cancel (or Escape) on
   the sheet while the Account works (4001, as a Reject). A read the request makes keeps the deadline of the function that reads it.

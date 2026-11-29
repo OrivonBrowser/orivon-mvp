@@ -17,6 +17,8 @@ import type { CompatEvents } from './compat-events.js'
 import type { Connections } from './connections.js'
 import { createSiteBitcoin } from './bitcoin-site-addresses.js'
 import type { SiteBitcoinDeps } from './bitcoin-site-addresses.js'
+import { ETH_READ_CODE, WALLET_PRINCIPAL } from './net-reads.js'
+import { createWalletChain } from './wallet-chain.js'
 import { NO_KEYRING_WORDS, walletHealth } from './wallet-health.js'
 import { createWalletNotice } from './wallet-notice.js'
 import type { WalletUnavailable } from './wallet-notice.js'
@@ -37,7 +39,7 @@ export function createCompatHost (deps: CompatHostDeps): CompatHost {
   const { events } = deps
   return {
     ethereum: createEthereumCompat({ ...deps.ethereum, ...(events === undefined ? {} : { events }) }),
-    ...(events === undefined ? {} : { ethereumEvents: createEthereumEvents({ events, provided: deps.ethereum.provided }) }),
+    ...(events === undefined ? {} : { ethereumEvents: createEthereumEvents({ events, provided: deps.ethereum.provided, chain: deps.ethereum.chain }) }),
     ...(deps.bitcoin === undefined ? {} : { bitcoin: createBitcoinCompat(deps.bitcoin) }),
     nostr: createNostrCompat(deps.nostr),
     ...(deps.webln === undefined ? {} : { webln: deps.webln })
@@ -66,6 +68,11 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
   const { standards } = ctx
   if (standards === undefined) throw new Error('the standards have not started')
   const events = createCompatEvents()
+  // The chain is read as the wallet and for no site: no node learns which page asked, and a page that asks in a loop costs the wallet's reads one read in a few seconds.
+  const chain = createWalletChain({
+    now: Date.now,
+    read: async (signal) => await standards.router.callInternal(WALLET_PRINCIPAL, ETH_READ_CODE, 'chainId', [], { background: true, signal })
+  })
   const notice = createWalletNotice({
     ask: askCaller,
     openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) }
@@ -77,6 +84,7 @@ export function installCompat (ctx: SubsystemContext, wallet: { readonly connect
       provided: (origin) => standards.useRouter.hasProvider('ETH_0_1', origin),
       whyUnavailable: () => whyUnavailable(ctx),
       notice,
+      chain,
       disconnected: (origin) => { for (const group of ['addresses', 'sign', 'series']) wallet.connections.switchOff(origin, 'ETH_0_1', group) }
     },
     nostr: {

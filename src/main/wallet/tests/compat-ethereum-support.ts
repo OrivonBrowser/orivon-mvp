@@ -94,6 +94,7 @@ export function handlerOf (overrides: Partial<EthereumCompatDeps> = {}) {
     provided: () => true,
     whyUnavailable: () => 'no-account',
     notice: async (reason, origin) => { noticed.push({ reason, origin }) },
+    chain: async () => await Promise.resolve(1),
     disconnected: (origin) => { gone.push(origin) },
     ...overrides
   }

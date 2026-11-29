@@ -42,8 +42,11 @@ when a call reverted, 600 when it stopped after calls that succeeded and 400 whe
 carried in the plan to be held against the address the origin was given, a `value` plan is the only one answered with no grant,
 and a method the mapping knows and will not serve (4200) is told apart from one it does not know (-32601).
 
-**The chain is mainnet.** `planRequest` takes the chains the browser can serve (`[MAINNET]`); a switch to another is 4902. The
-codes name no network, so no other chain is served from a page.
+**One chain, the wallet's.** `planRequest` takes the one chain the page is told it is on (mainnet when the caller names none): `eth_chainId` and `net_version` answer it,
+a switch to it is `null` and changes nothing, a switch to any other chain is 4902, and the chain named by `wallet_sendCalls` (5710 when it differs), `wallet_getCapabilities` (a chain
+it is not for is left out) is held against it. The `chainId` field of an `eth_call` or `eth_estimateGas` is carried in the plan, for the caller to hold against it once the
+origin is connected. The caller reads that chain, for the requests `asksChain` lists and no other, because this directory reads no network: `src/main/wallet/wallet-chain.ts` reads what the wallet's Ethereum reads answer to `chainId`, the chain the Account signs for
+and the transaction is sent on. A site never changes it: which network the wallet is on is the person's, so a switch the wallet is not already on is 4902, with no question.
 
 **Two purposes, one index.** A sats-connect `payment` address is the site's index on the list it chose (native SegWit unless the
 person picked another) and its `ordinals` address is the same index on the Taproot list beside it, so nothing new is stored and a

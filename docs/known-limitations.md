@@ -135,7 +135,7 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   mempool.space, then blockstream.info (twenty indexes of each chain of the main account, and every
   transaction asked about), and the Ethereum reads to your Ethereum node, through the tunnel only while
   "Use tunnel to run network nodes" is on. A Lightning-only link cannot be paid, and `window.ethereum`
-  serves mainnet only.
+  serves only the one chain the wallet's Ethereum reads are on: a site cannot switch it (error 4902).
 - **Automatic port forwarding is only for a site you publish.** The browser asks your router (UPnP or
   NAT-PMP) for one port, after you say yes to publishing a site from this computer, and no app can ask
   for one: behind NAT an app listening for peers is reachable only through a port you forward yourself.
