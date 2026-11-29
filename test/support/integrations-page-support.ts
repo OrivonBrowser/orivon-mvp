@@ -8,6 +8,7 @@ import type { IntegrationGrant } from '../../src/integrations/grant-record.js'
 import type { NewBuiltIn, NewInstalled } from '../../src/integrations/registry-edit.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
+import { dragRowBefore } from './list-drag-support.js'
 import { waitFor } from './smoke-helpers.mjs'
 
 export const SITE = 'https://site.example'
@@ -260,7 +261,7 @@ export async function servedNamesUnder (page: Page, heading: string): Promise<st
   return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow.served-row .row-name').allTextContents()
 }
 
-/** Presses on the grip of the row named `name`, moves past the drag threshold and on to the upper edge of the row named `onto`; returns before the release. */
+/** Presses on the grip of the row named `name` and carries it to the gap above the row named `onto` (`dragRowBefore`); returns once the drop line stands there and the list is at rest, before the release. */
 export async function dragBefore (page: Page, name: string, onto: string): Promise<void> {
   // The page draws its lists again when its first reads land; a drag started before that is dropped with the old rows.
   await page.evaluate(() => new Promise<void>((resolve) => {
@@ -271,13 +272,9 @@ export async function dragBefore (page: Page, name: string, onto: string): Promi
   }))
   // A list above the rows may push them below the window's fold, where a pointer cannot reach them.
   // One evaluation each: a row the page draws again between two steps is found again, never waited on while detached.
-  await page.locator('.irow', { hasText: name }).evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
-  await page.locator('.irow', { hasText: onto }).evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
-  const grip = await page.locator('.irow', { hasText: name }).locator('.drag-grip').boundingBox()
-  const target = await page.locator('.irow', { hasText: onto }).boundingBox()
-  if (grip === null || target === null) throw new Error('the list is not drawn')
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2 - 12, { steps: 3 })
-  await page.mouse.move(grip.x + grip.width / 2, target.y + 4, { steps: 8 })
+  const dragged = page.locator('.irow', { hasText: name })
+  const target = page.locator('.irow', { hasText: onto })
+  await dragged.evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
+  await target.evaluate((each) => { each.scrollIntoView({ block: 'nearest' }) })
+  await dragRowBefore(page, { grip: dragged.locator('.drag-grip'), onto: target, pane: 'ul.rows' })
 }
