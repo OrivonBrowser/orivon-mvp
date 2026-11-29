@@ -5,7 +5,7 @@ import { isOrivonErrorLike } from '../../broker/errors.js'
 import type { CompatTools, CompatHandler, CompatWaiter } from '../../broker/transport/control-ctx.js'
 import type { CompatReply } from '../../broker/transport/compat-validation.js'
 import {
-  ProviderRpcError, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, isAddress, permissionsOf, planRequest, sameAddress, unauthorized, unknownCallsId, unsupportedMethod, userRejected
+  MAINNET, ProviderRpcError, asksChain, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, isAddress, permissionsOf, planRequest, sameAddress, unauthorized, unknownCallsId, unsupportedMethod, userRejected
 } from '../../wallet/compat/eip1193.js'
 import { readResult } from '../../wallet/compat/eip1193-reads.js'
 import { callsIdOf, callsStatusOf, includedSteps, seriesIdOf } from '../../wallet/compat/eip5792.js'
@@ -43,10 +43,12 @@ export interface EthereumCompatDeps {
   /** Why none does, from the window's runtime and the wallet's own state; asked only when `provided` is false. */
   readonly whyUnavailable: () => WalletUnavailable
   readonly notice: WalletNotice
+  /** The chain the wallet sends on now (`./wallet-chain.ts`): what a page is told it is on, and the one chain its requests are held against. Read for the requests that name a chain (`asksChain`) and for no other. */
+  readonly chain: () => Promise<number>
   /** The origin took its connection back: the wallet keeps the mark that stops a Level 4 site connecting itself again until the person allows it. */
   readonly disconnected?: ((origin: string) => void) | undefined
   /** Told what each answer of accounts gave a page, so a later change is measured against it (`./compat-events.ts`). */
-  readonly events?: Pick<CompatEvents, 'told'> | undefined
+  readonly events?: Pick<CompatEvents, 'told' | 'toldChain'> | undefined
   /** Told how each send ended, so the nonce of a transaction the network did not take goes back. The door the payments provide when left out. */
   readonly nonces?: Pick<SiteNonces, 'sent'> | undefined
 }
@@ -55,6 +57,8 @@ export interface EthereumEventsDeps {
   readonly events: Pick<CompatEvents, 'poll'>
   /** Whether an Account answers for `ETH_0_1` in this window now. */
   readonly provided: (origin: string) => boolean
+  /** The chain the wallet sends on now: the wait owes a page `chainChanged` when it moves. */
+  readonly chain: () => Promise<number>
 }
 
 const failure = (error: unknown): CompatReply => {
@@ -279,6 +283,10 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
   async function carryOut (plan: EthereumPlan, origin: string, tools: CompatTools): Promise<unknown> {
     switch (plan.kind) {
       case 'value': return plan.value
+      case 'chain':
+        // A page that left while the chain was read is told of nothing, as a connect's answer is not.
+        if (tools.caller.id !== undefined && tools.caller.stillOn(origin)) deps.events?.toldChain(tools.caller.id, origin, plan.chain)
+        return plan.value
       case 'accounts': return [...await accountsTold(origin, tools)]
       case 'permissions': return permissionsOf(origin, await accountsTold(origin, tools))
       case 'connect': {
@@ -328,7 +336,8 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
 
   return async (origin, request, tools) => {
     try {
-      return { ok: true, result: await carryOut(planRequest(request), origin, tools) }
+      const chain = asksChain(request.method) ? await deps.chain() : MAINNET
+      return { ok: true, result: await carryOut(planRequest(request, chain), origin, tools) }
     } catch (error) {
       return failure(error)
     }
@@ -344,6 +353,7 @@ export function createEthereumEvents (deps: EthereumEventsDeps): CompatWaiter {
     const tab = tools.caller.id
     if (tab === undefined) return null
     const owed = await deps.events.poll({
+      chain: deps.chain,
       tab,
       frame: wait.frame,
       origin,

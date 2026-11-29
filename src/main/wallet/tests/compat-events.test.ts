@@ -340,3 +340,96 @@ describe('how long a wait lasts', () => {
     for (const tab of tabs) expect(tab.listenerCount('did-start-navigation')).toBe(0)
   })
 })
+
+describe('the chain a page is told', () => {
+  const SEPOLIA = 11_155_111
+
+  /** The chain the wallet is on; a test moves it the way the person's node order does. */
+  function chainOf (initial: number) {
+    const state = { current: initial, reads: 0, failing: false }
+    const chain = async (): Promise<number> => {
+      state.reads += 1
+      if (state.failing) throw new Error('not now')
+      return await Promise.resolve(state.current)
+    }
+    return { state, chain }
+  }
+
+  it('starts from the chain it finds on its first wait: a chain that already stands is no event', async () => {
+    const events = createCompatEvents({ waitMs: 30, chainRecheckMs: 5 })
+    const tab = new FakeTab()
+    const { seen } = world([MINE])
+    const { chain } = chainOf(SEPOLIA)
+    expect(await pollOf(events, tab, A, seen, { chain })).toBeNull()
+  })
+
+  it('owes chainChanged with the new chain when the chain moves while the page waits, found by the wait itself and without a touch', async () => {
+    const events = createCompatEvents({ waitMs: 2_000, chainRecheckMs: 5 })
+    const tab = new FakeTab()
+    const w = world([MINE])
+    const c = chainOf(1)
+    const waiting = pollOf(events, tab, A, w.seen, { chain: c.chain })
+    await shortly()
+    c.state.current = SEPOLIA
+    expect(await waiting).toEqual([{ name: 'chainChanged', value: '0xaa36a7' }])
+    expect(w.state.reads, 'the chain is read by itself: no account is read again for it').toBe(1)
+  })
+
+  it('measures a later change against what the shim told the page, so a chain the page read itself is no event', async () => {
+    const events = createCompatEvents({ waitMs: 40, chainRecheckMs: 5 })
+    const tab = new FakeTab()
+    const { seen } = world([MINE])
+    const c = chainOf(SEPOLIA)
+    events.toldChain(tab, A, SEPOLIA)
+    expect(await pollOf(events, tab, A, seen, { chain: c.chain })).toBeNull()
+
+    events.toldChain(tab, A, 1)
+    expect(await pollOf(events, tab, A, seen, { chain: c.chain }), 'told mainnet while the wallet is on Sepolia: the page learns it').toEqual([{ name: 'chainChanged', value: '0xaa36a7' }])
+  })
+
+  it('drops a chainChanged that is stale once the page is told the chain again', async () => {
+    const events = createCompatEvents({ waitMs: 30 })
+    const tab = new FakeTab()
+    const { seen } = world([MINE])
+    events.toldChain(tab, A, 1)
+    events.chainChanged(5)
+    events.toldChain(tab, A, 5)
+    expect(await pollOf(events, tab, A, seen)).toBeNull()
+  })
+
+  it('owes nothing, and reads again, when the chain could not be read; it never reports the failure as another chain', async () => {
+    const events = createCompatEvents({ waitMs: 40, chainRecheckMs: 5 })
+    const tab = new FakeTab()
+    const { seen } = world([MINE])
+    const c = chainOf(1)
+    events.toldChain(tab, A, 1)
+    c.state.failing = true
+    expect(await pollOf(events, tab, A, seen, { chain: c.chain })).toBeNull()
+    expect(c.state.reads).toBeGreaterThan(1)
+    c.state.failing = false
+    c.state.current = SEPOLIA
+    expect(await pollOf(events, tab, A, seen, { chain: c.chain })).toEqual([{ name: 'chainChanged', value: '0xaa36a7' }])
+  })
+
+  it('names the chain the wallet is on in the connect it owes, not mainnet', async () => {
+    const events = createCompatEvents({ waitMs: 2_000, chainRecheckMs: 5 })
+    const tab = new FakeTab()
+    const w = world([])
+    const c = chainOf(SEPOLIA)
+    const waiting = pollOf(events, tab, A, w.seen, { chain: c.chain })
+    await shortly()
+    w.state.current = { accounts: [MINE], provided: true }
+    events.touched(A)
+    expect(await waiting).toEqual([{ name: 'accountsChanged', value: [MINE] }, { name: 'connect', value: { chainId: '0xaa36a7' } }])
+  })
+
+  it('reads the chain no oftener than the recheck while it waits, and keeps no clock when the poll names no chain', async () => {
+    const events = createCompatEvents({ waitMs: 60, chainRecheckMs: 20 })
+    const tab = new FakeTab()
+    const { seen } = world([MINE])
+    const c = chainOf(1)
+    expect(await pollOf(events, tab, A, seen, { chain: c.chain })).toBeNull()
+    expect(c.state.reads).toBeLessThanOrEqual(5)
+    expect(c.state.reads).toBeGreaterThanOrEqual(2)
+  })
+})
