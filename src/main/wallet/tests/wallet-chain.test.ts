@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHAIN_FRESH_MS, CHAIN_READ_MS, createWalletChain } from '../wallet-chain.js'
+import { CHAIN_FRESH_MS, CHAIN_READ_MS, FIRST_CHAIN_READ_MS, createWalletChain } from '../wallet-chain.js'
 
 const SEPOLIA = 11_155_111
 
@@ -36,12 +36,14 @@ describe('the chain the wallet sends on', () => {
     expect(state.reads).toBe(2)
   })
 
-  it('gives each read a bound of its own, so a node that never answers ends it', async () => {
-    const { state, chain } = rig([SEPOLIA])
+  it('gives each read a bound of its own, longer for the first while the node may still be starting, so a node that never answers ends it', async () => {
+    const { state, chain } = rig([SEPOLIA, SEPOLIA])
     await chain()
-    expect(state.signals).toHaveLength(1)
-    expect(CHAIN_READ_MS).toBeGreaterThan(0)
-    expect(state.signals[0]?.aborted).toBe(false)
+    state.now += CHAIN_FRESH_MS + 1
+    await chain()
+    expect(state.signals).toHaveLength(2)
+    expect(state.signals.every((signal) => !signal.aborted)).toBe(true)
+    expect(FIRST_CHAIN_READ_MS).toBeGreaterThan(CHAIN_READ_MS)
   })
 
   it('keeps the chain it last read when a read fails, and tries again after the fresh time', async () => {
@@ -56,9 +58,13 @@ describe('the chain the wallet sends on', () => {
     expect(state.reads).toBe(3)
   })
 
-  it('says mainnet, the chain of the node the browser ships, before any read ever answered', async () => {
-    const { chain } = rig([new Error('light client starting')])
-    expect(await chain()).toBe(1)
+  it('refuses as unavailable, and never guesses a chain, before any read ever answered, and reads again after the fresh time', async () => {
+    const { state, chain } = rig([new Error('light client starting'), SEPOLIA])
+    await expect(chain()).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(chain(), 'not asked again at once').rejects.toMatchObject({ code: 'unavailable' })
+    expect(state.reads).toBe(1)
+    state.now += CHAIN_FRESH_MS + 1
+    expect(await chain()).toBe(SEPOLIA)
   })
 
   it('takes an answer that is not a whole chain id for a failed read', async () => {
@@ -69,6 +75,6 @@ describe('the chain the wallet sends on', () => {
       expect(await chain(), String(bad)).toBe(SEPOLIA)
       expect(state.reads).toBe(2)
     }
-    for (const bad of [0, -1, 1.5, '0x1', null, undefined]) expect(await rig([bad]).chain(), String(bad)).toBe(1)
+    for (const bad of [0, -1, 1.5, '0x1', null, undefined]) await expect(rig([bad]).chain(), String(bad)).rejects.toMatchObject({ code: 'unavailable' })
   })
 })

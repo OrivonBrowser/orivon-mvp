@@ -1,9 +1,11 @@
 // The chain `window.ethereum` tells a page it is on: the one the wallet's Ethereum reads answer to `chainId`, which is the chain
 // `ETH_0_1` signs for and `ETH_NET_0_1` sends on. It is read as the wallet and for no site, so a page that holds no connection is told the
 // same as one that does, and no node learns which site asked.
-import { MAINNET } from '../../wallet/compat/eip1193.js'
+import { fail } from '../../broker/errors.js'
 
-/** A read that has not answered by now says nothing: the page is told the chain last read, so a node that is starting never holds a page's first request. */
+/** The first read has the time `chainId` itself is declared to take (`ETH_NET_0_1`): the node may still be starting, and a page is not told a chain that was only guessed. */
+export const FIRST_CHAIN_READ_MS = 15_000
+/** A later read that has not answered by now says nothing: the page is told the chain last read, so a slow node never holds a page's request. */
 export const CHAIN_READ_MS = 3_000
 /** One read serves every ask within this time, so a page that asks in a loop cannot make the wallet's reads one per ask. */
 export const CHAIN_FRESH_MS = 3_000
@@ -17,27 +19,32 @@ export interface WalletChainDeps {
 const isChain = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0
 
 /**
- * The chain now. A read that fails or answers nothing a chain can be keeps the chain last read; before any read answered it is mainnet,
- * the chain of the node the browser ships, which is what the reads fall back to when no other node answers.
+ * The chain now. A read that fails or answers nothing a chain can be keeps the chain last read; before any read answered there is none to
+ * keep, and the answer is `unavailable` rather than a chain no node said.
  */
 export function createWalletChain (deps: WalletChainDeps): () => Promise<number> {
   let known: number | undefined
   let triedAt: number | undefined
   let reading: Promise<number> | undefined
 
+  const chain = (): number => {
+    if (known === undefined) throw fail('unavailable', 'the chain of the wallet is not known yet')
+    return known
+  }
+
   async function read (): Promise<number> {
     try {
-      const answer = await deps.read(AbortSignal.timeout(CHAIN_READ_MS))
+      const answer = await deps.read(AbortSignal.timeout(known === undefined ? FIRST_CHAIN_READ_MS : CHAIN_READ_MS))
       if (isChain(answer)) known = answer
     } catch {
       // The node did not answer: the chain stays what it was.
     }
     triedAt = deps.now()
-    return known ?? MAINNET
+    return chain()
   }
 
   return async () => {
-    if (triedAt !== undefined && deps.now() - triedAt < CHAIN_FRESH_MS) return known ?? MAINNET
+    if (triedAt !== undefined && deps.now() - triedAt < CHAIN_FRESH_MS) return chain()
     reading ??= read().finally(() => { reading = undefined })
     return await reading
   }

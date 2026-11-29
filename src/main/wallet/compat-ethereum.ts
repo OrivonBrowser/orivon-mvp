@@ -43,7 +43,7 @@ export interface EthereumCompatDeps {
   /** Why none does, from the window's runtime and the wallet's own state; asked only when `provided` is false. */
   readonly whyUnavailable: () => WalletUnavailable
   readonly notice: WalletNotice
-  /** The chain the wallet sends on now (`./wallet-chain.ts`): what a page is told it is on, and the one chain its requests are held against. Read for the requests that name a chain (`asksChain`) and for no other. */
+  /** The chain the wallet sends on now (`./wallet-chain.ts`): what a page is told it is on, and the one chain its requests are held against. Read for the requests that name a chain (`asksChain`) and for no other; rejects `unavailable` while no read has answered, which a page is told as a provider that is disconnected (4900). */
   readonly chain: () => Promise<number>
   /** The origin took its connection back: the wallet keeps the mark that stops a Level 4 site connecting itself again until the person allows it. */
   readonly disconnected?: ((origin: string) => void) | undefined

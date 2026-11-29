@@ -84,6 +84,14 @@ describe('a wallet on another network than mainnet', () => {
     expect(world.calls).toEqual([])
   })
 
+  it('tells a page the provider is disconnected (4900), and never a chain it was not given, while the wallet\'s chain is not known; a request that names no chain is answered', async () => {
+    const { handle } = handlerOf({ chain: async () => await Promise.reject(fail('unavailable', 'not yet')) })
+    const world = worldOf({ held: CONNECTED })
+    for (const method of ['eth_chainId', 'net_version']) expect(await handle(ORIGIN, { method }, world.tools), method).toMatchObject({ ok: false, code: 4900 })
+    expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: '0x1' }] }, world.tools)).toMatchObject({ ok: false, code: 4900 })
+    expect(await handle(ORIGIN, { method: 'eth_accounts' }, world.tools)).toEqual(ok([MINE]))
+  })
+
   it('holds the chainId of a call against the wallet\'s chain, and reads the chain for the requests that name one and for no other', async () => {
     const reads: string[] = []
     const { handle } = handlerOf({ chain: async () => { reads.push('read'); return await Promise.resolve(SEPOLIA) } })
