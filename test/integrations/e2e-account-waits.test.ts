@@ -24,7 +24,7 @@ import { lifetimeOf } from './lifetime-support.js'
 import { DECLINED, EVENT, nostr } from './nostr-support.js'
 import type { Where } from './nostr-support.js'
 import { seam } from './channel-support.js'
-import { KEYS_ORIGIN, KEYS_PRINCIPAL, KEYS_SITE, LATE_ORIGIN, LATE_PRINCIPAL, WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, accountState, installFrom, launchAccountRig, misbehave, releaseFirstList, verifies } from './third-party-account-support.js'
+import { KEYS_ORIGIN, KEYS_PRINCIPAL, KEYS_SITE, LATE_ORIGIN, LATE_PRINCIPAL, LATE_SITE, WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, accountState, installFrom, launchAccountRig, misbehave, releaseFirstList, verifies } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { DEVICE_ADDRESS, answerOne, answeredOne, askedOne, deviceSigns, giveDeviceKey } from './third-party-account-series-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
@@ -313,22 +313,26 @@ it('[app:wallet-question-offers-an-account-that-answers-late] draws the first qu
   servers.push(server)
   await registerBareSite(app, server.origin, 'waits-late')
   const dapp: Dapp = { server, view: await visit(app, chrome, `${server.origin}/`) }
-  // The browser asks the Account for its list as soon as it is installed, and the Account does not answer until the spec lets it.
+  // The browser asks the Account for its list as soon as it is installed, and the Account does not answer until the spec lets it. Accounts the cases before installed answer at once,
+  // so the question may already list them: what this case follows is the row of the one that is late.
   const installed = await installFrom(app, LATE_ORIGIN, ['keys'])
   expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
 
   const connecting = request(dapp, 'eth_requestAccounts')
   const question = await waitQuestion(app)
-  expect(await question.locator('.q-options-label').textContent(), 'the question was drawn with the Account\'s list not in').toBe('Addresses from')
-  expect(await question.locator('.q .q-option').filter({ hasText: 'Fixture Keys' }).count()).toBe(0)
+  const lateRow = question.locator('.q .q-option').filter({ hasText: LATE_SITE })
+  expect(await lateRow.count(), 'the question was drawn with the Account whose list had not come in').toBe(0)
   await shoot(question, 'account-late-list-before')
 
   await releaseFirstList(app, LATE_PRINCIPAL)
-  await question.locator('.q .q-option').filter({ hasText: 'Fixture Keys' }).first().waitFor({ timeout: 20_000 })
+  await lateRow.first().waitFor({ timeout: 20_000 })
   expect(await question.locator('.q-options-label').textContent()).toBe('Answered by')
+  // Nothing is picked for the person: the row that came in is not the one on, and exactly one row is.
+  expect(await lateRow.first().getAttribute('aria-checked')).toBe('false')
+  expect(await question.locator('.q .q-option[aria-checked="true"]').count()).toBe(1)
   await question.waitForSelector('.q:not(.arming)')
   await shoot(question, 'account-late-list-after')
-  await question.locator('.q .q-option').filter({ hasText: 'Fixture Keys' }).first().click()
+  await lateRow.first().click()
   await answerQuestion(app, 'Allow on this site')
 
   const connected = await connecting

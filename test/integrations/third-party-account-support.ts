@@ -34,11 +34,12 @@ export const MANY_PRINCIPAL = `integration:${MANY_ORIGIN}#keys`
 export const BITCOIN_SITE = 'btcacct.eth'
 export const BITCOIN_ORIGIN = `https://${BITCOIN_SITE}`
 export const BITCOIN_PRINCIPAL = `integration:${BITCOIN_ORIGIN}#keys`
-/** A site whose Account keeps its keys here and also asks for a code: the install refuses it. */
+/** A site whose Account answers its first list only when a spec lets it (`releaseFirstList`). */
 export const LATE_SITE = 'late.eth'
 export const LATE_ORIGIN = `https://${LATE_SITE}`
 export const LATE_PRINCIPAL = `integration:${LATE_ORIGIN}#keys`
 
+/** A site whose Account keeps its keys here and also asks for a code: the install refuses it. */
 export const GREEDY_SITE = 'greedy.eth'
 export const GREEDY_ORIGIN = `https://${GREEDY_SITE}`
 
