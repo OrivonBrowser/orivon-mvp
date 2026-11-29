@@ -9,9 +9,11 @@ const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const TARGET = '0x00000000000000000000000000000000000000c1'
 const OTHER = '0x1111111111111111111111111111111111111111'
 
-function refusal (method: string, params?: unknown, chains?: readonly number[]): ProviderRpcError {
+const SEPOLIA = 11_155_111
+
+function refusal (method: string, params?: unknown, chain?: number): ProviderRpcError {
   try {
-    planRequest({ method, ...(params === undefined ? {} : { params }) }, chains)
+    planRequest({ method, ...(params === undefined ? {} : { params }) }, chain)
   } catch (error) {
     expect(error).toBeInstanceOf(ProviderRpcError)
     return error as ProviderRpcError
@@ -19,7 +21,7 @@ function refusal (method: string, params?: unknown, chains?: readonly number[]):
   throw new Error(`${method} was planned`)
 }
 
-const plan = (method: string, params?: unknown, chains?: readonly number[]): EthereumPlan => planRequest({ method, ...(params === undefined ? {} : { params }) }, chains)
+const plan = (method: string, params?: unknown, chain?: number): EthereumPlan => planRequest({ method, ...(params === undefined ? {} : { params }) }, chain)
 
 /** The steps of the series a `wallet_sendCalls` is planned as. */
 function stepsOf (planned: EthereumPlan): readonly object[] {
@@ -48,7 +50,13 @@ describe('wallet_getCapabilities', () => {
     // A chain it does not serve is left out of the answer, never an error.
     expect(plan('wallet_getCapabilities', [ADDRESS, ['0x89', '0x1']])).toMatchObject({ result: { '0x1': { atomic: { status: 'unsupported' } } } })
     expect(plan('wallet_getCapabilities', [ADDRESS, ['0x89']])).toMatchObject({ result: {} })
-    expect(plan('wallet_getCapabilities', [ADDRESS, ['0x89', '0x1']], [1, 137])).toMatchObject({ result: { '0x1': { atomic: { status: 'unsupported' } }, '0x89': { atomic: { status: 'unsupported' } } } })
+  })
+
+  it('says it for the chain of the wallet, whatever it is: on Sepolia the answer names Sepolia and leaves mainnet out', () => {
+    expect(plan('wallet_getCapabilities', [ADDRESS], SEPOLIA)).toEqual({ kind: 'capabilities', address: ADDRESS, result: { '0xaa36a7': { atomic: { status: 'unsupported' } } } })
+    expect(plan('wallet_getCapabilities', [ADDRESS, ['0x1', '0xaa36a7']], SEPOLIA)).toMatchObject({ result: { '0xaa36a7': { atomic: { status: 'unsupported' } } } })
+    expect(Object.keys((plan('wallet_getCapabilities', [ADDRESS, ['0x1', '0xaa36a7']], SEPOLIA) as { result: object }).result)).toEqual(['0xaa36a7'])
+    expect(plan('wallet_getCapabilities', [ADDRESS, ['0x1']], SEPOLIA)).toMatchObject({ result: {} })
   })
 
   it('never answers supported or ready', () => {
@@ -103,7 +111,8 @@ describe('wallet_sendCalls', () => {
   it('refuses a chain that is not one the browser serves with 5710, and a chain that is not a quantity with -32602', () => {
     expect(refusal('wallet_sendCalls', [request({ chainId: '0x89' })]).code).toBe(5710)
     expect(refusal('wallet_sendCalls', [request({ chainId: '0xaa36a7' })]).code).toBe(5710)
-    expect(plan('wallet_sendCalls', [request({ chainId: '0x89' })], [1, 137])).toMatchObject({ series: { chainId: 137 } })
+    expect(refusal('wallet_sendCalls', [request({ chainId: '0x1' })], SEPOLIA).code, 'the wallet is on Sepolia').toBe(5710)
+    expect(plan('wallet_sendCalls', [request({ chainId: '0xaa36a7' })], SEPOLIA)).toMatchObject({ kind: 'send-calls', series: { chainId: SEPOLIA } })
     for (const chainId of [1, '1', '0x', '0x01', '0x0', 'zz', undefined, null]) expect(refusal('wallet_sendCalls', [request({ chainId })]).code, String(chainId)).toBe(-32602)
   })
 

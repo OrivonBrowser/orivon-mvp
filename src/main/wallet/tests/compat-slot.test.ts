@@ -31,11 +31,12 @@ describe('why a window has no Account', () => {
 describe('the shims main serves', () => {
   it('has the Ethereum one and the Nostr one, and the Ethereum events where they have a place to be kept', () => {
     const deps = { provided: () => true, whyUnavailable: () => 'no-account' as const, notice: async () => {} }
-    const host = createCompatHost({ ethereum: deps, nostr: deps })
+    const ethereum = { ...deps, chain: async () => await Promise.resolve(1) }
+    const host = createCompatHost({ ethereum, nostr: deps })
     expect(typeof host.ethereum).toBe('function')
     expect(typeof host.nostr).toBe('function')
     expect(host.ethereumEvents, 'no events without a place to keep them').toBeUndefined()
-    expect(typeof createCompatHost({ ethereum: deps, nostr: deps, events: createCompatEvents() }).ethereumEvents).toBe('function')
+    expect(typeof createCompatHost({ ethereum, nostr: deps, events: createCompatEvents() }).ethereumEvents).toBe('function')
   })
 
   it('are published on the context once, and refused before the standards have started', () => {
