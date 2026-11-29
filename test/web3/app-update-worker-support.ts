@@ -30,7 +30,7 @@ export interface Reading {
   readonly grants: string
 }
 
-/** Runs in the page; every worker it asks has two and a half seconds to answer. */
+/** Runs in the page; every worker it asks has two and a half seconds to answer. A cache is read by `match` with its name, since opening it would create it again where a worker has just deleted it. */
 const READ_IN_PAGE = `(async () => {
   const within = (promise, ms) => Promise.race([promise, new Promise((resolve) => { setTimeout(resolve, ms, undefined) })])
   const ask = async (worker) => {
@@ -45,7 +45,7 @@ const READ_IN_PAGE = `(async () => {
   const names = (await caches.keys()).sort()
   const held = []
   for (const name of names) {
-    const hit = await (await caches.open(name)).match('/app.js')
+    const hit = await caches.match('/app.js', { cacheName: name })
     const found = hit === undefined ? null : /dataset\\.ran = "([^"]*)"/.exec(await hit.text())
     held.push(found === null ? '-' : found[1])
   }

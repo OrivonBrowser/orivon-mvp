@@ -33,7 +33,7 @@ const ANSWERS = `async function describe (build) {
   const names = (await caches.keys()).sort()
   const held = []
   for (const name of names) {
-    const hit = await (await caches.open(name)).match('/app.js')
+    const hit = await caches.match('/app.js', { cacheName: name })
     const found = hit === undefined ? null : /dataset\\.ran = "([^"]*)"/.exec(await hit.text())
     held.push(found === null ? '-' : found[1])
   }
