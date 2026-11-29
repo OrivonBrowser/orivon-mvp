@@ -53,6 +53,12 @@ const SEED = (() => {
 const refused = (reason) => ({ ok: false, reason })
 const bytesOfHex = (text) => Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16))
 const pause = async (ms) => await new Promise((resolve) => setTimeout(resolve, ms))
+// A site whose files set `window.accountFirstListHeld` before this script runs has a host that answers its first request for the list of its accounts only once a spec
+// calls `window.accountReleaseList()`, as an Account whose device is slow to wake does: the browser asks at once after the install, so a spec cannot set this afterwards.
+let releaseList
+const listGate = window.accountFirstListHeld === true ? new Promise((resolve) => { releaseList = resolve }) : undefined
+window.accountReleaseList = () => { releaseList?.(); return true }
+let listed = false
 
 async function answerBitcoin (request, signal) {
   state.bitcoin.asked.push({ path: request.path, payloadType: request.payloadType, payload: hex(request.payload), context: request.context, ownIndexes: request.ownIndexes ?? null })
@@ -98,7 +104,13 @@ async function keyAt (path) {
 
 window.orivonIntegration.provide('ACCOUNT_0_1', {
   accountTypes: () => [ACCOUNT.type],
-  accountList: () => [ACCOUNT],
+  accountList: async () => {
+    if (!listed) {
+      listed = true
+      await listGate
+    }
+    return [ACCOUNT]
+  },
   accountGetKey: async (_context, accountId, request) => {
     if (accountId !== ACCOUNT.id) return refused('unknown-account')
     if (request.scheme === ETH_SCHEME) {

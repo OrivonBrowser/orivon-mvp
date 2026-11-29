@@ -1,12 +1,13 @@
 // What the wallet adds to the question `orivon.use` asks for a wallet code, and what it keeps when the question is answered. It
 // decides one thing before the question is drawn: whether the question is drawn at all (`connectDecision`). Everything else here is
 // computed in main from the triage and the Account's public keys, so the page that asked learns none of it.
+import { createHash } from 'node:crypto'
 import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { connectDecision, isWalletConnectCode, onlyWalletRows } from '../../wallet/policy/connect-policy.js'
 import type { AskedRow } from '../../wallet/policy/connect-policy.js'
 import { taprootPartnerOf } from '../../wallet/btc/btc-address-lists.js'
 import { accountViewsFor, addressOnList, CODE_TITLES, shortAddress, viewFor } from './address-views.js'
-import type { AddressView } from './address-views.js'
+import type { AccountView, AddressView } from './address-views.js'
 import { applyChoices, groupLabel } from './site-choice.js'
 import type { AddressPick, ChoiceDeps } from './site-choice.js'
 import type { ConnectionHow, Connections } from './connections.js'
@@ -27,7 +28,7 @@ export interface ListOffer {
 
 /** One account the person may choose to answer for the code, with where it is kept and the address it would give. */
 export interface AccountChoice {
-  /** A word of this offer, never the Account's own id. */
+  /** A word of this offer that names the same account in every offer made for it, so a pick survives an Account joining the list; never the Account's own id (`choiceIdOf`). */
   readonly id: string
   readonly label: string
   /** `this computer`, or the host of the origin an installed Account came from. */
@@ -63,6 +64,8 @@ export interface ConnectOffer {
 }
 
 export interface WalletConnect {
+  /** Calls `listener` when an installed Account's list of accounts changes, a first answer that came late included: what an offer names may be different now. Returns the removal. Absent, nothing is announced. */
+  readonly onAccountsChange?: (listener: () => void) => () => void
   /** The offer for a question whose rows are `rows`, or undefined when the wallet has nothing to add: no wallet code among the rows, or no Account that could answer one. */
   readonly offer: (principal: string, display: string, rows: readonly AskedRow[], facts: ConnectFacts) => Promise<ConnectOffer | undefined>
   /** What the person switched off for `principal` is not known (`Connections.marksUnknown`): the question has no answer that remembers, whether or not an offer comes, and nothing is answered unasked. */
@@ -73,9 +76,14 @@ export interface WalletConnectDeps extends ChoiceDeps {
   readonly connections: Connections
   /** What a shim noted for the question it asks; left out, every question names one address per code. */
   readonly notes?: ConnectNotes
+  /** Says when an installed Account's list of accounts changed (`WalletConnect.onAccountsChange`). */
+  readonly accountsChanged?: (listener: () => void) => () => void
 }
 
 const SEPARATE_LABEL = 'Use a separate address for this site'
+
+/** The word an account is offered under: `a` and a digest of the registry row and the account's id, so the same account has the same word in every offer, whichever Accounts have listed by then. */
+const choiceIdOf = (view: Pick<AccountView, 'entryId' | 'accountId'>): string => `a${createHash('sha256').update(`${view.entryId}\n${view.accountId}`).digest('hex').slice(0, 16)}`
 
 /** `Address: 0x9858…aEda94 (Main account)`; with several codes each line names its own: `Ethereum address: …`. */
 function lineOf (view: AddressView, alone: boolean): string {
@@ -95,6 +103,7 @@ async function bitcoinLines (deps: WalletConnectDeps, view: AddressView): Promis
 
 export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
   return {
+    ...(deps.accountsChanged === undefined ? {} : { onAccountsChange: deps.accountsChanged }),
     marksUnknown: (principal) => deps.connections.marksUnknown(principal),
     async offer (principal, display, rows, facts) {
       const codes = [...new Set(rows.filter((row) => isWalletConnectCode(row.code)).map((row) => row.code))]
@@ -109,11 +118,12 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
       const silent = onlyWalletRows(rows) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
       const [only] = views
       const accountViews = views.length === 1 && only !== undefined ? await accountViewsFor(deps, principal, only.code) : []
-      const accounts = only !== undefined && accountViews.length > 1
+      const selectedView = accountViews.find((view) => view.selected) ?? accountViews[0]
+      const accounts = only !== undefined && selectedView !== undefined && accountViews.length > 1
         ? {
             code: only.code,
-            offers: accountViews.map((view, at): AccountChoice => ({ id: `a${String(at)}`, label: view.label, where: view.where, address: view.text === null ? null : shortAddress(view.text) })),
-            selected: `a${String(Math.max(0, accountViews.findIndex((view) => view.selected)))}`
+            offers: accountViews.map((view): AccountChoice => ({ id: choiceIdOf(view), label: view.label, where: view.where, address: view.text === null ? null : shortAddress(view.text) })),
+            selected: choiceIdOf(selectedView)
           }
         : undefined
       const lists = accounts === undefined && views.length === 1 && only !== undefined && only.lists.length > 1

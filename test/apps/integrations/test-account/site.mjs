@@ -69,12 +69,14 @@ export function testNode ({ id = 'node' } = {}) {
 
 /**
  * The files of a site that offers the Account (and `others`, other declarations beside it).
- * @param {{ appId?: string, version?: string, others?: object[] } & Parameters<typeof testAccount>[0]} [options]
+ * @param {{ appId?: string, version?: string, others?: object[], firstListHeld?: boolean } & Parameters<typeof testAccount>[0]} [options]
  * `appId` is the package name the manifest declares; two copies of the site added to one browser differ in it, as the first to add a package name holds it.
+ * `firstListHeld` makes the host answer its first request for the list of its accounts only when a spec calls `window.accountReleaseList()`: the browser asks at once after the install, so a spec cannot set it after.
  * @returns {Record<string, string>} path -> content
  */
-export function testAccountSiteFiles ({ appId = 'keys.fixture.example', version = '1.0.0', others = [], ...account } = {}) {
+export function testAccountSiteFiles ({ appId = 'keys.fixture.example', version = '1.0.0', others = [], firstListHeld = false, ...account } = {}) {
   const files = testAccountFiles()
+  if (firstListHeld) files['account.js'] = `window.accountFirstListHeld = true\n${files['account.js']}`
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({

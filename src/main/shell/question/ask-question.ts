@@ -12,8 +12,8 @@ import { crossingAnchor, promptAnchor } from '../actions/prompt-anchor.js'
 import { requestSlot } from '../../overlays/tab-slots.js'
 import { isWidgetPage } from '../../dashboard/widget-pages.js'
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
-import { QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY, holdQuestion, releaseQuestion } from './question-overlay.js'
-import { isPageKind, needsToolbar, normaliseSpec, type QuestionResult, type QuestionSpec } from './question-spec.js'
+import { QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY, holdQuestion, releaseQuestion, updateQuestion } from './question-overlay.js'
+import { changedSpec, isPageKind, needsToolbar, normaliseSpec, type QuestionChange, type QuestionResult, type QuestionSpec } from './question-spec.js'
 
 /** Where a question goes. A tab's contents resolves to its tab; a tab's own window and id say so directly; neither means the tab in front in the window the person is using. */
 export interface QuestionTarget {
@@ -31,6 +31,12 @@ export interface AskOptions {
   readonly onShown?: (() => void) | undefined
   /** What the question's link does when the person presses it; the question stays open. Without it the link is not drawn. */
   readonly onLink?: (() => void) | undefined
+  /**
+   * Called once with `change`, the way to change the words and list of the question while it is open (`QuestionChange`); it returns what stops following. `change` says
+   * whether the open question took the change: false once the question was answered or ended, so an asker that settles an answer against what it last changed it to is
+   * never settling against a question the person did not see. Left out, the question is as it was asked.
+   */
+  readonly follow?: ((change: (next: QuestionChange) => boolean) => () => void) | undefined
 }
 
 export type AskQuestion = (target: QuestionTarget, spec: QuestionSpec, options?: AskOptions) => Promise<QuestionResult>
@@ -111,7 +117,8 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
   return async (target, rawSpec, options = {}) => {
     // A link nothing answers is not drawn.
     const { link: _unanswered, ...withoutLink } = rawSpec
-    const spec = normaliseSpec(options.onLink === undefined ? withoutLink : rawSpec)
+    const asked = options.onLink === undefined ? withoutLink : rawSpec
+    let spec = normaliseSpec(asked)
     const cancel: QuestionResult = { response: spec.cancelId, checkboxChecked: false }
     const place = resolveTab(target)
     if (place === 'gone' || options.signal?.aborted === true) return cancel
@@ -121,11 +128,13 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
       let settled = false
       let handle: { cancel: () => void } | undefined
       let id: string | undefined
+      let stopFollowing: (() => void) | undefined
       const contents = target.contents as NavigableContents | undefined
       const watching = options.endOnNavigation === true && contents !== undefined && typeof contents.once === 'function'
       function settle (result: QuestionResult): void {
         if (settled) return
         settled = true
+        stopFollowing?.()
         if (id !== undefined) releaseQuestion(id)
         options.signal?.removeEventListener('abort', onEnd)
         if (watching) {
@@ -139,6 +148,13 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
         settle(cancel)
       }
       options.signal?.addEventListener('abort', onEnd, { once: true })
+      // What the asker changes before the panel is up is drawn at its show, and what it changes after is drawn again in the panel.
+      stopFollowing = options.follow?.((next) => {
+        if (settled) return false
+        spec = normaliseSpec(changedSpec(asked, next))
+        if (id !== undefined) updateQuestion(id, spec)
+        return true
+      })
       // A new page ends it, and so does the contents going away: a typed address that needs another session replaces the view without a navigation.
       if (watching) {
         contents.once('did-navigate', onEnd)
