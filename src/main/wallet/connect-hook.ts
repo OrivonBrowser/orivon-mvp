@@ -14,6 +14,8 @@ export function publishWallet (published: { readonly connect: WalletConnect, rea
 }
 
 export const walletConnect: WalletConnect = {
+  // A question follows the wallet whose offer it was drawn from, which is the published one when it starts to follow; with none published there is nothing to follow.
+  onAccountsChange: (listener) => connect?.onAccountsChange?.(listener) ?? (() => {}),
   offer: async (...asked) => await connect?.offer(...asked),
   // No wallet to ask is no wallet that knows: nothing is remembered on a guess.
   marksUnknown: (principal) => connect?.marksUnknown(principal) ?? true

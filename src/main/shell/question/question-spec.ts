@@ -69,6 +69,29 @@ export interface QuestionSpec {
   readonly link?: string
 }
 
+/**
+ * What an asker may change in a question while it is open: the lines and the list of which one is picked, because they follow a fact that was
+ * still arriving when the question was drawn. The buttons, the rows, the guard and the origin are never in it. A field stated as `undefined` leaves the question.
+ */
+export interface QuestionChange {
+  readonly detail: string | undefined
+  readonly facts: readonly string[] | undefined
+  readonly options: readonly QuestionOption[] | undefined
+  readonly optionsLabel: string | undefined
+}
+
+/** `spec` with the words and list of `change` in place of its own, for `normaliseSpec` to clean. */
+export function changedSpec (spec: QuestionSpec, change: QuestionChange): QuestionSpec {
+  const { detail: _detail, facts: _facts, options: _options, optionsLabel: _label, ...kept } = spec
+  return {
+    ...kept,
+    ...(change.detail === undefined ? {} : { detail: change.detail }),
+    ...(change.facts === undefined ? {} : { facts: change.facts }),
+    ...(change.options === undefined ? {} : { options: change.options }),
+    ...(change.optionsLabel === undefined ? {} : { optionsLabel: change.optionsLabel })
+  }
+}
+
 /** The same shape as Electron's `MessageBoxReturnValue`, so a call site swaps one call for the other. */
 export interface QuestionResult {
   readonly response: number

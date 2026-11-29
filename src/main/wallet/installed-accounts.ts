@@ -2,7 +2,8 @@
 // turned off by Orivon, each answering through `ACCOUNT_0_1` over the channel of its own host. The list is read from the registry at each
 // use, so an install, a removal and a private window (whose registry holds only the copies the person allowed there) change it with no
 // event of its own. A host is started when the wallet first lists an Account, and a slow or silent one cannot hold the wallet: its first list
-// is waited for briefly, a held list is given at once, and a change in a list is announced (`onChange`) so the wallet follows it.
+// is waited for briefly, a held list is given at once, and a change in a list is announced (`onChange`) so the wallet follows it. A first list that
+// comes in after the wait is such a change: a question a site's wallet code has open is changed to offer the Account (`../consent/code-grant-follow.ts`).
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AccountProvider, AccountSummary, CallScope } from '../../wallet/account.js'
 import type { SubsystemContext } from '../registry.js'
@@ -19,7 +20,7 @@ import type { AccountSource } from './wallet-service.js'
 
 /** An Account's list is read again after this long; a change inside it is seen at the next read. */
 export const LIST_TTL_MS = 3_000
-/** The longest the wallet waits for an Account's first list of its accounts: less than the wallet's part of a question may take. */
+/** The longest the wallet waits for an Account's first list of its accounts: less than the wallet's part of a question may take (`OFFER_WAIT_MS` in `../consent/code-grant-prompt.ts`). */
 export const LIST_WAIT_MS = 1_500
 
 export interface InstalledAccountsDeps {
@@ -39,7 +40,7 @@ export interface InstalledAccounts {
   readonly sources: () => readonly AccountSource[]
   /** The accounts of the installed Accounts that hold saved logins, each with the operation they answer. */
   readonly vaults: () => Promise<readonly VaultAccountRef[]>
-  /** Calls `listener` when an Account's list of accounts changes, a late first answer included. Returns the removal. */
+  /** Calls `listener` when an Account's list of accounts changes, a late first answer included: the wallet follows it, and so does a question that is open. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
   /** The lists held are read again at their next use, whatever their age: an Account's own page may have just changed them. */
   readonly refresh: () => void

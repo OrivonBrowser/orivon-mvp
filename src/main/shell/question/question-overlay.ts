@@ -21,7 +21,8 @@ const PANEL_WIDTH = 440
 interface Held {
   readonly id: string
   readonly window: ShellWindow
-  readonly spec: QuestionSpec
+  /** What the person is asked: replaced as a whole by `updateQuestion`, so a reader takes it from here each time and never keeps it. */
+  spec: QuestionSpec
   readonly settle: (result: QuestionResult) => void
   /** Called each time the page reports the question drawn, which is when it is on screen: the show alone comes while the page may still be loading. */
   readonly shown: (() => void) | undefined
@@ -33,6 +34,8 @@ interface Held {
   picked?: string
   /** The number the person has typed into each row that has one, by the row's id, for the same reason. */
   amounts?: ReadonlyMap<string, number | null>
+  /** Draws the question again in the panel that shows it, with the guard started over; set by the panel at each show. */
+  redraw?: () => void
 }
 
 /** Held in main by a random id: the page is told an id and never a spec it could be made to restate. */
@@ -43,6 +46,19 @@ export function holdQuestion (window: ShellWindow, spec: QuestionSpec, settle: (
   const id = randomBytes(12).toString('hex')
   held.set(id, { id, window, spec, settle, shown, linked })
   return id
+}
+
+/**
+ * Replaces what the held question `id` says with `next`, and the panel that shows it draws it again: the rows the person switched stay, the entry they
+ * picked stays while the list still has it, and the guard starts over, so no press lands on a row that has just moved. False when no such question is held.
+ */
+export function updateQuestion (id: string, next: QuestionSpec): boolean {
+  const entry = held.get(id)
+  if (entry === undefined) return false
+  entry.spec = next
+  if (entry.picked !== undefined && next.options?.some((option) => option.id === entry.picked) !== true) delete entry.picked
+  entry.redraw?.()
+  return true
 }
 
 export function releaseQuestion (id: string): void {
@@ -171,6 +187,21 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
     let armed: number | null = null
     let firstPress: { button: number, at: number } | null = null
     const disarm = (): void => { armed = null; firstPress = null }
+    /** What the panel is sent for `entry`: the question as main holds it now, with the rows, the pick and the numbers the person has moved. */
+    const viewShown = (entry: Held): QuestionView => {
+      const view = viewOf(entry.id, entry.spec)
+      const { switched, picked, amounts } = entry
+      const live = liveDoublePress(entry.spec, switched)
+      const roomNow = room?.()
+      return {
+        ...view,
+        ...(roomNow === undefined ? {} : { room: roomNow }),
+        doublePress: live,
+        doubleNote: doublePressNote(entry.spec, live),
+        ...(view.choices === undefined || (switched === undefined && amounts === undefined) ? {} : { choices: view.choices.map((choice) => ({ ...choice, ...(switched === undefined ? {} : { on: choice.fixed === true || switched.has(choice.id) }), ...(choice.amount === undefined || !amounts?.has(choice.id) ? {} : { amount: { ...choice.amount, value: amounts.get(choice.id) ?? null } }) })) }),
+        ...(picked === undefined || view.options === undefined ? {} : { options: view.options.map((option) => ({ ...option, selected: option.id === picked })) })
+      }
+    }
     return {
       key: (key) => {
         // Enter and Space press the focused button; any other key leaves a pending double press behind.
@@ -189,18 +220,15 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         shownAt = null
         keys.reset()
         disarm()
-        const view = viewOf(entry.id, entry.spec)
-        const { switched, picked, amounts } = entry
-        const live = liveDoublePress(entry.spec, switched)
-        const roomNow = room?.()
-        return {
-          ...view,
-          ...(roomNow === undefined ? {} : { room: roomNow }),
-          doublePress: live,
-          doubleNote: doublePressNote(entry.spec, live),
-          ...(view.choices === undefined || (switched === undefined && amounts === undefined) ? {} : { choices: view.choices.map((choice) => ({ ...choice, ...(switched === undefined ? {} : { on: choice.fixed === true || switched.has(choice.id) }), ...(choice.amount === undefined || !amounts?.has(choice.id) ? {} : { amount: { ...choice.amount, value: amounts.get(choice.id) ?? null } }) })) }),
-          ...(picked === undefined || view.options === undefined ? {} : { options: view.options.map((option) => ({ ...option, selected: option.id === picked })) })
+        entry.redraw = () => {
+          if (shownId !== entry.id) return
+          // The guard counts from the page drawing what it is now sent, as at a show.
+          shownAt = null
+          keys.reset()
+          disarm()
+          send({ type: 'redraw', view: viewShown(entry) })
         }
+        return viewShown(entry)
       },
 
       request: (command) => {
