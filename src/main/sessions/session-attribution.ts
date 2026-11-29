@@ -63,6 +63,11 @@ export function documentAnsweredByShell (page: WebContents): boolean {
   return attributionRecords.get(page)?.answer === 'shell'
 }
 
+/** When the document `page` shows now committed, on `worker-settle.ts`'s clock; undefined for a page that has committed none since this subsystem started. */
+export function documentCommittedAt (page: WebContents): number | undefined {
+  return attributionRecords.get(page)?.committedAt
+}
+
 /**
  * One record per WebContents, holding only what its OWN last main-frame
  * commit found true -- never updated except by that WebContents' own next
