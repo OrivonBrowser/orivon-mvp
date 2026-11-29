@@ -92,7 +92,7 @@ describe('a wallet on another network than mainnet', () => {
     expect(await handle(ORIGIN, { method: 'eth_accounts' }, world.tools)).toEqual(ok([MINE]))
   })
 
-  it('holds the chainId of a call against the wallet\'s chain, and reads the chain for the requests that name one and for no other', async () => {
+  it('holds the chainId a call names against the wallet\'s chain once the origin is connected, and reads the chain for the requests that name one and for no other', async () => {
     const reads: string[] = []
     const { handle } = handlerOf({ chain: async () => { reads.push('read'); return await Promise.resolve(SEPOLIA) } })
     const world = worldOf({ held: CONNECTED, call: (_code, fn) => fn === 'getAddresses' ? [MINE] : fn === 'call' ? { data: new Uint8Array([1]), revert: null, offchainLookup: null } : '0x1' })
@@ -100,8 +100,18 @@ describe('a wallet on another network than mainnet', () => {
     expect(reads).toHaveLength(1)
     expect(await handle(ORIGIN, { method: 'eth_call', params: [{ to: OTHER, chainId: '0xaa36a7' }] }, world.tools)).toMatchObject({ ok: true })
     expect(reads).toHaveLength(2)
+    expect(await handle(ORIGIN, { method: 'eth_call', params: [{ to: OTHER }] }, world.tools)).toMatchObject({ ok: true })
     for (const method of ['eth_accounts', 'wallet_getPermissions', 'eth_getBalance']) await handle(ORIGIN, { method, params: method === 'eth_getBalance' ? [MINE] : [] }, world.tools)
     expect(reads, 'a request that names no chain reads none').toHaveLength(2)
+  })
+
+  it('reads no chain for a page that holds no connection: a call that names one is 4100 and reaches no node', async () => {
+    const reads: string[] = []
+    const { handle } = handlerOf({ chain: async () => { reads.push('read'); return await Promise.resolve(SEPOLIA) } })
+    const world = worldOf()
+    expect(await handle(ORIGIN, { method: 'eth_call', params: [{ to: OTHER, chainId: '0x1' }] }, world.tools)).toMatchObject({ ok: false, code: 4100 })
+    expect(reads).toEqual([])
+    expect(world.calls).toEqual([])
   })
 
   it('tells the events the chain each answer of eth_chainId and net_version gave the tab, so a later change is measured against it', async () => {

@@ -39,8 +39,8 @@ describe('the chain the page is told', () => {
   })
 
   it('names the methods that are asked against the chain, so the caller reads it for those and no others', () => {
-    for (const method of ['eth_chainId', 'net_version', 'wallet_switchEthereumChain', 'wallet_getCapabilities', 'wallet_sendCalls', 'eth_call', 'eth_estimateGas']) expect(asksChain(method), method).toBe(true)
-    for (const method of ['eth_accounts', 'eth_requestAccounts', 'eth_getBalance', 'eth_sendTransaction', 'personal_sign', 'wallet_getCallsStatus', 'nothing_known']) expect(asksChain(method), method).toBe(false)
+    for (const method of ['eth_chainId', 'net_version', 'wallet_switchEthereumChain', 'wallet_getCapabilities', 'wallet_sendCalls']) expect(asksChain(method), method).toBe(true)
+    for (const method of ['eth_accounts', 'eth_requestAccounts', 'eth_getBalance', 'eth_call', 'eth_estimateGas', 'eth_sendTransaction', 'personal_sign', 'wallet_getCallsStatus', 'nothing_known']) expect(asksChain(method), method).toBe(false)
   })
 
   it('refuses a chain id that is not an EIP-3326 quantity with -32602', () => {
@@ -214,14 +214,15 @@ describe('the reads a connected page makes', () => {
     for (const bad of ['yesterday', '0x', 5, {}, { blockNumber: '0x1', blockHash: HASH }, ['latest'], null]) expect(refusal('eth_getBalance', [ADDRESS, bad]).code, JSON.stringify(bad)).toBe(-32602)
   })
 
-  it('turns the transaction of eth_call into the module\'s object: data as bytes, gas as a number, chainId checked and dropped', () => {
-    const planned = plan('eth_call', [{ to: OTHER, data: '0x11111111', gas: '0x5208', chainId: '0x1', type: '0x2' }, 'latest']) as unknown as { args: [Record<string, unknown>, string] }
+  it('turns the transaction of eth_call into the module\'s object: data as bytes, gas as a number, the chainId it names carried apart for the caller to hold against the wallet\'s', () => {
+    const planned = plan('eth_call', [{ to: OTHER, data: '0x11111111', gas: '0x5208', chainId: '0x1', type: '0x2' }, 'latest']) as unknown as { args: [Record<string, unknown>, string], chainId?: number }
     expect(planned.args[1]).toBe('latest')
     expect(planned.args[0]).toEqual({ to: OTHER, data: new Uint8Array([0x11, 0x11, 0x11, 0x11]), gas: 0x5208 })
-    expect(refusal('eth_call', [{ to: OTHER, chainId: '0x89' }]).code).toBe(-32602)
-    expect(refusal('eth_call', [{ to: OTHER, chainId: '0xaa36a7' }]).code, 'the wallet is on mainnet').toBe(-32602)
-    expect(plan('eth_call', [{ to: OTHER, chainId: '0xaa36a7' }], SEPOLIA)).toMatchObject({ kind: 'read', fn: 'call', args: [{ to: OTHER }] })
-    expect(refusal('eth_estimateGas', [{ to: OTHER, chainId: '0x1' }], SEPOLIA).code, 'the wallet is on Sepolia').toBe(-32602)
+    expect(planned.chainId).toBe(1)
+    expect(plan('eth_call', [{ to: OTHER, chainId: '0xaa36a7' }])).toMatchObject({ kind: 'read', fn: 'call', chainId: SEPOLIA })
+    expect(plan('eth_estimateGas', [{ to: OTHER, chainId: '0x89' }])).toMatchObject({ kind: 'read', fn: 'estimateGas', chainId: 137 })
+    expect('chainId' in (plan('eth_call', [{ to: OTHER }]) as object), 'a transaction that names no chain carries none').toBe(false)
+    expect(refusal('eth_call', [{ to: OTHER, chainId: 'one' }]).code).toBe(-32602)
     expect(refusal('eth_call', [{ to: OTHER, data: '0xzz' }]).code).toBe(-32602)
     expect(refusal('eth_call', [{ to: OTHER, extra: 1 }]).code).toBe(-32602)
     expect(refusal('eth_call', [{ to: OTHER }, 'latest', { [OTHER]: { balance: '0x1' } }]).code, 'a state override is not served').toBe(-32602)

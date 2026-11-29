@@ -5,7 +5,7 @@ import { isOrivonErrorLike } from '../../broker/errors.js'
 import type { CompatTools, CompatHandler, CompatWaiter } from '../../broker/transport/control-ctx.js'
 import type { CompatReply } from '../../broker/transport/compat-validation.js'
 import {
-  MAINNET, ProviderRpcError, asksChain, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, isAddress, permissionsOf, planRequest, sameAddress, unauthorized, unknownCallsId, unsupportedMethod, userRejected
+  MAINNET, ProviderRpcError, asksChain, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, invalidParams, isAddress, permissionsOf, planRequest, sameAddress, unauthorized, unknownCallsId, unsupportedMethod, userRejected
 } from '../../wallet/compat/eip1193.js'
 import { readResult } from '../../wallet/compat/eip1193-reads.js'
 import { callsIdOf, callsStatusOf, includedSteps, seriesIdOf } from '../../wallet/compat/eip5792.js'
@@ -215,6 +215,8 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
   async function reading (tools: CompatTools, plan: Extract<EthereumPlan, { kind: 'read' }>): Promise<unknown> {
     // Both rows the connect asked for, and neither asked again here: a read never starts a question.
     if (!isConnected(tools) || !tools.holds(READS, 'read')) throw unauthorized()
+    // A transaction object that names a chain is held against the wallet's only now: a page that holds no connection makes the node no read.
+    if (plan.chainId !== undefined && plan.chainId !== await deps.chain()) throw invalidParams('chainId is not the chain of this provider.')
     try {
       return readResult(plan.shape, await tools.call(READS, plan.fn, plan.args))
     } catch (error) {

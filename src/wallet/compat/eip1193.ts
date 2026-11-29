@@ -52,8 +52,12 @@ export const MAINNET = 1
 
 export const chainIdHex = (chain: number): string => `0x${chain.toString(16)}`
 
-/** The requests that are held against the chain the page is told, so a caller that has to read it reads it for these and for no other. */
-const CHAIN_METHODS: ReadonlySet<string> = new Set(['eth_chainId', 'net_version', 'wallet_switchEthereumChain', 'wallet_getCapabilities', 'wallet_sendCalls', 'eth_call', 'eth_estimateGas'])
+/**
+ * The requests that are held against the chain the page is told, so a caller that has to read it reads it for these and for no other. A read of the chain
+ * (`eth_call`, `eth_estimateGas`) is held against it by the handler, once the origin is connected, from the `chainId` the plan carries: a page that holds
+ * no connection makes no read.
+ */
+const CHAIN_METHODS: ReadonlySet<string> = new Set(['eth_chainId', 'net_version', 'wallet_switchEthereumChain', 'wallet_getCapabilities', 'wallet_sendCalls'])
 
 export const asksChain = (method: string): boolean => CHAIN_METHODS.has(method)
 
@@ -73,7 +77,7 @@ export type EthereumPlan =
   /** `transaction` is the argument of `ETH_0_1.signTransaction`; `from` is what the page named, to be held against the address this origin was given. */
   | { readonly kind: 'send', readonly transaction: Readonly<Record<string, unknown>>, readonly from: string | undefined }
   /** A read of the chain, made through `ETH_NET_0_1_READONLY` once the origin is connected: `fn` and `args` are the module's, `shape` says how its answer is turned back into JSON-RPC (`readResult`). */
-  | { readonly kind: 'read', readonly fn: string, readonly args: readonly unknown[], readonly shape: ReadShape }
+  | { readonly kind: 'read', readonly fn: string, readonly args: readonly unknown[], readonly shape: ReadShape, readonly chainId?: number }
   /** `wallet_getCapabilities` (EIP-5792): what this browser does for each chain it serves, to be told once `address` is held against the address this origin was given. */
   | { readonly kind: 'capabilities', readonly address: string, readonly result: Readonly<Record<string, unknown>> }
   /** `wallet_sendCalls`: the batch as the argument of `ETH_0_1.sendSeries`; `id` is the one the site chose, and `from` is to be held as a send's is. */
@@ -251,14 +255,13 @@ function blockParam (value: unknown): string {
 const optionalBlock = (value: unknown): readonly string[] => value === undefined ? [] : [blockParam(value)]
 
 /** The transaction object of `eth_call` and `eth_estimateGas`: the fields the module reads, from the one a dApp builds. */
-function callParam (value: unknown, chain: number): Record<string, unknown> {
+function callParam (value: unknown): { readonly call: Record<string, unknown>, readonly chainId: number | undefined } {
   const { transaction, from } = transactionParam(value)
   const { chainId, ...rest } = transaction
-  if (chainId !== undefined && chainId !== chain) throw invalidParams('chainId is not the chain of this provider.')
-  return from === undefined ? rest : { ...rest, from }
+  return { call: from === undefined ? rest : { ...rest, from }, chainId: chainId as number | undefined }
 }
 
-const read = (fn: string, args: readonly unknown[], shape: ReadShape): EthereumPlan => ({ kind: 'read', fn, args, shape })
+const read = (fn: string, args: readonly unknown[], shape: ReadShape, chainId?: number): EthereumPlan => ({ kind: 'read', fn, args, shape, ...(chainId === undefined ? {} : { chainId }) })
 
 function hashParam (value: unknown, name: string): string {
   if (typeof value !== 'string' || !BLOCK_HASH.test(value)) throw invalidParams(`${name} must be a 32-byte hash.`)
@@ -398,11 +401,13 @@ export function planRequest (request: EthereumRequest, chain: number = MAINNET):
     }
     case 'eth_call': {
       const [transaction, block] = paramRange(params, 1, 2)
-      return read('call', [callParam(transaction, chain), ...optionalBlock(block)], 'call')
+      const { call, chainId } = callParam(transaction)
+      return read('call', [call, ...optionalBlock(block)], 'call', chainId)
     }
     case 'eth_estimateGas': {
       const [transaction, block] = paramRange(params, 1, 2)
-      return read('estimateGas', [callParam(transaction, chain), ...optionalBlock(block)], 'quantity')
+      const { call, chainId } = callParam(transaction)
+      return read('estimateGas', [call, ...optionalBlock(block)], 'quantity', chainId)
     }
     case 'eth_getTransactionReceipt': return read('getTransactionReceipt', [hashParam(paramRange(params, 1, 1)[0], 'The hash')], 'receipt')
     case 'eth_getTransactionByHash': return read('getTransaction', [hashParam(paramRange(params, 1, 1)[0], 'The hash')], 'transaction')
