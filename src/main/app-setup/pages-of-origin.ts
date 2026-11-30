@@ -18,6 +18,29 @@ export function pagesOfOrigin (origin: string): readonly WebContents[] {
   return webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && !isIntegrationHost(contents) && (contents.session === own || originOfAddress(contents.getURL()) === origin))
 }
 
+/** The renderer process (Chromium's own id for it) that runs `page`'s main frame; undefined for a page that has none to read, such as one whose renderer is gone. */
+export function processOf (page: WebContents): number | undefined {
+  try {
+    return page.mainFrame.processId
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Every page, of any origin or session, whose main frame runs in one of `processes`: ending a renderer takes each of them with it, and a
+ * process is locked to a site, not an origin, so a sibling subdomain's page can share one with a page of the origin (one it opened, or one
+ * the browser put there). The hidden documents of integration hosts are not among them, as in `pagesOfOrigin`.
+ */
+export function pagesInProcesses (processes: ReadonlySet<number>): readonly WebContents[] {
+  if (processes.size === 0) return []
+  return webContents.getAllWebContents().filter((contents) => {
+    if (contents.isDestroyed() || isIntegrationHost(contents)) return false
+    const process = processOf(contents)
+    return process !== undefined && processes.has(process)
+  })
+}
+
 /** The origin an address shows, as the URL parser spells it; undefined for an address with none. The shell's caller names origins this way. */
 function originOfAddress (address: string): string | undefined {
   try {

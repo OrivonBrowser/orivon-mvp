@@ -1,6 +1,6 @@
 // The fakes the website workers subsystem's unit tests share: a page, and the record of what the mocked modules were asked.
 
-export interface FakePage { id: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, loading: boolean, ending: boolean, gone: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, isLoading: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, debugger?: { isAttached: () => boolean, attach: (version: string) => void, sendCommand: (method: string, params: object) => Promise<object>, detach: () => void }, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
+export interface FakePage { id: number, process: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, loading: boolean, ending: boolean, gone: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, isLoading: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, debugger?: { isAttached: () => boolean, attach: (version: string) => void, sendCommand: (method: string, params: object) => Promise<object>, detach: () => void }, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
 
 export function newSeen () {
   return {
@@ -12,6 +12,8 @@ export function newSeen () {
     capable: true,
     failClear: false,
     pages: [] as unknown[],
+    /** Every page there is, of any origin or session: the pages that share the renderer process of an ended page are found among them. */
+    everyPage: [] as FakePage[],
     tabs: [] as unknown[],
     carry: new Set<string>(),
     entering: new Set<object>(),
@@ -37,6 +39,8 @@ export function newSeen () {
     /** Whether a page made now has a debugger to stop its scripts with, and what happened to each page's, in order, with the moment of it. */
     freezable: false,
     order: [] as Array<{ what: string, at: number }>,
+    /** Lets a test hold the verifier host's answer, so a settling stays under way. */
+    hostGate: undefined as undefined | Promise<void>,
     /** Pages whose debugger another client holds, and pages whose debugger refuses the command. */
     held: new Set<object>(),
     refuses: new Set<object>()
@@ -48,6 +52,7 @@ export type Seen = ReturnType<typeof newSeen>
 /** What the tests start from again after each one, apart from what the modules under test hold themselves. */
 export function resetSeen (seen: Seen): void {
   seen.pages = []
+  seen.everyPage = []
   seen.tabs = []
   seen.carry.clear()
   seen.entering.clear()
@@ -66,6 +71,7 @@ export function resetSeen (seen: Seen): void {
   seen.order = []
   seen.held.clear()
   seen.refuses.clear()
+  seen.hostGate = undefined
   seen.events.length = 0
   seen.problems.length = 0
   seen.capable = true
@@ -80,8 +86,11 @@ export function pageMaker (seen: Seen): (url: string, ownDocument?: boolean, com
   function pageAt (url: string, ownDocument = false, committedAt: number | undefined = undefined, session: unknown = undefined): FakePage {
     const listeners = new Map<string, Set<() => void>>()
     let attached = false
+    const id = nextId++
     const page: FakePage = {
-      id: nextId++,
+      id,
+      /** The renderer process the page's main frame runs in: its own, until a test puts it in another's. */
+      process: id,
       url,
       ownDocument,
       committedAt,
@@ -100,9 +109,13 @@ export function pageMaker (seen: Seen): (url: string, ownDocument?: boolean, com
         seen.ends.push({ url: page.url, turn: seen.turn, marked: seen.marks.includes(page.id) })
         seen.order.push({ what: `end:${page.url}`, at: Date.now() })
         seen.onEnd?.(page)
-        page.ending = true
-        // The renderer goes a moment after it is asked to, and the event follows.
-        if (!seen.never.has(page)) setTimeout(() => { page.gone = true; page.emit('render-process-gone') }, seen.late.has(page) ? 40 : 0)
+        // A process takes every page it hosts with it, whether or not each was asked to end.
+        for (const hosted of [page, ...[...(seen.pages as FakePage[]), ...seen.everyPage].filter((other) => other !== page && other.process === page.process)]) {
+          if (hosted !== page && hosted.ending) continue
+          hosted.ending = true
+          // The renderer goes a moment after it is asked to, and the event follows.
+          if (!seen.never.has(hosted)) setTimeout(() => { hosted.gone = true; hosted.emit('render-process-gone') }, seen.late.has(hosted) ? 40 : 0)
+        }
       },
       ...(seen.freezable
         ? {

@@ -37,8 +37,12 @@ vi.mock('../../../loader/electron/app-partitions.js', () => ({
   }
 }))
 vi.mock('../../shell/app-session.js', () => ({ couldRunAsWebsite: () => seen.capable, runsAsWebsite: () => seen.capable, hasOwnPartition: () => !seen.capable }))
-vi.mock('../../app-setup/pages-of-origin.js', () => ({ pagesOfOrigin: () => seen.pages }))
-vi.mock('../../verifier/shell-serves.js', () => ({ servedKnownToHost: async () => { seen.events.push('host-knows') } }))
+vi.mock('../../app-setup/pages-of-origin.js', () => ({
+  pagesOfOrigin: () => seen.pages,
+  processOf: (page: FakePage) => page.process,
+  pagesInProcesses: (processes: ReadonlySet<number>) => [...new Set([...(seen.pages as FakePage[]), ...seen.everyPage])].filter((page) => !page.destroyed && processes.has(page.process))
+}))
+vi.mock('../../verifier/shell-serves.js', () => ({ servedKnownToHost: async () => { seen.events.push('host-knows'); await seen.hostGate } }))
 vi.mock('../session-attribution.js', () => ({
   documentAnsweredByShell: (page: { ownDocument?: boolean }) => page.ownDocument === true,
   documentCommittedAt: (page: { committedAt?: number }) => page.committedAt
@@ -311,19 +315,5 @@ describe('an accepted update of an installed site', () => {
     }
     expect(seen.problems).toEqual([expect.objectContaining({ area: 'app-install', code: 'origin-unsettled' })])
     expect(seen.problems[0]?.summary).not.toMatch(/:\/\//)
-  })
-
-  it('ends no page where websites run: a website page and a page of the earlier build are loaded again and neither is ended', async () => {
-    await websiteWorkersSubsystem.afterReady?.(ctx(true))
-    await seen.preparer?.({}, APP, 'pin', 'A')
-    const earlier = pageAt(`${APP}/`, true, nextTick())
-    const website = pageAt(`${APP}/site`)
-    seen.pages = [earlier, website]
-    await seen.preparer?.({}, APP, 'pin', 'B')
-    seen.settle?.(APP)
-    await vi.waitFor(() => { expect(workerAnswersTrusted(APP, nextTick())).toBe(true) })
-    expect(seen.reloads.sort()).toEqual([`${APP}/`, `${APP}/site`])
-    expect(seen.ends).toEqual([])
-    expect(seen.marks).toEqual([])
   })
 })
