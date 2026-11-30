@@ -6,7 +6,8 @@
 // `updatesOnLoad` also asks the registration to check for a new worker script on every load, as a site does that wants its
 // worker replaced without waiting for the browser's own check. The page also keeps a value in local storage and a record in
 // IndexedDB the first build that runs writes and every later build only reads (`data-kept`), which shows what an update leaves
-// alone while it removes the workers and caches.
+// alone while it removes the workers and caches. A page built with `writes` keeps putting a response of its own into the cache its
+// worker answers from, on a timer and when it is hidden, as a page of an earlier build that is still open does.
 import { updateApp } from './site.mjs'
 
 /** What each kind of worker does; a kind's worker file differs between builds unless it says it does not. */
@@ -48,6 +49,17 @@ const keepsData = (build) => `;(async () => {
     db.close()
     document.body.dataset.kept = local + '/' + idb
   } catch (error) { document.body.dataset.kept = 'failed: ' + error }
+})()`
+
+/** How often a page that `writes` puts its response into the cache, in milliseconds. */
+const WRITE_EVERY_MS = 50
+
+/** The page puts a script of its own build into the cache named `pages` as `/app.js`, which the worker of the `same-file-cache` kind answers from. */
+const keepsWriting = (build) => `;(() => {
+  const script = ${JSON.stringify(`document.body.dataset.ran = ${JSON.stringify(build)}\n`)}
+  const write = () => { caches.open('pages').then((cache) => cache.put('/app.js', new Response(script, { headers: { 'content-type': 'text/javascript' } }))).catch(() => undefined) }
+  setInterval(write, ${String(WRITE_EVERY_MS)})
+  addEventListener('pagehide', write)
 })()`
 
 const FILES = "const FILES = ['/', '/index.html', '/app.js']"
@@ -94,12 +106,13 @@ const workers = (build) => ({
 })
 
 /**
- * @param {{ kind: keyof typeof WORKER_KINDS, version: string, build: string, domain?: string, net?: boolean, updatesOnLoad?: boolean }} options
- *   `kind` picks the worker; the rest is `updateApp`'s.
+ * @param {{ kind: keyof typeof WORKER_KINDS, version: string, build: string, domain?: string, net?: boolean, updatesOnLoad?: boolean, writes?: boolean }} options
+ *   `kind` picks the worker; `writes` makes the page keep writing into the cache of the `same-file-cache` worker; the rest is `updateApp`'s.
  * @returns {Record<string, string>} path -> content, ready for `startFixtureGateway`
  */
-export function workerApp ({ kind, version, build, domain, net = false, updatesOnLoad = false }) {
-  const files = updateApp({ version, build, ...(domain === undefined ? {} : { domain }), net, extra: `${NOTE_GRANTS}\n${keepsData(build)}\n${registerScript(updatesOnLoad)}` })
+export function workerApp ({ kind, version, build, domain, net = false, updatesOnLoad = false, writes = false }) {
+  const writer = writes ? `\n${keepsWriting(build)}` : ''
+  const files = updateApp({ version, build, ...(domain === undefined ? {} : { domain }), net, extra: `${NOTE_GRANTS}\n${keepsData(build)}\n${registerScript(updatesOnLoad)}${writer}` })
   if (kind === 'takes-over') return files
   const worker = workers(build)[kind]
   return { ...files, 'sw.js': worker }
