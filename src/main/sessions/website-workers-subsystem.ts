@@ -86,15 +86,36 @@ function isHttpsAddressOf (address: string, origin: string): boolean {
   }
 }
 
-/** Ends the renderer of `page` as the shell ends one on purpose, so it is no crash to report. A page whose renderer is already gone is left to the load that follows. */
-function endRenderer (page: WebContents): void {
-  if (page.isDestroyed() || page.isCrashed()) return
-  markEndedOnPurpose(page.id)
-  try {
-    page.forcefullyCrashRenderer()
-  } catch {
-    takeEndedOnPurpose(page.id)
-  }
+/** How long a page may take to lose its renderer once it is ended before it is dealt with all the same. Provisional: a field report of a renderer that takes longer would settle it. */
+const RENDERER_GONE_MS = 5_000
+
+/**
+ * Ends the renderer of `page` as the shell ends one on purpose, so it is no crash to report, and resolves once the renderer is gone, the
+ * page is destroyed, or `RENDERER_GONE_MS` have passed. A load asked for before the renderer is gone is lost with it, so a page is loaded
+ * only after. A page whose renderer is already gone needs no wait: the load that follows brings it back.
+ */
+function endRenderer (page: WebContents): Promise<void> {
+  if (page.isDestroyed() || page.isCrashed()) return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const finish = (): void => {
+      if (timer !== undefined) clearTimeout(timer)
+      page.removeListener('render-process-gone', finish)
+      page.removeListener('destroyed', finish)
+      resolve()
+    }
+    markEndedOnPurpose(page.id)
+    page.on('render-process-gone', finish)
+    page.on('destroyed', finish)
+    try {
+      page.forcefullyCrashRenderer()
+    } catch {
+      takeEndedOnPurpose(page.id)
+      finish()
+      return
+    }
+    timer = setTimeout(() => { takeEndedOnPurpose(page.id); finish() }, RENDERER_GONE_MS)
+  })
 }
 
 /**
@@ -102,8 +123,8 @@ function endRenderer (page: WebContents): void {
  * one: every page of the partition's session is the earlier build's until the settling has dealt with it, whatever moment its document
  * committed. The renderer of every page is ended first, all of them in one turn, so no code of the earlier build runs when the first
  * page is loaded: a page keeps running until its own new document commits, and could script a document another load has just brought.
- * Then a page that shows an `https:` address of the app is loaded again. A page that shows any other address (`about:blank`, a `blob:`
- * address) is closed and never loaded: a load of an initial empty document may load nothing, and a load of a `blob:` address may bring
+ * Then, once its renderer is gone, a page that shows an `https:` address of the app is loaded again (a load asked for sooner is lost
+ * with the renderer). A page that shows any other address (`about:blank`, a `blob:` address) is closed and never loaded: a load of an initial empty document may load nothing, and a load of a `blob:` address may bring
  * the earlier build's bytes again. Once the loads have ended the partition is looked at again, since a page may have turned to another
  * address while they ran, or been made, a window a renderer asked for as it was ended included: one that shows an `https:` address of
  * the app is ended and loaded like the rest, any other is closed. The pages are found by the session, not by the address they show. The
@@ -113,13 +134,15 @@ function endRenderer (page: WebContents): void {
 function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleDeps<WebContents>, 'hostKnows' | 'pagesOf' | 'isOwnDocument' | 'reload' | 'renew' | 'endPages' | 'afterLoads'>> {
   const pages = (target: string): readonly WebContents[] => pagesOfOrigin(target).filter((page) => page.session === own && !isCarryPageUrl(page.getURL()))
   const dealt = new WeakSet<WebContents>()
+  const gone = new WeakMap<WebContents, Promise<void>>()
   const endAll = (found: readonly WebContents[]): void => {
     for (const page of found) {
       dealt.add(page)
-      endRenderer(page)
+      gone.set(page, endRenderer(page))
     }
   }
   const dealWith = async (page: WebContents): Promise<void> => {
+    await gone.get(page)
     if (isHttpsAddressOf(page.getURL(), origin)) await reloadAndWait(page)
     else await closeAndWait(page)
   }
@@ -135,7 +158,7 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
       const found = pages(origin)
       const made = found.filter((page) => isHttpsAddressOf(page.getURL(), origin) && !dealt.has(page))
       endAll(made)
-      await Promise.all([...found.filter((page) => !isHttpsAddressOf(page.getURL(), origin)).map(closeAndWait), ...made.map(reloadAndWait)])
+      await Promise.all([...found.filter((page) => !isHttpsAddressOf(page.getURL(), origin)).map(closeAndWait), ...made.map(dealWith)])
     }
   }
 }

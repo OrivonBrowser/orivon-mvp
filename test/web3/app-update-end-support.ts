@@ -1,10 +1,12 @@
 // What the shell shows of a tab whose renderer is ended on purpose and loaded again, read the way a person sees it: the tab strip's
 // crashed mark, the sad-tab card, the colour painted behind a dead page, and whether the page is loading; and, in the main process, each
 // event of the page and what the shell showed at it. The renderer is ended the way the shell ends one on purpose, with
-// `forcefullyCrashRenderer()`, and the page loads again in the same turn, as the settling does. `watchTab` and `readTabWatch` record the
-// same things over a stretch of a real run, as each one changes.
+// `forcefullyCrashRenderer()`, and the page is loaded again in the same turn or once the renderer is gone. `watchTab` and `readTabWatch`
+// record the same things over a stretch of a real run, as each one changes.
 import type { ElectronApplication, Page } from 'playwright'
 import { delay, popoverShown } from '../support/smoke-helpers.mjs'
+import { eventually } from './app-update-support.js'
+import { readAt } from './app-update-worker-support.js'
 
 /** What the shell shows of the tab at one moment. */
 export interface TabState {
@@ -33,39 +35,49 @@ export async function stateOf (app: ElectronApplication, chrome: Page, address: 
 
 const line = (state: TabState): string => `crashed=${String(state.crashed)} card=${String(state.card)} backing=${state.backing} loading=${String(state.loading)} url=${state.url}`
 
+/** How the tab is loaded again: in the turn its renderer is ended in, or once the renderer is gone. */
+export type EndWay = 'same-turn' | 'after-gone'
+
 /**
- * Ends the renderer of the tab at `address` with the shell's own deliberate end and loads it again in the same turn, and reads the
- * tab's state before, 200 ms after and 2 s after, with every event the page had and what the shell had painted at it. Returns one line each.
+ * Ends the renderer of the tab at `address` with the shell's own deliberate end and loads it again, in the way `way` says, and reads the
+ * tab's state before, 200 ms after and 2 s after; then waits up to 20 s for the page to run again, so that an end that comes late shows. The
+ * timeline is `watchTab`'s: each change of what the shell shows and each event of the page, with the end and the load asked for.
  */
-export async function endOneTab (app: ElectronApplication, chrome: Page, address: string, title: string): Promise<{ readonly before: TabState, readonly after200: TabState, readonly after2000: TabState, readonly lines: string[] }> {
+export async function endOneTab (app: ElectronApplication, chrome: Page, address: string, title: string, way: EndWay): Promise<{ readonly before: TabState, readonly after200: TabState, readonly after2000: TabState, readonly back: boolean, readonly lines: string[] }> {
   const before = await stateOf(app, chrome, address, title)
-  await app.evaluate(({ webContents }, target) => {
+  await watchTab(app, chrome, address, title)
+  await app.evaluate(({ webContents }, { target, how }) => {
     const tab = webContents.getAllWebContents().find((contents) => !contents.isDestroyed() && contents.getURL() === target)
     if (tab === undefined) throw new Error(`no page at ${target}`)
-    const timeline: string[] = []
-    ;(globalThis as unknown as { __ended?: string[] }).__ended = timeline
-    const backing = (): string => (globalThis as unknown as { __orivonDevViewBackgrounds?: Map<number, string> }).__orivonDevViewBackgrounds?.get(tab.id) ?? 'none'
-    const began = Date.now()
-    const note = (what: string): void => { timeline.push(`+${String(Date.now() - began)} ms ${what}: backing=${backing()} loading=${String(tab.isLoading())}`) }
-    for (const event of ['render-process-gone', 'did-start-loading', 'did-navigate', 'dom-ready', 'did-stop-loading'] as const) tab.on(event as 'dom-ready', () => { note(event) })
+    const holder = globalThis as unknown as { __tabWatch?: string[], __tabWatchFrom?: number }
+    const note = (what: string): void => { holder.__tabWatch?.push(`+${String(Date.now() - (holder.__tabWatchFrom ?? 0))} ms ${what}`) }
     // Deferred, so the evaluate itself returns before the renderer goes.
     setTimeout(() => {
-      note('before the end')
+      note('the end is asked for')
       tab.forcefullyCrashRenderer()
-      tab.reloadIgnoringCache()
-      note('ended and loaded again')
+      if (how === 'same-turn') {
+        tab.reloadIgnoringCache()
+        note('the load is asked for, in the same turn')
+      } else {
+        tab.once('render-process-gone', () => {
+          tab.reloadIgnoringCache()
+          note('the load is asked for, once the renderer is gone')
+        })
+      }
     }, 0)
-  }, address)
+  }, { target: address, how: way })
   await delay(200)
   const after200 = await stateOf(app, chrome, address, title)
   await delay(1_800)
   const after2000 = await stateOf(app, chrome, address, title)
-  const timeline = await app.evaluate(() => (globalThis as unknown as { __ended?: string[] }).__ended ?? [])
+  const back = await eventually(async () => (await readAt(app, address))?.ran === 'A', 20_000)
+  const timeline = await readTabWatch(app, chrome)
   return {
     before,
     after200,
     after2000,
-    lines: [`before the end: ${line(before)}`, ...timeline, `200 ms after: ${line(after200)}`, `2 s after: ${line(after2000)}`]
+    back,
+    lines: [`before the end: ${line(before)}`, ...timeline, `200 ms after: ${line(after200)}`, `2 s after: ${line(after2000)}`, `the page runs again within 20 s more: ${String(back)}`]
   }
 }
 
@@ -98,10 +110,11 @@ export async function watchTab (app: ElectronApplication, chrome: Page, address:
       const card = webContents.getAllWebContents().some((contents) => !contents.isDestroyed() && contents.getURL().includes('overlay=sad-tab') && globals.__orivonDevPopoverShown?.has(contents.id) === true)
       return `backing=${globals.__orivonDevViewBackgrounds?.get(page.id) ?? 'none'} loading=${String(page.isLoading())} card=${String(card)} url=${page.getURL()}`
     }
-    const holder = globalThis as unknown as { __tabWatch?: string[], __tabWatchTimer?: ReturnType<typeof setInterval> }
+    const holder = globalThis as unknown as { __tabWatch?: string[], __tabWatchFrom?: number, __tabWatchTimer?: ReturnType<typeof setInterval> }
     if (holder.__tabWatchTimer !== undefined) clearInterval(holder.__tabWatchTimer)
     const log: string[] = []
     holder.__tabWatch = log
+    holder.__tabWatchFrom = from
     let last = shown(tab)
     log.push(`+0 ms start: ${last}`)
     const stamp = (): string => `+${String(Date.now() - from)} ms`

@@ -220,6 +220,7 @@ async function proveHostile (label: string, hostile: Hostile): Promise<void> {
       }
       check(`${label}: the tab shows build A`, await eventually(async () => (await readAt(app, ADDRESS))?.ran === 'A', 30_000))
       console.log(`${label} watching the origin: ${await watchPartition(app, ORIGIN, WHERE.by)}`)
+      console.log(`${label} what the tab holds: ${await evalAt(app, ADDRESS, `(async () => JSON.stringify({ href: location.href, hold: typeof window.holdWindow, watch: typeof window.watchForNew, writer: typeof window.writerSource, ran: window.__ranA, scripts: Array.from(document.scripts).map((script) => script.src || 'inline'), served: await fetch('/app.js', { cache: 'no-store' }).then((response) => response.text()).then((text) => String(text.length) + ' bytes, holdWindow ' + String(text.includes('holdWindow'))) }))()`, 8_000)}`)
       if (hostile.holdsWindow === true) {
         console.log(`${label} the tab opens a second page of the app and keeps its window: ${await callInPage(app, ADDRESS, 'window.holdWindow()')}`)
         check(`${label}: the second page runs build A`, await eventually(async () => (await partitionPages(app, ORIGIN, 4_000, WHERE.by)).filter((page) => page.ranA).length >= 2, 30_000))

@@ -24,8 +24,9 @@
 // until its own document is replaced. H1: the tab opens `/index.html` with `window.open` as it reads it, and runs the writer in that window
 // as soon as its document is there; every page connects to a shared worker that says which build made it, so the page of the new build
 // opened this way shows whether it reached the earlier build's instance. H2: the tab opened a second page before the update and keeps the
-// window; it runs the writer in each document that window shows from then on. After the mark, read as P4 and P5 are. E1 ends the renderer of a
-// tab on purpose and loads it again, and reads what the shell shows of the tab at each step.
+// window; it runs the writer in each document that window shows from then on. After the mark, read as P4 and P5 are. E1 and E2 end the
+// renderer of a tab on purpose and load it again (in the same turn, or once the renderer is gone), and read what the shell shows of the tab
+// at each step.
 //
 // G1 to G3 read what a page's grants call answers in each kind of page of the origin (the typed tab, a second tab, a page a script
 // opened), with no update: G1 an app with no worker and no page that writes, G2 the same typed at its second document, G3 as P2. Each
@@ -53,6 +54,7 @@ import { callInPage, partitionPages, watchPartition } from './app-update-own-hos
 import { describePartition, expectNothingOfA, expectPageOf, holdAfterMark, strangePages } from './app-update-hostile-checks.js'
 import type { Check, Where } from './app-update-hostile-checks.js'
 import { endOneTab, readTabWatch, stateOf, watchTab } from './app-update-end-support.js'
+import type { EndWay } from './app-update-end-support.js'
 
 const ORIGIN = 'https://own-update.orivon.test'
 const ADDRESS = `${ORIGIN}/`
@@ -216,11 +218,11 @@ async function openEarlierPages (app: ElectronApplication, check: Check, label: 
 }
 
 /**
- * E1: a tab of an app in a partition of its own has its renderer ended on purpose and is loaded again in the same turn, as the settling will
- * do to each page. What the shell shows of the tab must be no worse than a reload: no crashed mark, no card and no dimmed backing once the
- * page loads again, and nothing shown at 200 ms that stays at 2 s.
+ * E1 and E2: a tab of an app in a partition of its own has its renderer ended on purpose and is loaded again, in the turn it is ended in (E1)
+ * or once the renderer is gone (E2). What the shell shows of the tab must be no worse than a reload: the page runs again, no crashed mark,
+ * no card and no dimmed backing once it loads, and nothing shown at 200 ms that stays at 2 s.
  */
-async function proveEnd (label: string): Promise<void> {
+async function proveEnd (label: string, way: EndWay): Promise<void> {
   await runPhase(`app-update-own-partition-${label}`, async (check) => {
     let running: ElectronApplication | undefined
     try {
@@ -235,10 +237,10 @@ async function proveEnd (label: string): Promise<void> {
         return
       }
       check('the tab shows build A', await eventually(async () => (await readAt(app, ADDRESS))?.ran === 'A', 30_000))
-      const ended = await endOneTab(app, launched.chrome, ADDRESS, TAB_TITLE)
+      const ended = await endOneTab(app, launched.chrome, ADDRESS, TAB_TITLE, way)
       for (const line of ended.lines) console.log(`${label} ${line}`)
       check(`${label}: the strip shows no crashed mark before the end`, ended.before.crashed === false && !ended.before.card)
-      check(`${label}: the tab shows build A again 2 s after`, await eventually(async () => (await readAt(app, ADDRESS))?.ran === 'A', 20_000))
+      check(`${label}: the tab shows build A again`, ended.back)
       for (const [moment, state] of [['200 ms', ended.after200], ['2 s', ended.after2000]] as const) {
         check(`${label} ${moment} after: the strip shows no crashed mark`, state.crashed === false)
         check(`${label} ${moment} after: no card is open`, !state.card)
@@ -379,7 +381,8 @@ it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier
 it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] P5: as P2, and the earlier build opened a page at a blob: address it made', async () => { await proveCase(CASES[5]) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] H1: as P2, and the earlier build\'s tab opens a page of the app when it reads that the new build answers, and runs its writer in it', async () => { await proveCase(CASES[6]) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] H2: as P2, and the earlier build\'s tab keeps the window of a second page of the app and runs its writer in each document that window shows once the new build answers', async () => { await proveCase(CASES[7]) }, TEST_TIMEOUT_MS)
-it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] E1: a tab whose renderer is ended on purpose and loaded again shows no crashed mark, card or dimmed backing once it loads', async () => { await proveEnd('E1') }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] E1: a tab whose renderer is ended on purpose and loaded again shows no crashed mark, card or dimmed backing once it loads', async () => { await proveEnd('E1', 'same-turn') }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] E2: a tab whose renderer is ended on purpose and loaded again once the renderer is gone shows no crashed mark, card or dimmed backing once it loads', async () => { await proveEnd('E2', 'after-gone') }, TEST_TIMEOUT_MS)
 it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] G1: no worker and no page that writes: a second tab and a page a script opened, at the typed address and at the other document', async () => { await proveGrants('G1', plainSite(), ADDRESS) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] G2: as G1, the first tab typed at the second document', async () => { await proveGrants('G2', plainSite(), POPUP) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] G3: as P2, with no update', async () => { await proveGrants('G3', siteOf('A', true), ADDRESS) }, TEST_TIMEOUT_MS)

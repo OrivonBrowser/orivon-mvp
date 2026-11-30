@@ -10,7 +10,7 @@ import type { App } from 'electron'
 // worker's answer counts. The loader restores pinned apps at start-up through the same preparer, so it must be registered before that
 // (`src/main/tests/subsystem-order.test.ts`).
 
-interface FakePage { id: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
+interface FakePage { id: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, ending: boolean, gone: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
 
 const seen = vi.hoisted(() => ({
   preparer: undefined as undefined | ((appSession: unknown, origin: string, from: 'pin' | 'verifier', build?: string) => Promise<void>),
@@ -36,6 +36,10 @@ const seen = vi.hoisted(() => ({
   turn: 0,
   marks: [] as number[],
   failEnd: new Set<object>(),
+  /** Pages whose renderer is asked to end and never goes. */
+  never: new Set<object>(),
+  /** The pages a load was asked for while their renderer was still going: a load the renderer's end takes with it. */
+  lost: [] as string[],
   onEnd: undefined as undefined | ((page: FakePage) => void)
 }))
 
@@ -75,6 +79,7 @@ vi.mock('../stale-pages.js', () => ({
   reloadStalePage: (page: FakePage) => {
     seen.reloads.push(page.url)
     seen.events.push(`reload:${page.url}`)
+    if (page.ending && !page.gone) seen.lost.push(page.url)
     // A page in `stuck` never shows a new document, as one that stays on a dialog or hangs does.
     if (seen.stuck.has(page)) return
     page.committedAt = seen.tick()
@@ -114,6 +119,8 @@ function pageAt (url: string, ownDocument = false, committedAt: number | undefin
     session,
     destroyed: false,
     crashed: false,
+    ending: false,
+    gone: false,
     isDestroyed: () => page.destroyed,
     isCrashed: () => page.crashed,
     getURL: () => page.url,
@@ -121,6 +128,9 @@ function pageAt (url: string, ownDocument = false, committedAt: number | undefin
       if (seen.failEnd.has(page)) throw new Error('no renderer to end')
       seen.ends.push({ url: page.url, turn: seen.turn, marked: seen.marks.includes(page.id) })
       seen.onEnd?.(page)
+      page.ending = true
+      // The renderer goes a moment after it is asked to, and the event follows.
+      if (!seen.never.has(page)) setTimeout(() => { page.gone = true; page.emit('render-process-gone') }, 0)
     },
     close: () => { seen.events.push(`close:${page.url}`); page.destroyed = true; page.emit('destroyed') },
     on: (event, listener) => { listeners.set(event, (listeners.get(event) ?? new Set()).add(listener)) },
@@ -145,6 +155,8 @@ afterEach(() => {
   seen.marks = []
   seen.turn = 0
   seen.failEnd.clear()
+  seen.never.clear()
+  seen.lost = []
   seen.onEnd = undefined
   releaseWorkerScripts(APP)
   seen.events.length = 0
@@ -536,6 +548,32 @@ describe('an accepted update of an installed site', () => {
       expect(new Set(seen.ends.map((end) => end.turn)).size).toBe(1)
       expect(seen.ends.every((end) => end.marked)).toBe(true)
       expect(seen.marks.sort()).toEqual([tab.id, popup.id, blank.id, blob.id].sort())
+      expect(seen.lost).toEqual([])
+    })
+
+    it('loads a page whose renderer does not go within the wait all the same, and leaves no mark of an end that did not come', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const tab = pageAt(`${APP}/`, true, nextTick(), own)
+      const slow = pageAt(`${APP}/slow`, true, nextTick(), own)
+      seen.never.add(slow)
+      seen.pages = [tab, slow]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        seen.afterServes?.(APP, 'pin')
+        await vi.advanceTimersByTimeAsync(10)
+        expect(seen.reloads).toEqual([`${APP}/`])
+        await vi.advanceTimersByTimeAsync(5_000)
+        await settled()
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(seen.reloads.sort()).toEqual([`${APP}/`, `${APP}/slow`])
+      expect(seen.lost).toEqual([`${APP}/slow`])
+      expect(seen.marks).toEqual([tab.id])
     })
 
     it('skips a page whose renderer is gone and one that is destroyed, and a page that cannot be ended, without failing the attempt, and deals with each as before', async () => {
