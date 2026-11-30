@@ -1,8 +1,8 @@
 // What the worker specs of an installed app read from a tab: the page's own build, the worker that controls it and
-// the one waiting behind it, the caches the origin holds, which session the tab runs in, and whether the shell still
-// holds its mark that it cleared the workers a website of that address had installed. A reading is taken only after it
-// has stayed the same for a hold, since a worker's update arrives some time after the page that asked for it.
-import { existsSync } from 'node:fs'
+// the one waiting behind it, the caches the origin holds, what the page kept in its own storage, which session the tab
+// runs in, and which build the shell's mark says it cleared the origin's workers and caches for. A reading is taken only
+// after it has stayed the same for a hold, since a worker's update arrives some time after the page that asked for it.
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
@@ -28,6 +28,8 @@ export interface Reading {
   readonly held: readonly string[]
   /** What `orivon.app.grants()` said when the document loaded: `granted:<capabilities>`, `rejected:<code>`, `no-orivon`, or `pending`. */
   readonly grants: string
+  /** What the page found in local storage and IndexedDB, `<local>/<idb>`, each the build that first wrote it; `pending` until the page has read both. */
+  readonly kept: string
 }
 
 /** Runs in the page; every worker it asks has two and a half seconds to answer. A cache is read by `match` with its name, since opening it would create it again where a worker has just deleted it. */
@@ -63,6 +65,7 @@ const READ_IN_PAGE = `(async () => {
     controlled: navigator.serviceWorker.controller !== null,
     controller, active, waiting, installing,
     grants: body && body.dataset.grants || 'pending',
+    kept: body && body.dataset.kept || 'pending',
     caches: names, held
   })
 })()`
@@ -105,8 +108,26 @@ export async function sessionOf (app: ElectronApplication, url: string): Promise
   }, url)
 }
 
-/** Whether the profile still holds the mark that the workers a website of `origin` installed were cleared. */
-export const clearedMarkOf = (app: ElectronApplication, origin: string): boolean => existsSync(join(profileOf(app), CLEARED_MARKS_DIRECTORY, originHash(origin)))
+/** The build the profile's mark says the workers and caches of `origin` were cleared for, or undefined while there is no mark. */
+export function clearedMarkOf (app: ElectronApplication, origin: string): string | undefined {
+  try {
+    return readFileSync(join(profileOf(app), CLEARED_MARKS_DIRECTORY, originHash(origin)), 'utf8').trim() || undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The bundle hash the pin of `origin` records, or undefined while there is no pin. */
+export function pinnedBuildOf (app: ElectronApplication, origin: string): string | undefined {
+  try {
+    return (JSON.parse(readFileSync(join(profileOf(app), 'apps', originHash(origin), 'pin.json'), 'utf8')) as { bundleHash?: string }).bundleHash
+  } catch {
+    return undefined
+  }
+}
+
+/** How a mark reads against the pin's build: `pin` when it names it, `none` when there is no mark, else what it names (`live` for a first visit's, `other` for another build's). */
+export const markNote = (mark: string | undefined, pinBuild: string | undefined): string => mark === undefined ? 'none' : mark === pinBuild ? 'pin' : mark === 'live' ? 'live' : 'other'
 
 export interface Settled {
   readonly reading: Reading | null
@@ -147,12 +168,12 @@ const joined = (names: readonly string[]): string => names.length === 0 ? '-' : 
 
 /**
  * One line: what the page says, what its script ran, the worker that controls it, the caches and the build each holds, the
- * workers active, waiting and installing, what the page's grants call said when it loaded, the version the pin records, the cleared mark and the session. A worker that answers with
+ * workers active, waiting and installing, what the page's grants call said when it loaded, what the page kept in its storage, the version the pin records, the cleared mark and the session. A worker that answers with
  * other caches than the page reads adds what it sees.
  */
-export function describeReading (settled: Settled, extra: { readonly pin: string, readonly mark: boolean, readonly session: string }): string {
+export function describeReading (settled: Settled, extra: { readonly pin: string, readonly mark: string, readonly session: string }): string {
   const { reading } = settled
-  if (reading === null) return `NO READING pin=${extra.pin} mark=${extra.mark ? 'yes' : 'no'} session=${extra.session}`
+  if (reading === null) return `NO READING pin=${extra.pin} mark=${extra.mark} session=${extra.session}`
   const workerCaches = reading.controller?.caches
   const disagrees = workerCaches !== undefined && (joined(workerCaches) !== joined(reading.caches) || joined(reading.controller?.held ?? []) !== joined(reading.held))
   return [
@@ -163,8 +184,9 @@ export function describeReading (settled: Settled, extra: { readonly pin: string
     `held=${joined(reading.held)}`,
     `reg=${buildOf(reading.active)}/${buildOf(reading.waiting)}/${buildOf(reading.installing)}`,
     `grants=${reading.grants}`,
+    `kept=${reading.kept}`,
     `pin=${extra.pin}`,
-    `mark=${extra.mark ? 'yes' : 'no'}`,
+    `mark=${extra.mark}`,
     `session=${extra.session}`,
     ...(disagrees ? [`workerSees=${joined(workerCaches)}/${joined(reading.controller?.held ?? [])}`] : []),
     ...(settled.settled ? [] : ['UNSETTLED'])
