@@ -5,7 +5,9 @@
 //   2. every page of the origin that is not a document the shell answered is loaded again (it was answered by the network, by the
 //      HTTP cache or by a worker, before the host knew), and the page a first visit is sending in shows the shell's document;
 //      when the pin moved to another build, every page that shows a document of the earlier one shows a new document too, loaded
-//      by whoever moves the tabs (the update's cover) and by the settling itself for a page no tab shows;
+//      by whoever moves the tabs (the update's cover) and by the settling itself for a page no tab shows; where the caller gives
+//      `afterLoads`, the pages are looked at once more when every load has ended, since a page can change address or be made while
+//      the others load;
 //   3. when a website's page was open at any time since the serving began, or the pin moved, the origin's service workers and
 //      Cache Storage are removed: nothing a website's document, or a page of the earlier build, wrote is left for the app's
 //      worker to answer with;
@@ -130,6 +132,8 @@ export interface SettleDeps<Page> {
   readonly renew: (page: Page, since: number) => Promise<void>
   /** Resolves once the page shows a document the shell answered, or is gone. */
   readonly becameOwn: (page: Page) => Promise<void>
+  /** Looks at the origin's pages once more after every load has ended and before the removal: a page that turned to another address while the others loaded, or that was made meanwhile, was never loaded. Resolves once what it found is dealt with. Absent: nothing is looked at again. */
+  readonly afterLoads?: (origin: string) => Promise<void>
   /** Removes the origin's service workers and Cache Storage in every session a website at the origin ran in. */
   readonly clear: (origin: string) => Promise<void>
   readonly limits: SettleLimits
@@ -191,6 +195,7 @@ export async function settleServedOrigin<Page> (origin: string, deps: SettleDeps
       }),
       ...earlier.map(async (page) => { await within(deps.renew(page, since), deps.limits.pageMs, 'a page of the earlier build showing a new document') })
     ])
+    if (deps.afterLoads !== undefined) await within(deps.afterLoads(origin), deps.limits.pageMs, 'the pages that changed or were made while the others loaded being dealt with')
     let trustedFrom = held.began
     if (held.sawWebsite) {
       await within(deps.clear(origin), deps.limits.clearMs, 'the removal of the origin\'s workers and caches')

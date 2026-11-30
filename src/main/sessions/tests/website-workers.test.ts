@@ -10,9 +10,9 @@ import type { Serving } from '../website-workers.js'
 
 const ORIGIN = 'https://app.ipfs.orivon'
 
-/** A serving from the pin of build `build`, where websites run unless `ownPartition` says the app has a partition of its own. */
-const pin = (build: string, ownPartition = false): Serving => ({ from: 'pin', build, ownPartition })
-const live: Serving = { from: 'verifier', build: undefined, ownPartition: false }
+/** A serving from the pin of build `build`. */
+const pin = (build: string): Serving => ({ from: 'pin', build })
+const live: Serving = { from: 'verifier', build: undefined }
 
 const recorder = (): { cleared: string[], storage: { clearStorageData: (options: { origin: string, storages: Array<'serviceworkers' | 'cachestorage'> }) => Promise<void> } } => {
   const cleared: string[] = []
@@ -151,20 +151,20 @@ describe('prepareWebsiteWorkers', () => {
   })
 
   describe('for an app that runs in a partition of its own', () => {
-    it('clears that partition when the pin moved to another build, and marks the new build at once, since nothing waits for a page there', async () => {
+    it('clears that partition when the pin moved to another build, and leaves the mark on the earlier build until the pages of that build are gone, as where websites run', async () => {
       const own = recorder()
       const marks = clearedOriginsInMemory()
       marks.add(ORIGIN, 'A')
-      expect(await prepareWebsiteWorkers([own.storage], ORIGIN, pin('B', true), marks)).toEqual({ removed: true, moved: true })
+      expect(await prepareWebsiteWorkers([own.storage], ORIGIN, pin('B'), marks)).toEqual({ removed: true, moved: true })
       expect(own.cleared).toEqual([ORIGIN])
-      expect(marks.clearedFor(ORIGIN)).toBe('B')
+      expect(marks.clearedFor(ORIGIN)).toBe('A')
     })
 
-    it('clears nothing at its first serving, where no website ever installed a worker, and marks the build it finds', async () => {
+    it('clears at a serving that finds no mark, as where websites run, since a mark never written or since forgotten says nothing about what the partition holds, and marks the build it finds', async () => {
       const own = recorder()
       const marks = clearedOriginsInMemory()
-      expect(await prepareWebsiteWorkers([own.storage], ORIGIN, pin('A', true), marks)).toEqual({ removed: false, moved: false })
-      expect(own.cleared).toEqual([])
+      expect(await prepareWebsiteWorkers([own.storage], ORIGIN, pin('A'), marks)).toEqual({ removed: true, moved: false })
+      expect(own.cleared).toEqual([ORIGIN])
       expect(marks.clearedFor(ORIGIN)).toBe('A')
     })
 
@@ -172,14 +172,14 @@ describe('prepareWebsiteWorkers', () => {
       const own = recorder()
       const marks = clearedOriginsInMemory()
       marks.add(ORIGIN, 'A')
-      await prepareWebsiteWorkers([own.storage], ORIGIN, pin('A', true), marks)
+      await prepareWebsiteWorkers([own.storage], ORIGIN, pin('A'), marks)
       expect(own.cleared).toEqual([])
     })
 
     it('does not move the mark when the clearing failed', async () => {
       const marks = clearedOriginsInMemory()
       marks.add(ORIGIN, 'A')
-      await expect(prepareWebsiteWorkers([{ clearStorageData: async () => { throw new Error('storage busy') } }], ORIGIN, pin('B', true), marks)).rejects.toThrow('storage busy')
+      await expect(prepareWebsiteWorkers([{ clearStorageData: async () => { throw new Error('storage busy') } }], ORIGIN, pin('B'), marks)).rejects.toThrow('storage busy')
       expect(marks.clearedFor(ORIGIN)).toBe('A')
     })
   })

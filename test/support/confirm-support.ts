@@ -256,10 +256,14 @@ export async function readConfirm (page: Page): Promise<ConfirmText> {
 
 const gone = (error: unknown): boolean => /closed|destroyed|detached/.test(String(error))
 
-/** Presses Reject on a sheet past its guard. The sheet may be gone by the time the click settles. */
+/**
+ * Presses Reject on a sheet past its guard, and presses again, as a person does, when the sheet's guard dropped the click (`pressLanded`): the
+ * sheet of an Account that draws its own panel restarts its guard when the panel is placed, a moment after the spec saw it ready, and the page
+ * drops a click made while it dims. The sheet may be gone by the time the click settles.
+ */
 export async function pressReject (page: Page): Promise<void> {
   try {
-    await page.locator('.cs-reject').click({ timeout: 10_000 })
+    await pressLanded(page, async () => { await page.locator('.cs-reject').click({ timeout: 10_000 }) }, { judge: guardDropped })
   } catch (error) {
     if (!gone(error)) throw error
   }
@@ -290,7 +294,7 @@ const READY_AGAIN_MS = 10_000
 /** How long a press may take to show a result on the page: a sheet that shows none is taken to have taken the press, as it was before presses were checked. */
 const PRESS_RESULT_MS = 3_000
 
-/** What a press of Confirm came to on the page: the sheet took it, or its guard dropped it. */
+/** What a press of a button came to on the page: the sheet took it, or its guard dropped it. */
 type PressResult = 'taken' | 'dropped'
 
 /**
@@ -333,13 +337,37 @@ async function pressResult (page: Page): Promise<PressResult> {
   return result === 'dropped' ? 'dropped' : 'taken'
 }
 
-/** One press of Confirm that a guarding sheet may have dropped: when it did, the press is made again once the sheet is ready, as a person does. */
-async function pressConfirmLanded (page: Page): Promise<void> {
+/** The sheet's buttons answer: the page's guard is over and the sheet still waits for the person. */
+const READY_SELECTOR = '.cs[data-phase="ask"]:not(.arming)'
+
+/**
+ * Whether the click `watchGuard` watched landed in the sheet's guard, which the page drops. It is all that is read of a click on a button that closes the
+ * sheet when it is taken: a taken press leaves no change on a page that goes away, so a result that waited for one would wait out its limit every time.
+ */
+async function guardDropped (page: Page): Promise<PressResult> {
+  const arming = await page.evaluate(() => (window as unknown as { __csGuardWatch?: { arming: boolean | undefined } }).__csGuardWatch?.arming).catch((error: unknown) => {
+    if (!gone(error)) throw error
+    return undefined
+  })
+  return arming === true ? 'dropped' : 'taken'
+}
+
+/**
+ * One press of a button of a sheet that may have dropped it: when the sheet did, the press is made again once the sheet is ready, as a person does.
+ * `judge` says what the press came to; `levelClock` is given when the pair holds the guard clock.
+ *
+ * A held clock stands still, so it has to be moved on by the time the guard takes, and it is moved when the sheet is ready, never before: a click takes
+ * as long as the machine takes to deliver it, and main judges the press on the clock as it stood when it was moved, not as it stands when the press
+ * arrives. A guard that restarted after the sheet was seen ready is waited for the same way.
+ */
+async function pressLanded (page: Page, press: () => Promise<void>, options: { judge?: (page: Page) => Promise<PressResult>, levelClock?: (() => Promise<void>) | undefined } = {}): Promise<void> {
+  const { judge = pressResult, levelClock } = options
   for (let attempt = 0; attempt <= MAX_REPRESSES; attempt++) {
+    if (attempt > 0 || levelClock !== undefined) await page.waitForSelector(READY_SELECTOR, { timeout: READY_AGAIN_MS })
+    await levelClock?.()
     await watchGuard(page)
-    await pressConfirmOnce(page)
-    if (await pressResult(page) === 'taken') return
-    await page.waitForSelector('.cs[data-phase="ask"]:not(.arming)', { timeout: READY_AGAIN_MS })
+    await press()
+    if (await judge(page) === 'taken') return
   }
 }
 
@@ -372,14 +400,30 @@ async function firstPressTaken (seen: Promise<void>): Promise<void> {
 
 /**
  * Holds the guard clock of `app`'s sheets still, for a pair of presses: `held` is whether it stands still now, `taken` whether this call is what
- * stopped it, so that only the one that took the hold lets it go. Neither in a build that has no test hook, where the pair runs on the clock of the day.
+ * stopped it, so that only the one that took the hold lets it go, and `at` the time of the main process's clock when it stopped. Neither in a build that has no
+ * test hook, where the pair runs on the clock of the day.
  */
-async function holdForPair (app: App): Promise<{ held: boolean, taken: boolean }> {
+async function holdForPair (app: App): Promise<{ held: boolean, taken: boolean, at: number }> {
   return await app.evaluate(() => {
     const hook = (globalThis as unknown as { __orivonDevAskConfirmation?: Hook }).__orivonDevAskConfirmation
-    if (hook === undefined) return { held: false, taken: false }
-    return { held: true, taken: !hook.holdGuard(true) }
+    if (hook === undefined) return { held: false, taken: false, at: 0 }
+    return { held: true, taken: !hook.holdGuard(true), at: Date.now() }
   })
+}
+
+/**
+ * Lets a guard clock that a pair holds run, until the first press: moves it on by the time of the main process's clock that has passed since `since`,
+ * and answers the time it is level with. The sheet restarts its guard whenever it is laid out again (an Account's panel placed in it), and the page's guard
+ * runs on the clock of the day: a clock that stood still from the moment of the hold would never end a guard that restarted after it, or began less than a
+ * guard before it. The clock is moved by what has passed in main's own clock, so that it never stands ahead of the clock of the day, which would leave the
+ * guard of the sheet that waits for the Account (its Cancel) running past the page's once the clock is let go.
+ */
+async function levelGuardClock (app: App, since: number): Promise<number> {
+  return await app.evaluate((_electron, from) => {
+    const now = Date.now()
+    if (now > from) (globalThis as unknown as { __orivonDevAskConfirmation?: Hook }).__orivonDevAskConfirmation?.advanceGuard(now - from)
+    return Math.max(now, from)
+  }, since)
 }
 
 /**
@@ -388,18 +432,21 @@ async function holdForPair (app: App): Promise<{ held: boolean, taken: boolean }
  *
  * Without `between` the pair holds the clock of the sheet's app (`waitConfirm` knows it) for as long as the pair lasts, and the gap the
  * sheet measures between the two presses is BETWEEN_PRESSES_MS and nothing else. A clock the spec already holds is moved by that gap and left
- * held, as the spec had it: only a hold this call took is let go. On the clock of the day a loaded machine takes longer to
+ * held, as the spec had it: only a hold this call took is let go. A hold this call took stands still only from the first press on: until then it is moved on
+ * to the clock of the day whenever the sheet is ready for a press, so that a guard that restarts while the spec waits for it can end. On the clock of the day a loaded machine takes longer to
  * deliver a click than the sheet remembers a first press for (DOUBLE_PRESS_MS), so the second press would start a new pair and the sheet
  * would stay. The pause is still a wait of the clock, so that the held clock never stands ahead of the clock of the day when it is let go.
  */
 export async function pressConfirm (page: Page, between?: () => Promise<void>): Promise<void> {
   const app = between === undefined ? appOfSheet.get(page) : undefined
-  let hold = { held: false, taken: false }
+  let hold = { held: false, taken: false, at: 0 }
   try {
     const twice = await page.locator('.cs-confirm').evaluate((button) => /twice/.test(button.textContent ?? ''))
     if (twice && app !== undefined) hold = await holdForPair(app)
+    let levelled = hold.at
+    const levelClock = hold.taken && app !== undefined ? async () => { levelled = await levelGuardClock(app, levelled) } : undefined
     const watching = twice ? watchFirstPress(page) : undefined
-    await pressConfirmLanded(page)
+    await pressLanded(page, async () => { await pressConfirmOnce(page) }, { levelClock })
     if (watching !== undefined) {
       await firstPressTaken(watching)
       if (between !== undefined) {
@@ -408,7 +455,7 @@ export async function pressConfirm (page: Page, between?: () => Promise<void>): 
         await delay(BETWEEN_PRESSES_MS)
         if (hold.held && app !== undefined) await advanceGuard(app, BETWEEN_PRESSES_MS)
       }
-      await pressConfirmLanded(page)
+      await pressLanded(page, async () => { await pressConfirmOnce(page) })
     }
   } catch (error) {
     if (!gone(error)) throw error

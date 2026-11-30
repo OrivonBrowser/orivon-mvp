@@ -44,6 +44,20 @@ describe('settling a served origin', () => {
     expect(workerAnswersTrusted(ORIGIN, nextTick())).toBe(true)
   })
 
+  it('looks at the pages once more after every page has loaded again and before it clears, and stays unsettled when that look does not end', async () => {
+    beginSettling(ORIGIN)
+    const { deps, events } = harness([{ name: 'a' }, { name: 'b' }], { afterLoads: async (origin) => { events.push(`after-loads:${origin}`) } })
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(true)
+    expect(events.slice(1, 3).sort()).toEqual(['reload:a', 'reload:b'])
+    expect(events.slice(3)).toEqual([`after-loads:${ORIGIN}`, 'clear'])
+    resetSettlingForTests()
+    beginSettling(ORIGIN)
+    const stuck = harness([{ name: 'a' }], { afterLoads: async () => await new Promise<void>(() => {}) })
+    expect(await settleServedOrigin(ORIGIN, stuck.deps)).toBe(false)
+    expect(stuck.events).not.toContain('clear')
+    expect(isUnsettled(ORIGIN)).toBe(true)
+  })
+
   it('clears nothing, and trusts what committed while it ran, when no website page was open', async () => {
     beginSettling(ORIGIN)
     const during = nextTick()
