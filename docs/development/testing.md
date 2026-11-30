@@ -47,7 +47,7 @@ what it reads, so `test:changed` cannot follow one to it. It declares the paths 
 the start of the line, as a folder ending in `/` or a file, repo-relative and separated by spaces:
 
 ```ts
-// test:changed reads src/shim/ src/contracts/
+// test:changed reads src/broker/ src/contracts/
 ```
 
 A code file under one of those paths brings that test. Name every folder the test reads, and a file it reaches
