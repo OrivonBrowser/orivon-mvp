@@ -57,17 +57,24 @@ moves back to a checked source. An update is the same move between two builds.
 - An app in a partition of its own is cleared when its pin moves and settles by the same steps and the same code as where websites
   run, and there every page of the partition is the earlier build's until the settling has dealt with it, whatever moment its
   document committed (a document the earlier build answered during the first removal commits after the move).
-  A page at an `https:` address of the app is loaded again by the settling itself, since no update cover loads a tab there; any
-  other page (`about:blank`, a `blob:` address) is closed and never loaded, because a load of an initial empty document may load
-  nothing and a load of a `blob:` address may bring the earlier build's bytes back. After the loads the partition is looked at
-  once more, and a page that has turned to such an address meanwhile, or was made, is closed before the second removal; the mark
-  names the new build only after that. A serving that finds no mark removes in the partition too. There is no host to wait for
-  and no worker script to hold: the partition's handler answers every script from the pin, so a worker a stale page registers
-  after the move is the new build's script. Two things stay open, both *provisional*: a page the earlier build's page opens,
-  or scripts through a window it holds, after the settling has looked is not seen, so it can run the earlier build's code and
-  write Cache Storage after the mark, which is so where websites run too, and one rule for both (every page of the origin is
-  ended at once, before each is loaded) would settle it; and the app's documents keep their grants while the origin is
-  unsettled, because attribution there does not read the settling, which needs a hold on worker scripts there first.
+  The settling ends the renderer of every page of the partition first, all of them in one turn of the main process, each marked as
+  ended on purpose (no crash report, no problem note), so no page of the earlier build runs once the first page is loaded and none
+  can script a document another load has brought. It then waits until every renderer is gone, for at most 5 s (*provisional*),
+  because a load asked for while a renderer goes is lost with it and leaves the tab at the sad-tab card, and a page of the earlier
+  build still running could reach a page of the new one through a shared worker. A page at an `https:` address of the app is then
+  loaded again by the settling itself, since no update cover loads a tab there; any other page (`about:blank`, a `blob:` address) is
+  closed and never loaded, because a load of an initial empty document may load nothing and a load of a `blob:` address may bring
+  the earlier build's bytes back. After the loads the partition is looked at once more: a page that has turned to such an address
+  meanwhile is closed, and one made at an `https:` address of the app is ended and loaded like the rest, before the second removal;
+  the mark names the new build only after that. A person sees the tab's page go, the shell's page colour behind it for a moment,
+  then the new document load; no crashed mark and no sad-tab card appear. A serving that finds no mark removes
+  in the partition too. There is no host to wait for and no worker script to hold: the partition's handler answers every script
+  from the pin, so a worker a stale page registers after the move is the new build's script. Two things stay open, both
+  *provisional*: where websites run no page is ended, so a page the earlier build's page opens, or scripts through a window it
+  holds, after the settling has looked is not seen and can run the earlier build's code and write Cache Storage after the mark, and
+  ending every page before any is loaded, as a partition of its own does, would settle it there too; and the app's documents keep
+  their grants while the origin is unsettled, because attribution there does not read the settling, which needs a hold on worker
+  scripts there first.
 - A page restored from the back-forward cache is no case: Back made a new document each time (20 of 20 moves, with and without a
   worker), and the history spec fails if a later engine restores one.
 - A report says whether the removal ran (`[workers] ... removed`, and the note `workers-not-removed` when it failed) and whether

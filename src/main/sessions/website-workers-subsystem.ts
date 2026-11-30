@@ -136,7 +136,10 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
   const pages = (target: string): readonly WebContents[] => pagesOfOrigin(target).filter((page) => page.session === own && !isCarryPageUrl(page.getURL()))
   const dealt = new WeakSet<WebContents>()
   const gone = new WeakMap<WebContents, Promise<void>>()
+  /** What each ended page is dealt with as, by the address it showed when it was ended: a page that lost its renderer may show another. */
+  const loadsAgain = new WeakMap<WebContents, boolean>()
   const endAll = (found: readonly WebContents[]): void => {
+    for (const page of found) loadsAgain.set(page, isHttpsAddressOf(page.getURL(), origin))
     const allGone = Promise.all(found.map(endRenderer)).then(() => undefined)
     for (const page of found) {
       dealt.add(page)
@@ -145,7 +148,7 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
   }
   const dealWith = async (page: WebContents): Promise<void> => {
     await gone.get(page)
-    if (isHttpsAddressOf(page.getURL(), origin)) await reloadAndWait(page)
+    if (loadsAgain.get(page) ?? isHttpsAddressOf(page.getURL(), origin)) await reloadAndWait(page)
     else await closeAndWait(page)
   }
   return {

@@ -53,7 +53,7 @@ import { controlCallsOf, grantsOf, noteControlCalls, ownGrantsOf, pagesOfOrigin 
 import { callInPage, partitionPages, watchPartition } from './app-update-own-hostile-support.js'
 import { describePartition, expectNothingOfA, expectPageOf, holdAfterMark, strangePages } from './app-update-hostile-checks.js'
 import type { Check, Where } from './app-update-hostile-checks.js'
-import { endOneTab, readTabWatch, stateOf, watchTab } from './app-update-end-support.js'
+import { endOneTab, readPageWatch, readTabWatch, stateOf, watchPages, watchTab } from './app-update-end-support.js'
 import type { EndWay } from './app-update-end-support.js'
 
 const ORIGIN = 'https://own-update.orivon.test'
@@ -284,7 +284,10 @@ async function proveCase ({ label, writes, other, earlier, opens = [], shared = 
           check(`${label} ${moment} ${name}: the shared worker the page reached was made by build ${moment === 'installed' ? 'A' : 'B'}`, made === (moment === 'installed' ? 'A' : 'B'))
         }
         // A page that answers no reading: which of its own calls ends and which does not says why.
-        if (settled.reading === null) await describeSilence(app, address, `${label} ${moment} ${name}`)
+        if (settled.reading === null) {
+          console.log(`${label} ${moment} ${name} pages now: ${await pagesNow(app)}`)
+          await describeSilence(app, address, `${label} ${moment} ${name}`)
+        }
       }
       await where(ADDRESS, 'tab')
       if (other !== 'none' && moment !== 'after-restart') await where(POPUP, other)
@@ -326,6 +329,7 @@ async function proveCase ({ label, writes, other, earlier, opens = [], shared = 
       // The pin moves to build B: the call an install makes after it has written the new pin.
       await markDocuments(app, ADDRESS)
       const shownBefore = await stateOf(app, first.chrome, ADDRESS, TAB_TITLE)
+      await watchPages(app, ORIGIN)
       console.log(`${label} the tab as the shell shows it, from the pin's move: ${await watchTab(app, first.chrome, ADDRESS, TAB_TITLE)}`)
       if (hostile) console.log(`${label} the tab reads for the new build: ${await callInPage(app, ADDRESS, 'window.watchForNew ? window.watchForNew() : "no reader"')}`)
       const moved = await pinBuild(app, ORIGIN, siteOf('B', writes, earlier, shared))
@@ -340,6 +344,7 @@ async function proveCase ({ label, writes, other, earlier, opens = [], shared = 
       check(`${label}: the origin settled by itself`, settled)
       await delay(2_500)
       for (const line of await readTabWatch(app, first.chrome)) console.log(`${label} shell ${line}`)
+      for (const line of await readPageWatch(app)) console.log(`${label} pages ${line}`)
       const shownAfter = await stateOf(app, first.chrome, ADDRESS, TAB_TITLE)
       check(`${label}: 2.5 s after the mark the strip shows no crashed mark and no card is open`, shownAfter.crashed === false && !shownAfter.card)
       check(`${label}: 2.5 s after the mark the tab is dimmed no more than before the move and does not load`, shownAfter.backing === shownBefore.backing && !shownAfter.loading)

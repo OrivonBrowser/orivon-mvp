@@ -571,6 +571,25 @@ describe('an accepted update of an installed site', () => {
       expect(slow.gone).toBe(true)
     })
 
+    it('deals with a page by the address it showed when it was ended, whatever it shows once its renderer is gone', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const app = pageAt(`${APP}/popup`, true, nextTick(), own)
+      const blank = pageAt('about:blank', false, undefined, own)
+      seen.pages = [app, blank]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      seen.onEnd = (page) => { page.url = page === app ? 'about:blank' : `${APP}/` }
+      // The load brings the address back, as a load of a page of the app does.
+      seen.onReload = (page) => { page.url = `${APP}/popup` }
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      expect(seen.reloads).toHaveLength(1)
+      expect(app.destroyed).toBe(false)
+      expect(blank.destroyed).toBe(true)
+    })
+
     it('loads a page whose renderer does not go within the wait all the same, and leaves no mark of an end that did not come', async () => {
       seen.capable = false
       const { session: own } = partition()

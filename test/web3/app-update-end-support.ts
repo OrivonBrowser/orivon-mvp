@@ -5,6 +5,7 @@
 // record the same things over a stretch of a real run, as each one changes.
 import type { ElectronApplication, Page } from 'playwright'
 import { delay, popoverShown } from '../support/smoke-helpers.mjs'
+import { partitionFor } from '../../src/broker/grants/origin-hash.js'
 import { eventually } from './app-update-support.js'
 import { readAt } from './app-update-worker-support.js'
 
@@ -139,4 +140,37 @@ export async function readTabWatch (app: ElectronApplication, chrome: Page): Pro
   const strip = await chrome.evaluate(() => (window as unknown as { __crashedLog?: string[] }).__crashedLog ?? [])
   const at = (entry: string): number => Number(/^\+(\d+) ms/.exec(entry)?.[1] ?? 0)
   return [...main, ...strip].sort((a, b) => at(a) - at(b))
+}
+
+/**
+ * Starts recording, for every page that runs in the partition of `origin` (the ones there are and the ones made from now on), when it is
+ * made, loads, commits, fails to load, loses its renderer and is destroyed, with the milliseconds since this call.
+ */
+export async function watchPages (app: ElectronApplication, origin: string): Promise<void> {
+  const began = Date.now()
+  await app.evaluate(({ app: main, session, webContents }, { partition, from }) => {
+    const holder = globalThis as unknown as { __pageWatch?: string[] }
+    if (holder.__pageWatch !== undefined) return
+    const log: string[] = []
+    holder.__pageWatch = log
+    const own = session.fromPartition(partition)
+    const where = (contents: Electron.WebContents): string => { try { return contents.getURL() } catch { return 'destroyed' } }
+    const watch = (contents: Electron.WebContents): void => {
+      if (contents.session !== own) return
+      const id = contents.id
+      const note = (what: string): void => { log.push(`+${String(Date.now() - from)} ms wc=${String(id)} ${what} url=${where(contents)}`) }
+      for (const event of ['render-process-gone', 'did-start-loading', 'did-navigate', 'did-stop-loading', 'destroyed'] as const) contents.on(event as 'destroyed', () => { note(event) })
+      contents.on('did-fail-load', (_event, code, description) => { note(`did-fail-load ${String(code)} ${description}`) })
+    }
+    for (const contents of webContents.getAllWebContents()) watch(contents)
+    main.on('web-contents-created', (_event, contents) => {
+      if (contents.session === own) log.push(`+${String(Date.now() - from)} ms wc=${String(contents.id)} made type=${contents.getType()}`)
+      watch(contents)
+    })
+  }, { partition: partitionFor(origin), from: began })
+}
+
+/** The lines `watchPages` recorded, oldest first. */
+export async function readPageWatch (app: ElectronApplication): Promise<string[]> {
+  return await app.evaluate(() => (globalThis as unknown as { __pageWatch?: string[] }).__pageWatch ?? [])
 }
