@@ -351,7 +351,13 @@ first, measured by the shell when each press arrives (`src/main/shell/confirm-sh
 sheet stays up, which is right for a person and a flake for a spec on a loaded machine, where a click takes longer to arrive than that window is
 wide. A spec presses a pair with `pressConfirm` (`test/support/confirm-support.ts`), which holds the sheet's guard clock for the pair so the gap is
 the one the helper sets, and lets it go afterwards; a clock the spec already holds stays held, as the spec left it, and the helper moves it by the gap
-(the hook's `holdGuard` answers whether the clock was held before the call). A spec that wants another gap passes its own `between`. Never lengthen the wait or press again to get through.
+(the hook's `holdGuard` answers whether the clock was held before the call). A spec that wants another gap passes its own `between`.
+
+A held clock stands still, and the sheet's guard (`GUARD_MS` after the last time the sheet was laid out) is judged on it, so until the first press
+the helper moves the clock on by the time that passes in the shell's own clock, each time the sheet is ready for a press, and holds it still from
+the first press on. The sheet of an Account that draws its own panel restarts its guard when the panel is placed, a moment after a spec sees it ready, and
+the page drops, with no word, a click made while it dims; `pressConfirm` and `pressReject` therefore check that the click landed and press again once
+the sheet is ready, as a person does when the sheet dims. A spec never lengthens a wait to get through.
 
 ### Checking against real Chrome extensions
 
