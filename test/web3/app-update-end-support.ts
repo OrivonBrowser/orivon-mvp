@@ -154,13 +154,25 @@ export async function watchPages (app: ElectronApplication, origin: string): Pro
     const log: string[] = []
     holder.__pageWatch = log
     const own = session.fromPartition(partition)
-    const where = (contents: Electron.WebContents): string => { try { return contents.getURL() } catch { return 'destroyed' } }
     const watch = (contents: Electron.WebContents): void => {
       if (contents.session !== own) return
       const id = contents.id
-      const note = (what: string): void => { log.push(`+${String(Date.now() - from)} ms wc=${String(id)} ${what} url=${where(contents)}`) }
+      // The address the page showed last, kept for the moment it is destroyed and has none to say.
+      let last = ''
+      const where = (): string => {
+        try { last = contents.getURL() } catch { return `${last} (destroyed)` }
+        return last
+      }
+      const note = (what: string): void => { log.push(`+${String(Date.now() - from)} ms wc=${String(id)} ${what} url=${where()}`) }
       for (const event of ['render-process-gone', 'did-start-loading', 'did-navigate', 'did-stop-loading', 'destroyed'] as const) contents.on(event as 'destroyed', () => { note(event) })
       contents.on('did-fail-load', (_event, code, description) => { note(`did-fail-load ${String(code)} ${description}`) })
+      contents.on('did-start-navigation', (details) => { if (details.isMainFrame) note(`did-start-navigation to ${details.url}`) })
+      // Who closes the page: the first lines of the stack of the call, to tell the settling's close from any other.
+      const closeIt = contents.close.bind(contents)
+      contents.close = (options?: Electron.CloseOpts): void => {
+        note(`close() called by ${(new Error().stack ?? '').split('\n').slice(2, 6).map((frame) => frame.trim().replace(/\(.*[\\/]/, '(')).join(' < ')}`)
+        closeIt(options)
+      }
     }
     for (const contents of webContents.getAllWebContents()) watch(contents)
     main.on('web-contents-created', (_event, contents) => {
