@@ -59,7 +59,9 @@ moves back to a checked source. An update is the same move between two builds.
   document committed (a document the earlier build answered during the first removal commits after the move).
   The settling ends the renderer of every page of the partition first, all of them in one turn of the main process, each marked as
   ended on purpose (no crash report, no problem note), so no page of the earlier build runs once the first page is loaded and none
-  can script a document another load has brought. It then waits until every renderer is gone, for at most 5 s (*provisional*),
+  can script a document another load has brought. Before that it stops the scripts of every page from starting any more work and
+  waits 250 ms (*provisional*) for what they have under way: pages ended while they wrote Cache Storage were seen to leave the
+  removal of Cache Storage, and only that one, waiting for good, and the origin then stayed unsettled. It then waits until every renderer is gone, for at most 5 s (*provisional*),
   because a load asked for while a renderer goes is lost with it and leaves the tab at the sad-tab card, and a page of the earlier
   build still running could reach a page of the new one through a shared worker. A page at an `https:` address of the app is then
   loaded again by the settling itself, since no update cover loads a tab there; any other page (`about:blank`, a `blob:` address) is

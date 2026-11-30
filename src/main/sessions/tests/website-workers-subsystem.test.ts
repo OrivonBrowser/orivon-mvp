@@ -10,7 +10,7 @@ import type { App } from 'electron'
 // worker's answer counts. The loader restores pinned apps at start-up through the same preparer, so it must be registered before that
 // (`src/main/tests/subsystem-order.test.ts`).
 
-interface FakePage { id: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, loading: boolean, ending: boolean, gone: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, isLoading: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
+interface FakePage { id: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, loading: boolean, ending: boolean, gone: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, isLoading: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, debugger?: { isAttached: () => boolean, attach: (version: string) => void, sendCommand: (method: string, params: object) => Promise<object>, detach: () => void }, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
 
 const seen = vi.hoisted(() => ({
   preparer: undefined as undefined | ((appSession: unknown, origin: string, from: 'pin' | 'verifier', build?: string) => Promise<void>),
@@ -42,7 +42,13 @@ const seen = vi.hoisted(() => ({
   late: new Set<object>(),
   /** The pages a load was asked for while the renderer of an ended page was still going: a load the end takes with it, or one the earlier build's page could reach. */
   lost: [] as string[],
-  onEnd: undefined as undefined | ((page: FakePage) => void)
+  onEnd: undefined as undefined | ((page: FakePage) => void),
+  /** Whether a page made now has a debugger to stop its scripts with, and what happened to each page's, in order, with the moment of it. */
+  freezable: false,
+  order: [] as Array<{ what: string, at: number }>,
+  /** Pages whose debugger another client holds, and pages whose debugger refuses the command. */
+  held: new Set<object>(),
+  refuses: new Set<object>()
 }))
 
 vi.mock('electron', () => ({
@@ -113,6 +119,7 @@ let nextId = 100
 /** A page showing `url`; `session` is the session it runs in, which a partition's own pages share with the one its preparer was given. */
 function pageAt (url: string, ownDocument = false, committedAt: number | undefined = undefined, session: unknown = undefined): FakePage {
   const listeners = new Map<string, Set<() => void>>()
+  let attached = false
   const page: FakePage = {
     id: nextId++,
     url,
@@ -131,11 +138,26 @@ function pageAt (url: string, ownDocument = false, committedAt: number | undefin
     forcefullyCrashRenderer: () => {
       if (seen.failEnd.has(page)) throw new Error('no renderer to end')
       seen.ends.push({ url: page.url, turn: seen.turn, marked: seen.marks.includes(page.id) })
+      seen.order.push({ what: `end:${page.url}`, at: Date.now() })
       seen.onEnd?.(page)
       page.ending = true
       // The renderer goes a moment after it is asked to, and the event follows.
       if (!seen.never.has(page)) setTimeout(() => { page.gone = true; page.emit('render-process-gone') }, seen.late.has(page) ? 40 : 0)
     },
+    ...(seen.freezable
+      ? {
+          debugger: {
+            isAttached: () => attached || seen.held.has(page),
+            attach: () => { attached = true },
+            sendCommand: async () => {
+              if (seen.refuses.has(page)) throw new Error('refused')
+              seen.order.push({ what: `freeze:${page.url}`, at: Date.now() })
+              return {}
+            },
+            detach: () => { attached = false; seen.order.push({ what: `detach:${page.url}`, at: Date.now() }) }
+          }
+        }
+      : {}),
     close: () => { seen.events.push(`close:${page.url}`); page.destroyed = true; page.emit('destroyed') },
     on: (event, listener) => { listeners.set(event, (listeners.get(event) ?? new Set()).add(listener)) },
     removeListener: (event, listener) => { listeners.get(event)?.delete(listener) },
@@ -163,6 +185,10 @@ afterEach(() => {
   seen.late.clear()
   seen.lost = []
   seen.onEnd = undefined
+  seen.freezable = false
+  seen.order = []
+  seen.held.clear()
+  seen.refuses.clear()
   releaseWorkerScripts(APP)
   seen.events.length = 0
   seen.problems.length = 0
@@ -554,6 +580,48 @@ describe('an accepted update of an installed site', () => {
       expect(seen.ends.every((end) => end.marked)).toBe(true)
       expect(seen.marks.sort()).toEqual([tab.id, popup.id, blank.id, blob.id].sort())
       expect(seen.lost).toEqual([])
+    })
+
+    it('stops the scripts of every page of the partition first, gives what they have under way a moment to finish, and only then ends every renderer, letting the debugger go once it is gone', async () => {
+      seen.capable = false
+      seen.freezable = true
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const tab = pageAt(`${APP}/`, true, nextTick(), own)
+      const popup = pageAt(`${APP}/popup`, true, nextTick(), own)
+      seen.pages = [tab, popup]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      expect(seen.order.map((entry) => entry.what).slice(0, 2).sort()).toEqual([`freeze:${APP}/`, `freeze:${APP}/popup`])
+      expect(seen.order.map((entry) => entry.what).slice(2, 4).sort()).toEqual([`end:${APP}/`, `end:${APP}/popup`])
+      expect(seen.order.map((entry) => entry.what).slice(4).sort()).toEqual([`detach:${APP}/`, `detach:${APP}/popup`])
+      const lastFreeze = Math.max(...seen.order.filter((entry) => entry.what.startsWith('freeze:')).map((entry) => entry.at))
+      const firstEnd = Math.min(...seen.order.filter((entry) => entry.what.startsWith('end:')).map((entry) => entry.at))
+      expect(firstEnd - lastFreeze).toBeGreaterThanOrEqual(200)
+      expect(new Set(seen.ends.map((end) => end.turn)).size).toBe(1)
+    })
+
+    it('ends a page whose scripts cannot be stopped all the same, and lets go only of a debugger it took itself', async () => {
+      seen.capable = false
+      seen.freezable = true
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const taken = pageAt(`${APP}/taken`, true, nextTick(), own)
+      const refusing = pageAt(`${APP}/refusing`, true, nextTick(), own)
+      const plain = pageAt(`${APP}/plain`, true, nextTick(), own)
+      seen.held.add(taken)
+      seen.refuses.add(refusing)
+      seen.pages = [taken, refusing, plain]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      expect(seen.ends.map((end) => end.url).sort()).toEqual([`${APP}/plain`, `${APP}/refusing`, `${APP}/taken`])
+      expect(seen.order.filter((entry) => entry.what.startsWith('freeze:')).map((entry) => entry.what)).toEqual([`freeze:${APP}/plain`])
+      expect(seen.order.filter((entry) => entry.what.startsWith('detach:')).map((entry) => entry.what).sort()).toEqual([`detach:${APP}/plain`, `detach:${APP}/refusing`])
+      expect(seen.reloads.sort()).toEqual([`${APP}/plain`, `${APP}/refusing`, `${APP}/taken`])
     })
 
     it('loads no page until the renderer of every page it ended is gone, one that is slow to go included', async () => {

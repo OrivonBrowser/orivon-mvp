@@ -104,6 +104,46 @@ async function showsFirstDocument (page: WebContents): Promise<void> {
   })
 }
 
+/**
+ * How long the pages of an app that is to be ended are given, once their scripts are stopped, to finish what they have under way.
+ * A renderer ended while it is writing Cache Storage can leave the removal of Cache Storage waiting for that write for good, and an
+ * origin that cannot be cleared stays unsettled. Provisional: a field report of a removal that stays stuck would settle it.
+ */
+const DRAIN_MS = 250
+
+/** How long stopping the scripts of a page may take before the page is ended all the same. */
+const STOP_SCRIPTS_MS = 500
+
+/**
+ * Stops `page`'s scripts from starting any more work (its timers and its events), so that nothing new is written while what it has
+ * under way finishes, and returns the way to let the debugger go. A page whose scripts cannot be stopped (its debugger is taken, it
+ * refuses, it is gone) is left as it is: it is ended all the same.
+ */
+async function stopScripts (page: WebContents): Promise<(() => void) | undefined> {
+  try {
+    if (page.isDestroyed() || page.isCrashed() || page.debugger.isAttached()) return undefined
+    page.debugger.attach('1.3')
+  } catch {
+    return undefined
+  }
+  const letGo = (): void => {
+    try { page.debugger.detach() } catch { /* a page whose renderer is gone has no debugger to let go */ }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      page.debugger.sendCommand('Emulation.setScriptExecutionDisabled', { value: true }),
+      new Promise<never>((_resolve, reject) => { timer = setTimeout(() => { reject(new Error('stopping the scripts took too long')) }, STOP_SCRIPTS_MS) })
+    ])
+  } catch {
+    letGo()
+    return undefined
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+  return letGo
+}
+
 /** How long a page may take to lose its renderer once it is ended before it is dealt with all the same. Provisional: a field report of a renderer that takes longer would settle it. */
 const RENDERER_GONE_MS = 5_000
 
@@ -139,8 +179,9 @@ function endRenderer (page: WebContents): Promise<void> {
 /**
  * What the settling does for an app in a partition of its own, where nothing tells a page of the earlier build from a page of the new
  * one: every page of the partition's session is the earlier build's until the settling has dealt with it, whatever moment its document
- * committed. The renderer of every page is ended first, all of them in one turn, so no code of the earlier build runs when the first
- * page is loaded: a page keeps running until its own new document commits, and could script a document another load has just brought.
+ * committed. The renderer of every page is ended first, all of them in one turn after their scripts were stopped and given a moment to
+ * finish what they have under way, so no code of the earlier build runs when the first page is loaded: a page keeps running until its
+ * own new document commits, and could script a document another load has just brought.
  * Then, once the renderer of every one of them is gone, a page that shows an `https:` address of the app is loaded again (a load asked
  * for sooner is lost with the renderer, and a page of the earlier build still running could be reached by the new one, through a shared
  * worker it made, for one). A page that shows any other address (`about:blank`, a `blob:` address) is closed and never loaded: a load of an initial empty document may load nothing, and a load of a `blob:` address may bring
@@ -160,7 +201,12 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
   const loadsAgain = new WeakMap<WebContents, boolean>()
   const endAll = (found: readonly WebContents[]): void => {
     for (const page of found) loadsAgain.set(page, isHttpsAddressOf(page.getURL(), origin))
-    const allGone = Promise.all(found.map(endRenderer)).then(() => undefined)
+    const allGone = (async (): Promise<void> => {
+      const letGo = await Promise.all(found.map(stopScripts))
+      if (letGo.some((release) => release !== undefined)) await new Promise<void>((resolve) => { setTimeout(resolve, DRAIN_MS) })
+      await Promise.all(found.map(endRenderer))
+      for (const release of letGo) release?.()
+    })()
     for (const page of found) {
       dealt.add(page)
       gone.set(page, allGone)
