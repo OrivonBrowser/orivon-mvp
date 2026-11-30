@@ -1,8 +1,9 @@
-// Ends the pages of an app's earlier build the way the shell ends a renderer on purpose, and deals with each once it is gone. Both ways an
-// app runs use it: in a partition of its own the settling ends every page of the partition (`./website-workers-subsystem.ts`), and where
-// websites run the pages of the origin are ended in the turn the new build is about to be served. A page keeps running until its own new
-// document commits, so one that is not ended could open or script a page a load has just brought, or write Cache Storage after it was
-// removed. Tied to Electron: it drives a page's debugger, renderer and loads.
+// Ends the pages an app replaces (its earlier build, or the website that answered at its address) the way the shell ends a renderer on
+// purpose, and deals with each once it is gone. Both ways an app runs use it: in a partition of its own the settling ends every page of the
+// partition (`./website-workers-subsystem.ts`), and where websites run the pages of the origin are ended in the turn the app is about to be
+// served, whether its pin moved or it is served for the first time. A page keeps running until its own new document commits, so one that is
+// not ended could open or script a page a load has just brought, or write Cache Storage after it was removed. Tied to Electron: it drives
+// a page's debugger, renderer and loads.
 
 import type { WebContents } from 'electron'
 import { isCarryPageUrl } from '../../loader/electron/carry-page.js'
@@ -176,8 +177,9 @@ async function bounded (work: Promise<unknown>, ms: number): Promise<void> {
 }
 
 /**
- * Where websites run, the pin of `origin` moved: ends every page of the earlier build before the new build is served, and returns the
- * pages it ended and a line for the log. The pages are those that show an address of the origin and every page whose main frame runs
+ * Where websites run, `origin` is about to be served to replace what was there (`replaced` says what: the earlier build, when the pin moved,
+ * or the website of that address, at a first serving): ends every page of it before the app is served, and returns the pages it ended and a
+ * line for the log. The pages are those that show an address of the origin and every page whose main frame runs
  * in a renderer process that is ended with them (an `about:blank` popup, a window of a sibling subdomain): a process takes every page
  * it hosts with it, so each is ended on purpose too, and dealt with once the renderers are gone, by the address it showed:
  * - a page at an `https:` address of the origin is left for whoever loads the tabs (the update's cover) and the settling, since a load
@@ -185,10 +187,12 @@ async function bounded (work: Promise<unknown>, ms: number): Promise<void> {
  * - a page at an `https:` address of another origin is loaded again, since it did nothing to deserve the end;
  * - any other (`about:blank`, a `blob:` address) is closed: a load of an initial empty document may load nothing, and a load of a
  *   `blob:` address may bring the earlier build's bytes again.
- * The storage carry's hidden page and the page a first visit is sending in are the shell's own and are not ended. Resolves once every
- * renderer is gone (a renderer that does not go within `RENDERER_GONE_MS` is let be), so that nothing is loaded into a page still going.
+ * The storage carry's hidden page is the shell's own and is not ended. Nor is the page a first visit is sending in: it is on screen, and
+ * the visit loads it itself only after the grants are applied and the host is told, so a renderer ended now would leave it a crashed tab
+ * with the sad-tab card for that long; the settling waits for the visit's load instead. Resolves once every renderer is gone (a renderer
+ * that does not go within `RENDERER_GONE_MS` is let be), so that nothing is loaded into a page still going.
  */
-export async function endEarlierPages (origin: string, isEntering: (page: WebContents) => boolean): Promise<{ readonly ended: WeakSet<WebContents>, readonly note: string }> {
+export async function endEarlierPages (origin: string, isEntering: (page: WebContents) => boolean, replaced: string): Promise<{ readonly ended: WeakSet<WebContents>, readonly note: string }> {
   const shells = (page: WebContents): boolean => isCarryPageUrl(page.getURL()) || isEntering(page)
   const ofOrigin = pagesOfOrigin(origin).filter((page) => !shells(page))
   const processes = new Set<number>()
@@ -207,6 +211,6 @@ export async function endEarlierPages (origin: string, isEntering: (page: WebCon
   for (const page of elsewhere) reloadAndWait(page).catch((error: unknown) => { console.error('[workers] a page of another origin could not be loaded again after its renderer was ended with the earlier build\'s:', error) })
   return {
     ended: new WeakSet(ended),
-    note: `the renderer of ${String(ended.length)} page(s) of the earlier build was ended (${String(sharing.length)} shared a renderer process with one of them: ${String(elsewhere.length)} of another origin loaded again, ${String(closes.length)} closed)`
+    note: `the renderer of ${String(ended.length)} page(s) of ${replaced} was ended (${String(sharing.length)} shared a renderer process with one of them: ${String(elsewhere.length)} of another origin loaded again, ${String(closes.length)} closed)`
   }
 }
