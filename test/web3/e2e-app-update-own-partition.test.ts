@@ -10,6 +10,10 @@
 // from, every 50 ms and when it is hidden. P3: as P2, and a second page of build A, opened from the tab with `window.open`, stays open
 // through the move. P3b: as P3 with the second page in a tab the shell opened.
 //
+// G1 to G3 read what a page's grants call answers in each kind of page of the origin (the typed tab, a second tab, a page a script
+// opened), with no update: G1 an app with no worker and no page that writes, G2 the same typed at its second document, G3 as P2. Each
+// page is read with the session it runs in and the call the broker's handler received from it.
+//
 // Under the driver a service worker that answers pages can stay parked before it loads its script, and the tab it answers then waits
 // on the loading screen for as long as the browser runs (test/README.md section A driven launch holds service workers). So every launch
 // here asks for the worker watcher with `resumeWorkers: true`. A start of the browser is made once: one that shows no tab at the address
@@ -20,10 +24,12 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { workerWatchNotes } from '../support/resume-workers.mjs'
+import { updateApp } from '../apps/app-update/site.mjs'
 import { workerApp } from '../apps/app-update/worker-site.mjs'
 import { eventually, markDocuments, marksAt, openTab, profileOf } from './app-update-support.js'
 import { clearedMarkOf, describeReading, evalAt, markNote, pagesNow, pinnedBuildOf, pinnedVersionOf, readAt, reloadFirstTab, sessionOf, settledReading, tabsAt } from './app-update-worker-support.js'
 import { openFromPage, pinBuild } from './app-update-own-support.js'
+import { controlCallsOf, grantsOf, noteControlCalls, pagesOfOrigin } from './app-update-own-grants-support.js'
 
 const ORIGIN = 'https://own-update.orivon.test'
 const ADDRESS = `${ORIGIN}/`
@@ -56,10 +62,10 @@ async function launchOn (profile: string | undefined): Promise<Awaited<ReturnTyp
 }
 
 /** Types the address and waits for a tab at it, once: `opened` is false when none showed it within `OPENS_BUDGET_MS`, and `line` says what the pages and the worker watcher were doing then. */
-async function showAddress (label: string, { app, chrome }: Awaited<ReturnType<typeof launchShell>>): Promise<{ opened: boolean, line: string }> {
-  await clickAddressBarRetrying(chrome, ADDRESS)
+async function showAddress (label: string, { app, chrome }: Awaited<ReturnType<typeof launchShell>>, address = ADDRESS): Promise<{ opened: boolean, line: string }> {
+  await clickAddressBarRetrying(chrome, address)
   const began = Date.now()
-  const opened = await eventually(async () => await tabsAt(app, ADDRESS) > 0, OPENS_BUDGET_MS)
+  const opened = await eventually(async () => await tabsAt(app, address) > 0, OPENS_BUDGET_MS)
   const seconds = String(Math.round((Date.now() - began) / 1000))
   const watched = workerWatchNotes(app)
   const line = `${label} start: ${opened ? 'the address opened' : 'nothing opened'} after ${seconds} s${opened ? '' : `: ${await pagesNow(app)}; the worker watcher: ${watched.length === 0 ? 'nothing' : watched.join(' | ')}`}`
@@ -86,9 +92,71 @@ async function describeLife (app: ElectronApplication, address: string, what: st
     ['a timer of 200 ms', 'new Promise((resolve) => { setTimeout(() => { resolve("ended") }, 200) })'],
     ['window.orivon', 'typeof window.orivon + " " + typeof (window.orivon && window.orivon.app)'],
     ['the opener', 'window.opener === null ? "none" : "kept"'],
-    ['the grants call', 'window.orivon.app.grants().then((grants) => grants.map((grant) => grant.capability).join(","), (error) => "rejected " + (error && error.code))']
+    ['the grants call', 'window.orivon.app.grants().then((grants) => grants.map((grant) => grant.capability).join(","), (error) => "rejected " + (error && error.code) + " " + (error && error.message))']
   ]
   for (const [name, code] of probes) console.log(`${what} alive, ${name}: ${await evalAt(app, address, code, 5_000)}`)
+}
+
+const callsPrinted = new WeakMap<ElectronApplication, number>()
+
+/** Every page of the origin as the main process sees it, what its grants call answers, and the control calls the broker's handler received since the last time. */
+async function describePages (app: ElectronApplication, what: string): Promise<void> {
+  for (const page of await pagesOfOrigin(app, ORIGIN)) console.log(`${what} page ${page.line} | grants call: ${await grantsOf(app, page.id)}`)
+  const calls = await controlCallsOf(app)
+  for (const call of calls.slice(callsPrinted.get(app) ?? 0)) console.log(`${what} control call ${call}`)
+  callsPrinted.set(app, calls.length)
+}
+
+/** Opens one more page of the origin, in a tab the shell opens or by a script of the first tab, and says what it is once it has loaded: the address it shows, its session and what its grants call answered. */
+async function openAndRead (app: ElectronApplication, label: string, first: string, how: 'tab' | 'popup', target: string): Promise<void> {
+  const known = new Set((await pagesOfOrigin(app, ORIGIN)).map((page) => page.id))
+  if (how === 'tab') await openTab(app, target)
+  else await openFromPage(app, first, target)
+  let found: number | undefined
+  const shown = await eventually(async () => {
+    found = (await pagesOfOrigin(app, ORIGIN)).find((page) => !known.has(page.id) && page.url === target)?.id
+    return found !== undefined
+  }, 30_000)
+  console.log(`${label} a ${how} at ${target}: ${shown ? 'shown' : 'not shown'}`)
+  if (!shown || found === undefined) return
+  const id = found
+  await eventually(async () => (await grantsOf(app, id)).includes(' complete '), 20_000)
+  await describePages(app, `${label} a ${how} at ${target}`)
+}
+
+/** An app with no worker and no page that writes. */
+const plainSite = (): Record<string, string> => updateApp({ version: '1.0.0', build: 'A', net: true })
+
+/** One page of each kind in a browser that is not updated: the typed tab, a second tab and a page a script opened, at the address typed and at the origin's other document. */
+async function proveGrants (label: string, site: Record<string, string>, first: string): Promise<void> {
+  const other = first === ADDRESS ? POPUP : ADDRESS
+  await runPhase(`app-update-own-partition-${label}`, async (check) => {
+    let running: ElectronApplication | undefined
+    try {
+      const launched = await launchOn(undefined)
+      running = launched.app
+      const app = launched.app
+      const served = await pinBuild(app, ORIGIN, site)
+      check('the build is pinned and served in its own partition', served.granted && served.registered)
+      console.log(`${label} control calls: ${await noteControlCalls(app, ORIGIN)}`)
+      const opens = await showAddress(`${label} first`, launched, first)
+      if (!opens.opened) {
+        check(`${label}: the browser showed the address`, false, opens.line)
+        return
+      }
+      await eventually(async () => (await pagesOfOrigin(app, ORIGIN)).some((page) => page.url === first), 30_000)
+      const firstPage = (await pagesOfOrigin(app, ORIGIN)).find((page) => page.url === first)
+      if (firstPage !== undefined) await eventually(async () => (await grantsOf(app, firstPage.id)).includes(' complete '), 20_000)
+      await describePages(app, `${label} the typed tab at ${first}`)
+      await openAndRead(app, label, first, 'tab', first)
+      await openAndRead(app, label, first, 'popup', first)
+      await openAndRead(app, label, first, 'popup', other)
+      await openAndRead(app, label, first, 'tab', other)
+      check(`${label}: every page was read`, true)
+    } finally {
+      if (running !== undefined) await closeElectronApp(running).catch(() => undefined)
+    }
+  })
 }
 
 /** One case: build A is served in the partition of its own, its pin moves to build B, and the readings are taken at each moment. */
@@ -115,6 +183,7 @@ async function proveCase ({ label, writes, other }: (typeof CASES)[number]): Pro
       // Nothing is pinned at the origin yet, so the build is pinned and served before the address is typed.
       const served = await pinBuild(app, ORIGIN, siteOf('A', writes))
       check('build A is pinned and served in its own partition', served.granted && served.registered)
+      console.log(`${label} control calls: ${await noteControlCalls(app, ORIGIN)}`)
       const opens = await showAddress(`${label} first`, first)
       if (!opens.opened) {
         check(`${label}: the browser showed the address with build A pinned`, false, opens.line)
@@ -134,6 +203,7 @@ async function proveCase ({ label, writes, other }: (typeof CASES)[number]): Pro
         check('a second page of build A is open', await eventually(async () => (await readAt(app, POPUP))?.ran === 'A', 30_000))
         await describeLife(app, POPUP, `${label} the second page`)
       }
+      await describePages(app, `${label} installed`)
       await record(app, 'installed')
       const profile = profileOf(app)
 
@@ -142,6 +212,7 @@ async function proveCase ({ label, writes, other }: (typeof CASES)[number]): Pro
       const moved = await pinBuild(app, ORIGIN, siteOf('B', writes))
       check('the pin moved to build B', moved.granted && moved.registered && pinnedVersionOf(app, ORIGIN) === '1.0.1')
       await record(app, 'after-yes')
+      await describePages(app, `${label} after-yes`)
 
       await reloadFirstTab(app)
       check('the reload loaded a new document', await eventually(async () => (await marksAt(app, ADDRESS)).join() === 'false', 30_000))
@@ -171,3 +242,6 @@ it('P1: an app in a partition of its own, its pin moved to another build, one ta
 it('P2: as P1, the earlier build\'s page keeps writing into the cache its worker answers from', async () => { await proveCase(CASES[1]) }, TEST_TIMEOUT_MS)
 it('P3: as P2, and a second page of the earlier build, opened from the tab with window.open, stays open', async () => { await proveCase(CASES[2]) }, TEST_TIMEOUT_MS)
 it('P3b: as P2, and a second page of the earlier build stays open in a tab', async () => { await proveCase(CASES[3]) }, TEST_TIMEOUT_MS)
+it('G1: no worker and no page that writes: a second tab and a page a script opened, at the typed address and at the other document', async () => { await proveGrants('G1', plainSite(), ADDRESS) }, TEST_TIMEOUT_MS)
+it('G2: as G1, the first tab typed at the second document', async () => { await proveGrants('G2', plainSite(), POPUP) }, TEST_TIMEOUT_MS)
+it('G3: as P2, with no update', async () => { await proveGrants('G3', siteOf('A', true), ADDRESS) }, TEST_TIMEOUT_MS)
