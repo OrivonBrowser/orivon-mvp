@@ -22,15 +22,17 @@ function setup (rows: IntegrationEntry[], answer: (principal: string) => Promise
   const revoked = new Map<string, string>()
   const calls: Array<{ principal: string, fn: string }> = []
   const strike = vi.fn()
+  const lines: string[] = []
   let clock = 0
   const deps: InstalledAccountsDeps = {
     entries: () => rows,
     revocationOf: (entry) => revoked.get(entry.id),
     callFor: (principal) => async (fn) => { calls.push({ principal, fn }); return await answer(principal) },
     strike,
-    now: () => clock
+    now: () => clock,
+    log: (line) => { lines.push(line) }
   }
-  return { accounts: createInstalledAccounts(deps), rows, revoked, calls, strike, advance: (ms: number) => { clock += ms } }
+  return { accounts: createInstalledAccounts(deps), rows, revoked, calls, strike, lines, advance: (ms: number) => { clock += ms } }
 }
 
 beforeEach(() => { vi.useFakeTimers() })
@@ -199,7 +201,7 @@ describe('an installed Account whose first list failed, while a site\'s question
   const listReads = (calls: ReadonlyArray<{ fn: string }>): number => calls.filter((call) => call.fn === 'accountList').length
 
   it('reads a first list that failed again, and tells the question once the read answers', async () => {
-    const { accounts, calls } = failing(1)
+    const { accounts, calls, lines } = failing(1)
     const followed = vi.fn()
     const permanent = vi.fn()
     accounts.onChange(permanent)
@@ -211,6 +213,7 @@ describe('an installed Account whose first list failed, while a site\'s question
     expect(listReads(calls)).toBe(2)
     expect(followed).toHaveBeenCalledTimes(1)
     expect(permanent).toHaveBeenCalledTimes(1)
+    expect(lines.map((line) => line.replace(/^\[wallet\] [^ ]+ /, ''))).toEqual(['its first list failed: the host could not be started', 'its first list is read again (1 of 2) for the question that is open'])
     expect(await provider.accountList()).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
     expect(listReads(calls), 'a list that answered is read again by use alone').toBe(2)
@@ -263,12 +266,13 @@ describe('an installed Account whose first list failed, while a site\'s question
   })
 
   it('reads a failed list again at most MAX_REREADS times for one question, and again for the next', async () => {
-    const { accounts, calls } = failing(Infinity)
+    const { accounts, calls, lines } = failing(Infinity)
     const stop = accounts.follow(() => {})
     const provider = accounts.sources()[0]!.provider
     expect(await provider.accountList()).toEqual([])
     await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
     expect(listReads(calls)).toBe(1 + MAX_REREADS)
+    expect(lines.at(-1)).toContain('and is not read again')
     stop()
     stop()
     await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)

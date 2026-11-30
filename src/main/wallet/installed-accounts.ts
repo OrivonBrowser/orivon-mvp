@@ -41,6 +41,8 @@ export interface InstalledAccountsDeps {
   /** The first key each Account answered, held across a new provider for it and across runs. Without it each provider holds its own, in memory. */
   readonly pins?: AccountKeyPins
   readonly now?: () => number
+  /** Where a line goes that says why an Account was read again, or why it was left out of a question; the report that the person sends has it. */
+  readonly log?: (line: string) => void
 }
 
 export interface InstalledAccounts {
@@ -80,6 +82,11 @@ interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire'> 
 /** Whether a call failed by running to its deadline, as the router says it (`timeout`), which counts against the Account. */
 const ranOut = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'timeout'
 
+const reasonOf = (error: unknown): string => {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
+  return typeof code === 'string' ? code : error instanceof Error ? error.message.slice(0, 80) : 'no reason given'
+}
+
 /** What tells the signature of a list apart from another: the accounts there and whether each can be used now. */
 const signatureOf = (list: readonly AccountSummary[]): string => list.map((summary) => `${summary.id}:${summary.state}`).join('\n')
 
@@ -92,7 +99,7 @@ const signatureOf = (list: readonly AccountSummary[]): string => list.map((summa
  * the reads keep running out of time), by a timer of its own, since nothing else calls for the list while the question waits. `watch` starts that for a failure that came before the question
  * did, `unwatch` ends it.
  */
-function listed (provider: AccountProvider, now: () => number, changed: () => void, following: () => boolean): Listed {
+function listed (provider: AccountProvider, now: () => number, changed: () => void, following: () => boolean, log: (line: string) => void): Listed {
   let last: { readonly at: number, readonly value: readonly AccountSummary[] } | undefined
   let failedAt: number | undefined
   let pending: Promise<void> | undefined
@@ -117,6 +124,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
       // A read that is on its way (a use asked for one meanwhile) is the one to wait for; its end reads again if it fails.
       if (retired || last !== undefined || pending !== undefined || !following()) return
       rereads += 1
+      log(`its first list is read again (${String(rereads)} of ${String(MAX_REREADS)}) for the question that is open`)
       void read() // orivon:floating-ok -- read handles both outcomes of the list call
     }, LIST_TTL_MS)
     rereadAt.unref()
@@ -137,6 +145,7 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
         if (last === undefined) {
           failedAt = now()
           if (ranOut(error)) missed += 1
+          if (following()) log(`its first list failed: ${reasonOf(error)}${rereads >= MAX_REREADS || missed >= STRIKE_LIMIT - 1 ? ', and is not read again' : ''}`)
         } else last = { at: now(), value: last.value }
       }
     ).finally(() => {
@@ -214,7 +223,7 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
       strike: (reason) => { deps.strike(principal, reason) },
       ...(deps.pins === undefined ? {} : { pins: scopedPins(deps.pins, principal) })
     })
-    const { list, ...parts } = listed(made, now, changed, () => following > 0)
+    const { list, ...parts } = listed(made, now, changed, () => following > 0, (line) => { deps.log?.(`[wallet] ${principal}: ${line}`) })
     const provider: AccountProvider = { ...made, accountList: list }
     kept.set(principal, { hash: row.declarationHash, provider, ...parts })
     return provider
@@ -282,7 +291,8 @@ export function installedAccountsOf (ctx: SubsystemContext): InstalledAccounts {
     revocationOf: (entry) => integrations.revocationOf(entry),
     callFor: (principal) => accountCallOf(standards.router, principal),
     strike: (principal, reason) => { ctx.integrationHost?.lifetime.strike(principal, 'malformed', reason) },
-    pins: accountKeyPinsOf(ctx)
+    pins: accountKeyPinsOf(ctx),
+    log: (line) => { console.warn(line) }
   })
   made.set(ctx, accounts)
   return accounts
