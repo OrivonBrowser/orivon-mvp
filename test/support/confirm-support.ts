@@ -284,6 +284,65 @@ export async function pressConfirmOnce (page: Page): Promise<void> {
   await page.locator('.cs-confirm').click({ timeout: 10_000 })
 }
 
+/** The most times a press that a guarding sheet dropped is made again, and how long the sheet may take to be ready for each. */
+const MAX_REPRESSES = 5
+const READY_AGAIN_MS = 10_000
+/** How long a press may take to show a result on the page: a sheet that shows none is taken to have taken the press, as it was before presses were checked. */
+const PRESS_RESULT_MS = 3_000
+
+/** What a press of Confirm came to on the page: the sheet took it, or its guard dropped it. */
+type PressResult = 'taken' | 'dropped'
+
+/**
+ * Starts recording, on the page, whether the next click lands while the sheet's guard runs. The sheet's page drops such a click without a word,
+ * and the guard starts over whenever the sheet is laid out again (an Account's panel placed in it, a move of the window), at a moment no spec can
+ * foresee: a click that comes after the spec saw the sheet ready can still land in a guard that began after. A person who sees the sheet dim presses again.
+ */
+async function watchGuard (page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const seen = window as unknown as { __csGuardWatch?: { arming: boolean | undefined } }
+    seen.__csGuardWatch = { arming: undefined }
+    const watch = seen.__csGuardWatch
+    document.addEventListener('click', () => { watch.arming = document.querySelector('.cs.arming') !== null }, { capture: true, once: true })
+  })
+}
+
+/** What the click that `watchGuard` watched came to: dropped by the guard of the click's moment, dropped by main's (the sheet was re-armed after the press began its way: the page dims again with the phase unchanged), or taken. */
+async function pressResult (page: Page): Promise<PressResult> {
+  const result = await page.evaluate((limit: number) => new Promise<string>((resolve) => {
+    const watch = (window as unknown as { __csGuardWatch?: { arming: boolean | undefined } }).__csGuardWatch
+    const verdict = (): string | undefined => {
+      const sheet = document.querySelector<HTMLElement>('.cs')
+      if (sheet === null) return 'taken'
+      if (watch?.arming === true) return 'dropped'
+      if (sheet.dataset['phase'] !== 'ask' || document.querySelector('.cs-confirm.pressed') !== null) return 'taken'
+      return sheet.classList.contains('arming') ? 'dropped' : undefined
+    }
+    const now = verdict()
+    if (now !== undefined) { resolve(now); return }
+    const timer = setTimeout(() => { observer.disconnect(); resolve('taken') }, limit)
+    const observer = new MutationObserver(() => {
+      const next = verdict()
+      if (next === undefined) return
+      clearTimeout(timer)
+      observer.disconnect()
+      resolve(next)
+    })
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-phase'], childList: true, subtree: true })
+  }), PRESS_RESULT_MS)
+  return result === 'dropped' ? 'dropped' : 'taken'
+}
+
+/** One press of Confirm that a guarding sheet may have dropped: when it did, the press is made again once the sheet is ready, as a person does. */
+async function pressConfirmLanded (page: Page): Promise<void> {
+  for (let attempt = 0; attempt <= MAX_REPRESSES; attempt++) {
+    await watchGuard(page)
+    await pressConfirmOnce(page)
+    if (await pressResult(page) === 'taken') return
+    await page.waitForSelector('.cs[data-phase="ask"]:not(.arming)', { timeout: READY_AGAIN_MS })
+  }
+}
+
 /**
  * Resolves once the sheet has shown that it took a first press (Confirm reads `pressed`). The sheet shows it for DOUBLE_PRESS_MS of the
  * page's own clock and a loaded machine can take longer than that to return from the click, so the watch is set before the click and
@@ -340,7 +399,7 @@ export async function pressConfirm (page: Page, between?: () => Promise<void>): 
     const twice = await page.locator('.cs-confirm').evaluate((button) => /twice/.test(button.textContent ?? ''))
     if (twice && app !== undefined) hold = await holdForPair(app)
     const watching = twice ? watchFirstPress(page) : undefined
-    await pressConfirmOnce(page)
+    await pressConfirmLanded(page)
     if (watching !== undefined) {
       await firstPressTaken(watching)
       if (between !== undefined) {
@@ -349,7 +408,7 @@ export async function pressConfirm (page: Page, between?: () => Promise<void>): 
         await delay(BETWEEN_PRESSES_MS)
         if (hold.held && app !== undefined) await advanceGuard(app, BETWEEN_PRESSES_MS)
       }
-      await pressConfirmOnce(page)
+      await pressConfirmLanded(page)
     }
   } catch (error) {
     if (!gone(error)) throw error
