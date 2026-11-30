@@ -10,7 +10,7 @@ import type { App } from 'electron'
 // worker's answer counts. The loader restores pinned apps at start-up through the same preparer, so it must be registered before that
 // (`src/main/tests/subsystem-order.test.ts`).
 
-interface FakePage { url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, isDestroyed: () => boolean, getURL: () => string, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
+interface FakePage { id: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
 
 const seen = vi.hoisted(() => ({
   preparer: undefined as undefined | ((appSession: unknown, origin: string, from: 'pin' | 'verifier', build?: string) => Promise<void>),
@@ -30,7 +30,13 @@ const seen = vi.hoisted(() => ({
   /** What a page's load does to it before its new document commits: a page that turns to another address while it loads. */
   onReload: undefined as undefined | ((page: FakePage) => void),
   problems: [] as Array<{ area: string, code?: string, summary: string }>,
-  onClear: undefined as undefined | ((origin: string) => void)
+  onClear: undefined as undefined | ((origin: string) => void),
+  /** The renderers ended, with the turn each was ended in (`turn` counts the microtask checkpoints a ticker has passed) and whether it was marked as ended on purpose first. */
+  ends: [] as Array<{ url: string, turn: number, marked: boolean }>,
+  turn: 0,
+  marks: [] as number[],
+  failEnd: new Set<object>(),
+  onEnd: undefined as undefined | ((page: FakePage) => void)
 }))
 
 vi.mock('electron', () => ({
@@ -43,6 +49,10 @@ vi.mock('../../../loader/electron/serve.js', () => ({
   beforeAppSessionServes: (preparer: typeof seen.preparer) => { seen.preparer = preparer },
   afterAppSessionServes: (listener: typeof seen.afterServes) => { seen.afterServes = listener },
   onAppOriginRetired: (listener: (origin: string) => void) => { seen.retired = listener }
+}))
+vi.mock('../../diagnostics/crash-lookup.js', () => ({
+  markEndedOnPurpose: (id: number) => { seen.marks.push(id) },
+  takeEndedOnPurpose: (id: number) => { const at = seen.marks.indexOf(id); if (at >= 0) seen.marks.splice(at, 1); return at >= 0 }
 }))
 vi.mock('../../../loader/electron/carry-page.js', () => ({ isCarryPageUrl: (url: string) => seen.carry.has(url) }))
 vi.mock('../../../loader/electron/app-partitions.js', () => ({
@@ -91,17 +101,27 @@ const ctx = (privateSession = false, userData = '/nonexistent/orivon-test-profil
   return made
 }
 
+let nextId = 100
+
 /** A page showing `url`; `session` is the session it runs in, which a partition's own pages share with the one its preparer was given. */
 function pageAt (url: string, ownDocument = false, committedAt: number | undefined = undefined, session: unknown = undefined): FakePage {
   const listeners = new Map<string, Set<() => void>>()
   const page: FakePage = {
+    id: nextId++,
     url,
     ownDocument,
     committedAt,
     session,
     destroyed: false,
+    crashed: false,
     isDestroyed: () => page.destroyed,
+    isCrashed: () => page.crashed,
     getURL: () => page.url,
+    forcefullyCrashRenderer: () => {
+      if (seen.failEnd.has(page)) throw new Error('no renderer to end')
+      seen.ends.push({ url: page.url, turn: seen.turn, marked: seen.marks.includes(page.id) })
+      seen.onEnd?.(page)
+    },
     close: () => { seen.events.push(`close:${page.url}`); page.destroyed = true; page.emit('destroyed') },
     on: (event, listener) => { listeners.set(event, (listeners.get(event) ?? new Set()).add(listener)) },
     removeListener: (event, listener) => { listeners.get(event)?.delete(listener) },
@@ -121,6 +141,11 @@ afterEach(() => {
   seen.reloads = []
   seen.stuck.clear()
   seen.onReload = undefined
+  seen.ends = []
+  seen.marks = []
+  seen.turn = 0
+  seen.failEnd.clear()
+  seen.onEnd = undefined
   releaseWorkerScripts(APP)
   seen.events.length = 0
   seen.problems.length = 0
@@ -356,6 +381,20 @@ describe('an accepted update of an installed site', () => {
     expect(seen.problems[0]?.summary).not.toMatch(/:\/\//)
   })
 
+  it('ends no page where websites run: a website page and a page of the earlier build are loaded again and neither is ended', async () => {
+    await websiteWorkersSubsystem.afterReady?.(ctx(true))
+    await seen.preparer?.({}, APP, 'pin', 'A')
+    const earlier = pageAt(`${APP}/`, true, nextTick())
+    const website = pageAt(`${APP}/site`)
+    seen.pages = [earlier, website]
+    await seen.preparer?.({}, APP, 'pin', 'B')
+    seen.settle?.(APP)
+    await vi.waitFor(() => { expect(workerAnswersTrusted(APP, nextTick())).toBe(true) })
+    expect(seen.reloads.sort()).toEqual([`${APP}/`, `${APP}/site`])
+    expect(seen.ends).toEqual([])
+    expect(seen.marks).toEqual([])
+  })
+
   describe('where the site runs in a partition of its own', () => {
     /** The session the shell hands a preparer for the app's partition, with the call that removes from it. */
     const partition = (): { session: { id: string, clearStorageData: (options: { origin: string }) => Promise<void> }, clear: ReturnType<typeof vi.fn> } => {
@@ -468,6 +507,80 @@ describe('an accepted update of an installed site', () => {
       expect(seen.events.at(-1)).toBe(`forget:${APP}:own`)
     })
 
+    /** Counts the microtask checkpoints from now on: two ends that no wait came between see the same number. */
+    const countTurns = (): void => {
+      let left = 60
+      const tick = (): void => { seen.turn += 1; left -= 1; if (left > 0) queueMicrotask(tick) }
+      queueMicrotask(tick)
+    }
+
+    it('ends the renderer of every page of the partition in one turn, each marked as ended on purpose first, before it loads or closes any', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const tab = pageAt(`${APP}/`, true, nextTick(), own)
+      const popup = pageAt(`${APP}/popup`, true, nextTick(), own)
+      const blank = pageAt('about:blank', false, undefined, own)
+      const blob = pageAt('blob:https://kept.eth/6f1c', false, nextTick(), own)
+      seen.pages = [tab, popup, blank, blob]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      seen.events.length = 0
+      seen.onEnd = (page) => { seen.events.push(`end:${page.url}`) }
+      countTurns()
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      expect(seen.events.slice(0, 4).sort()).toEqual(['end:about:blank', 'end:blob:https://kept.eth/6f1c', `end:${APP}/`, `end:${APP}/popup`])
+      expect(seen.events.slice(4).filter((event) => event.startsWith('end:'))).toEqual([])
+      expect(seen.events.slice(4).sort()).toEqual(['close:about:blank', 'close:blob:https://kept.eth/6f1c', `forget:${APP}:own`, `reload:${APP}/`, `reload:${APP}/popup`].sort())
+      expect(new Set(seen.ends.map((end) => end.turn)).size).toBe(1)
+      expect(seen.ends.every((end) => end.marked)).toBe(true)
+      expect(seen.marks.sort()).toEqual([tab.id, popup.id, blank.id, blob.id].sort())
+    })
+
+    it('skips a page whose renderer is gone and one that is destroyed, and a page that cannot be ended, without failing the attempt, and deals with each as before', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const live = pageAt(`${APP}/live`, true, nextTick(), own)
+      const gone = pageAt(`${APP}/gone`, true, nextTick(), own)
+      gone.crashed = true
+      const stubborn = pageAt(`${APP}/stubborn`, true, nextTick(), own)
+      seen.failEnd.add(stubborn)
+      const destroyed = pageAt(`${APP}/destroyed`, true, nextTick(), own)
+      destroyed.destroyed = true
+      seen.pages = [live, gone, stubborn, destroyed]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      expect(seen.ends.map((end) => end.url)).toEqual([`${APP}/live`])
+      expect(seen.marks).toEqual([live.id])
+      expect(seen.reloads.sort()).toEqual([`${APP}/gone`, `${APP}/live`, `${APP}/stubborn`])
+      expect(seen.problems).toEqual([])
+    })
+
+    it('ends and loads a page made at an address of the app while the loads ran, before it removes, and ends it together with any other made then', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const one = pageAt(`${APP}/one`, true, nextTick(), own)
+      seen.pages = [one]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      seen.onReload = (page) => {
+        if (page === one) seen.pages = [...seen.pages, pageAt(`${APP}/made`, true, nextTick(), own), pageAt(`${APP}/made-too`, true, nextTick(), own)]
+      }
+      seen.onEnd = (page) => { seen.events.push(`end:${page.url}`) }
+      seen.events.length = 0
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      expect(seen.events.slice(0, 2)).toEqual([`end:${APP}/one`, `reload:${APP}/one`])
+      expect(seen.events.slice(2, 4).sort()).toEqual([`end:${APP}/made`, `end:${APP}/made-too`])
+      expect(seen.events.slice(4).sort()).toEqual([`forget:${APP}:own`, `reload:${APP}/made`, `reload:${APP}/made-too`].sort())
+      expect(seen.events.at(-1)).toBe(`forget:${APP}:own`)
+    })
+
     it('leaves the storage carry\'s hidden page, though its document is from before the move, and a page of another session, whatever address it shows', async () => {
       seen.capable = false
       const { session: own } = partition()
@@ -484,6 +597,8 @@ describe('an accepted update of an installed site', () => {
       await settled()
       expect(seen.events).toEqual([`forget:${APP}:own`])
       expect(elsewhere.destroyed).toBe(false)
+      expect(seen.ends).toEqual([])
+      expect(seen.marks).toEqual([])
     })
 
     it('stays unsettled, removes no second time and notes it for the report when a page of the earlier build does not load again', async () => {

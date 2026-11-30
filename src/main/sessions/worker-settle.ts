@@ -6,6 +6,8 @@
 //      HTTP cache or by a worker, before the host knew), and the page a first visit is sending in shows the shell's document;
 //      when the pin moved to another build, every page that shows a document of the earlier one shows a new document too, loaded
 //      by whoever moves the tabs (the update's cover) and by the settling itself for a page no tab shows; where the caller gives
+//      `endPages`, what runs in every page about to load is ended first, in the turn the loads start, since a page keeps running
+//      until its own new document commits and could script a document another load has just brought; where it gives
 //      `afterLoads`, the pages are looked at once more when every load has ended, since a page can change address or be made while
 //      the others load;
 //   3. when a website's page was open at any time since the serving began, or the pin moved, the origin's service workers and
@@ -132,6 +134,8 @@ export interface SettleDeps<Page> {
   readonly renew: (page: Page, since: number) => Promise<void>
   /** Resolves once the page shows a document the shell answered, or is gone. */
   readonly becameOwn: (page: Page) => Promise<void>
+  /** Ends what runs in each page of `pages`, all of them in one call with no wait between, in the turn the attempt starts its loads and before the first of them starts: a page of the earlier build runs on until its own new document commits, and can script a page a load has just brought. `pages` is every page the attempt loads. Absent: nothing is ended. */
+  readonly endPages?: (pages: readonly Page[]) => void
   /** Looks at the origin's pages once more after every load has ended and before the removal: a page that turned to another address while the others loaded, or that was made meanwhile, was never loaded. Resolves once what it found is dealt with. Absent: nothing is looked at again. */
   readonly afterLoads?: (origin: string) => Promise<void>
   /** Removes the origin's service workers and Cache Storage in every session a website at the origin ran in. */
@@ -188,6 +192,7 @@ export async function settleServedOrigin<Page> (origin: string, deps: SettleDeps
     const { website, earlier } = look()
     const movedAt = held.movedAt
     const since = movedAt ?? held.began
+    deps.endPages?.([...website, ...earlier])
     await Promise.all([
       ...website.map(async (page) => {
         if (deps.isEntering(page)) await within(deps.becameOwn(page), deps.limits.enteringMs, 'the page being sent in showing the shell\'s document')

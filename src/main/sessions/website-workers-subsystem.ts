@@ -4,7 +4,8 @@
 // told, the pages of the earlier version or website load again, what they could have written goes), and only then does a worker's
 // answer count as the app's. An app in a partition of its own has that partition cleared when its pin moves and settles by the same
 // steps, with no host to tell and no update cover: every page of the partition is the earlier build's until the settling has dealt with
-// it, and it loads each one that shows an address of the app and closes every other, so no page of the earlier build is left running.
+// it. It ends the renderer of every page at once, then loads each one that shows an address of the app and closes every other, so no
+// page of the earlier build is left running, and none can script a page the loads bring.
 
 import { rmSync } from 'node:fs'
 import { session } from 'electron'
@@ -16,6 +17,7 @@ import { isCarryPageUrl } from '../../loader/electron/carry-page.js'
 import { afterAppSessionServes, beforeAppSessionServes, onAppOriginRetired } from '../../loader/electron/serve.js'
 import { forgetUncheckedAnswers } from '../../loader/electron/unchecked-answers.js'
 import { couldRunAsWebsite, hasOwnPartition, runsAsWebsite } from '../shell/app-session.js'
+import { markEndedOnPurpose, takeEndedOnPurpose } from '../diagnostics/crash-lookup.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { pagesOfOrigin } from '../app-setup/pages-of-origin.js'
 import type { Profile } from '../route/site-partition.js'
@@ -84,18 +86,39 @@ function isHttpsAddressOf (address: string, origin: string): boolean {
   }
 }
 
+/** Ends the renderer of `page` as the shell ends one on purpose, so it is no crash to report. A page whose renderer is already gone is left to the load that follows. */
+function endRenderer (page: WebContents): void {
+  if (page.isDestroyed() || page.isCrashed()) return
+  markEndedOnPurpose(page.id)
+  try {
+    page.forcefullyCrashRenderer()
+  } catch {
+    takeEndedOnPurpose(page.id)
+  }
+}
+
 /**
  * What the settling does for an app in a partition of its own, where nothing tells a page of the earlier build from a page of the new
  * one: every page of the partition's session is the earlier build's until the settling has dealt with it, whatever moment its document
- * committed. A page that shows an `https:` address of the app is loaded again. A page that shows any other address (`about:blank`, a
- * `blob:` address) is closed and never loaded: a load of an initial empty document may load nothing, and a load of a `blob:` address
- * may bring the earlier build's bytes again. Once the loads have ended the partition is looked at again, since a page may have turned to
- * another address while they ran, or been made. The pages are found by the session, not by the address they show. The storage carry's
- * hidden page is the shell's own and is left alone, and so is a page of another session that shows the app's address, which holds
- * nothing of the partition's.
+ * committed. The renderer of every page is ended first, all of them in one turn, so no code of the earlier build runs when the first
+ * page is loaded: a page keeps running until its own new document commits, and could script a document another load has just brought.
+ * Then a page that shows an `https:` address of the app is loaded again. A page that shows any other address (`about:blank`, a `blob:`
+ * address) is closed and never loaded: a load of an initial empty document may load nothing, and a load of a `blob:` address may bring
+ * the earlier build's bytes again. Once the loads have ended the partition is looked at again, since a page may have turned to another
+ * address while they ran, or been made, a window a renderer asked for as it was ended included: one that shows an `https:` address of
+ * the app is ended and loaded like the rest, any other is closed. The pages are found by the session, not by the address they show. The
+ * storage carry's hidden page is the shell's own and is left alone, and so is a page of another session that shows the app's address,
+ * which holds nothing of the partition's.
  */
-function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleDeps<WebContents>, 'hostKnows' | 'pagesOf' | 'isOwnDocument' | 'reload' | 'renew' | 'afterLoads'>> {
+function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleDeps<WebContents>, 'hostKnows' | 'pagesOf' | 'isOwnDocument' | 'reload' | 'renew' | 'endPages' | 'afterLoads'>> {
   const pages = (target: string): readonly WebContents[] => pagesOfOrigin(target).filter((page) => page.session === own && !isCarryPageUrl(page.getURL()))
+  const dealt = new WeakSet<WebContents>()
+  const endAll = (found: readonly WebContents[]): void => {
+    for (const page of found) {
+      dealt.add(page)
+      endRenderer(page)
+    }
+  }
   const dealWith = async (page: WebContents): Promise<void> => {
     if (isHttpsAddressOf(page.getURL(), origin)) await reloadAndWait(page)
     else await closeAndWait(page)
@@ -107,7 +130,13 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
     isOwnDocument: () => false,
     reload: dealWith,
     renew: dealWith,
-    afterLoads: async () => { await Promise.all(pages(origin).filter((page) => !isHttpsAddressOf(page.getURL(), origin)).map(closeAndWait)) }
+    endPages: endAll,
+    afterLoads: async () => {
+      const found = pages(origin)
+      const made = found.filter((page) => isHttpsAddressOf(page.getURL(), origin) && !dealt.has(page))
+      endAll(made)
+      await Promise.all([...found.filter((page) => !isHttpsAddressOf(page.getURL(), origin)).map(closeAndWait), ...made.map(reloadAndWait)])
+    }
   }
 }
 
@@ -154,7 +183,7 @@ export const websiteWorkersSubsystem: Subsystem = {
 
     const settleOnce = async (origin: string): Promise<boolean> => {
       const own = ownSessions.get(origin)
-      const steps: Pick<SettleDeps<WebContents>, 'hostKnows' | 'pagesOf' | 'isOwnDocument' | 'reload' | 'renew' | 'afterLoads'> = own !== undefined
+      const steps: Pick<SettleDeps<WebContents>, 'hostKnows' | 'pagesOf' | 'isOwnDocument' | 'reload' | 'renew' | 'endPages' | 'afterLoads'> = own !== undefined
         ? ownPartitionSteps(origin, own)
         : {
             hostKnows: servedKnownToHost,
