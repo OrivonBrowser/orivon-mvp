@@ -10,7 +10,7 @@ vi.mock('./smoke-helpers.mjs', async (original) => ({ ...await original<object>(
 
 const { holdGuardClock, advanceGuardClock } = await import('../../src/main/shell/confirm-sheet/confirm-sheet-overlay.js')
 const { createConfirmGate } = await import('../../src/main/shell/confirm-sheet/confirm-gate.js')
-const { pressConfirm, waitConfirm } = await import('./confirm-support.js')
+const { pressConfirm, pressReject, waitConfirm } = await import('./confirm-support.js')
 
 interface Hook { holdGuard: (held: boolean) => boolean, advanceGuard: (ms: number) => void }
 const slot = globalThis as unknown as { __orivonDevAskConfirmation?: Hook }
@@ -97,6 +97,56 @@ describe('pressConfirm on a sheet whose guard may drop a press', () => {
   it('gives up after a few presses a sheet that always drops them, and leaves the spec to say what it expected', async () => {
     const { page, clicks } = guardingSheet(Array.from({ length: 20 }, () => 'dropped'))
     await pressConfirm(page)
+    expect(clicks.n).toBe(6)
+  })
+})
+
+/** A sheet that closes when Reject is taken: its page says, for each click made, whether it landed in the guard (`drops`), and is gone once the sheet closed. */
+function rejectingSheet (drops: boolean[], closed = false): { page: Page, clicks: { n: number }, ready: string[], read: { n: number } } {
+  const clicks = { n: 0 }
+  const read = { n: 0 }
+  const ready: string[] = []
+  const page = {
+    url: () => 'overlay=confirm-sheet',
+    isClosed: () => false,
+    waitForSelector: async (selector: string) => { ready.push(selector) },
+    // The click's watch is set by a body that listens; the read of what the click came to is the other one.
+    evaluate: async (body: unknown) => {
+      if (String(body).includes('addEventListener')) return undefined
+      read.n++
+      if (closed) throw new Error('page.evaluate: Target page, context or browser has been closed')
+      return drops.shift() === true
+    },
+    locator: () => ({ evaluate: async () => false, click: async () => { clicks.n++ } })
+  } as unknown as Page
+  return { page, clicks, ready, read }
+}
+
+describe('pressReject on a sheet whose guard may drop a click', () => {
+  it('presses again, once the sheet is ready, when the click landed in the guard', async () => {
+    const { page, clicks, ready } = rejectingSheet([true, true, false])
+    await pressReject(page)
+    expect(clicks.n).toBe(3)
+    expect(ready).toEqual(['.cs[data-phase="ask"]:not(.arming)', '.cs[data-phase="ask"]:not(.arming)'])
+  })
+
+  it('presses once, and reads the page once, when the click landed after the guard: a press that is taken leaves nothing on the page to wait for', async () => {
+    const { page, clicks, ready, read } = rejectingSheet([false])
+    await pressReject(page)
+    expect(clicks.n).toBe(1)
+    expect(read.n).toBe(1)
+    expect(ready).toEqual([])
+  })
+
+  it('leaves a sheet that closed under the press alone', async () => {
+    const { page, clicks } = rejectingSheet([], true)
+    await pressReject(page)
+    expect(clicks.n).toBe(1)
+  })
+
+  it('gives up after a few presses a sheet that always drops them, and leaves the spec to say what it expected', async () => {
+    const { page, clicks } = rejectingSheet(Array.from({ length: 20 }, () => true))
+    await pressReject(page)
     expect(clicks.n).toBe(6)
   })
 })
