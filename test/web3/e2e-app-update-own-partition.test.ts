@@ -243,8 +243,13 @@ async function proveCase ({ label, writes, other }: (typeof CASES)[number]): Pro
       const moved = await pinBuild(app, ORIGIN, siteOf('B', writes))
       check('the pin moved to build B', moved.granted && moved.registered && pinnedVersionOf(app, ORIGIN) === '1.0.1')
       // The mark names the pin's build only once every page of build A has loaded again and the partition was cleared a second time.
-      check(`${label}: the origin settled by itself`, await eventually(() => markNote(clearedMarkOf(app, ORIGIN), pinnedBuildOf(app, ORIGIN)) === 'pin', SETTLE_BUDGET_MS))
-      check(`${label}: the settling loaded the tab of build A again`, await eventually(async () => (await marksAt(app, ADDRESS)).join() === 'false', 30_000))
+      const movedAt = Date.now()
+      const tabLoaded = await eventually(async () => (await marksAt(app, ADDRESS)).join() === 'false', 30_000)
+      const tabAfterMs = Date.now() - movedAt
+      const settled = await eventually(() => markNote(clearedMarkOf(app, ORIGIN), pinnedBuildOf(app, ORIGIN)) === 'pin', SETTLE_BUDGET_MS)
+      console.log(`${label} after the pin moved: the tab showed a new document after ${String(tabAfterMs)} ms, the origin settled after ${String(Date.now() - movedAt)} ms`)
+      check(`${label}: the settling loaded the tab of build A again`, tabLoaded)
+      check(`${label}: the origin settled by itself`, settled)
       await record(app, 'after-yes')
       await describePages(app, `${label} after-yes`)
 
