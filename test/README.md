@@ -39,7 +39,7 @@ runs a real upstream app.
 | `telemetry/` | What usage statistics send and when: a real send of both reports to a loopback ingest, and nothing sent without consent or after it is withdrawn |
 | `window/` | Launch and start-up, profiles, windows, menus, overlays, shortcuts and theme |
 | `qa/` | The QA machinery proving itself: the layout audit, visual states, the failure-evidence bundle, journeys |
-| [`support/`](support/) | The shared harness: `launch-electron.mjs` (with `profile-seeds.mjs`, what it writes into a fresh profile, and `launch-env.mjs`, what a launch may do to the machine, and `process-table.mjs`, the process list of each system), `smoke-helpers.mjs`, `e2e-helpers.ts`, the `qa-*` files, `question-support.ts`, `web3sites-support.ts` (open a site's row in Settings, Web3sites), `unpacked-support.ts` (a site folder made on disk, the hash and ids the developer kit prints for it, the Unpacked view opened and a card read, the Developer switch turned on), `pickable-dir.ts` (the scratch folder for a file a spec picks or drops, never `os.tmpdir()`, which a run may place under a system folder the picker refuses), `series-chain-fixture.ts` (a small Ethereum chain on loopback whose state a spec scripts: nonces per sender, a transaction held out of every block until `release()`, a foreign one that takes a nonce, receipts with status 0 for data marked as reverting, and calls whose answer changes when a step is mined; its tests are in `tests/`), and the unit tests of the teardown, the process lists, the chrome-ready waits, `evaluateInShowing` and the backing-colour read of `qa-visual.ts`; [`virtual-hid/`](support/virtual-hid/README.md), a virtual USB HID device made through Docker and `/dev/uhid`; [`speculos/`](support/speculos/README.md), a Ledger Nano X in software (Speculos behind a virtual device with Ledger's ids); [`devnets/`](support/devnets/README.md), a local Ethereum node (anvil) made through Docker |
+| [`support/`](support/) | The shared harness: `launch-electron.mjs` (with `profile-seeds.mjs`, what it writes into a fresh profile, and `launch-env.mjs`, what a launch may do to the machine, and `process-table.mjs`, the process list of each system), `smoke-helpers.mjs`, `e2e-helpers.ts`, the `qa-*` files, `question-support.ts`, `web3sites-support.ts` (open a site's row in Settings, Web3sites), `unpacked-support.ts` (a site folder made on disk, the hash and ids the developer kit prints for it, the Unpacked view opened and a card read, the Developer switch turned on), `resume-workers.mjs` (the watcher that sets a driven browser's service workers running) and `undriven-shell.ts` (a shell started with no driver), `pickable-dir.ts` (the scratch folder for a file a spec picks or drops, never `os.tmpdir()`, which a run may place under a system folder the picker refuses), `series-chain-fixture.ts` (a small Ethereum chain on loopback whose state a spec scripts: nonces per sender, a transaction held out of every block until `release()`, a foreign one that takes a nonce, receipts with status 0 for data marked as reverting, and calls whose answer changes when a step is mined; its tests are in `tests/`), and the unit tests of the teardown, the process lists, the chrome-ready waits, `evaluateInShowing` and the backing-colour read of `qa-visual.ts`; [`virtual-hid/`](support/virtual-hid/README.md), a virtual USB HID device made through Docker and `/dev/uhid`; [`speculos/`](support/speculos/README.md), a Ledger Nano X in software (Speculos behind a virtual device with Ledger's ids); [`devnets/`](support/devnets/README.md), a local Ethereum node (anvil) made through Docker |
 | [`apps/`](apps/), `fixtures/` | The apps and static pages the specs serve |
 
 `impact-map.json` says which of these areas a changed file reaches, and `spec-weights.json` how long each spec
@@ -103,6 +103,19 @@ after them, which is longer than vitest's 10 s default; a hook that needs more p
 `support/launch-electron-teardown.test.ts` unit-tests all of this against plain `node` child processes,
 never a real Electron launch -- see its own header for exactly what that approach can and cannot
 prove.
+
+## A driven launch holds service workers, and a watcher lets them go
+
+Playwright's Electron driver asks the browser to hold every new worker until it has looked at it, and then tells the worker to run. A
+service worker it does not set running stays parked before it loads its script, and a tab whose navigation that worker answers (the
+worker of a precaching site, installed at a `.eth` name) waits for it as long as the browser runs: the loading screen reads "Page in
+progress", the tab has no address, and nothing in the product is stuck. A browser that nothing drives never holds a worker.
+`launchElectron()` therefore starts a second client of the same browser (`support/resume-workers.mjs`, which reads the debugging
+port from the profile), which attaches to each service worker a site registered, tells it to run until it has parsed its script, and
+lets go; `closeElectron()` stops it, and `workerWatchNotes(app)` says what it did, for a spec that prints what a start did.
+`support/undriven-shell.ts` starts the shell with no driver at all (the address on the command line, the main process's own
+inspector for reads), for a spec that must know what the browser does by itself; `web3/e2e-eth-installed-worker-start.test.ts`
+starts an installed site both ways and counts the starts that show it.
 
 ## Failure evidence and visual QA
 
