@@ -186,3 +186,24 @@ export async function watchPages (app: ElectronApplication, origin: string): Pro
 export async function readPageWatch (app: ElectronApplication): Promise<string[]> {
   return await app.evaluate(() => (globalThis as unknown as { __pageWatch?: string[] }).__pageWatch ?? [])
 }
+
+/**
+ * What the partition's service workers and Cache Storage are doing when the origin has not settled: the workers that run, the
+ * processes, and whether each of the two removals ends by itself on its own within 8 s. Run once, after the settling has had its time.
+ */
+export async function diagnoseUnsettled (app: ElectronApplication, origin: string): Promise<string[]> {
+  return await app.evaluate(async ({ app: main, session }, { partition, target }) => {
+    const own = session.fromPartition(partition)
+    const lines: string[] = []
+    const race = async (what: string, work: Promise<unknown>): Promise<void> => {
+      const began = Date.now()
+      const result = await Promise.race([work.then(() => 'ended', (error: unknown) => `failed: ${String(error)}`), new Promise<string>((resolve) => { setTimeout(() => { resolve('no end') }, 8_000) })])
+      lines.push(`${what}: ${result} after ${String(Date.now() - began)} ms`)
+    }
+    lines.push(`running workers: ${JSON.stringify(Object.values(own.serviceWorkers.getAllRunning()).map((worker) => ({ script: worker.scriptUrl, process: worker.renderProcessId, version: worker.versionId })))}`)
+    lines.push(`processes: ${JSON.stringify(main.getAppMetrics().map((metric) => `${String(metric.pid)} ${metric.type}${metric.name === undefined ? '' : ` ${metric.name}`}`))}`)
+    await race('removing Cache Storage alone', own.clearStorageData({ origin: target, storages: ['cachestorage'] }))
+    await race('removing service workers alone', own.clearStorageData({ origin: target, storages: ['serviceworkers'] }))
+    return lines
+  }, { partition: partitionFor(origin), target: origin })
+}

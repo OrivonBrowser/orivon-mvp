@@ -53,7 +53,7 @@ import { controlCallsOf, grantsOf, noteControlCalls, ownGrantsOf, pagesOfOrigin 
 import { callInPage, partitionPages, watchPartition } from './app-update-own-hostile-support.js'
 import { describePartition, expectNothingOfA, expectPageOf, holdAfterMark, strangePages } from './app-update-hostile-checks.js'
 import type { Check, Where } from './app-update-hostile-checks.js'
-import { endOneTab, readPageWatch, readTabWatch, stateOf, watchPages, watchTab } from './app-update-end-support.js'
+import { diagnoseUnsettled, endOneTab, readPageWatch, readTabWatch, stateOf, watchPages, watchTab } from './app-update-end-support.js'
 import type { EndWay } from './app-update-end-support.js'
 
 const ORIGIN = 'https://own-update.orivon.test'
@@ -342,6 +342,7 @@ async function proveCase ({ label, writes, other, earlier, opens = [], shared = 
       console.log(`${label} after the pin moved: the tab showed a new document after ${String(tabAfterMs)} ms, the origin settled after ${String(Date.now() - movedAt)} ms`)
       check(`${label}: the settling loaded the tab of build A again`, tabLoaded)
       check(`${label}: the origin settled by itself`, settled)
+      if (!settled) for (const line of await diagnoseUnsettled(app, ORIGIN)) console.log(`${label} unsettled: ${line}`)
       await delay(2_500)
       for (const line of await readTabWatch(app, first.chrome)) console.log(`${label} shell ${line}`)
       for (const line of await readPageWatch(app)) console.log(`${label} pages ${line}`)
