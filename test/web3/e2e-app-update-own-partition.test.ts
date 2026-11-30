@@ -84,12 +84,12 @@ type Check = (name: string, ok: boolean, detail?: string) => void
 function expectPageOf (check: Check, tag: string, reading: Reading, build: 'A' | 'B'): void {
   check(`${tag}: the page shows build ${build}`, reading.page === build && reading.ran === build)
   check(`${tag}: the page holds the grants of the build it shows`, reading.grants === 'granted:https.connect')
-  check(`${tag}: what the app kept in its storage is still there`, reading.kept === 'A/A')
 }
 
 /** What an update must leave once the origin has settled: nothing of build A in a page, a cache or a registration. */
 function expectNothingOfA (check: Check, tag: string, reading: Reading): void {
   expectPageOf(check, tag, reading, 'B')
+  check(`${tag}: what the app kept in its storage is still there`, reading.kept === 'A/A')
   const workers = [reading.controller, reading.active, reading.waiting, reading.installing]
   check(`${tag}: no cache holds an entry of build A`, !reading.held.includes('A') && workers.every((worker) => !(worker?.held ?? []).includes('A')))
   check(`${tag}: no registration is build A's`, workers.every((worker) => worker === null || worker.build !== 'A'))
