@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { areaOf, areasOf, decide, packShards, selectImpacted, tokensFor, weightOf } from '../select-e2e.mjs'
+import { areaOf, areasOf, decide, onlyShimMoved, packShards, selectImpacted, tokensFor, weightOf } from '../select-e2e.mjs'
 
 const SPECS = [
   'test/app-behaviours/e2e-app-broker-rules.test.ts',
@@ -82,6 +82,31 @@ describe('selectImpacted', () => {
     expect(selectImpacted({ ...base, changed: [] }).mode).toBe('none')
     expect(selectImpacted({ ...base, changed: ['something/new.ts'] })).toMatchObject({ mode: 'full', files: SPECS })
     expect(selectImpacted({ ...base, changed: ['src/main/history/a.ts', 'src/main/index.ts'] }).mode).toBe('full')
+  })
+})
+
+describe('a new version of the Node shim', () => {
+  const manifest = (devDependencies: object, extra: object = {}): string => JSON.stringify({ name: 'app', ...extra, devDependencies })
+  const core = ['test/app-loading/e2e-served-csp.test.ts', 'test/capabilities/e2e-fetch-routing.test.ts', 'test/node-runtime/e2e-sqlite.test.ts', 'test/qa/e2e-qa-adversarial.test.ts', 'test/sites/e2e-site-info.test.ts']
+
+  it('is told from any other change to package.json by what else differs', () => {
+    const before = manifest({ vite: '1.0.0', '@orivon/shim': 'github:OrivonBrowser/orivon-shim#v0.1.0' })
+    expect(onlyShimMoved(before, manifest({ vite: '1.0.0', '@orivon/shim': 'github:OrivonBrowser/orivon-shim#v0.1.1' }))).toBe(true)
+    expect(onlyShimMoved(manifest({ vite: '1.0.0' }), before)).toBe(true)
+    expect(onlyShimMoved(before, manifest({ vite: '2.0.0', '@orivon/shim': 'github:OrivonBrowser/orivon-shim#v0.1.1' }))).toBe(false)
+    expect(onlyShimMoved(before, manifest({ vite: '1.0.0', '@orivon/shim': 'github:OrivonBrowser/orivon-shim#v0.1.1' }, { scripts: { a: 'x' } }))).toBe(false)
+    expect(onlyShimMoved(before, 'not json')).toBe(false)
+  })
+
+  it('asks for the app core where any other change to package.json or its lockfile asks for everything', () => {
+    const changed = ['package.json', 'package-lock.json']
+    expect(selectImpacted({ ...base, changed, shimMovedOnly: true })).toMatchObject({ mode: 'impacted', files: core })
+    expect(selectImpacted({ ...base, changed }).mode).toBe('full')
+    expect(selectImpacted({ ...base, changed: [...changed, 'src/main/index.ts'], shimMovedOnly: true }).mode).toBe('full')
+  })
+
+  it('reaches the plan of a pull request', () => {
+    expect(decide({ ...base, event: 'pull_request', changed: ['package.json'], shimMovedOnly: true })).toMatchObject({ mode: 'impacted', files: core })
   })
 })
 

@@ -22,7 +22,7 @@ const fixture = (files: Record<string, string>): string => {
 describe('readmePurpose', () => {
   it('takes the title without its markdown and the path it opens with', () => {
     expect(readmePurpose('# `src/main/`: the **Electron** main process\n\nBody.')).toBe('the Electron main process')
-    expect(readmePurpose('# `src/shim/`: `orivon-node-shim`\n')).toBe('orivon-node-shim')
+    expect(readmePurpose('# `src/loader/`: `orivon-app-loader`\n')).toBe('orivon-app-loader')
     expect(readmePurpose('# `scripts/` — build and CI guards\n')).toBe('build and CI guards')
     expect(readmePurpose('# `tunnels/`: the [logos](logos.md) in the list\n')).toBe('the logos in the list')
     expect(readmePurpose('# src/loader/ - the app loader\n')).toBe('the app loader')

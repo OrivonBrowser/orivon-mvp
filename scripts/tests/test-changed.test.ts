@@ -70,13 +70,12 @@ describe('planTestRun', () => {
 describe('dependencyFingerprint', () => {
   const manifest = (extra: object): string => JSON.stringify({ type: 'module', scripts: { a: 'x' }, devDependencies: { vite: '1.0.0' }, ...extra })
 
-  it('sees a change of a dependency, an override or the shim\'s package list, and not of a script', () => {
+  it('sees a change of a dependency, the Node shim\'s version or an override, and not of a script', () => {
     const before = dependencyFingerprint(manifest({}))
     expect(dependencyFingerprint(manifest({ scripts: { a: 'y' } }))).toBe(before)
     expect(dependencyFingerprint(manifest({ devDependencies: { vite: '2.0.0' } }))).not.toBe(before)
+    expect(dependencyFingerprint(manifest({ devDependencies: { vite: '1.0.0', '@orivon/shim': '0.1.0' } }))).not.toBe(before)
     expect(dependencyFingerprint(manifest({ overrides: { foo: '1.0.0' } }))).not.toBe(before)
-    expect(dependencyFingerprint(manifest({ orivon: { shimPackages: ['buffer'] } }))).not.toBe(before)
-    expect(dependencyFingerprint(manifest({ orivon: { shimPackages: ['buffer', 'events'] } }))).not.toBe(dependencyFingerprint(manifest({ orivon: { shimPackages: ['buffer'] } })))
   })
 })
 
@@ -123,11 +122,11 @@ describe('the declarations in this repository', () => {
     }
   })
 
-  it('bring the test that bundles the shim and the contracts for a change in either', () => {
-    for (const path of ['src/shim/wasi-p2/io.ts', 'src/contracts/index.ts']) {
-      expect(brought(path)).toContain('src/shim/worker/tests/runtime-bundle.test.ts')
+  it('bring the test that reads the preload and the contracts for a change in either', () => {
+    for (const path of ['src/preload/surface/orivon.ts', 'src/contracts/index.ts']) {
+      expect(brought(path)).toContain('src/preload/surface/tests/main-world-socket.test.ts')
     }
-    expect(brought('src/telemetry/consent.ts')).not.toContain('src/shim/worker/tests/runtime-bundle.test.ts')
+    expect(brought('src/telemetry/consent.ts')).not.toContain('src/preload/surface/tests/main-world-socket.test.ts')
   })
 
   it('bring the test of the chunk-check worker for a change to that file alone', () => {

@@ -18,6 +18,11 @@ export const IMPACT_MAP = 'test/impact-map.json'
 export const WEIGHTS = 'test/spec-weights.json'
 export const FULL = '@full'
 export const CORE = '@core'
+/** The Node shim, a package the app core runs: a change to its code arrives as a new version of it in package.json. */
+export const SHIM_PACKAGE = '@orivon/shim'
+/** The files a new version of a dependency changes. */
+const DEPENDENCY_FILES = ['package.json', 'package-lock.json']
+const DEPENDENCY_GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
 export const TARGET_SECONDS = 240
 export const MAX_SHARDS = 10
 
@@ -72,6 +77,25 @@ export function tokensFor (map, file) {
   return best === null ? (map.fallback ?? [FULL]) : best.run
 }
 
+/**
+ * Whether two package.json texts differ in nothing but the Node shim's entry among the dependencies. The lockfile
+ * then changes only as that entry makes it: the shim's own dependencies come and go with its version.
+ * @param {string} before
+ * @param {string} after
+ */
+export function onlyShimMoved (before, after) {
+  const withoutShim = (text) => {
+    const manifest = JSON.parse(text)
+    for (const group of DEPENDENCY_GROUPS) if (manifest[group] !== undefined) delete manifest[group][SHIM_PACKAGE]
+    return JSON.stringify(manifest)
+  }
+  try {
+    return withoutShim(before) === withoutShim(after)
+  } catch {
+    return false
+  }
+}
+
 /** The specs a token names: an area folder, the app core, or everything. */
 export function specsForToken (token, { map, specs, catalogue }) {
   if (token === FULL) return specs
@@ -88,11 +112,13 @@ export function specsForToken (token, { map, specs, catalogue }) {
  * The specs the changed files ask for.
  * @returns {{ mode: 'none' | 'impacted' | 'full', files: string[], areas: string[] }}
  */
-export function selectImpacted ({ map, changed, specs, catalogue }) {
+export function selectImpacted ({ map, changed, specs, catalogue, shimMovedOnly = false }) {
   const chosen = new Set()
   let full = false
   for (const file of changed) {
-    for (const token of tokensFor(map, file)) {
+    // package.json and the lockfile are unknown files, so any change to them runs everything, except a new version of the shim alone.
+    const tokens = shimMovedOnly && DEPENDENCY_FILES.includes(file) ? [CORE] : tokensFor(map, file)
+    for (const token of tokens) {
       if (token === FULL) full = true
       else for (const spec of specsForToken(token, { map, specs, catalogue })) chosen.add(spec)
     }
@@ -104,11 +130,11 @@ export function selectImpacted ({ map, changed, specs, catalogue }) {
 
 /**
  * The plan for an event.
- * @param {{ event: string, ref?: string, fork?: boolean, labels?: string[], dispatchAreas?: string, changed: string[], map: object, specs: string[], catalogue: string[] }} input
+ * @param {{ event: string, ref?: string, fork?: boolean, labels?: string[], dispatchAreas?: string, changed: string[], map: object, specs: string[], catalogue: string[], shimMovedOnly?: boolean }} input
  * @returns {{ mode: 'none' | 'impacted' | 'full', reason: string, files: string[], areas: string[] }}
  */
 export function decide (input) {
-  const { event, ref = '', fork = false, labels = [], dispatchAreas = 'impacted', changed, map, specs, catalogue } = input
+  const { event, ref = '', fork = false, labels = [], dispatchAreas = 'impacted', changed, map, specs, catalogue, shimMovedOnly = false } = input
   const full = (reason) => ({ mode: 'full', reason, files: [...specs], areas: areasOf(specs) })
   const none = (reason) => ({ mode: 'none', reason, files: [], areas: [] })
   if (event === 'schedule') return full('the nightly run covers everything')
@@ -123,7 +149,7 @@ export function decide (input) {
   }
   if (labels.includes('ci:e2e-full')) return full('the ci:e2e-full label')
   if (event === 'pull_request' && fork && !labels.includes('ci:e2e')) return none('a pull request from a fork runs e2e only after a maintainer adds the ci:e2e label')
-  const picked = selectImpacted({ map, changed, specs, catalogue })
+  const picked = selectImpacted({ map, changed, specs, catalogue, shimMovedOnly })
   const reason = picked.mode === 'full' ? 'a changed file is not in the impact map, or needs everything' : picked.mode === 'none' ? 'no changed file reaches an e2e spec' : `the areas the changed files reach: ${picked.areas.join(', ')}`
   return { ...picked, reason }
 }
@@ -164,6 +190,17 @@ export function changedFiles (root, base, head = 'HEAD') {
   return git(root, 'diff', '--name-only', '--no-renames', `${mergeBase}...${head}`).split('\n').filter(Boolean)
 }
 
+/** Whether the branch's change to package.json is a new version of the Node shim and nothing else. */
+export function shimMovedOnly (root, base, head, changed) {
+  if (!changed.includes('package.json')) return false
+  try {
+    const mergeBase = git(root, 'merge-base', base, head).trim()
+    return onlyShimMoved(git(root, 'show', `${mergeBase}:package.json`), git(root, 'show', `${head}:package.json`))
+  } catch {
+    return false
+  }
+}
+
 function arg (name) {
   const at = process.argv.indexOf(`--${name}`)
   return at === -1 ? undefined : process.argv[at + 1]
@@ -189,7 +226,8 @@ if (isInvokedDirectly(import.meta.url)) {
     changed,
     map,
     specs,
-    catalogue: catalogueSpecs(root)
+    catalogue: catalogueSpecs(root),
+    shimMovedOnly: shimMovedOnly(root, base, arg('head') ?? 'HEAD', changed)
   })
   const shards = packShards(plan.files, weights)
   const matrix = { include: shards.map((shard) => ({ shard: shard.shard, files: shard.files.join(' ') })) }

@@ -26,7 +26,8 @@ function readsOf (file: string): string[] {
   const text = readFileSync(file, 'utf8')
   const here = dirname(file)
   const specifiers = [...text.matchAll(RELATIVE)].map((match) => (match[1] ?? '').split('?')[0] ?? '').filter((specifier) => !specifier.endsWith('/'))
-  const found = specifiers.map((specifier) => posix.normalize(posix.join(here, specifier)))
+  // A package reached by its path is in the key through package-lock.json and npm's record of what is installed.
+  const found = specifiers.map((specifier) => posix.normalize(posix.join(here, specifier))).filter((path) => !path.startsWith('node_modules/'))
   if (file === 'electron.vite.config.ts') found.push(...[...text.matchAll(FROM_ROOT)].map((match) => posix.normalize(match[1] ?? '')))
   return found
 }
