@@ -63,11 +63,11 @@ moves back to a checked source. An update is the same move between two builds.
   once more, and a page that has turned to such an address meanwhile, or was made, is closed before the second removal; the mark
   names the new build only after that. A serving that finds no mark removes in the partition too. There is no host to wait for
   and no worker script to hold: the partition's handler answers every script from the pin, so a worker a stale page registers
-  after the move is the new build's script. Two things stay open, both *provisional*: a page the earlier build's page opens after
-  the settling has looked is not seen, so it can run the earlier build's code and write Cache Storage after the mark, which is
-  so where websites run too, and one rule for both (no page of an origin opens a page while the origin is unsettled after a
-  move) would settle it; and the app's documents keep their grants while the origin is unsettled, because attribution there does
-  not read the settling, which needs a hold on worker scripts there first.
+  after the move is the new build's script. Two things stay open, both *provisional*: a page the earlier build's page opens,
+  or scripts through a window it holds, after the settling has looked is not seen, so it can run the earlier build's code and
+  write Cache Storage after the mark, which is so where websites run too, and one rule for both (every page of the origin is
+  ended at once, before each is loaded) would settle it; and the app's documents keep their grants while the origin is
+  unsettled, because attribution there does not read the settling, which needs a hold on worker scripts there first.
 - A page restored from the back-forward cache is no case: Back made a new document each time (20 of 20 moves, with and without a
   worker), and the history spec fails if a later engine restores one.
 - A report says whether the removal ran (`[workers] ... removed`, and the note `workers-not-removed` when it failed) and whether
