@@ -4,6 +4,7 @@
 // event of its own. A host is started when the wallet first lists an Account, and a slow or silent one cannot hold the wallet: its first list
 // is waited for briefly, a held list is given at once, and a change in a list is announced (`onChange`) so the wallet follows it. A first list that
 // comes in after the wait is such a change: a question a site's wallet code has open is changed to offer the Account (`../consent/code-grant-follow.ts`).
+// A first list that fails is read again, a bounded number of times, but only while such a question follows (`follow`): nothing else is waiting for it.
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { AccountProvider, AccountSummary, CallScope } from '../../wallet/account.js'
 import type { SubsystemContext } from '../registry.js'
@@ -22,6 +23,11 @@ import type { AccountSource } from './wallet-service.js'
 export const LIST_TTL_MS = 3_000
 /** The longest the wallet waits for an Account's first list of its accounts: less than the wallet's part of a question may take (`OFFER_WAIT_MS` in `../consent/code-grant-prompt.ts`). */
 export const LIST_WAIT_MS = 1_500
+/**
+ * How many more times a first list that failed is read while a question follows, a pause of `LIST_TTL_MS` before each. A read that runs to its deadline is a strike against the
+ * Account, and `STRIKE_LIMIT` of them make it failing, so one read and its re-reads stay below that count (`installed-accounts.test.ts`).
+ */
+export const MAX_REREADS = 1
 
 export interface InstalledAccountsDeps {
   readonly entries: () => readonly IntegrationEntry[]
@@ -40,8 +46,13 @@ export interface InstalledAccounts {
   readonly sources: () => readonly AccountSource[]
   /** The accounts of the installed Accounts that hold saved logins, each with the operation they answer. */
   readonly vaults: () => Promise<readonly VaultAccountRef[]>
-  /** Calls `listener` when an Account's list of accounts changes, a late first answer included: the wallet follows it, and so does a question that is open. Returns the removal. */
+  /** Calls `listener` when an Account's list of accounts changes, a late first answer included: the wallet follows it. Returns the removal. It never asks an Account anything, however long it stays. */
   readonly onChange: (listener: () => void) => () => void
+  /**
+   * `onChange` for a question that is open and offers the Accounts: while one is registered, an Account whose first list failed is read again (at most `MAX_REREADS` times, `LIST_TTL_MS` apart, for
+   * the whole of them), so the question gains the Account when a read answers. Removing the last ends the reading.
+   */
+  readonly follow: (listener: () => void) => () => void
   /** The lists held are read again at their next use, whatever their age: an Account's own page may have just changed them. */
   readonly refresh: () => void
 }
@@ -51,6 +62,17 @@ interface Kept {
   readonly provider: AccountProvider
   /** The list of `provider` is read again at its next use. */
   readonly refresh: () => void
+  /** A question began to follow: a first list that failed meanwhile is read again. */
+  readonly watch: () => void
+  /** No question follows: no read is waited for and the count of re-reads starts over. */
+  readonly unwatch: () => void
+  /** The Account is off, gone or replaced: nothing is read again for it, whatever follows. */
+  readonly retire: () => void
+}
+
+/** What `listed` gives for one Account. */
+interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire'> {
+  readonly list: AccountProvider['accountList']
 }
 
 /** What tells the signature of a list apart from another: the accounts there and whether each can be used now. */
@@ -61,27 +83,57 @@ const signatureOf = (list: readonly AccountSummary[]): string => list.map((summa
  * read that fails keeps it. With no answer yet the first read is waited for `LIST_WAIT_MS` at most, and a read that did not come in
  * time or failed is remembered for `LIST_TTL_MS`, so a silent Account costs one wait and not one for every call. A late answer is
  * still the newest one, and `changed` is told when it differs from the list before it. `refresh` makes the list held count as old.
+ * While `following` says a question is open, a first read that failed is read again `LIST_TTL_MS` later, `MAX_REREADS` times at most, by a timer
+ * of its own, since nothing else calls for the list while the question waits. `watch` starts that for a failure that came before the question
+ * did, `unwatch` ends it.
  */
-function listed (provider: AccountProvider, now: () => number, changed: () => void): { readonly list: AccountProvider['accountList'], readonly refresh: () => void } {
+function listed (provider: AccountProvider, now: () => number, changed: () => void, following: () => boolean): Listed {
   let last: { readonly at: number, readonly value: readonly AccountSummary[] } | undefined
   let failedAt: number | undefined
   let pending: Promise<void> | undefined
+  let rereads = 0
+  let rereadAt: ReturnType<typeof setTimeout> | undefined
+  let retired = false
   /** What is held now, which the read in flight may have changed while a caller waited. */
   const held = (): readonly AccountSummary[] => last?.value ?? []
 
+  const rest = (): void => {
+    clearTimeout(rereadAt)
+    rereadAt = undefined
+    rereads = 0
+  }
+  /** Reads a first list that failed again after a pause, unless a question no longer follows, a read is on its way, or the reads allowed for it have been made. */
+  const reread = (): void => {
+    if (retired || last !== undefined || rereadAt !== undefined || rereads >= MAX_REREADS || !following()) return
+    rereadAt = setTimeout(() => {
+      rereadAt = undefined
+      // A read that is on its way (a use asked for one meanwhile) is the one to wait for; its end reads again if it fails.
+      if (retired || last !== undefined || pending !== undefined || !following()) return
+      rereads += 1
+      void read() // orivon:floating-ok -- read handles both outcomes of the list call
+    }, LIST_TTL_MS)
+    rereadAt.unref()
+  }
+
   const read = (): Promise<void> => {
+    let failed = false
     pending ??= provider.accountList().then(
       (value) => {
         const before = last === undefined ? '' : signatureOf(last.value)
         last = { at: now(), value }
         failedAt = undefined
+        rest()
         if (signatureOf(value) !== before) changed()
       },
       () => {
+        failed = last === undefined
         if (last === undefined) failedAt = now()
         else last = { at: now(), value: last.value }
       }
-    ).finally(() => { pending = undefined })
+    ).finally(() => {
+      pending = undefined
+      if (failed) reread()
+    })
     return pending
   }
 
@@ -99,7 +151,13 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
     await Promise.race([read(), late]).finally(() => { clearTimeout(timer) })
     return held()
   }
-  return { list, refresh: () => { if (last !== undefined) last = { at: now() - LIST_TTL_MS, value: last.value } } }
+  return {
+    list,
+    refresh: () => { if (last !== undefined) last = { at: now() - LIST_TTL_MS, value: last.value } },
+    watch: () => { if (last === undefined && failedAt !== undefined && pending === undefined) reread() },
+    unwatch: rest,
+    retire: () => { retired = true; rest() }
+  }
 }
 
 /** What ends a call to an Account: the end of the call it serves, or the scope's own signal (the person's Cancel), whichever comes first. */
@@ -125,6 +183,12 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
   const kept = new Map<string, Kept>()
   const listeners = new Set<() => void>()
   const changed = (): void => { for (const listener of [...listeners]) listener() }
+  /** The questions that follow the Accounts now. */
+  let following = 0
+  const listen = (listener: () => void): (() => void) => {
+    listeners.add(listener)
+    return () => { listeners.delete(listener) }
+  }
 
   function rowOf (entryId: string): IntegrationEntry | undefined {
     const row = deps.entries().find((entry) => entry.id === entryId && entry.type === 'account' && !entry.builtIn)
@@ -134,15 +198,16 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
   function providerFor (row: IntegrationEntry, principal: string): AccountProvider {
     const held = kept.get(principal)
     if (held !== undefined && held.hash === row.declarationHash) return held.provider
+    held?.retire()
     const made = createIntegrationAccount({
       entry: () => rowOf(row.id),
       call: deps.callFor(principal),
       strike: (reason) => { deps.strike(principal, reason) },
       ...(deps.pins === undefined ? {} : { pins: scopedPins(deps.pins, principal) })
     })
-    const { list, refresh } = listed(made, now, changed)
+    const { list, ...parts } = listed(made, now, changed, () => following > 0)
     const provider: AccountProvider = { ...made, accountList: list }
-    kept.set(principal, { hash: row.declarationHash, provider, refresh })
+    kept.set(principal, { hash: row.declarationHash, provider, ...parts })
     return provider
   }
 
@@ -155,15 +220,29 @@ export function createInstalledAccounts (deps: InstalledAccountsDeps): Installed
       seen.add(row.id)
       found.push({ entryId: row.id, provider: providerFor(row, row.principal) })
     }
-    for (const principal of [...kept.keys()]) if (!live.some((row) => row.principal === principal)) kept.delete(principal)
+    for (const [principal, held] of [...kept]) {
+      if (live.some((row) => row.principal === principal)) continue
+      held.retire()
+      kept.delete(principal)
+    }
     return found
   }
 
   return {
     sources,
-    onChange: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
+    onChange: listen,
+    follow: (listener) => {
+      const stop = listen(listener)
+      following += 1
+      if (following === 1) for (const held of kept.values()) held.watch()
+      let ended = false
+      return () => {
+        if (ended) return
+        ended = true
+        stop()
+        following -= 1
+        if (following === 0) for (const held of kept.values()) held.unwatch()
+      }
     },
     refresh: () => { for (const held of kept.values()) held.refresh() },
     async vaults () {

@@ -1,7 +1,8 @@
-// What the question for a wallet code does while it is open: an installed Account that answers its first list after the question was drawn is
-// offered in it. The wallet says when its Accounts changed, the prompt asks it for its offer again, and when the question would now read
-// differently the open question is changed to read so (`../shell/question/ask-question.ts`'s `follow`). Nothing is picked for the person: what
-// they picked stays while the entry stays, and an answer given before the change is the one that stands.
+// What the question for a wallet code does while it is open: an installed Account that answers its first list after the question was drawn, or
+// whose first list failed and is read again meanwhile, is offered in it. Listening for the change is what makes the wallet read that list again.
+// The wallet says when its Accounts changed, the prompt asks it for its offer again, and when the question would now read differently the open
+// question is changed to read so (`../shell/question/ask-question.ts`'s `follow`). Nothing is picked for the person: what they picked stays
+// while the entry stays, and an answer given before the change is the one that stands.
 import type { AskOptions } from '../shell/question/ask-question.js'
 import type { QuestionChange, QuestionSpec } from '../shell/question/question-spec.js'
 import type { ConnectOffer, WalletConnect } from '../wallet/wallet-connect.js'

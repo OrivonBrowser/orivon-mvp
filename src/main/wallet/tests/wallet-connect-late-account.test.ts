@@ -53,7 +53,7 @@ async function slowAccount () {
     events: createWalletEvents()
   })
   const connections = createConnections({ triage: fixture.triage, log: () => {} })
-  const connect = createWalletConnect({ service, triage: fixture.triage, connections, accountsChanged: installed.onChange })
+  const connect = createWalletConnect({ service, triage: fixture.triage, connections, accountsChanged: installed.follow })
   /** The offer an open question would be drawn from now: the clock runs on in small steps until the wallet has given it, since how soon it asks the Account for its list is not the test's to say. */
   const offerNow = async () => {
     let done = false
