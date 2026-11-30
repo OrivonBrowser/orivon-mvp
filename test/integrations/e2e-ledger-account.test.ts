@@ -186,10 +186,11 @@ suite(availability === true ? 'a Ledger Account over an emulated Nano X' : `skip
 
     const connecting = request(dapp, 'eth_requestAccounts')
     const question = await waitQuestion(app)
+    // The Ledger is the Account that answers. Its list may come in after the question is drawn, and its row then joins the open question and the guard starts over: the case waits for the row.
+    const ledger = question.locator('.q .q-option').filter({ hasText: 'Ledger' })
+    await ledger.first().waitFor({ timeout: 30_000 })
     await question.waitForSelector('.q:not(.arming)')
-    // The Ledger is the Account that answers; a picker is drawn only when another Account could answer as well.
-    const options = question.locator('.q .q-option')
-    if (await options.count() > 1) await options.filter({ hasText: 'Ledger' }).first().click()
+    await ledger.first().click()
     await answerQuestion(app, 'Allow on this site')
     const connected = await connecting
     if (!connected.ok) throw new Error(`the dApp was not connected: ${JSON.stringify(connected)}`)

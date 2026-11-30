@@ -3,7 +3,7 @@
 // while the question is open. A caller with no tab known (an update found in
 // the background) asks in the tab in front.
 import { holdNavigation } from '../shell/navigation-hold.js'
-import { askQuestion } from '../shell/question/ask-question.js'
+import { askQuestion, type AskOptions } from '../shell/question/ask-question.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { DialogCaller } from './request-grant.js'
 
@@ -15,11 +15,11 @@ export function tabIdOf (caller: DialogCaller | undefined): number | undefined {
   return typeof id === 'number' ? id : undefined
 }
 
-/** Asks in the calling tab's panel. An aborted signal, the given one or the caller's own, withdraws the question as a cancel. */
-export async function askCaller (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal): Promise<QuestionResult> {
+/** Asks in the calling tab's panel. An aborted signal, the given one or the caller's own, withdraws the question as a cancel. `follow` is `AskOptions.follow`: the asker's way to change the question while it is open. */
+export async function askCaller (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal, follow?: AskOptions['follow']): Promise<QuestionResult> {
   const signals = [signal, caller?.signal].filter((candidate): candidate is AbortSignal => candidate !== undefined)
   const withdrawn = signals.length > 1 ? AbortSignal.any(signals) : signals[0]
-  return await askQuestion({ contents: contentsOf(caller) }, spec, withdrawn === undefined ? {} : { signal: withdrawn })
+  return await askQuestion({ contents: contentsOf(caller) }, spec, { ...(withdrawn === undefined ? {} : { signal: withdrawn }), ...(follow === undefined ? {} : { follow }) })
 }
 
 /** Holds the calling tab's page until the returned release is called. */
