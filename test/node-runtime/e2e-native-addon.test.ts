@@ -18,8 +18,8 @@ import { closeElectronApp, navigateToFixture, runPhase, waitForPageGlobal } from
 import { bundleForApp, serveApp } from './pinned-app.js'
 import type { NativeAddonResults } from './native-addon-entry.js'
 import type { NativeAddonFileResults } from './native-addon-files-entry.js'
-import { fileAddon, napiAddon } from '../../src/shim/addon/tests/support/napi-addons.js'
-import { echoProgram } from '../../src/shim/wasi/tests/support/programs.js'
+import { fileAddon, napiAddon } from '@orivon/shim/addon/tests/support/napi-addons.js'
+import { echoProgram } from '@orivon/shim/wasi/tests/support/programs.js'
 import type { Manifest } from '../../src/contracts/index.js'
 
 const ORIGIN = 'https://native-addon-e2e.orivon.test'

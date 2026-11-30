@@ -22,7 +22,7 @@ const JS = 'text/javascript'
 const PAGE = '<!doctype html><title>ipc and power</title><body><script src="/shim.js"></script></body>'
 // What an app's bundler makes of `import { ipcMain, ipcRenderer, powerSaveBlocker } from 'electron'`, and a page that uses them.
 // The page's own wake lock is wrapped to record what the shim asked for and what the browser answered.
-const SHIM_ENTRY = `import { ipcMain, ipcRenderer, powerSaveBlocker } from './src/shim-electron/index.js'
+const SHIM_ENTRY = `import { ipcMain, ipcRenderer, powerSaveBlocker } from '@orivon/shim/electron/index.js'
 type Sentinel = { released: boolean }
 const wake = { requests: [] as string[], outcomes: [] as string[], sentinels: [] as Sentinel[] }
 const real = navigator.wakeLock?.request?.bind(navigator.wakeLock)

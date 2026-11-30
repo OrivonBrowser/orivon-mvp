@@ -23,7 +23,7 @@ const MAGNET = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=
 // A registered app's own policy admits no inline script: the page is a file, and the shim bundle comes second.
 const PAGE = '<!doctype html><title>clipboard</title><body><input id="field"><button id="go">go</button><script src="/shim.js"></script></body>'
 // What an app's bundler makes of `import { clipboard, shell } from 'electron'`, and a page that uses them.
-const SHIM_ENTRY = `import { clipboard, shell } from './src/shim-electron/index.js'
+const SHIM_ENTRY = `import { clipboard, shell } from '@orivon/shim/electron/index.js'
 declare global { interface Window { __r: Record<string, unknown>, __next: () => void } }
 window.__r = {}
 window.__next = () => {}

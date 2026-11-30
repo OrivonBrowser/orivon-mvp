@@ -35,7 +35,7 @@ window.__next = () => {}
 document.getElementById('go').addEventListener('click', () => window.__next())
 `
 // What an app's bundler makes of `import { desktopCapturer } from 'electron'`: the shim, and a page that uses it.
-const SHIM_ENTRY = `import { desktopCapturer } from './src/shim-electron/index.js'
+const SHIM_ENTRY = `import { desktopCapturer } from '@orivon/shim/electron/index.js'
 const settle = (key: string, promise: Promise<unknown>): void => {
   void promise.then((value) => { window.__r[key] = value }, (error: Error) => { window.__r[key] = 'ERR:' + error.name })
 }

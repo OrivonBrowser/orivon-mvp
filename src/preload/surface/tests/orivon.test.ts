@@ -169,7 +169,7 @@ describe('exposeOrivon -- P-F5: control-call failures are always OrivonError-sha
   // crossing that ran ahead of it happened to preserve one -- so a page
   // now DOES see `instanceof Error` here too, restoring the contract
   // (`OrivonError extends Error`, ../../../contracts/errors.ts) for every
-  // orivon.* consumer, not only src/shim/.
+  // orivon.* consumer, not only @orivon/shim/.
   it('call()\'s failure is OrivonError-shaped, and installOrivon hands the page a real Error built from it', async () => {
     const target = installViaFakeMainWorld()
     invoke.mockRejectedValue(new Error("Error invoking remote method 'orivon:control': something internal"))

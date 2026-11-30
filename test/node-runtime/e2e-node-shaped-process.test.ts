@@ -36,7 +36,7 @@ const FIRST = `window.__process = (() => {
 })()`
 
 // Libraries as they branch in the wild, bundled with the shim's `os`.
-const LIBRARIES = `import os from './src/shim/polyfills/os.js'
+const LIBRARIES = `import os from '@orivon/shim/polyfills/os.js'
 
 // iconv-lite: a stream API only where process.versions.node is set.
 const streamsEnabled = typeof process !== 'undefined' && !!process.versions && !!process.versions.node

@@ -274,7 +274,7 @@ describe('installOrivon', () => {
   // contextBridge's promise-rejection marshalling -- but that marshalling
   // leaves it a plain object here too, never `instanceof Error`, which
   // breaks the contract (`OrivonError extends Error`) for every consumer,
-  // not just src/shim/. installOrivon revives it into a real Error before
+  // not just @orivon/shim/. installOrivon revives it into a real Error before
   // the page ever sees the rejection.
   it('A152: revives a bridge rejection that crossed as a plain object into a real Error', async () => {
     const target: Record<string, unknown> = {}
