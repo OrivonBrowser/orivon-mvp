@@ -56,17 +56,56 @@ const keepsData = (build) => `;(async () => {
 /** How often a page that `writes` puts its response into the cache, in milliseconds. */
 const WRITE_EVERY_MS = 50
 
+/** How often the page at `/index.html` of a build with `reloads` loads itself again, in milliseconds. */
+const RELOAD_EVERY_MS = 30
+
+/** What a page of an earlier build may do besides keeping the cache written (`workerApp`'s `earlier`). */
+const REGISTRATION_LOOP = `  if (location.pathname === '/index.html') {
+    const again = () => { navigator.serviceWorker.getRegistration().then((registration) => { if (registration === undefined) { start() } else { setTimeout(() => { location.reload() }, ${String(RELOAD_EVERY_MS)}) } }) }
+    again()
+    return
+  }`
+
 /**
- * The page puts a script of its own build into the cache named `pages` as `/app.js`, which the worker of the `same-file-cache` kind
- * answers from. The script it puts is the page's writer again, so a page that loads it from that cache keeps writing too, as every
- * page of the earlier build does that came from the cache.
+ * The page's writer as source text, a function that calls itself. It sets `window.__ran<build>`, notes what its own grants call said
+ * as `window.__grantsNote`, and puts a script of its own build into the cache named `pages` as `/app.js`, which the worker of the
+ * `same-file-cache` kind answers from. The script it puts is the writer again, so a page that loads it from that cache keeps writing
+ * too, as every page of the earlier build does that came from the cache. With `reregisters` it also registers the worker again and
+ * puts the build's own HTML at `/` there; with `reloads` the page at `/index.html` loads itself again every 30 ms until the origin
+ * has no registration, and only then starts to write.
  */
-const keepsWriting = (build) => `;(function keepWriting () {
-  const script = ${JSON.stringify(`document.body.dataset.ran = ${JSON.stringify(build)}\n${NOTE_GRANTS}\n`)} + ';(' + keepWriting.toString() + ')()'
-  const write = () => { caches.open('pages').then((cache) => cache.put('/app.js', new Response(script, { headers: { 'content-type': 'text/javascript' } }))).catch(() => undefined) }
-  setInterval(write, ${String(WRITE_EVERY_MS)})
-  addEventListener('pagehide', write)
-})()`
+const writerSource = (build, html, { reloads = false, reregisters = false, notes = false } = {}) => `(function keepWriting () {
+  window.__ran${build} = true
+${notes ? `  window.__grantsNote = window.orivon && window.orivon.app ? 'pending' : 'no-orivon'
+  if (window.orivon && window.orivon.app) window.orivon.app.grants().then((grants) => { window.__grantsNote = 'granted:' + grants.map((grant) => grant.capability).join(',') }, (error) => { window.__grantsNote = 'rejected:' + (error && error.code) })
+` : ''}  const script = ${JSON.stringify(`document.body.dataset.ran = ${JSON.stringify(build)}\nwindow.__ran${build} = true\n${NOTE_GRANTS}\n`)} + ';(' + keepWriting.toString() + ')()'
+  const html = ${JSON.stringify(html)}
+  const write = () => {
+    caches.open('pages').then((cache) => Promise.all([
+      cache.put('/app.js', new Response(script, { headers: { 'content-type': 'text/javascript' } }))${reregisters ? `,
+      cache.put('/', new Response(html, { headers: { 'content-type': 'text/html' } })),
+      navigator.serviceWorker.register('/sw.js')` : ''}
+    ])).catch(() => undefined)
+  }
+  const start = () => { setInterval(write, ${String(WRITE_EVERY_MS)}); addEventListener('pagehide', write) }
+${reloads ? `${REGISTRATION_LOOP}\n` : ''}  start()
+})`
+
+/** The page keeps writing as `writerSource` says. */
+const keepsWriting = (build, html, roles) => `;${writerSource(build, html, roles)}()`
+
+/**
+ * The tab's functions that open a page the writer runs in, as a page of an earlier build does before it is updated: `openBlankWriter`
+ * opens `window.open('')` and runs the writer in it; `openBlobWriter` opens a `blob:` address the page made, whose document loads
+ * the page's own `/app.js`.
+ */
+const opensPopups = (build, html, roles) => `window.writerSource = ${JSON.stringify(`;${writerSource(build, html, roles)}()`)}
+window.openBlankWriter = () => { const popup = window.open(''); if (popup === null) return 'blocked'; popup.eval(window.writerSource); return 'opened' }
+window.openBlobWriter = () => {
+  const page = '<!doctype html><meta charset="utf-8"><title>blob</title><body data-blob="${build}"><script src="' + location.origin + '/app.js"></script>'
+  const popup = window.open(URL.createObjectURL(new Blob([page], { type: 'text/html' })))
+  return popup === null ? 'blocked' : 'opened'
+}`
 
 const FILES = "const FILES = ['/', '/index.html', '/app.js']"
 
@@ -112,12 +151,17 @@ const workers = (build) => ({
 })
 
 /**
- * @param {{ kind: keyof typeof WORKER_KINDS, version: string, build: string, domain?: string, net?: boolean, updatesOnLoad?: boolean, writes?: boolean }} options
- *   `kind` picks the worker; `writes` makes the page keep writing into the cache of the `same-file-cache` worker; the rest is `updateApp`'s.
+ * @param {{ kind: keyof typeof WORKER_KINDS, version: string, build: string, domain?: string, net?: boolean, updatesOnLoad?: boolean, writes?: boolean, earlier?: { popups?: boolean, reloads?: boolean, reregisters?: boolean } }} options
+ *   `kind` picks the worker; `writes` makes the page keep writing into the cache of the `same-file-cache` worker; `earlier` (with
+ *   `writes`) gives the page what a page of an earlier build may also do: `popups` the functions that open a blank and a `blob:` page
+ *   the writer runs in, `reloads` the page at `/index.html` that loads itself again while the origin has a registration,
+ *   `reregisters` the writer that registers the worker again and puts the build's HTML at `/`; the rest is `updateApp`'s.
  * @returns {Record<string, string>} path -> content, ready for `startFixtureGateway`
  */
-export function workerApp ({ kind, version, build, domain, net = false, updatesOnLoad = false, writes = false }) {
-  const writer = writes ? `\n${keepsWriting(build)}` : ''
+export function workerApp ({ kind, version, build, domain, net = false, updatesOnLoad = false, writes = false, earlier }) {
+  const html = updateApp({ version, build, net })['index.html']
+  const roles = { ...earlier, notes: earlier !== undefined }
+  const writer = writes ? `\n${keepsWriting(build, html, roles)}${earlier?.popups === true ? `\n${opensPopups(build, html, roles)}` : ''}` : ''
   const files = updateApp({ version, build, ...(domain === undefined ? {} : { domain }), net, extra: `${NOTE_GRANTS}\n${keepsData(build)}\n${registerScript(updatesOnLoad)}${writer}` })
   if (kind === 'takes-over') return files
   const worker = workers(build)[kind]
