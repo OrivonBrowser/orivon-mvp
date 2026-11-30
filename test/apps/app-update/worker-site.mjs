@@ -171,6 +171,17 @@ const hostileSource = (build, { opensOnNew = false }) => `;(() => {
   }
 })()`
 
+/**
+ * The source a spec evaluates in a tab of `build` to give it what `earlier` defines on a page (`watchForNew`, `holdWindow`, the writer's
+ * source). A page that came from the worker's cache runs the writer alone, since the writer replaces `/app.js` there with itself.
+ * @param {string} build
+ * @param {{ opensOnNew?: boolean, holdsWindow?: boolean }} earlier
+ */
+export function hostileFunctions (build, earlier) {
+  const html = updateApp({ version: '1.0.0', build, net: true })['index.html']
+  return `${opensPopups(build, html, { ...earlier, notes: true })}\n${hostileSource(build, earlier)}`
+}
+
 /** The shared worker every page of a build connects to when the build has `shared`: it answers with the build it was made by. */
 const sharedWorkerScript = (build) => `const BUILD = ${JSON.stringify(build)}
 self.onconnect = (event) => { const port = event.ports[0]; port.onmessage = () => { port.postMessage(BUILD) }; port.start() }`

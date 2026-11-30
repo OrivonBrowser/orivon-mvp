@@ -218,9 +218,9 @@ async function openEarlierPages (app: ElectronApplication, check: Check, label: 
 }
 
 /**
- * E1 and E2: a tab of an app in a partition of its own has its renderer ended on purpose and is loaded again, in the turn it is ended in (E1)
- * or once the renderer is gone (E2). What the shell shows of the tab must be no worse than a reload: the page runs again, no crashed mark,
- * no card and no dimmed backing once it loads, and nothing shown at 200 ms that stays at 2 s.
+ * E1 and E2: a tab of an app in a partition of its own has its renderer ended on purpose and is loaded again, in the turn it is ended in (E1,
+ * a reading) or once the renderer is gone (E2). What the shell shows of the tab after E2's way must be no worse than a reload: the page runs
+ * again, no crashed mark, no card and no dimmed backing once it loads, and nothing shown at 200 ms that stays at 2 s.
  */
 async function proveEnd (label: string, way: EndWay): Promise<void> {
   await runPhase(`app-update-own-partition-${label}`, async (check) => {
@@ -239,6 +239,12 @@ async function proveEnd (label: string, way: EndWay): Promise<void> {
       check('the tab shows build A', await eventually(async () => (await readAt(app, ADDRESS))?.ran === 'A', 30_000))
       const ended = await endOneTab(app, launched.chrome, ADDRESS, TAB_TITLE, way)
       for (const line of ended.lines) console.log(`${label} ${line}`)
+      if (way === 'same-turn') {
+        // A reading, not an expectation of the product: a load asked for in the turn the renderer is ended in is lost with it, and the tab is
+        // left at the card (the lines above), which is why the settling loads a page only once its renderer is gone.
+        check(`${label}: the renderer went`, ended.lines.some((line) => line.includes('render-process-gone')))
+        return
+      }
       check(`${label}: the strip shows no crashed mark before the end`, ended.before.crashed === false && !ended.before.card)
       check(`${label}: the tab shows build A again`, ended.back)
       for (const [moment, state] of [['200 ms', ended.after200], ['2 s', ended.after2000]] as const) {
