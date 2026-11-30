@@ -333,17 +333,23 @@ async function pressResult (page: Page): Promise<PressResult> {
   return result === 'dropped' ? 'dropped' : 'taken'
 }
 
+/** The sheet's buttons answer: the page's guard is over and the sheet still waits for the person. */
+const READY_SELECTOR = '.cs[data-phase="ask"]:not(.arming)'
+
 /**
  * One press of Confirm that a guarding sheet may have dropped: when it did, the press is made again once the sheet is ready, as a person does.
- * `levelClock` is given when the pair holds the guard clock, and is called before each press so that the guard has run on that clock as it has on the page's.
+ *
+ * `levelClock` is given when the pair holds the guard clock. A held clock stands still, so it has to be moved on by the time the guard takes, and it is
+ * moved when the sheet is ready, never before: a click takes as long as the machine takes to deliver it, and main judges the press on the clock as it
+ * stood when it was moved, not as it stands when the press arrives. A guard that restarted after the sheet was seen ready is waited for the same way.
  */
 async function pressConfirmLanded (page: Page, levelClock?: () => Promise<void>): Promise<void> {
   for (let attempt = 0; attempt <= MAX_REPRESSES; attempt++) {
-    await watchGuard(page)
+    if (attempt > 0 || levelClock !== undefined) await page.waitForSelector(READY_SELECTOR, { timeout: READY_AGAIN_MS })
     await levelClock?.()
+    await watchGuard(page)
     await pressConfirmOnce(page)
     if (await pressResult(page) === 'taken') return
-    await page.waitForSelector('.cs[data-phase="ask"]:not(.arming)', { timeout: READY_AGAIN_MS })
   }
 }
 
@@ -391,8 +397,8 @@ async function holdForPair (app: App): Promise<{ held: boolean, taken: boolean, 
  * Lets a guard clock that a pair holds run, until the first press: moves it on by the time of the main process's clock that has passed since `since`,
  * and answers the time it is level with. The sheet restarts its guard whenever it is laid out again (an Account's panel placed in it), and the page's guard
  * runs on the clock of the day: a clock that stood still from the moment of the hold would never end a guard that restarted after it, or began less than a
- * guard before it. The clock is moved by what has passed in main's own clock, so that it never stands ahead of the clock of the day, which a clock let go of
- * would run back from.
+ * guard before it. The clock is moved by what has passed in main's own clock, so that it never stands ahead of the clock of the day, which would leave the
+ * guard of the sheet that waits for the Account (its Cancel) running past the page's once the clock is let go.
  */
 async function levelGuardClock (app: App, since: number): Promise<number> {
   return await app.evaluate((_electron, from) => {
@@ -408,7 +414,8 @@ async function levelGuardClock (app: App, since: number): Promise<number> {
  *
  * Without `between` the pair holds the clock of the sheet's app (`waitConfirm` knows it) for as long as the pair lasts, and the gap the
  * sheet measures between the two presses is BETWEEN_PRESSES_MS and nothing else. A clock the spec already holds is moved by that gap and left
- * held, as the spec had it: only a hold this call took is let go. On the clock of the day a loaded machine takes longer to
+ * held, as the spec had it: only a hold this call took is let go. A hold this call took stands still only from the first press on: until then it is moved on
+ * to the clock of the day whenever the sheet is ready for a press, so that a guard that restarts while the spec waits for it can end. On the clock of the day a loaded machine takes longer to
  * deliver a click than the sheet remembers a first press for (DOUBLE_PRESS_MS), so the second press would start a new pair and the sheet
  * would stay. The pause is still a wait of the clock, so that the held clock never stands ahead of the clock of the day when it is let go.
  */

@@ -101,12 +101,15 @@ describe('pressConfirm on a sheet whose guard may drop a press', () => {
   })
 })
 
+/** How long a click of the harness takes on a loaded machine. */
+const CLICK_MS = 330
+
 /**
  * A sheet of two presses on one fake clock: main's real gate on the guard clock a test holds, and a page that dims for a guard's length
  * whenever main re-arms (`lag` after it, the time the report takes) and drops a click made while it dims. Every call of the harness takes
  * a few ms of the clock, and a `delay` takes its time. `rearms` are the times main restarts the guard, from the start of the run.
  */
-function twoPressSheet (rearms: number[], lag: number): { page: Page, app: ElectronApplication, started: number, answered: () => boolean, clicks: () => number, advances: number[] } {
+function twoPressSheet (rearms: number[], lag: number): { page: Page, app: ElectronApplication, started: number, runTo: (ms: number) => void, answered: () => boolean, clicks: () => number, advances: number[] } {
   const started = 100_000
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(started)
@@ -156,8 +159,9 @@ function twoPressSheet (rearms: number[], lag: number): { page: Page, app: Elect
     },
     locator: () => ({
       evaluate: async () => true,
+      // A click takes as long as the machine takes to deliver it, and the page judges the press as it ends.
       click: async () => {
-        advance(5)
+        advance(CLICK_MS)
         clicks++
         clickedArming = Date.now() < armingUntil
         if (clickedArming) return
@@ -168,33 +172,33 @@ function twoPressSheet (rearms: number[], lag: number): { page: Page, app: Elect
     })
   } as unknown as Page
   const app = { windows: () => [page], evaluate: async (body: (electron: unknown, arg: unknown) => unknown, arg: unknown) => await body({}, arg) } as unknown as ElectronApplication
-  return { page, app, started, answered: () => answered, clicks: () => clicks, advances }
+  return { page, app, started, runTo: (ms) => { advance(started + ms - Date.now()) }, answered: () => answered, clicks: () => clicks, advances }
 }
 
 describe('pressConfirm on a sheet whose guard restarts while the pair holds the guard clock', () => {
   it('answers a sheet that main re-armed after the clock was held: the guard has to run on the held clock too', async () => {
     const sheet = twoPressSheet([530], 0)
     await waitConfirm(sheet.app)
-    vi.setSystemTime(sheet.started + 510)
+    sheet.runTo(510)
     await pressConfirm(sheet.page)
     expect(sheet.answered()).toBe(true)
   })
 
-  it('answers a sheet that main re-armed just before the clock was held, and whose page learned of it after the spec saw it ready', async () => {
-    const sheet = twoPressSheet([505], 15)
+  it('answers a sheet that main re-armed less than a guard before the hold, which the page learned of after the spec saw it ready', async () => {
+    const sheet = twoPressSheet([635], 40)
     await waitConfirm(sheet.app)
-    vi.setSystemTime(sheet.started + 510)
+    sheet.runTo(960)
     await pressConfirm(sheet.page)
     expect(sheet.answered()).toBe(true)
   })
 
   it('moves the held clock by the time it waits for the guard and by the gap, and never ahead of the clock of the day', async () => {
-    const sheet = twoPressSheet([530], 0)
+    const sheet = twoPressSheet([635], 40)
     await waitConfirm(sheet.app)
-    vi.setSystemTime(sheet.started + 510)
+    sheet.runTo(960)
     await pressConfirm(sheet.page)
     const total = sheet.advances.reduce((sum, ms) => sum + ms, 0)
-    expect(total).toBeLessThanOrEqual(Date.now() - (sheet.started + 510))
+    expect(total).toBeLessThanOrEqual(Date.now() - (sheet.started + 960))
     expect(sheet.advances.at(-1)).toBe(700)
   })
 })
