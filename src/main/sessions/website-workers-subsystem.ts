@@ -2,10 +2,12 @@
 // where websites run, the guard on its worker scripts is armed and the workers and Cache Storage of what was there before (a
 // website of that address, or the build the pin held before an update) are removed; once it serves it, the origin settles (the host is
 // told, the pages of the earlier version or website load again, what they could have written goes), and only then does a worker's
-// answer count as the app's. An app in a partition of its own has that partition cleared when its pin moves and settles by the same
-// steps, with no host to tell and no update cover: every page of the partition is the earlier build's until the settling has dealt with
-// it. It ends the renderer of every page at once, then loads each one that shows an address of the app and closes every other, so no
-// page of the earlier build is left running, and none can script a page the loads bring.
+// answer count as the app's. When the pin moved, every page of the earlier build is ended first (`./end-pages.ts`), in the turn before
+// the new build is served, so none of its code runs once the new build answers. An app in a partition of its own has that partition
+// cleared when its pin moves and settles by the same steps, with no host to tell and no update cover: every page of the partition is
+// the earlier build's until the settling has dealt with it. It ends the renderer of every page at once, then loads each one that
+// shows an address of the app and closes every other, so no page of the earlier build is left running, and none can script a page the
+// loads bring.
 
 import { rmSync } from 'node:fs'
 import { session } from 'electron'
@@ -17,7 +19,6 @@ import { isCarryPageUrl } from '../../loader/electron/carry-page.js'
 import { afterAppSessionServes, beforeAppSessionServes, onAppOriginRetired } from '../../loader/electron/serve.js'
 import { forgetUncheckedAnswers } from '../../loader/electron/unchecked-answers.js'
 import { couldRunAsWebsite, hasOwnPartition, runsAsWebsite } from '../shell/app-session.js'
-import { markEndedOnPurpose, takeEndedOnPurpose } from '../diagnostics/crash-lookup.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { pagesOfOrigin } from '../app-setup/pages-of-origin.js'
 import type { Profile } from '../route/site-partition.js'
@@ -26,7 +27,8 @@ import { sitePartitionForOrigin } from '../route/site-routes.js'
 import { servedKnownToHost } from '../verifier/shell-serves.js'
 import { guardWorkerScripts, releaseWorkerScripts } from './app-workers.js'
 import { documentAnsweredByShell, documentCommittedAt } from './session-attribution.js'
-import { forNewlyServed, isEnteringPage, reloadStalePage } from './stale-pages.js'
+import { forNewlyServed, isEnteringPage } from './stale-pages.js'
+import { closeAndWait, endEarlierPages, endTogether, isHttpsAddressOf, lookAgain, reloadAndWait } from './end-pages.js'
 import { CLEARED_MARKS_DIRECTORY, LEGACY_CLEARED_MARKS_DIRECTORIES, buildOf, clearedOriginsIn, clearedOriginsInMemory, forgetWebsiteWorkers, pinMoved, prepareWebsiteWorkers } from './website-workers.js'
 import type { Serving } from './website-workers.js'
 import { beginSettling, forgetSettling, isUnsettled, retryDelayMs, settleAttempts, settleServedOrigin } from './worker-settle.js'
@@ -55,143 +57,18 @@ function websiteSessionsOf (origin: string, store: { isApart: (origin: string, p
   return [session.defaultSession, ...[...names].map((name) => session.fromPartition(name))]
 }
 
-/** Loads `page` again and resolves once the new document has committed, or the page is gone. */
-async function reloadAndWait (page: WebContents): Promise<void> {
-  if (page.isDestroyed()) return
-  await new Promise<void>((resolve) => {
-    const done = (): void => { page.removeListener('did-navigate', done); page.removeListener('destroyed', done); resolve() }
-    page.on('did-navigate', done)
-    page.on('destroyed', done)
-    reloadStalePage(page)
-  })
-}
-
-/** Closes `page` and resolves once it is gone. It asks the page nothing first: a page cannot hold itself open. */
-async function closeAndWait (page: WebContents): Promise<void> {
-  if (page.isDestroyed()) return
-  await new Promise<void>((resolve) => {
-    const done = (): void => { page.removeListener('destroyed', done); resolve() }
-    page.on('destroyed', done)
-    page.close({ waitForBeforeUnload: false })
-  })
-}
-
-/** Whether `address` is an `https:` address of `origin`: the one kind of page that a load brings to the app's own document. */
-function isHttpsAddressOf (address: string, origin: string): boolean {
-  try {
-    const url = new URL(address)
-    return url.protocol === 'https:' && url.origin === origin
-  } catch {
-    return false
-  }
-}
-
-/** Resolves once `page`, which loads and has committed nothing yet, shows a document or stops loading, or is gone. A page that loads nothing has none to wait for. */
-async function showsFirstDocument (page: WebContents): Promise<void> {
-  const waiting = (): boolean => !page.isDestroyed() && page.getURL() === '' && page.isLoading()
-  if (!waiting()) return
-  await new Promise<void>((resolve) => {
-    const check = (): void => {
-      if (waiting()) return
-      page.removeListener('did-navigate', check)
-      page.removeListener('did-stop-loading', check)
-      page.removeListener('destroyed', check)
-      resolve()
-    }
-    page.on('did-navigate', check)
-    page.on('did-stop-loading', check)
-    page.on('destroyed', check)
-  })
-}
-
-/**
- * How long the pages of an app that is to be ended are given, once their scripts are stopped, to finish what they have under way.
- * A renderer ended while it is writing Cache Storage can leave the removal of Cache Storage waiting for that write for good, and an
- * origin that cannot be cleared stays unsettled. Provisional: a field report of a removal that stays stuck would settle it.
- */
-const DRAIN_MS = 250
-
-/** How long stopping the scripts of a page may take before the page is ended all the same. */
-const STOP_SCRIPTS_MS = 500
-
-/**
- * Stops `page`'s scripts from starting any more work (its timers and its events), so that nothing new is written while what it has
- * under way finishes, and returns the way to let the debugger go. A page whose scripts cannot be stopped (its debugger is taken, it
- * refuses, it is gone) is left as it is: it is ended all the same.
- */
-async function stopScripts (page: WebContents): Promise<(() => void) | undefined> {
-  try {
-    if (page.isDestroyed() || page.isCrashed() || page.debugger.isAttached()) return undefined
-    page.debugger.attach('1.3')
-  } catch {
-    return undefined
-  }
-  const letGo = (): void => {
-    try { page.debugger.detach() } catch { /* a page whose renderer is gone has no debugger to let go */ }
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  try {
-    await Promise.race([
-      page.debugger.sendCommand('Emulation.setScriptExecutionDisabled', { value: true }),
-      new Promise<never>((_resolve, reject) => { timer = setTimeout(() => { reject(new Error('stopping the scripts took too long')) }, STOP_SCRIPTS_MS) })
-    ])
-  } catch {
-    letGo()
-    return undefined
-  } finally {
-    if (timer !== undefined) clearTimeout(timer)
-  }
-  return letGo
-}
-
-/** How long a page may take to lose its renderer once it is ended before it is dealt with all the same. Provisional: a field report of a renderer that takes longer would settle it. */
-const RENDERER_GONE_MS = 5_000
-
-/**
- * Ends the renderer of `page` as the shell ends one on purpose, so it is no crash to report, and resolves once the renderer is gone, the
- * page is destroyed, or `RENDERER_GONE_MS` have passed. A load asked for before the renderer is gone is lost with it, so a page is loaded
- * only after. A page whose renderer is already gone needs no wait: the load that follows brings it back.
- */
-function endRenderer (page: WebContents): Promise<void> {
-  if (page.isDestroyed() || page.isCrashed()) return Promise.resolve()
-  return new Promise<void>((resolve) => {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const finish = (): void => {
-      if (timer !== undefined) clearTimeout(timer)
-      page.removeListener('render-process-gone', finish)
-      page.removeListener('destroyed', finish)
-      resolve()
-    }
-    markEndedOnPurpose(page.id)
-    page.on('render-process-gone', finish)
-    page.on('destroyed', finish)
-    try {
-      page.forcefullyCrashRenderer()
-    } catch {
-      takeEndedOnPurpose(page.id)
-      finish()
-      return
-    }
-    timer = setTimeout(() => { takeEndedOnPurpose(page.id); finish() }, RENDERER_GONE_MS)
-  })
-}
-
 /**
  * What the settling does for an app in a partition of its own, where nothing tells a page of the earlier build from a page of the new
  * one: every page of the partition's session is the earlier build's until the settling has dealt with it, whatever moment its document
- * committed. The renderer of every page is ended first, all of them in one turn after their scripts were stopped and given a moment to
- * finish what they have under way, so no code of the earlier build runs when the first page is loaded: a page keeps running until its
- * own new document commits, and could script a document another load has just brought.
+ * committed. The renderer of every page is ended first, all of them in one turn (`./end-pages.ts`), so no code of the earlier build runs
+ * when the first page is loaded.
  * Then, once the renderer of every one of them is gone, a page that shows an `https:` address of the app is loaded again (a load asked
  * for sooner is lost with the renderer, and a page of the earlier build still running could be reached by the new one, through a shared
- * worker it made, for one). A page that shows any other address (`about:blank`, a `blob:` address) is closed and never loaded: a load of an initial empty document may load nothing, and a load of a `blob:` address may bring
- * the earlier build's bytes again. Once the loads have ended the partition is looked at again, since a page may have turned to another
- * address while they ran, or been made. A page with no document yet that is loading one (the view the shell puts in the place of a popup
- * whose opener went) is waited for. Then a page at any address but an `https:` one of the app is closed; one at such an address whose
- * renderer was lost (a window a renderer asked for as it was ended, hosted by the process that was) is loaded again; and one whose
- * renderer lives is left, since the shell made it after every renderer was ended and the pin's new build answered its document. The
- * pages are found by the session, not by the address they show. The storage carry's hidden page is the shell's own and is left alone,
- * and so is a page of another session that shows the app's address, which holds nothing of the partition's.
+ * worker it made, for one). A page that shows any other address (`about:blank`, a `blob:` address) is closed and never loaded: a load of an
+ * initial empty document may load nothing, and a load of a `blob:` address may bring the earlier build's bytes again. Once the loads have
+ * ended the partition is looked at again (`lookAgain`). The pages are found by the session, not by the address they show. The storage
+ * carry's hidden page is the shell's own and is left alone, and so is a page of another session that shows the app's address, which
+ * holds nothing of the partition's.
  */
 function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleDeps<WebContents>, 'hostKnows' | 'pagesOf' | 'isOwnDocument' | 'reload' | 'renew' | 'endPages' | 'afterLoads'>> {
   const pages = (target: string): readonly WebContents[] => pagesOfOrigin(target).filter((page) => page.session === own && !isCarryPageUrl(page.getURL()))
@@ -201,12 +78,7 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
   const loadsAgain = new WeakMap<WebContents, boolean>()
   const endAll = (found: readonly WebContents[]): void => {
     for (const page of found) loadsAgain.set(page, isHttpsAddressOf(page.getURL(), origin))
-    const allGone = (async (): Promise<void> => {
-      const letGo = await Promise.all(found.map(stopScripts))
-      if (letGo.some((release) => release !== undefined)) await new Promise<void>((resolve) => { setTimeout(resolve, DRAIN_MS) })
-      await Promise.all(found.map(endRenderer))
-      for (const release of letGo) release?.()
-    })()
+    const allGone = endTogether(found)
     for (const page of found) {
       dealt.add(page)
       gone.set(page, allGone)
@@ -225,14 +97,7 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
     reload: dealWith,
     renew: dealWith,
     endPages: endAll,
-    afterLoads: async () => {
-      await Promise.all(pages(origin).filter((page) => !dealt.has(page)).map(showsFirstDocument))
-      const found = pages(origin)
-      // A page made meanwhile that lost its renderer was hosted by a process that was ended; one whose renderer lives was made by the shell after every end, and holds a document the pin's new build answered.
-      const lost = found.filter((page) => !dealt.has(page) && page.isCrashed() && isHttpsAddressOf(page.getURL(), origin))
-      endAll(lost)
-      await Promise.all([...found.filter((page) => !isHttpsAddressOf(page.getURL(), origin)).map(closeAndWait), ...lost.map(dealWith)])
-    }
+    afterLoads: async () => { await lookAgain(origin, pages, dealt) }
   }
 }
 
@@ -275,7 +140,9 @@ export const websiteWorkersSubsystem: Subsystem = {
     const movedWhen = new Map<string, number>()
     // The session of each origin served in a partition of its own: what the settling removes from, since websites' sessions never held its storage.
     const ownSessions = new Map<string, Session>()
-    onAppOriginRetired((origin) => { clearedWorkers.forget(origin); markWhenSettled.delete(origin); movedWhen.delete(origin); ownSessions.delete(origin); releaseWorkerScripts(origin); forgetSettling(origin); forgetUncheckedAnswers(origin) })
+    // The pages ended before the new build of each origin whose pin moved where websites run, until it settles: the look after the loads leaves them to the loads.
+    const endedPages = new Map<string, WeakSet<WebContents>>()
+    onAppOriginRetired((origin) => { clearedWorkers.forget(origin); markWhenSettled.delete(origin); movedWhen.delete(origin); ownSessions.delete(origin); endedPages.delete(origin); releaseWorkerScripts(origin); forgetSettling(origin); forgetUncheckedAnswers(origin) })
 
     const settleOnce = async (origin: string): Promise<boolean> => {
       const own = ownSessions.get(origin)
@@ -293,7 +160,9 @@ export const websiteWorkersSubsystem: Subsystem = {
               const coverMayLoadIt = (ctx.openTabs?.on(origin) ?? []).includes(page) && Date.now() - (movedWhen.get(origin) ?? 0) < LIMITS.pageMs
               if (coverMayLoadIt) await showsDocumentSince(page, since)
               else await reloadAndWait(page)
-            }
+            },
+            // A serving that moved the pin ended every page of the earlier build before the new build answered; one that moved none ended nothing, and has nothing to look at again.
+            ...(movedWhen.has(origin) ? { afterLoads: async (target: string) => { await lookAgain(target, (found) => pagesOfOrigin(found).filter((page) => !isCarryPageUrl(page.getURL())), endedPages.get(target) ?? new WeakSet<WebContents>()) } } : {})
           }
       return await settleServedOrigin<WebContents>(origin, {
         ...steps,
@@ -323,6 +192,7 @@ export const websiteWorkersSubsystem: Subsystem = {
               clearedWorkers.add(origin, build)
             }
             movedWhen.delete(origin)
+            endedPages.delete(origin)
             console.log(`[workers] ${origin} settled (attempt ${String(settleAttempts(origin))}); a page its worker answers keeps the app's grants`)
             return
           }
@@ -361,6 +231,8 @@ export const websiteWorkersSubsystem: Subsystem = {
         noteProblem({ area: 'app-install', summary: moved ? NOT_REMOVED_WORDS.moved : NOT_REMOVED_WORDS.first, code: 'workers-not-removed', detail: `${origin} ${error instanceof Error ? error.message : String(error)}` })
         throw new AppNotReady(moved ? 'the service workers and Cache Storage of the version it replaces could not be removed' : 'the workers a website of this address installed could not be removed', 'Open it again in a moment.', { cause: error })
       }
+      // Last, so a failed removal ends nothing and no tab is left ended with nobody to load it. The install that asked for this serving registers the new build only after this returns, and its cover loads the tabs only after that: every renderer of the earlier build is gone before the new build answers, and before any page is loaded.
+      if (relays && moved) endedPages.set(origin, await endEarlierPages(origin, isEnteringPage))
     })
   }
 }

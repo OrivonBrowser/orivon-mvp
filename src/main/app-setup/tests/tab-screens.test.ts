@@ -333,6 +333,22 @@ describe('createTabSetup', () => {
       expect(cancels[0]).toHaveBeenCalledTimes(1)
     })
 
+    it('keeps the cover when the renderer was ended before the reload began, and takes the reload\'s own new document as its end', () => {
+      const { contents, cancels, acted, setup } = rig()
+      const screens = setup(asContents(contents), ADDRESS)!
+      screens.cover(words)
+      // The page's renderer is ended on purpose while the update installs: the cover has no reload to watch yet.
+      contents.emit('render-process-gone')
+      expect(cancels[0]).not.toHaveBeenCalled()
+      screens.reloadFresh()
+      expect(acted).toEqual(['reload'])
+      contents.emit('did-start-loading')
+      expect(cancels[0]).not.toHaveBeenCalled()
+      contents.emit('did-navigate')
+      contents.emit('dom-ready')
+      expect(cancels[0]).toHaveBeenCalledTimes(1)
+    })
+
     it('does not count a navigation cancelled by a newer one as a failure', () => {
       const { contents, cancels, setup } = rig()
       const screens = setup(asContents(contents), ADDRESS)!

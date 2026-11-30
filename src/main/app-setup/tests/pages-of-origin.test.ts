@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const { served, contents, DEFAULT_SESSION, sessions } = vi.hoisted(() => ({
   served: new Set<string>(),
-  contents: [] as Array<{ id: number, session: unknown, url: string, isDestroyed: () => boolean, getURL: () => string }>,
+  contents: [] as Array<{ id: number, session: unknown, url: string, isDestroyed: () => boolean, getURL: () => string, mainFrame?: { processId: number } }>,
   DEFAULT_SESSION: { name: 'default' },
   sessions: new Map<string, { name: string }>()
 }))
@@ -18,7 +18,7 @@ vi.mock('electron', () => ({
 const hosts = vi.hoisted(() => new Set<number>())
 vi.mock('../../integration-host/host-view.js', () => ({ isIntegrationHost: (found: { id: number }) => hosts.has(found.id) }))
 
-const { pagesOfOrigin } = await import('../pages-of-origin.js')
+const { pagesInProcesses, pagesOfOrigin, processOf } = await import('../pages-of-origin.js')
 const { partitionFor } = await import('../../../broker/grants/origin-hash.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
 const { session } = await import('electron')
@@ -26,8 +26,8 @@ const { session } = await import('electron')
 const KEPT = 'https://kept.eth'
 const PLAIN = 'https://app.example'
 
-function page (id: number, home: unknown, url: string, destroyed = false): number {
-  contents.push({ id, session: home, url, isDestroyed: () => destroyed, getURL: () => url })
+function page (id: number, home: unknown, url: string, destroyed = false, processId: number | undefined = undefined): number {
+  contents.push({ id, session: home, url, isDestroyed: () => destroyed, getURL: () => url, ...(processId === undefined ? {} : { mainFrame: { processId } }) })
   return id
 }
 const ids = (origin: string): number[] => pagesOfOrigin(origin).map((found) => (found as unknown as { id: number }).id)
@@ -65,5 +65,32 @@ describe('the pages of an allowed app a block must stop', () => {
     page(1, DEFAULT_SESSION, `${KEPT}/a`)
     hosts.add(page(2, session.fromPartition('persist:integration-0123'), `${KEPT}/.orivon-integration/component.html`))
     expect(ids(KEPT)).toEqual([1])
+  })
+})
+
+describe('the pages that share a renderer process', () => {
+  it('are every live page, of any origin or session, whose main frame runs in one of the processes', () => {
+    page(1, DEFAULT_SESSION, `${KEPT}/a`, false, 7)
+    page(2, DEFAULT_SESSION, 'about:blank', false, 7)
+    page(3, session.fromPartition('persist:tunnel-profile'), 'https://sub.kept.eth/', false, 7)
+    page(4, DEFAULT_SESSION, 'https://other.eth/', false, 8)
+    page(5, DEFAULT_SESSION, `${KEPT}/gone`, true, 7)
+    page(6, DEFAULT_SESSION, `${KEPT}/no-frame`)
+    expect(pagesInProcesses(new Set([7])).map((found) => (found as unknown as { id: number }).id)).toEqual([1, 2, 3])
+    expect(pagesInProcesses(new Set([7, 8])).map((found) => (found as unknown as { id: number }).id)).toEqual([1, 2, 3, 4])
+    expect(pagesInProcesses(new Set())).toEqual([])
+  })
+
+  it('leave out the hidden documents an integration\'s host runs in', () => {
+    page(1, DEFAULT_SESSION, `${KEPT}/a`, false, 7)
+    hosts.add(page(2, session.fromPartition('persist:integration-0123'), `${KEPT}/.orivon-integration/component.html`, false, 7))
+    expect(pagesInProcesses(new Set([7])).map((found) => (found as unknown as { id: number }).id)).toEqual([1])
+  })
+
+  it('read a page\'s process from its main frame, and read none for a page whose frame cannot be read', () => {
+    page(1, DEFAULT_SESSION, `${KEPT}/a`, false, 7)
+    const unreadable = { mainFrame: { get processId (): number { throw new Error('Render frame was disposed') } } }
+    expect(processOf(contents[0] as never)).toBe(7)
+    expect(processOf(unreadable as never)).toBeUndefined()
   })
 })
