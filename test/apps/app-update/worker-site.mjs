@@ -54,9 +54,13 @@ const keepsData = (build) => `;(async () => {
 /** How often a page that `writes` puts its response into the cache, in milliseconds. */
 const WRITE_EVERY_MS = 50
 
-/** The page puts a script of its own build into the cache named `pages` as `/app.js`, which the worker of the `same-file-cache` kind answers from. */
-const keepsWriting = (build) => `;(() => {
-  const script = ${JSON.stringify(`document.body.dataset.ran = ${JSON.stringify(build)}\n`)}
+/**
+ * The page puts a script of its own build into the cache named `pages` as `/app.js`, which the worker of the `same-file-cache` kind
+ * answers from. The script it puts is the page's writer again, so a page that loads it from that cache keeps writing too, as every
+ * page of the earlier build does that came from the cache.
+ */
+const keepsWriting = (build) => `;(function keepWriting () {
+  const script = ${JSON.stringify(`document.body.dataset.ran = ${JSON.stringify(build)}\n`)} + ';(' + keepWriting.toString() + ')()'
   const write = () => { caches.open('pages').then((cache) => cache.put('/app.js', new Response(script, { headers: { 'content-type': 'text/javascript' } }))).catch(() => undefined) }
   setInterval(write, ${String(WRITE_EVERY_MS)})
   addEventListener('pagehide', write)
