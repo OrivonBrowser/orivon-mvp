@@ -237,7 +237,10 @@ describe('an accepted update of an installed site where websites run', () => {
     seen.pages = [tab, blob]
     seen.everyPage = [tab, blank, blob, sibling, shared, other]
     seen.tabs = [tab]
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
     await seen.preparer?.({}, APP, 'pin', 'B')
+    // A report tells how many pages were ended, and what became of the ones that shared a process.
+    expect(log.mock.calls.map((call) => String(call[0]))).toContain(`[workers] ${APP} the pin moved to another build; the renderer of 5 page(s) of the earlier build was ended (3 shared a renderer process with one of them: 2 of another origin loaded again, 2 closed)`)
     expect(seen.marks.sort()).toEqual([tab.id, blank.id, blob.id, sibling.id, shared.id].sort())
     expect(blank.destroyed).toBe(true)
     expect(blob.destroyed).toBe(true)

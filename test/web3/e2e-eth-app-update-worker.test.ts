@@ -37,6 +37,7 @@ import type { Rig } from './app-update-support.js'
 import { clearedMarkOf, describeReading, evalAt, markNote, pagesNow, pinnedBuildOf, pinnedVersionOf, readAt, reloadFirstTab, sessionOf, settledReading, tabsAt } from './app-update-worker-support.js'
 import { coverWords } from './first-visit-support.js'
 import { callInPage, partitionPages, watchPartition } from './app-update-own-hostile-support.js'
+import { readTabWatch, watchTab } from './app-update-end-support.js'
 import { describePartition, expectNothingOfA, holdAfterMark, strangePages } from './app-update-hostile-checks.js'
 import type { Where } from './app-update-hostile-checks.js'
 
@@ -48,6 +49,8 @@ const SHOWN = shownOnIpfs(ADDRESS)
 const SETTLE_BUDGET_MS = 60_000
 /** How long a started browser may take to show the address, for the case where it does not. */
 const OPENS_BUDGET_MS = 90_000
+/** What the tab's title holds in either build, to find it in the tab strip. */
+const TAB_TITLE = 'update fixture'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS * 3 + SETTLE_BUDGET_MS * 6 + 240_000
 
 /** `updatesOnLoad`: the page also asks its registration to check for a new worker script on every load, rather than leaving the check to the browser. */
@@ -239,6 +242,7 @@ async function proveHostile (label: string, hostile: Hostile): Promise<void> {
       await describePartition(app, WHERE, label, 'before Yes')
       await markDocuments(app, ADDRESS)
       console.log(`${label} the tab reads for the new build: ${await callInPage(app, ADDRESS, 'window.watchForNew ? window.watchForNew() : "no reader"')}`)
+      console.log(`${label} the tab as the shell shows it, from Yes: ${await watchTab(app, findChrome(app), ADDRESS, TAB_TITLE)}`)
       await answerQuestion(app, 'Yes')
       const answeredAt = Date.now()
       check('Yes pinned build B', await eventually(() => pinOf(app, ORIGIN)?.content?.cid === rootB, 30_000))
@@ -247,6 +251,7 @@ async function proveHostile (label: string, hostile: Hostile): Promise<void> {
       const settled = await eventually(() => markNote(clearedMarkOf(app, ORIGIN), pinnedBuildOf(app, ORIGIN)) === 'pin', SETTLE_BUDGET_MS)
       console.log(`${label} after Yes: the origin settled after ${String(Date.now() - answeredAt)} ms`)
       check(`${label}: the origin settled by itself`, settled)
+      for (const note of await readTabWatch(app, findChrome(app))) console.log(`${label} shell ${note}`)
       const pages = await describePartition(app, WHERE, label, 'after the mark')
       check(`${label} after the mark: no page of the origin runs build A`, pages.every((page) => !page.ranA))
       check(`${label} after the mark: no page at about:blank or a blob: address is open`, strangePages(pages, ORIGIN).length === 0)

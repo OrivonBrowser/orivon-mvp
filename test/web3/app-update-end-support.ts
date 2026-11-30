@@ -102,14 +102,20 @@ export async function watchTab (app: ElectronApplication, chrome: Page, address:
     read()
     new MutationObserver(read).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], childList: true })
   }, { wanted: title, from: began })
-  return await app.evaluate(({ webContents }, { target, from }) => {
+  return await app.evaluate(({ webContents, BaseWindow }, { target, from }) => {
     const tab = webContents.getAllWebContents().find((contents) => !contents.isDestroyed() && contents.getURL() === target)
     if (tab === undefined) throw new Error(`no page at ${target}`)
-    /** The colour behind the tab's view, whether it loads, whether the sad-tab card is open, and its address, as one line. */
+    /** Whether a loading-screen view (the cover an update puts over a tab) is up in any window. */
+    const coverUp = (): boolean => {
+      const visible = (view: { children?: unknown[] }): boolean => ((view.children ?? []) as Array<{ webContents?: { getURL: () => string }, getVisible?: () => boolean, children?: unknown[] }>)
+        .some((child) => (child.webContents?.getURL().includes('overlay=loading-screen') === true && child.getVisible?.() !== false) || visible(child))
+      return BaseWindow.getAllWindows().some((win) => visible(win.contentView as unknown as { children?: unknown[] }))
+    }
+    /** The colour behind the tab's view, whether it loads, whether the sad-tab card is open, whether a cover is up, and its address, as one line. */
     const shown = (page: Electron.WebContents): string => {
       const globals = globalThis as unknown as { __orivonDevPopoverShown?: Set<number>, __orivonDevViewBackgrounds?: Map<number, string> }
       const card = webContents.getAllWebContents().some((contents) => !contents.isDestroyed() && contents.getURL().includes('overlay=sad-tab') && globals.__orivonDevPopoverShown?.has(contents.id) === true)
-      return `backing=${globals.__orivonDevViewBackgrounds?.get(page.id) ?? 'none'} loading=${String(page.isLoading())} card=${String(card)} url=${page.getURL()}`
+      return `backing=${globals.__orivonDevViewBackgrounds?.get(page.id) ?? 'none'} loading=${String(page.isLoading())} card=${String(card)} cover=${String(coverUp())} url=${page.getURL()}`
     }
     const holder = globalThis as unknown as { __tabWatch?: string[], __tabWatchFrom?: number, __tabWatchTimer?: ReturnType<typeof setInterval> }
     if (holder.__tabWatchTimer !== undefined) clearInterval(holder.__tabWatchTimer)

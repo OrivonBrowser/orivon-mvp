@@ -232,7 +232,11 @@ export const websiteWorkersSubsystem: Subsystem = {
         throw new AppNotReady(moved ? 'the service workers and Cache Storage of the version it replaces could not be removed' : 'the workers a website of this address installed could not be removed', 'Open it again in a moment.', { cause: error })
       }
       // Last, so a failed removal ends nothing and no tab is left ended with nobody to load it. The install that asked for this serving registers the new build only after this returns, and its cover loads the tabs only after that: every renderer of the earlier build is gone before the new build answers, and before any page is loaded.
-      if (relays && moved) endedPages.set(origin, await endEarlierPages(origin, isEnteringPage))
+      if (relays && moved) {
+        const earlier = await endEarlierPages(origin, isEnteringPage)
+        endedPages.set(origin, earlier.ended)
+        console.log(`[workers] ${origin} the pin moved to another build; ${earlier.note}`)
+      }
     })
   }
 }

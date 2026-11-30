@@ -177,9 +177,9 @@ async function bounded (work: Promise<unknown>, ms: number): Promise<void> {
 
 /**
  * Where websites run, the pin of `origin` moved: ends every page of the earlier build before the new build is served, and returns the
- * pages it ended. The pages are those that show an address of the origin and every page whose main frame runs in a renderer process
- * that is ended with them (an `about:blank` popup, a window of a sibling subdomain): a process takes every page it hosts with it, so
- * each is ended on purpose too, and dealt with once the renderers are gone, by the address it showed:
+ * pages it ended and a line for the log. The pages are those that show an address of the origin and every page whose main frame runs
+ * in a renderer process that is ended with them (an `about:blank` popup, a window of a sibling subdomain): a process takes every page
+ * it hosts with it, so each is ended on purpose too, and dealt with once the renderers are gone, by the address it showed:
  * - a page at an `https:` address of the origin is left for whoever loads the tabs (the update's cover) and the settling, since a load
  *   now would bring the earlier build again;
  * - a page at an `https:` address of another origin is loaded again, since it did nothing to deserve the end;
@@ -188,7 +188,7 @@ async function bounded (work: Promise<unknown>, ms: number): Promise<void> {
  * The storage carry's hidden page and the page a first visit is sending in are the shell's own and are not ended. Resolves once every
  * renderer is gone (a renderer that does not go within `RENDERER_GONE_MS` is let be), so that nothing is loaded into a page still going.
  */
-export async function endEarlierPages (origin: string, isEntering: (page: WebContents) => boolean): Promise<WeakSet<WebContents>> {
+export async function endEarlierPages (origin: string, isEntering: (page: WebContents) => boolean): Promise<{ readonly ended: WeakSet<WebContents>, readonly note: string }> {
   const shells = (page: WebContents): boolean => isCarryPageUrl(page.getURL()) || isEntering(page)
   const ofOrigin = pagesOfOrigin(origin).filter((page) => !shells(page))
   const processes = new Set<number>()
@@ -205,5 +205,8 @@ export async function endEarlierPages (origin: string, isEntering: (page: WebCon
   await bounded(Promise.all(closes.map(closeAndWait)), RENDERER_GONE_MS)
   // Their own load is no wait of the serving: a page that never commits must not hold the update.
   for (const page of elsewhere) void reloadAndWait(page)
-  return new WeakSet(ended)
+  return {
+    ended: new WeakSet(ended),
+    note: `the renderer of ${String(ended.length)} page(s) of the earlier build was ended (${String(sharing.length)} shared a renderer process with one of them: ${String(elsewhere.length)} of another origin loaded again, ${String(closes.length)} closed)`
+  }
 }
