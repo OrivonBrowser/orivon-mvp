@@ -193,3 +193,63 @@ export async function sessionHolds (app: App, userData: string, partition: strin
   // Only the data files: Windows keeps the store's LOCK file locked, and reading it fails with EBUSY.
   return readdirSync(directory).filter((file) => /\.(log|ldb)$/.test(file)).some((file) => readFileSync(join(directory, file)).includes(needle))
 }
+
+/** One page that shows an address of an origin: what it shows and whether its renderer is gone. */
+export interface OriginPage {
+  readonly id: number
+  readonly crashed: boolean
+  /** Null when the page is crashed or does not answer in time. */
+  readonly facts: PageFacts | null
+}
+
+/** Every live page that shows an address under `origin`, oldest first, with what it shows. */
+export async function pagesOfOrigin (app: App, origin: string): Promise<OriginPage[]> {
+  return await app.evaluate(async ({ webContents }, prefix) => {
+    const found = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.getURL().startsWith(prefix)).sort((a, b) => a.id - b.id)
+    return await Promise.all(found.map(async (contents) => {
+      const crashed = contents.isCrashed()
+      if (crashed) return { id: contents.id, crashed, facts: null }
+      // A page that is being replaced never answers: a read that does not come back is no answer, and the caller asks again.
+      const facts = await Promise.race([
+        (contents.executeJavaScript('({ ran: document.body?.dataset.app ?? null, hasProcess: typeof process !== "undefined" })') as Promise<{ ran: string | null, hasProcess: boolean }>).catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => { resolve(null) }, 2_500))
+      ])
+      return { id: contents.id, crashed, facts }
+    }))
+  }, `${origin}/`).catch(() => [])
+}
+
+export interface EndedRenderer { readonly id: number, readonly url: string, readonly reason: string }
+
+/**
+ * Starts noting, in the main process, every renderer that goes away (with the page's id and address) and, every 25 ms, whether the
+ * sad-tab card is open. `endsSoFar` and `cardSamples` read what was noted.
+ */
+export async function watchEnds (app: App): Promise<void> {
+  await app.evaluate(({ app: electronApp, webContents }) => {
+    const holder = globalThis as unknown as { __ends?: Array<{ id: number, url: string, reason: string }>, __cardSamples?: number }
+    const ends: Array<{ id: number, url: string, reason: string }> = []
+    holder.__ends = ends
+    holder.__cardSamples = 0
+    const note = (contents: Electron.WebContents): void => {
+      contents.on('render-process-gone', (_event, details) => { ends.push({ id: contents.id, url: contents.getURL(), reason: details.reason }) })
+    }
+    for (const contents of webContents.getAllWebContents()) note(contents)
+    electronApp.on('web-contents-created', (_event, contents) => { note(contents) })
+    setInterval(() => {
+      const shown = (globalThis as unknown as { __orivonDevPopoverShown?: Set<number> }).__orivonDevPopoverShown
+      const card = webContents.getAllWebContents().some((contents) => !contents.isDestroyed() && contents.getURL().includes('overlay=sad-tab') && shown?.has(contents.id) === true)
+      if (card) holder.__cardSamples = (holder.__cardSamples ?? 0) + 1
+    }, 25).unref()
+  })
+}
+
+/** The renderers `watchEnds` saw go away so far, oldest first. */
+export async function endsSoFar (app: App): Promise<EndedRenderer[]> {
+  return await app.evaluate(() => [...((globalThis as { __ends?: Array<{ id: number, url: string, reason: string }> }).__ends ?? [])])
+}
+
+/** How many 25 ms looks `watchEnds` has taken at which the sad-tab card was open. */
+export async function cardSamples (app: App): Promise<number> {
+  return await app.evaluate(() => (globalThis as { __cardSamples?: number }).__cardSamples ?? 0)
+}
