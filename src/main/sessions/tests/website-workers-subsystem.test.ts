@@ -10,7 +10,7 @@ import type { App } from 'electron'
 // worker's answer counts. The loader restores pinned apps at start-up through the same preparer, so it must be registered before that
 // (`src/main/tests/subsystem-order.test.ts`).
 
-interface FakePage { id: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, ending: boolean, gone: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
+interface FakePage { id: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, loading: boolean, ending: boolean, gone: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, isLoading: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
 
 const seen = vi.hoisted(() => ({
   preparer: undefined as undefined | ((appSession: unknown, origin: string, from: 'pin' | 'verifier', build?: string) => Promise<void>),
@@ -121,10 +121,12 @@ function pageAt (url: string, ownDocument = false, committedAt: number | undefin
     session,
     destroyed: false,
     crashed: false,
+    loading: false,
     ending: false,
     gone: false,
     isDestroyed: () => page.destroyed,
     isCrashed: () => page.crashed,
+    isLoading: () => page.loading,
     getURL: () => page.url,
     forcefullyCrashRenderer: () => {
       if (seen.failEnd.has(page)) throw new Error('no renderer to end')
@@ -636,7 +638,7 @@ describe('an accepted update of an installed site', () => {
       expect(seen.problems).toEqual([])
     })
 
-    it('ends and loads a page made at an address of the app while the loads ran, before it removes, and ends it together with any other made then', async () => {
+    it('loads again, before it removes, a page made at an address of the app while the loads ran whose renderer was lost, and ends nothing of it', async () => {
       seen.capable = false
       const { session: own } = partition()
       await websiteWorkersSubsystem.afterReady?.(ctx(true))
@@ -645,16 +647,75 @@ describe('an accepted update of an installed site', () => {
       seen.pages = [one]
       await seen.preparer?.(own, APP, 'pin', 'B')
       seen.onReload = (page) => {
-        if (page === one) seen.pages = [...seen.pages, pageAt(`${APP}/made`, true, nextTick(), own), pageAt(`${APP}/made-too`, true, nextTick(), own)]
+        if (page !== one) return
+        const popup = pageAt(`${APP}/popup`, true, nextTick(), own)
+        popup.crashed = true
+        const blank = pageAt('about:blank', false, nextTick(), own)
+        blank.crashed = true
+        seen.pages = [...seen.pages, popup, blank]
       }
       seen.onEnd = (page) => { seen.events.push(`end:${page.url}`) }
       seen.events.length = 0
       seen.afterServes?.(APP, 'pin')
       await settled()
       expect(seen.events.slice(0, 2)).toEqual([`end:${APP}/one`, `reload:${APP}/one`])
-      expect(seen.events.slice(2, 4).sort()).toEqual([`end:${APP}/made`, `end:${APP}/made-too`])
-      expect(seen.events.slice(4).sort()).toEqual([`forget:${APP}:own`, `reload:${APP}/made`, `reload:${APP}/made-too`].sort())
+      expect(seen.events.slice(2).sort()).toEqual(['close:about:blank', `forget:${APP}:own`, `reload:${APP}/popup`].sort())
       expect(seen.events.at(-1)).toBe(`forget:${APP}:own`)
+      expect(seen.ends.map((end) => end.url)).toEqual([`${APP}/one`])
+    })
+
+    it('leaves a page made at an address of the app while the loads ran whose renderer lives, since the shell made it after every renderer was ended, and never ends it', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const one = pageAt(`${APP}/one`, true, nextTick(), own)
+      seen.pages = [one]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      const replacement = pageAt(`${APP}/popup`, true, nextTick(), own)
+      seen.onReload = (page) => { if (page === one) seen.pages = [...seen.pages, replacement] }
+      seen.events.length = 0
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      expect(seen.events).toEqual([`reload:${APP}/one`, `forget:${APP}:own`])
+      expect(seen.ends.map((end) => end.url)).toEqual([`${APP}/one`])
+      expect(replacement.destroyed).toBe(false)
+    })
+
+    it('waits for a page made while the loads ran that has no document yet to show one, and deals with it by the address it shows then', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const one = pageAt(`${APP}/one`, true, nextTick(), own)
+      seen.pages = [one]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      const loadsTheApp = pageAt('', false, undefined, own)
+      loadsTheApp.loading = true
+      const loadsABlob = pageAt('', false, undefined, own)
+      loadsABlob.loading = true
+      const blank = pageAt('', false, undefined, own)
+      seen.onReload = (page) => {
+        if (page !== one) return
+        seen.pages = [...seen.pages, loadsTheApp, loadsABlob, blank]
+        setTimeout(() => {
+          loadsTheApp.url = `${APP}/popup`
+          loadsTheApp.loading = false
+          loadsTheApp.emit('did-navigate')
+          loadsABlob.url = 'blob:https://kept.eth/b10b'
+          loadsABlob.loading = false
+          loadsABlob.emit('did-navigate')
+        }, 30)
+      }
+      seen.events.length = 0
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      expect(seen.events.slice(0, 1)).toEqual([`reload:${APP}/one`])
+      expect(seen.events.slice(1).sort()).toEqual(['close:', 'close:blob:https://kept.eth/b10b', `forget:${APP}:own`].sort())
+      expect(seen.events.at(-1)).toBe(`forget:${APP}:own`)
+      expect(loadsTheApp.destroyed).toBe(false)
+      expect(blank.destroyed).toBe(true)
+      expect(loadsABlob.destroyed).toBe(true)
     })
 
     it('leaves the storage carry\'s hidden page, though its document is from before the move, and a page of another session, whatever address it shows', async () => {

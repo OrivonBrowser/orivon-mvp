@@ -86,6 +86,24 @@ function isHttpsAddressOf (address: string, origin: string): boolean {
   }
 }
 
+/** Resolves once `page`, which loads and has committed nothing yet, shows a document or stops loading, or is gone. A page that loads nothing has none to wait for. */
+async function showsFirstDocument (page: WebContents): Promise<void> {
+  const waiting = (): boolean => !page.isDestroyed() && page.getURL() === '' && page.isLoading()
+  if (!waiting()) return
+  await new Promise<void>((resolve) => {
+    const check = (): void => {
+      if (waiting()) return
+      page.removeListener('did-navigate', check)
+      page.removeListener('did-stop-loading', check)
+      page.removeListener('destroyed', check)
+      resolve()
+    }
+    page.on('did-navigate', check)
+    page.on('did-stop-loading', check)
+    page.on('destroyed', check)
+  })
+}
+
 /** How long a page may take to lose its renderer once it is ended before it is dealt with all the same. Provisional: a field report of a renderer that takes longer would settle it. */
 const RENDERER_GONE_MS = 5_000
 
@@ -127,10 +145,12 @@ function endRenderer (page: WebContents): Promise<void> {
  * for sooner is lost with the renderer, and a page of the earlier build still running could be reached by the new one, through a shared
  * worker it made, for one). A page that shows any other address (`about:blank`, a `blob:` address) is closed and never loaded: a load of an initial empty document may load nothing, and a load of a `blob:` address may bring
  * the earlier build's bytes again. Once the loads have ended the partition is looked at again, since a page may have turned to another
- * address while they ran, or been made, a window a renderer asked for as it was ended included: one that shows an `https:` address of
- * the app is ended and loaded like the rest, any other is closed. The pages are found by the session, not by the address they show. The
- * storage carry's hidden page is the shell's own and is left alone, and so is a page of another session that shows the app's address,
- * which holds nothing of the partition's.
+ * address while they ran, or been made. A page with no document yet that is loading one (the view the shell puts in the place of a popup
+ * whose opener went) is waited for. Then a page at any address but an `https:` one of the app is closed; one at such an address whose
+ * renderer was lost (a window a renderer asked for as it was ended, hosted by the process that was) is loaded again; and one whose
+ * renderer lives is left, since the shell made it after every renderer was ended and the pin's new build answered its document. The
+ * pages are found by the session, not by the address they show. The storage carry's hidden page is the shell's own and is left alone,
+ * and so is a page of another session that shows the app's address, which holds nothing of the partition's.
  */
 function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleDeps<WebContents>, 'hostKnows' | 'pagesOf' | 'isOwnDocument' | 'reload' | 'renew' | 'endPages' | 'afterLoads'>> {
   const pages = (target: string): readonly WebContents[] => pagesOfOrigin(target).filter((page) => page.session === own && !isCarryPageUrl(page.getURL()))
@@ -160,10 +180,12 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
     renew: dealWith,
     endPages: endAll,
     afterLoads: async () => {
+      await Promise.all(pages(origin).filter((page) => !dealt.has(page)).map(showsFirstDocument))
       const found = pages(origin)
-      const made = found.filter((page) => isHttpsAddressOf(page.getURL(), origin) && !dealt.has(page))
-      endAll(made)
-      await Promise.all([...found.filter((page) => !isHttpsAddressOf(page.getURL(), origin)).map(closeAndWait), ...made.map(dealWith)])
+      // A page made meanwhile that lost its renderer was hosted by a process that was ended; one whose renderer lives was made by the shell after every end, and holds a document the pin's new build answered.
+      const lost = found.filter((page) => !dealt.has(page) && page.isCrashed() && isHttpsAddressOf(page.getURL(), origin))
+      endAll(lost)
+      await Promise.all([...found.filter((page) => !isHttpsAddressOf(page.getURL(), origin)).map(closeAndWait), ...lost.map(dealWith)])
     }
   }
 }

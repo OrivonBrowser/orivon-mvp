@@ -64,9 +64,12 @@ moves back to a checked source. An update is the same move between two builds.
   build still running could reach a page of the new one through a shared worker. A page at an `https:` address of the app is then
   loaded again by the settling itself, since no update cover loads a tab there; any other page (`about:blank`, a `blob:` address) is
   closed and never loaded, because a load of an initial empty document may load nothing and a load of a `blob:` address may bring
-  the earlier build's bytes back. After the loads the partition is looked at once more: a page that has turned to such an address
-  meanwhile is closed, and one made at an `https:` address of the app is ended and loaded like the rest, before the second removal;
-  the mark names the new build only after that. A person sees the tab's page go, the shell's page colour behind it for a moment,
+  the earlier build's bytes back. After the loads the partition is looked at once more, before the second removal: a page that has
+  turned to such an address, or was made at one, is closed; a page made at an `https:` address of the app whose renderer was lost
+  (a window the earlier build asked for as it was ended, hosted by the process that was) is loaded again; one whose renderer lives
+  is left, since the shell made it (the view that takes a popup's place once its opener went) after every renderer was ended and
+  the new build answered its document, and ending it would end nothing of the earlier build; a page with no document yet that is
+  loading one is waited for first. The mark names the new build only after that. A person sees the tab's page go, the shell's page colour behind it for a moment,
   then the new document load; no crashed mark and no sad-tab card appear. A serving that finds no mark removes
   in the partition too. There is no host to wait for and no worker script to hold: the partition's handler answers every script
   from the pin, so a worker a stale page registers after the move is the new build's script. Two things stay open, both
