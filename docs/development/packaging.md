@@ -1044,7 +1044,7 @@ A bundled package's folder is not in the package, so its licence text travels in
 set, and the renderer build, the last of the three, writes `out/THIRD-PARTY-NOTICES.txt` from it.
 `extraResources` copies that file beside `app.asar`, and `files` keeps it out of `app.asar` so it is not there twice.
 
-- **The shim's Worker runtime** is one prebuilt string (`src/shim/worker/runtime.generated.json` of `@orivon/shim`), so
+- **The shim's Worker runtime** is one prebuilt string ([`src/shim/worker/runtime.generated.json`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/worker/runtime.generated.json) of `@orivon/shim`), so
   the plugin sees one module for it. The file's `packages` field lists the package folders inside it, which the
   generator writes from the bundler's metafile; the plugin finds each by its names, from the shim's folder, as Node
   does, since an install lays the shim's dependencies out its own way. It adds them, and a package that is not

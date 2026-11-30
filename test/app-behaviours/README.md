@@ -21,6 +21,7 @@ area. The catalogue links them, and each carries `[app:<id>]` in the title of th
 | You are... | Then |
 |---|---|
 | **Adding a capability kind** or an `orivon.*` member (`src/contracts/`, `src/broker/`) | Add its line under **Capability coverage**, and a row for each thing an app can now count on, each with a spec. CI fails a kind with no line. The contract change also changes `contracts-surface.txt` and needs a *Changed for apps* line |
+| **Changing what the Node shim does** (`@orivon/shim`, built in [its own repository](https://github.com/OrivonBrowser/orivon-shim)) | The change is made there and reaches Orivon as a bump of the pin in `package.json`. The pull request that bumps it carries the row and the spec for each behaviour an app can now count on, as for any other change on this page |
 | **Porting an app** (`../orivon-ports`, its porting guide Step 7) | List what the app relies on and look each up here. A gap the port finds is fixed generically in Orivon, never patched in the port. A behaviour with no proven row is a row and a spec in this folder, or `not covered: <reason>`; never a spec that names the app |
 | **Fixing a bug an app reported** | The fix comes with a row and a spec that fail without it |
 | **Changing or removing a row's sentence**, or downgrading a row to `not covered` | Edit the row and add a line under `### Changed for apps` in `CHANGELOG.md`: the id, what apps must now do, which ports to recheck. CI fails the pull request without it |

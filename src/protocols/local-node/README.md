@@ -44,7 +44,7 @@ process has; every other file takes what it needs as arguments and runs under pl
 process's side is [`../../main/verifier/`](../../main/verifier/) (`local-node-launch.ts` is the one file that
 imports `electron`).
 
-**What it depends on.** [`../../shim/wasi-p2/`](../../shim/wasi-p2/) (the WASI 0.2 host, which is
+**What it depends on.** `@orivon/shim/wasi-p2/` (the WASI 0.2 host, which is
 durable), [`../../broker/adapters/`](../../broker/adapters/) (the Node socket adapters, which make no
 decision), [`../../broker/route/`](../../broker/route/) (the SOCKS5 provider a routed node dials through) and [`../../broker/policy/address.ts`](../../broker/policy/address.ts) (the address
 classifier) and [`../gateways/`](../gateways/) (the DNS-over-HTTPS query and the allowlisted fetch, which the verifier host uses too). `node-net.ts` is where the decisions are made. `kinds.ts` imports each kind's `kind.ts`, and is
@@ -61,7 +61,7 @@ kind's folder, so a kind's code cannot leak into the shared host.
 **A node that cannot be set up says why at once.** `startNode` ([`service.ts`](service.ts)) posts `failed` for any throw before the component
 runs: the data directory, the files and network handed to the component, the load. Main then marks the node failed, a Swarm page names the
 reason, and IPFS reads from its gateways without waiting for a node that will never answer. Guest paths in the WASI host are POSIX on every
-platform (`../../shim/README.md`), whatever the host process's own `path` is.
+platform (`@orivon/shim`'s README), whatever the host process's own `path` is.
 
 **A node holds no grant, so the seam is the whole defence.** An app's sockets pass the broker's
 grants; a component's pass `node-net.ts` alone. A hostile peer, or a hostile DNS answer, can ask the
@@ -146,5 +146,5 @@ definition of that log, matched exactly and only when it occurs once, is replace
 nothing (`withoutDebugLog`, `component.ts`); a glue that does not match loads unchanged.
 
 **Test seams.** `LoaderSeams` lets a test run a fixture component in a process with no JSPI by
-default, as `src/shim/wasi-p2/tests/support/` does; a kind is a plain object, so a test supplies its
+default, as `@orivon/shim/wasi-p2/tests/support/` does; a kind is a plain object, so a test supplies its
 own (`tests/service.test.ts` runs a second kind that is nothing like the Swarm node).

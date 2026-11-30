@@ -185,7 +185,7 @@ broker regression that skipped the check entirely would pass every test while th
 appeared to work perfectly. Do not drop it.
 
 **It lives in [`test/app-loading/e2e-app-loader-journey.test.ts`](../../test/app-loading/e2e-app-loader-journey.test.ts)**,
-and the refusal goes through the real shim (`src/shim/net/net.ts`), not only the raw capability
+and the refusal goes through the real shim ([`src/shim/net/net.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/net/net.ts) of `@orivon/shim`), not only the raw capability
 API. One link is substituted, and the file's header says exactly where: the fixture is served
 from loopback, and [`install-origin.ts`](../../src/loader/fetch/install-origin.ts) refuses a loopback
 origin outright (A46), so no install can succeed. The real `<link rel="orivon-manifest">` hint is
@@ -233,8 +233,8 @@ declaring `crossOriginIsolated` and one without, and measures `SharedArrayBuffer
 [`e2e-wasi-host.test.ts`](../../test/node-runtime/e2e-wasi-host.test.ts) pins an app whose page runs a WASI
 program through Node's `wasi` module: its file calls reach the real broker through JSPI, the bytes
 it wrote are read back through `orivon.fs`, and its attempt to leave its preopen comes back
-`NOTCAPABLE`. The WASI host also has an opt-in conformance run against the official preview1
-suite, [`src/shim/wasi/tests/conformance.test.ts`](../../src/shim/wasi/tests/conformance.test.ts),
+`NOTCAPABLE`. The WASI host, in `@orivon/shim`, also has an opt-in conformance run against the official preview1
+suite, [`src/shim/wasi/tests/conformance.test.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi/tests/conformance.test.ts),
 which skips unless `ORIVON_WASI_TESTSUITE` names a checkout of the suite's prebuilt branch; the
 suite's binaries are not in this repository.
 [`e2e-child-process.test.ts`](../../test/node-runtime/e2e-child-process.test.ts) runs `child_process` in a pinned

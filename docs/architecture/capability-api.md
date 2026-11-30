@@ -57,7 +57,7 @@
    renders rather than merely running a few milliseconds slower. On the page the mechanism is
    the runtime's synchronous renderer-to-main channel; in a forked child's Worker of a
    cross-origin isolated app it is the Worker waiting in `Atomics.wait` on the page
-   (`src/shim/worker/sync-channel.ts`). An app calling `readFileSync` cannot tell which one
+   ([`src/shim/worker/sync-channel.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/worker/sync-channel.ts)). An app calling `readFileSync` cannot tell which one
    answered it, and never will be able to.
 
    This is not a general licence to add more synchronous calls where they would be

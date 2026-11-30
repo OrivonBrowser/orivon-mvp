@@ -262,9 +262,10 @@ Most duplicates are fixable inside their own directory, which is the ordinary ca
 no special home.
 
 **`src/shared/` exists only for helpers needed across a trust boundary**, where Rule 3 otherwise
-has no legal answer: [`src/broker/`](../../src/broker/README.md) must never import `src/shim/`,
-and [`src/shim/`](../../src/shim/README.md) must never import `src/broker/`, so a helper both
-need has nowhere else to go. `src/contracts/` cannot be the answer either, because
+has no legal answer: [`src/broker/`](../../src/broker/README.md) and [`src/preload/`](../../src/preload/README.md)
+must never import each other, so a helper both need has nowhere else to go. The Node shim is the package
+[`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built in its own repository: it cannot import this directory, and a helper it
+shares with the broker is a copy in each. `src/contracts/` cannot be the answer either, because
 `npm run check:contracts` fails the build if anything there references code outside itself, and
 runtime helpers are not contracts.
 
