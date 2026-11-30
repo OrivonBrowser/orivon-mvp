@@ -389,6 +389,6 @@ describe('an accepted update of an installed site', () => {
     sentIn.emit('did-navigate')
     await vi.waitFor(() => { expect(workerAnswersTrusted(APP, nextTick())).toBe(true) })
     expect(seen.reloads).toEqual([])
-    expect(seen.events).toEqual(['host-knows', `forget:${APP}`])
+    expect(seen.events).toEqual(['host-knows', `forget:${APP}:default`])
   })
 })
