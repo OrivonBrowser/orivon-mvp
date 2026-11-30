@@ -2,13 +2,14 @@
 // worker the browser makes (and holds new workers until it has looked at them), so a spec that wants to know what the browser does
 // by itself starts it here: the same executable, profile and environment, the main process's own inspector (Node's, which is not the
 // browser's) for reads, and no driver. The process is registered for teardown like any launch, so it is quit and then killed with its
-// tree, its pid is checked for survivors, and the profile is kept or removed as `closeElectron` is told.
+// tree, its pid is checked for survivors, and the profile is kept or removed as `closeElectron` is told. On a Linux desktop it is
+// refused, as a driven launch is, unless the run came through scripts/run-headless.mjs: it would open a window on the person's screen.
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import type { ElectronApplication } from 'playwright'
 import { WebSocket } from 'ws'
 import { closeElectron, registerLaunchForTeardown } from './launch-electron.mjs'
-import { SILENT_AUDIO_SWITCH } from './launch-env.mjs'
+import { SILENT_AUDIO_SWITCH, visibleDesktopRefusal } from './launch-env.mjs'
 
 const electronPath = createRequire(import.meta.url)('electron') as string
 
@@ -47,6 +48,8 @@ export async function launchOf (app: ElectronApplication): Promise<{ readonly en
 export async function startUndriven ({ profile, env, args = [], cwd }: UndrivenOptions): Promise<UndrivenShell> {
   const cleaned: Record<string, string | undefined> = { ...env }
   delete cleaned['ELECTRON_RUN_AS_NODE']
+  const refusal = visibleDesktopRefusal(cleaned)
+  if (refusal !== undefined) throw new Error(refusal)
   const child = spawn(electronPath, ['.', `--user-data-dir=${profile}`, '--password-store=basic', '--inspect=0', '--no-sandbox', SILENT_AUDIO_SWITCH, ...args], { cwd, env: cleaned, stdio: ['ignore', 'pipe', 'pipe'] })
   let written = ''
   const collect = (chunk: Buffer): void => { written += String(chunk) }

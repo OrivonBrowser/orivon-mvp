@@ -11,7 +11,10 @@
 // and lets it go once the worker has parsed its script, which only a worker that is past the pause does. Until the script is parsed
 // or a bound has passed it tells the worker again, so a resume that came before the worker waited is not lost.
 //
-// `launchElectron` starts one watcher per launch and `closeElectron` stops it; nothing else needs to call this file.
+// A spec asks for the watcher with `resumeWorkers: true` on the launch (`launchElectron`, or `launchPhase` of the app-update specs),
+// and a launch that does not ask has none. A spec whose site has a service worker that answers its pages needs it under the driver:
+// `web3/e2e-eth-installed-worker-start.test.ts` and `web3/e2e-eth-app-update-worker.test.ts` ask on every driven launch they make.
+// `closeElectron` stops a launch's watcher, and `workerWatchNotes(app)` says what it did; nothing else needs to call this file.
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { WebSocket } from 'ws'
@@ -169,7 +172,7 @@ export async function watchWorkerPauses (userDataDir, { everyMs = RESUME_EVERY_M
 const WATCHERS = new WeakMap()
 
 /**
- * Starts the watcher of `app`, which runs on `userDataDir`. Called by `launchElectron` once the driver is connected.
+ * Starts the watcher of `app`, which runs on `userDataDir`. Called by `launchElectron` for a launch that asks for it (`resumeWorkers`), once the driver is connected.
  *
  * @param {object} app
  * @param {string} userDataDir

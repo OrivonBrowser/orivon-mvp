@@ -222,6 +222,8 @@
     { "prefix": "test/support/devnets", "run": ["integrations"] },
     { "prefix": "test/support/speculos", "run": ["integrations", "support"] },
     { "prefix": "test/support/resume-workers.test.ts", "run": ["support"] },
+    { "prefix": "test/support/launch-electron-workers.test.ts", "run": ["support"] },
+    { "prefix": "test/support/undriven-shell.test.ts", "run": ["support"] },
     { "prefix": "test/support/undriven-shell.ts", "run": ["web3", "support"] },
     { "prefix": "test/support/series-chain-fixture.ts", "run": ["integrations", "support"] },
     { "prefix": "test/support/tests/series-chain-fixture.test.ts", "run": [] },

@@ -10,12 +10,18 @@
 // The table is the rule: the service workers and Cache Storage at the origin are those of the build the pin names. Once the
 // person has said Yes every reading is of build B, with B's own worker (a worker that does not claim controls from the next load),
 // B's caches only, the site's grants, and the storage the page wrote under A read under B.
+//
+// Under the driver a service worker that answers pages can stay parked before it loads its script, and the tab it answers then waits
+// on the loading screen for as long as the browser runs (test/README.md section A driven launch holds service workers). So every launch
+// here asks for the worker watcher with `resumeWorkers: true`. A start of the browser is made once: one that shows no tab at the address
+// within `OPENS_BUDGET_MS` fails the case, with the line it printed.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, shownOnIpfs } from '../support/e2e-helpers.js'
 import { answerAccepting, answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { workerWatchNotes } from '../support/resume-workers.mjs'
 import { workerApp } from '../apps/app-update/worker-site.mjs'
 import { eventually, launchPhase, markDocuments, marksAt, openTab, pinOf, profileOf, runsAsApp, startRig } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
@@ -26,10 +32,9 @@ const ORIGIN = 'https://app.eth'
 const ADDRESS = `${ORIGIN}/`
 const SHOWN = shownOnIpfs(ADDRESS)
 const SETTLE_BUDGET_MS = 60_000
-/** How long a started browser may take to show the address, for the case where it does not, and how many times a start that does not is made again on the same profile. */
+/** How long a started browser may take to show the address, for the case where it does not. */
 const OPENS_BUDGET_MS = 90_000
-const START_ATTEMPTS = 3
-const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS * 3 + SETTLE_BUDGET_MS * 6 + 2 * START_ATTEMPTS * (OPENS_BUDGET_MS + 60_000) + 240_000
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS * 3 + SETTLE_BUDGET_MS * 6 + 240_000
 
 /** `updatesOnLoad`: the page also asks its registration to check for a new worker script on every load, rather than leaving the check to the browser. */
 const CASES = [
@@ -60,23 +65,22 @@ afterAll(async () => {
 })
 
 /**
- * Starts the browser on `profile` with the name at build B and types the address. It returns once the person is asked (when
- * `wantQuestion`) or the address is on screen. A start can stay on the loading screen with no tab at the address; it is then
- * started again on the same profile, up to `START_ATTEMPTS`, and each start says on a line what it did.
+ * Starts the browser once on `profile` with the name at build B and types the address. It returns once the person is asked (when
+ * `wantQuestion`) or the address is on screen, or when `OPENS_BUDGET_MS` has passed with neither. `line` says what the start did,
+ * and for a start that showed nothing what the pages were doing and what the worker watcher did: that start fails the case with it.
  */
-async function startAtB (label: string, rig: Rig, profile: string, wantQuestion: boolean): Promise<{ app: ElectronApplication, asked: boolean, opened: boolean }> {
-  for (let attempt = 1; ; attempt += 1) {
-    const app = await launchPhase(rig, { names: { 'app.eth': 'b' }, reuse: profile })
-    await stubNativeDialogs(app)
-    await clickAddressBarRetrying(findChrome(app), ADDRESS)
-    const began = Date.now()
-    const asked = wantQuestion && await waitQuestion(app, 40_000).then(() => true, () => false)
-    const opened = asked || await eventually(async () => await tabsAt(app, ADDRESS) > 0, OPENS_BUDGET_MS)
-    const seconds = String(Math.round((Date.now() - began) / 1000))
-    console.log(`${label} start ${String(attempt)}: ${asked ? 'the person was asked' : opened ? 'the address opened' : 'nothing opened'} after ${seconds} s${opened ? '' : `: ${await pagesNow(app)}`}`)
-    if (opened || attempt === START_ATTEMPTS) return { app, asked, opened }
-    await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
-  }
+async function startAtB (label: string, rig: Rig, profile: string, wantQuestion: boolean): Promise<{ app: ElectronApplication, asked: boolean, opened: boolean, line: string }> {
+  const app = await launchPhase(rig, { names: { 'app.eth': 'b' }, reuse: profile, resumeWorkers: true })
+  await stubNativeDialogs(app)
+  await clickAddressBarRetrying(findChrome(app), ADDRESS)
+  const began = Date.now()
+  const asked = wantQuestion && await waitQuestion(app, 40_000).then(() => true, () => false)
+  const opened = asked || await eventually(async () => await tabsAt(app, ADDRESS) > 0, OPENS_BUDGET_MS)
+  const seconds = String(Math.round((Date.now() - began) / 1000))
+  const watched = workerWatchNotes(app)
+  const line = `${label} start ${wantQuestion ? 'with the name at build B' : 'after the update'}: ${asked ? 'the person was asked' : opened ? 'the address opened' : 'nothing opened'} after ${seconds} s${opened ? '' : `: ${await pagesNow(app)}; the worker watcher: ${watched.length === 0 ? 'nothing' : watched.join(' | ')}`}`
+  console.log(line)
+  return { app, asked, opened, line }
 }
 
 /** One case: the site's worker is of `kind`, and the table's lines are read at each moment. */
@@ -97,7 +101,7 @@ async function proveCase ({ label, kind, updatesOnLoad }: (typeof CASES)[number]
     }
     try {
       // The first visit installs build A; its page registers its worker, which controls the page.
-      let app = await launchPhase(rig, { names: { 'app.eth': 'a' } })
+      let app = await launchPhase(rig, { names: { 'app.eth': 'a' }, resumeWorkers: true })
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
       await clickAddressBarRetrying(chrome, ADDRESS)
@@ -121,8 +125,8 @@ async function proveCase ({ label, kind, updatesOnLoad }: (typeof CASES)[number]
       const second = await startAtB(label, rig, profile, true)
       app = second.app
       if (!second.opened) {
-        // Every start stayed on the loading screen: no tab ever showed the address, so there is nothing to read, and the case has not shown what it is for.
-        check(`${label}: the browser showed the address within ${String(START_ATTEMPTS)} starts, with the name at build B and the question to answer`, false)
+        // The start stayed on the loading screen: no tab showed the address, so there is nothing to read, and the case has not shown what it is for.
+        check(`${label}: the browser showed the address with the name at build B and the question to answer`, false, second.line)
         await closeElectronApp(app)
         return
       }
@@ -155,7 +159,7 @@ async function proveCase ({ label, kind, updatesOnLoad }: (typeof CASES)[number]
       const third = await startAtB(label, rig, profile, false)
       app = third.app
       if (third.opened) await record(app, 'after-restart')
-      else check(`${label}: the browser showed the address within ${String(START_ATTEMPTS)} starts after the update`, false)
+      else check(`${label}: the browser showed the address after the update`, false, third.line)
       await closeElectronApp(app)
     } finally {
       await rig.close()

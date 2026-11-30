@@ -193,6 +193,11 @@ export function registerLaunchForTeardown (app, { userDataDir } = {}) {
  * @param {boolean} [options.freshDefaultBrowserAsk] With ORIVON_TEST_DEFAULT_BROWSER set, a profile whose
  *   seed wrote no default-browser ask clock gets one that is not due (seedDefaultBrowserAskNotDue); true
  *   leaves it fresh, for a spec of the first ask itself.
+ * @param {boolean} [options.resumeWorkers] Default false: start a second client of the browser that sets the
+ *   service workers of a site running (resume-workers.mjs). Under the driver such a worker can stay parked
+ *   before it loads its script, and a tab the worker answers then waits on the loading screen for as long as
+ *   the browser runs. A spec whose site has a service worker that answers its pages asks for it on every
+ *   driven launch it makes; a launch that does not ask starts no second client.
  * @param {string} [options.reuseProfile] A profile directory from an earlier
  *   launch in this process, kept by closeElectron(app, { keepProfile: true }),
  *   for a test that relaunches on the state the first run wrote. Only a
@@ -215,6 +220,7 @@ export async function launchElectron ({
   reuseProfile,
   chrome = true,
   freshDefaultBrowserAsk = false,
+  resumeWorkers = false,
   onLaunch
 } = {}) {
   const env = { ...process.env, ...envOverrides }
@@ -344,8 +350,9 @@ export async function launchElectron ({
   onLaunch?.(app)
 
   // The driver holds every new service worker until it tells it to run, and a worker it does not set running keeps the tab it
-  // answers on the loading screen. A second client of the browser sets such a worker running (resume-workers.mjs).
-  await watchWorkersOf(app, userDataDir)
+  // answers on the loading screen. A spec whose site has a service worker that answers its pages asks for a second client of the
+  // browser that sets such a worker running (`resumeWorkers`, resume-workers.mjs); a launch that does not ask starts none.
+  if (resumeWorkers) await watchWorkersOf(app, userDataDir)
 
   // Applies to every page this app produces, including tab views created
   // later. Without it a click on a selector that cannot match blocks instead

@@ -1,10 +1,15 @@
 // A browser started on a profile that holds an installed site shows the site, whoever answers its page. A site is installed at a
 // `.eth` name and its service worker controls the page; the browser is then closed and started again on the same profile, and every
 // start must show a committed document at the address within a bound. A start that does not says what the tabs and the shell's
-// workers did from the moment the address was typed, what the main process wrote, and what the harness did about the browser's workers.
+// workers did from the moment the address was typed, what the main process wrote, and what the worker watcher did.
 // The cases: a worker that answers navigations and scripts from a cache it filled (the kind a precache tool writes), a worker with no
 // `fetch` handler, a site with no worker at all, and the first site again with nothing driving the browser (the address on the command
 // line, the main process's own inspector for reads), which is how a person starts it.
+//
+// Under the driver a service worker that answers pages can stay parked before it loads its script, and the tab it answers then waits
+// on the loading screen for as long as the browser runs (test/README.md section A driven launch holds service workers). So every driven
+// launch here asks for the worker watcher with `resumeWorkers: true`, and each start prints what the watcher did; the undriven start has
+// no driver, so no pause and no watcher.
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitForTab } from '../support/smoke-helpers.mjs'
@@ -64,7 +69,7 @@ async function lineOf (label: string, start: number, shown: Start, tabs: () => P
 
 /** Installs the site with its first visit, waits until its worker controls the page, and closes the browser on its profile. */
 async function installed (rig: Rig, kind: Kind, check: (name: string, pass: boolean) => void): Promise<{ profile: string, launch: Awaited<ReturnType<typeof launchOf>> }> {
-  const first = await launchPhase(rig, { names: { 'app.eth': 'a' } })
+  const first = await launchPhase(rig, { names: { 'app.eth': 'a' }, resumeWorkers: true })
   await stubNativeDialogs(first)
   const chrome = findChrome(first)
   await clickAddressBarRetrying(chrome, ADDRESS)
@@ -90,7 +95,7 @@ async function installed (rig: Rig, kind: Kind, check: (name: string, pass: bool
 
 /** One start of the browser under the driver, the address typed into the address bar. */
 async function drivenStart (rig: Rig, profile: string, label: string, start: number, last: boolean): Promise<Start> {
-  const app = await launchPhase(rig, { names: { 'app.eth': 'a' }, reuse: profile })
+  const app = await launchPhase(rig, { names: { 'app.eth': 'a' }, reuse: profile, resumeWorkers: true })
   await watchStart(app)
   await stubNativeDialogs(app)
   await clickAddressBarRetrying(findChrome(app), ADDRESS)
@@ -102,7 +107,7 @@ async function drivenStart (rig: Rig, profile: string, label: string, start: num
   const shown = { opened, ran, controlled: page?.controlled === true, seconds }
   console.log(await lineOf(label, start, shown, async () => await tabsNow(app)))
   const watched = workerWatchNotes(app)
-  console.log(`${label} start ${String(start)} workers the harness watched: ${watched.length === 0 ? 'none' : watched.join(' | ')}`)
+  console.log(`${label} start ${String(start)} workers the watcher saw: ${watched.length === 0 ? 'none' : watched.join(' | ')}`)
   if (!opened) {
     console.log([`${label} start ${String(start)} loading screen: ${await loadingScreenText(app)}`, `${label} start ${String(start)} tabs and workers:`, ...(await startLogOf(app)).map((line) => `  ${line}`), `${label} start ${String(start)} main process:`, ...mainLinesOf(app).map((line) => `  ${line}`)].join('\n'))
   }
