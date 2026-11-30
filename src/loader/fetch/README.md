@@ -14,7 +14,7 @@ and [`../ddoc-declaration.ts`](../ddoc-declaration.ts). Value imports run one wa
 `undeclared-assets.ts` back, so the two folders depend on each other in both directions at this
 one seam.
 
-**What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
+**What it must never import.** `@orivon/shim`, as the parent README says.
 
 ## Design notes
 

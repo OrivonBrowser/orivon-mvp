@@ -19,7 +19,7 @@ prompt / reject).
 (for storage and the grant ledger); `electron/` also reaches [`src/main/route/verifier-name-guard.ts`](../main/route/verifier-name-guard.ts)
 (whether the session's proxy would carry a name the verifier serves, before it is fetched).
 
-**What it must never import.** [`src/shim/`](../shim/).
+**What it must never import.** The Node shim, the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim).
 
 **Tied to Electron?** Partly ([`ARCHITECTURE.md`](../../ARCHITECTURE.md) section Where things live):
 the update decision is pure policy, fetching and serving the cache are Electron-specific
