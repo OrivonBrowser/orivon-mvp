@@ -301,24 +301,36 @@ type PressResult = 'taken' | 'dropped'
  * Starts recording, on the page, whether the next click lands while the sheet's guard runs. The sheet's page drops such a click without a word,
  * and the guard starts over whenever the sheet is laid out again (an Account's panel placed in it, a move of the window), at a moment no spec can
  * foresee: a click that comes after the spec saw the sheet ready can still land in a guard that began after. A person who sees the sheet dim presses again.
+ *
+ * It also remembers what the sheet has drawn. The page draws a sheet afresh only for another sheet (the next of a chain shows in the same page, in a
+ * guard of its own), while a guard main restarts dims what is drawn. `again` is set for a press made again: false is answered, and nothing is watched,
+ * when the sheet pressed before was drawn over since, so that a press is never made again on a sheet the spec did not see.
  */
-async function watchGuard (page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const seen = window as unknown as { __csGuardWatch?: { arming: boolean | undefined } }
-    seen.__csGuardWatch = { arming: undefined }
+async function watchGuard (page: Page, again = false): Promise<boolean> {
+  return await page.evaluate((repress: boolean) => {
+    const seen = window as unknown as { __csGuardWatch?: { arming: boolean | undefined, drawn: Element | null } }
+    const before = seen.__csGuardWatch?.drawn
+    if (repress && before !== undefined && before !== null && !before.isConnected) return false
+    seen.__csGuardWatch = { arming: undefined, drawn: document.querySelector('.cs')?.firstElementChild ?? null }
     const watch = seen.__csGuardWatch
     document.addEventListener('click', () => { watch.arming = document.querySelector('.cs.arming') !== null }, { capture: true, once: true })
-  })
+    return true
+  }, again) !== false
 }
 
-/** What the click that `watchGuard` watched came to: dropped by the guard of the click's moment, dropped by main's (the sheet was re-armed after the press began its way: the page dims again with the phase unchanged), or taken. */
+/**
+ * What the click that `watchGuard` watched came to: dropped by the guard of the click's moment, taken when the sheet went or was drawn afresh (the next
+ * sheet of a chain, which shows in its own guard), dropped by main's (the sheet was re-armed after the press began its way: the page dims what it drew
+ * with the phase unchanged), or taken.
+ */
 async function pressResult (page: Page): Promise<PressResult> {
   const result = await page.evaluate((limit: number) => new Promise<string>((resolve) => {
-    const watch = (window as unknown as { __csGuardWatch?: { arming: boolean | undefined } }).__csGuardWatch
+    const watch = (window as unknown as { __csGuardWatch?: { arming: boolean | undefined, drawn: Element | null } }).__csGuardWatch
     const verdict = (): string | undefined => {
       const sheet = document.querySelector<HTMLElement>('.cs')
       if (sheet === null) return 'taken'
       if (watch?.arming === true) return 'dropped'
+      if (watch?.drawn !== undefined && watch.drawn !== null && !watch.drawn.isConnected) return 'taken'
       if (sheet.dataset['phase'] !== 'ask' || document.querySelector('.cs-confirm.pressed') !== null) return 'taken'
       return sheet.classList.contains('arming') ? 'dropped' : undefined
     }
@@ -353,8 +365,8 @@ async function guardDropped (page: Page): Promise<PressResult> {
 }
 
 /**
- * One press of a button of a sheet that may have dropped it: when the sheet did, the press is made again once the sheet is ready, as a person does.
- * `judge` says what the press came to; `levelClock` is given when the pair holds the guard clock.
+ * One press of a button of a sheet that may have dropped it: when the sheet did, the press is made again once the sheet is ready, as a person does,
+ * unless the sheet was drawn over since by another. `judge` says what the press came to; `levelClock` is given when the pair holds the guard clock.
  *
  * A held clock stands still, so it has to be moved on by the time the guard takes, and it is moved when the sheet is ready, never before: a click takes
  * as long as the machine takes to deliver it, and main judges the press on the clock as it stood when it was moved, not as it stands when the press
@@ -364,8 +376,8 @@ async function pressLanded (page: Page, press: () => Promise<void>, options: { j
   const { judge = pressResult, levelClock } = options
   for (let attempt = 0; attempt <= MAX_REPRESSES; attempt++) {
     if (attempt > 0 || levelClock !== undefined) await page.waitForSelector(READY_SELECTOR, { timeout: READY_AGAIN_MS })
+    if (!await watchGuard(page, attempt > 0)) return
     await levelClock?.()
-    await watchGuard(page)
     await press()
     if (await judge(page) === 'taken') return
   }

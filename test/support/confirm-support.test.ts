@@ -64,16 +64,19 @@ describe('pressConfirm on a sheet that wants two presses', () => {
   })
 })
 
-/** A sheet of one press whose page says, for each press made, what it came to: `taken`, or `dropped` by its guard. Returns what the spec saw of it. */
-function guardingSheet (results: string[]): { page: Page, clicks: { n: number }, ready: string[] } {
+/**
+ * A sheet of one press whose page says, for each press made, what it came to: `taken`, or `dropped` by its guard. `drawnOver` is whether another sheet
+ * is drawn in its place by the time a press would be made again. Returns what the spec saw of it.
+ */
+function guardingSheet (results: string[], drawnOver = false): { page: Page, clicks: { n: number }, ready: string[] } {
   const clicks = { n: 0 }
   const ready: string[] = []
   const page = {
     url: () => 'overlay=confirm-sheet',
     isClosed: () => false,
     waitForSelector: async (selector: string) => { ready.push(selector) },
-    // The read of what a press came to is the one that is given the limit of its wait.
-    evaluate: async (_body: unknown, limit?: unknown) => typeof limit === 'number' ? results.shift() ?? 'taken' : undefined,
+    // The read of what a press came to is the one that is given the limit of its wait; the watch of a press made again is given true.
+    evaluate: async (_body: unknown, arg?: unknown) => typeof arg === 'number' ? results.shift() ?? 'taken' : arg === true && drawnOver ? false : undefined,
     locator: () => ({ evaluate: async () => false, click: async () => { clicks.n++ } })
   } as unknown as Page
   return { page, clicks, ready }
@@ -99,10 +102,19 @@ describe('pressConfirm on a sheet whose guard may drop a press', () => {
     await pressConfirm(page)
     expect(clicks.n).toBe(6)
   })
+
+  it('never presses again once another sheet is drawn in place of the one it pressed: the next sheet of a chain is the spec\'s to see', async () => {
+    const { page, clicks } = guardingSheet(['dropped', 'taken'], true)
+    await pressConfirm(page)
+    expect(clicks.n).toBe(1)
+  })
 })
 
-/** A sheet that closes when Reject is taken: its page says, for each click made, whether it landed in the guard (`drops`), and is gone once the sheet closed. */
-function rejectingSheet (drops: boolean[], closed = false): { page: Page, clicks: { n: number }, ready: string[], read: { n: number } } {
+/**
+ * A sheet that closes when Reject is taken: its page says, for each click made, whether it landed in the guard (`drops`), and is gone once the sheet
+ * closed. `drawnOver` is whether another sheet is drawn in its place by the time a click would be made again.
+ */
+function rejectingSheet (drops: boolean[], closed = false, drawnOver = false): { page: Page, clicks: { n: number }, ready: string[], read: { n: number } } {
   const clicks = { n: 0 }
   const read = { n: 0 }
   const ready: string[] = []
@@ -110,9 +122,9 @@ function rejectingSheet (drops: boolean[], closed = false): { page: Page, clicks
     url: () => 'overlay=confirm-sheet',
     isClosed: () => false,
     waitForSelector: async (selector: string) => { ready.push(selector) },
-    // The click's watch is set by a body that listens; the read of what the click came to is the other one.
-    evaluate: async (body: unknown) => {
-      if (String(body).includes('addEventListener')) return undefined
+    // The click's watch is set by a body that listens, and is given true for a click made again; the read of what the click came to is the other one.
+    evaluate: async (body: unknown, again?: unknown) => {
+      if (String(body).includes('addEventListener')) return again === true && drawnOver ? false : undefined
       read.n++
       if (closed) throw new Error('page.evaluate: Target page, context or browser has been closed')
       return drops.shift() === true
@@ -148,6 +160,12 @@ describe('pressReject on a sheet whose guard may drop a click', () => {
     const { page, clicks } = rejectingSheet(Array.from({ length: 20 }, () => true))
     await pressReject(page)
     expect(clicks.n).toBe(6)
+  })
+
+  it('never clicks again once another sheet is drawn in place of the one it clicked', async () => {
+    const { page, clicks } = rejectingSheet([true, false], false, true)
+    await pressReject(page)
+    expect(clicks.n).toBe(1)
   })
 })
 
