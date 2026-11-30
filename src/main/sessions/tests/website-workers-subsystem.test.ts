@@ -398,8 +398,8 @@ describe('an accepted update of an installed site', () => {
       const { session: own } = partition()
       await websiteWorkersSubsystem.afterReady?.(ctx(true))
       await seen.preparer?.(own, APP, 'pin', 'A')
-      const tab = pageAt(`${APP}/`, true, nextTick())
-      const popup = pageAt(`${APP}/popup`, true, nextTick())
+      const tab = pageAt(`${APP}/`, true, nextTick(), own)
+      const popup = pageAt(`${APP}/popup`, true, nextTick(), own)
       seen.pages = [tab, popup]
       seen.tabs = [tab]
       await seen.preparer?.(own, APP, 'pin', 'B')
@@ -468,7 +468,7 @@ describe('an accepted update of an installed site', () => {
       expect(seen.events.at(-1)).toBe(`forget:${APP}:own`)
     })
 
-    it('leaves the storage carry\'s hidden page, though its document is from before the move, and a page of another session that shows something else', async () => {
+    it('leaves the storage carry\'s hidden page, though its document is from before the move, and a page of another session, whatever address it shows', async () => {
       seen.capable = false
       const { session: own } = partition()
       await websiteWorkersSubsystem.afterReady?.(ctx(true))
@@ -476,7 +476,8 @@ describe('an accepted update of an installed site', () => {
       const carry = `${APP}/carry`
       seen.carry.add(carry)
       const elsewhere = pageAt('blob:https://kept.eth/ab12', false, undefined, { id: 'shared' })
-      seen.pages = [pageAt(carry, false, nextTick(), own), elsewhere]
+      const website = pageAt(`${APP}/site`, false, nextTick(), { id: 'shared' })
+      seen.pages = [pageAt(carry, false, nextTick(), own), elsewhere, website]
       await seen.preparer?.(own, APP, 'pin', 'B')
       seen.events.length = 0
       seen.afterServes?.(APP, 'pin')
@@ -490,7 +491,7 @@ describe('an accepted update of an installed site', () => {
       const { session: own } = partition()
       await websiteWorkersSubsystem.afterReady?.(ctx(true))
       await seen.preparer?.(own, APP, 'pin', 'A')
-      const stuck = pageAt(`${APP}/`, true, nextTick())
+      const stuck = pageAt(`${APP}/`, true, nextTick(), own)
       seen.stuck.add(stuck)
       seen.pages = [stuck]
       vi.spyOn(console, 'warn').mockImplementation(() => {})

@@ -90,15 +90,15 @@ function isHttpsAddressOf (address: string, origin: string): boolean {
  * committed. A page that shows an `https:` address of the app is loaded again. A page that shows any other address (`about:blank`, a
  * `blob:` address) is closed and never loaded: a load of an initial empty document may load nothing, and a load of a `blob:` address
  * may bring the earlier build's bytes again. Once the loads have ended the partition is looked at again, since a page may have turned to
- * another address while they ran, or been made. The storage carry's hidden page is the shell's own and is left alone; so is a page of
- * another session that the origin's address lists, which holds nothing of the app's.
+ * another address while they ran, or been made. The pages are found by the session, not by the address they show. The storage carry's
+ * hidden page is the shell's own and is left alone, and so is a page of another session that shows the app's address, which holds
+ * nothing of the partition's.
  */
 function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleDeps<WebContents>, 'hostKnows' | 'pagesOf' | 'isOwnDocument' | 'reload' | 'renew' | 'afterLoads'>> {
-  const pages = (target: string): readonly WebContents[] => pagesOfOrigin(target).filter((page) => !isCarryPageUrl(page.getURL()))
-  const strangers = (): WebContents[] => pages(origin).filter((page) => page.session === own && !isHttpsAddressOf(page.getURL(), origin))
+  const pages = (target: string): readonly WebContents[] => pagesOfOrigin(target).filter((page) => page.session === own && !isCarryPageUrl(page.getURL()))
   const dealWith = async (page: WebContents): Promise<void> => {
     if (isHttpsAddressOf(page.getURL(), origin)) await reloadAndWait(page)
-    else if (page.session === own) await closeAndWait(page)
+    else await closeAndWait(page)
   }
   return {
     // The partition is answered by the shell's handler with no verifier host in between, so there is none to wait for.
@@ -107,7 +107,7 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
     isOwnDocument: () => false,
     reload: dealWith,
     renew: dealWith,
-    afterLoads: async () => { await Promise.all(strangers().map(closeAndWait)) }
+    afterLoads: async () => { await Promise.all(pages(origin).filter((page) => !isHttpsAddressOf(page.getURL(), origin)).map(closeAndWait)) }
   }
 }
 
