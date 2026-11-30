@@ -11,6 +11,12 @@
 // person has said Yes every reading is of build B, with B's own worker (a worker that does not claim controls from the next load),
 // B's caches only, the site's grants, and the storage the page wrote under A read under B.
 //
+// H1w and H2w read what a page of the earlier build can still do where websites run, once the person has said Yes: its tab reads, every
+// 20 ms with no cache, when the new build answers, and then runs its writer in a window of the app until its own document is replaced
+// (H1w: a window it opens as it reads that; H2w: a second page it opened before the update and keeps the window of). They only read: every
+// page of the origin and what it ran, for 30 s after the mark, and then as the worker cases do. Nothing is built for this path yet, so
+// what they show of the earlier build is the known open case.
+//
 // Under the driver a service worker that answers pages can stay parked before it loads its script, and the tab it answers then waits
 // on the loading screen for as long as the browser runs (test/README.md section A driven launch holds service workers). So every launch
 // here asks for the worker watcher with `resumeWorkers: true`. A start of the browser is made once: one that shows no tab at the address
@@ -25,11 +31,16 @@ import { workerWatchNotes } from '../support/resume-workers.mjs'
 import { workerApp } from '../apps/app-update/worker-site.mjs'
 import { eventually, launchPhase, markDocuments, marksAt, openTab, pinOf, profileOf, runsAsApp, startRig } from './app-update-support.js'
 import type { Rig } from './app-update-support.js'
-import { clearedMarkOf, describeReading, markNote, pagesNow, pinnedBuildOf, pinnedVersionOf, readAt, reloadFirstTab, sessionOf, settledReading, tabsAt } from './app-update-worker-support.js'
+import { clearedMarkOf, describeReading, evalAt, markNote, pagesNow, pinnedBuildOf, pinnedVersionOf, readAt, reloadFirstTab, sessionOf, settledReading, tabsAt } from './app-update-worker-support.js'
 import { coverWords } from './first-visit-support.js'
+import { callInPage, partitionPages, watchPartition } from './app-update-own-hostile-support.js'
+import { describePartition, expectNothingOfA, holdAfterMark, strangePages } from './app-update-hostile-checks.js'
+import type { Where } from './app-update-hostile-checks.js'
 
 const ORIGIN = 'https://app.eth'
 const ADDRESS = `${ORIGIN}/`
+/** Where the pages of the origin are looked for: every page that shows its address, in any session, since the app runs where websites run. */
+const WHERE: Where = { origin: ORIGIN, address: ADDRESS, by: 'address' }
 const SHOWN = shownOnIpfs(ADDRESS)
 const SETTLE_BUDGET_MS = 60_000
 /** How long a started browser may take to show the address, for the case where it does not. */
@@ -167,8 +178,94 @@ async function proveCase ({ label, kind, updatesOnLoad }: (typeof CASES)[number]
   })
 }
 
+/** What the tab of build A does once it reads that the new build answers (`workerApp`'s `earlier`). */
+interface Hostile { readonly opensOnNew?: boolean, readonly holdsWindow?: boolean }
+
+/**
+ * One hostile case: build A's tab reads for the new build and scripts a window of the app; the name moves to build B and the person says
+ * Yes. Every page of the origin is read once the origin has settled and for 30 s after, then the tab as the worker cases read it.
+ */
+async function proveHostile (label: string, hostile: Hostile): Promise<void> {
+  await runPhase(`eth-app-update-worker-${label}`, async (check) => {
+    const rig = await startRig({
+      a: workerApp({ kind: 'same-file-cache', version: '1.0.0', build: 'A', net: true, writes: true, earlier: hostile }),
+      b: workerApp({ kind: 'same-file-cache', version: '1.0.1', build: 'B', net: true, domain: 'home.example' })
+    }, { a: 3, b: 3 }, { b: ['app.eth'] })
+    const rootA = rig.gateway.roots['a']!
+    const rootB = rig.gateway.roots['b']!
+    const read = async (app: ElectronApplication, moment: string): Promise<void> => {
+      const settled = await settledReading(app, ADDRESS, 8_000, SETTLE_BUDGET_MS)
+      console.log(`${label} ${moment} ${describeReading(settled, { pin: pinnedVersionOf(app, ORIGIN), mark: markNote(clearedMarkOf(app, ORIGIN), pinnedBuildOf(app, ORIGIN)), session: await sessionOf(app, ADDRESS) })}`)
+      check(`${label} ${moment} was read`, settled.reading !== null)
+      if (settled.reading !== null) expectNothingOfA(check, `${label} ${moment}`, settled.reading)
+    }
+    try {
+      let app = await launchPhase(rig, { names: { 'app.eth': 'a' }, resumeWorkers: true })
+      await stubNativeDialogs(app)
+      const chrome = findChrome(app)
+      await clickAddressBarRetrying(chrome, ADDRESS)
+      await answerAccepting(app)
+      check('build A loads', (await waitForTab(chrome, { address: SHOWN, title: 'update fixture A' })).ok)
+      check('the tab reloaded as the app', await eventually(async () => await runsAsApp(app, ADDRESS), 30_000))
+      check('the first visit pinned build A', await eventually(() => pinOf(app, ORIGIN)?.content?.cid === rootA, 25_000))
+      const profile = profileOf(app)
+      await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
+
+      const second = await startAtB(label, rig, profile, true)
+      app = second.app
+      if (!second.opened || !second.asked) {
+        check(`${label}: the browser showed the address with the name at build B and the question to answer`, false, second.line)
+        await closeElectronApp(app)
+        return
+      }
+      check(`${label}: the tab shows build A`, await eventually(async () => (await readAt(app, ADDRESS))?.ran === 'A', 30_000))
+      console.log(`${label} watching the origin: ${await watchPartition(app, ORIGIN, WHERE.by)}`)
+      if (hostile.holdsWindow === true) {
+        console.log(`${label} the tab opens a second page of the app and keeps its window: ${await callInPage(app, ADDRESS, 'window.holdWindow()')}`)
+        check(`${label}: the second page runs build A`, await eventually(async () => (await partitionPages(app, ORIGIN, 4_000, WHERE.by)).filter((page) => page.ranA).length >= 2, 30_000))
+      }
+      await describePartition(app, WHERE, label, 'before Yes')
+      await markDocuments(app, ADDRESS)
+      console.log(`${label} the tab reads for the new build: ${await callInPage(app, ADDRESS, 'window.watchForNew ? window.watchForNew() : "no reader"')}`)
+      await answerQuestion(app, 'Yes')
+      const answeredAt = Date.now()
+      check('Yes pinned build B', await eventually(() => pinOf(app, ORIGIN)?.content?.cid === rootB, 30_000))
+      check('the tab loaded a new document', await eventually(async () => (await marksAt(app, ADDRESS)).join() === 'false', 30_000))
+      check('the cover is gone', await eventually(async () => await coverWords(app) === null, 20_000))
+      const settled = await eventually(() => markNote(clearedMarkOf(app, ORIGIN), pinnedBuildOf(app, ORIGIN)) === 'pin', SETTLE_BUDGET_MS)
+      console.log(`${label} after Yes: the origin settled after ${String(Date.now() - answeredAt)} ms`)
+      check(`${label}: the origin settled by itself`, settled)
+      const pages = await describePartition(app, WHERE, label, 'after the mark')
+      check(`${label} after the mark: no page of the origin runs build A`, pages.every((page) => !page.ranA))
+      check(`${label} after the mark: no page at about:blank or a blob: address is open`, strangePages(pages, ORIGIN).length === 0)
+      console.log(`${label} what the tab of build A noted: ${await evalAt(app, ADDRESS, "localStorage.getItem('hostile') ?? 'nothing'", 5_000)}`)
+      await holdAfterMark(app, check, WHERE, label)
+      await read(app, 'after-yes')
+
+      await reloadFirstTab(app)
+      check('the reload loaded a new document', await eventually(async () => (await marksAt(app, ADDRESS)).join() === 'false', 30_000))
+      await read(app, 'after-reload')
+      const before = await tabsAt(app, ADDRESS)
+      await openTab(app, ADDRESS)
+      check('a new tab shows the address', await eventually(async () => await tabsAt(app, ADDRESS) > before, 30_000))
+      await read(app, 'new-tab')
+      await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
+
+      const third = await startAtB(label, rig, profile, false)
+      app = third.app
+      if (third.opened) await read(app, 'after-restart')
+      else check(`${label}: the browser showed the address after the update`, false, third.line)
+      await closeElectronApp(app)
+    } finally {
+      await rig.close()
+    }
+  })
+}
+
 it('[app:installed-app-update-leaves-no-worker-or-cache-of-the-earlier-build] W1: a worker that differs per build; skipWaiting and clients.claim; no fetch handler', async () => { await proveCase(CASES[0]) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-update-leaves-no-worker-or-cache-of-the-earlier-build] W2: a worker that differs per build; no skipWaiting, no claim, no fetch handler', async () => { await proveCase(CASES[1]) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-update-leaves-no-worker-or-cache-of-the-earlier-build] W3: a worker that is the same bytes in every build and answers from a cache it filled when it installed', async () => { await proveCase(CASES[2]) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-update-leaves-no-worker-or-cache-of-the-earlier-build] W4: a worker that differs per build and fills a cache named after the build, with skipWaiting', async () => { await proveCase(CASES[3]) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-update-leaves-no-worker-or-cache-of-the-earlier-build] W4u: the same worker as W4, its page checking for a new worker on every load', async () => { await proveCase(CASES[4]) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-update-leaves-no-page-of-the-earlier-build-running] H1w: the earlier build\'s tab opens a page of the app when it reads that the new build answers, and runs its writer in it', async () => { await proveHostile('H1w', { opensOnNew: true }) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-update-leaves-no-page-of-the-earlier-build-running] H2w: the earlier build\'s tab keeps the window of a second page of the app and runs its writer in each document that window shows once the new build answers', async () => { await proveHostile('H2w', { holdsWindow: true }) }, TEST_TIMEOUT_MS)

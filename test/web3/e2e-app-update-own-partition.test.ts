@@ -20,6 +20,13 @@
 // page's own script. After the mark, read for 30 s: no page of the partition runs build A (`window.__ranA`), no page at `about:blank`
 // or a `blob:` address is open, and no reading shows build A, at each of the four moments after.
 //
+// H1 and H2 are a build A whose tab reads, every 20 ms with no cache, when the new build answers, and then scripts a window of the app
+// until its own document is replaced. H1: the tab opens `/index.html` with `window.open` as it reads it, and runs the writer in that window
+// as soon as its document is there; every page connects to a shared worker that says which build made it, so the page of the new build
+// opened this way shows whether it reached the earlier build's instance. H2: the tab opened a second page before the update and keeps the
+// window; it runs the writer in each document that window shows from then on. After the mark, read as P4 and P5 are. E1 ends the renderer of a
+// tab on purpose and loads it again, and reads what the shell shows of the tab at each step.
+//
 // G1 to G3 read what a page's grants call answers in each kind of page of the origin (the typed tab, a second tab, a page a script
 // opened), with no update: G1 an app with no worker and no page that writes, G2 the same typed at its second document, G3 as P2. Each
 // page is read with the session it runs in and the call the broker's handler received from it.
@@ -42,11 +49,15 @@ import { clearedMarkOf, describeReading, evalAt, markNote, pagesNow, pinnedBuild
 import type { Reading } from './app-update-worker-support.js'
 import { openFromPage, pinBuild } from './app-update-own-support.js'
 import { controlCallsOf, grantsOf, noteControlCalls, ownGrantsOf, pagesOfOrigin } from './app-update-own-grants-support.js'
-import { callInPage, describePartitionPage, describeRemovals, partitionPages, removalsOf, watchPartition } from './app-update-own-hostile-support.js'
-import type { PartitionPage } from './app-update-own-hostile-support.js'
+import { callInPage, partitionPages, watchPartition } from './app-update-own-hostile-support.js'
+import { describePartition, expectNothingOfA, expectPageOf, holdAfterMark, strangePages } from './app-update-hostile-checks.js'
+import type { Check, Where } from './app-update-hostile-checks.js'
+import { endOneTab } from './app-update-end-support.js'
 
 const ORIGIN = 'https://own-update.orivon.test'
 const ADDRESS = `${ORIGIN}/`
+/** Where the pages of the origin are looked for: the partition the origin has of its own. */
+const WHERE: Where = { origin: ORIGIN, address: ADDRESS, by: 'session' }
 /** The second page of build A: the same document at another address, so a read can tell it from the tab's. */
 const POPUP = `${ORIGIN}/index.html`
 const SETTLE_BUDGET_MS = 60_000
@@ -55,12 +66,12 @@ const OPENS_BUDGET_MS = 90_000
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS * 3 + SETTLE_BUDGET_MS * 10 + 240_000
 
 /** What a page of build A does besides keeping the cache written: the fixture's `earlier` option. */
-interface Earlier { popups?: boolean, reloads?: boolean, reregisters?: boolean }
+interface Earlier { popups?: boolean, reloads?: boolean, reregisters?: boolean, opensOnNew?: boolean, holdsWindow?: boolean }
 
-/** The pages build A opens before the update: a page `window.open('')` made, a second tab that loads itself again, a `blob:` page it made. */
-type Opened = 'blank' | 'reloader' | 'blob'
+/** The pages build A opens before the update: a page `window.open('')` made, a second tab that loads itself again, a `blob:` page it made, a second page of the app whose window the tab keeps. */
+type Opened = 'blank' | 'reloader' | 'blob' | 'held'
 
-interface Case { readonly label: string, readonly writes: boolean, readonly other: 'none' | 'popup' | 'tab', readonly earlier?: Earlier, readonly opens?: readonly Opened[] }
+interface Case { readonly label: string, readonly writes: boolean, readonly other: 'none' | 'popup' | 'tab', readonly earlier?: Earlier, readonly opens?: readonly Opened[], readonly shared?: boolean }
 
 const CASES = [
   { label: 'P1', writes: false, other: 'none' },
@@ -68,7 +79,9 @@ const CASES = [
   { label: 'P3', writes: true, other: 'popup' },
   { label: 'P3b', writes: true, other: 'tab' },
   { label: 'P4', writes: true, other: 'none', earlier: { popups: true, reloads: true, reregisters: true }, opens: ['blank', 'reloader'] },
-  { label: 'P5', writes: true, other: 'none', earlier: { popups: true }, opens: ['blob'] }
+  { label: 'P5', writes: true, other: 'none', earlier: { popups: true }, opens: ['blob'] },
+  { label: 'H1', writes: true, other: 'none', earlier: { opensOnNew: true }, shared: true },
+  { label: 'H2', writes: true, other: 'none', earlier: { holdsWindow: true }, opens: ['held'], shared: true }
 ] as const satisfies readonly Case[]
 
 type Moment = 'installed' | 'after-yes' | 'after-reload' | 'new-tab' | 'after-restart'
@@ -78,7 +91,7 @@ afterAll(async () => {
 })
 
 /** The site of one build: the worker is the same file in both, and only build A's page writes into the cache. */
-const siteOf = (build: 'A' | 'B', writes: boolean, earlier?: Earlier): Record<string, string> => workerApp({ kind: 'same-file-cache', version: build === 'A' ? '1.0.0' : '1.0.1', build, net: true, writes: writes && build === 'A', ...(build === 'A' && earlier !== undefined ? { earlier } : {}) })
+const siteOf = (build: 'A' | 'B', writes: boolean, earlier?: Earlier, shared = false): Record<string, string> => workerApp({ kind: 'same-file-cache', version: build === 'A' ? '1.0.0' : '1.0.1', build, net: true, writes: writes && build === 'A', shared, ...(build === 'A' && earlier !== undefined ? { earlier } : {}) })
 
 /** The browser started once on `profile` (a fresh one when none). */
 async function launchOn (profile: string | undefined): Promise<Awaited<ReturnType<typeof launchShell>>> {
@@ -95,23 +108,6 @@ async function showAddress (label: string, { app, chrome }: Awaited<ReturnType<t
   const line = `${label} start: ${opened ? 'the address opened' : 'nothing opened'} after ${seconds} s${opened ? '' : `: ${await pagesNow(app)}; the worker watcher: ${watched.length === 0 ? 'nothing' : watched.join(' | ')}`}`
   console.log(line)
   return { opened, line }
-}
-
-type Check = (name: string, ok: boolean, detail?: string) => void
-
-/** What a reading must show of a page of `build` that holds the grants its manifest declares. */
-function expectPageOf (check: Check, tag: string, reading: Reading, build: 'A' | 'B'): void {
-  check(`${tag}: the page shows build ${build}`, reading.page === build && reading.ran === build)
-  check(`${tag}: the page holds the grants of the build it shows`, reading.grants === 'granted:https.connect')
-}
-
-/** What an update must leave once the origin has settled: nothing of build A in a page, a cache or a registration. */
-function expectNothingOfA (check: Check, tag: string, reading: Reading): void {
-  expectPageOf(check, tag, reading, 'B')
-  check(`${tag}: what the app kept in its storage is still there`, reading.kept === 'A/A')
-  const workers = [reading.controller, reading.active, reading.waiting, reading.installing]
-  check(`${tag}: no cache holds an entry of build A`, !reading.held.includes('A') && workers.every((worker) => !(worker?.held ?? []).includes('A')))
-  check(`${tag}: no registration is build A's`, workers.every((worker) => worker === null || worker.build !== 'A'))
 }
 
 /** What a page that answered no reading can still be asked, each bounded, one line each. */
@@ -202,60 +198,61 @@ async function proveGrants (label: string, site: Record<string, string>, first: 
   })
 }
 
-/** The pages of the partition that show no `https:` address of the origin: the popups at `about:blank` and at a `blob:` address. */
-const strangePages = (pages: readonly PartitionPage[]): PartitionPage[] => pages.filter((page) => !page.url.startsWith(`${ORIGIN}/`))
-
-/** Prints every page of the partition, one line each, and the removals so far. */
-async function describePartition (app: ElectronApplication, label: string, moment: string): Promise<PartitionPage[]> {
-  const removals = await removalsOf(app)
-  const pages = await partitionPages(app, ORIGIN)
-  console.log(`${label} ${moment}: ${describeRemovals(removals)}`)
-  for (const page of pages) console.log(`${label} ${moment} page ${describePartitionPage(page, removals)}`)
-  return pages
-}
-
 /** Has the tab open the pages build A opens before it is updated, waits until each runs build A and has noted what its own grants call answered, and prints them. */
 async function openEarlierPages (app: ElectronApplication, check: Check, label: string, opens: readonly Opened[]): Promise<void> {
   if (opens.includes('blank')) console.log(`${label} the tab opens a page with window.open(''): ${await callInPage(app, ADDRESS, 'window.openBlankWriter()')}`)
   if (opens.includes('blob')) console.log(`${label} the tab opens a page at a blob: address: ${await callInPage(app, ADDRESS, 'window.openBlobWriter()')}`)
+  if (opens.includes('held')) console.log(`${label} the tab opens a second page of the app and keeps its window: ${await callInPage(app, ADDRESS, 'window.holdWindow()')}`)
   if (opens.includes('reloader')) await openTab(app, POPUP)
   const wanted = 1 + opens.length
-  let pages: PartitionPage[] = []
   const running = await eventually(async () => {
-    pages = await partitionPages(app, ORIGIN)
+    const pages = await partitionPages(app, ORIGIN)
     return pages.filter((page) => page.ranA && page.grants !== 'pending').length >= wanted - (opens.includes('reloader') ? 1 : 0)
   }, 30_000)
   check(`${label}: the pages of build A that stay open run it`, running)
-  await describePartition(app, label, 'installed')
+  await describePartition(app, WHERE, label, 'installed')
 }
 
 /**
- * Reads the partition for 30 s after the mark: every page that runs build A, every page at `about:blank` or a `blob:` address, and what the
- * first tab's reading holds. Fails the case when any look finds build A in a page or an entry of build A in a cache.
+ * E1: a tab of an app in a partition of its own has its renderer ended on purpose and is loaded again in the same turn, as the settling will
+ * do to each page. What the shell shows of the tab must be no worse than a reload: no crashed mark, no card and no dimmed backing once the
+ * page loads again, and nothing shown at 200 ms that stays at 2 s.
  */
-async function holdAfterMark (app: ElectronApplication, check: Check, label: string): Promise<void> {
-  const until = Date.now() + 30_000
-  const ranA = new Set<string>()
-  const strange = new Set<string>()
-  const held = new Set<string>()
-  for (let look = 1; Date.now() < until; look += 1) {
-    const pages = await partitionPages(app, ORIGIN)
-    const reading = await readAt(app, ADDRESS)
-    for (const page of pages) {
-      if (page.ranA) ranA.add(`wc=${String(page.id)} ${page.url}`)
+async function proveEnd (label: string): Promise<void> {
+  await runPhase(`app-update-own-partition-${label}`, async (check) => {
+    let running: ElectronApplication | undefined
+    try {
+      const launched = await launchOn(undefined)
+      running = launched.app
+      const app = launched.app
+      const served = await pinBuild(app, ORIGIN, siteOf('A', false))
+      check('build A is pinned and served in its own partition', served.granted && served.registered)
+      const shown = await showAddress(`${label} first`, launched)
+      if (!shown.opened) {
+        check(`${label}: the browser showed the address with build A pinned`, false, shown.line)
+        return
+      }
+      check('the tab shows build A', await eventually(async () => (await readAt(app, ADDRESS))?.ran === 'A', 30_000))
+      const ended = await endOneTab(app, launched.chrome, ADDRESS, 'update fixture')
+      for (const line of ended.lines) console.log(`${label} ${line}`)
+      check(`${label}: the strip shows no crashed mark before the end`, ended.before.crashed === false && !ended.before.card)
+      check(`${label}: the tab shows build A again 2 s after`, await eventually(async () => (await readAt(app, ADDRESS))?.ran === 'A', 20_000))
+      for (const [moment, state] of [['200 ms', ended.after200], ['2 s', ended.after2000]] as const) {
+        check(`${label} ${moment} after: the strip shows no crashed mark`, state.crashed === false)
+        check(`${label} ${moment} after: no card is open`, !state.card)
+        check(`${label} ${moment} after: the backing is the one before the end`, state.backing === ended.before.backing)
+      }
+      check(`${label} 2 s after: the page is not loading`, !ended.after2000.loading)
+    } finally {
+      if (running !== undefined) await closeElectronApp(running).catch(() => undefined)
     }
-    for (const page of strangePages(pages)) strange.add(`wc=${String(page.id)} ${page.url}`)
-    if (reading?.held.includes('A') === true) held.add(`look ${String(look)}`)
-    console.log(`${label} hold look ${String(look)}: ${String(pages.length)} pages, ${String(pages.filter((page) => page.ranA).length)} run build A, ${String(strangePages(pages).length)} at about:blank or a blob: address; the first tab ran=${reading?.ran ?? 'none'} held=${reading?.held.join(',') ?? 'none'}`)
-    await delay(3_000)
-  }
-  check(`${label}: for 30 s after the mark no page of the partition runs build A`, ranA.size === 0, [...ranA].join(' | '))
-  check(`${label}: for 30 s after the mark no page at about:blank or a blob: address is open`, strange.size === 0, [...strange].join(' | '))
-  check(`${label}: for 30 s after the mark no cache of the origin holds an entry of build A`, held.size === 0, [...held].join(' | '))
+  })
 }
 
 /** One case: build A is served in the partition of its own, its pin moves to build B, and the readings are taken at each moment. */
-async function proveCase ({ label, writes, other, earlier, opens = [] }: Case): Promise<void> {
+async function proveCase ({ label, writes, other, earlier, opens = [], shared = false }: Case): Promise<void> {
+  /** A case that has a tab of build A script the pages of the app as it reads the new build answer, or keep a page of its own at the origin through the update. */
+  const hostile = opens.length > 0 || earlier?.opensOnNew === true || earlier?.holdsWindow === true
   await runPhase(`app-update-own-partition-${label}`, async (check) => {
     const record = async (app: ElectronApplication, moment: Moment): Promise<void> => {
       const where = async (address: string, name: string): Promise<void> => {
@@ -271,6 +268,11 @@ async function proveCase ({ label, writes, other, earlier, opens = [] }: Case): 
           // A reload of the tab after the settling registers the new build's own worker in the partition.
           if (name === 'tab' && moment !== 'installed' && moment !== 'after-yes') check(`${tag}: the new build's own worker is registered`, settled.reading.active?.build === 'B')
         }
+        if (shared) {
+          const made = await evalAt(app, address, 'document.body.dataset.shared ?? "none"', 5_000)
+          console.log(`${label} ${moment} ${name} shared worker made by build ${made}`)
+          check(`${label} ${moment} ${name}: the shared worker the page reached was made by build ${moment === 'installed' ? 'A' : 'B'}`, made === (moment === 'installed' ? 'A' : 'B'))
+        }
         // A page that answers no reading: which of its own calls ends and which does not says why.
         if (settled.reading === null) await describeSilence(app, address, `${label} ${moment} ${name}`)
       }
@@ -283,10 +285,10 @@ async function proveCase ({ label, writes, other, earlier, opens = [] }: Case): 
       const app = first.app
       running = app
       // Nothing is pinned at the origin yet, so the build is pinned and served before the address is typed.
-      const served = await pinBuild(app, ORIGIN, siteOf('A', writes, earlier))
+      const served = await pinBuild(app, ORIGIN, siteOf('A', writes, earlier, shared))
       check('build A is pinned and served in its own partition', served.granted && served.registered)
       console.log(`${label} control calls: ${await noteControlCalls(app, ORIGIN)}`)
-      if (earlier !== undefined) console.log(`${label} watching the partition: ${await watchPartition(app, ORIGIN)}`)
+      if (earlier !== undefined) console.log(`${label} watching the partition: ${await watchPartition(app, ORIGIN, WHERE.by)}`)
       const shown = await showAddress(`${label} first`, first)
       if (!shown.opened) {
         check(`${label}: the browser showed the address with build A pinned`, false, shown.line)
@@ -313,7 +315,8 @@ async function proveCase ({ label, writes, other, earlier, opens = [] }: Case): 
 
       // The pin moves to build B: the call an install makes after it has written the new pin.
       await markDocuments(app, ADDRESS)
-      const moved = await pinBuild(app, ORIGIN, siteOf('B', writes, earlier))
+      if (hostile) console.log(`${label} the tab reads for the new build: ${await callInPage(app, ADDRESS, 'window.watchForNew ? window.watchForNew() : "no reader"')}`)
+      const moved = await pinBuild(app, ORIGIN, siteOf('B', writes, earlier, shared))
       check('the pin moved to build B', moved.granted && moved.registered && pinnedVersionOf(app, ORIGIN) === '1.0.1')
       // The mark names the pin's build only once every page of build A has loaded again and the partition was cleared a second time.
       const movedAt = Date.now()
@@ -323,13 +326,14 @@ async function proveCase ({ label, writes, other, earlier, opens = [] }: Case): 
       console.log(`${label} after the pin moved: the tab showed a new document after ${String(tabAfterMs)} ms, the origin settled after ${String(Date.now() - movedAt)} ms`)
       check(`${label}: the settling loaded the tab of build A again`, tabLoaded)
       check(`${label}: the origin settled by itself`, settled)
-      if (opens.length > 0) {
-        const pages = await describePartition(app, label, 'after the mark')
+      if (hostile) {
+        const pages = await describePartition(app, WHERE, label, 'after the mark')
         check(`${label} after the mark: no page of the partition runs build A`, pages.every((page) => !page.ranA))
-        check(`${label} after the mark: no page at about:blank or a blob: address is open`, strangePages(pages).length === 0)
+        check(`${label} after the mark: no page at about:blank or a blob: address is open`, strangePages(pages, ORIGIN).length === 0)
         const tab = await readAt(app, ADDRESS)
         console.log(`${label} fact: the tab's document after the settling is page=${tab?.page ?? 'none'} ran=${tab?.ran ?? 'none'} controlled=${String(tab?.controlled)} worker=${tab?.controller?.build ?? 'none'}`)
-        await holdAfterMark(app, check, label)
+        console.log(`${label} what the tab of build A noted: ${await evalAt(app, ADDRESS, "localStorage.getItem('hostile') ?? 'nothing'", 5_000)}`)
+        await holdAfterMark(app, check, WHERE, label)
       }
       await record(app, 'after-yes')
       await describePages(app, `${label} after-yes`)
@@ -364,6 +368,9 @@ it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-
 it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] P3b: as P2, and a second page of the earlier build stays open in a tab', async () => { await proveCase(CASES[3]) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] P4: as P2, and the earlier build opened a page with window.open(\'\') it runs in, keeps a tab that loads itself until its registration is gone, and registers its worker again', async () => { await proveCase(CASES[4]) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] P5: as P2, and the earlier build opened a page at a blob: address it made', async () => { await proveCase(CASES[5]) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] H1: as P2, and the earlier build\'s tab opens a page of the app when it reads that the new build answers, and runs its writer in it', async () => { await proveCase(CASES[6]) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] H2: as P2, and the earlier build\'s tab keeps the window of a second page of the app and runs its writer in each document that window shows once the new build answers', async () => { await proveCase(CASES[7]) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-page-of-the-earlier-build-running] E1: a tab whose renderer is ended on purpose and loaded again shows no crashed mark, card or dimmed backing once it loads', async () => { await proveEnd('E1') }, TEST_TIMEOUT_MS)
 it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] G1: no worker and no page that writes: a second tab and a page a script opened, at the typed address and at the other document', async () => { await proveGrants('G1', plainSite(), ADDRESS) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] G2: as G1, the first tab typed at the second document', async () => { await proveGrants('G2', plainSite(), POPUP) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] G3: as P2, with no update', async () => { await proveGrants('G3', siteOf('A', true), ADDRESS) }, TEST_TIMEOUT_MS)
