@@ -25,7 +25,7 @@ export const LIST_TTL_MS = 3_000
 export const LIST_WAIT_MS = 1_500
 /**
  * How many more times a first list that failed is read while a question follows, a pause of `LIST_TTL_MS` before each. A read that runs to its deadline is a strike against the
- * Account, and `STRIKE_LIMIT` of them make it failing, so one read and its re-reads stay below that count (`installed-accounts.test.ts`).
+ * Account, and `STRIKE_LIMIT` of them (`../../integrations/strikes.ts`) make it failing, so one read and its re-reads stay below that count (`installed-accounts.test.ts`).
  */
 export const MAX_REREADS = 1
 
