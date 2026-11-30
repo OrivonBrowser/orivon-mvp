@@ -62,17 +62,31 @@ export async function pagesOfOrigin (app: ElectronApplication, origin: string): 
     }), { prefix: origin, partition: partitionFor(origin) })
 }
 
-/** What the page `id` shows of itself and what its grants call answered, the refusal's code and message included. */
+/** What the page `id` shows of itself and what its grants call answered, asked two ways: directly, as a driver's evaluated code (which the preload refuses, a caller of no page script), and through the page's own `readGrants` when its script defined one, the refusal's code and message included. */
 export async function grantsOf (app: ElectronApplication, id: number, ms = 8_000): Promise<string> {
   return await app.evaluate(async ({ webContents }, { target, limit }) => {
     const page = webContents.fromId(target)
     if (page === undefined || page.isDestroyed()) return 'no page'
     const code = `(async () => {
-      const grants = await window.orivon.app.grants().then((list) => 'granted:' + list.map((grant) => grant.capability).join(','), (error) => 'rejected ' + (error && error.code) + ' "' + (error && error.message) + '"')
-      return location.pathname + ' ' + document.readyState + ' top=' + String(window.top === window) + ' opener=' + (window.opener === null ? 'none' : 'kept') + ' ' + grants
+      const direct = await window.orivon.app.grants().then((list) => 'granted:' + list.map((grant) => grant.capability).join(','), (error) => 'rejected ' + (error && error.code) + ' "' + (error && error.message) + '"')
+      const own = typeof window.readGrants === 'function' ? await window.readGrants() : 'no function of the page'
+      return location.pathname + ' ' + document.readyState + ' top=' + String(window.top === window) + ' opener=' + (window.opener === null ? 'none' : 'kept') + ' | direct: ' + direct + ' | the page\\'s own function: ' + own
     })()`
     try {
       return String(await Promise.race([page.executeJavaScript(code), new Promise((resolve) => { setTimeout(resolve, limit, 'no answer') })]))
+    } catch (error) {
+      return `threw ${String(error)}`
+    }
+  }, { target: id, limit: ms })
+}
+
+/** What the page `id`'s own `readGrants` answers: `granted:<kinds>` or `rejected:<code> <message>`, or why it could not be asked. */
+export async function ownGrantsOf (app: ElectronApplication, id: number, ms = 8_000): Promise<string> {
+  return await app.evaluate(async ({ webContents }, { target, limit }) => {
+    const page = webContents.fromId(target)
+    if (page === undefined || page.isDestroyed()) return 'no page'
+    try {
+      return String(await Promise.race([page.executeJavaScript('typeof window.readGrants === "function" ? window.readGrants() : "no function of the page"'), new Promise((resolve) => { setTimeout(resolve, limit, 'no answer') })]))
     } catch (error) {
       return `threw ${String(error)}`
     }

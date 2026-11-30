@@ -10,6 +10,10 @@
 // from, every 50 ms and when it is hidden. P3: as P2, and a second page of build A, opened from the tab with `window.open`, stays open
 // through the move. P3b: as P3 with the second page in a tab the shell opened.
 //
+// The pin's move is followed by the settling: every page of build A loads again by itself and the partition is cleared a second time,
+// after which the mark names build B. From then on no page of the origin shows build A, no cache holds an entry of build A, no
+// registration is build A's, and a page holds the grants of the build it shows.
+//
 // G1 to G3 read what a page's grants call answers in each kind of page of the origin (the typed tab, a second tab, a page a script
 // opened), with no update: G1 an app with no worker and no page that writes, G2 the same typed at its second document, G3 as P2. Each
 // page is read with the session it runs in and the call the broker's handler received from it.
@@ -25,11 +29,12 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { launchShell } from '../support/qa-helpers.js'
 import { workerWatchNotes } from '../support/resume-workers.mjs'
 import { updateApp } from '../apps/app-update/site.mjs'
-import { workerApp } from '../apps/app-update/worker-site.mjs'
+import { NOTE_GRANTS, workerApp } from '../apps/app-update/worker-site.mjs'
 import { eventually, markDocuments, marksAt, openTab, profileOf } from './app-update-support.js'
 import { clearedMarkOf, describeReading, evalAt, markNote, pagesNow, pinnedBuildOf, pinnedVersionOf, readAt, reloadFirstTab, sessionOf, settledReading, tabsAt } from './app-update-worker-support.js'
+import type { Reading } from './app-update-worker-support.js'
 import { openFromPage, pinBuild } from './app-update-own-support.js'
-import { controlCallsOf, grantsOf, noteControlCalls, pagesOfOrigin } from './app-update-own-grants-support.js'
+import { controlCallsOf, grantsOf, noteControlCalls, ownGrantsOf, pagesOfOrigin } from './app-update-own-grants-support.js'
 
 const ORIGIN = 'https://own-update.orivon.test'
 const ADDRESS = `${ORIGIN}/`
@@ -73,6 +78,23 @@ async function showAddress (label: string, { app, chrome }: Awaited<ReturnType<t
   return { opened, line }
 }
 
+type Check = (name: string, ok: boolean, detail?: string) => void
+
+/** What a reading must show of a page of `build` that holds the grants its manifest declares. */
+function expectPageOf (check: Check, tag: string, reading: Reading, build: 'A' | 'B'): void {
+  check(`${tag}: the page shows build ${build}`, reading.page === build && reading.ran === build)
+  check(`${tag}: the page holds the grants of the build it shows`, reading.grants === 'granted:https.connect')
+  check(`${tag}: what the app kept in its storage is still there`, reading.kept === 'A/A')
+}
+
+/** What an update must leave once the origin has settled: nothing of build A in a page, a cache or a registration. */
+function expectNothingOfA (check: Check, tag: string, reading: Reading): void {
+  expectPageOf(check, tag, reading, 'B')
+  const workers = [reading.controller, reading.active, reading.waiting, reading.installing]
+  check(`${tag}: no cache holds an entry of build A`, !reading.held.includes('A') && workers.every((worker) => !(worker?.held ?? []).includes('A')))
+  check(`${tag}: no registration is build A's`, workers.every((worker) => worker === null || worker.build !== 'A'))
+}
+
 /** What a page that answered no reading can still be asked, each bounded, one line each. */
 async function describeSilence (app: ElectronApplication, address: string, what: string): Promise<void> {
   const probes: Array<[string, string]> = [
@@ -108,7 +130,7 @@ async function describePages (app: ElectronApplication, what: string): Promise<v
 }
 
 /** Opens one more page of the origin, in a tab the shell opens or by a script of the first tab, and says what it is once it has loaded: the address it shows, its session and what its grants call answered. */
-async function openAndRead (app: ElectronApplication, label: string, first: string, how: 'tab' | 'popup', target: string): Promise<void> {
+async function openAndRead (app: ElectronApplication, check: Check, label: string, first: string, how: 'tab' | 'popup', target: string): Promise<void> {
   const known = new Set((await pagesOfOrigin(app, ORIGIN)).map((page) => page.id))
   if (how === 'tab') await openTab(app, target)
   else await openFromPage(app, first, target)
@@ -118,14 +140,16 @@ async function openAndRead (app: ElectronApplication, label: string, first: stri
     return found !== undefined
   }, 30_000)
   console.log(`${label} a ${how} at ${target}: ${shown ? 'shown' : 'not shown'}`)
+  check(`${label}: a ${how} at ${target} was shown`, shown)
   if (!shown || found === undefined) return
   const id = found
   await eventually(async () => (await grantsOf(app, id)).includes(' complete '), 20_000)
   await describePages(app, `${label} a ${how} at ${target}`)
+  check(`${label}: a ${how} at ${target} holds the app's grants when its own script asks`, (await ownGrantsOf(app, id)).startsWith('granted:https.connect'))
 }
 
 /** An app with no worker and no page that writes. */
-const plainSite = (): Record<string, string> => updateApp({ version: '1.0.0', build: 'A', net: true })
+const plainSite = (): Record<string, string> => updateApp({ version: '1.0.0', build: 'A', net: true, extra: NOTE_GRANTS })
 
 /** One page of each kind in a browser that is not updated: the typed tab, a second tab and a page a script opened, at the address typed and at the origin's other document. */
 async function proveGrants (label: string, site: Record<string, string>, first: string): Promise<void> {
@@ -148,10 +172,10 @@ async function proveGrants (label: string, site: Record<string, string>, first: 
       const firstPage = (await pagesOfOrigin(app, ORIGIN)).find((page) => page.url === first)
       if (firstPage !== undefined) await eventually(async () => (await grantsOf(app, firstPage.id)).includes(' complete '), 20_000)
       await describePages(app, `${label} the typed tab at ${first}`)
-      await openAndRead(app, label, first, 'tab', first)
-      await openAndRead(app, label, first, 'popup', first)
-      await openAndRead(app, label, first, 'popup', other)
-      await openAndRead(app, label, first, 'tab', other)
+      await openAndRead(app, check, label, first, 'tab', first)
+      await openAndRead(app, check, label, first, 'popup', first)
+      await openAndRead(app, check, label, first, 'popup', other)
+      await openAndRead(app, check, label, first, 'tab', other)
       check(`${label}: every page was read`, true)
     } finally {
       if (running !== undefined) await closeElectronApp(running).catch(() => undefined)
@@ -169,6 +193,13 @@ async function proveCase ({ label, writes, other }: (typeof CASES)[number]): Pro
         const line = describeReading(settled, { pin: pinnedVersionOf(app, ORIGIN), mark: markNote(clearedMarkOf(app, ORIGIN), pinnedBuildOf(app, ORIGIN)), session: session.startsWith('partition') ? 'own' : session })
         console.log(`${label} ${moment} ${name} ${line}`)
         check(`${label} ${moment} ${name} was read`, settled.reading !== null)
+        if (settled.reading !== null) {
+          const tag = `${label} ${moment} ${name}`
+          if (moment === 'installed') expectPageOf(check, tag, settled.reading, 'A')
+          else expectNothingOfA(check, tag, settled.reading)
+          // A reload of the tab after the settling registers the new build's own worker in the partition.
+          if (name === 'tab' && moment !== 'installed' && moment !== 'after-yes') check(`${tag}: the new build's own worker is registered`, settled.reading.active?.build === 'B')
+        }
         // A page that answers no reading: which of its own calls ends and which does not says why.
         if (settled.reading === null) await describeSilence(app, address, `${label} ${moment} ${name}`)
       }
@@ -211,6 +242,9 @@ async function proveCase ({ label, writes, other }: (typeof CASES)[number]): Pro
       await markDocuments(app, ADDRESS)
       const moved = await pinBuild(app, ORIGIN, siteOf('B', writes))
       check('the pin moved to build B', moved.granted && moved.registered && pinnedVersionOf(app, ORIGIN) === '1.0.1')
+      // The mark names the pin's build only once every page of build A has loaded again and the partition was cleared a second time.
+      check(`${label}: the origin settled by itself`, await eventually(() => markNote(clearedMarkOf(app, ORIGIN), pinnedBuildOf(app, ORIGIN)) === 'pin', SETTLE_BUDGET_MS))
+      check(`${label}: the settling loaded the tab of build A again`, await eventually(async () => (await marksAt(app, ADDRESS)).join() === 'false', 30_000))
       await record(app, 'after-yes')
       await describePages(app, `${label} after-yes`)
 
@@ -238,10 +272,10 @@ async function proveCase ({ label, writes, other }: (typeof CASES)[number]): Pro
   })
 }
 
-it('P1: an app in a partition of its own, its pin moved to another build, one tab', async () => { await proveCase(CASES[0]) }, TEST_TIMEOUT_MS)
-it('P2: as P1, the earlier build\'s page keeps writing into the cache its worker answers from', async () => { await proveCase(CASES[1]) }, TEST_TIMEOUT_MS)
-it('P3: as P2, and a second page of the earlier build, opened from the tab with window.open, stays open', async () => { await proveCase(CASES[2]) }, TEST_TIMEOUT_MS)
-it('P3b: as P2, and a second page of the earlier build stays open in a tab', async () => { await proveCase(CASES[3]) }, TEST_TIMEOUT_MS)
-it('G1: no worker and no page that writes: a second tab and a page a script opened, at the typed address and at the other document', async () => { await proveGrants('G1', plainSite(), ADDRESS) }, TEST_TIMEOUT_MS)
-it('G2: as G1, the first tab typed at the second document', async () => { await proveGrants('G2', plainSite(), POPUP) }, TEST_TIMEOUT_MS)
-it('G3: as P2, with no update', async () => { await proveGrants('G3', siteOf('A', true), ADDRESS) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] P1: an app in a partition of its own, its pin moved to another build, one tab', async () => { await proveCase(CASES[0]) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] P2: as P1, the earlier build\'s page keeps writing into the cache its worker answers from', async () => { await proveCase(CASES[1]) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] P3: as P2, and a second page of the earlier build, opened from the tab with window.open, stays open', async () => { await proveCase(CASES[2]) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] P3b: as P2, and a second page of the earlier build stays open in a tab', async () => { await proveCase(CASES[3]) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] G1: no worker and no page that writes: a second tab and a page a script opened, at the typed address and at the other document', async () => { await proveGrants('G1', plainSite(), ADDRESS) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] G2: as G1, the first tab typed at the second document', async () => { await proveGrants('G2', plainSite(), POPUP) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-in-its-own-partition-update-leaves-no-worker-or-cache-of-the-earlier-build] G3: as P2, with no update', async () => { await proveGrants('G3', siteOf('A', true), ADDRESS) }, TEST_TIMEOUT_MS)

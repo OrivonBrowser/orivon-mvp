@@ -24,9 +24,11 @@ const registerScript = (updatesOnLoad) => [
   "  .then(() => { document.body.dataset.checked = 'yes' }, (error) => { document.body.dataset.registered = document.body.dataset.registered ?? 'failed: ' + error })"
 ].join('\n')
 
-const NOTE_GRANTS = [
+/** The page's own function that asks for its grants (a call from a script of the page is attributed to it; one a driver evaluates is not), and the note it leaves on `data-grants`. */
+export const NOTE_GRANTS = [
+  "window.readGrants = () => window.orivon.app.grants().then((grants) => 'granted:' + grants.map((grant) => grant.capability).join(','), (error) => 'rejected:' + (error && error.code) + ' ' + (error && error.message))",
   "if (window.orivon && window.orivon.app) {",
-  "  window.orivon.app.grants().then((grants) => { document.body.dataset.grants = 'granted:' + grants.map((grant) => grant.capability).join(',') }, (error) => { document.body.dataset.grants = 'rejected:' + (error && error.code) })",
+  "  window.readGrants().then((note) => { document.body.dataset.grants = note.split(' ')[0] })",
   "} else document.body.dataset.grants = 'no-orivon'"
 ].join('\n')
 
@@ -60,7 +62,7 @@ const WRITE_EVERY_MS = 50
  * page of the earlier build does that came from the cache.
  */
 const keepsWriting = (build) => `;(function keepWriting () {
-  const script = ${JSON.stringify(`document.body.dataset.ran = ${JSON.stringify(build)}\n`)} + ';(' + keepWriting.toString() + ')()'
+  const script = ${JSON.stringify(`document.body.dataset.ran = ${JSON.stringify(build)}\n${NOTE_GRANTS}\n`)} + ';(' + keepWriting.toString() + ')()'
   const write = () => { caches.open('pages').then((cache) => cache.put('/app.js', new Response(script, { headers: { 'content-type': 'text/javascript' } }))).catch(() => undefined) }
   setInterval(write, ${String(WRITE_EVERY_MS)})
   addEventListener('pagehide', write)

@@ -65,6 +65,8 @@ async function proveCase ({ label, worker }: (typeof CASES)[number]): Promise<vo
           console.log(`${label} round ${String(round)}: second page ${onSecond ? 'shown' : 'NOT shown'}, back ${back ? 'shown' : 'NOT shown'}; first page's document ${now === null ? 'unread' : same ? 'the SAME one' : 'a new one'}; pageshow persisted=${String(now?.last?.persisted)} page=${String(now?.last?.page)} type=${String(now?.last?.type)}; entry type=${String(now?.entry.type)} delivery=${String(now?.entry.delivery)}; controlled=${String(now?.controlled)}`)
           const read = left !== null && now !== null && onSecond && back
           check(`${label} round ${String(round)}: the first page was read before it left and after Back`, read)
+          // Back makes a new document each time: a page kept from before an update and restored would show the earlier build to a page that holds the new build's grants.
+          if (read) check(`${label} round ${String(round)}: Back made a new document and no page was restored from the back-forward cache`, !same && now.last?.persisted === false)
           if (!read) {
             // The tab did not come back to the page: what it holds is the line to read, and more rounds would say nothing more.
             console.log(`${label} round ${String(round)} stopped: ${await historiesNow(app)}`)
@@ -80,5 +82,5 @@ async function proveCase ({ label, worker }: (typeof CASES)[number]): Promise<vo
   })
 }
 
-it('B1n: a tab goes to a second page of an installed site and Back, ten times, with no worker', async () => { await proveCase(CASES[0]) }, TEST_TIMEOUT_MS)
-it('B1w: a tab goes to a second page of an installed site and Back, ten times, with the site\'s worker answering', async () => { await proveCase(CASES[1]) }, TEST_TIMEOUT_MS)
+it('[app:going-back-in-an-installed-app-shows-a-new-document] B1n: a tab goes to a second page of an installed site and Back, ten times, with no worker', async () => { await proveCase(CASES[0]) }, TEST_TIMEOUT_MS)
+it('[app:going-back-in-an-installed-app-shows-a-new-document] B1w: a tab goes to a second page of an installed site and Back, ten times, with the site\'s worker answering', async () => { await proveCase(CASES[1]) }, TEST_TIMEOUT_MS)
