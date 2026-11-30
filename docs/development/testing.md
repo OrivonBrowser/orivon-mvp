@@ -338,6 +338,12 @@ driver attached read `'hidden'`. A spec cannot assert that a background tab is h
 reading of `'visible'` from a driven page is not a finding. To measure it, launch the built app
 under the headless runner with a main-process module loaded by Electron's `--require` switch.
 
+The driver also holds each new worker of the browser until it tells it to run, and a service worker it does not set running keeps the
+tab it answers on the loading screen. A spec whose site has a service worker that answers its pages therefore asks for a second
+client that sets a site's service workers running, with `resumeWorkers: true` on `launchElectron` (`test/support/resume-workers.mjs`,
+`test/README.md` section A driven launch holds service workers); a launch that does not ask has none. A spec that must see the
+browser with no driver at all starts it with `test/support/undriven-shell.ts`.
+
 ### Two presses on a sheet
 
 A confirmation sheet that wants two presses answers only when the second comes between `MIN_SECOND_PRESS_MS` and `DOUBLE_PRESS_MS` after the

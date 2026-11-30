@@ -36,9 +36,9 @@ import { watchPageLoads } from './page-load-marks.js'
 import type { LiveBundle } from '../serve/live-serve.js'
 import { fetchFromVerifier } from './fetch.js'
 import { noteUncheckedAnswer } from './unchecked-answers.js'
-import { isOriginPinnedSync, isOriginServedFromCacheSync, prepareAppSessionOrStop, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
+import { isOriginPinnedSync, isOriginServedFromCacheSync, notifyAppSessionServed, prepareAppSessionOrStop, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
 
-export { beforeAppSessionServes, forEachAppSession, onAppOriginRetired, prepareAppSession, isOriginPinnedSync, isOriginServedFromCacheSync, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
+export { afterAppSessionServes, beforeAppSessionServes, forEachAppSession, onAppOriginRetired, prepareAppSession, isOriginPinnedSync, isOriginServedFromCacheSync, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
 import { saveCheckRecord } from '../fetch/update-check.js'
 import type { AppRequestHandler, AuthoriseReach, ReachDial } from '../serve/serve.js'
 import type { LibrarySource } from '../serve/library-route.js'
@@ -302,6 +302,7 @@ export async function serveLiveFor (bundle: LiveBundle, broker?: Broker): Promis
   const appSession = session.fromPartition(partitionFor(origin))
   await prepareAppSessionOrStop(appSession, origin, 'verifier')
   registerAppOrigin(appSession, origin, handler, 'verifier')
+  notifyAppSessionServed(origin, 'verifier')
 }
 
 /**
@@ -402,9 +403,10 @@ export async function registerServingFor (storage: LoaderStorage, origin: string
   )
   const { session } = await import('electron')
   const appSession = session.fromPartition(partitionFor(origin))
-  await prepareAppSessionOrStop(appSession, origin, 'pin')
+  await prepareAppSessionOrStop(appSession, origin, 'pin', pin === null ? undefined : pin.bundleHash)
   registerAppOrigin(appSession, origin, handler)
   if (pin !== null) rememberServed(origin, pin)
+  notifyAppSessionServed(origin, 'pin')
 }
 
 /**

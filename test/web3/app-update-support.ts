@@ -95,10 +95,12 @@ export interface PhaseOptions {
   readonly seed?: (dir: string) => void | Promise<void>
   /** The colour scheme the shell runs in; a launch with none follows the system. */
   readonly scheme?: 'light' | 'dark'
+  /** Whether the launch has the service-worker watcher (`resumeWorkers` of `launchElectron`); off unless given. A spec whose site has a service worker that answers its pages asks for it. */
+  readonly resumeWorkers?: boolean
 }
 
 /** One run of the shell on the rig, with the verifier host listening. */
-export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme }: PhaseOptions): Promise<ElectronApplication> {
+export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = {}, args = [], seed, scheme, resumeWorkers }: PhaseOptions): Promise<ElectronApplication> {
   const pointerTo = (target: string): string => target.startsWith('dnslink://') || target.startsWith('ar://') || target.startsWith('eth://') || target.startsWith('bzz://') ? target : `ipfs://${rig.gateway.roots[target]!}`
   const ownedBy = (name: string, records: string | Record<string, string>): string | Record<string, string> => {
     const owner = owners[name]
@@ -110,6 +112,7 @@ export async function launchPhase (rig: Rig, { names, owners = {}, reuse, env = 
     args: [HERMETIC_RESOLVER, ...args],
     ...(reuse === undefined ? {} : { reuseProfile: reuse }),
     ...(scheme === undefined ? {} : { scheme }),
+    ...(resumeWorkers === undefined ? {} : { resumeWorkers }),
     seedProfile: async (dir: string) => {
       if (reuse !== undefined) return
       await mkdir(dir, { recursive: true })

@@ -63,6 +63,54 @@ describe('an update while the app is open', () => {
   })
 })
 
+describe('an update while the app is open, for what prepares its session', () => {
+  it('tells each preparer the build the pin holds, so a preparer can tell a pin that moved from one that stayed, and tells the listeners once the new handler answers', async () => {
+    const origin = 'https://update-hands-build.example'
+    const storage = nodeLoaderStorage(await mkdtemp(join(tmpdir(), 'orivon-update-build-')))
+    const session = fakeSession()
+    vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
+    const { afterAppSessionServes, beforeAppSessionServes, registerServingFor } = await import('../serve.js')
+    const builds: string[] = []
+    const answering: unknown[] = []
+    beforeAppSessionServes(async (_session, prepared, from, build) => { if (prepared === origin) builds.push(`${from} ${build ?? 'none'}`) })
+    afterAppSessionServes((served) => { if (served === origin) answering.push(session.handlers.get('https')) })
+
+    await pinFiles(storage, origin, { '/index.html': 'v1' })
+    const first = await storage.readPin(origin)
+    await registerServingFor(storage, origin)
+    await pinFiles(storage, origin, { '/index.html': 'v2' })
+    const second = await storage.readPin(origin)
+    await registerServingFor(storage, origin)
+
+    const hashOf = (raw: unknown): string => (raw as { bundleHash: string }).bundleHash
+    expect(builds).toEqual([`pin ${hashOf(first)}`, `pin ${hashOf(second)}`])
+    expect(hashOf(first)).not.toBe(hashOf(second))
+    expect(answering).toHaveLength(2)
+    expect(answering[0]).toBeDefined()
+    expect(answering[1]).not.toBe(answering[0])
+    expect(answering[1]).toBe(session.handlers.get('https'))
+    vi.doUnmock('electron')
+  })
+
+  it('does not tell the listeners of a serving that was stopped, since the app answers nothing there', async () => {
+    const origin = 'https://update-stopped.example'
+    const storage = nodeLoaderStorage(await mkdtemp(join(tmpdir(), 'orivon-update-stopped-')))
+    const session = fakeSession()
+    vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { afterAppSessionServes, beforeAppSessionServes, registerServingFor } = await import('../serve.js')
+    const told: string[] = []
+    beforeAppSessionServes(async (_session, prepared) => { if (prepared === origin) throw new Error('could not prepare') })
+    afterAppSessionServes((served) => { told.push(served) })
+
+    await pinFiles(storage, origin, { '/index.html': 'v1' })
+    await expect(registerServingFor(storage, origin)).rejects.toThrow('could not prepare')
+    expect(told).not.toContain(origin)
+    vi.doUnmock('electron')
+    vi.restoreAllMocks()
+  })
+})
+
 describe('a cached bundle that fails verification', () => {
   it('forgets its last update check, so the next visit downloads it in full and heals it', async () => {
     const origin = 'https://heal-after-damage.example'

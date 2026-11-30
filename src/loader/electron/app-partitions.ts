@@ -134,16 +134,44 @@ export function forEachAppSession (listener: (appSession: Session) => void): voi
  * Work to finish for an app's session before the app is served from it, so that nothing loads in a session that is
  * not yet as it must be. Awaited in order by `prepareAppSession`.
  */
-const appSessionPreparers: Array<(appSession: Session, origin: string, from: 'pin' | 'verifier') => Promise<void>> = []
+const appSessionPreparers: Array<(appSession: Session, origin: string, from: 'pin' | 'verifier', build?: string) => Promise<void>> = []
 
-/** `from` tells a preparer whether the app is served from its pin (a start, or the pin landing) or live from the verifier (the first time it is let in). */
-export function beforeAppSessionServes (preparer: (appSession: Session, origin: string, from: 'pin' | 'verifier') => Promise<void>): void {
+/**
+ * `from` tells a preparer whether the app is served from its pin (a start, the pin landing, or the pin moving to a newer build) or live
+ * from the verifier (the first time it is let in). `build` is the bundle the pin holds, so a preparer can tell a pin that moved from one
+ * that stayed; a live serving has none.
+ */
+export function beforeAppSessionServes (preparer: (appSession: Session, origin: string, from: 'pin' | 'verifier', build?: string) => Promise<void>): void {
   appSessionPreparers.push(preparer)
 }
 
 /** Runs every preparer for `origin`'s session. A rejection stops the app being served from it. */
-export async function prepareAppSession (appSession: Session, origin: string, from: 'pin' | 'verifier' = 'pin'): Promise<void> {
-  for (const preparer of appSessionPreparers) await preparer(appSession, origin, from)
+export async function prepareAppSession (appSession: Session, origin: string, from: 'pin' | 'verifier' = 'pin', build?: string): Promise<void> {
+  for (const preparer of appSessionPreparers) await preparer(appSession, origin, from, build)
+}
+
+const appSessionServedListeners = new Set<(origin: string, from: 'pin' | 'verifier') => void>()
+
+/**
+ * Calls `listener` each time an app's handler has replaced what answered for its origin, once the app answers from it: for a first
+ * serving, for the pin landing, and for a pin that moved to a newer build (which `onServingChange` does not report, since the set
+ * of origins served is the same). A preparer's work that the new handler is waiting on, such as a settling that must follow the
+ * serving, starts here. Returns the way to stop the calls.
+ */
+export function afterAppSessionServes (listener: (origin: string, from: 'pin' | 'verifier') => void): () => void {
+  appSessionServedListeners.add(listener)
+  return () => { appSessionServedListeners.delete(listener) }
+}
+
+/** Tells the listeners of `afterAppSessionServes` that `origin` now answers from the handler it was just given. One listener's failure is its own. */
+export function notifyAppSessionServed (origin: string, from: 'pin' | 'verifier'): void {
+  for (const listener of [...appSessionServedListeners]) {
+    try {
+      listener(origin, from)
+    } catch (error) {
+      console.error('[loader] a listener of the apps served failed:', error)
+    }
+  }
 }
 
 /** A preparer fails with this to say, in words the person reads, why the app did not open. Any other failure gets `UNKNOWN_REASON`. */
@@ -164,9 +192,9 @@ const UNKNOWN_NOT_READY = new AppNotReady('the session it opens in could not be 
  * that is a direct connection, and for an app whose website's workers could not be cleared, a worker the check never saw.
  * The page says what a preparer's `AppNotReady` says.
  */
-export async function prepareAppSessionOrStop (appSession: Session, origin: string, from: 'pin' | 'verifier'): Promise<void> {
+export async function prepareAppSessionOrStop (appSession: Session, origin: string, from: 'pin' | 'verifier', build?: string): Promise<void> {
   try {
-    await prepareAppSession(appSession, origin, from)
+    await prepareAppSession(appSession, origin, from, build)
   } catch (error) {
     console.error('[loader] an app\'s session could not be prepared; the app is stopped, not opened as a website:', origin, error)
     const page = stoppedPage(error instanceof AppNotReady ? error : UNKNOWN_NOT_READY)
