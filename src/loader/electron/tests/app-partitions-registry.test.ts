@@ -20,6 +20,19 @@ function fakeSession (): Session {
 
 const answering = (text: string): AppRequestHandler => async () => new Response(text)
 
+/** A session that keeps the handler its protocol was last given, as the partition's own does for every request of the origin made in it. */
+function answeringSession (): { session: Session, ask: (url: string) => Promise<string> } {
+  let handler: AppRequestHandler | undefined
+  const session = {
+    protocol: {
+      isProtocolHandled: () => handler !== undefined,
+      unhandle: () => { handler = undefined },
+      handle: (_scheme: string, made: AppRequestHandler) => { handler = made }
+    }
+  } as unknown as Session
+  return { session, ask: async (url) => await (await (handler ?? answering('nothing handles it'))(new Request(url))).text() }
+}
+
 /** What the handler registered for `origin` answers a page of the app with. */
 async function answerFor (origin: string): Promise<string | undefined> {
   const handler = servingHandlerFor(origin)
@@ -43,6 +56,15 @@ describe('the handler each served origin is answered with', () => {
     registerAppOrigin(fakeSession(), 'https://replaced.example', pinned)
     expect(await answerFor('https://replaced.example')).toBe('from the pin')
     expect(servedOrigins().filter((origin) => origin === 'https://replaced.example')).toHaveLength(1)
+  })
+
+  it('answers a worker script a page of the earlier build asks for after the pin moved with the new build\'s script, so no hold on worker scripts is needed in the partition', async () => {
+    const { session, ask } = answeringSession()
+    const script = (build: string): AppRequestHandler => async (request) => new Response(new URL(request.url).pathname === '/sw.js' ? `worker of build ${build}` : `page of build ${build}`)
+    registerAppOrigin(session, 'https://moved.example', script('A'))
+    expect(await ask('https://moved.example/sw.js')).toBe('worker of build A')
+    registerAppOrigin(session, 'https://moved.example', script('B'))
+    expect(await ask('https://moved.example/sw.js')).toBe('worker of build B')
   })
 
   it('is gone when the origin is retired, and back when it is registered anew', async () => {

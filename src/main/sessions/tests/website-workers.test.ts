@@ -151,13 +151,13 @@ describe('prepareWebsiteWorkers', () => {
   })
 
   describe('for an app that runs in a partition of its own', () => {
-    it('clears that partition when the pin moved to another build, and marks the new build at once, since nothing waits for a page there', async () => {
+    it('clears that partition when the pin moved to another build, and leaves the mark on the earlier build until the pages of that build are gone, as where websites run', async () => {
       const own = recorder()
       const marks = clearedOriginsInMemory()
       marks.add(ORIGIN, 'A')
       expect(await prepareWebsiteWorkers([own.storage], ORIGIN, pin('B', true), marks)).toEqual({ removed: true, moved: true })
       expect(own.cleared).toEqual([ORIGIN])
-      expect(marks.clearedFor(ORIGIN)).toBe('B')
+      expect(marks.clearedFor(ORIGIN)).toBe('A')
     })
 
     it('clears nothing at its first serving, where no website ever installed a worker, and marks the build it finds', async () => {

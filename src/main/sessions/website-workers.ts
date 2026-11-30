@@ -71,8 +71,8 @@ export async function forgetWebsiteWorkers (target: WorkerStorage, origin: strin
  * origin's mark does not name the pin's build: at a start after another build was served, for an app that moved to these sessions
  * from a partition of its own (it finds the website's workers there already), and when an update moved the pin. After a first
  * serving, or one the live serving cleared for, the mark names the build and the app's own workers, registered after, are left
- * alone. Where websites run, a pin that moved leaves the mark on the earlier build: the pages of that build are still open, and
- * the settling (`./worker-settle.ts`) removes again once they are gone, and marks the build then.
+ * alone. A pin that moved leaves the mark on the earlier build, in a partition of its own as where websites run: the pages of that
+ * build are still open, and the settling (`./worker-settle.ts`) removes again once they are gone, and marks the build then.
  */
 export async function prepareWebsiteWorkers (targets: readonly WorkerStorage[], origin: string, serving: Serving, cleared: ClearedOrigins): Promise<WorkersPrepared> {
   const mark = cleared.clearedFor(origin)
@@ -87,7 +87,7 @@ export async function prepareWebsiteWorkers (targets: readonly WorkerStorage[], 
   }
   const moved = pinMoved(cleared, origin, serving)
   for (const target of targets) await forgetWebsiteWorkers(target, origin)
-  if (!moved || serving.ownPartition) cleared.add(origin, build)
+  if (!moved) cleared.add(origin, build)
   return { removed: true, moved }
 }
 

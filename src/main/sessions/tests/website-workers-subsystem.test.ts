@@ -25,6 +25,7 @@ const seen = vi.hoisted(() => ({
   carry: new Set<string>(),
   entering: new Set<object>(),
   reloads: [] as string[],
+  stuck: new Set<object>(),
   tick: (): number => 0,
   problems: [] as Array<{ area: string, code?: string, summary: string }>,
   onClear: undefined as undefined | ((origin: string) => void)
@@ -49,7 +50,7 @@ vi.mock('../../../loader/electron/app-partitions.js', () => ({
     constructor (message: string, readonly advice: string, options?: { cause?: unknown }) { super(message, options) }
   }
 }))
-vi.mock('../../shell/app-session.js', () => ({ couldRunAsWebsite: () => seen.capable, runsAsWebsite: () => seen.capable }))
+vi.mock('../../shell/app-session.js', () => ({ couldRunAsWebsite: () => seen.capable, runsAsWebsite: () => seen.capable, hasOwnPartition: () => !seen.capable }))
 vi.mock('../../app-setup/pages-of-origin.js', () => ({ pagesOfOrigin: () => seen.pages }))
 vi.mock('../../verifier/shell-serves.js', () => ({ servedKnownToHost: async () => { seen.events.push('host-knows') } }))
 vi.mock('../session-attribution.js', () => ({
@@ -59,7 +60,14 @@ vi.mock('../session-attribution.js', () => ({
 vi.mock('../stale-pages.js', () => ({
   forNewlyServed: (_deps: unknown, run: (origin: string) => void) => { seen.settle = run },
   isEnteringPage: (page: object) => seen.entering.has(page),
-  reloadStalePage: (page: FakePage) => { seen.reloads.push(page.url); seen.events.push(`reload:${page.url}`); page.committedAt = seen.tick(); page.emit('did-navigate') }
+  reloadStalePage: (page: FakePage) => {
+    seen.reloads.push(page.url)
+    seen.events.push(`reload:${page.url}`)
+    // A page in `stuck` never shows a new document, as one that stays on a dialog or hangs does.
+    if (seen.stuck.has(page)) return
+    page.committedAt = seen.tick()
+    page.emit('did-navigate')
+  }
 }))
 vi.mock('../../route/site-routes.js', () => ({ sitePartitionForOrigin: () => undefined }))
 vi.mock('../../route/site-partition.js', () => ({ profilePartitionsHolding: () => [] }))
@@ -67,7 +75,7 @@ vi.mock('../../diagnostics/problem-hook.js', () => ({ noteProblem: (problem: { a
 
 const { websiteWorkersSubsystem } = await import('../website-workers-subsystem.js')
 const { refusesWorkerScript, releaseWorkerScripts } = await import('../app-workers.js')
-const { nextTick, resetSettlingForTests, workerAnswersTrusted } = await import('../worker-settle.js')
+const { isUnsettled, nextTick, resetSettlingForTests, workerAnswersTrusted } = await import('../worker-settle.js')
 const { CLEARED_MARKS_DIRECTORY } = await import('../website-workers.js')
 const { createSubsystemContext, publishOpenTabs } = await import('../../registry.js')
 seen.tick = nextTick
@@ -103,6 +111,7 @@ afterEach(() => {
   seen.carry.clear()
   seen.entering.clear()
   seen.reloads = []
+  seen.stuck.clear()
   releaseWorkerScripts(APP)
   seen.events.length = 0
   seen.problems.length = 0
@@ -339,36 +348,127 @@ describe('an accepted update of an installed site', () => {
   })
 
   describe('where the site runs in a partition of its own', () => {
-    const own = { id: 'own' }
+    /** The session the shell hands a preparer for the app's partition, with the call that removes from it. */
+    const partition = (): { session: { id: string, clearStorageData: (options: { origin: string }) => Promise<void> }, clear: ReturnType<typeof vi.fn> } => {
+      const clear = vi.fn(async (options: { origin: string }) => { seen.events.push(`forget:${options.origin}:own`) })
+      return { session: { id: 'own', clearStorageData: clear }, clear }
+    }
+    const settled = async (): Promise<void> => { await vi.waitFor(() => { expect(workerAnswersTrusted(APP, nextTick())).toBe(true) }) }
 
     it('removes nothing at the first serving, and removes in that partition, not in the shared session, when the pin moves', async () => {
       seen.capable = false
-      const clear = vi.fn(async (options: { origin: string }) => { seen.events.push(`forget:${options.origin}:own`) })
+      const { session: own, clear } = partition()
       await websiteWorkersSubsystem.afterReady?.(ctx(true))
-      await seen.preparer?.({ ...own, clearStorageData: clear }, APP, 'pin', 'A')
+      await seen.preparer?.(own, APP, 'pin', 'A')
       expect(clear).not.toHaveBeenCalled()
-      await seen.preparer?.({ ...own, clearStorageData: clear }, APP, 'pin', 'B')
+      await seen.preparer?.(own, APP, 'pin', 'B')
       expect(forgets()).toEqual([`forget:${APP}:own`])
-      await seen.preparer?.({ ...own, clearStorageData: clear }, APP, 'pin', 'B')
-      expect(forgets()).toHaveLength(1)
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      // The settling removes once more, and the mark then names build B: a later serving of it removes nothing.
+      expect(forgets()).toHaveLength(2)
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      expect(forgets()).toHaveLength(2)
     })
 
-    it('arms no guard and begins no settling there, since its own handler answers every request', async () => {
+    it('arms no guard on its worker scripts, which its partition answers from the pin, and begins no settling at a serving that moved no pin', async () => {
       seen.capable = false
+      const { session: own } = partition()
       await websiteWorkersSubsystem.afterReady?.(ctx(true))
-      await seen.preparer?.({ ...own, clearStorageData: async () => {} }, APP, 'pin', 'A')
-      await seen.preparer?.({ ...own, clearStorageData: async () => {} }, APP, 'pin', 'B')
-      expect(refusesWorkerScript(script(APP))).toBe(false)
+      await seen.preparer?.(own, APP, 'pin', 'A')
       seen.afterServes?.(APP, 'pin')
+      expect(isUnsettled(APP)).toBe(false)
       expect(workerAnswersTrusted(APP, nextTick())).toBe(false)
-      expect(seen.events).toEqual([])
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      expect(refusesWorkerScript(script(APP))).toBe(false)
+      expect(seen.events).toEqual([`forget:${APP}:own`])
+    })
+
+    it('loads a page of the earlier build itself, at once, since no update cover loads it, and removes again in that partition after it has', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const tab = pageAt(`${APP}/`, true, nextTick())
+      const popup = pageAt(`${APP}/popup`, true, nextTick())
+      seen.pages = [tab, popup]
+      seen.tabs = [tab]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      // No verifier host is asked: the partition is answered without one.
+      expect(seen.events.filter((event) => event !== `reload:${APP}/` && event !== `reload:${APP}/popup`)).toEqual([`forget:${APP}:own`, `forget:${APP}:own`])
+      expect(seen.reloads.sort()).toEqual([`${APP}/`, `${APP}/popup`])
+      expect(seen.events.at(-1)).toBe(`forget:${APP}:own`)
+    })
+
+    it('leaves a page that showed a new document by the move alone, and still removes a second time', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      seen.pages = [pageAt(`${APP}/`, true, nextTick())]
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      expect(seen.reloads).toEqual([])
+      expect(seen.events).toEqual([`forget:${APP}:own`, `forget:${APP}:own`])
+    })
+
+    it('stays unsettled, removes no second time and notes it for the report when a page of the earlier build does not load again', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const stuck = pageAt(`${APP}/`, true, nextTick())
+      seen.stuck.add(stuck)
+      seen.pages = [stuck]
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      vi.useFakeTimers()
+      try {
+        seen.afterServes?.(APP, 'pin')
+        await vi.advanceTimersByTimeAsync(16_000)
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(isUnsettled(APP)).toBe(true)
+      expect(seen.events).toEqual([`forget:${APP}:own`, `reload:${APP}/`])
+      expect(seen.problems).toEqual([expect.objectContaining({ area: 'app-install', code: 'origin-unsettled' })])
+      expect(seen.problems[0]?.summary).not.toMatch(/:\/\//)
+    })
+
+    it('removes again at the next start when the app stopped before the pages of the earlier build were gone, and not at a start after it finished', async () => {
+      seen.capable = false
+      const userData = mkdtempSync(join(tmpdir(), 'orivon-profile-'))
+      try {
+        const { session: own } = partition()
+        await websiteWorkersSubsystem.afterReady?.(ctx(false, userData))
+        await seen.preparer?.(own, APP, 'pin', 'A')
+        await seen.preparer?.(own, APP, 'pin', 'B')
+        seen.events.length = 0
+        // The process stops here: the mark still names build A, and nothing of a stale page's later writes is known.
+        await websiteWorkersSubsystem.afterReady?.(ctx(false, userData))
+        await seen.preparer?.(own, APP, 'pin', 'B')
+        expect(seen.events).toEqual([`forget:${APP}:own`])
+        seen.afterServes?.(APP, 'pin')
+        await settled()
+        seen.events.length = 0
+        // A start after the origin settled finds the mark on build B.
+        await websiteWorkersSubsystem.afterReady?.(ctx(false, userData))
+        await seen.preparer?.(own, APP, 'pin', 'B')
+        expect(seen.events).toEqual([])
+        expect(readdirSync(join(userData, CLEARED_MARKS_DIRECTORY))).toHaveLength(1)
+      } finally {
+        rmSync(userData, { recursive: true, force: true })
+      }
     })
 
     it('stops the site with the page the person reads when that partition\'s workers cannot be removed', async () => {
       seen.capable = false
       await websiteWorkersSubsystem.afterReady?.(ctx(true))
-      await seen.preparer?.({ ...own, clearStorageData: async () => {} }, APP, 'pin', 'A')
-      await expect(seen.preparer?.({ ...own, clearStorageData: async () => { throw new Error('storage busy') } }, APP, 'pin', 'B')).rejects.toThrow(/version it replaces could not be removed/)
+      await seen.preparer?.({ id: 'own', clearStorageData: async () => {} }, APP, 'pin', 'A')
+      await expect(seen.preparer?.({ id: 'own', clearStorageData: async () => { throw new Error('storage busy') } }, APP, 'pin', 'B')).rejects.toThrow(/version it replaces could not be removed/)
     })
   })
 })

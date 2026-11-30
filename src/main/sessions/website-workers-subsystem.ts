@@ -2,7 +2,8 @@
 // where websites run, the guard on its worker scripts is armed and the workers and Cache Storage of what was there before (a
 // website of that address, or the build the pin held before an update) are removed; once it serves it, the origin settles (the host is
 // told, the pages of the earlier version or website load again, what they could have written goes), and only then does a worker's
-// answer count as the app's. An app in a partition of its own has its partition cleared when its pin moves, and nothing waits there.
+// answer count as the app's. An app in a partition of its own has that partition cleared when its pin moves and settles by the same
+// steps, with no host to tell, no website's document to tell apart, and its pages loaded by the settling, which no update cover does.
 
 import { rmSync } from 'node:fs'
 import { session } from 'electron'
@@ -13,7 +14,7 @@ import { AppNotReady, onServingChange, servedOrigins } from '../../loader/electr
 import { isCarryPageUrl } from '../../loader/electron/carry-page.js'
 import { afterAppSessionServes, beforeAppSessionServes, onAppOriginRetired } from '../../loader/electron/serve.js'
 import { forgetUncheckedAnswers } from '../../loader/electron/unchecked-answers.js'
-import { couldRunAsWebsite, runsAsWebsite } from '../shell/app-session.js'
+import { couldRunAsWebsite, hasOwnPartition, runsAsWebsite } from '../shell/app-session.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { pagesOfOrigin } from '../app-setup/pages-of-origin.js'
 import type { Profile } from '../route/site-partition.js'
@@ -33,6 +34,7 @@ const LIMITS: SettleLimits = { hostMs: 10_000, pageMs: 15_000, enteringMs: 30_00
 
 /** What a report says when a settling attempt ended with the origin unsettled, and when the removal before a serving failed. No address, no name: a note travels in a report. */
 const UNSETTLED_WORDS = 'A site Orivon keeps could not be settled after it was served, so a page its worker answers gets none of its permissions until it is.'
+const UNSETTLED_OWN_WORDS = 'An app Orivon keeps could not be settled after its update, so workers or Cache Storage of its earlier version may still be in its storage until it is.'
 const NOT_REMOVED_WORDS = {
   first: 'The workers a website left at the address of a site Orivon keeps could not be removed, so Orivon did not open the site.',
   moved: 'The service workers and Cache Storage of the earlier version of a site Orivon keeps could not be removed, so Orivon did not open its new version.'
@@ -98,31 +100,38 @@ export const websiteWorkersSubsystem: Subsystem = {
     const markWhenSettled = new Map<string, string>()
     // When each origin's pin last moved to another build (`Date.now`), until it settles: how long a tab of the earlier build has had to be loaded by whoever moved the pin.
     const movedWhen = new Map<string, number>()
-    onAppOriginRetired((origin) => { clearedWorkers.forget(origin); markWhenSettled.delete(origin); movedWhen.delete(origin); releaseWorkerScripts(origin); forgetSettling(origin); forgetUncheckedAnswers(origin) })
+    // The session of each origin served in a partition of its own: what the settling removes from, since websites' sessions never held its storage.
+    const ownSessions = new Map<string, Session>()
+    onAppOriginRetired((origin) => { clearedWorkers.forget(origin); markWhenSettled.delete(origin); movedWhen.delete(origin); ownSessions.delete(origin); releaseWorkerScripts(origin); forgetSettling(origin); forgetUncheckedAnswers(origin) })
 
-    const settleOnce = async (origin: string): Promise<boolean> => await settleServedOrigin<WebContents>(origin, {
-      hostKnows: servedKnownToHost,
-      pagesOf: pagesOfOrigin,
-      // The hidden page of the storage carry is the shell's own: a reload would end the carry it is in the middle of.
-      isOwnDocument: (page) => documentAnsweredByShell(page) || isCarryPageUrl(page.getURL()),
-      isEntering: isEnteringPage,
-      committedAt: documentCommittedAt,
-      reload: reloadAndWait,
-      // The update's cover loads each tab of the origin once, so a tab is waited for; a page no tab shows (a popup, a web context's host) is loaded here.
-      // So is a tab nothing has loaded for as long as a page may take: the pin moved by a path that moves no tab, and the origin would never settle.
-      renew: async (page, since) => {
-        const coverMayLoadIt = (ctx.openTabs?.on(origin) ?? []).includes(page) && Date.now() - (movedWhen.get(origin) ?? 0) < LIMITS.pageMs
-        if (coverMayLoadIt) await showsDocumentSince(page, since)
-        else await reloadAndWait(page)
-      },
-      becameOwn: becameOwnDocument,
-      clear: async (target) => {
-        for (const where of websiteSessionsOf(target, ctx.routes?.store)) await forgetWebsiteWorkers(where, target)
-        console.log(`[workers] ${target} service workers and Cache Storage removed once the pages that could have written them were loaded again`)
-      },
-      limits: LIMITS,
-      log: (message, error) => { console.warn(message, error) }
-    })
+    const settleOnce = async (origin: string): Promise<boolean> => {
+      const own = ownSessions.get(origin)
+      return await settleServedOrigin<WebContents>(origin, {
+        // A partition of its own is answered by the shell's handler with no verifier host in between, so there is none to wait for.
+        hostKnows: own === undefined ? servedKnownToHost : async () => {},
+        pagesOf: pagesOfOrigin,
+        // The hidden page of the storage carry is the shell's own: a reload would end the carry it is in the middle of. Every other document in a partition of its own is answered by its handler.
+        isOwnDocument: own === undefined ? (page) => documentAnsweredByShell(page) || isCarryPageUrl(page.getURL()) : () => true,
+        isEntering: isEnteringPage,
+        committedAt: documentCommittedAt,
+        reload: reloadAndWait,
+        // The update's cover loads each tab of the origin once, so a tab is waited for; a page no tab shows (a popup, a web context's host) is loaded here.
+        // So is a tab nothing has loaded for as long as a page may take: the pin moved by a path that moves no tab, and the origin would never settle.
+        // A partition of its own has no cover and no `movedWhen`, so each of its pages is loaded here at once.
+        renew: async (page, since) => {
+          const coverMayLoadIt = (ctx.openTabs?.on(origin) ?? []).includes(page) && Date.now() - (movedWhen.get(origin) ?? 0) < LIMITS.pageMs
+          if (coverMayLoadIt) await showsDocumentSince(page, since)
+          else await reloadAndWait(page)
+        },
+        becameOwn: becameOwnDocument,
+        clear: async (target) => {
+          for (const where of own === undefined ? websiteSessionsOf(target, ctx.routes?.store) : [own]) await forgetWebsiteWorkers(where, target)
+          console.log(`[workers] ${target} service workers and Cache Storage removed once the pages that could have written them were loaded again`)
+        },
+        limits: LIMITS,
+        log: (message, error) => { console.warn(message, error) }
+      })
+    }
 
     /** Settles `origin`, and again after each delay until it has, for as long as the shell serves it. One run at a time for an origin. */
     const settling = new Set<string>()
@@ -142,14 +151,15 @@ export const websiteWorkersSubsystem: Subsystem = {
             return
           }
           if (!isUnsettled(origin) || !servedOrigins().includes(origin)) return
-          noteProblem({ area: 'app-install', summary: UNSETTLED_WORDS, code: 'origin-unsettled', detail: `${origin} attempt ${String(settleAttempts(origin))}` })
+          noteProblem({ area: 'app-install', summary: ownSessions.has(origin) ? UNSETTLED_OWN_WORDS : UNSETTLED_WORDS, code: 'origin-unsettled', detail: `${origin} attempt ${String(settleAttempts(origin))}` })
           await new Promise<void>((resolve) => { setTimeout(resolve, retryDelayMs(settleAttempts(origin))).unref() })
         }
       })().catch((error: unknown) => { console.error('[workers] settling an origin failed:', error) }).finally(() => { settling.delete(origin) })
     }
     forNewlyServed({ served: () => servedOrigins().filter(runsAsWebsite), onServingChange }, settle)
     // A serving that replaces one already served (a pin that moved to another build) is no origin newly served, yet it began the settling anew.
-    afterAppSessionServes((origin) => { if (runsAsWebsite(origin)) settle(origin) })
+    // An app in a partition of its own settles only when its pin moved: a first serving has no page of an earlier build to wait for.
+    afterAppSessionServes((origin) => { if (runsAsWebsite(origin) || (hasOwnPartition(origin) && isUnsettled(origin))) settle(origin) })
 
     beforeAppSessionServes(async (appSession, origin, from, build) => {
       const relays = couldRunAsWebsite(origin)
@@ -157,15 +167,20 @@ export const websiteWorkersSubsystem: Subsystem = {
       const serving: Serving = { from, build, ownPartition: !relays }
       const moved = pinMoved(clearedWorkers, origin, serving)
       if (relays) {
+        ownSessions.delete(origin)
         // Before the earlier workers go: from here a worker script the shell does not serve is refused, so none is registered between the removal and the serving, and no worker's answer counts until the origin settles.
         guardWorkerScripts(origin)
         beginSettling(origin, moved)
         if (moved) movedWhen.set(origin, Date.now())
+      } else {
+        ownSessions.set(origin, appSession)
+        // No guard: the partition's handler answers every worker script from the pin. No update cover loads a tab here, so `movedWhen` stays unset and the settling loads each page of the earlier build itself.
+        if (moved) beginSettling(origin, true)
       }
       try {
         const prepared = await prepareWebsiteWorkers(relays ? websiteSessionsOf(origin, ctx.routes?.store) : [appSession], origin, serving, clearedWorkers)
         if (prepared.removed) console.log(prepared.moved ? `[workers] ${origin} the pin moved to another build; the service workers and Cache Storage of the earlier build were removed` : `[workers] ${origin} the service workers and Cache Storage a website of this address left were removed`)
-        if (relays && prepared.moved) markWhenSettled.set(origin, buildOf(serving))
+        if (prepared.moved) markWhenSettled.set(origin, buildOf(serving))
       } catch (error) {
         noteProblem({ area: 'app-install', summary: moved ? NOT_REMOVED_WORDS.moved : NOT_REMOVED_WORDS.first, code: 'workers-not-removed', detail: `${origin} ${error instanceof Error ? error.message : String(error)}` })
         throw new AppNotReady(moved ? 'the service workers and Cache Storage of the version it replaces could not be removed' : 'the workers a website of this address installed could not be removed', 'Open it again in a moment.', { cause: error })
