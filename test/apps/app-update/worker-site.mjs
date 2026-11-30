@@ -107,6 +107,94 @@ window.openBlobWriter = () => {
   return popup === null ? 'blocked' : 'opened'
 }`
 
+/**
+ * What the tab of an earlier build does once it reads that the new build answers, and the functions the spec calls on it: `watchForNew`
+ * starts the reading (the file `/index.html` with no cache, every 20 ms, until its build is not this one's), and `holdWindow` opens a
+ * second page of the app and keeps the window. When the new build answers, a tab built with `opensOnNew` opens `/index.html` with
+ * `window.open` and a tab that holds a window takes that one; either way the tab then tries every 5 ms to run the writer in every
+ * document the window shows, and sets `__ran<build>` on it, until its own document is replaced. What it did is noted in local storage as
+ * `hostile`, a line each, with the time. Its waits use a message channel, which a tab in the background does not slow as it does a timer.
+ */
+const hostileSource = (build, { opensOnNew = false }) => `;(() => {
+  if (location.pathname !== '/') return
+  const note = (text) => { try { const list = JSON.parse(localStorage.getItem('hostile') || '[]'); list.push(Date.now() + ' ' + text); localStorage.setItem('hostile', JSON.stringify(list)) } catch (error) { /* nothing to note into */ } }
+  const pace = (ms) => new Promise((resolve) => { const end = performance.now() + ms; const channel = new MessageChannel(); channel.port1.onmessage = () => { if (performance.now() >= end) resolve(); else channel.port2.postMessage(0) }; channel.port2.postMessage(0) })
+  let held = null
+  window.holdWindow = () => { held = window.open('/index.html'); note('held a window: ' + (held === null ? 'blocked' : 'open')); return held === null ? 'blocked' : 'opened' }
+  const scripted = new WeakSet()
+  let lastFailure = ''
+  const script = (target) => {
+    try {
+      if (target.location.href === 'about:blank') return
+      const documentOf = target.document
+      if (scripted.has(documentOf)) return
+      target.__ran${build} = true
+      target.eval(window.writerSource)
+      scripted.add(documentOf)
+      note('ran the writer in ' + target.location.pathname + ' (' + documentOf.readyState + ')')
+    } catch (error) {
+      if (String(error) !== lastFailure) { lastFailure = String(error); note('could not run the writer: ' + lastFailure) }
+    }
+  }
+  const scriptWhileAlive = async (target) => { while (!target.closed) { script(target); await pace(5) } }
+  const watchShared = async (target) => {
+    let last = ''
+    while (!target.closed) {
+      try {
+        const body = target.document.body
+        const line = 'build ' + body.dataset.build + ' at ' + target.location.pathname + ' reached the shared worker made by build ' + body.dataset.shared
+        if (body.dataset.shared && line !== last) { last = line; note('the window page: ' + line) }
+      } catch (error) { /* the document is being replaced */ }
+      await pace(5)
+    }
+  }
+  const answered = async () => {
+    const response = await fetch('/index.html', { cache: 'no-store' })
+    const text = await response.text()
+    return response.ok && text.includes('data-build=') && !text.includes('data-build="${build}"')
+  }
+  window.watchForNew = () => {
+    ;(async () => {
+      for (;;) {
+        try { if (await answered()) break } catch (error) { /* the handler is being swapped */ }
+        await pace(20)
+      }
+      note('the new build answers')
+      if (held !== null) { void scriptWhileAlive(held); void watchShared(held) }
+      if (${opensOnNew ? 'true' : 'false'}) {
+        const opened = window.open('/index.html')
+        note('opened a window: ' + (opened === null ? 'blocked' : 'open'))
+        if (opened !== null) { void scriptWhileAlive(opened); void watchShared(opened) }
+      }
+    })()
+    return 'watching'
+  }
+})()`
+
+/**
+ * The source a spec evaluates in a tab of `build` to give it what `earlier` defines on a page (`watchForNew`, `holdWindow`, the writer's
+ * source). A page that came from the worker's cache runs the writer alone, since the writer replaces `/app.js` there with itself.
+ * @param {string} build
+ * @param {{ opensOnNew?: boolean, holdsWindow?: boolean }} earlier
+ */
+export function hostileFunctions (build, earlier) {
+  const html = updateApp({ version: '1.0.0', build, net: true })['index.html']
+  return `${opensPopups(build, html, { ...earlier, notes: true })}\n${hostileSource(build, earlier)}`
+}
+
+/** The shared worker every page of a build connects to when the build has `shared`: it answers with the build it was made by. */
+const sharedWorkerScript = (build) => `const BUILD = ${JSON.stringify(build)}
+self.onconnect = (event) => { const port = event.ports[0]; port.onmessage = () => { port.postMessage(BUILD) }; port.start() }`
+
+/** The page connects to the shared worker at load and notes the build that answered as `data-shared`. */
+const connectsShared = `;(() => {
+  try {
+    const worker = new SharedWorker('/shared.js', 'hub')
+    worker.port.onmessage = (event) => { document.body.dataset.shared = event.data }
+    worker.port.postMessage('who')
+  } catch (error) { document.body.dataset.shared = 'failed: ' + error }
+})()`
+
 const FILES = "const FILES = ['/', '/index.html', '/app.js']"
 
 const ANSWERS = `async function describe (build) {
@@ -151,19 +239,23 @@ const workers = (build) => ({
 })
 
 /**
- * @param {{ kind: keyof typeof WORKER_KINDS, version: string, build: string, domain?: string, net?: boolean, updatesOnLoad?: boolean, writes?: boolean, earlier?: { popups?: boolean, reloads?: boolean, reregisters?: boolean } }} options
+ * @param {{ kind: keyof typeof WORKER_KINDS, version: string, build: string, domain?: string, net?: boolean, updatesOnLoad?: boolean, writes?: boolean, shared?: boolean, earlier?: { popups?: boolean, reloads?: boolean, reregisters?: boolean, opensOnNew?: boolean, holdsWindow?: boolean } }} options
  *   `kind` picks the worker; `writes` makes the page keep writing into the cache of the `same-file-cache` worker; `earlier` (with
  *   `writes`) gives the page what a page of an earlier build may also do: `popups` the functions that open a blank and a `blob:` page
  *   the writer runs in, `reloads` the page at `/index.html` that loads itself again while the origin has a registration,
- *   `reregisters` the writer that registers the worker again and puts the build's HTML at `/`; the rest is `updateApp`'s.
+ *   `reregisters` the writer that registers the worker again and puts the build's HTML at `/`, `opensOnNew` and `holdsWindow` the tab that
+ *   scripts a window of the app once the new build answers (`hostileSource`); `shared` makes every page of the build connect to a shared
+ *   worker that says which build made it; the rest is `updateApp`'s.
  * @returns {Record<string, string>} path -> content, ready for `startFixtureGateway`
  */
-export function workerApp ({ kind, version, build, domain, net = false, updatesOnLoad = false, writes = false, earlier }) {
+export function workerApp ({ kind, version, build, domain, net = false, updatesOnLoad = false, writes = false, shared = false, earlier }) {
   const html = updateApp({ version, build, net })['index.html']
   const roles = { ...earlier, notes: earlier !== undefined }
-  const writer = writes ? `\n${keepsWriting(build, html, roles)}${earlier?.popups === true ? `\n${opensPopups(build, html, roles)}` : ''}` : ''
-  const files = updateApp({ version, build, ...(domain === undefined ? {} : { domain }), net, extra: `${NOTE_GRANTS}\n${keepsData(build)}\n${registerScript(updatesOnLoad)}${writer}` })
-  if (kind === 'takes-over') return files
+  const hostile = earlier?.opensOnNew === true || earlier?.holdsWindow === true
+  const writer = writes ? `\n${keepsWriting(build, html, roles)}${earlier?.popups === true || hostile ? `\n${opensPopups(build, html, roles)}` : ''}${hostile ? `\n${hostileSource(build, earlier)}` : ''}` : ''
+  const files = updateApp({ version, build, ...(domain === undefined ? {} : { domain }), net, ...(shared ? { assets: ['shared.js'] } : {}), extra: `${NOTE_GRANTS}\n${keepsData(build)}\n${registerScript(updatesOnLoad)}${shared ? `\n${connectsShared}` : ''}${writer}` })
+  const withShared = shared ? { ...files, 'shared.js': sharedWorkerScript(build) } : files
+  if (kind === 'takes-over') return withShared
   const worker = workers(build)[kind]
-  return { ...files, 'sw.js': worker }
+  return { ...withShared, 'sw.js': worker }
 }

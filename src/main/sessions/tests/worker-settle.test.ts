@@ -58,6 +58,25 @@ describe('settling a served origin', () => {
     expect(isUnsettled(ORIGIN)).toBe(true)
   })
 
+  it('ends every page it is about to load in one call, before the first load starts, and never a page it leaves alone', async () => {
+    beginSettling(ORIGIN, true)
+    const { deps, events } = harness([{ name: 'earlier', committedAt: 0 }, { name: 'website' }, { name: 'sent-in', entering: true }, { name: 'app', shell: true }], {
+      endPages: (pages) => { events.push(`end:${pages.map((page) => page.name).sort().join(',')}`) }
+    })
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(true)
+    expect(events.slice(0, 2)).toEqual(['host-knows', 'end:earlier,sent-in,website'])
+    expect(events.filter((event) => event.startsWith('end:'))).toHaveLength(1)
+    expect(events.slice(2, 5).sort()).toEqual(['own:sent-in', 'reload:website', 'renew:earlier'])
+    expect(events.at(-1)).toBe('clear')
+  })
+
+  it('ends no page of an attempt that ran out waiting for the host, since it loaded none', async () => {
+    beginSettling(ORIGIN, true)
+    const { deps, events } = harness([{ name: 'a', committedAt: 0 }], { hostKnows: async () => await new Promise<void>(() => {}), endPages: () => { events.push('end') } })
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(false)
+    expect(events).not.toContain('end')
+  })
+
   it('clears nothing, and trusts what committed while it ran, when no website page was open', async () => {
     beginSettling(ORIGIN)
     const during = nextTick()
