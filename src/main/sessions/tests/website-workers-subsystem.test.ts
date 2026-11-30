@@ -241,6 +241,28 @@ describe('an accepted update of an installed site', () => {
     expect(seen.reloads).toEqual([`${APP}/popup`])
   })
 
+  it('loads a tab itself once nothing has loaded it for as long as a page may take, so a pin moved by a path that moves no tab still settles', async () => {
+    await serveBuildA()
+    const tab = pageAt(`${APP}/`, true, nextTick())
+    seen.pages = [tab]
+    seen.tabs = [tab]
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await seen.preparer?.({}, APP, 'pin', 'B')
+    vi.useFakeTimers()
+    try {
+      seen.afterServes?.(APP, 'pin')
+      await vi.advanceTimersByTimeAsync(16_000)
+      expect(seen.reloads).toEqual([])
+      expect(workerAnswersTrusted(APP, nextTick())).toBe(false)
+      await vi.advanceTimersByTimeAsync(4_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await vi.waitFor(() => { expect(workerAnswersTrusted(APP, nextTick())).toBe(true) })
+    expect(seen.reloads).toEqual([`${APP}/`])
+    expect(forgets()).toHaveLength(2)
+  })
+
   it('counts nothing a worker answers as the app\'s between the pin\'s move and the second removal', async () => {
     await serveBuildA()
     const earlier = nextTick()

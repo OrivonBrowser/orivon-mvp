@@ -96,7 +96,9 @@ export const websiteWorkersSubsystem: Subsystem = {
     const clearedWorkers = ctx.privateSession ? clearedOriginsInMemory() : clearedOriginsIn(join(userData, CLEARED_MARKS_DIRECTORY))
     // The build an origin whose pin moved is marked for once it settles: until the pages of the earlier build are gone and the workers and caches were removed again, a stop must leave the mark on the earlier build, so the next start removes them.
     const markWhenSettled = new Map<string, string>()
-    onAppOriginRetired((origin) => { clearedWorkers.forget(origin); markWhenSettled.delete(origin); releaseWorkerScripts(origin); forgetSettling(origin); forgetUncheckedAnswers(origin) })
+    // When each origin's pin last moved to another build (`Date.now`), until it settles: how long a tab of the earlier build has had to be loaded by whoever moved the pin.
+    const movedWhen = new Map<string, number>()
+    onAppOriginRetired((origin) => { clearedWorkers.forget(origin); markWhenSettled.delete(origin); movedWhen.delete(origin); releaseWorkerScripts(origin); forgetSettling(origin); forgetUncheckedAnswers(origin) })
 
     const settleOnce = async (origin: string): Promise<boolean> => await settleServedOrigin<WebContents>(origin, {
       hostKnows: servedKnownToHost,
@@ -106,9 +108,11 @@ export const websiteWorkersSubsystem: Subsystem = {
       isEntering: isEnteringPage,
       committedAt: documentCommittedAt,
       reload: reloadAndWait,
-      // The update's cover loads each tab of the origin once; a page no tab shows (a popup, a web context's host) is loaded here.
+      // The update's cover loads each tab of the origin once, so a tab is waited for; a page no tab shows (a popup, a web context's host) is loaded here.
+      // So is a tab nothing has loaded for as long as a page may take: the pin moved by a path that moves no tab, and the origin would never settle.
       renew: async (page, since) => {
-        if ((ctx.openTabs?.on(origin) ?? []).includes(page)) await showsDocumentSince(page, since)
+        const coverMayLoadIt = (ctx.openTabs?.on(origin) ?? []).includes(page) && Date.now() - (movedWhen.get(origin) ?? 0) < LIMITS.pageMs
+        if (coverMayLoadIt) await showsDocumentSince(page, since)
         else await reloadAndWait(page)
       },
       becameOwn: becameOwnDocument,
@@ -133,6 +137,7 @@ export const websiteWorkersSubsystem: Subsystem = {
               markWhenSettled.delete(origin)
               clearedWorkers.add(origin, build)
             }
+            movedWhen.delete(origin)
             console.log(`[workers] ${origin} settled (attempt ${String(settleAttempts(origin))}); a page its worker answers keeps the app's grants`)
             return
           }
@@ -155,6 +160,7 @@ export const websiteWorkersSubsystem: Subsystem = {
         // Before the earlier workers go: from here a worker script the shell does not serve is refused, so none is registered between the removal and the serving, and no worker's answer counts until the origin settles.
         guardWorkerScripts(origin)
         beginSettling(origin, moved)
+        if (moved) movedWhen.set(origin, Date.now())
       }
       try {
         const prepared = await prepareWebsiteWorkers(relays ? websiteSessionsOf(origin, ctx.routes?.store) : [appSession], origin, serving, clearedWorkers)

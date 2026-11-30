@@ -223,6 +223,33 @@ describe('settling an origin whose pin moved to another build', () => {
     expect(events).toEqual(['host-knows', 'renew:tab', 'clear'])
   })
 
+  it('does not settle on an attempt the pin moved under, which never waited for the pages of the earlier build: the next attempt waits for them, then removes', async () => {
+    beginSettling(ORIGIN)
+    const earlier = nextTick()
+    let release: () => void = () => {}
+    let reloads = 0
+    const { deps, events } = harness([{ name: 'website' }, { name: 'tab', shell: true, committedAt: earlier }], {
+      reload: async (page) => {
+        events.push(`reload:${page.name}`)
+        reloads += 1
+        if (reloads === 1) await new Promise<void>((resolve) => { release = resolve })
+      }
+    })
+    const first = settleServedOrigin(ORIGIN, deps)
+    await new Promise<void>((resolve) => setTimeout(resolve, 5))
+    expect(events).toEqual(['host-knows', 'reload:website'])
+    beginSettling(ORIGIN, true)
+    release()
+    expect(await first).toBe(false)
+    expect(events).not.toContain('renew:tab')
+    expect(isUnsettled(ORIGIN)).toBe(true)
+    expect(workerAnswersTrusted(ORIGIN, nextTick())).toBe(false)
+    expect(await settleServedOrigin(ORIGIN, deps)).toBe(true)
+    expect(events.indexOf('renew:tab')).toBeGreaterThan(-1)
+    expect(events.at(-1)).toBe('clear')
+    expect(events.lastIndexOf('clear')).toBeGreaterThan(events.indexOf('renew:tab'))
+  })
+
   it('does not settle a serving a later one has taken over, so the later one is not trusted on the earlier one\'s removal', async () => {
     beginSettling(ORIGIN, true)
     let release: () => void = () => {}

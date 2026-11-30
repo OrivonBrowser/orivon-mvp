@@ -182,7 +182,8 @@ export async function settleServedOrigin<Page> (origin: string, deps: SettleDeps
   try {
     await within(deps.hostKnows(), deps.limits.hostMs, 'the verifier host saying it was told what the shell serves')
     const { website, earlier } = look()
-    const since = held.movedAt ?? held.began
+    const movedAt = held.movedAt
+    const since = movedAt ?? held.began
     await Promise.all([
       ...website.map(async (page) => {
         if (deps.isEntering(page)) await within(deps.becameOwn(page), deps.limits.enteringMs, 'the page being sent in showing the shell\'s document')
@@ -197,6 +198,8 @@ export async function settleServedOrigin<Page> (origin: string, deps: SettleDeps
     }
     // A later serving began while this attempt ran: what it waited for is the earlier serving's, and the later one settles by its own attempt.
     if (origins.get(key) !== held) throw new Error('the serving this attempt was for has been replaced')
+    // The pin moved while this attempt ran: the pages of the build it moved from were not among those it waited for, so the next attempt waits for them and removes after.
+    if (held.movedAt !== movedAt) throw new Error('the pin moved while this attempt ran')
     held.state = 'settled'
     held.trustedFrom = trustedFrom
     for (const waiter of [...held.waiters]) waiter()

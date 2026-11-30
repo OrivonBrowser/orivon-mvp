@@ -40,7 +40,8 @@ what a website left at an origin ran once, and an update restarted the origin's 
   as a page of it stays open.
 - **Remove at the next start only.** Rejected: the person has been told the new version is open, and it is not.
 - **Reload each tab a second time after the removal.** Rejected: the update's cover already loads each tab once. The removal
-  waits for that load, and loads only a page no tab shows (a popup).
+  waits for that load, and itself loads a page no tab shows (a popup) and a tab nothing has loaded for as long as a page may
+  take, which a pin moved by a path that moves no tab would leave.
 
 ## Reasoning
 
