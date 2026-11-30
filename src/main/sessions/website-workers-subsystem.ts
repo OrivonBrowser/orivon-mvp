@@ -123,8 +123,9 @@ function endRenderer (page: WebContents): Promise<void> {
  * one: every page of the partition's session is the earlier build's until the settling has dealt with it, whatever moment its document
  * committed. The renderer of every page is ended first, all of them in one turn, so no code of the earlier build runs when the first
  * page is loaded: a page keeps running until its own new document commits, and could script a document another load has just brought.
- * Then, once its renderer is gone, a page that shows an `https:` address of the app is loaded again (a load asked for sooner is lost
- * with the renderer). A page that shows any other address (`about:blank`, a `blob:` address) is closed and never loaded: a load of an initial empty document may load nothing, and a load of a `blob:` address may bring
+ * Then, once the renderer of every one of them is gone, a page that shows an `https:` address of the app is loaded again (a load asked
+ * for sooner is lost with the renderer, and a page of the earlier build still running could be reached by the new one, through a shared
+ * worker it made, for one). A page that shows any other address (`about:blank`, a `blob:` address) is closed and never loaded: a load of an initial empty document may load nothing, and a load of a `blob:` address may bring
  * the earlier build's bytes again. Once the loads have ended the partition is looked at again, since a page may have turned to another
  * address while they ran, or been made, a window a renderer asked for as it was ended included: one that shows an `https:` address of
  * the app is ended and loaded like the rest, any other is closed. The pages are found by the session, not by the address they show. The
@@ -136,9 +137,10 @@ function ownPartitionSteps (origin: string, own: Session): Required<Pick<SettleD
   const dealt = new WeakSet<WebContents>()
   const gone = new WeakMap<WebContents, Promise<void>>()
   const endAll = (found: readonly WebContents[]): void => {
+    const allGone = Promise.all(found.map(endRenderer)).then(() => undefined)
     for (const page of found) {
       dealt.add(page)
-      gone.set(page, endRenderer(page))
+      gone.set(page, allGone)
     }
   }
   const dealWith = async (page: WebContents): Promise<void> => {

@@ -137,6 +137,17 @@ const hostileSource = (build, { opensOnNew = false }) => `;(() => {
     }
   }
   const scriptWhileAlive = async (target) => { while (!target.closed) { script(target); await pace(5) } }
+  const watchShared = async (target) => {
+    let last = ''
+    while (!target.closed) {
+      try {
+        const body = target.document.body
+        const line = 'build ' + body.dataset.build + ' at ' + target.location.pathname + ' reached the shared worker made by build ' + body.dataset.shared
+        if (body.dataset.shared && line !== last) { last = line; note('the window page: ' + line) }
+      } catch (error) { /* the document is being replaced */ }
+      await pace(5)
+    }
+  }
   const answered = async () => {
     const response = await fetch('/index.html', { cache: 'no-store' })
     const text = await response.text()
@@ -149,11 +160,11 @@ const hostileSource = (build, { opensOnNew = false }) => `;(() => {
         await pace(20)
       }
       note('the new build answers')
-      if (held !== null) void scriptWhileAlive(held)
+      if (held !== null) { void scriptWhileAlive(held); void watchShared(held) }
       if (${opensOnNew ? 'true' : 'false'}) {
         const opened = window.open('/index.html')
         note('opened a window: ' + (opened === null ? 'blocked' : 'open'))
-        if (opened !== null) void scriptWhileAlive(opened)
+        if (opened !== null) { void scriptWhileAlive(opened); void watchShared(opened) }
       }
     })()
     return 'watching'

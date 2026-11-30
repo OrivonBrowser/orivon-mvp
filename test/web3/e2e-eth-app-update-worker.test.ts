@@ -188,8 +188,8 @@ interface Hostile { readonly opensOnNew?: boolean, readonly holdsWindow?: boolea
 async function proveHostile (label: string, hostile: Hostile): Promise<void> {
   await runPhase(`eth-app-update-worker-${label}`, async (check) => {
     const rig = await startRig({
-      a: workerApp({ kind: 'same-file-cache', version: '1.0.0', build: 'A', net: true, writes: true, earlier: hostile }),
-      b: workerApp({ kind: 'same-file-cache', version: '1.0.1', build: 'B', net: true, domain: 'home.example' })
+      a: workerApp({ kind: 'same-file-cache', version: '1.0.0', build: 'A', net: true, writes: true, shared: true, earlier: hostile }),
+      b: workerApp({ kind: 'same-file-cache', version: '1.0.1', build: 'B', net: true, domain: 'home.example', shared: true })
     }, { a: 3, b: 3 }, { b: ['app.eth'] })
     const rootA = rig.gateway.roots['a']!
     const rootB = rig.gateway.roots['b']!

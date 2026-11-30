@@ -38,7 +38,9 @@ const seen = vi.hoisted(() => ({
   failEnd: new Set<object>(),
   /** Pages whose renderer is asked to end and never goes. */
   never: new Set<object>(),
-  /** The pages a load was asked for while their renderer was still going: a load the renderer's end takes with it. */
+  /** Pages whose renderer goes a while after it is asked to. */
+  late: new Set<object>(),
+  /** The pages a load was asked for while the renderer of an ended page was still going: a load the end takes with it, or one the earlier build's page could reach. */
   lost: [] as string[],
   onEnd: undefined as undefined | ((page: FakePage) => void)
 }))
@@ -79,7 +81,7 @@ vi.mock('../stale-pages.js', () => ({
   reloadStalePage: (page: FakePage) => {
     seen.reloads.push(page.url)
     seen.events.push(`reload:${page.url}`)
-    if (page.ending && !page.gone) seen.lost.push(page.url)
+    if ((seen.pages as FakePage[]).some((other) => other.ending && !other.gone)) seen.lost.push(page.url)
     // A page in `stuck` never shows a new document, as one that stays on a dialog or hangs does.
     if (seen.stuck.has(page)) return
     page.committedAt = seen.tick()
@@ -130,7 +132,7 @@ function pageAt (url: string, ownDocument = false, committedAt: number | undefin
       seen.onEnd?.(page)
       page.ending = true
       // The renderer goes a moment after it is asked to, and the event follows.
-      if (!seen.never.has(page)) setTimeout(() => { page.gone = true; page.emit('render-process-gone') }, 0)
+      if (!seen.never.has(page)) setTimeout(() => { page.gone = true; page.emit('render-process-gone') }, seen.late.has(page) ? 40 : 0)
     },
     close: () => { seen.events.push(`close:${page.url}`); page.destroyed = true; page.emit('destroyed') },
     on: (event, listener) => { listeners.set(event, (listeners.get(event) ?? new Set()).add(listener)) },
@@ -156,6 +158,7 @@ afterEach(() => {
   seen.turn = 0
   seen.failEnd.clear()
   seen.never.clear()
+  seen.late.clear()
   seen.lost = []
   seen.onEnd = undefined
   releaseWorkerScripts(APP)
@@ -551,6 +554,23 @@ describe('an accepted update of an installed site', () => {
       expect(seen.lost).toEqual([])
     })
 
+    it('loads no page until the renderer of every page it ended is gone, one that is slow to go included', async () => {
+      seen.capable = false
+      const { session: own } = partition()
+      await websiteWorkersSubsystem.afterReady?.(ctx(true))
+      await seen.preparer?.(own, APP, 'pin', 'A')
+      const quick = pageAt(`${APP}/quick`, true, nextTick(), own)
+      const slow = pageAt(`${APP}/slow`, true, nextTick(), own)
+      seen.late.add(slow)
+      seen.pages = [quick, slow]
+      await seen.preparer?.(own, APP, 'pin', 'B')
+      seen.afterServes?.(APP, 'pin')
+      await settled()
+      expect(seen.reloads.sort()).toEqual([`${APP}/quick`, `${APP}/slow`])
+      expect(seen.lost).toEqual([])
+      expect(slow.gone).toBe(true)
+    })
+
     it('loads a page whose renderer does not go within the wait all the same, and leaves no mark of an end that did not come', async () => {
       seen.capable = false
       const { session: own } = partition()
@@ -565,14 +585,13 @@ describe('an accepted update of an installed site', () => {
       try {
         seen.afterServes?.(APP, 'pin')
         await vi.advanceTimersByTimeAsync(10)
-        expect(seen.reloads).toEqual([`${APP}/`])
+        expect(seen.reloads).toEqual([])
         await vi.advanceTimersByTimeAsync(5_000)
         await settled()
       } finally {
         vi.useRealTimers()
       }
       expect(seen.reloads.sort()).toEqual([`${APP}/`, `${APP}/slow`])
-      expect(seen.lost).toEqual([`${APP}/slow`])
       expect(seen.marks).toEqual([tab.id])
     })
 
