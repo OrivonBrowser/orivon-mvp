@@ -76,7 +76,8 @@ moves back to a checked source. An update is the same move between two builds.
   in the partition too. There is no host to wait for and no worker script to hold: the partition's handler answers every script
   from the pin, so a worker a stale page registers after the move is the new build's script. Two things stay open, both
   *provisional*: where websites run no page is ended, so a page the earlier build's page opens, or scripts through a window it
-  holds, after the settling has looked is not seen and can run the earlier build's code and write Cache Storage after the mark, and
+  holds, after the settling has looked is not seen and can run the earlier build's code and write Cache Storage after the mark, which puts the earlier
+  build's worker back so that every later load runs it (measured by the opt-in cases of the worker spec), and
   ending every page before any is loaded, as a partition of its own does, would settle it there too; and the app's documents keep
   their grants while the origin is unsettled, because attribution there does not read the settling, which needs a hold on worker
   scripts there first.
