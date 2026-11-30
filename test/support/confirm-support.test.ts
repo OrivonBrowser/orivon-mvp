@@ -59,3 +59,40 @@ describe('pressConfirm on a sheet that wants two presses', () => {
     expect(await pressOn(true)).toEqual({ clicks: 2, advances: 1, clockHeldAfter: true })
   })
 })
+
+/** A sheet of one press whose page says, for each press made, what it came to: `taken`, or `dropped` by its guard. Returns what the spec saw of it. */
+function guardingSheet (results: string[]): { page: Page, clicks: { n: number }, ready: string[] } {
+  const clicks = { n: 0 }
+  const ready: string[] = []
+  const page = {
+    url: () => 'overlay=confirm-sheet',
+    isClosed: () => false,
+    waitForSelector: async (selector: string) => { ready.push(selector) },
+    // The read of what a press came to is the one that is given the limit of its wait.
+    evaluate: async (_body: unknown, limit?: unknown) => typeof limit === 'number' ? results.shift() ?? 'taken' : undefined,
+    locator: () => ({ evaluate: async () => false, click: async () => { clicks.n++ } })
+  } as unknown as Page
+  return { page, clicks, ready }
+}
+
+describe('pressConfirm on a sheet whose guard may drop a press', () => {
+  it('presses again, once the sheet is ready, when the guard dropped the press, as a person does', async () => {
+    const { page, clicks, ready } = guardingSheet(['dropped', 'dropped', 'taken'])
+    await pressConfirm(page)
+    expect(clicks.n).toBe(3)
+    expect(ready).toEqual(['.cs[data-phase="ask"]:not(.arming)', '.cs[data-phase="ask"]:not(.arming)'])
+  })
+
+  it('presses once when the sheet took the press', async () => {
+    const { page, clicks, ready } = guardingSheet(['taken'])
+    await pressConfirm(page)
+    expect(clicks.n).toBe(1)
+    expect(ready).toEqual([])
+  })
+
+  it('gives up after a few presses a sheet that always drops them, and leaves the spec to say what it expected', async () => {
+    const { page, clicks } = guardingSheet(Array.from({ length: 20 }, () => 'dropped'))
+    await pressConfirm(page)
+    expect(clicks.n).toBe(6)
+  })
+})

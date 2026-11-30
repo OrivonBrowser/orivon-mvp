@@ -4,7 +4,8 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { VAULT_DESCRIPTOR } from '../../passwords/vault-account.js'
 import { compressedPublicKey } from '../../../wallet/keys/secp256k1.js'
 import { createAccountKeyPins } from '../account-key-pins.js'
-import { createInstalledAccounts, endOfCall, LIST_TTL_MS, LIST_WAIT_MS } from '../installed-accounts.js'
+import { createInstalledAccounts, endOfCall, LIST_TTL_MS, LIST_WAIT_MS, MAX_REREADS } from '../installed-accounts.js'
+import { STRIKE_LIMIT } from '../../../integrations/strikes.js'
 import type { ProviderContext } from '../../standards/standard-router.js'
 import type { InstalledAccountsDeps } from '../installed-accounts.js'
 
@@ -21,15 +22,17 @@ function setup (rows: IntegrationEntry[], answer: (principal: string) => Promise
   const revoked = new Map<string, string>()
   const calls: Array<{ principal: string, fn: string }> = []
   const strike = vi.fn()
+  const lines: string[] = []
   let clock = 0
   const deps: InstalledAccountsDeps = {
     entries: () => rows,
     revocationOf: (entry) => revoked.get(entry.id),
     callFor: (principal) => async (fn) => { calls.push({ principal, fn }); return await answer(principal) },
     strike,
-    now: () => clock
+    now: () => clock,
+    log: (line) => { lines.push(line) }
   }
-  return { accounts: createInstalledAccounts(deps), rows, revoked, calls, strike, advance: (ms: number) => { clock += ms } }
+  return { accounts: createInstalledAccounts(deps), rows, revoked, calls, strike, lines, advance: (ms: number) => { clock += ms } }
 }
 
 beforeEach(() => { vi.useFakeTimers() })
@@ -186,6 +189,153 @@ describe('the Accounts the person installed', () => {
     const { accounts } = setup([row('v', {}, vaultDescriptors), row('a')])
     const refs = await accounts.vaults()
     expect(refs.map((ref) => [ref.entryId, ref.accountId, ref.name])).toEqual([[`${ORIGIN}#v`, 'one', 'Savings (acct.example)']])
+  })
+})
+
+describe('an installed Account whose first list failed, while a site\'s question follows the wallet', () => {
+  /** An Account whose list fails for as many of its first reads as `failures` says, then answers. */
+  const failing = (failures: number) => {
+    let reads = 0
+    return setup([row('a')], async () => { reads += 1; if (reads <= failures) throw new Error('the host could not be started'); return summary })
+  }
+  const listReads = (calls: ReadonlyArray<{ fn: string }>): number => calls.filter((call) => call.fn === 'accountList').length
+
+  it('reads a first list that failed again, and tells the question once the read answers', async () => {
+    const { accounts, calls, lines } = failing(1)
+    const followed = vi.fn()
+    const permanent = vi.fn()
+    accounts.onChange(permanent)
+    accounts.follow(followed)
+    const provider = accounts.sources()[0]!.provider
+    expect(await provider.accountList()).toEqual([])
+    expect(followed).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS)
+    expect(listReads(calls)).toBe(2)
+    expect(followed).toHaveBeenCalledTimes(1)
+    expect(permanent).toHaveBeenCalledTimes(1)
+    expect(lines.map((line) => line.replace(/^\[wallet\] [^ ]+ /, ''))).toEqual(['its first list failed: the host could not be started', 'its first list is read again (1 of 2) for the question that is open'])
+    expect(await provider.accountList()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls), 'a list that answered is read again by use alone').toBe(2)
+  })
+
+  it('reads again a first list that failed before the question began to follow, once it does', async () => {
+    const { accounts, calls } = failing(1)
+    const followed = vi.fn()
+    const provider = accounts.sources()[0]!.provider
+    expect(await provider.accountList()).toEqual([])
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 3)
+    expect(listReads(calls), 'nothing follows yet, so nothing is read').toBe(1)
+    accounts.follow(followed)
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS)
+    expect(listReads(calls)).toBe(2)
+    expect(followed).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads again a first read that was still on its way when the question began to follow and then failed', async () => {
+    let fail: (() => void) | undefined
+    let reads = 0
+    const { accounts, calls } = setup([row('a')], async () => {
+      reads += 1
+      if (reads > 1) return summary
+      return await new Promise<never>((_resolve, reject) => { fail = () => { reject(new Error('timed out')) } })
+    })
+    const followed = vi.fn()
+    const provider = accounts.sources()[0]!.provider
+    const first = provider.accountList()
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS)
+    expect(await first).toEqual([])
+    accounts.follow(followed)
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 3)
+    expect(listReads(calls), 'one read is in flight at a time, and the follow does not start another').toBe(1)
+    fail?.()
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS)
+    expect(listReads(calls)).toBe(2)
+    expect(followed).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not read a failed list again when no question follows, and a listener that stays is no question', async () => {
+    const { accounts, calls } = failing(1)
+    const permanent = vi.fn()
+    accounts.onChange(permanent)
+    const provider = accounts.sources()[0]!.provider
+    expect(await provider.accountList()).toEqual([])
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls)).toBe(1)
+    expect(permanent).not.toHaveBeenCalled()
+  })
+
+  it('reads a failed list again at most MAX_REREADS times for one question, and again for the next', async () => {
+    const { accounts, calls, lines } = failing(Infinity)
+    const stop = accounts.follow(() => {})
+    const provider = accounts.sources()[0]!.provider
+    expect(await provider.accountList()).toEqual([])
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls)).toBe(1 + MAX_REREADS)
+    expect(lines.at(-1)).toContain('and is not read again')
+    stop()
+    stop()
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls), 'a question that ended asks nothing more').toBe(1 + MAX_REREADS)
+    const next = accounts.follow(() => {})
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls), 'the next question gets its own streak').toBe(1 + 2 * MAX_REREADS)
+    next()
+  })
+
+  it('ends the streak when the question ends before the next read, and when the Account is switched off or its declaration changes', async () => {
+    const { accounts, calls, rows } = failing(Infinity)
+    const stop = accounts.follow(() => {})
+    const provider = accounts.sources()[0]!.provider
+    await provider.accountList()
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS - 1)
+    stop()
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls)).toBe(1)
+
+    const off = accounts.follow(() => {})
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS - 1)
+    rows[0] = row('a', { state: 'off' })
+    expect(accounts.sources()).toEqual([])
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls), 'an Account that is off is not started by a question').toBe(1)
+    off()
+  })
+
+  it('does not read again an Account whose list failed after it had answered, whatever follows', async () => {
+    let mode: 'good' | 'fails' = 'good'
+    const { accounts, calls, advance } = setup([row('a')], async () => { if (mode === 'fails') throw new Error('the deadline passed'); return summary })
+    accounts.follow(() => {})
+    const provider = accounts.sources()[0]!.provider
+    expect(await provider.accountList()).toHaveLength(1)
+    mode = 'fails'
+    advance(LIST_TTL_MS + 1)
+    expect(await provider.accountList()).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls), 'the list held stands and is read by use, not by a timer').toBe(2)
+  })
+
+  it('reads again no more once the reads that ran to their deadline are one short of the strikes that make an Account failing, for this question and the next', async () => {
+    let reads = 0
+    const { accounts, calls } = setup([row('a')], async () => { reads += 1; throw Object.assign(new Error('the deadline passed'), { code: 'timeout' }) })
+    const stop = accounts.follow(() => {})
+    const provider = accounts.sources()[0]!.provider
+    expect(await provider.accountList()).toEqual([])
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls)).toBe(STRIKE_LIMIT - 1)
+    stop()
+    const next = accounts.follow(() => {})
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(reads, 'a question that follows later finds an Account that keeps running out of time left alone').toBe(STRIKE_LIMIT - 1)
+    next()
+  })
+
+  it('counts a failure that came at once, as a host that is slow to start gives, as no miss', async () => {
+    const { accounts, calls } = setup([row('a')], async () => { throw Object.assign(new Error('the integration cannot be started'), { code: 'unavailable' }) })
+    accounts.follow(() => {})
+    await accounts.sources()[0]!.provider.accountList()
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls)).toBe(1 + MAX_REREADS)
   })
 })
 

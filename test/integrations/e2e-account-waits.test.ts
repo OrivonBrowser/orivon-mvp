@@ -3,7 +3,8 @@
 // failing; and while the Account works the sheet offers Cancel (Escape does the same), which refuses the page as Reject does (error 4001 for
 // `window.ethereum`, `denied` for `window.nostr`), tells the Account's own page that the call is over, and closes the sheet. A signature the Account
 // gives after that is neither passed on nor logged as signed, and the same signature given in time is the page's answer. An Account that is slow to
-// answer its first list of accounts is offered in the question a site's first wallet call draws, as soon as the list comes in.
+// answer its first list of accounts is offered in the question a site's first wallet call draws, as soon as the list comes in; so is one whose first
+// list failed, which the browser reads again while the question is open.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-waits.test.ts
 import { mkdirSync } from 'node:fs'
@@ -24,7 +25,7 @@ import { lifetimeOf } from './lifetime-support.js'
 import { DECLINED, EVENT, nostr } from './nostr-support.js'
 import type { Where } from './nostr-support.js'
 import { seam } from './channel-support.js'
-import { KEYS_ORIGIN, KEYS_PRINCIPAL, KEYS_SITE, LATE_ORIGIN, LATE_PRINCIPAL, LATE_SITE, WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, accountState, installFrom, launchAccountRig, misbehave, releaseFirstList, verifies } from './third-party-account-support.js'
+import { KEYS_ORIGIN, KEYS_PRINCIPAL, KEYS_SITE, LATE_ORIGIN, LATE_PRINCIPAL, LATE_SITE, RETRY_ORIGIN, RETRY_PRINCIPAL, RETRY_SITE, WAIT_ORIGIN, WAIT_PRINCIPAL, WAIT_SITE, accountState, installFrom, launchAccountRig, misbehave, releaseFirstList, verifies } from './third-party-account-support.js'
 import type { AccountRun } from './third-party-account-support.js'
 import { DEVICE_ADDRESS, answerOne, answeredOne, askedOne, deviceSigns, giveDeviceKey } from './third-party-account-series-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
@@ -341,5 +342,40 @@ it('[app:wallet-question-offers-an-account-that-answers-late] draws the first qu
   expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/)
   expect(address?.toLowerCase(), 'the site was connected with the built-in account').not.toBe('0x9858effd232b4033e47d90003d41ec34ecaeda94')
   expect((await accountState(app, LATE_PRINCIPAL)).keyReads, 'the Account was never asked for the key').toBeGreaterThan(0)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:wallet-question-reads-a-failed-account-list-again] offers in the open question of a site an Account whose first list failed, read again while the question is open, and connects the site with the account the person picks', async () => {
+  const server = await startAppServer()
+  servers.push(server)
+  await registerBareSite(app, server.origin, 'waits-retry')
+  const dapp: Dapp = { server, view: await visit(app, chrome, `${server.origin}/`) }
+  // The Account's first list is held until the spec lets it go, and then ends in an error: the question is drawn without it, as it is for a host that could not be started.
+  const installed = await installFrom(app, RETRY_ORIGIN, ['keys'])
+  expect(installed.outcome, JSON.stringify(installed)).toBe('installed')
+
+  const connecting = request(dapp, 'eth_requestAccounts')
+  const question = await waitQuestion(app)
+  const retryRow = question.locator('.q .q-option').filter({ hasText: RETRY_SITE })
+  expect(await retryRow.count(), 'the question was drawn with the Account whose first list had not come in').toBe(0)
+
+  await releaseFirstList(app, RETRY_PRINCIPAL)
+  // Only the browser asks the Account again: the question's own read came before, and no page call or later question does.
+  await retryRow.first().waitFor({ timeout: 30_000 })
+  expect((await accountState(app, RETRY_PRINCIPAL)).listReads, 'the first list failed and one more read answered').toBe(2)
+  expect(await question.locator('.q-options-label').textContent()).toBe('Answered by')
+  expect(await retryRow.first().getAttribute('aria-checked')).toBe('false')
+  expect(await question.locator('.q .q-option[aria-checked="true"]').count()).toBe(1)
+  await question.waitForSelector('.q:not(.arming)')
+  await shoot(question, 'account-retried-list-after')
+  await retryRow.first().click()
+  await answerQuestion(app, 'Allow on this site')
+
+  const connected = await connecting
+  if (!connected.ok) throw new Error(`the dApp was not connected: ${JSON.stringify(connected)}`)
+  const [address] = connected.result as string[]
+  expect(address).toMatch(/^0x[0-9a-fA-F]{40}$/)
+  expect(address?.toLowerCase(), 'the site was connected with the built-in account').not.toBe('0x9858effd232b4033e47d90003d41ec34ecaeda94')
+  expect((await accountState(app, RETRY_PRINCIPAL)).keyReads, 'the Account was never asked for the key').toBeGreaterThan(0)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
