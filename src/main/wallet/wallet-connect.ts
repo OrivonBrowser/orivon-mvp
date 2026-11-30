@@ -64,7 +64,10 @@ export interface ConnectOffer {
 }
 
 export interface WalletConnect {
-  /** Calls `listener` when an installed Account's list of accounts changes, a first answer that came late included: what an offer names may be different now. Returns the removal. Absent, nothing is announced. */
+  /**
+   * Calls `listener` when an installed Account's list of accounts changes, a first answer that came late included: what an offer names may be different now. Returns the removal.
+   * Only a question that is open listens, and while it does the wallet reads again an Account whose first list failed, so the listener is not one to keep. Absent, nothing is announced.
+   */
   readonly onAccountsChange?: (listener: () => void) => () => void
   /** The offer for a question whose rows are `rows`, or undefined when the wallet has nothing to add: no wallet code among the rows, or no Account that could answer one. */
   readonly offer: (principal: string, display: string, rows: readonly AskedRow[], facts: ConnectFacts) => Promise<ConnectOffer | undefined>
@@ -76,7 +79,7 @@ export interface WalletConnectDeps extends ChoiceDeps {
   readonly connections: Connections
   /** What a shim noted for the question it asks; left out, every question names one address per code. */
   readonly notes?: ConnectNotes
-  /** Says when an installed Account's list of accounts changed (`WalletConnect.onAccountsChange`). */
+  /** Says when an installed Account's list of accounts changed, and reads again the one whose first list failed while it is listened to (`WalletConnect.onAccountsChange`). */
   readonly accountsChanged?: (listener: () => void) => () => void
 }
 

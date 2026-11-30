@@ -211,7 +211,7 @@ describe('the service worker scripts of a served origin', () => {
     const current = { responseHeaders: headers }
     return await captured.received({ resourceType: 'script', url: `${HOST_ORIGIN}/sw.js`, responseHeaders: headers, ...over }, current)
   }
-  const settle = async (hostKnows: () => Promise<void> = async () => {}): Promise<boolean> => await settleServedOrigin(HOST_ORIGIN, { hostKnows, pagesOf: () => [], isOwnDocument: () => true, isEntering: () => false, reload: async () => {}, becameOwn: async () => {}, clear: async () => {}, limits: { hostMs: 300, pageMs: 300, enteringMs: 300, clearMs: 300 }, log: () => {} })
+  const settle = async (hostKnows: () => Promise<void> = async () => {}): Promise<boolean> => await settleServedOrigin(HOST_ORIGIN, { hostKnows, pagesOf: () => [], isOwnDocument: () => true, isEntering: () => false, committedAt: () => undefined, reload: async () => {}, renew: async () => {}, becameOwn: async () => {}, clear: async () => {}, limits: { hostMs: 300, pageMs: 300, enteringMs: 300, clearMs: 300 }, log: () => {} })
   const pending = async (promise: Promise<unknown>): Promise<boolean> => await Promise.race([promise.then(() => false), new Promise<boolean>((resolve) => setTimeout(() => { resolve(true) }, 20))])
   afterEach(() => { releaseWorkerScripts(HOST_ORIGIN); forgetSettling(HOST_ORIGIN) })
 

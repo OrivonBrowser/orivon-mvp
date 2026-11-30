@@ -69,13 +69,15 @@ export function testNode ({ id = 'node' } = {}) {
 
 /**
  * The files of a site that offers the Account (and `others`, other declarations beside it).
- * @param {{ appId?: string, version?: string, others?: object[], firstListHeld?: boolean } & Parameters<typeof testAccount>[0]} [options]
+ * @param {{ appId?: string, version?: string, others?: object[], firstListHeld?: boolean, firstListFails?: boolean } & Parameters<typeof testAccount>[0]} [options]
  * `appId` is the package name the manifest declares; two copies of the site added to one browser differ in it, as the first to add a package name holds it.
  * `firstListHeld` makes the host answer its first request for the list of its accounts only when a spec calls `window.accountReleaseList()`: the browser asks at once after the install, so a spec cannot set it after.
+ * `firstListFails` makes that first request end in an error when it is let go (with `firstListHeld`) or at once (without it); the next request answers.
  * @returns {Record<string, string>} path -> content
  */
-export function testAccountSiteFiles ({ appId = 'keys.fixture.example', version = '1.0.0', others = [], firstListHeld = false, ...account } = {}) {
+export function testAccountSiteFiles ({ appId = 'keys.fixture.example', version = '1.0.0', others = [], firstListHeld = false, firstListFails = false, ...account } = {}) {
   const files = testAccountFiles()
+  if (firstListFails) files['account.js'] = `window.accountFirstListFails = true\n${files['account.js']}`
   if (firstListHeld) files['account.js'] = `window.accountFirstListHeld = true\n${files['account.js']}`
   return {
     ...files,

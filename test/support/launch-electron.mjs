@@ -27,6 +27,7 @@ import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitFo
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
 import { largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal } from './launch-env.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
+import { stopWatchingWorkersOf, watchWorkersOf } from './resume-workers.mjs'
 
 export { largerThanScreenDefault, noFocusDefault, visibleDesktopRefusal }
 
@@ -195,6 +196,11 @@ export function registerLaunchForTeardown (app, { userDataDir } = {}) {
  * @param {boolean} [options.freshDefaultBrowserAsk] With ORIVON_TEST_DEFAULT_BROWSER set, a profile whose
  *   seed wrote no default-browser ask clock gets one that is not due (seedDefaultBrowserAskNotDue); true
  *   leaves it fresh, for a spec of the first ask itself.
+ * @param {boolean} [options.resumeWorkers] Default false: start a second client of the browser that sets the
+ *   service workers of a site running (resume-workers.mjs). Under the driver such a worker can stay parked
+ *   before it loads its script, and a tab the worker answers then waits on the loading screen for as long as
+ *   the browser runs. A spec whose site has a service worker that answers its pages asks for it on every
+ *   driven launch it makes; a launch that does not ask starts no second client.
  * @param {string} [options.reuseProfile] A profile directory from an earlier
  *   launch in this process, kept by closeElectron(app, { keepProfile: true }),
  *   for a test that relaunches on the state the first run wrote. Only a
@@ -218,6 +224,7 @@ export async function launchElectron ({
   chrome = true,
   webReady = true,
   freshDefaultBrowserAsk = false,
+  resumeWorkers = false,
   onLaunch
 } = {}) {
   const env = { ...process.env, ...envOverrides }
@@ -348,6 +355,11 @@ export async function launchElectron ({
   // there (which never removed userDataDir on that path either).
   registerLaunchForTeardown(app, { userDataDir })
   onLaunch?.(app)
+
+  // The driver holds every new service worker until it tells it to run, and a worker it does not set running keeps the tab it
+  // answers on the loading screen. A spec whose site has a service worker that answers its pages asks for a second client of the
+  // browser that sets such a worker running (`resumeWorkers`, resume-workers.mjs); a launch that does not ask starts none.
+  if (resumeWorkers) await watchWorkersOf(app, userDataDir)
 
   // Applies to every page this app produces, including tab views created
   // later. Without it a click on a selector that cannot match blocks instead
@@ -744,6 +756,7 @@ export async function closeElectron (app, { raceMs = APP_CLOSE_RACE_MS, beforeCl
         console.error(`[closeElectron] beforeClose did not settle within ${raceMs}ms -- tearing down anyway`)
       }
     }
+    await stopWatchingWorkersOf(app)
     // Nothing to close when the app already quit on its own.
     const closed = pid !== undefined && !isAlive(pid) ? true : await settledWithin(app.close(), raceMs)
     if (!closed) {

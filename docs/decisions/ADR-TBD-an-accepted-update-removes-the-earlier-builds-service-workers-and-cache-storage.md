@@ -1,0 +1,67 @@
+# ADR-TBD: An accepted update removes the earlier build's service workers and Cache Storage
+
+- **Status:** provisional. Extends [`ADR-0056`](ADR-0056-an-installed-app-at-a-name-moves-only-when-the-person-accepts.md)
+  (what a Yes does) and [`ADR-0113`](ADR-0113-a-page-an-allowed-sites-own-service-worker-answers-keeps-the-sites-grants-because-no-other-worker-script-can-be-registered-there.md)
+  (when a worker's answer counts). The owner's word on whether Cache Storage goes with the workers settles it.
+- **Date:** 2026-11-29
+- **Type:** architecture / product
+- **Decided by:** AI recommendation, *provisional* until the owner answers the question below.
+
+## Decision
+
+The service workers and Cache Storage at an installed site's origin are those of the build its pin names. When the pin
+moves because the person accepted an update, Orivon removes both, in every session the site runs in, before the new
+handler answers a request, so a page of the new build can never register a worker beside the earlier build's. Every open page
+of the origin then shows the new build, the origin settles in the same session (ADR-0113's order, run again for the new build),
+and the new build's own worker registers and installs as on a first load. What the site keeps elsewhere (cookies, local
+storage, IndexedDB) is not touched.
+
+The mark that says an origin's workers were removed names the build (the pin's `bundleHash`) it was removed for. A serving
+from a pin whose build the mark does not name removes again; so a stop between the pin's move and the removal heals at the
+next start, and a mark of the earlier shape, which names no build, is not read and is removed. Where websites run, a moved
+pin leaves the mark on the earlier build until the removal that counts has run: the one after every page that showed a
+document from before the move has loaded again, since such a page can still write to Cache Storage while the update's cover
+holds it. A removal that fails stops the site with the `AppNotReady` page, and the report says so.
+
+## Context
+
+A site with a service worker kept showing the earlier build after the person said Yes to its update: a worker whose file is the
+same in both builds answered from the cache it filled at install, and a worker that takes over at once held the page. The pin,
+the question and the site's info already said the new version, and the new build's own worker installed only after a restart,
+so its pages had no grants until then. The cause was that nothing removed the earlier build's workers and caches: the removal of
+what a website left at an origin ran once, and an update restarted the origin's settling without finishing it.
+
+## Alternatives considered
+
+- **Remove the workers and leave Cache Storage.** Rejected: a worker file that is the same in both builds answers from its cache,
+  so the earlier build still answers.
+- **Remove nothing and let the new build's worker replace the old one.** Rejected: it depends on the site's worker code
+  (`skipWaiting`, `clients.claim`, a versioned cache name), and a site that does none of it shows the earlier build for as long
+  as a page of it stays open.
+- **Remove at the next start only.** Rejected: the person has been told the new version is open, and it is not.
+- **Reload each tab a second time after the removal.** Rejected: the update's cover already loads each tab once. The removal
+  waits for that load, and itself loads a page no tab shows (a popup) and a tab nothing has loaded for as long as a page may
+  take, which a pin moved by a path that moves no tab would leave.
+
+## Reasoning
+
+It is what Orivon does in the cases beside it: a website's workers and caches go when its origin is first served as an installed
+site, they are not carried when a site moves to the session websites run in (the app makes them again), and they go when a site
+moves back to a checked source. An update is the same move between two builds.
+
+## Consequences
+
+- **A site that keeps what a person saved for offline use in Cache Storage loses it at each update** and fetches it again.
+  This is what the owner's word settles. If Cache Storage stays with the workers, the removal drops the workers alone and a site
+  whose worker answers from an unchanged cache serves the earlier build until it versions its own cache names.
+- An app in a partition of its own has its partition cleared when its pin moves, and nothing waits there: no website ever ran in
+  it, and no earlier page is held. A worker script is not held there while the removal runs.
+- A report says whether the removal ran (`[workers] ... removed`, and the note `workers-not-removed` when it failed) and whether
+  the origin settled (`[workers] ... settled`, and the note `origin-unsettled` while it has not).
+- An update that leaves the build unchanged (the same bundle moved to another content address) removes nothing.
+
+## Reversibility
+
+- **Cost to reverse:** cheap. The rule is one mark and one removal call; dropping Cache Storage from the call is one line.
+- **What would make us revisit:** the owner's answer on Cache Storage; a site reporting that an update cost it data it could not
+  fetch again.
