@@ -360,7 +360,7 @@ async function guardDropped (page: Page): Promise<PressResult> {
  * as long as the machine takes to deliver it, and main judges the press on the clock as it stood when it was moved, not as it stands when the press
  * arrives. A guard that restarted after the sheet was seen ready is waited for the same way.
  */
-async function pressLanded (page: Page, press: () => Promise<void>, options: { judge?: (page: Page) => Promise<PressResult>, levelClock?: () => Promise<void> } = {}): Promise<void> {
+async function pressLanded (page: Page, press: () => Promise<void>, options: { judge?: (page: Page) => Promise<PressResult>, levelClock?: (() => Promise<void>) | undefined } = {}): Promise<void> {
   const { judge = pressResult, levelClock } = options
   for (let attempt = 0; attempt <= MAX_REPRESSES; attempt++) {
     if (attempt > 0 || levelClock !== undefined) await page.waitForSelector(READY_SELECTOR, { timeout: READY_AGAIN_MS })
