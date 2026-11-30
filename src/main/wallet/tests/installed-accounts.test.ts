@@ -311,8 +311,27 @@ describe('an installed Account whose first list failed, while a site\'s question
     expect(listReads(calls), 'the list held stands and is read by use, not by a timer').toBe(2)
   })
 
-  it('keeps a streak of late failures below the strikes that make an Account failing', () => {
-    expect(1 + MAX_REREADS, 'reads of one streak, each of which may be a missed deadline').toBeLessThan(STRIKE_LIMIT)
+  it('reads again no more once the reads that ran to their deadline are one short of the strikes that make an Account failing, for this question and the next', async () => {
+    let reads = 0
+    const { accounts, calls } = setup([row('a')], async () => { reads += 1; throw Object.assign(new Error('the deadline passed'), { code: 'timeout' }) })
+    const stop = accounts.follow(() => {})
+    const provider = accounts.sources()[0]!.provider
+    expect(await provider.accountList()).toEqual([])
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls)).toBe(STRIKE_LIMIT - 1)
+    stop()
+    const next = accounts.follow(() => {})
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(reads, 'a question that follows later finds an Account that keeps running out of time left alone').toBe(STRIKE_LIMIT - 1)
+    next()
+  })
+
+  it('counts a failure that came at once, as a host that is slow to start gives, as no miss', async () => {
+    const { accounts, calls } = setup([row('a')], async () => { throw Object.assign(new Error('the integration cannot be started'), { code: 'unavailable' }) })
+    accounts.follow(() => {})
+    await accounts.sources()[0]!.provider.accountList()
+    await vi.advanceTimersByTimeAsync(LIST_TTL_MS * 10)
+    expect(listReads(calls)).toBe(1 + MAX_REREADS)
   })
 })
 

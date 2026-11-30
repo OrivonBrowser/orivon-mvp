@@ -10,6 +10,7 @@ import type { AccountProvider, AccountSummary, CallScope } from '../../wallet/ac
 import type { SubsystemContext } from '../registry.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import type { StandardRouter } from '../standards/router-types.js'
+import { STRIKE_LIMIT } from '../../integrations/strikes.js'
 import { isVaultDescriptor } from '../passwords/vault-account.js'
 import type { VaultAccountRef } from '../passwords/passwords-provider.js'
 import { accountKeyPinsOf, scopedPins } from './account-key-pins.js'
@@ -25,9 +26,10 @@ export const LIST_TTL_MS = 3_000
 export const LIST_WAIT_MS = 1_500
 /**
  * How many more times a first list that failed is read while a question follows, a pause of `LIST_TTL_MS` before each. A read that runs to its deadline is a strike against the
- * Account, and `STRIKE_LIMIT` of them (`../../integrations/strikes.ts`) make it failing, so one read and its re-reads stay below that count (`installed-accounts.test.ts`).
+ * Account, and `STRIKE_LIMIT` of them (`../../integrations/strikes.ts`) make it failing, so no more is read once the reads that ran out of time are one short of that: a host that
+ * is slow to start fails at once and is read again, one that keeps running out of time is left alone.
  */
-export const MAX_REREADS = 1
+export const MAX_REREADS = 2
 
 export interface InstalledAccountsDeps {
   readonly entries: () => readonly IntegrationEntry[]
@@ -75,6 +77,9 @@ interface Listed extends Pick<Kept, 'refresh' | 'watch' | 'unwatch' | 'retire'> 
   readonly list: AccountProvider['accountList']
 }
 
+/** Whether a call failed by running to its deadline, as the router says it (`timeout`), which counts against the Account. */
+const ranOut = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'timeout'
+
 /** What tells the signature of a list apart from another: the accounts there and whether each can be used now. */
 const signatureOf = (list: readonly AccountSummary[]): string => list.map((summary) => `${summary.id}:${summary.state}`).join('\n')
 
@@ -83,8 +88,8 @@ const signatureOf = (list: readonly AccountSummary[]): string => list.map((summa
  * read that fails keeps it. With no answer yet the first read is waited for `LIST_WAIT_MS` at most, and a read that did not come in
  * time or failed is remembered for `LIST_TTL_MS`, so a silent Account costs one wait and not one for every call. A late answer is
  * still the newest one, and `changed` is told when it differs from the list before it. `refresh` makes the list held count as old.
- * While `following` says a question is open, a first read that failed is read again `LIST_TTL_MS` later, `MAX_REREADS` times at most, by a timer
- * of its own, since nothing else calls for the list while the question waits. `watch` starts that for a failure that came before the question
+ * While `following` says a question is open, a first read that failed is read again `LIST_TTL_MS` later, `MAX_REREADS` times at most (fewer when
+ * the reads keep running out of time), by a timer of its own, since nothing else calls for the list while the question waits. `watch` starts that for a failure that came before the question
  * did, `unwatch` ends it.
  */
 function listed (provider: AccountProvider, now: () => number, changed: () => void, following: () => boolean): Listed {
@@ -92,6 +97,8 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
   let failedAt: number | undefined
   let pending: Promise<void> | undefined
   let rereads = 0
+  /** The reads that ran to their deadline, which the router counts against the Account. */
+  let missed = 0
   let rereadAt: ReturnType<typeof setTimeout> | undefined
   let retired = false
   /** What is held now, which the read in flight may have changed while a caller waited. */
@@ -102,9 +109,9 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
     rereadAt = undefined
     rereads = 0
   }
-  /** Reads a first list that failed again after a pause, unless a question no longer follows, a read is on its way, or the reads allowed for it have been made. */
+  /** Reads a first list that failed again after a pause, unless a question no longer follows, a read is on its way, or the reads allowed for it (`MAX_REREADS`, fewer once it keeps running out of time) have been made. */
   const reread = (): void => {
-    if (retired || last !== undefined || rereadAt !== undefined || rereads >= MAX_REREADS || !following()) return
+    if (retired || last !== undefined || rereadAt !== undefined || rereads >= MAX_REREADS || missed >= STRIKE_LIMIT - 1 || !following()) return
     rereadAt = setTimeout(() => {
       rereadAt = undefined
       // A read that is on its way (a use asked for one meanwhile) is the one to wait for; its end reads again if it fails.
@@ -125,10 +132,12 @@ function listed (provider: AccountProvider, now: () => number, changed: () => vo
         rest()
         if (signatureOf(value) !== before) changed()
       },
-      () => {
+      (error: unknown) => {
         failed = last === undefined
-        if (last === undefined) failedAt = now()
-        else last = { at: now(), value: last.value }
+        if (last === undefined) {
+          failedAt = now()
+          if (ranOut(error)) missed += 1
+        } else last = { at: now(), value: last.value }
       }
     ).finally(() => {
       pending = undefined
