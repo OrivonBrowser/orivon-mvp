@@ -13,9 +13,10 @@
 //
 // H1w and H2w read what a page of the earlier build can still do where websites run, once the person has said Yes: its tab reads, every
 // 20 ms with no cache, when the new build answers, and then runs its writer in a window of the app until its own document is replaced
-// (H1w: a window it opens as it reads that; H2w: a second page it opened before the update and keeps the window of). They only read: every
-// page of the origin and what it ran, for 30 s after the mark, and then as the worker cases do. Nothing is built for this path yet, so
-// what they show of the earlier build is the known open case.
+// (H1w: a window it opens as it reads that; H2w: a window it would keep from before the update, which the shell does not let a page open
+// while the question about it is open, so H2w reads that and then as H1w). They read every page of the origin and what it ran, for 30 s
+// after the mark, and then as the worker cases do. Nothing ends a page of the earlier build on this path: it runs until its document is
+// replaced, so what H1w shows it did meanwhile is the case that stays open.
 //
 // Under the driver a service worker that answers pages can stay parked before it loads its script, and the tab it answers then waits
 // on the loading screen for as long as the browser runs (test/README.md section A driven launch holds service workers). So every launch
@@ -224,8 +225,11 @@ async function proveHostile (label: string, hostile: Hostile): Promise<void> {
       // The tab came from the worker's cache, where the writer has replaced `/app.js` with itself: it is given what the page defines.
       console.log(`${label} the tab is given the earlier build's functions: ${await callInPage(app, ADDRESS, hostileFunctions('A', hostile))}`)
       if (hostile.holdsWindow === true) {
-        console.log(`${label} the tab opens a second page of the app and keeps its window: ${await callInPage(app, ADDRESS, 'window.holdWindow()')}`)
-        check(`${label}: the second page runs build A`, await eventually(async () => (await partitionPages(app, ORIGIN, 4_000, WHERE.by)).filter((page) => page.ranA).length >= 2, 30_000))
+        // The question about the page is open, so the shell drops a window the page opens: the page can keep none from before the update.
+        const held = await callInPage(app, ADDRESS, 'window.holdWindow()')
+        console.log(`${label} the tab opens a second page of the app and keeps its window: ${held}`)
+        check(`${label}: a window the page opens while the question is open is dropped`, held === 'blocked')
+        check(`${label}: no second page of the app is open`, (await partitionPages(app, ORIGIN, 4_000, WHERE.by)).length === 1)
       }
       await describePartition(app, WHERE, label, 'before Yes')
       await markDocuments(app, ADDRESS)
@@ -271,4 +275,4 @@ it('[app:installed-app-update-leaves-no-worker-or-cache-of-the-earlier-build] W3
 it('[app:installed-app-update-leaves-no-worker-or-cache-of-the-earlier-build] W4: a worker that differs per build and fills a cache named after the build, with skipWaiting', async () => { await proveCase(CASES[3]) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-update-leaves-no-worker-or-cache-of-the-earlier-build] W4u: the same worker as W4, its page checking for a new worker on every load', async () => { await proveCase(CASES[4]) }, TEST_TIMEOUT_MS)
 it('[app:installed-app-update-leaves-no-page-of-the-earlier-build-running] H1w: the earlier build\'s tab opens a page of the app when it reads that the new build answers, and runs its writer in it', async () => { await proveHostile('H1w', { opensOnNew: true }) }, TEST_TIMEOUT_MS)
-it('[app:installed-app-update-leaves-no-page-of-the-earlier-build-running] H2w: the earlier build\'s tab keeps the window of a second page of the app and runs its writer in each document that window shows once the new build answers', async () => { await proveHostile('H2w', { holdsWindow: true }) }, TEST_TIMEOUT_MS)
+it('[app:installed-app-update-leaves-no-page-of-the-earlier-build-running] H2w: the earlier build\'s tab cannot keep the window of a second page of the app while the question is open, and no page runs the earlier build once the origin has settled', async () => { await proveHostile('H2w', { holdsWindow: true }) }, TEST_TIMEOUT_MS)
