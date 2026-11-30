@@ -1,7 +1,7 @@
 # Bundling a Node dependency graph into a renderer
 
-The live alias map is generated from `src/shim/module-map.ts` (`src/shim/README.md`), and a port bundles with
-`src/shim/bundler/`. The recipe below is what the week-0 spike measured, with the reason for each row, so a row is not
+The live alias map is generated from [`src/shim/module-map.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/module-map.ts) ([`src/shim/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/README.md)) of the package `@orivon/shim`, and a port bundles with
+the package's [`src/shim/bundler/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/bundler/). The recipe below is what the week-0 spike measured, with the reason for each row, so a row is not
 removed without knowing what it stops. Its reference implementations are `spike/gate1a/vite.config.js` and
 `spike/gate1b/vite.config.js`, and neither carries the whole list: gate 1b has the DHT, `crypto`, `stream`,
 `string_decoder` and `util` entries over a stub `./mse.js`; gate 1a has the `webtorrent` alias and `ORIVON_MSE=1`,
@@ -13,8 +13,8 @@ needs a specific, non-obvious set of Vite aliases.
 
 | Alias target | Replacement | Why |
 |---|---|---|
-| `net` | the spike's `shim/net.js`; live: `src/shim/net/net.ts` | **The load-bearing one.** webtorrent's `torrent.js` refuses all TCP unless `typeof net.connect === 'function'`. Must also export `isIP`/`isIPv4`/`isIPv6` (see `webtorrent-and-node-deps.md`). |
-| `dgram` | the spike's `shim/dgram.js`; live: `src/shim/net/dgram.ts` | Only if DHT is needed. An `EventEmitter`, not a stream: `bind()`, `send(msg, port, host, cb)`, `'message'`/`'listening'`/`'error'` events. `address()` must be **synchronous**, so cache it from the `'listening'` broker message rather than round-tripping. |
+| `net` | the spike's `shim/net.js`; live: [`src/shim/net/net.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/net/net.ts) | **The load-bearing one.** webtorrent's `torrent.js` refuses all TCP unless `typeof net.connect === 'function'`. Must also export `isIP`/`isIPv4`/`isIPv6` (see `webtorrent-and-node-deps.md`). |
+| `dgram` | the spike's `shim/dgram.js`; live: [`src/shim/net/dgram.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/net/dgram.ts) | Only if DHT is needed. An `EventEmitter`, not a stream: `bind()`, `send(msg, port, host, cb)`, `'message'`/`'listening'`/`'error'` events. `address()` must be **synchronous**, so cache it from the `'listening'` broker message rather than round-tripping. |
 | `./mse.js` | real `bittorrent-protocol/mse.js` | Protocol encryption. **Use the real file, not a stub** (see `webtorrent-and-node-deps.md`). |
 | `crypto` | `crypto-browserify` | Needed by both MSE and DHT node-ID hashing. Pure JS. |
 | `stream`, `string_decoder` | `stream-browserify`, its own polyfill | `crypto-browserify`'s `Hash` extends `cipher-base`, which extends `stream.Transform`. Skip these and the failure reads `Cannot read properties of undefined (reading 'call')` deep inside the hash constructor, naming neither `stream` nor `crypto`. |
