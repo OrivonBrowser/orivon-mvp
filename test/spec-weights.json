@@ -142,6 +142,8 @@
   "test/toolbar/e2e-omnibox.test.ts": 19,
   "test/toolbar/e2e-search-engines.test.ts": 22,
   "test/toolbar/e2e-toolbar-popups.test.ts": 27,
+  "test/web3/e2e-app-update-own-partition.test.ts": 520,
+  "test/web3/e2e-eth-app-update-history.test.ts": 100,
   "test/web3/e2e-eth-framing.test.ts": 11,
   "test/web3/e2e-eth-installed-worker-start.test.ts": 520,
   "test/web3/e2e-eth-install.test.ts": 3,
