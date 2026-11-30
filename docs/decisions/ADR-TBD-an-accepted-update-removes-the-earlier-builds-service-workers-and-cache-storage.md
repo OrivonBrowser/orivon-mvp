@@ -54,8 +54,22 @@ moves back to a checked source. An update is the same move between two builds.
 - **A site that keeps what a person saved for offline use in Cache Storage loses it at each update** and fetches it again.
   This is what the owner's word settles. If Cache Storage stays with the workers, the removal drops the workers alone and a site
   whose worker answers from an unchanged cache serves the earlier build until it versions its own cache names.
-- An app in a partition of its own has its partition cleared when its pin moves, and nothing waits there: no website ever ran in
-  it, and no earlier page is held. A worker script is not held there while the removal runs.
+- An app in a partition of its own is cleared when its pin moves and settles by the same steps and the same code as where websites
+  run, and there every page of the partition is the earlier build's until the settling has dealt with it, whatever moment its
+  document committed (a document the earlier build answered during the first removal commits after the move).
+  A page at an `https:` address of the app is loaded again by the settling itself, since no update cover loads a tab there; any
+  other page (`about:blank`, a `blob:` address) is closed and never loaded, because a load of an initial empty document may load
+  nothing and a load of a `blob:` address may bring the earlier build's bytes back. After the loads the partition is looked at
+  once more, and a page that has turned to such an address meanwhile, or was made, is closed before the second removal; the mark
+  names the new build only after that. A serving that finds no mark removes in the partition too. There is no host to wait for
+  and no worker script to hold: the partition's handler answers every script from the pin, so a worker a stale page registers
+  after the move is the new build's script. Two things stay open, both *provisional*: a page the earlier build's page opens,
+  or scripts through a window it holds, after the settling has looked is not seen, so it can run the earlier build's code and
+  write Cache Storage after the mark, which is so where websites run too, and one rule for both (every page of the origin is
+  ended at once, before each is loaded) would settle it; and the app's documents keep their grants while the origin is
+  unsettled, because attribution there does not read the settling, which needs a hold on worker scripts there first.
+- A page restored from the back-forward cache is no case: Back made a new document each time (20 of 20 moves, with and without a
+  worker), and the history spec fails if a later engine restores one.
 - A report says whether the removal ran (`[workers] ... removed`, and the note `workers-not-removed` when it failed) and whether
   the origin settled (`[workers] ... settled`, and the note `origin-unsettled` while it has not).
 - An update that leaves the build unchanged (the same bundle moved to another content address) removes nothing.
