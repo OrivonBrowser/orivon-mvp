@@ -1,11 +1,11 @@
 # ADR-TBD: An accepted update removes the earlier build's service workers and Cache Storage
 
-- **Status:** provisional. Extends [`ADR-0056`](ADR-0056-an-installed-app-at-a-name-moves-only-when-the-person-accepts.md)
+- **Status:** accepted. Extends [`ADR-0056`](ADR-0056-an-installed-app-at-a-name-moves-only-when-the-person-accepts.md)
   (what a Yes does) and [`ADR-0113`](ADR-0113-a-page-an-allowed-sites-own-service-worker-answers-keeps-the-sites-grants-because-no-other-worker-script-can-be-registered-there.md)
-  (when a worker's answer counts). The owner's word on whether Cache Storage goes with the workers settles it.
+  (when a worker's answer counts). The points marked *provisional* below stay so until what each names settles them.
 - **Date:** 2026-11-29
 - **Type:** architecture / product
-- **Decided by:** AI recommendation, *provisional* until the owner answers the question below.
+- **Decided by:** owner (Cache Storage goes with the workers, 2026-11-30); AI recommendation accepted by default for the rest
 
 ## Decision
 
@@ -52,8 +52,8 @@ moves back to a checked source. An update is the same move between two builds.
 ## Consequences
 
 - **A site that keeps what a person saved for offline use in Cache Storage loses it at each update** and fetches it again.
-  This is what the owner's word settles. If Cache Storage stays with the workers, the removal drops the workers alone and a site
-  whose worker answers from an unchanged cache serves the earlier build until it versions its own cache names.
+  Keeping it was weighed and left: the removal would then drop the workers alone, and a site whose worker answers from an
+  unchanged cache would serve the earlier build until it versions its own cache names.
 - An app in a partition of its own is cleared when its pin moves and settles by the same steps and the same code as where websites
   run, and there every page of the partition is the earlier build's until the settling has dealt with it, whatever moment its
   document committed (a document the earlier build answered during the first removal commits after the move).
@@ -102,5 +102,5 @@ moves back to a checked source. An update is the same move between two builds.
 ## Reversibility
 
 - **Cost to reverse:** cheap. The rule is one mark and one removal call; dropping Cache Storage from the call is one line.
-- **What would make us revisit:** the owner's answer on Cache Storage; a site reporting that an update cost it data it could not
+- **What would make us revisit:** a site reporting that an update cost it data it could not
   fetch again.
