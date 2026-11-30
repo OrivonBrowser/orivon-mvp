@@ -38,6 +38,10 @@ export const BITCOIN_PRINCIPAL = `integration:${BITCOIN_ORIGIN}#keys`
 export const LATE_SITE = 'late.eth'
 export const LATE_ORIGIN = `https://${LATE_SITE}`
 export const LATE_PRINCIPAL = `integration:${LATE_ORIGIN}#keys`
+/** A site whose Account fails its first list, which it holds until a spec lets it go, and answers the next. */
+export const RETRY_SITE = 'retry.eth'
+export const RETRY_ORIGIN = `https://${RETRY_SITE}`
+export const RETRY_PRINCIPAL = `integration:${RETRY_ORIGIN}#keys`
 
 /** A site whose Account keeps its keys here and also asks for a code: the install refuses it. */
 export const GREEDY_SITE = 'greedy.eth'
@@ -59,7 +63,7 @@ async function accountSites (bitcoin: boolean, signMany: boolean, late: boolean)
     wait: await withDeclaredTree(testAccountSiteFiles({ appId: 'wait.fixture.example', ethereum: true })),
     ...(bitcoin ? { btcacct: await withDeclaredTree(testAccountSiteFiles({ appId: 'btcacct.fixture.example', bitcoin: true })) } : {}),
     ...(signMany ? { many: await withDeclaredTree(testAccountSiteFiles({ appId: 'many.fixture.example', ethereum: true, signMany: true })) } : {}),
-    ...(late ? { late: await withDeclaredTree(testAccountSiteFiles({ appId: 'late.fixture.example', ethereum: true, firstListHeld: true })) } : {})
+    ...(late ? { late: await withDeclaredTree(testAccountSiteFiles({ appId: 'late.fixture.example', ethereum: true, firstListHeld: true })), retry: await withDeclaredTree(testAccountSiteFiles({ appId: 'retry.fixture.example', ethereum: true, firstListHeld: true, firstListFails: true })) } : {})
   }
 }
 
@@ -71,7 +75,7 @@ export interface AccountLaunch {
   readonly args?: readonly string[]
   /** The rig serves the site whose Account also holds Bitcoin keys. */
   readonly bitcoin?: boolean
-  /** The rig serves the site whose Account answers its first list only when a spec releases it (`releaseFirstList`). */
+  /** The rig serves the site whose Account answers its first list only when a spec releases it (`releaseFirstList`), and the one whose Account then fails it. */
   readonly late?: boolean
   /** The rig serves the site whose Account signs several requests in one call. */
   readonly signMany?: boolean
@@ -81,7 +85,7 @@ export interface AccountLaunch {
 
 /** Starts the shell on `rig`, with the published test phrase in the built-in Account and loopback sites allowed. */
 export async function launchAccountApp (rig: Rig, options: AccountLaunch = {}): Promise<ElectronApplication> {
-  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : []), ...(options.late === true ? [[LATE_SITE, LATE_ORIGIN, 'late']] : [])] as const
+  const sites = [[KEYS_SITE, KEYS_ORIGIN, 'keys'], [PAIR_SITE, PAIR_ORIGIN, 'pair'], [GREEDY_SITE, GREEDY_ORIGIN, 'greedy'], [WAIT_SITE, WAIT_ORIGIN, 'wait'], ...(options.bitcoin === true ? [[BITCOIN_SITE, BITCOIN_ORIGIN, 'btcacct']] : []), ...(options.signMany === true ? [[MANY_SITE, MANY_ORIGIN, 'many']] : []), ...(options.late === true ? [[LATE_SITE, LATE_ORIGIN, 'late'], [RETRY_SITE, RETRY_ORIGIN, 'retry']] : [])] as const
   const app = await launchPhase(rig, {
     names: Object.fromEntries(sites.map(([site, , id]) => [site, id])),
     ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
@@ -134,7 +138,7 @@ export async function installFrom (app: ElectronApplication, origin: string, ids
 }
 
 /** What the host of `principal` did, as its own page reports it. */
-export async function accountState (app: ElectronApplication, principal: string): Promise<{ keyReads: number, operations: Array<{ path: string, kind: number }>, asked: string[], cancelled: string[], siteCoin: { asked: Array<{ path: string, payloadType: string, payload: string }> }, heardOn?: unknown, stored: Record<string, string> }> {
+export async function accountState (app: ElectronApplication, principal: string): Promise<{ keyReads: number, listReads: number, operations: Array<{ path: string, kind: number }>, asked: string[], cancelled: string[], siteCoin: { asked: Array<{ path: string, payloadType: string, payload: string }> }, heardOn?: unknown, stored: Record<string, string> }> {
   const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', principal)
   if (!started.ok) throw new Error(`the host did not start: ${JSON.stringify(started)}`)
   return await seam(app, 'call', principal, 'accountState')
@@ -146,7 +150,7 @@ export async function misbehave (app: ElectronApplication, principal: string, ch
   await seam(app, 'call', principal, 'accountBehaviour', change)
 }
 
-/** Lets the Account of `principal`, on a site that holds back its first list (`LATE_SITE`), answer it. */
+/** Lets the Account of `principal`, on a site that holds back its first list (`LATE_SITE`, `RETRY_SITE`), end it: with an answer, or with an error on a site whose Account fails it. */
 export async function releaseFirstList (app: ElectronApplication, principal: string): Promise<void> {
   await seam(app, 'start', principal)
   await seam(app, 'call', principal, 'accountReleaseList')

@@ -63,7 +63,14 @@ async function connect (launched: Launched, steps: Parameters<typeof runCode>[3]
   const pending = runCode(server, launched.view, 'NOSTR_0_1', steps, { groups: GROUPS })
   const panel = await waitQuestion(launched.app)
   await panel.waitForSelector('.q:not(.arming)')
-  if (pick !== undefined) await panel.locator('.q .q-option').nth(pick).click()
+  if (pick !== undefined) {
+    // An Account whose host starts cold on this first question joins it when its list comes in, after it was drawn, and a question that changed is guarded again: a pick before that is not taken.
+    const row = panel.locator('.q .q-option').nth(pick)
+    await row.waitFor({ timeout: 30_000 })
+    await panel.waitForSelector('.q:not(.arming)')
+    await row.click()
+    expect(await row.getAttribute('aria-checked'), 'the row picked is the one on').toBe('true')
+  }
   await answerQuestion(launched.app, 'Allow on this site')
   return await pending
 }
