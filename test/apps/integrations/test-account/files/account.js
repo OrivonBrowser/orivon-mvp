@@ -21,7 +21,7 @@ const ETH_PATH = /^m\/44'\/60'\/0'\/0\/\d+$/
 const SITE_COIN_PATH = /^m\/44'\/9999'\/\d+'?(\/\d+'?)*$/
 
 // `asked` lists the requests for a signature the Account has taken, `cancelled` those it was told to stop, and `holdMs` is how long it takes to answer one.
-const state = { keyReads: 0, operations: [], asked: [], cancelled: [], behaviour: { lieAboutSignature: false, otherKeyEveryRead: false, holdMs: 0, answerAfterCancel: false }, bitcoin: { keys: {}, answer: null, asked: [] }, ethereum: { keys: {}, answer: null, answers: null, asked: [], askedMany: [], answered: [] }, siteCoin: { asked: [] } }
+const state = { keyReads: 0, listReads: 0, operations: [], asked: [], cancelled: [], behaviour: { lieAboutSignature: false, otherKeyEveryRead: false, holdMs: 0, answerAfterCancel: false }, bitcoin: { keys: {}, answer: null, asked: [] }, ethereum: { keys: {}, answer: null, answers: null, asked: [], askedMany: [], answered: [] }, siteCoin: { asked: [] } }
 window.accountState = () => state
 window.accountBehaviour = (change) => { Object.assign(state.behaviour, change); return state.behaviour }
 /** `keys` maps a path to the hex of the public key served there; `answer` is the hex the next signature answers, and a signature waits for it. */
@@ -58,6 +58,7 @@ const pause = async (ms) => await new Promise((resolve) => setTimeout(resolve, m
 let releaseList
 const listGate = window.accountFirstListHeld === true ? new Promise((resolve) => { releaseList = resolve }) : undefined
 window.accountReleaseList = () => { releaseList?.(); return true }
+// With `window.accountFirstListFails` set as well, that first request ends in an error when it is let go, as an Account whose device could not be reached; the next one answers.
 let listed = false
 
 async function answerBitcoin (request, signal) {
@@ -105,9 +106,11 @@ async function keyAt (path) {
 window.orivonIntegration.provide('ACCOUNT_0_1', {
   accountTypes: () => [ACCOUNT.type],
   accountList: async () => {
+    state.listReads += 1
     if (!listed) {
       listed = true
       await listGate
+      if (window.accountFirstListFails === true) throw new Error('the device did not answer')
     }
     return [ACCOUNT]
   },
