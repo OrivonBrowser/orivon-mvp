@@ -1,11 +1,12 @@
 // Where the build and the unit tests find the Node shim, which is the package `@orivon/shim`.
 //
 // The two configs that use this file are run by Node, and Node strips types from no file under node_modules
-// (the package ships TypeScript), so a bare `@orivon/shim/...` import in a config fails to load. A relative import
+// (the package ships TypeScript), so a bare `@orivon/shim/...` import of one of its modules in a config fails to load (the package's root is JavaScript and loads by name). A relative import
 // is compiled with the config instead, so the two modules a config needs are imported by their path in the
 // installed package. Everything else reaches the package by name, as the rest of the repository does.
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
+import { shimTsconfigRaw } from '@orivon/shim'
 import { transformWithEsbuild, type Plugin, type Rollup } from 'vite'
 import type { ShimAliasEntry } from '../node_modules/@orivon/shim/src/shim/module-map.js'
 
@@ -30,14 +31,12 @@ export function aliasTarget ({ kind, implementation }: Pick<ShimAliasEntry, 'kin
 const SHIM_TYPESCRIPT = /[\\/]node_modules[\\/]@orivon[\\/]shim[\\/].*\.ts$/
 
 /**
- * Vite reads no tsconfig for a file under node_modules, and without one compiles a class field as an assignment in the
- * constructor, where the shim's own tsconfig (and so its own tests) have it defined: a declared field with no value
- * then exists on every instance, and a subclass field starts over after the base constructor ran. This repository's
- * tsconfig has the same options, and its own files and vendor/ keep theirs.
+ * Compiles the package's TypeScript before Vite's own pass (`shimEsbuild` takes these files out of it). Vite reads no
+ * tsconfig for a file under node_modules, and without one compiles a class field as an assignment in the constructor,
+ * where the shim's own tsconfig (and so its own tests) have it defined: a declared field with no value then exists on
+ * every instance, and a subclass field starts over after the base constructor ran. The package exports the options its
+ * own tsconfig gives its files (`shimTsconfigRaw`) for this case; this repository's files and vendor/ keep their own.
  */
-const SHIM_COMPILER_OPTIONS = { target: 'ES2023', useDefineForClassFields: true, verbatimModuleSyntax: true } as const
-
-/** Compiles the package's TypeScript with the options above, before Vite's own pass (`shimEsbuild` takes these files out of it). */
 export function shimTypeScript (): Plugin {
   return {
     name: 'orivon:shim-typescript',
@@ -45,7 +44,7 @@ export function shimTypeScript (): Plugin {
     async transform (code, id) {
       const file = id.split('?')[0] ?? id
       if (!SHIM_TYPESCRIPT.test(file)) return null
-      const out = await transformWithEsbuild(code, file, { loader: 'ts', target: 'esnext', sourcemap: true, tsconfigRaw: { compilerOptions: SHIM_COMPILER_OPTIONS } })
+      const out = await transformWithEsbuild(code, file, { loader: 'ts', target: 'esnext', sourcemap: true, tsconfigRaw: shimTsconfigRaw })
       return { code: out.code, map: out.map as unknown as Rollup.SourceMapInput }
     }
   }
