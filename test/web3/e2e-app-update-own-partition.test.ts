@@ -52,7 +52,7 @@ import { controlCallsOf, grantsOf, noteControlCalls, ownGrantsOf, pagesOfOrigin 
 import { callInPage, partitionPages, watchPartition } from './app-update-own-hostile-support.js'
 import { describePartition, expectNothingOfA, expectPageOf, holdAfterMark, strangePages } from './app-update-hostile-checks.js'
 import type { Check, Where } from './app-update-hostile-checks.js'
-import { endOneTab } from './app-update-end-support.js'
+import { endOneTab, readTabWatch, stateOf, watchTab } from './app-update-end-support.js'
 
 const ORIGIN = 'https://own-update.orivon.test'
 const ADDRESS = `${ORIGIN}/`
@@ -60,6 +60,8 @@ const ADDRESS = `${ORIGIN}/`
 const WHERE: Where = { origin: ORIGIN, address: ADDRESS, by: 'session' }
 /** The second page of build A: the same document at another address, so a read can tell it from the tab's. */
 const POPUP = `${ORIGIN}/index.html`
+/** The title the fixture's page has, which the strip's tab shows. */
+const TAB_TITLE = 'update fixture'
 const SETTLE_BUDGET_MS = 60_000
 /** How long a started browser may take to show the address, for the case where it does not. */
 const OPENS_BUDGET_MS = 90_000
@@ -233,7 +235,7 @@ async function proveEnd (label: string): Promise<void> {
         return
       }
       check('the tab shows build A', await eventually(async () => (await readAt(app, ADDRESS))?.ran === 'A', 30_000))
-      const ended = await endOneTab(app, launched.chrome, ADDRESS, 'update fixture')
+      const ended = await endOneTab(app, launched.chrome, ADDRESS, TAB_TITLE)
       for (const line of ended.lines) console.log(`${label} ${line}`)
       check(`${label}: the strip shows no crashed mark before the end`, ended.before.crashed === false && !ended.before.card)
       check(`${label}: the tab shows build A again 2 s after`, await eventually(async () => (await readAt(app, ADDRESS))?.ran === 'A', 20_000))
@@ -315,6 +317,8 @@ async function proveCase ({ label, writes, other, earlier, opens = [], shared = 
 
       // The pin moves to build B: the call an install makes after it has written the new pin.
       await markDocuments(app, ADDRESS)
+      const shownBefore = await stateOf(app, first.chrome, ADDRESS, TAB_TITLE)
+      console.log(`${label} the tab as the shell shows it, from the pin's move: ${await watchTab(app, first.chrome, ADDRESS, TAB_TITLE)}`)
       if (hostile) console.log(`${label} the tab reads for the new build: ${await callInPage(app, ADDRESS, 'window.watchForNew ? window.watchForNew() : "no reader"')}`)
       const moved = await pinBuild(app, ORIGIN, siteOf('B', writes, earlier, shared))
       check('the pin moved to build B', moved.granted && moved.registered && pinnedVersionOf(app, ORIGIN) === '1.0.1')
@@ -326,6 +330,11 @@ async function proveCase ({ label, writes, other, earlier, opens = [], shared = 
       console.log(`${label} after the pin moved: the tab showed a new document after ${String(tabAfterMs)} ms, the origin settled after ${String(Date.now() - movedAt)} ms`)
       check(`${label}: the settling loaded the tab of build A again`, tabLoaded)
       check(`${label}: the origin settled by itself`, settled)
+      await delay(2_500)
+      for (const line of await readTabWatch(app, first.chrome)) console.log(`${label} shell ${line}`)
+      const shownAfter = await stateOf(app, first.chrome, ADDRESS, TAB_TITLE)
+      check(`${label}: 2.5 s after the mark the strip shows no crashed mark and no card is open`, shownAfter.crashed === false && !shownAfter.card)
+      check(`${label}: 2.5 s after the mark the tab is dimmed no more than before the move and does not load`, shownAfter.backing === shownBefore.backing && !shownAfter.loading)
       if (hostile) {
         const pages = await describePartition(app, WHERE, label, 'after the mark')
         check(`${label} after the mark: no page of the partition runs build A`, pages.every((page) => !page.ranA))
