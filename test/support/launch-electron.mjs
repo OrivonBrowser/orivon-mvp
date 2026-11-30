@@ -27,6 +27,7 @@ import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitFo
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
 import { largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal } from './launch-env.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
+import { stopWatchingWorkersOf, watchWorkersOf } from './resume-workers.mjs'
 
 export { largerThanScreenDefault, noFocusDefault, visibleDesktopRefusal }
 
@@ -341,6 +342,10 @@ export async function launchElectron ({
   // there (which never removed userDataDir on that path either).
   registerLaunchForTeardown(app, { userDataDir })
   onLaunch?.(app)
+
+  // The driver holds every new service worker until it tells it to run, and a worker it does not set running keeps the tab it
+  // answers on the loading screen. A second client of the browser sets such a worker running (resume-workers.mjs).
+  await watchWorkersOf(app, userDataDir)
 
   // Applies to every page this app produces, including tab views created
   // later. Without it a click on a selector that cannot match blocks instead
@@ -717,6 +722,7 @@ export async function closeElectron (app, { raceMs = APP_CLOSE_RACE_MS, beforeCl
         console.error(`[closeElectron] beforeClose did not settle within ${raceMs}ms -- tearing down anyway`)
       }
     }
+    await stopWatchingWorkersOf(app)
     // Nothing to close when the app already quit on its own.
     const closed = pid !== undefined && !isAlive(pid) ? true : await settledWithin(app.close(), raceMs)
     if (!closed) {
