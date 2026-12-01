@@ -78,6 +78,12 @@ const message = (words: string, over: Partial<ConfirmSpec> = {}): ConfirmSpec =>
 
 const ROWS = (count: number, value: string): ConfirmSpec['facts']['rows'] => Array.from({ length: count }, (_, index) => ({ label: `field ${String(index)}`, value, payload: true }))
 
+// How many lines a value takes in the request's box depends on the monospace face the system draws it in: a line of the rows holds about 86 characters in DejaVu Sans Mono and Menlo
+// (7.5 px a character) and about 94 in Consolas (6.9 px), so a sentence of about 90 characters is two lines in the first and one in the second, and nine such rows scroll in the one and fit in the other.
+// Three sentences are three lines or more in every face, so the typed data is longer than the room wherever it is drawn.
+const SENTENCE = 'a value long enough to take the line it is on and to wrap on to the next one when it has to.'
+const WRAPPING_VALUE = `${SENTENCE} ${SENTENCE} ${SENTENCE}`
+
 const caution = (text: string): ConfirmSpec['facts']['chips'][number] => ({ kind: 'caution', text })
 
 it('draws a one-line message in the band main gave it, with no scrollbar beside it', async () => {
@@ -133,7 +139,7 @@ it('draws a provider\'s block of one line, then with its parameters and tags, wi
 
 it('makes the band the cap and lets it scroll when a message or typed data is longer than the room', async () => {
   scrollsAtCap(await bandOf(message(`"${'a long message that goes on and on, '.repeat(40)}"`)))
-  scrollsAtCap(await bandOf({ ...message('"x"'), facts: { headline: 'Sign typed data', rows: ROWS(9, 'a value long enough to take the line it is on and to wrap on to the next one when it has to'), chips: [] } }))
+  scrollsAtCap(await bandOf({ ...message('"x"'), facts: { headline: 'Sign typed data', rows: ROWS(9, WRAPPING_VALUE), chips: [] } }))
   const long = { by: 'Attila', signature: 'register(label, owner)', sentence: [{ text: 'Register the name for a year, which moves the fee in ETH from your account to the registrar' }], params: [], more: 0, movesValue: true, grantsPower: false, items: { sentences: [1, 2, 3, 4, 5].map((at) => [{ text: `Call step${String(at)}() on the controller, which takes the fee and keeps the name for the person who asked` }]), more: 4 }, note: 'The note.' }
   scrollsAtCap(await bandOf(message('"hello"', { explained: long })))
 }, QA_TEST_TIMEOUT_MS * 3)
