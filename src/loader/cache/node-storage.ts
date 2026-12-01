@@ -8,7 +8,7 @@
 
 import { createReadStream, lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import type { BigIntStats } from 'node:fs'
-import { mkdir, open, readdir, readFile, rm, rmdir, stat } from 'node:fs/promises'
+import { access, mkdir, open, readdir, readFile, rm, rmdir, stat } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
 import { decodePercentEscapes, foldForIdentity } from '../../broker/policy/canonical-path.js'
@@ -45,6 +45,10 @@ function pendingPath (appsDir: string, origin: string): string {
 
 function ddocPath (appsDir: string, origin: string): string {
   return join(appRoot(appsDir, origin), 'ddoc.json')
+}
+
+function fullCheckMarkPath (userDataPath: string, origin: string): string {
+  return join(appRoot(userDataPath, origin), 'full-check.json')
 }
 
 /**
@@ -322,6 +326,17 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
     },
     writeDdoc: async (origin, declaration) => {
       await writeOrRemove(appsDir, origin, ddocPath(appsDir, origin), declaration === undefined ? undefined : ddocToJson(declaration))
+    },
+    readFullCheckMark: async (origin) => {
+      try {
+        await access(fullCheckMarkPath(userDataPath, origin))
+        return true
+      } catch {
+        return false
+      }
+    },
+    writeFullCheckMark: async (origin, marked) => {
+      await writeOrRemove(userDataPath, origin, fullCheckMarkPath(userDataPath, origin), marked ? {} : undefined)
     },
     writeAsset: async (origin, path, content) => {
       const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)

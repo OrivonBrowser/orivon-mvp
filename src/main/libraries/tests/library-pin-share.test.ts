@@ -77,7 +77,7 @@ const storeFile = (loaded: Profile): string => join(loaded.libraryRoot, `${SHA}.
 
 /** One handler, as the process keeps for a site: its first request makes the store keep the site's own copy, and requests are made until the one answered from the store's copy has linked the pinned file to it. */
 async function serveUntilLinked (loaded: Profile, origin: string, expected: Uint8Array = MODULE): Promise<void> {
-  const handler = await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
+  const handler = await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
   const serve = async (): Promise<void> => {
     const response = await handler(new Request(`${origin}${MODULE_PATH}`))
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(expected)
@@ -91,7 +91,7 @@ async function serveUntilLinked (loaded: Profile, origin: string, expected: Uint
 }
 
 const newHandler = async (loaded: Profile, origin: string): Promise<Awaited<ReturnType<typeof createAppRequestHandler>>> =>
-  await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
+  await createAppRequestHandler(loaded.storage, origin, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, loaded.store)
 
 describe('a library module several sites declare is held once', () => {
   it('links the second site to the store without asking that site for the module, so both pins and the store hold one inode', async () => {

@@ -2,7 +2,7 @@
 
 **What lives here.** `fetch.ts` (`Fetch` over Electron `net`, with the redirect rule; while the whole browser is on the tunnel it resolves no name here and signs in to the tunnel's front; while the name relay runs it re-checks a name against the relay's lookup, never this computer's resolver; a name under a found domain is refused before the resolver or the relay's lookup is asked), `request-fetch.ts` (a `fetch` over `net.request` that answers a proxy's challenge itself, which `net.fetch` cannot do for a request without web contents),
 `resolve.ts` (DNS through `net.resolveHost`, or the name relay's lookup while it runs, as `fetch.ts`'s re-check before each asset; a name under a found domain is refused before either is asked), `serve.ts` (registers `protocol.handle` and
-`restorePinnedServing`), `page-load-marks.ts` (notes the main-frame loads and redirects of every tab, from its navigation events), `app-partitions.ts` (which origins have a session of their own, the handler each is answered with, and the preparers that finish
+`restorePinnedServing`), `page-load-marks.ts` (notes the main-frame loads and redirects of every tab, from its navigation events), `deferred-verification.ts` (the whole-tree verification of an app restored at a start, held until its first answer), `app-partitions.ts` (which origins have a session of their own, the handler each is answered with, and the preparers that finish
 a session before an app is served from it), `unchecked-answers.ts` (the origins a page was answered for with a file the verifier did not say it checked, which the verifier's choice-workers read at the next change of source), `carry-page.ts` (the empty document every served origin answers, which the storage carry opens in
 the old session and the shared one) and `reach-route.ts` (the route of an app's third-party reach, and the hosts it never dials, each supplied by
 main: `setReachFoundNames` is given the judgement of main's found-domain record, `reachFoundNameOf` its answer for an app's origin, a name found for a carrier the app's route is not, or switched off).
@@ -43,12 +43,16 @@ secret chosen at random per process, with an empty document that repeats the non
 
 **When the cached bundle fails verification, nothing is served, and the next visit reinstalls
 it.** A handler that denied every request would stop the page loading, so its hint would never
-fire and nothing could repair the cache. So `registerServingFor` registers and hydrates nothing,
-the origin loads as an ordinary website, its hint runs `load()`, and
-[`../cache/install.ts`](../cache/install.ts) rewrites exactly the files that no longer match. The
-one exception stays fail-closed: an origin already served from cache, or holding a live grant,
-this session keeps a handler that denies everything, since its partition carries authority and
-must never fall through to whatever the network serves next.
+fire and nothing could repair the cache. So an origin whose pin or manifest fails at a start, or
+that fails a whole-tree verification before it is registered (an install, or a start after a
+failure marked it), is registered and hydrated as nothing: it loads as an ordinary website, its
+hint runs `load()`, and [`../cache/install.ts`](../cache/install.ts) rewrites exactly the files
+that no longer match. The one exception stays fail-closed: an origin already served from cache, or
+holding a live grant, this session keeps a handler that denies everything, since its partition
+carries authority and must never fall through to whatever the network serves next. That is also
+what an app gets whose files fail their check at its first answer of a run
+([`deferred-verification.ts`](deferred-verification.ts)): it was registered on the strength of its
+manifest, so it is denied until the run ends and verified in full first at the next start.
 
 **The restore runs in the start's tail.** `subsystem.ts` publishes the loader in `afterReady` and calls `restorePinnedServing` in
 `afterWindow`, so the first window never waits for the apps and the gate on web pages (`../../main/startup/DESIGN.md`) opens only
@@ -57,7 +61,7 @@ once every one is served. A caller that can run earlier than the gate and asks w
 **A restored app is a registered app from startup.** The app-tab flag
 (`src/main/shell/tab-view.ts`'s `appTabArgsFor`) and `orivon.app.manifest()` ask whether the
 broker has a manifest for the origin, and a tab's flag is fixed when the tab is built. So
-`registerServingFor` hands the verified pinned manifest to
+`serveResolved` hands the pinned manifest, proven a leaf of the pin, to
 `Broker.app.hydrateFromPinnedManifest`, which also registers it, before any handler exists. That
 registration never raises the version floor; the page's hint later replaces it through
 `registerApp`, which re-validates the restored grants.
