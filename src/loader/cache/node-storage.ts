@@ -8,7 +8,7 @@
 
 import { createReadStream, lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import type { BigIntStats } from 'node:fs'
-import { mkdir, open, readdir, readFile, rename, rm, rmdir, stat } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rm, rmdir, stat } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
 import { decodePercentEscapes, foldForIdentity } from '../../broker/policy/canonical-path.js'
@@ -20,6 +20,7 @@ import type { AssetStream, LoaderStorage, OpenedAsset } from './storage.js'
 import { appRootDirectoryName } from './storage.js'
 import { beginArea, clearArea, openStagedFile, replaceByLink, stageCopyOf, stagedFilePath, sweepAreas, writeAtomically as writeThroughStaging } from './node-staging.js'
 import { listOriginsWithRecord } from './list-records.js'
+import { renameOver } from './rename-over.js'
 import { parsePending } from '../pending-consent.js'
 
 function appRoot (appsDir: string, origin: string): string {
@@ -338,7 +339,7 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
     commitStaged: async (origin, id, path) => {
       const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
       await mkdir(dirname(resolved), { recursive: true })
-      await rename(stagedFilePath(stagingFolder(appsDir, origin), id), resolved)
+      await renameOver(stagedFilePath(stagingFolder(appsDir, origin), id), resolved)
     },
     stageCopy: async (origin, area, from) => await stageCopyOf(stagingFolder(appsDir, origin), area, from),
     linkAsset: async (origin, path, from, identity) => {
