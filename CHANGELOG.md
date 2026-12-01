@@ -17,6 +17,10 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+### Changed
+
+- **The window no longer waits for your installed apps to be restored**: the start used to check each installed app's files before showing the first window, which took seconds with dozens of apps. The window now shows first and the apps are served again beside it; a page still opens only once they are, and Settings sections that list or change your apps answer at the same moment.
+
 ## [0.1.1] - 2026-11-28
 
 Release, published 2026-11-28. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.1.1).

@@ -6,7 +6,7 @@ import type { SubsystemFailure } from '../registry.js'
 import type { StartupMark } from './startup-marks.js'
 
 export interface TailSteps {
-  /** Every subsystem's `afterWindow` hook (`runAfterWindow`): the route's first read of the system's settings, loading the person's extensions. */
+  /** Every subsystem's `afterWindow` hook (`runAfterWindow`): the route's first read of the system's settings, loading the person's extensions, serving the installed apps again. */
   readonly afterWindow: () => Promise<readonly SubsystemFailure[]>
   /** Prints what failed. */
   readonly report: (failures: readonly SubsystemFailure[]) => void
