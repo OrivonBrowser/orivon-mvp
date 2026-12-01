@@ -49,8 +49,8 @@ export function readOtherDomains (value: Record<string, unknown>, domain: string
   const raw = ownProperty(value, 'otherDomains', isAny)
   if (raw === undefined) return undefined
   if (!Array.isArray(raw)) reject(`otherDomains must be an array, got ${describeValue(raw)}`)
-  if (raw.length > MAX_OTHER_DOMAINS) reject(`otherDomains has ${raw.length} entries, at most ${MAX_OTHER_DOMAINS} are allowed`)
   if (domain === undefined) reject('otherDomains needs domain: the other names are names for the content the domain is home to')
+  if (raw.length > MAX_OTHER_DOMAINS) reject(`otherDomains has ${raw.length} entries, at most ${MAX_OTHER_DOMAINS} are allowed`)
   const firstIndex = new Map<string, number>()
   const hosts: string[] = []
   raw.forEach((entry: unknown, index) => {
