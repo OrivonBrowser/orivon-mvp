@@ -243,11 +243,13 @@ describe('the reads a connected page makes', () => {
     expect(refusal('eth_getLogs', []).code).toBe(-32602)
   })
 
-  it('maps eth_feeHistory within the module\'s bounds, and asks eth_getBlockByNumber for hashes only', () => {
+  it('maps eth_feeHistory within the module\'s bounds, and answers eth_getBlockByNumber with hashes whether or not the page asks for full transactions', () => {
     expect(plan('eth_feeHistory', ['0x4', 'latest', [25, 75]])).toEqual({ kind: 'read', fn: 'feeHistory', args: [4, 'latest', [25, 75]], shape: 'fee-history' })
     expect(plan('eth_feeHistory', [4, 'latest'])).toMatchObject({ args: [4, 'latest'] })
     for (const bad of [['0x0', 'latest'], ['0x401', 'latest'], ['0x4', 'latest', [101]], ['0x4', 'latest', Array(17).fill(1)], ['0x4']]) expect(refusal('eth_feeHistory', bad).code, JSON.stringify(bad)).toBe(-32602)
-    expect(refusal('eth_getBlockByNumber', ['latest', true]).code).toBe(-32602)
+    expect(plan('eth_getBlockByNumber', ['latest', true])).toEqual({ kind: 'read', fn: 'getBlock', args: ['latest'], shape: 'block' })
+    expect(refusal('eth_getBlockByNumber', ['latest', 'yes']).code).toBe(-32602)
+    expect(refusal('eth_getBlockByNumber', ['latest', 1]).code).toBe(-32602)
   })
 
   it('refuses the wrong number of parameters, a malformed address and a malformed hash before anything is read', () => {

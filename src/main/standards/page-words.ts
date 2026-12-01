@@ -38,7 +38,10 @@ export function pageLimitWords (error: unknown): string | undefined {
   return typeof message === 'string' && LIMIT_WORDS.has(message) ? message : undefined
 }
 
-const UNAVAILABLE_WORDS: ReadonlySet<string> = new Set([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, HASH_TYPE_REFUSAL_WORDS, ...KEEP_PAGE_WORDS])
+/** What a read of a transaction or its receipt says when no block the light client follows holds the transaction yet: it is pending, or its block is newer than the newest one proved. The shim answers a page `null` for it, as a node does a transaction it has not seen. */
+export const NOT_YET_WORDS = 'the transaction is not in a block this browser has checked yet'
+
+const UNAVAILABLE_WORDS: ReadonlySet<string> = new Set([NOT_YET_WORDS, CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, HASH_TYPE_REFUSAL_WORDS, ...KEEP_PAGE_WORDS])
 
 /** The words of an `unavailable` a provider raised, when they are exactly one of the closed set; any other message is the router's own wording of the code. */
 export function pageUnavailableWords (error: unknown): string | undefined {

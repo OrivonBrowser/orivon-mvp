@@ -416,7 +416,8 @@ export function planRequest (request: EthereumRequest, chain: number = MAINNET):
     case 'eth_getLogs': return read('getLogs', [logFilterParam(paramRange(params, 1, 1)[0])], 'logs')
     case 'eth_getBlockByNumber': {
       const [block, full] = paramRange(params, 1, 2)
-      if (full !== undefined && full !== false) throw invalidParams('Transactions are answered as hashes: ask for false.')
+      // A library that asks for the transactions in full is answered with their hashes, as one that does not: viem asks so to look for a transaction that replaced its own, finds none among hashes, and goes on waiting.
+      if (full !== undefined && typeof full !== 'boolean') throw invalidParams('Whether to return the transactions in full must be true or false.')
       return read('getBlock', [blockParam(block)], 'block')
     }
     case 'eth_feeHistory': {
