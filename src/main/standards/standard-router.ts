@@ -15,7 +15,7 @@ import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { answersAlone, checkedAnswer, refusedArguments } from './call-rules.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
-import { pageLimitWords, pageUnavailableWords } from './page-words.js'
+import { pageInvalidWords, pageLimitWords, pageUnavailableWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
 import type { CodeProvider, InternalCallOptions, ProviderContext, StandardRouter, StandardRouterOptions, StreamingUseRouter } from './router-types.js'
@@ -217,9 +217,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const late = hasDeadline(deadlineAt) && (kind === 'timeout' || kind === 'unavailable') && now() + CLOCK_SLACK_MS >= deadlineAt
     if (late && deadlineAt - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
     if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
-    // A page may be told how to narrow a log query that cannot be answered, in the few words of `page-words.ts`; any other `limit` reads as every limit does.
+    // A page may be told how to narrow a log query that cannot be answered, or why a server refused its transaction, in the few words of `page-words.ts`; any other `limit` or `invalid` reads as every one does.
     if (kind !== 'unavailable') {
-      const refusal = fail(kind, (kind === 'limit' ? pageLimitWords(error) : undefined) ?? wordsFor(kind))
+      const refusal = fail(kind, (kind === 'limit' ? pageLimitWords(error) : kind === 'invalid' ? pageInvalidWords(error) : undefined) ?? wordsFor(kind))
       throw kind === 'limit' && isAddressHeld(error) ? addressHeld(refusal) : refusal
     }
     return pageUnavailableWords(error)

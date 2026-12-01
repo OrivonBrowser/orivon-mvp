@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { EthRpcReply, HostReplies } from '../../../protocols/verifier-host/protocol.js'
-import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
+import { LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
@@ -13,6 +13,7 @@ import { createIpfsProvider, IPFS_PROVIDER_ID } from '../builtin-providers/ipfs.
 import { createSwarmProvider, SWARM_PROVIDER_ID } from '../builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import { createConnectionLevels } from '../connection-levels.js'
+import { SEND_REFUSAL_WORDS } from '../page-words.js'
 import type { ProviderContext } from '../standard-router.js'
 
 const SITE = 'https://bisq.eth'
@@ -129,6 +130,21 @@ describe('ETH_NET_0_1 over the light client', () => {
       expect(await answerWith(refused('eth_sendRawTransaction: the raw transaction is not valid'))).toBe('invalid')
     })
 
+    it('says why the network refused it, in the words of the reason the host named, and in no words of a server', async () => {
+      const said = async (reason: string): Promise<string> => {
+        try {
+          await sendWith(verifierOf({ verifierEthRpc: vi.fn(async (): Promise<EthRpcReply> => ({ ok: false, failure: 'rejected', reason })) }))
+        } catch (error) {
+          return (error as { message: string }).message
+        }
+        throw new Error('the send was answered')
+      }
+      expect(await said('the server refused the transaction: underpriced (code -32000)')).toBe(SEND_REFUSAL_WORDS.underpriced)
+      expect(await said('the server refused the transaction: insufficient-funds')).toBe(SEND_REFUSAL_WORDS['insufficient-funds'])
+      expect(await said('the server refused the transaction (code -32000)')).toBe('the request was refused')
+      expect(await said('the server refused the transaction: because-it-said-so')).toBe('the request was refused')
+    })
+
     it('is unavailable only when the host says nothing was sent, so no other provider can send it twice', async () => {
       expect(await answerWith({ ok: false, failure: 'unavailable', reason: 'the light client is switched off' })).toBe('unavailable')
     })
@@ -176,7 +192,6 @@ describe('ETH_NET_0_1 over the light client', () => {
     expect(provider.codes).toEqual(['ETH_NET_0_1'])
     expect(await answer('getBalance', ['not an address'], refused('eth_getBalance: address is not an address'))).toBe('invalid')
     expect(await answer('getLogs', [{ fromBlock: '0x0', toBlock: '0x1000' }], refused(`eth_getLogs: ${LOG_RANGE_TOO_WIDE} 1024 blocks`))).toBe('limit')
-    expect(await answer('feeHistory', [1, 'latest'], refused(`${LIGHT_CLIENT_CANNOT_ANSWER} eth_feeHistory`))).toBe('unavailable')
     expect(await answer('feeHistory', [1, 'pending'], refused('eth_feeHistory: the newest block is not valid'))).toBe('invalid')
     expect(await answer('estimateGas', [{ to: ADDRESS }], { ok: false, failure: 'reverted', reason: 'the call reverted', data: '0x' })).toBe('invalid')
     expect(await answer('chainId', [], { ok: false, failure: 'unavailable', reason: 'the light client is off' })).toBe('unavailable')

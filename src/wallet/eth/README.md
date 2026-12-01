@@ -114,9 +114,9 @@ http or https address with `//` after the scheme, or one that carries white spac
 hosts) draws a warning, and `sign-screening.ts` rates it High as it does a message written for another site, from the same test
 (`signInUriIsOnDomain`); an address on the asking host in another scheme than the site's is rated High with a warning of its own.
 
-**The network is read at most five times, and never trusted for the chain.** `prepare` reads the chain, then the nonce, the gas
-estimate and the fees as the page left them open. A page naming another chain than the browser's is refused rather than signed
-for a network the person was not shown. Gas is capped at 30 000 000.
+**The network is read at most six times, and never trusted for the chain.** `prepare` reads the chain, then the nonce, the gas
+estimate and the fees as the page left them open; a tip left out is the recent median (`recentTip`). A page naming another chain
+than the browser's is refused. Gas is capped at 30 000 000.
 
 **A call to Uniswap's router is read command by command, and what it cannot read it says.** The Universal Router runs a string of commands, so a headline
 that read only the first would hide the rest: `decoders/universal-router.ts` reads every command (its type is the byte's low six bits, the top bit is the

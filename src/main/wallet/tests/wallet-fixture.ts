@@ -205,7 +205,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const log = flow.log as SigningLog
 
   const reply: { eth: (fn: string, args: readonly unknown[]) => unknown, btc: (fn: string, args: readonly unknown[]) => unknown } = {
-    eth: (fn) => ({ chainId: 1, getBlock: { number: 1, hash: '0x01', parentHash: '0x00', timestamp: 1, gasLimit: 30_000_000, gasUsed: 0, baseFeePerGas: '0x3b9aca00', miner: '0x0000000000000000000000000000000000000000', transactions: [] }, maxPriorityFeePerGas: '0x59682f00', getTransactionCount: 0, estimateGas: 21_000, gasPrice: '0x3b9aca00', getBalance: '0x8ac7230489e80000', blockNumber: 10, getTransactionReceipt: MINED, sendRawTransaction: `0x${'ab'.repeat(32)}` } as Record<string, unknown>)[fn],
+    eth: (fn) => ({ chainId: 1, getBlock: { number: 1, hash: '0x01', parentHash: '0x00', timestamp: 1, gasLimit: 30_000_000, gasUsed: 0, baseFeePerGas: '0x3b9aca00', miner: '0x0000000000000000000000000000000000000000', transactions: [] }, maxPriorityFeePerGas: '0x59682f00', feeHistory: { oldestBlock: 1, baseFeePerGas: Array(11).fill('0x3b9aca00'), gasUsedRatio: Array(10).fill(0.5), reward: Array(10).fill(['0x59682f00']) }, getTransactionCount: 0, estimateGas: 21_000, gasPrice: '0x3b9aca00', getBalance: '0x8ac7230489e80000', blockNumber: 10, getTransactionReceipt: MINED, sendRawTransaction: `0x${'ab'.repeat(32)}` } as Record<string, unknown>)[fn],
     btc: () => null
   }
   const netCalls: Array<{ code: string, fn: string }> = []

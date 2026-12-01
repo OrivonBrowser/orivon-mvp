@@ -23,8 +23,8 @@ export interface EthCryptoDeps {
 export const ETH_CODE = 'ETH_0_1'
 export const ETH_REQUIRES: CryptoRequires = { scheme: ETH_SCHEME, capabilities: ['sign'], keyList: ['m/44\'/60\'/{*}'] }
 
-/** Most reads of the network one `prepare` makes: the chain, the nonce, the gas, the latest block, and the tip or the price. */
-export const MAX_NET_READS = 5
+/** Most reads of the network one `prepare` makes: the chain, the nonce, the gas, the latest block, the tip the node suggests and the recent blocks' tips. */
+export const MAX_NET_READS = 6
 /** No transaction may ask for more gas than this: past it, no block takes it. */
 export const MAX_GAS = 30_000_000
 const MAX_DATA_BYTES = 65_536
@@ -78,6 +78,39 @@ interface Fees {
   readonly cap: bigint
 }
 
+/** The blocks whose rewards a tip is taken from, and the share of a block's gas that paid at least the reward asked of it: the median of the blocks' middle rewards is what an ordinary transaction paid lately. */
+const TIP_BLOCKS = 10
+const TIP_PERCENTILE = 50
+/** Fewest blocks that must answer a reward for the answer to say anything: a node that gives fewer is read as giving none. */
+const MIN_TIP_BLOCKS = 5
+
+/** The middle of the values, or the mean of the two in the middle. Never called with none. */
+function medianOf (values: readonly bigint[]): bigint {
+  const sorted = [...values].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  const middle = sorted.length >> 1
+  return sorted.length % 2 === 1 ? sorted[middle] as bigint : ((sorted[middle - 1] as bigint) + (sorted[middle] as bigint)) / 2n
+}
+
+/** What a transaction paid at the middle of each of the last blocks, as their median; undefined when the network does not give the rewards of enough blocks. */
+async function recentTip (net: EthNetCall): Promise<bigint | undefined> {
+  let history: unknown
+  try {
+    history = await net('feeHistory', [TIP_BLOCKS, 'latest', [TIP_PERCENTILE]])
+  } catch (error) {
+    // A network that has no fee history leaves the node's suggestion to stand; any other refusal, such as one past the cap on reads, is not for this read to hide.
+    if (error instanceof Refusal && error.reason === 'unavailable') return undefined
+    throw error
+  }
+  const rows = isRecord(history) && Array.isArray(history.reward) ? history.reward : []
+  const rewards = rows.flatMap((row: unknown) => Array.isArray(row) && typeof row[0] === 'string' && QUANTITY.test(row[0]) ? [BigInt(row[0])] : [])
+  return rewards.length >= MIN_TIP_BLOCKS ? medianOf(rewards) : undefined
+}
+
+/**
+ * The fees of a transaction the page left them open. A tip the page names is kept, and so is a cap. When it names no tip the node's suggestion is a floor, since a node suggests the
+ * lowest tip that gets a transaction into a block and a pool that is full takes no transaction that pays less than the ones it holds, so the tip is what an ordinary transaction paid
+ * lately (`recentTip`) when that is more. The cap is twice the base fee and the tip.
+ */
 async function feesOf (net: EthNetCall, given: { gasPrice: bigint | undefined, tip: bigint | undefined, cap: bigint | undefined }): Promise<Fees> {
   if (given.gasPrice !== undefined) return { kind: 'legacy', gasPrice: given.gasPrice, tip: 0n, cap: 0n }
   if (given.tip !== undefined && given.cap !== undefined) return { kind: 'eip1559', gasPrice: 0n, tip: given.tip, cap: given.cap }
@@ -88,8 +121,15 @@ async function feesOf (net: EthNetCall, given: { gasPrice: bigint | undefined, t
     return { kind: 'legacy', gasPrice: typeof price === 'string' && QUANTITY.test(price) ? BigInt(price) : refuse('unavailable'), tip: 0n, cap: 0n }
   }
   if (base === null) return refuse('unavailable')
-  const suggested = given.tip === undefined ? await net('maxPriorityFeePerGas', []) : null
-  const tip = given.tip ?? (typeof suggested === 'string' && QUANTITY.test(suggested) ? BigInt(suggested) : refuse('unavailable'))
+  let tip = given.tip
+  if (tip === undefined) {
+    const suggested = await net('maxPriorityFeePerGas', [])
+    const floor = typeof suggested === 'string' && QUANTITY.test(suggested) ? BigInt(suggested) : refuse('unavailable')
+    const recent = await recentTip(net)
+    const wanted = recent !== undefined && recent > floor ? recent : floor
+    // A page that named the cap and not the tip has the tip held under it, down to the floor the node asks.
+    tip = given.cap !== undefined && wanted > given.cap && floor <= given.cap ? given.cap : wanted
+  }
   return { kind: 'eip1559', gasPrice: 0n, tip, cap: given.cap ?? 2n * base + tip }
 }
 
