@@ -8,6 +8,10 @@ import { createWidgetHost } from '../widget-host.js'
 import type { WidgetHost } from '../widget-host.js'
 import { isWidgetPage } from '../widget-pages.js'
 import { CLOCK, WEATHER, added } from './widget-fixtures.js'
+import { openWebContent } from '../../startup/web-ready.js'
+
+// Web pages may load: widget-host-web-ready.test.ts is the one that holds the gate shut.
+openWebContent()
 
 interface Box { x: number, y: number, width: number, height: number }
 interface FakeView {
