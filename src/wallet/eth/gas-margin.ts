@@ -1,6 +1,6 @@
-// The gas limit of a transaction whose page named none. A node's estimate is the gas a run of the call used or the least limit it succeeds at, and a light client gives the first: a call that
+// The gas limit of a transaction whose page named none. A node's estimate is the gas a run of the call used or the least limit it succeeds at, and a node of the person's own may give the first: a call that
 // hands gas on to another needs more than it uses, since each call passes on at most 63/64 of what is left, so a limit set to such an estimate runs out inside the call and the fee is paid for a
-// transaction that did nothing. The limit is the estimate and a half more, the rule of the transaction controller of MetaMask (`addGasBuffer`, with `DEFAULT_GAS_MULTIPLIER` 1.5 and
+// transaction that did nothing; and either figure is for one block's state, which may move before the transaction is mined. The limit is the estimate and a half more, the rule of the transaction controller of MetaMask (`addGasBuffer`, with `DEFAULT_GAS_MULTIPLIER` 1.5 and
 // `MAX_GAS_BLOCK_PERCENT` 90, in its `utils/gas.ts`): the padded value while it stays under nine tenths of the block's gas limit, else that share, and an estimate already above the share unchanged.
 // A person pays for the gas a transaction uses, never for the unused part of its limit.
 

@@ -3,7 +3,7 @@ import { gasLimitOfBlock, gasWithMargin, TX_GAS_CAP } from '../gas-margin.js'
 
 /** What two real calls on Ethereum mainnet cost (block 26538116, the state a signed transaction ran in), each measured three ways. */
 const REAL_CALLS = [
-  // `setName(address,string)` on the reverse registrar: it calls the resolver once. A run with no limit used 36,104 gas, which a light client answered as its estimate; at that limit the call
+  // `setName(address,string)` on the reverse registrar: it calls the resolver once. A run with no limit used 36,104 gas, which is Helios's own estimate; at that limit the call
   // inside got 63/64 of what was left (10,292 gas) and needed 10,409, so the transaction ran out of gas. The least limit that succeeds is 36,223 and a full node answered 36,466.
   { name: 'setName', used: 36_104, least: 36_223 },
   // The profile save of the ENS app: a multicall that delegates five calls deep to the resolver, used 153,397 gas at no limit and needs 157,538, and a full node answered 158,168.

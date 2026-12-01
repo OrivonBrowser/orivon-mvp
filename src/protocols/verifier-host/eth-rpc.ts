@@ -10,6 +10,7 @@ import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLookups, revertData } from './lookup-following.js'
 import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
+import { leastGas } from './least-gas.js'
 import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, TOO_SLOW, WHOLE_RETRY_MS, namedBlocks, readLogs, rangeTooLarge } from './log-reads.js'
 import type { LogReadDeps } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
@@ -195,6 +196,43 @@ async function followedCall (params: readonly unknown[], source: EthSource, canc
   return await callFollowingLookups(source.provider, source.ccipRequest, { tx: params[0] as Record<string, string>, block, signal })
 }
 
+/** A gas quantity the light client gave, as a number: a hex string, a bigint or a safe integer; undefined for anything else. */
+function gasOf (value: unknown): bigint | undefined {
+  if (typeof value === 'bigint') return value
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : undefined
+  return typeof value === 'string' && /^0x[0-9a-f]+$/i.test(value) ? BigInt(value) : undefined
+}
+
+/**
+ * `eth_estimateGas`: the least gas limit the call succeeds at, which the light client's own estimate, the gas of a run with no limit, is not (`least-gas.ts`). The run and every try after it
+ * are the light client's proven reads at one block. A call that fails at every limit is the page's `reverted`; a search that cannot end is logged, and the client's own estimate is given.
+ */
+async function estimatedGas (params: readonly unknown[], source: EthSource, cancelled: AbortSignal | undefined, budgetMs: number): Promise<{ readonly reply: EthRpcReply } | { readonly result: unknown, readonly block: bigint }> {
+  const stop = AbortSignal.timeout(Math.max(0, budgetMs))
+  const signal = cancelled === undefined ? stop : AbortSignal.any([cancelled, stop])
+  const block = await blockNumber(params[1], source.provider)
+  const at = `0x${block.toString(16)}`
+  const tx = params[0] as Record<string, string>
+  const bare = await source.provider.request({ method: 'eth_estimateGas', params: [tx, at], signal })
+  const used = gasOf(bare)
+  if (used === undefined) return { result: bare, block }
+  const found = await leastGas({
+    used,
+    ...(tx['gas'] !== undefined && { named: BigInt(tx['gas']) }),
+    tryAt: async (gas) => { await source.provider.request({ method: 'eth_call', params: [{ ...tx, gas: `0x${gas.toString(16)}` }, at], signal }) },
+    mayTry: () => !signal.aborted
+  })
+  if (found.kind === 'fails') {
+    const data = revertData(found.error)
+    return { reply: { ok: false, failure: 'reverted', reason: 'the call reverted', ...(data !== undefined && { data }) } }
+  }
+  if (found.kind === 'unproven') {
+    if (cancelled?.aborted !== true) console.error(`[verifier] no limit was shown to succeed for an Ethereum gas estimate, the light client's own is given (${loggedReason(found.why instanceof Error ? found.why.message : String(found.why))})`)
+    return { result: bare, block }
+  }
+  return { result: `0x${found.gas.toString(16)}`, block }
+}
+
 /** The pieces of a log query are made from timings of this clock; a test stands its own in. */
 const monotonicNow = (): number => performance.now()
 
@@ -271,7 +309,12 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
       const pieces = span === undefined ? undefined : await pieceWiseLogs(filter, span, source, by, startedAt, request.deadlineMs ?? CALL_DEADLINE_MS, cancelled, now)
       if (pieces !== undefined) return pieces
     }
-    if (method !== 'eth_call') {
+    if (method === 'eth_estimateGas') {
+      const estimate = await estimatedGas(params, source, cancelled, (request.deadlineMs ?? CALL_DEADLINE_MS) - REPLY_MARGIN_MS)
+      if ('reply' in estimate) return estimate.reply
+      result = estimate.result
+      by = answeredBy({ ...request, params: [params[0], `0x${estimate.block.toString(16)}`] }, source)
+    } else if (method !== 'eth_call') {
       result = await source.provider.request({ method: providerMethod(method, source), params })
     } else if (request.ccipRead === false) {
       try {
