@@ -135,6 +135,69 @@ describe('createSingleSend', () => {
     expect(await failureOf(createSingleSend(() => [A], net.fetch).send(RAW))).toMatchObject({ outcome: 'rejected', reason: 'rate-limited', message: 'the server refused the transaction: rate-limited' })
   })
 
+  describe('a refusal that is the server\'s own policy', () => {
+    const C = 'https://c.rpc'
+
+    it.each([
+      ['a fee its pool will not take', () => refusedWith('transaction underpriced')],
+      ['a quota in a JSON-RPC error', () => refusedWith('daily request count exceeded, request rate limited', -32005)],
+      ['a server too busy to answer, by its status', () => new Response('slow down', { status: 429 })]
+    ])('sends the same bytes to the next server, once: %s', async (_name, refuse) => {
+      const net = network({ [A]: refuse, [B]: () => accepted() })
+      expect(await createSingleSend(() => [A, B], net.fetch).send(RAW)).toBe(HASH)
+      expect(net.sends().map((post) => [post.url, post.params])).toEqual([[A, [RAW]], [B, [RAW]]])
+    })
+
+    it('goes to the first other server that answered lately, and to the first other when none did', async () => {
+      let time = 1_000_000
+      const net = network({ [A]: () => refusedWith('transaction underpriced'), [B]: () => accepted(), [C]: () => accepted() })
+      const sender = createSingleSend(() => [A, B, C], net.fetch, () => time)
+      sender.heard(A, undefined)
+      sender.heard(C, undefined)
+      await sender.send(RAW)
+      time += 61_000
+      await sender.send(RAW)
+      expect(net.sends().map((post) => post.url)).toEqual([A, C, A, B])
+    })
+
+    it('asks no third server: when the second refuses too, the refusal is the second\'s', async () => {
+      const net = network({ [A]: () => refusedWith('transaction underpriced'), [B]: () => refusedWith('insufficient funds for gas * price + value'), [C]: () => accepted() })
+      expect(await failureOf(createSingleSend(() => [A, B, C], net.fetch).send(RAW))).toMatchObject({ outcome: 'rejected', reason: 'insufficient-funds' })
+      expect(net.sends().map((post) => post.url)).toEqual([A, B])
+      const again = network({ [A]: () => refusedWith('transaction underpriced'), [B]: () => refusedWith('transaction underpriced'), [C]: () => accepted() })
+      expect(await failureOf(createSingleSend(() => [A, B, C], again.fetch).send(RAW))).toMatchObject({ outcome: 'rejected', reason: 'underpriced' })
+      expect(again.sends().map((post) => post.url)).toEqual([A, B])
+    })
+
+    it('is undetermined when the second server then gives no answer, since the bytes have left', async () => {
+      const net = network({ [A]: () => refusedWith('transaction underpriced'), [B]: () => new Response('busy', { status: 503 }) })
+      expect(await failureOf(createSingleSend(() => [A, B], net.fetch).send(RAW))).toMatchObject({ outcome: 'undetermined' })
+      expect(net.sends()).toHaveLength(2)
+    })
+
+    it('takes the second server\'s answer that it has the transaction already, or mined it', async () => {
+      const known = network({ [A]: () => refusedWith('transaction underpriced'), [B]: () => refusedWith('already known') })
+      expect(await createSingleSend(() => [A, B], known.fetch).send(RAW)).toBe(HASH)
+      const mined = network({ [A]: () => refusedWith('transaction underpriced'), [B]: (post) => post.method === 'eth_getTransactionReceipt' ? json({ result: { transactionHash: HASH } }) : refusedWith('nonce too low') })
+      expect(await createSingleSend(() => [A, B], mined.fetch).send(RAW)).toBe(HASH)
+    })
+
+    it('has no other server to ask when there is one, and says why the one refused', async () => {
+      const net = network({ [A]: () => refusedWith('transaction underpriced') })
+      expect(await failureOf(createSingleSend(() => [A], net.fetch).send(RAW))).toMatchObject({ outcome: 'rejected', reason: 'underpriced' })
+      expect(net.sends()).toHaveLength(1)
+    })
+
+    it.each([
+      'insufficient funds for gas * price + value', 'nonce too high', 'intrinsic gas too low', 'exceeds block gas limit', 'invalid sender',
+      'invalid chain id for signer: have 5 want 1', 'transaction type not supported', 'max fee per gas less than block base fee', 'nobody has ever said this'
+    ])('never sends again a refusal that is the transaction\'s own: %s', async (message) => {
+      const net = network({ [A]: () => refusedWith(message), [B]: () => accepted() })
+      expect(await failureOf(createSingleSend(() => [A, B], net.fetch).send(RAW))).toMatchObject({ outcome: 'rejected' })
+      expect(net.sends().map((post) => post.url)).toEqual([A])
+    })
+  })
+
   it('reports a connection that failed, a status, and an answer that is no hash as undetermined, and sends nowhere else', async () => {
     const dead = network({ [B]: () => accepted() })
     expect(await failureOf(createSingleSend(() => [A, B], dead.fetch).send(RAW))).toMatchObject({ outcome: 'undetermined' })
