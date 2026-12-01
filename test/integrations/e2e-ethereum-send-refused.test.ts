@@ -1,7 +1,8 @@
 // A site's `eth_sendTransaction` whose signed transaction the execution server refuses, from a real page in the real shell. The person confirmed and the Account signed, so the
 // refusal is the network's and not the call's: the page is told `-32003`, "Transaction rejected", with words that say why (never `-32602`, which says its parameters were wrong,
 // and never the server's own text), the log names the reason as one word, and the address is free for the next send. The tip the transaction paid is what the fee history of the
-// last blocks says, since the node's suggestion alone is below what a full pool takes. The chain is a JSON-RPC fixture.
+// last blocks says, since the node's suggestion alone is below what a full pool takes. A refusal no word of the list says keeps the server's own words in the log, with the address and the
+// amount taken out, and the page is told only that the server refused it. The chain is a JSON-RPC fixture.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-send-refused.test.ts
 import { parseTransaction } from 'viem'
@@ -30,6 +31,8 @@ const QUOTED = '0x0C8B0442753E888B6261Bc94a02CEFEd4c56b90c'
 type Refusal = { readonly code: number, readonly message: string }
 const UNDERPRICED: Refusal = { code: -32000, message: 'transaction underpriced' }
 const NO_FUNDS: Refusal = { code: -32000, message: `insufficient funds for gas * price + value: address ${QUOTED} have 0 want 1000000000000000` }
+/** A refusal no word of the list says: the log keeps what the server said, without the address and the amount. */
+const ODD: Refusal = { code: -32000, message: `the pool is closed for account ${QUOTED}, holding 100000000000000 wei` }
 
 let app: ElectronApplication
 let chrome: Page
@@ -106,7 +109,17 @@ it('[app:ethereum-send-refused-is-transaction-rejected] answers -32003 with the 
   expect(sendLines()[1]).toContain('refused the transaction: insufficient-funds (code -32000)')
   expect(mainOutput(app).toLowerCase()).not.toContain(QUOTED.toLowerCase())
 
-  // Neither transaction was left pending: the second was signed at the nonce the first was, and both paid the tip the fee history gave.
+  // A refusal no word of the list says: the page is told only that the server refused it, and the log keeps the server's words with the address and the amount taken out.
+  refusal = ODD
+  const odd = await sendConfirmed(where)
+  expect(odd).toEqual({ ok: false, code: -32003, message: 'Transaction rejected: the server refused it.' })
+  expect(rpc.sends).toHaveLength(3)
+  await expect.poll(sendLines).toHaveLength(3)
+  expect(sendLines()[2]).toContain('refused the transaction: other (code -32000): the pool is closed for account , holding wei')
+  expect(mainOutput(app)).not.toContain('100000000000000')
+  expect(mainOutput(app).toLowerCase()).not.toContain(QUOTED.toLowerCase())
+
+  // None of the transactions was left pending: the second was signed at the nonce the first was, and both paid the tip the fee history gave.
   const [one, two] = rpc.sends.map((raw) => parseTransaction(raw as Hex))
   expect(two?.nonce).toBe(one?.nonce)
   expect(one).toMatchObject({ type: 'eip1559', maxPriorityFeePerGas: RECENT_TIP })

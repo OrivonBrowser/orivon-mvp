@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SEND_REFUSAL_REASONS, classifySendRefusal, isServerPolicy, sendRefusalOf, sendRefusalWords } from '../send-refusal.js'
+import { MAX_SERVER_WORDS, SEND_REFUSAL_REASONS, classifySendRefusal, isServerPolicy, sendRefusalOf, sendRefusalWords, serverWordsOf } from '../send-refusal.js'
 import type { SendRefusalReason } from '../send-refusal.js'
 
 /** What each client says when it refuses a signed transaction, from its own sources, with the reason a person is told. */
@@ -23,6 +23,8 @@ const MESSAGES: ReadonlyArray<readonly [client: string, message: string, reason:
   ['geth', 'nonce too low: next nonce 9, tx nonce 7', 'nonce-used'],
   ['geth', 'transaction type not supported', 'tx-type'],
   ['geth', 'txpool is full', 'rate-limited'],
+  ['geth', 'future transaction tries to replace pending', 'rate-limited'],
+  ['geth', 'tx fee (1.50 ether) exceeds the configured cap (1.00 ether)', 'fee-too-high'],
   ['geth', 'account limit exceeded', 'rate-limited'],
   ['erigon', 'underpriced', 'underpriced'],
   ['erigon', 'fee too low', 'underpriced'],
@@ -57,6 +59,19 @@ const MESSAGES: ReadonlyArray<readonly [client: string, message: string, reason:
   ['besu', 'Wrong chainId', 'chain-id'],
   ['besu', 'Nonce too low', 'nonce-used'],
   ['besu', 'Transaction pool is full', 'rate-limited'],
+  ['publicnode', 'intrinsic gas too low', 'intrinsic-gas'],
+  ['publicnode', 'gas limit too high - 20000000', 'gas-limit'],
+  ['publicnode', 'invalid chain ID', 'chain-id'],
+  ['publicnode', 'Insufficient funds for gas * price + value: have 0 want 105000000000000', 'insufficient-funds'],
+  ['publicnode', 'couldn\'t get address from rawTx: error getting from', 'invalid-sender'],
+  ['publicnode', 'max priority fee per gas higher than max fee per gas', 'other'],
+  ['publicnode', 'reading transaction object failed - rawTx: 0x05c0', 'other'],
+  ['MEV Blocker', 'err: insufficient funds for gas * price + value: address 0xB59E5cA98d5Ec86fcD6422F029564EE5C12b67a5 have 0 want 100000000000000 (supplied gas 20000)', 'insufficient-funds'],
+  ['MEV Blocker', 'err: max fee per gas less than block base fee: address 0xB59E5cA98d5Ec86fcD6422F029564EE5C12b67a5, maxFeePerGas: 1, baseFee: 40975913 (supplied gas 21000)', 'fee-below-base'],
+  ['MEV Blocker', 'block gas limit reached: remaining: 60000000, required: 100000000', 'gas-limit'],
+  ['MEV Blocker', 'chainId does not match node\'s (have=5, want=1)', 'chain-id'],
+  ['MEV Blocker', 'Request of eth_sendRawTransaction failed with: typed transaction has unknown type: 5', 'tx-type'],
+  ['MEV Blocker', 'err: max priority fee per gas higher than max fee per gas: address 0xB59E5cA98d5Ec86fcD6422F029564EE5C12b67a5, maxPriorityFeePerGas: 5000000000, maxFeePerGas: 2000000000 (supplied gas 21000)', 'other'],
   ['a provider', 'Too Many Requests', 'rate-limited'],
   ['a provider', 'Your app has exceeded its compute units per second capacity', 'rate-limited'],
   ['a server', 'something this list does not know', 'other']
@@ -68,7 +83,7 @@ describe('classifySendRefusal', () => {
   })
 
   it('reads the code when the words say nothing: the codes of EIP-1474 and of the refusals geth gave a number', () => {
-    const named: ReadonlyArray<readonly [number, SendRefusalReason]> = [[-32005, 'rate-limited'], [-38010, 'nonce-used'], [-38011, 'nonce-gap'], [-38013, 'intrinsic-gas'], [-38014, 'insufficient-funds'], [-38015, 'gas-limit'], [-38024, 'invalid-sender'], [-38026, 'rate-limited']]
+    const named: ReadonlyArray<readonly [number, SendRefusalReason]> = [[-32005, 'rate-limited'], [-38010, 'nonce-used'], [-38011, 'nonce-gap'], [-38012, 'fee-below-base'], [-38013, 'intrinsic-gas'], [-38014, 'insufficient-funds'], [-38015, 'gas-limit'], [-38024, 'invalid-sender'], [-38026, 'rate-limited']]
     for (const [code, reason] of named) expect(classifySendRefusal(code, '')).toBe(reason)
     expect(classifySendRefusal(-32000, '')).toBe('other')
     expect(classifySendRefusal(undefined, '')).toBe('other')
@@ -85,8 +100,8 @@ describe('classifySendRefusal', () => {
 })
 
 describe('isServerPolicy', () => {
-  it('is true for a fee a pool will not take and for a pool that takes no more, and for no refusal that is the transaction\'s own', () => {
-    expect(SEND_REFUSAL_REASONS.filter(isServerPolicy)).toEqual(['underpriced', 'rate-limited'])
+  it('is true for a fee a pool will not take, for a pool that takes no more and for a refusal nothing names, and for no refusal that is the transaction\'s own', () => {
+    expect(SEND_REFUSAL_REASONS.filter(isServerPolicy)).toEqual(['underpriced', 'rate-limited', 'other'])
   })
 })
 
@@ -102,5 +117,36 @@ describe('sendRefusalWords and sendRefusalOf', () => {
     expect(sendRefusalOf('the server answered 503; the transaction may have reached the network')).toBeUndefined()
     expect(sendRefusalOf('the server refused the transaction: because-it-said-so')).toBeUndefined()
     expect(sendRefusalOf('')).toBeUndefined()
+  })
+})
+
+describe('the words kept of a refusal nothing names', () => {
+  it('are the server\'s own, with every hex run and every long number taken out, so no address and no amount is left', () => {
+    expect(serverWordsOf('err: max priority fee per gas higher than max fee per gas: address 0xB59E5cA98d5Ec86fcD6422F029564EE5C12b67a5, maxPriorityFeePerGas: 5000000000, maxFeePerGas: 2000000000 (supplied gas 21000)'))
+      .toBe('err: max priority fee per gas higher than max fee per gas: address , maxPriorityFeePerGas: , maxFeePerGas: (supplied ga\u2026')
+    expect(serverWordsOf('reading transaction object failed - rawTx: 0x05c0')).toBe('reading transaction object failed - rawTx:')
+    expect(serverWordsOf('balance 1234567 want 123456 at 0x')).toBe('balance want 123456 at')
+    const key = 'ab'.repeat(32)
+    expect(serverWordsOf(`unknown ${key} hash`)).toBe('unknown hash')
+  })
+
+  it('are one line of plain characters, cut at the most the report keeps', () => {
+    expect(serverWordsOf('line one\nline two\t\u202e\u0000 tail')).toBe('line one line two tail')
+    const long = serverWordsOf('word '.repeat(100))
+    expect(long.length).toBe(MAX_SERVER_WORDS)
+    expect(long.endsWith('\u2026')).toBe(true)
+    expect(serverWordsOf('   ')).toBe('')
+  })
+
+  it('go after the reason and the code in the failure\'s words, which still read back as the reason', () => {
+    const words = sendRefusalWords('other', -32602, 'err: something else: address 0xB59E5cA98d5Ec86fcD6422F029564EE5C12b67a5 (supplied gas 21000)')
+    expect(words).toBe('the server refused the transaction: other (code -32602): err: something else: address (supplied gas 21000)')
+    expect(sendRefusalOf(words)).toBe('other')
+    expect(sendRefusalWords('other', undefined, 'no node says this')).toBe('the server refused the transaction: other: no node says this')
+    expect(sendRefusalWords('other', -32000, '0xabc 12345678')).toBe('the server refused the transaction: other (code -32000)')
+  })
+
+  it('are never kept for a refusal the list names, whatever the server said', () => {
+    expect(sendRefusalWords('underpriced', -32000, 'transaction underpriced: address 0xabc')).toBe('the server refused the transaction: underpriced (code -32000)')
   })
 })

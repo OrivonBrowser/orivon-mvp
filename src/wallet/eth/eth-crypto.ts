@@ -12,6 +12,7 @@ import { ethDigest, ethPayload, ETH_SCHEME, MAX_MESSAGE_BYTES } from '../sign-pa
 import type { EthPayloadType } from '../sign-payloads/eth.js'
 import { parseUnsignedTransaction } from '../sign-payloads/eth-transaction.js'
 import { integerValue, MAX_TYPED_DATA_BYTES, readTypedData } from '../sign-payloads/eth-typed-data.js'
+import { gasLimitOfBlock, gasWithMargin } from './gas-margin.js'
 
 /** One call to ETH_NET_0_1_READONLY: the function name and its arguments. The wallet binds it to the read profile. */
 export type EthNetCall = (fn: string, args: readonly unknown[]) => Promise<unknown>
@@ -23,7 +24,7 @@ export interface EthCryptoDeps {
 export const ETH_CODE = 'ETH_0_1'
 export const ETH_REQUIRES: CryptoRequires = { scheme: ETH_SCHEME, capabilities: ['sign'], keyList: ['m/44\'/60\'/{*}'] }
 
-/** Most reads of the network one `prepare` makes: the chain, the nonce, the gas, the latest block, the tip the node suggests and the recent blocks' tips. */
+/** Most reads of the network one `prepare` makes: the chain, the nonce, the gas, the latest block (the gas limit it allows and its base fee), the tip the node suggests and the recent blocks' tips. */
 export const MAX_NET_READS = 6
 /** No transaction may ask for more gas than this: past it, no block takes it. */
 export const MAX_GAS = 30_000_000
@@ -111,10 +112,10 @@ async function recentTip (net: EthNetCall): Promise<bigint | undefined> {
  * lowest tip that gets a transaction into a block and a pool that is full takes no transaction that pays less than the ones it holds, so the tip is what an ordinary transaction paid
  * lately (`recentTip`) when that is more. The cap is twice the base fee and the tip.
  */
-async function feesOf (net: EthNetCall, given: { gasPrice: bigint | undefined, tip: bigint | undefined, cap: bigint | undefined }): Promise<Fees> {
+async function feesOf (net: EthNetCall, latestBlock: () => Promise<unknown>, given: { gasPrice: bigint | undefined, tip: bigint | undefined, cap: bigint | undefined }): Promise<Fees> {
   if (given.gasPrice !== undefined) return { kind: 'legacy', gasPrice: given.gasPrice, tip: 0n, cap: 0n }
   if (given.tip !== undefined && given.cap !== undefined) return { kind: 'eip1559', gasPrice: 0n, tip: given.tip, cap: given.cap }
-  const block = await net('getBlock', ['latest'])
+  const block = await latestBlock()
   const base = isRecord(block) && typeof block.baseFeePerGas === 'string' && QUANTITY.test(block.baseFeePerGas) ? BigInt(block.baseFeePerGas) : null
   if (base === null && given.tip === undefined && given.cap === undefined) {
     const price = await net('gasPrice', [])
@@ -158,12 +159,17 @@ async function buildTransaction (argument: unknown, from: SigningSource, net: Et
     const count = await net('getTransactionCount', [from.address, 'latest'])
     return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? count : refuse('unavailable')
   })())
+  // The latest block is read once, for the gas limit it allows and for the base fee, and only when one of them is open.
+  let latest: Promise<unknown> | undefined
+  const latestBlock = async (): Promise<unknown> => await (latest ??= net('getBlock', ['latest']))
   const gas = gasGiven ?? (await (async () => {
     const estimate = await net('estimateGas', [{ from: from.address, ...(to === undefined ? {} : { to: toChecksumAddress(to) }), ...(value === 0n ? {} : { value: hexOf(value) }), ...(data.length === 0 ? {} : { data }) }])
-    return typeof estimate === 'number' && Number.isSafeInteger(estimate) && estimate > 0 && estimate <= MAX_GAS ? estimate : refuse('unavailable')
+    if (typeof estimate !== 'number' || !Number.isSafeInteger(estimate) || estimate <= 0 || estimate > MAX_GAS) return refuse('unavailable')
+    // An estimate is a bare figure: a call that hands gas on needs more than it uses (see `gas-margin.ts`). A network that gives no block leaves the margin to the cap on one transaction.
+    return gasWithMargin(estimate, gasLimitOfBlock(await latestBlock().catch(() => undefined)))
   })())
   if (gas === 0) return refuse('bad-arguments')
-  const fees = await feesOf(net, { gasPrice, tip, cap })
+  const fees = await feesOf(net, latestBlock, { gasPrice, tip, cap })
   if (fees.kind === 'eip1559' && fees.cap < fees.tip) return refuse('bad-arguments')
 
   const common = { chainId: Number(chainId), nonce, gas: BigInt(gas), value, data: bytesToHex(data) === '' ? undefined : `0x${bytesToHex(data)}` as const, to: to === undefined ? undefined : toChecksumAddress(to) as `0x${string}` }

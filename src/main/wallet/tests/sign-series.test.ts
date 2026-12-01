@@ -201,11 +201,19 @@ describe('a step with no gas of its own', () => {
     expect(door.claims).toEqual([])
   })
 
-  it('is signed at the node\'s estimate when one is had, and the sheet says it is an estimate', async () => {
+  it('is signed at the node\'s estimate and a half more when one is had, as a single transaction is, and the sheet says it is an estimate', async () => {
     const fixture = await walletFixture()
     nodeAnswers(fixture, { estimateGas: 77_000 })
     const body = bodyOf(await sheetOf(fixture, seriesOf([callWithoutGas()])))
-    expect(body.steps[0]?.gas).toBe('77,000 (estimated)')
+    expect(body.steps[0]?.gas).toBe('115,500 (estimated)')
+  })
+
+  it('is held at nine tenths of the block\'s gas limit, and a step that names its own gas is signed as named', async () => {
+    const fixture = await walletFixture()
+    const block = { number: 1, hash: '0x01', parentHash: '0x00', timestamp: 1, gasLimit: 100_000, gasUsed: 0, baseFeePerGas: '0x3b9aca00', miner: '0x0000000000000000000000000000000000000000', transactions: [] }
+    nodeAnswers(fixture, { estimateGas: 77_000, getBlock: block })
+    const body = bodyOf(await sheetOf(fixture, seriesOf([callWithoutGas(), call()])))
+    expect(body.steps.map((step) => step.gas)).toEqual(['90,000 (estimated)', '100,000'])
   })
 })
 

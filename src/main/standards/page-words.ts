@@ -53,6 +53,7 @@ export function pageUnavailableWords (error: unknown): string | undefined {
 export const SEND_REFUSAL_WORDS: Readonly<Record<SendRefusalReason, string>> = {
   underpriced: 'its fee is below what the server takes now',
   'fee-below-base': 'its fee cap is below the base fee of the current block',
+  'fee-too-high': 'its fee is more than the server lets one transaction cost',
   'insufficient-funds': 'the balance does not cover its value and its fee',
   'intrinsic-gas': 'its gas limit is below the gas it costs before it runs',
   'gas-limit': 'its gas limit is above what a block holds',
