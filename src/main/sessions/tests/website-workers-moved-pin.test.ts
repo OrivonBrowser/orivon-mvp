@@ -4,8 +4,8 @@ import { pageMaker, resetSeen, type FakePage } from './website-workers-fakes.js'
 
 // What happens to the pages of an installed site's earlier build, where the site runs in the session websites share, once its pin
 // moved: every one of them is ended in the turn the new build is about to be served, before anything loads, so the update cover's loads
-// (which come once the install has returned) and the settling's own never reach a page that still runs. The mocks and fakes are the
-// ones `website-workers-subsystem.test.ts` uses.
+// (which come once the install has returned) and the settling's own never reach a page that still runs. The first serving of a site is
+// `website-workers-first-serving.test.ts`'s. The mocks and fakes are the ones `website-workers-subsystem.test.ts` uses.
 
 const seen = await vi.hoisted(async () => (await import('./website-workers-fakes.js')).newSeen())
 
@@ -197,12 +197,14 @@ describe('an accepted update of an installed site where websites run', () => {
     expect(forgets()).toHaveLength(3)
   })
 
-  it('ends nothing at a first serving, at a live serving or at one of the build already served, and loads each website page as before', async () => {
+  it('ends nothing at the serving from the pin that follows a live serving or at one of the build already served, and loads each website page as before', async () => {
     await websiteWorkersSubsystem.afterReady?.(ctx())
+    await seen.preparer?.({}, APP, 'verifier')
+    seen.settle?.(APP)
+    await settled()
     const website = pageAt(`${APP}/site`)
     const blob = pageAt('blob:https://kept.eth/6f1c')
     seen.pages = [website, blob]
-    await seen.preparer?.({}, APP, 'verifier')
     await seen.preparer?.({}, APP, 'pin', 'A')
     await seen.preparer?.({}, APP, 'pin', 'A')
     seen.settle?.(APP)

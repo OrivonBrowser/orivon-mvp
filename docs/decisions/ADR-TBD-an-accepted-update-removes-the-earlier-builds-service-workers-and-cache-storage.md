@@ -77,19 +77,22 @@ moves back to a checked source. An update is the same move between two builds.
   from the pin, so a worker a stale page registers after the move is the new build's script. One thing stays open, *provisional*:
   the app's documents keep their grants while the origin is unsettled, because attribution there does not read the settling,
   which needs a hold on worker scripts there first.
-- Where websites run, a pin that moved ends every page of the earlier build by the same steps, in the turn before the new build is
-  served: the preparer runs them after the first removal and returns only when every renderer is gone. The install registers the
+- Where websites run, a pin that moved, and a first serving at an address a website answered, end every page of the earlier build or
+  of the website by the same steps, in the turn before the app is served: the preparer runs them after the first removal and returns only when every renderer is gone. The install registers the
   new build only after the preparers, and the update's cover loads the tabs only after the install, so no page is loaded into a
-  renderer that is still going, and no page of the earlier build runs once the new build answers. A page that read the new build
+  renderer that is still going, and no page of the earlier build or of the website runs once the app answers. A page that read the new build
   answer before its scripts were stopped (the pin's files answer from the moment they are installed) may open a window or write
   Cache Storage first; it is ended with the rest, and the second removal, which runs after every page has loaded again, removes
   what it wrote. The pages are those that show an address of the origin and every page whose main frame runs in a renderer
   process that is ended with them, since a process is locked to a site, not an origin: a page of a sibling subdomain, or an
   `about:blank` popup, can share one. Each is ended on purpose. A page at an `https:` address of the origin is loaded by the
   update's cover (a tab) or by the settling (any other page); one at an `https:` address of another origin is loaded again at
-  once; any other (`about:blank`, a `blob:` address) is closed. The storage carry's hidden page and the page a first visit is
-  sending in are not ended. After the loads the origin's pages are looked at once more as in a partition of its own. A removal
-  that fails ends nothing; a serving that moves no pin ends nothing; an update that does not land loads again, with no cover, a
+  once; any other (`about:blank`, a `blob:` address) is closed. The storage carry's hidden page is not ended, nor is the page a
+  first visit is sending in: it is on screen and the visit loads it only after the grants are applied and the host is told, so a
+  renderer ended first would leave it a crashed tab with the sad-tab card for that long. It runs the website's document until the
+  visit's load commits, and the settling waits for that load. After the loads the origin's pages are looked at once more as in a
+  partition of its own. A removal that fails ends nothing; a serving of the build already served, or the one from the pin after a
+  live serving, ends nothing; an update that does not land loads again, with no cover, a
   tab whose renderer was ended. A person sees the page run while the new version is fetched and installed, its scripts stop for
   the last 250 ms, then the shell's page colour shows behind the update's cover for a moment before the new document loads: the
   cover stays up and no sad-tab card appears.

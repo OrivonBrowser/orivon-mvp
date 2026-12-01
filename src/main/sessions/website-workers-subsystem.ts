@@ -2,8 +2,9 @@
 // where websites run, the guard on its worker scripts is armed and the workers and Cache Storage of what was there before (a
 // website of that address, or the build the pin held before an update) are removed; once it serves it, the origin settles (the host is
 // told, the pages of the earlier version or website load again, what they could have written goes), and only then does a worker's
-// answer count as the app's. When the pin moved, every page of the earlier build is ended first (`./end-pages.ts`), in the turn before
-// the new build is served, so none of its code runs once the new build answers. An app in a partition of its own has that partition
+// answer count as the app's. When the pin moved, and at a first serving where a website answered, every page of the earlier build or of
+// the website is ended first (`./end-pages.ts`), in the turn before the app is served, so none of its code runs once the app answers: the
+// one page a first visit is sending in is the exception, loaded by the visit. An app in a partition of its own has that partition
 // cleared when its pin moves and settles by the same steps, with no host to tell and no update cover: every page of the partition is
 // the earlier build's until the settling has dealt with it. It ends the renderer of every page at once, then loads each one that
 // shows an address of the app and closes every other, so no page of the earlier build is left running, and none can script a page the
@@ -140,7 +141,7 @@ export const websiteWorkersSubsystem: Subsystem = {
     const movedWhen = new Map<string, number>()
     // The session of each origin served in a partition of its own: what the settling removes from, since websites' sessions never held its storage.
     const ownSessions = new Map<string, Session>()
-    // The pages ended before the new build of each origin whose pin moved where websites run, until it settles: the look after the loads leaves them to the loads.
+    // The pages ended before the app of each origin was served where websites run, until it settles: the look after the loads leaves them to the loads.
     const endedPages = new Map<string, WeakSet<WebContents>>()
     onAppOriginRetired((origin) => { clearedWorkers.forget(origin); markWhenSettled.delete(origin); movedWhen.delete(origin); ownSessions.delete(origin); endedPages.delete(origin); releaseWorkerScripts(origin); forgetSettling(origin); forgetUncheckedAnswers(origin) })
 
@@ -161,8 +162,8 @@ export const websiteWorkersSubsystem: Subsystem = {
               if (coverMayLoadIt) await showsDocumentSince(page, since)
               else await reloadAndWait(page)
             },
-            // A serving that moved the pin ended every page of the earlier build before the new build answered; one that moved none ended nothing, and has nothing to look at again.
-            ...(movedWhen.has(origin) ? { afterLoads: async (target: string) => { await lookAgain(target, (found) => pagesOfOrigin(found).filter((page) => !isCarryPageUrl(page.getURL())), endedPages.get(target) ?? new WeakSet<WebContents>()) } } : {})
+            // A serving that ended the pages of the earlier build or of the website before the app answered has the pages looked at again once they have loaded; one that ended nothing has nothing to look at again.
+            ...(endedPages.has(origin) ? { afterLoads: async (target: string) => { await lookAgain(target, (found) => pagesOfOrigin(found).filter((page) => !isCarryPageUrl(page.getURL())), endedPages.get(target) ?? new WeakSet<WebContents>()) } } : {})
           }
       return await settleServedOrigin<WebContents>(origin, {
         ...steps,
@@ -223,19 +224,21 @@ export const websiteWorkersSubsystem: Subsystem = {
         // No guard: the partition's handler answers every worker script from the pin. No update cover loads a tab here, so `movedWhen` stays unset and the settling loads each page of the earlier build itself.
         if (moved) beginSettling(origin, true)
       }
+      let removed = false
       try {
         const prepared = await prepareWebsiteWorkers(relays ? websiteSessionsOf(origin, ctx.routes?.store) : [appSession], origin, serving, clearedWorkers)
         if (prepared.removed) console.log(prepared.moved ? `[workers] ${origin} the pin moved to another build; the service workers and Cache Storage of the earlier build were removed` : relays ? `[workers] ${origin} the service workers and Cache Storage a website of this address left were removed` : `[workers] ${origin} the service workers and Cache Storage in its partition were removed: no mark said the build the pin holds was served there`)
         if (prepared.moved) markWhenSettled.set(origin, buildOf(serving))
+        removed = prepared.removed
       } catch (error) {
         noteProblem({ area: 'app-install', summary: moved ? NOT_REMOVED_WORDS.moved : NOT_REMOVED_WORDS.first, code: 'workers-not-removed', detail: `${origin} ${error instanceof Error ? error.message : String(error)}` })
         throw new AppNotReady(moved ? 'the service workers and Cache Storage of the version it replaces could not be removed' : 'the workers a website of this address installed could not be removed', 'Open it again in a moment.', { cause: error })
       }
-      // Last, so a failed removal ends nothing and no tab is left ended with nobody to load it. The install that asked for this serving registers the new build only after this returns, and its cover loads the tabs only after that: every renderer of the earlier build is gone before the new build answers, and before any page is loaded.
-      if (relays && moved) {
-        const earlier = await endEarlierPages(origin, isEnteringPage)
+      // Last, so a failed removal ends nothing and no tab is left ended with nobody to load it. The serving registers the app only after this returns, and the update's cover loads the tabs only after that: every renderer of what the app replaces is gone before the app answers, and before any page is loaded. A removal that ran, with the pin not moved, is a first serving: what answered there was a website.
+      if (relays && removed) {
+        const earlier = await endEarlierPages(origin, isEnteringPage, moved ? 'the earlier build' : 'the website it replaces')
         endedPages.set(origin, earlier.ended)
-        console.log(`[workers] ${origin} the pin moved to another build; ${earlier.note}`)
+        console.log(`[workers] ${origin} ${moved ? 'the pin moved to another build' : 'first served where a website answered'}; ${earlier.note}`)
       }
     })
   }
