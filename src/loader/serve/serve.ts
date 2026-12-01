@@ -16,12 +16,12 @@
 // origin string from disk.
 //
 // THREE FAIL-CLOSED RULES, EACH WITH ITS OWN TEST BELOW: (1) no valid,
-// re-verified pin -> deny everything; (2) a request whose own origin is not
+// verified pin -> deny everything; (2) a request whose own origin is not
 // THIS app's origin -> deny, never proxied to the real network (see the
 // deny branch's own comment for why); (3) a same-origin path not in the
-// pinned set -> deny. See README.md's Design notes for the re-verification
-// cost tradeoff this file spends, and for `verifiedManifestFor` below, the
-// one exception to "no Manifest argument" above (an OUTPUT, not an input).
+// pinned set -> deny. See README.md's Design notes for when the pinned tree
+// is verified, and for `verifiedManifestFor` below, the one exception to
+// "no Manifest argument" above (an OUTPUT, not an input).
 
 import { parsePinRecord } from '../../broker/policy/pin.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
@@ -41,7 +41,7 @@ import { guardReachResponse } from '../reach/guard.js'
 import type { ReleaseReachSlot, ReserveReachSlot } from '../reach/guard.js'
 import { createRedirectChains, MAX_REACH_REDIRECTS, redirectTarget } from '../reach/redirects.js'
 import type { RedirectChains } from '../reach/redirects.js'
-import { verifyPinnedTree } from './verify.js'
+import { pinHoldsItsBundleHash, readManifestAgainstPin, verifyPinnedTree } from './verify.js'
 import { isNavigationRequest, resolveRequestPath } from './path.js'
 import type { LoaderStorage } from '../cache/storage.js'
 
@@ -257,54 +257,51 @@ export async function fetchThirdParty (
   return cors(guardReachResponse(response, url.hostname, port, authoriseReach, release))
 }
 
-/**
- * Builds the request handler for one app's own origin, doing the
- * whole-bundle re-verification ONCE here rather than per request (README.md
- * Design notes) -- everything the returned handler needs (the pin, the
- * manifest's `entry`) is already resolved by the time it starts answering
- * requests.
- *
- * A pin that fails to parse, or a tree that fails re-verification, is not a
- * thrown error: it produces a handler that denies every request, since a
- * caller registering this against `session.protocol.handle` has no other
- * sensible outcome to hand Electron for a scheme it must now answer for.
- */
-/** What `resolveVerifiedBundle` (below) found, or why it refused -- the ONE
- * place this file's whole-tree verification and manifest read/parse
- * happen, shared by `createAppRequestHandler` and `verifiedManifestFor` so
- * neither re-derives it independently (code-guidelines.md Rule 3). */
+/** What `resolveVerifiedBundle` or `resolveBundleAtStart` (below) found, or why it refused: the pin and the manifest read back
+ * and parsed, in the ONE place both are derived, shared by `createAppRequestHandler` and `verifiedManifestFor` so neither
+ * re-derives it independently (code-guidelines.md Rule 3). */
 export type VerifiedBundleResult =
   | { readonly ok: true, readonly pin: PinRecord, readonly manifest: Manifest }
   | { readonly ok: false, readonly reason: string }
 
-/**
- * Exported so `electron/serve.ts`'s `registerServingFor` can run this ONE
- * whole-tree re-verification per origin at startup/install and hand the
- * SAME result to both `GrantLedger.hydrateFromPinnedManifest` (via
- * `verifiedManifestFor`, kept for its own direct callers/tests) and
- * `createAppRequestHandler`'s own `preResolved` parameter below -- see that
- * parameter's own doc for why one call feeds both.
- */
-export async function resolveVerifiedBundle (storage: LoaderStorage, origin: string): Promise<VerifiedBundleResult> {
-  const rawPin = await storage.readPin(origin)
-  const pin = parsePinRecord(rawPin)
-  if (pin === null) {
-    return { ok: false, reason: 'this origin has no valid cached bundle' }
-  }
+const NO_BUNDLE = 'this origin has no valid cached bundle'
+const FAILED_VERIFICATION = 'the cached bundle failed re-verification against disk'
 
-  if (!await verifyPinnedTree(storage, origin, pin)) {
-    return { ok: false, reason: 'the cached bundle failed re-verification against disk' }
-  }
-
-  const manifestBytes = await storage.readAsset(origin, MANIFEST_PATH)
-  const manifestResult = manifestBytes === undefined
-    ? null
-    : parseManifest(new TextDecoder().decode(manifestBytes))
+/** The manifest `bytes` parse to, as a resolved bundle of `pin`, or why they do not. */
+function resolvedFrom (pin: PinRecord, bytes: Uint8Array | undefined): VerifiedBundleResult {
+  const manifestResult = bytes === undefined ? null : parseManifest(new TextDecoder().decode(bytes))
   if (manifestResult === null || !manifestResult.ok) {
     return { ok: false, reason: 'the cached manifest could not be read back' }
   }
-
   return { ok: true, pin, manifest: manifestResult.manifest }
+}
+
+/**
+ * `origin`'s pin and manifest once the whole pinned tree has been hashed against disk. Exported so `electron/serve.ts`'s
+ * `registerServingFor` runs this ONE verification per origin at an install and hands the SAME result to both
+ * `GrantLedger.hydrateFromPinnedManifest` (via `verifiedManifestFor`, kept for its own direct callers/tests) and
+ * `createAppRequestHandler`'s own `preResolved` parameter below.
+ */
+export async function resolveVerifiedBundle (storage: LoaderStorage, origin: string): Promise<VerifiedBundleResult> {
+  const pin = parsePinRecord(await storage.readPin(origin))
+  if (pin === null) return { ok: false, reason: NO_BUNDLE }
+  if (!await verifyPinnedTree(storage, origin, pin)) return { ok: false, reason: FAILED_VERIFICATION }
+  return resolvedFrom(pin, await storage.readAsset(origin, MANIFEST_PATH))
+}
+
+/**
+ * `resolveVerifiedBundle` for a start: the pin must produce its own bundle hash and the manifest on disk must be the file the pin
+ * names, and no other file is read. That is enough to hydrate the origin's grants and register it, because the manifest is then a
+ * leaf of the hash-pinned bundle (A137, A158). The rest of the tree is the caller's to verify, with `verifyOnFirstUse`, before the
+ * origin answers anything; a result from here says nothing about those files.
+ */
+export async function resolveBundleAtStart (storage: LoaderStorage, origin: string): Promise<VerifiedBundleResult> {
+  const pin = parsePinRecord(await storage.readPin(origin))
+  if (pin === null) return { ok: false, reason: NO_BUNDLE }
+  if (!await pinHoldsItsBundleHash(pin)) return { ok: false, reason: 'the cached pin does not produce its own bundle hash' }
+  const manifestBytes = await readManifestAgainstPin(storage, origin, pin)
+  if (manifestBytes === undefined) return { ok: false, reason: 'the cached manifest is not the file the pin names' }
+  return resolvedFrom(pin, manifestBytes)
 }
 
 /**
@@ -312,26 +309,31 @@ export async function resolveVerifiedBundle (storage: LoaderStorage, origin: str
  * manifest, read from its pinned bundle ONLY once `verifyPinnedTree` has
  * confirmed that whole tree still hashes to `pin.bundleHash` -- undefined
  * for anything short of that (no pin, a corrupt one, or one that fails
- * re-verification). The SAME resolution `createAppRequestHandler` performs
- * to decide what it serves, exposed separately so a caller
- * (`electron/serve.ts`'s `registerServingFor`) can hand this exact,
- * already-verified manifest to `GrantLedger.hydrateFromPinnedManifest`
- * BEFORE registering anything that could answer a real request -- never an
- * unverified copy (A137).
- *
- * Re-verifies the tree independently when called on its own -- kept exactly
- * as every direct caller of THIS function already expects (this file's own
- * `README.md`'s "Re-verification cost" design note explains that cost).
- * `electron/serve.ts`'s `registerServingFor` does not call this one at all:
- * it calls `resolveVerifiedBundle` once and reuses the same result for both
- * the hydration step this function exists to feed and the request handler
- * below.
+ * re-verification). Re-verifies the tree independently when called on its
+ * own, for the direct callers and tests that want a manifest and nothing
+ * else; `electron/serve.ts`'s `registerServingFor` calls `resolveVerifiedBundle`
+ * once instead, and reuses its result.
  */
 export async function verifiedManifestFor (storage: LoaderStorage, origin: string): Promise<Manifest | undefined> {
   const resolved = await resolveVerifiedBundle(storage, origin)
   return resolved.ok ? resolved.manifest : undefined
 }
 
+/**
+ * Answers true when the files of the origin's bundle have been verified, false when they failed: asked before any request is
+ * answered, until it has said true. A false answer is final for the run (`verifyOnFirstUse` holds it).
+ */
+export type BeforeFirstAnswer = () => Promise<boolean>
+
+/**
+ * Builds the request handler for one app's own origin from the pin and the manifest `resolved` holds, or resolves them itself with
+ * `resolveVerifiedBundle`, which hashes the whole pinned tree here, once, before the handler exists.
+ *
+ * A pin that fails to parse, or a tree that fails verification, is not a thrown error: it produces a handler that denies every
+ * request, since a caller registering this against `session.protocol.handle` has no other sensible outcome to hand Electron for a
+ * scheme it must now answer for. The same holds for a `beforeFirstAnswer` that says false: every request of the origin, a
+ * third-party one included, is denied, because the origin is already registered and must never fall through to the network.
+ */
 export async function createAppRequestHandler (
   storage: LoaderStorage,
   origin: string,
@@ -344,30 +346,36 @@ export async function createAppRequestHandler (
   releaseReachSlot?: ReleaseReachSlot,
   retainedAssets?: ReadonlyMap<string, string>,
   /**
-   * An already-resolved, already-verified bundle, from a caller
-   * (`registerServingFor`) that already ran `resolveVerifiedBundle` itself
-   * for its OWN reason (early grant hydration, A158) -- passing it here
-   * means this function's own whole-tree hash never runs a second time over
-   * the same bytes. Every other caller -- every test in this directory,
-   * `dev-serve.ts` -- omits it and this resolves the bundle itself; passing
-   * it is an optimisation, never a second, unverified path in: an `ok:
-   * false` result here still denies every request, the same as if this
-   * function had resolved it directly.
+   * An already-resolved bundle, from a caller (`registerServingFor`) that already ran `resolveVerifiedBundle` or
+   * `resolveBundleAtStart` itself for its OWN reason (early grant hydration, A158) -- passing it here means this function's own
+   * whole-tree hash never runs a second time over the same bytes. Every other caller -- every test in this directory,
+   * `dev-serve.ts` -- omits it and this resolves the bundle itself; passing it is an optimisation, never a second, unverified
+   * path in: an `ok: false` result here still denies every request, the same as if this function had resolved it directly.
    */
   preResolved?: VerifiedBundleResult,
-  grantedMediaSources?: GrantedMediaSources
+  grantedMediaSources?: GrantedMediaSources,
+  /** Given with a `preResolved` that did not hash the whole tree: every request waits for this, and is denied when it says false. */
+  beforeFirstAnswer?: BeforeFirstAnswer
 ): Promise<AppRequestHandler> {
   const resolved = preResolved ?? await resolveVerifiedBundle(storage, origin)
   if (!resolved.ok) {
     return async () => denyResponse(resolved.reason)
   }
   const { pin, manifest } = resolved
+  let treeVerified = beforeFirstAnswer === undefined
 
   const entryPath = entryCanonicalPath(origin, manifest.entry)
   const reachOptions: ReachOptions = { appOrigin: origin, redirects: createRedirectChains() }
   const retainedVerdicts: RetainedVerdicts = new Map()
 
   return async (request: Request): Promise<Response> => {
+    // Before anything else, a request for a third party included: this origin is registered, so a request it is not answered
+    // would go on to whatever the network serves, and the pinned files are not yet known to be the ones that were pinned.
+    if (!treeVerified) {
+      if (beforeFirstAnswer === undefined || !await beforeFirstAnswer()) return denyResponse(FAILED_VERIFICATION)
+      treeVerified = true
+    }
+
     // Every https/http request inside this app's OWN partition passes
     // through here, not only requests to this app's own origin -- Electron's
     // protocol.handle intercepts the whole scheme for the session
