@@ -197,6 +197,11 @@ What follows bounds this build of Orivon, not the standard.
   manifest with no `domain` or one that could not be read show the observed level, and the Web3
   Score page says why. Content with no manifest at all, a website, is judged wherever it is shown.
   Nothing in the file format changes.
+- **Other names of the same content.** A manifest may list `otherDomains`, the other names that serve
+  the same content (`capability-api.md`, `otherDomains`). A provider may read them from the manifest of
+  content it judges, check that each name serves that content, and record it. The list is the app's own
+  claim and Orivon never counts a judged level at a listed name because of it: Orivon counts a judged
+  level as the bullet above says, at `domain` (`ADR-0118`).
 - **An update at a name is verified by an evaluation.** For an installed app whose name moved, the
   provider is asked for the new CID without waiting: an evaluation at any level, no lower than the
   pinned CID's, with a newer version, the domain bound and the pointers verified, turns the notice

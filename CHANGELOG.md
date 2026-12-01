@@ -17,6 +17,8 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`contracts/manifest.ts`**: new optional manifest field `otherDomains`, up to 15 other ENS names or DNS hosts that serve the same content, allowed only with `domain`. Apps need not change; a port published at several names may list the others for a Web3 Score provider to check and judge. Orivon counts a judged level only at `domain`, as before.
+
 ### Changed
 
 - **A start with many installed apps no longer waits for every app's files to be checked**: Orivon used to read every file of every installed app before it showed the window (4 to 8 seconds on a profile of 35 apps and 810 MB, more from a cold disk). It now checks each app's record and manifest at the start, which reads one small file per app, and checks the rest of an app's files the first time the app is opened, or a few seconds after the start when nobody has opened it. A damaged app is found then, is refused for the rest of that run, and is checked in full before it is served at the next start, so reopening it after a restart repairs it.
