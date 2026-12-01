@@ -8,6 +8,7 @@ function rig (): { calls: string[], screens: TabScreens } {
   const screens: TabScreens = {
     cover: () => {},
     reloadFresh: () => {},
+    endWhenReady: () => {},
     blank: async () => { calls.push('blank') },
     sheet: async () => 'retry',
     end: () => { calls.push('end') },

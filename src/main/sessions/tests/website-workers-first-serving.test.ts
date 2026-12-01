@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { App } from 'electron'
-import { pageMaker, resetSeen, type FakePage } from './website-workers-fakes.js'
+import { pageMaker, resetSeen, tabsHeld, type FakePage } from './website-workers-fakes.js'
 
 // What happens to the pages a website left open at an address the shell serves for the first time, where the site runs in the session
 // websites share: every one of them but the page a first visit is sending in is ended in the turn before the app is served, so none of the
@@ -55,6 +55,7 @@ vi.mock('../stale-pages.js', () => ({
     page.emit('did-navigate')
   }
 }))
+vi.mock('../../app-setup/tab-setup-ref.js', () => ({ tabSetupNow: () => seen.screens === undefined ? undefined : (page: FakePage) => seen.screens?.(page) }))
 vi.mock('../../route/site-routes.js', () => ({ sitePartitionForOrigin: () => undefined }))
 vi.mock('../../route/site-partition.js', () => ({ profilePartitionsHolding: () => [] }))
 vi.mock('../../diagnostics/problem-hook.js', () => ({ noteProblem: (problem: { area: string, code?: string, summary: string }) => { seen.problems.push(problem); return undefined } }))
@@ -215,6 +216,56 @@ describe('the first serving of an installed site where websites run', () => {
     seen.pages = [hidden, other]
     await seen.preparer?.({}, APP, 'verifier')
     expect(seen.ends.map((end) => end.url)).toEqual([`${APP}/other`])
+  })
+
+  describe('the cover over the tabs it ends', () => {
+    it('covers each ended page a window holds as a tab before any renderer is ended, and has each cover end at its tab\'s next document once every renderer is gone', async () => {
+      await websiteWorkersSubsystem.afterReady?.(ctx())
+      const sentIn = pageAt(`${APP}/`)
+      seen.entering.add(sentIn)
+      const tab = pageAt(`${APP}/other`)
+      const second = pageAt(`${APP}/second`)
+      seen.pages = [sentIn, tab, second]
+      tabsHeld(seen, [sentIn, tab, second])
+      seen.onEnd = (page) => { seen.events.push(`end:${page.url}`) }
+      await seen.preparer?.({}, APP, 'verifier')
+      expect(seen.events).toEqual([`forget:${APP}:default`, `cover:${APP}/other:opening`, `cover:${APP}/second:opening`, `end:${APP}/other`, `end:${APP}/second`, `ready:${APP}/other`, `ready:${APP}/second`])
+    })
+
+    it('leaves a page that is no tab of a window, and a page it closes or loads again as another origin\'s, uncovered', async () => {
+      await websiteWorkersSubsystem.afterReady?.(ctx())
+      const tab = pageAt(`${APP}/`)
+      const hosted = pageAt(`${APP}/host`)
+      const blank = pageAt('about:blank')
+      const sibling = pageAt('https://sub.kept.eth/')
+      for (const page of [blank, sibling]) page.process = tab.process
+      seen.pages = [tab, hosted]
+      seen.everyPage = [tab, hosted, blank, sibling]
+      tabsHeld(seen, [tab, blank, sibling])
+      await seen.preparer?.({}, APP, 'verifier')
+      expect(seen.events.filter((event) => event.startsWith('cover:') || event.startsWith('ready:'))).toEqual([`cover:${APP}/:opening`, `ready:${APP}/`])
+    })
+
+    it('covers nothing at a serving that ended nothing, as before', async () => {
+      await websiteWorkersSubsystem.afterReady?.(ctx())
+      const tab = pageAt(`${APP}/`)
+      seen.entering.add(tab)
+      seen.pages = [tab]
+      tabsHeld(seen, [tab])
+      await seen.preparer?.({}, APP, 'verifier')
+      expect(seen.events.filter((event) => event.startsWith('cover:') || event.startsWith('ready:'))).toEqual([])
+    })
+
+    it('ends the pages and serves the app all the same when a cover cannot be put up', async () => {
+      await websiteWorkersSubsystem.afterReady?.(ctx())
+      const tab = pageAt(`${APP}/`)
+      seen.pages = [tab]
+      seen.screens = () => { throw new Error('no window') }
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      await seen.preparer?.({}, APP, 'verifier')
+      expect(seen.ends.map((end) => end.url)).toEqual([`${APP}/`])
+      expect(tab.gone).toBe(true)
+    })
   })
 
   describe('the look after the loads', () => {

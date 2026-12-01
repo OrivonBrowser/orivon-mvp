@@ -21,7 +21,9 @@ import { afterAppSessionServes, beforeAppSessionServes, onAppOriginRetired } fro
 import { forgetUncheckedAnswers } from '../../loader/electron/unchecked-answers.js'
 import { couldRunAsWebsite, hasOwnPartition, runsAsWebsite } from '../shell/app-session.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
+import { coverEndedTabs } from '../app-setup/cover-ended-tabs.js'
 import { pagesOfOrigin } from '../app-setup/pages-of-origin.js'
+import { tabSetupNow } from '../app-setup/tab-setup-ref.js'
 import type { Profile } from '../route/site-partition.js'
 import { profilePartitionsHolding } from '../route/site-partition.js'
 import { sitePartitionForOrigin } from '../route/site-routes.js'
@@ -236,7 +238,9 @@ export const websiteWorkersSubsystem: Subsystem = {
       }
       // Last, so a failed removal ends nothing and no tab is left ended with nobody to load it. The serving registers the app only after this returns, and the update's cover loads the tabs only after that: every renderer of what the app replaces is gone before the app answers, and before any page is loaded. A removal that ran, with the pin not moved, is a first serving: what answered there was a website.
       if (relays && removed) {
-        const earlier = await endEarlierPages(origin, isEnteringPage, moved ? 'the earlier build' : 'the website it replaces')
+        // An update's own cover covers the tabs of the earlier build; at a first serving nothing else would.
+        const covering = moved ? undefined : (pages: readonly WebContents[]) => coverEndedTabs(pages, (contents, address) => tabSetupNow()?.(contents, address))
+        const earlier = await endEarlierPages(origin, isEnteringPage, moved ? 'the earlier build' : 'the website it replaces', covering)
         endedPages.set(origin, earlier.ended)
         console.log(`[workers] ${origin} ${moved ? 'the pin moved to another build' : 'first served where a website answered'}; ${earlier.note}`)
       }

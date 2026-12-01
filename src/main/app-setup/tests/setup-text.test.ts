@@ -17,6 +17,16 @@ describe('coverFor', () => {
   })
 })
 
+describe('coverFor a site being opened', () => {
+  it('says the site is opening, with no detail line, and keeps the bar moving', () => {
+    expect(coverFor({ kind: 'opening', name: 'Notes' })).toEqual({ title: 'Opening Notes', detail: '', busy: true })
+  })
+
+  it('names a site with no name as this site', () => {
+    expect(coverFor({ kind: 'opening', name: '' }).title).toBe('Opening this site')
+  })
+})
+
 describe('coverFor an update', () => {
   it('names the app and both versions, and keeps moving', () => {
     expect(coverFor({ kind: 'updating', name: 'Notes', fromVersion: '1.0.0', toVersion: '1.1.0' })).toEqual({ title: 'Updating Notes', detail: 'Version 1.0.0 to 1.1.0. The site reloads when the new version is ready.', busy: true })

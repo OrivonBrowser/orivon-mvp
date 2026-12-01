@@ -1,7 +1,9 @@
 // A published app's first visit with a second tab of the same site open as an ordinary website: once the app is let in, no page of
 // the origin is left running the website's document, the second tab's website renderer is ended by the shell before the app is served,
-// and the tab the visit sends in is never left without a renderer (no crashed-tab card). Both pages are ordinary pages of the fixture.
-// Driven through the test seam's gateway.
+// and the tab the visit sends in is never left without a renderer (no crashed-tab card). A tab of the site that is in front in another window
+// is ended too, and shows no sad-tab card while it waits for its load. All pages are ordinary pages of the fixture. Driven through the test
+// seam's gateway.
+import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -9,7 +11,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { runCommand } from '../support/auth-support.js'
-import { cardSamples, endsSoFar, pagesOfOrigin, savedGrants, watchEnds, withDeclaredTree } from './first-visit-support.js'
+import { cardSamples, coverTitle, endsSoFar, looksSoFar, pagesOfOrigin, savedGrants, timelineSoFar, watchEnds, windowsOf, withDeclaredTree } from './first-visit-support.js'
 import type { OriginPage } from './first-visit-support.js'
 
 const files = (name: string, id: string): Record<string, string> => ({
@@ -77,6 +79,77 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] ends the website\'s 
       check(`the shell ended the renderer of the second tab's website, and of no other page (${JSON.stringify(ends)})`, ends.length >= 1 && ends.every((end) => end.id === second?.id))
       check(`the tab the visit sent in never lost its renderer (${JSON.stringify(ends)})`, !ends.some((end) => end.id === entering?.id))
       check(`the sad-tab card was never open (${String(await cardSamples(running))} looks)`, (await cardSamples(running)) === 0)
+      check('its grants are saved', savedGrants(userData, origin).includes('fs'))
+      expect(await noNativeDialogs(running)).toEqual([])
+    } finally {
+      if (app !== undefined) await closeElectronApp(app)
+      await gateway.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab card in another window whose front tab is on the site while the shell ends its renderer, and that tab ends on the app', async () => {
+  await runPhase('first-visit-other-window', async (check) => {
+    const gateway = await startFixtureGateway({ allowed: await withDeclaredTree(files('Allowed app', 'first.visit.other.window')) })
+    let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+    try {
+      const root = gateway.roots['allowed']!
+      const origin = `https://${root}.ipfs.orivon`
+      app = await launchElectron({
+        appPath: '.',
+        args: [HERMETIC_RESOLVER],
+        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' }
+      })
+      const running = app
+      await stubNativeDialogs(running)
+      await watchEnds(running)
+      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
+      if (!listening) throw new Error('the verifier host never reported listening')
+      const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
+      await waitFor(() => running.windows().length === 2)
+      const chrome = findChrome(running)
+      await waitForAddressBarStable(chrome)
+
+      // 1. The first window's tab visits the site and is asked; a second window's only tab opens the same site, an ordinary website in front there.
+      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+      await waitQuestion(running, 60_000)
+      await waitFor(async () => (await pagesOfOrigin(running, origin)).some(showsWebsite), 30_000)
+      const chromePages = (): Page[] => running.windows().filter((page) => page.url().endsWith('/renderer/index.html'))
+      await chrome.evaluate(() => { (window as unknown as { orivonShell: { newWindow: () => void } }).orivonShell.newWindow() })
+      await waitFor(() => chromePages().length === 2, 30_000)
+      const second = chromePages().find((page) => page !== chrome)
+      if (second === undefined) throw new Error('the second window\'s chrome view did not appear')
+      await waitForAddressBarStable(second)
+      await clickAddressBarRetrying(second, `ipfs://${root}`)
+      let before = [] as OriginPage[]
+      await waitFor(async () => { before = await pagesOfOrigin(running, origin); return before.length === 2 && before.every(showsWebsite) }, 30_000)
+      check(`two tabs, one in each window, show the website's page with no Node globals (${before.map(describePage).join('; ')})`, before.length === 2 && before.every(showsWebsite))
+      const [entering, other] = before
+
+      // 2. Grant all in the first window: the other window's tab loses its renderer before the app is served, and shows the app after.
+      await answerQuestion(running, 'Grant all')
+      const opened = await waitForTab(chrome, { address: `ipfs://${root}/`, title: 'Allowed app' }, 60_000)
+      check(`the app opened in the tab the visit sent in (${JSON.stringify(opened.info)})`, opened.ok)
+      let after = [] as OriginPage[]
+      await waitFor(async () => { after = await pagesOfOrigin(running, origin); return after.length === 2 && after.every(showsApp) }, 60_000)
+      await delay(ABSENCE_SETTLE_MS)
+      after = await pagesOfOrigin(running, origin)
+      check(`both tabs show the app's document, as app tabs with the Node globals (${after.map(describePage).join('; ')})`, after.length === 2 && after.every(showsApp))
+      const ends = await endsSoFar(running)
+      check(`the shell ended the renderer of the other window's tab, and of no other page (${JSON.stringify(ends)})`, ends.length >= 1 && ends.every((end) => end.id === other?.id))
+      const timeline = await timelineSoFar(running)
+      const looks = await looksSoFar(running)
+      const start = timeline[0]?.at ?? 0
+      const windows = await windowsOf(running, after.map((page) => page.id))
+      console.log(`[measured] the other window's tab was #${String(other?.id)}, the entering tab #${String(entering?.id)}; the app's pages are in windows ${JSON.stringify(windows)}; timeline from the first end:\n${timeline.map((entry) => `  +${String(entry.at - start)} ms #${String(entry.id)} ${entry.what} ${entry.url ?? ''}${entry.stack === undefined ? '' : `\n      ${entry.stack.join('\n      ')}`}`).join('\n')}`)
+      const span = (seen: { looks: number, firstAt: number, lastAt: number }): { looks: number, from: number, to: number } => ({ looks: seen.looks, from: seen.firstAt - start, to: seen.lastAt - start })
+      const secondWindow = Math.max(...Object.values(windows))
+      const cover = looks.covered[secondWindow]
+      console.log(`[measured] looks ${String(looks.looks)}; sad-tab card open at ${String(looks.card)}; crashed at ${JSON.stringify(Object.fromEntries(Object.entries(looks.crashed).map(([id, seen]) => [`#${id}`, span(seen)])))}, of which with no cover on screen ${JSON.stringify(looks.bare)}; cover on screen, by window ${JSON.stringify(Object.fromEntries(Object.entries(looks.covered).map(([id, seen]) => [id, { ...span(seen), longestGap: seen.longestGap }])))}`)
+      check(`a cover was on screen in the other window from before its tab's renderer was ended (first look at ${String(cover === undefined ? 'never' : cover.firstAt - start)} ms from the end)`, cover !== undefined && cover.firstAt - start <= 25)
+      check(`the other window's tab, with no renderer, was never on screen with nothing over it (${JSON.stringify(looks.bare)})`, (looks.bare[other?.id ?? -1] ?? 0) === 0)
+      check(`no cover is left on screen once the app's document is ready (${String(await coverTitle(running))})`, (await coverTitle(running)) === null)
+      check(`the sad-tab card was never open at any of the ${String(looks.looks)} looks (open at ${String(await cardSamples(running))})`, looks.card === 0)
       check('its grants are saved', savedGrants(userData, origin).includes('fs'))
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {

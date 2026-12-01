@@ -221,35 +221,124 @@ export async function pagesOfOrigin (app: App, origin: string): Promise<OriginPa
 
 export interface EndedRenderer { readonly id: number, readonly url: string, readonly reason: string }
 
+/** One thing a page did, from the first renderer end on, in milliseconds on the main process's clock. */
+export interface Happened { readonly at: number, readonly id: number, readonly what: string, readonly url?: string, readonly stack?: readonly string[] }
+
+/** What the 25 ms looks of `watchEnds` saw: how many there were, at how many the sad-tab card was open (and when it was first and last), and for each page how many it was crashed (and when first and last). */
+export interface Looks {
+  readonly looks: number
+  readonly card: number
+  readonly cardFirstAt?: number
+  readonly cardLastAt?: number
+  readonly crashed: Readonly<Record<number, { readonly looks: number, readonly firstAt: number, readonly lastAt: number }>>
+  /** For each window (by id), how many looks found a loading-screen cover on screen in it, when first and last, and the longest time between two looks that found it. */
+  readonly covered: Readonly<Record<number, { readonly looks: number, readonly firstAt: number, readonly lastAt: number, readonly longestGap: number }>>
+  /** For each page, how many looks found it crashed with no cover on screen in its window. */
+  readonly bare: Readonly<Record<number, number>>
+}
+
+interface Noted {
+  ends: Array<{ id: number, url: string, reason: string }>
+  timeline: Array<{ at: number, id: number, what: string, url?: string, stack?: string[] }>
+  looks: { looks: number, card: number, cardFirstAt?: number, cardLastAt?: number, crashed: Record<number, { looks: number, firstAt: number, lastAt: number }>, covered: Record<number, { looks: number, firstAt: number, lastAt: number, longestGap: number }>, bare: Record<number, number> }
+}
+
 /**
- * Starts noting, in the main process, every renderer that goes away (with the page's id and address) and, every 25 ms, whether the
- * sad-tab card is open. `endsSoFar` and `cardSamples` read what was noted.
+ * Starts noting, in the main process, every renderer that goes away (with the page's id and address), what every page does from the first
+ * end on (its loads, commits and destruction), and, every 25 ms, whether the sad-tab card is open and which pages are crashed. `endsSoFar`,
+ * `timelineSoFar` and `looksSoFar` read what was noted; `cardSamples` is the number of looks that found the card open.
  */
 export async function watchEnds (app: App): Promise<void> {
-  await app.evaluate(({ app: electronApp, webContents }) => {
-    const holder = globalThis as unknown as { __ends?: Array<{ id: number, url: string, reason: string }>, __cardSamples?: number }
-    const ends: Array<{ id: number, url: string, reason: string }> = []
-    holder.__ends = ends
-    holder.__cardSamples = 0
+  await app.evaluate(({ app: electronApp, webContents, BaseWindow }) => {
+    const holder = globalThis as unknown as { __noted?: Noted }
+    const noted: Noted = { ends: [], timeline: [], looks: { looks: 0, card: 0, crashed: {}, covered: {}, bare: {} } }
+    holder.__noted = noted
+    const happened = (contents: Electron.WebContents, what: string, url?: string, stack?: string[]): void => {
+      if (noted.ends.length === 0 || noted.timeline.length > 400) return
+      noted.timeline.push({ at: Date.now(), id: contents.id, what, ...(url === undefined ? {} : { url }), ...(stack === undefined ? {} : { stack }) })
+    }
+    // A load the main process itself asks for runs this listener inside the call that asked, so the stack names who asked.
+    const callers = (): string[] => (new Error().stack ?? '').split('\n').slice(2, 12).map((line) => line.trim().replace(/^at /, '').replace(/\(?file:\/\/\/.*\/(out|src)\//, '(')).filter((line) => !line.includes('node:events'))
     const note = (contents: Electron.WebContents): void => {
-      contents.on('render-process-gone', (_event, details) => { ends.push({ id: contents.id, url: contents.getURL(), reason: details.reason }) })
+      contents.on('render-process-gone', (_event, details) => {
+        noted.ends.push({ id: contents.id, url: contents.getURL(), reason: details.reason })
+        happened(contents, `gone (${details.reason})`)
+      })
+      contents.on('did-start-loading', () => { happened(contents, 'start-loading') })
+      contents.on('did-start-navigation', (details: { isMainFrame: boolean, isSameDocument: boolean, url: string }) => { if (details.isMainFrame && !details.isSameDocument) happened(contents, 'start-navigation', details.url, noted.ends.some((end) => end.id === contents.id) ? callers() : undefined) })
+      contents.on('did-navigate', (_event, url) => { happened(contents, 'navigated', url) })
+      contents.on('dom-ready', () => { happened(contents, 'dom-ready', contents.getURL()) })
+      contents.on('did-stop-loading', () => { happened(contents, 'stop-loading') })
+      contents.on('destroyed', () => { happened(contents, 'destroyed') })
     }
     for (const contents of webContents.getAllWebContents()) note(contents)
     electronApp.on('web-contents-created', (_event, contents) => { note(contents) })
     setInterval(() => {
       const shown = (globalThis as unknown as { __orivonDevPopoverShown?: Set<number> }).__orivonDevPopoverShown
-      const card = webContents.getAllWebContents().some((contents) => !contents.isDestroyed() && contents.getURL().includes('overlay=sad-tab') && shown?.has(contents.id) === true)
-      if (card) holder.__cardSamples = (holder.__cardSamples ?? 0) + 1
+      const all = webContents.getAllWebContents().filter((contents) => !contents.isDestroyed())
+      const now = Date.now()
+      noted.looks.looks += 1
+      if (all.some((contents) => contents.getURL().includes('overlay=sad-tab') && shown?.has(contents.id) === true)) {
+        noted.looks.card += 1
+        noted.looks.cardFirstAt ??= now
+        noted.looks.cardLastAt = now
+      }
+      type Tree = { children?: Tree[], webContents?: Electron.WebContents, getVisible?: () => boolean }
+      const covered = (view: Tree): boolean => (view.children ?? []).some((child) => (child.webContents?.getURL().includes('overlay=loading-screen') === true && child.getVisible?.() !== false) || covered(child))
+      const pagesIn = (view: Tree, ids: number[] = []): number[] => { if (view.webContents !== undefined) ids.push(view.webContents.id); for (const child of view.children ?? []) pagesIn(child, ids); return ids }
+      const windowOf = new Map<number, number>()
+      const bareWindows = new Set<number>()
+      for (const win of BaseWindow.getAllWindows()) {
+        const tree = win.contentView as unknown as Tree
+        for (const id of pagesIn(tree)) windowOf.set(id, win.id)
+        if (!covered(tree)) { bareWindows.add(win.id); continue }
+        const seen = noted.looks.covered[win.id] ??= { looks: 0, firstAt: now, lastAt: now, longestGap: 0 }
+        seen.longestGap = Math.max(seen.longestGap, now - seen.lastAt)
+        seen.looks += 1
+        seen.lastAt = now
+      }
+      for (const contents of all) {
+        if (!contents.isCrashed()) continue
+        const seen = noted.looks.crashed[contents.id] ??= { looks: 0, firstAt: now, lastAt: now }
+        seen.looks += 1
+        seen.lastAt = now
+        const window = windowOf.get(contents.id)
+        if (window !== undefined && bareWindows.has(window)) noted.looks.bare[contents.id] = (noted.looks.bare[contents.id] ?? 0) + 1
+      }
     }, 25).unref()
   })
 }
 
 /** The renderers `watchEnds` saw go away so far, oldest first. */
 export async function endsSoFar (app: App): Promise<EndedRenderer[]> {
-  return await app.evaluate(() => [...((globalThis as { __ends?: Array<{ id: number, url: string, reason: string }> }).__ends ?? [])])
+  return await app.evaluate(() => [...((globalThis as unknown as { __noted?: Noted }).__noted?.ends ?? [])])
+}
+
+/** What every page did from the first renderer end on, oldest first. */
+export async function timelineSoFar (app: App): Promise<Happened[]> {
+  return await app.evaluate(() => [...((globalThis as unknown as { __noted?: Noted }).__noted?.timeline ?? [])])
+}
+
+/** What the looks of `watchEnds` saw so far. */
+export async function looksSoFar (app: App): Promise<Looks> {
+  return await app.evaluate(() => ({ ...((globalThis as unknown as { __noted?: Noted }).__noted?.looks ?? { looks: 0, card: 0, crashed: {}, covered: {}, bare: {} }) }))
 }
 
 /** How many 25 ms looks `watchEnds` has taken at which the sad-tab card was open. */
 export async function cardSamples (app: App): Promise<number> {
-  return await app.evaluate(() => (globalThis as { __cardSamples?: number }).__cardSamples ?? 0)
+  return (await looksSoFar(app)).card
+}
+
+/** The id of the shell window each of the pages `ids` is a view of (a page that is no view of a window is left out). */
+export async function windowsOf (app: App, ids: readonly number[]): Promise<Record<number, number>> {
+  return await app.evaluate(({ BaseWindow }, wanted) => {
+    type Tree = { children?: Tree[], webContents?: { id: number } }
+    const found: Record<number, number> = {}
+    const walk = (windowId: number, view: Tree): void => {
+      if (view.webContents !== undefined && wanted.includes(view.webContents.id)) found[view.webContents.id] = windowId
+      for (const child of view.children ?? []) walk(windowId, child)
+    }
+    for (const win of BaseWindow.getAllWindows()) walk(win.id, win.contentView as unknown as Tree)
+    return found
+  }, [...ids])
 }
