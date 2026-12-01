@@ -1,8 +1,8 @@
 # `src/loader/serve/`: answering a request against the pinned bundle
 
 **What lives here.** `serve.ts` (`createAppRequestHandler`, `fetchThirdParty`,
-`verifiedManifestFor`), `asset.ts` (streams one asset, Range support), `path.ts` (maps a request
-path to a pinned asset), `verify.ts` (re-verifies the whole tree), `range.ts` (Range header
+`resolveVerifiedBundle`, `resolveBundleAtStart`, `verifiedManifestFor`), `asset.ts` (streams one asset, Range support), `path.ts` (maps a request
+path to a pinned asset), `verify.ts` (checks the pin and the manifest at a start, verifies the whole tree), `range.ts` (Range header
 parsing), `content-type.ts` (Content-Type from the file extension), `csp.ts` (builds the CSP
 header), `pin-coverage.ts` (per-session pin coverage counters), `live-serve.ts` (answers an app not yet
 pinned, from its own host or a verifier) and `byte-reserve.ts` (how many bytes of files `live-serve.ts` holds whole at once).
@@ -16,7 +16,7 @@ back (`ReachDial`), so the value dependency runs one way, from `serve/` into `re
 
 ## Design notes
 
-`readAsset`'s single failure value, `verifiedManifestFor`'s second verification, and which
+`readAsset`'s single failure value, `verifiedManifestFor`'s verification of its own, and which
 pinned asset a path answers to (the root, a subdirectory entry, the history fallback for a
 navigation) are documented on `../cache/storage.ts`'s `readAsset`, `serve.ts` and `path.ts`.
 
@@ -38,14 +38,27 @@ while the bytes it holds stay pinned. The verifier's budget differs here: every 
 oldest read can be refused. A reader leaves the line once its file is gathered, not when its response is sent, because the ceiling
 already bounds what a page that never reads can hold.
 
-**Re-verification cost: whole-tree, once, at handler creation, not one leaf hash per request.**
-[`ADR-0007`](../../../docs/decisions/ADR-0007-cached-bundles-served-at-their-own-origin.md)
-requires the tree be re-verified "between runs". A `protocol.handle` registration does not
-survive a restart (`protocol_registry.cc`: a session's handler map is process-local), so one
-whole-tree check per app per launch is unavoidable anyway, and it meets that phrase exactly. A
-file rewritten on disk mid-session is not caught: hashing per request would re-hash an app's
-whole JS bundle on every navigation, against a threat (write access to a running browser's
-profile) with larger consequences than a stale file. Provisional.
+**An app's files are verified before its first answer of a run, and its manifest and pin at the start** ([`verify.ts`](verify.ts)).
+[`ADR-0007`](../../../docs/decisions/ADR-0007-cached-bundles-served-at-their-own-origin.md) requires the pinned tree to be
+re-verified between runs, and [`ADR-0117`](../../../docs/decisions/ADR-0117-an-installed-app-s-files-are-verified-before-its-first-answer-of-a-run-not-at-every-start.md)
+says when. A `protocol.handle` registration does not survive a restart (`protocol_registry.cc`: a session's handler map is
+process-local), so every run registers each app again. What that needs is the app's manifest, to hydrate its grants and to say what
+it serves, so a start checks that the pin's own leaves produce its bundle hash and that the manifest is the file the pin names
+(`resolveBundleAtStart`): the manifest is then a leaf of the hash-pinned bundle, and no other file is read. Hashing the rest costs a
+read of every file of every installed app (a profile of 35 apps and 810 MB took 4 to 8 s warm), for the few apps a person opens in a
+run. So the handler of an app restored at a start holds every request, a third-party one included, until one verification of the
+whole tree has said yes (`verifyOnFirstUse`), and the same promise answers every request. An install verifies in full before it
+serves, since a fresh install is about to be opened. A file rewritten on disk after its app's check is not caught until the next
+run: hashing per request would re-hash an app's whole JS bundle on every navigation, against a threat (write access to a running
+browser's profile) with larger consequences than a stale file. The verification of an app that nobody has opened also runs in the
+background, one app at a time, once the start has ended (`verifyDeferredTrees`).
+
+**A tree that fails at its first answer denies the origin for the rest of the run.** By then the origin is registered and its
+grants hydrated, and a handler that stopped answering would let the origin fall through to the network, which its partition must
+never do (`../electron/README.md`). So every request is denied, a third-party one before its grant is asked, and the app's check
+record is cleared and a mark is left beside its pin (`LoaderStorage.writeFullCheckMark`). The next start verifies a marked app in
+full before it registers it, as an install does; if it still fails it is not served, so its next visit loads it as a website and
+reinstalls it, and a passing verification or a reinstall clears the mark. Provisional.
 
 **What the served bundle's CSP admits, and why** ([`csp.ts`](csp.ts)). Set on every served
 response (`onHeadersReceived` never fires for one, A110) and rebuilt from the live grants per

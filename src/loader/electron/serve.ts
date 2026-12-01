@@ -13,14 +13,13 @@
 // that just finished install() may call registerAppOrigin() directly for
 // that one freshly-installed origin, immediately, in the same run.
 //
-// A158 (docs/open-questions.md, resolved 2026-09-14): `registerServingFor`
-// hydrates `origin`'s persisted grants from its pinned, hash-verified
-// manifest (`serve.ts`'s `verifiedManifestFor`, `GrantLedger
-// .hydrateFromPinnedManifest`) BEFORE registering anything that could answer
-// a real request -- so a restored app's FIRST served document, and its
-// first real capability call, already see the grants a person actually
-// consented to, not an empty ledger waiting on a page load that has not
-// happened yet.
+// A158 (docs/open-questions.md): serving an origin hydrates its persisted grants from its pinned manifest, which is proven a leaf of
+// the hash-pinned bundle first, BEFORE registering anything that could answer a real request -- so a restored app's FIRST served
+// document, and its first real capability call, already see the grants a person actually consented to, not an empty ledger waiting
+// on a page load that has not happened yet.
+//
+// What is proven when: an install verifies the whole tree before it serves (`registerServingFor`); a start proves the pin and the
+// manifest, and the rest of the tree is verified before the origin's first answer (`deferred-verification.ts`).
 
 import type { Session } from 'electron'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
@@ -29,19 +28,21 @@ import { checkConnectSecure } from '../../broker/policy/connect-secure.js'
 import type { CapabilityKind, Pattern } from '../../contracts/index.js'
 import { createPinCoverageTracker } from '../serve/pin-coverage.js'
 import type { PinCoverageSnapshot } from '../serve/pin-coverage.js'
-import { createAppRequestHandler, fetchThirdParty, resolveVerifiedBundle } from '../serve/serve.js'
+import { createAppRequestHandler, fetchThirdParty, resolveBundleAtStart, resolveVerifiedBundle } from '../serve/serve.js'
 import { createLiveRequestHandler } from '../serve/live-serve.js'
 import type { LiveBundle } from '../serve/live-serve.js'
 import { fetchFromVerifier } from './fetch.js'
 import { isOriginPinnedSync, isOriginServedFromCacheSync, prepareAppSessionOrStop, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
 
 export { beforeAppSessionServes, forEachAppSession, onAppOriginRetired, prepareAppSession, isOriginPinnedSync, isOriginServedFromCacheSync, registerAppOrigin, retireAppOrigin } from './app-partitions.js'
+export { verifyDeferredTrees } from './deferred-verification.js'
 import { saveCheckRecord } from '../fetch/update-check.js'
-import type { AppRequestHandler, AuthoriseReach } from '../serve/serve.js'
+import type { AppRequestHandler, AuthoriseReach, BeforeFirstAnswer, VerifiedBundleResult } from '../serve/serve.js'
 import { cspHeaderValue } from '../serve/csp.js'
 import type { CspOptions } from '../serve/csp.js'
 import { nodeReachDial } from '../reach/reach.js'
 import { reachRouteOf } from './reach-route.js'
+import { clearFullCheckMark, deferTreeVerification, forgetDeferredVerification } from './deferred-verification.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import { createReachSlotPool } from '../reach/slots.js'
 import type { ReachSlotPool } from '../reach/slots.js'
@@ -301,46 +302,51 @@ export async function endLiveFor (origin: string): Promise<void> {
 }
 
 /**
- * Builds `origin`'s request handler (re-verifying its whole pinned tree --
- * serve.ts's own cost choice) and registers it on that origin's own
- * partition. The one thing both call sites below need done identically:
- * `restorePinnedServing`, once per origin at startup, and `subsystem.ts`'s
- * `onInstalled` hook, once, immediately after a fresh install completes
- * within the current process run.
- *
- * `broker`, when given, is threaded straight into the handler as a
- * per-request CSP source (`grantedConnectPatternsFor`/`secureHeaderPatternsFor`
- * above) and as the live gate for a third-party request (`authoriseReachFor`,
- * A143) -- `undefined` (no broker subsystem this run) still serves the app,
- * with no grant-derived source in any directive and third-party reach
- * refused outright: the same safe "nothing granted" answer, not a degraded
- * mode of it.
- *
- * `nodeReachDial()` (A143, `reach/reach.ts`) is wired in unconditionally --
- * it needs no broker and performs no I/O until `fetchThirdParty` actually
- * calls it, which only happens once `authoriseReachFor` has already said
- * yes.
- *
- * A158's early-hydration seam RUNS FIRST, BEFORE `createAppRequestHandler`
- * and BEFORE `registerAppOrigin` -- order is load-bearing, not incidental:
- * nothing can answer a real request for `origin` until `registerAppOrigin`
- * (below) actually wires the handler onto the session, so hydrating before
- * that call guarantees every capability check this origin's first document
- * can ever trigger already sees its real, persisted grants, and that the
- * broker already counts the origin as registered (README.md, "A restored
- * app is a registered app from startup") when its first tab is built.
- * `resolveVerifiedBundle` runs the whole-tree re-verification ONCE, here,
- * and its result is handed straight into `createAppRequestHandler`'s
- * `preResolved` parameter below, so this origin's pinned tree is hashed
- * exactly once per restore or fresh install, not once for this function's
- * own hydration read and again inside that one. A pin that fails
- * re-verification resolves `{ ok: false }` here exactly as it would have
- * inside `createAppRequestHandler`, so passing it through changes nothing
- * about what gets served -- only how many times the tree is hashed to
- * decide.
+ * Serves `origin` from its pin, after verifying the whole pinned tree: the path of an install (`subsystem.ts`'s `onInstalled`
+ * hook, immediately after a fresh install or an update completes within the current run) and of the dev-serve hook. A start uses
+ * `restorePinnedServing`, which verifies the tree only when the origin carries a mark (`deferred-verification.ts`), and otherwise
+ * before the origin answers its first request. A tree that passes clears the origin's mark.
  */
 export async function registerServingFor (storage: LoaderStorage, origin: string, broker?: Broker): Promise<void> {
   const resolved = await resolveVerifiedBundle(storage, origin)
+  forgetDeferredVerification(origin)
+  if (resolved.ok) await clearFullCheckMark(storage, origin)
+  await serveResolved(storage, origin, resolved, broker)
+}
+
+/**
+ * One origin's registration at a start. Its pin is checked against itself and its manifest against the pin, which is all that
+ * hydrating its grants and registering it need; the rest of its files are hashed before its handler answers anything
+ * (`deferred-verification.ts`). An origin marked as failing that check at an earlier start is verified in full first, as an install is.
+ */
+async function restoreServingFor (storage: LoaderStorage, origin: string, broker: Broker | undefined): Promise<void> {
+  if (await storage.readFullCheckMark(origin)) {
+    await registerServingFor(storage, origin, broker)
+    return
+  }
+  const resolved = await resolveBundleAtStart(storage, origin)
+  await serveResolved(storage, origin, resolved, broker, resolved.ok ? deferTreeVerification(storage, origin, resolved.pin) : undefined)
+}
+
+/**
+ * Registers `origin`'s handler on its own partition from `resolved`, the one thing every path above needs done identically.
+ * `beforeFirstAnswer` is the verification of the rest of the tree, when `resolved` did not include it.
+ *
+ * `broker`, when given, is threaded straight into the handler as a per-request CSP source
+ * (`grantedConnectPatternsFor`/`secureHeaderPatternsFor` above) and as the live gate for a third-party request
+ * (`authoriseReachFor`, A143) -- `undefined` (no broker subsystem this run) still serves the app, with no grant-derived source in
+ * any directive and third-party reach refused outright: the same safe "nothing granted" answer, not a degraded mode of it.
+ * `nodeReachDial()` (A143, `reach/reach.ts`) is wired in unconditionally: it performs no I/O until `fetchThirdParty` calls it,
+ * which only happens once `authoriseReachFor` has already said yes.
+ *
+ * A158's early-hydration seam RUNS FIRST, BEFORE `createAppRequestHandler` and BEFORE `registerAppOrigin` -- order is
+ * load-bearing, not incidental: nothing can answer a real request for `origin` until `registerAppOrigin` wires the handler onto
+ * the session, so hydrating before that call guarantees every capability check this origin's first document can ever trigger
+ * already sees its real, persisted grants, and that the broker already counts the origin as registered (README.md, "A restored
+ * app is a registered app from startup") when its first tab is built. The manifest hydrated from is proven a leaf of the pinned
+ * bundle, so what is served and what is granted agree from the first request.
+ */
+async function serveResolved (storage: LoaderStorage, origin: string, resolved: VerifiedBundleResult, broker: Broker | undefined, beforeFirstAnswer?: BeforeFirstAnswer): Promise<void> {
   const pinnedManifest = resolved.ok ? resolved.manifest : undefined
   // A damaged cache must not wait out the update-check interval, or answer a
   // 304 for a manifest it no longer holds intact: the next visit checks in full.
@@ -370,7 +376,8 @@ export async function registerServingFor (storage: LoaderStorage, origin: string
     reachSlots?.release,
     pin === null ? undefined : retainedAssets(origin, pin),
     resolved,
-    broker === undefined ? undefined : async () => await liveMediaSources(broker, origin)
+    broker === undefined ? undefined : async () => await liveMediaSources(broker, origin),
+    beforeFirstAnswer
   )
   const { session } = await import('electron')
   const appSession = session.fromPartition(partitionFor(origin))
@@ -411,27 +418,16 @@ export interface RestoredOrigin {
 }
 
 /**
- * For every origin `storage` holds a pin for, registers its serving (via
- * `registerServingFor` above). Called once, at startup, so a previously-
- * installed app is served from cache again without waiting for anything to
- * call `Loader.load()` first.
+ * For every origin `storage` holds a pin for, registers its serving (`restoreServingFor` above). Called once, at startup, so a
+ * previously-installed app is served from cache again without waiting for anything to call `Loader.load()` first.
  *
- * One origin's failure (a corrupted pin, an unreadable asset) is logged and
- * does not stop the rest -- the same "one bad entry does not take down
- * everything else" stance `runAfterReady` (main/registry.ts) already takes
- * for subsystems, applied here per app instead of per subsystem.
+ * Each origin costs its pin and its manifest, not its files: the files are hashed before the origin's first answer of the run, or
+ * sooner by `verifyDeferredTrees`. One origin's failure (a corrupted pin, an unreadable manifest) is logged and does not stop the
+ * rest -- the same "one bad entry does not take down everything else" stance `runAfterReady` (main/registry.ts) takes for
+ * subsystems, applied here per app instead of per subsystem.
  *
- * A158 (docs/open-questions.md): RESOLVED for every directive, including
- * `connect-src` -- `registerServingFor`'s own early-hydration call means an
- * origin restored here with a real, persisted grant is genuinely LIVE
- * (`GrantLedger.hydrateFromPinnedManifest`) before this loop's very first
- * `await registerServingFor` returns, not merely reflected in a header a
- * live gate underneath might still refuse. There is no longer a window in
- * which a real grant is widened only in what a header claims -- so, unlike
- * this function's own history, there is nothing left here worth a
- * diagnostic: an origin either hydrates (a verified pin existed) or it does
- * not (no pin, or one that failed re-verification), and either way what is
- * served and what is actually granted now agree from the first request.
+ * An origin hydrates and is served only when its pin and manifest check out (A158), so what is served and what is actually granted
+ * agree from the first request.
  */
 export async function restorePinnedServing (storage: LoaderStorage, broker?: Broker): Promise<readonly RestoredOrigin[]> {
   const origins = await storage.listPinnedOrigins()
@@ -439,7 +435,7 @@ export async function restorePinnedServing (storage: LoaderStorage, broker?: Bro
 
   for (const origin of origins) {
     try {
-      await registerServingFor(storage, origin, broker)
+      await restoreServingFor(storage, origin, broker)
       await pruneToPin(storage, origin)
       results.push({ origin, ok: true })
     } catch (error) {

@@ -47,6 +47,7 @@ import { moveLongNamedPartitionFolders } from './launch/partition-folders.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
 import { openWebContent, webContentReady } from './startup/web-ready.js'
 import { afterStart } from './startup/after-start.js'
+import { verifyDeferredTrees } from '../loader/electron/serve.js'
 import { endStart, startTail } from './startup/window-first.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid } from './verifier/verifier-subsystem.js'
@@ -402,7 +403,9 @@ export function boot (runtime: Runtime): void {
     afterStart([
       { name: 'launcher entries', run: () => { runShellAfterStart(app, shell, ctx, runtime) } },
       { name: 'history retention', run: () => { shell.history.prune() } },
-      { name: 'orphaned app partitions', run: internalPages.cleanOrphanedAppPartitions }
+      { name: 'orphaned app partitions', run: internalPages.cleanOrphanedAppPartitions },
+      // Hashes the files of each installed app, one after the other, so the first open of one rarely waits for it (loader/electron/deferred-verification.ts).
+      { name: 'installed apps', run: verifyDeferredTrees }
     ])
   }).catch((error: unknown) => { console.error('[main] starting up failed:', error) })
 }
