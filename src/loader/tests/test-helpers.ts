@@ -189,6 +189,7 @@ export function memoryStorage (): MemoryStorage {
   const ddocs = new Map<string, unknown>()
   const pendings = new Map<string, unknown>()
   const updateOffers = new Map<string, unknown>()
+  const fullChecks = new Set<string>()
   const assets = new Map<string, Map<string, Uint8Array>>()
   const staged = new Map<string, Uint8Array>()
   let nextId = 0
@@ -256,6 +257,11 @@ export function memoryStorage (): MemoryStorage {
     writeDdoc: vi.fn(async (origin: string, declaration: DdocDeclaration | undefined) => {
       if (declaration === undefined) ddocs.delete(origin)
       else ddocs.set(origin, JSON.parse(JSON.stringify(ddocToJson(declaration))))
+    }),
+    readFullCheckMark: vi.fn(async (origin: string) => fullChecks.has(origin)),
+    writeFullCheckMark: vi.fn(async (origin: string, marked: boolean) => {
+      if (marked) fullChecks.add(origin)
+      else fullChecks.delete(origin)
     }),
     writePin: vi.fn(async (origin: string, record: PinRecord) => { pins.set(origin, record) }),
     writeAsset: vi.fn(async (origin: string, path: string, content: Uint8Array) => { writeAsset(origin, path, content) }),
