@@ -35,6 +35,8 @@ describe('isExempt', () => {
     expect(isExempt('docs/planning/step-4-app-loader-plan.md')).toBe(true)
     expect(isExempt('scripts/tests/x.test.ts')).toBe(true)
     expect(isExempt('scripts/app-behaviours/tests/x.test.ts')).toBe(true)
+    expect(isExempt('resources/preinstalled-sites/some-site/account/x.js')).toBe(true)
+    expect(isExempt('resources/preinstalled-sites/SOURCE.md')).toBe(false)
     expect(isExempt('docs/planning/compatibility-matrix.md')).toBe(false)
     expect(isExempt('docs/planning/compatibility/table-3c-files.md')).toBe(false)
     expect(isExempt('docs/development/testing.md')).toBe(false)

@@ -466,7 +466,7 @@ need that node.
 
 A build can carry the files of a site, the ids of the integrations it adds from them, the bundle hash the files must have and the publisher
 the build read for the site (`src/main/preinstalled/sites.ts`; the files are in `resources/preinstalled-sites/`). Which sites a build carries is
-a decision of the build; this build lists none. Nothing about a row says it came from here.
+a decision of the build; this build lists `qrwallet.orivonstack.eth`, which adds its `qr-wallet` Account. Nothing about a row says it came from here.
 
 - **At the first start of a profile** the browser runs the install's own runner for each listed site, in the
   person's normal profile only. The runner reads the manifest and fetches the files from the snapshot through the loader's own path, so the

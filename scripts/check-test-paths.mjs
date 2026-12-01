@@ -9,7 +9,7 @@
  *
  * A token followed by `<`, `{` or `$` is a placeholder and is skipped. History (CHANGELOG, decisions, the
  * open-questions and readability logs, the devlog, most of docs/planning) is exempt: it says what was true
- * when it was written (CLAUDE.md Rule 2). Imports `node:*` only.
+ * when it was written (CLAUDE.md Rule 2). So are the files of a pre-installed site, kept as the site published them. Imports `node:*` only.
  */
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -26,10 +26,12 @@ const EXEMPT_PREFIXES = [
 /** Under `docs/planning/`, these are live pages and are checked. */
 const CHECKED_PLANNING = ['docs/planning/compatibility-matrix.md', 'docs/planning/compatibility/']
 const SYNTHETIC = /^scripts\/(?:[^/]+\/)*tests\//
+/** A pre-installed site's folder holds the files its site published, kept unedited because the bundle hash covers them; a path in one names that site's own repository. */
+const CARRIED_SITE = /^resources\/preinstalled-sites\/[^/]+\//
 const TOKEN = /(?<![\w.:@/-])((?:\.\.\/)*)test\/[\w.@+*-]+(?:\/[\w.@+*-]+)*/g
 
 export function isExempt (file) {
-  if (SYNTHETIC.test(file)) return true
+  if (SYNTHETIC.test(file) || CARRIED_SITE.test(file)) return true
   if (CHECKED_PLANNING.some((prefix) => file.startsWith(prefix))) return false
   return EXEMPT_PREFIXES.some((prefix) => file === prefix || (prefix.endsWith('/') && file.startsWith(prefix)))
 }

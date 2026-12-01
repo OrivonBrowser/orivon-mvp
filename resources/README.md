@@ -8,8 +8,8 @@
 - [`wit/`](wit/): the WIT world a component-hosted integration implements (`orivon-integration.wit`), and the one import the
   host gives the Swarm node (`orivon-node.wit`). Nothing reads them at run time; they are the interfaces component authors build against.
 - [`preinstalled-sites/`](preinstalled-sites/README.md): the files of the sites the build adds to a profile at its first start, embedded in the
-  main bundle at build time and read by [`src/main/preinstalled/`](../src/main/preinstalled/README.md). This build lists none;
-  [`SOURCE.md`](preinstalled-sites/SOURCE.md) says where a listed site's files come from.
+  main bundle at build time and read by [`src/main/preinstalled/`](../src/main/preinstalled/README.md). This build lists `qrwallet.orivonstack.eth`, whose
+  folder [`SOURCE.md`](preinstalled-sites/SOURCE.md) says where it comes from.
 - `<name>-node/`: a local node's files (`swarm-node`, `ipfs-node`). The IPFS node is the build of the public
   `orivon-ipfs-node` repository's branch `integrations-punch` at `7ec82f0`: reading, add, pin and CAR import, publishing with sealed keys, and hole punching
   (not yet in that repository's `main`; provisional: the pin is a local build until it is); a new pin names the CID of that build's folder.

@@ -11,9 +11,12 @@ import { createServer as createNetServer, type AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
 import { createServer, type ViteDevServer } from 'vite'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { chooseCode, openIntegrations } from '../support/integrations-page-support.js'
+import { recordedOutcome, siteRows } from '../integrations/preinstalled-support.js'
+import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
+import { originOf } from '../../src/main/preinstalled/snapshot.js'
 import { privacyNotice } from '../../scripts/privacy-notice-plugin.js'
 import { rendererAlias, rendererHmr, rendererHost, rendererRoot } from '../../electron.vite.config.js'
 import { NOBODY_WORDS } from '../../src/renderer/pages/integrations/nodes-model.js'
@@ -99,11 +102,11 @@ function watchForCspViolations (app: ElectronApplication, violations: string[]):
   })
 }
 
-async function launched (extraArgs: readonly string[] = []): Promise<{ app: ElectronApplication, chrome: Page, cspViolations: string[] }> {
+async function launched (extraArgs: readonly string[] = [], env: Record<string, string> = {}): Promise<{ app: ElectronApplication, chrome: Page, cspViolations: string[] }> {
   const cspViolations: string[] = []
   const app = await launchElectron({
     args: [HERMETIC_RESOLVER, ...extraArgs],
-    env: { ELECTRON_RENDERER_URL: devUrl, ORIVON_DEV_ORIGINS: '1' },
+    env: { ELECTRON_RENDERER_URL: devUrl, ORIVON_DEV_ORIGINS: '1', ...env },
     // From the app's first window on: the launch no longer returns before the chrome has drawn.
     onLaunch: (launchedApp) => { watchForCspViolations(launchedApp, cspViolations) }
   })
@@ -147,6 +150,22 @@ it('opens each of settings, history and profiles with real content, in dev mode,
     await closeElectron(app)
   }
 }, TEST_TIMEOUT_MS)
+
+it('a dev run adds the sites the build lists at its first start, with no question, as any other run does', async () => {
+  const { app } = await launched([], { ORIVON_TEST_PREINSTALLED_SITES: 'list' })
+  try {
+    const userData = profileDirOf(app) as string
+    expect(PREINSTALLED_SITES.length, 'the build lists no site').toBeGreaterThan(0)
+    for (const site of PREINSTALLED_SITES) {
+      const origin = originOf(site)
+      expect(await waitFor(() => recordedOutcome(userData, origin) === 'installed', 120_000), `${site.folder}: ${String(recordedOutcome(userData, origin))}`).toBe(true)
+      const ids = siteRows(userData, origin).map((row) => row.id)
+      for (const id of site.ids) expect(ids, `${site.folder}: a row for ${id}`).toContain(`${origin}#${id}`)
+    }
+  } finally {
+    await closeElectron(app)
+  }
+}, 180_000)
 
 it('renders a deep link into settings (orivon://settings/privacy), not a blank page', async () => {
   const { app, chrome } = await launched()
