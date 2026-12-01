@@ -26,6 +26,12 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['orivon', '--profile'])).toThrow('--profile needs a value')
   })
 
+  it('takes the folder each profile is seeded from', () => {
+    expect(parseArgs(['orivon', '--seed', 'seed/with-apps']).seed).toBe('seed/with-apps')
+    expect(parseArgs(['orivon']).seed).toBeUndefined()
+    expect(() => parseArgs(['orivon', '--seed'])).toThrow('--seed needs a value')
+  })
+
   it('names the variable the app reads for its CPU profile', () => {
     expect(STARTUP_PROFILE_ENV).toBe(APP_PROFILE_ENV)
   })

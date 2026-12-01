@@ -3,7 +3,7 @@
  * (an installed deb, an AppImage, the NSIS install, a mounted or copied dmg app) and on every system.
  *
  * Usage: node scripts/run-headless.mjs node scripts/first-start-probe.mjs <executable> [--runs N] [--json <file>]
- *          [--label <text>] [--offline] [--profile <folder>] [-- extra app arguments]
+ *          [--label <text>] [--offline] [--profile <folder>] [--seed <folder>] [-- extra app arguments]
  *
  * Two series of N launches each (default 5), every launch on a throwaway profile and asked to quit when measured:
  *   first start  a new profile each launch, with the welcome screen and defaults a package has, as a first click gets
@@ -19,9 +19,11 @@
  * also writes every raw value. `--profile <folder>` asks each counted launch for a CPU profile of its start
  * (ORIVON_STARTUP_PROFILE), `<folder>/first-<n>.cpuprofile` and `<folder>/next-<n>.cpuprofile`, to read with
  * `scripts/startup-profile-summary.mjs`; a profiled start is slower, so profile in a run of its own, not in the one whose times are read.
+ * `--seed <folder>` copies that folder's contents into every profile before its first launch: a copy of a person's
+ * `apps` folder (`--seed <copy>` holding `apps/`) times the start of a profile with those apps installed.
  */
 import { spawnSync } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { arch, platform, release, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isInvokedDirectly } from './cli.mjs'
@@ -40,28 +42,29 @@ export const QUIT_WAIT_MS = 15_000
 /** The variable that makes the app write a CPU profile of its start to the file it names (src/main/startup/startup-profile.ts). */
 export const STARTUP_PROFILE_ENV = 'ORIVON_STARTUP_PROFILE'
 
-const USAGE = `usage: node scripts/run-headless.mjs node scripts/first-start-probe.mjs <executable> [--runs N] [--json <file>] [--label <text>] [--offline] [--profile <folder>] [-- extra app arguments]`
+const USAGE = `usage: node scripts/run-headless.mjs node scripts/first-start-probe.mjs <executable> [--runs N] [--json <file>] [--label <text>] [--offline] [--profile <folder>] [--seed <folder>] [-- extra app arguments]`
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * @param {string[]} argv the arguments after the script's name
- * @returns {{ executable: string, runs: number, json: string | undefined, label: string | undefined, offline: boolean, profile: string | undefined, appArgs: string[] }}
+ * @returns {{ executable: string, runs: number, json: string | undefined, label: string | undefined, offline: boolean, profile: string | undefined, seed: string | undefined, appArgs: string[] }}
  */
 export function parseArgs (argv) {
   const split = argv.indexOf('--')
   const own = split === -1 ? argv : argv.slice(0, split)
   const appArgs = split === -1 ? [] : argv.slice(split + 1)
-  const out = { executable: '', runs: DEFAULT_RUNS, json: undefined, label: undefined, offline: false, profile: undefined, appArgs }
+  const out = { executable: '', runs: DEFAULT_RUNS, json: undefined, label: undefined, offline: false, profile: undefined, seed: undefined, appArgs }
   const positional = []
   for (let at = 0; at < own.length; at++) {
     const word = own[at]
     if (word === '--offline') out.offline = true
-    else if (word === '--runs' || word === '--json' || word === '--label' || word === '--profile') {
+    else if (word === '--runs' || word === '--json' || word === '--label' || word === '--profile' || word === '--seed') {
       const value = own[++at]
       if (value === undefined) throw new Error(`${word} needs a value`)
       if (word === '--json') out.json = value
       else if (word === '--label') out.label = value
       else if (word === '--profile') out.profile = value
+      else if (word === '--seed') out.seed = value
       else if (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= MAX_RUNS) out.runs = Number(value)
       else throw new Error(`--runs takes a whole number from 1 to ${MAX_RUNS}, not ${value}`)
     } else if (word.startsWith('-')) throw new Error(`unknown switch ${word}`)
@@ -299,11 +302,18 @@ export function cpuProfileFile (profileDir, series, at) {
   return profileDir === undefined ? undefined : join(profileDir, `${series}-${at}.cpuprofile`)
 }
 
+/** A new profile folder, holding a copy of `seed`'s contents when one is given. */
+function newProfile (prefix, seed) {
+  const profile = mkdtempSync(join(tmpdir(), prefix))
+  if (seed !== undefined) cpSync(seed, profile, { recursive: true })
+  return profile
+}
+
 /** N launches, each on a new profile. */
 async function firstStartSeries (executable, runs, options) {
   const results = []
   for (let at = 1; at <= runs; at++) {
-    const profile = mkdtempSync(join(tmpdir(), 'orivon-first-start-'))
+    const profile = newProfile('orivon-first-start-', options.seed)
     const cpuProfile = cpuProfileFile(options.profileDir, 'first', at)
     try { results.push(await launchOnce(executable, profile, options, cpuProfile)) } finally { removeProfile(profile) }
     progress('first start', at, runs, results[at - 1], cpuProfile !== undefined)
@@ -313,7 +323,7 @@ async function firstStartSeries (executable, runs, options) {
 
 /** One profile: a launch that is not counted, then N that are. A warm-up that fails ends the series. */
 async function nextStartSeries (executable, runs, options) {
-  const profile = mkdtempSync(join(tmpdir(), 'orivon-next-start-'))
+  const profile = newProfile('orivon-next-start-', options.seed)
   try {
     const warmup = await launchOnce(executable, profile, options)
     progress('next start warm-up', 1, 1, warmup)
@@ -331,10 +341,10 @@ async function nextStartSeries (executable, runs, options) {
 }
 
 /** The probe's whole result, the object `--json` writes. */
-export async function probe (executable, { runs = DEFAULT_RUNS, label, offline = false, profile, appArgs = [] } = {}) {
+export async function probe (executable, { runs = DEFAULT_RUNS, label, offline = false, profile, seed, appArgs = [] } = {}) {
   const env = { ...QUIET_ENV, ...(offline ? NETWORK_OFF_ENV : {}) }
   if (profile !== undefined) mkdirSync(profile, { recursive: true })
-  const options = { env, appArgs, profileDir: profile }
+  const options = { env, appArgs, profileDir: profile, seed }
   const first = await firstStartSeries(executable, runs, options)
   const next = await nextStartSeries(executable, runs, options)
   return {
@@ -347,6 +357,7 @@ export async function probe (executable, { runs = DEFAULT_RUNS, label, offline =
     offline,
     appArgs,
     ...(profile === undefined ? {} : { profileDir: profile }),
+    ...(seed === undefined ? {} : { seed }),
     first,
     next
   }
