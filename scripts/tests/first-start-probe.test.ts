@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -7,7 +7,7 @@ import { startupLine } from '../../src/main/startup/startup-marks.js'
 import type { StartupRecord } from '../../src/main/startup/startup-marks.js'
 import { STARTUP_PROFILE_ENV as APP_PROFILE_ENV } from '../../src/main/startup/startup-profile.js'
 import {
-  anyFailed, appVersionOf, browserPid, cpuProfileFile, formatReport, formatTable, numericLeaves, parseArgs, parseStartupRecord, readAsarFile, readProfileLog, seriesStats, stats, STARTUP_PROFILE_ENV
+  anyFailed, appVersionOf, browserPid, cpuProfileFile, formatReport, formatTable, linkTree, numericLeaves, parseArgs, parseStartupRecord, readAsarFile, readProfileLog, seriesStats, stats, STARTUP_PROFILE_ENV
 } from '../first-start-probe.mjs'
 
 describe('parseArgs', () => {
@@ -24,6 +24,24 @@ describe('parseArgs', () => {
   it('takes the folder CPU profiles go to', () => {
     expect(parseArgs(['orivon', '--profile', 'start-probe/profiles']).profile).toBe('start-probe/profiles')
     expect(() => parseArgs(['orivon', '--profile'])).toThrow('--profile needs a value')
+  })
+
+  it('links a seed\'s files into a profile, and a file replaced by rename there leaves the seed\'s as it was', () => {
+    const root = mkdtempSync(join(tmpdir(), 'probe-seed-'))
+    try {
+      const seed = join(root, 'seed')
+      mkdirSync(join(seed, 'apps', 'one'), { recursive: true })
+      writeFileSync(join(seed, 'apps', 'one', 'pin.json'), 'pinned')
+      const profile = join(root, 'profile')
+      linkTree(seed, profile)
+      const linked = join(profile, 'apps', 'one', 'pin.json')
+      expect(statSync(linked).ino).toBe(statSync(join(seed, 'apps', 'one', 'pin.json')).ino)
+      writeFileSync(`${linked}.tmp`, 'replaced')
+      renameSync(`${linked}.tmp`, linked)
+      expect(readFileSync(join(seed, 'apps', 'one', 'pin.json'), 'utf8')).toBe('pinned')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('takes the folder each profile is seeded from', () => {

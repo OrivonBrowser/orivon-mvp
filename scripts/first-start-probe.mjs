@@ -19,11 +19,11 @@
  * also writes every raw value. `--profile <folder>` asks each counted launch for a CPU profile of its start
  * (ORIVON_STARTUP_PROFILE), `<folder>/first-<n>.cpuprofile` and `<folder>/next-<n>.cpuprofile`, to read with
  * `scripts/startup-profile-summary.mjs`; a profiled start is slower, so profile in a run of its own, not in the one whose times are read.
- * `--seed <folder>` copies that folder's contents into every profile before its first launch: a copy of a person's
- * `apps` folder (`--seed <copy>` holding `apps/`) times the start of a profile with those apps installed.
+ * `--seed <folder>` puts that folder's contents into every profile before its first launch (`linkTree`): a copy of a
+ * person's `apps` folder (`--seed <copy>` holding `apps/`) times the start of a profile with those apps installed.
  */
 import { spawnSync } from 'node:child_process'
-import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { arch, platform, release, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { isInvokedDirectly } from './cli.mjs'
@@ -302,10 +302,33 @@ export function cpuProfileFile (profileDir, series, at) {
   return profileDir === undefined ? undefined : join(profileDir, `${series}-${at}.cpuprofile`)
 }
 
-/** A new profile folder, holding a copy of `seed`'s contents when one is given. */
+/**
+ * Gives `to` the files of `from`, each hard-linked, or copied when the two are on different file systems: a seed of hundreds
+ * of megabytes then costs a launch no read or write of its data. Orivon replaces a stored file by renaming a new one over
+ * it, never by writing into it, so a launch leaves the seed's files as they were.
+ */
+export function linkTree (from, to) {
+  mkdirSync(to, { recursive: true })
+  for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const source = join(from, entry.name)
+    const target = join(to, entry.name)
+    if (entry.isDirectory()) linkTree(source, target)
+    else if (!entry.isFile()) cpSync(source, target)
+    else {
+      try {
+        linkSync(source, target)
+      } catch (error) {
+        if (error.code !== 'EXDEV') throw error
+        copyFileSync(source, target)
+      }
+    }
+  }
+}
+
+/** A new profile folder, holding `seed`'s contents when one is given. */
 function newProfile (prefix, seed) {
   const profile = mkdtempSync(join(tmpdir(), prefix))
-  if (seed !== undefined) cpSync(seed, profile, { recursive: true })
+  if (seed !== undefined) linkTree(seed, profile)
   return profile
 }
 
