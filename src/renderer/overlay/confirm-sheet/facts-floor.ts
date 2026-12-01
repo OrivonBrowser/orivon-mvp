@@ -1,6 +1,7 @@
-// The facts strip of a sheet that carries an Account's panel always leaves its rows some height. In the band the strip gives way to a tall head, and what
-// overflows it is hidden: a long headline, a note and chips could take every pixel the strip has and leave the rows none, with no way to scroll to them.
-// So the strip keeps at least the lines it holds apart from its rows and a few lines of the rows, and the band scrolls as a whole past that.
+// The facts strip of a sheet always leaves its rows some height. In the band over an Account's panel, and in a sheet bounded to a short window, the strip
+// gives way to what is above it, and what overflows it is hidden: a long head, headline, note and chips could take every pixel the strip has and leave the
+// rows none, with no way to scroll to them. So the strip keeps at least the lines it holds apart from its rows and a few lines of the rows, and the band, or
+// the sheet, scrolls as a whole past that.
 
 /** The height of rows the strip keeps whatever else the band holds: three lines of the shell's own rows. */
 export const MIN_ROWS_PX = 54
