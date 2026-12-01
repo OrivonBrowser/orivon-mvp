@@ -13,9 +13,9 @@ Supersedes `d-0236` (a port finds the shim's esbuild plugin through `ORIVON_MVP_
 builtins and the `electron` compatibility package rebuilt on `orivon.*`, the esbuild plugin that points a bundle at them,
 and the tables of which Node modules and Electron APIs work.
 
-Orivon depends on a pinned version of the package: a git dependency until the package is on npm, and a `devDependency`
-because the build bundles it. Orivon needs it for what it runs itself: the shim's page globals that the preload exposes, the
-child host that runs a spawned program or a forked child, and the WASI hosts of the local nodes.
+Orivon depends on an exact version of the package from npm, as a `devDependency` because the build bundles it. Orivon
+needs it for what it runs itself: the shim's page globals that the preload exposes, the child host that runs a spawned
+program or a forked child, and the WASI hosts of the local nodes.
 
 `orivon-shim` keeps a copy of `src/contracts/` (the types of `orivon.*`) that `SOURCE.json` records by Orivon commit and by
 the hash of each file, refreshed from a public Orivon commit and refused by a guard when a file differs. The author of

@@ -17,7 +17,7 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
-- **`@orivon/shim`**: the Node shim's source is now the repository [`OrivonBrowser/orivon-shim`](https://github.com/OrivonBrowser/orivon-shim), under MIT, and no longer `src/shim/` here. A port installs the package (`npm install --save-dev github:OrivonBrowser/orivon-shim#<version>`, from npm once it is published there) and bundles with its esbuild plugin, and needs no Orivon checkout; `ORIVON_MVP_ROOT` is no longer how a port finds the shim. What each shimmed module does is unchanged. Recheck: any port that sets `ORIVON_MVP_ROOT` or imports the plugin by a path into an Orivon checkout.
+- **`@orivon/shim`**: the Node shim's source is now the repository [`OrivonBrowser/orivon-shim`](https://github.com/OrivonBrowser/orivon-shim), under MIT, and no longer `src/shim/` here. A port installs the package (`npm install --save-dev @orivon/shim`) and bundles with its esbuild plugin, and needs no Orivon checkout; `ORIVON_MVP_ROOT` is no longer how a port finds the shim. What each shimmed module does is unchanged. Recheck: any port that sets `ORIVON_MVP_ROOT` or imports the plugin by a path into an Orivon checkout.
 
 ## [0.1.1] - 2026-11-28
 

@@ -90,11 +90,11 @@ describe('a new version of the Node shim', () => {
   const core = ['test/app-loading/e2e-served-csp.test.ts', 'test/capabilities/e2e-fetch-routing.test.ts', 'test/node-runtime/e2e-sqlite.test.ts', 'test/qa/e2e-qa-adversarial.test.ts', 'test/sites/e2e-site-info.test.ts']
 
   it('is told from any other change to package.json by what else differs', () => {
-    const before = manifest({ vite: '1.0.0', '@orivon/shim': 'github:OrivonBrowser/orivon-shim#v0.1.0' })
-    expect(onlyShimMoved(before, manifest({ vite: '1.0.0', '@orivon/shim': 'github:OrivonBrowser/orivon-shim#v0.1.1' }))).toBe(true)
+    const before = manifest({ vite: '1.0.0', '@orivon/shim': '0.1.0' })
+    expect(onlyShimMoved(before, manifest({ vite: '1.0.0', '@orivon/shim': '0.1.1' }))).toBe(true)
     expect(onlyShimMoved(manifest({ vite: '1.0.0' }), before)).toBe(true)
-    expect(onlyShimMoved(before, manifest({ vite: '2.0.0', '@orivon/shim': 'github:OrivonBrowser/orivon-shim#v0.1.1' }))).toBe(false)
-    expect(onlyShimMoved(before, manifest({ vite: '1.0.0', '@orivon/shim': 'github:OrivonBrowser/orivon-shim#v0.1.1' }, { scripts: { a: 'x' } }))).toBe(false)
+    expect(onlyShimMoved(before, manifest({ vite: '2.0.0', '@orivon/shim': '0.1.1' }))).toBe(false)
+    expect(onlyShimMoved(before, manifest({ vite: '1.0.0', '@orivon/shim': '0.1.1' }, { scripts: { a: 'x' } }))).toBe(false)
     expect(onlyShimMoved(before, 'not json')).toBe(false)
   })
 
