@@ -22,13 +22,17 @@ refusal that is a server's own policy (the second bullet below).
   repeated either. A unit test counts the requests.
 - **A refusal that is the server's policy goes to one other server, once.** A server refuses a transaction for a reason of the
   transaction (its funds, nonce, gas, sender, chain or type) or for a reason of its own: a pool that holds no transaction at
-  that fee, or a quota. Only the second says nothing of what another server would answer, so for `underpriced` and
-  `rate-limited` (`light-client/send-refusal.ts` reads a refusal into one word of a fixed list, and a server too busy to read the
-  request, status 429, is `rate-limited`) the same signed bytes go to the first other server that answered lately, or the first of
-  the others. Nothing is sent a third time, a refusal that is the transaction's own is never sent again, and a send that left and
-  got no answer is never sent again. It is safe for the reason a send is safe at all: the bytes and their hash are the same, and a
-  server that has them answers `already known`. The word of the refusal, never the server's text, reaches the log, the page's
-  error (EIP-1474's -32003, "Transaction rejected") and the report.
+  that fee, or a quota. Only the second says nothing of what another server would answer, so for `underpriced`,
+  `rate-limited` and `other` (`light-client/send-refusal.ts` reads a refusal into one word of a fixed list, a server too busy to
+  read the request, status 429, is `rate-limited`, and `other` is a refusal no pattern names, which may be one server's quirk) the
+  same signed bytes go to the first other server that answered lately, or the first of the others. Nothing is sent a third time,
+  a refusal that is the transaction's own (funds, nonce, gas, sender, chain, type, a fee over what a server lets one transaction
+  cost) is never sent again, and a send that left and got no answer is never sent again. It is safe for the reason a send is safe
+  at all: the bytes and their hash are the same, and a server that has them answers `already known`. The word of the refusal,
+  never the server's text, reaches the log, the page's error (EIP-1474's -32003, "Transaction rejected") and the report. A refusal
+  read as `other` also keeps what the server said, in the log and the report and never in the page's error, with every `0x` run
+  and every run of more than six digits taken out and the rest cut at 120 characters, so an address and an amount never reach
+  them and a person can say what the server said.
 - **Each outcome says what it is.** The answer is the keccak-256 hash of the raw transaction, which the browser computes
   itself. A server that already has the transaction (`already known`) is a success with the same hash. A `nonce too
   low` is checked once against the receipt of that hash at the same server: a receipt means the transaction was mined

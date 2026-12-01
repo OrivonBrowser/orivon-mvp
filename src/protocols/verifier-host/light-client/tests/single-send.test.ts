@@ -125,6 +125,15 @@ describe('createSingleSend', () => {
     }
   })
 
+  it('keeps a refusal that no word of the list says as the server\'s words with no address and no amount in them, and nothing of any other refusal\'s text', async () => {
+    const quoted = '0x0C8B0442753E888B6261Bc94a02CEFEd4c56b90c'
+    const net = network({ [A]: () => refusedWith(`account ${quoted} is frozen, balance 100000000000000 wei`, -32000) })
+    const error = await failureOf(createSingleSend(() => [A], net.fetch).send(RAW))
+    expect(error).toMatchObject({ outcome: 'rejected', reason: 'other', message: 'the server refused the transaction: other (code -32000): account is frozen, balance wei' })
+    const named = network({ [A]: () => refusedWith(`insufficient funds for gas * price + value: address ${quoted}`) })
+    expect(((await failureOf(createSingleSend(() => [A], named.fetch).send(RAW))) as Error).message).toBe('the server refused the transaction: insufficient-funds (code -32000)')
+  })
+
   it('names a nonce that another transaction used', async () => {
     const net = network({ [A]: (post) => post.method === 'eth_getTransactionReceipt' ? json({ result: null }) : refusedWith('nonce too low') })
     expect(await failureOf(createSingleSend(() => [A], net.fetch).send(RAW))).toMatchObject({ outcome: 'rejected', reason: 'nonce-used', message: 'the server refused the transaction: nonce-used' })
@@ -188,9 +197,22 @@ describe('createSingleSend', () => {
       expect(net.sends()).toHaveLength(1)
     })
 
+    it('sends the same bytes once to the next server when a refusal is one nothing names, and keeps what the first said as its words only', async () => {
+      const net = network({ [A]: () => refusedWith('the pool had a bad day'), [B]: () => accepted(), [C]: () => accepted() })
+      expect(await createSingleSend(() => [A, B, C], net.fetch).send(RAW)).toBe(HASH)
+      expect(net.sends().map((post) => [post.url, post.params])).toEqual([[A, [RAW]], [B, [RAW]]])
+    })
+
+    it('asks no third server for a refusal nothing names: when the second refuses too, its words are the failure\'s', async () => {
+      const net = network({ [A]: () => refusedWith('the pool had a bad day'), [B]: () => refusedWith('the pool had a bad week: 0x0C8B0442753E888B6261Bc94a02CEFEd4c56b90c', -32602), [C]: () => accepted() })
+      const error = await failureOf(createSingleSend(() => [A, B, C], net.fetch).send(RAW))
+      expect(error).toMatchObject({ outcome: 'rejected', reason: 'other', message: 'the server refused the transaction: other (code -32602): the pool had a bad week:' })
+      expect(net.sends().map((post) => post.url)).toEqual([A, B])
+    })
+
     it.each([
       'insufficient funds for gas * price + value', 'nonce too high', 'intrinsic gas too low', 'exceeds block gas limit', 'invalid sender',
-      'invalid chain id for signer: have 5 want 1', 'transaction type not supported', 'max fee per gas less than block base fee', 'nobody has ever said this'
+      'invalid chain id for signer: have 5 want 1', 'transaction type not supported', 'max fee per gas less than block base fee', 'tx fee (1.50 ether) exceeds the configured cap (1.00 ether)'
     ])('never sends again a refusal that is the transaction\'s own: %s', async (message) => {
       const net = network({ [A]: () => refusedWith(message), [B]: () => accepted() })
       expect(await failureOf(createSingleSend(() => [A, B], net.fetch).send(RAW))).toMatchObject({ outcome: 'rejected' })

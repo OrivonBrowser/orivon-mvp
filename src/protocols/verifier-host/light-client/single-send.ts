@@ -1,4 +1,4 @@
-// A signed transaction goes to one execution server, and to a second only when the first refused it for a reason that is its own policy (a fee its pool will not take, a quota). `failoverRpc` would
+// A signed transaction goes to one execution server, and to a second only when the first refused it for a reason that is its own policy (a fee its pool will not take, a quota) or that nothing names. `failoverRpc` would
 // send a request that fails to the next server, which for a broadcast is a second send of money the person did not ask for twice; here an answer of any kind but such a refusal ends the attempt.
 // README.md's Design notes say what each outcome means to the caller.
 
@@ -33,9 +33,9 @@ export class SendFailure extends Error {
   }
 }
 
-/** A refusal of a server, with the word for it in the message, which is all that is kept of what the server said. */
-function refusal (reason: SendRefusalReason, code: number | undefined): SendFailure {
-  return new SendFailure('rejected', sendRefusalWords(reason, code), reason)
+/** A refusal of a server, with the word for it in the message, which is all that is kept of what the server said unless no word of the list names it: then its words, cleaned of every number that could be an address or an amount. */
+function refusal (reason: SendRefusalReason, code: number | undefined, said?: string): SendFailure {
+  return new SendFailure('rejected', sendRefusalWords(reason, code, said), reason)
 }
 
 export interface SingleSend {
@@ -68,7 +68,7 @@ export function createSingleSend (endpoints: () => readonly string[], fetch: Web
     return listed.find(healthy) ?? listed[0]
   }
 
-  /** One POST to `endpoint`. A server's text is read here and never repeated: it may quote the address. */
+  /** One POST to `endpoint`. A server's text is read here and never repeated as it stands: it may quote the address. */
   async function exchange (endpoint: string, method: string, params: readonly unknown[], signal: AbortSignal): Promise<Reply> {
     let text: string
     try {
@@ -124,7 +124,8 @@ export function createSingleSend (endpoints: () => readonly string[], fetch: Web
       if ('result' in receipt) throw refusal('nonce-used', undefined)
       throw new SendFailure('undetermined', 'the server could not say whether the transaction was mined')
     }
-    throw refusal(classifySendRefusal(sent.error.code, sent.error.message), sent.error.code)
+    const reason = classifySendRefusal(sent.error.code, sent.error.message)
+    throw refusal(reason, sent.error.code, sent.error.message)
   }
 
   return {
@@ -137,7 +138,7 @@ export function createSingleSend (endpoints: () => readonly string[], fetch: Web
       try {
         return await sendTo(endpoint, rawTransaction, hash, signal)
       } catch (error) {
-        // A server that will not take a transaction at its own price, or any more of them, says nothing of what another would do; the same bytes, which are the same hash, go to one other.
+        // A server that will not take a transaction at its own price, or any more of them, or refuses it for a reason nothing names, says nothing of what another would do; the same bytes, which are the same hash, go to one other.
         const next = error instanceof SendFailure && error.outcome === 'rejected' && error.reason !== undefined && isServerPolicy(error.reason) ? another(endpoint) : undefined
         if (next === undefined) throw error
         return await sendTo(next, rawTransaction, hash, signal)
