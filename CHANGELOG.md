@@ -21,6 +21,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 - **The window no longer waits for your installed apps to be restored**: the start used to check each installed app's files before showing the first window, which took seconds with dozens of apps. The window now shows first and the apps are served again beside it; a page still opens only once they are, and Settings sections that list or change your apps answer at the same moment.
 - **The update check offers only full releases**: a pre-release no longer raises the question under the address bar, the Settings > About row or the new-tab "Update Orivon" button.
+- **`latest.orivonstack.eth` and the Linux one-line install take the newest full release**: a newer pre-release no longer replaces it there, as it already did not in the macOS and Windows one-line installs; with no full release, the newest pre-release is taken.
 ### Fixed
 
 - **An installed app updates on Windows while a page of the earlier build is still loading its files.** Windows refuses to replace a file a page still holds open, so the update failed with `EPERM: operation not permitted, rename`; the loader now tries each such rename again for up to 15 s, on Windows only.
