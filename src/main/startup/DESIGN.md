@@ -43,6 +43,19 @@ tunnel, otherwise followed to the system's setting the mirror's set reaches), as
 Before this order the tail ended before `followSettings` (a difference was applied after the gate had opened) or began after
 it; the order now only interleaves those two cases.
 
+**The installed apps are served again as the tail's last step, and what reads them before then waits or never runs.** The loader's
+`afterWindow` runs after the route's and the extensions' (list order in [`../subsystems.ts`](../subsystems.ts)), so every
+session is routed before an app's session is prepared against its route, and the work that takes seconds on a profile with many
+apps sits behind the window instead of in front of it. Until it ends an app is neither registered nor served, so anything that
+asked "is this origin an app?" would answer "a website". What asks is a tab, a page, a link or a launch, and each is behind the
+gate or the end of the start (`openWebContent` opens it only when the tail ends, a launch request is answered after
+`endStart`); or it is one of the Settings domains that read or change the apps (`apps`, `route`, `privacy`, `sites`), which
+answer only once the gate has opened ([`../pages/after-start-tail.ts`](../pages/after-start-tail.ts)); or it reads the grants on
+disk beside the live ones (the Settings lists, the watches of a grant change), as it does for an app not opened in this run. The
+one install that can run during the restore is the resume of an allowed app whose pin never landed
+(`../install/first-visit.ts`'s `resume`): it serves an origin that has no pin, which the restore does not list, and a pin landing
+for it meanwhile serves it again as the pin it is.
+
 **What waits for the end of the start, and why those.** A step that runs before `createShellWindow` delays the window directly, and
 on Windows a few calls of the system cost tens of milliseconds each on the main thread. Measured on a hosted runner: the jump list's
 `setUserTasks` 55 ms on every start and 98 ms on a first one, the history file's checkpoint after the retention prune 48 ms and the

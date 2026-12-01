@@ -175,6 +175,43 @@ describe.skipIf(!withJq)('sync', () => {
     expect(run.stdout).not.toContain('someone-else')
     expect(run.stdout).toContain('latest bafy012 v0.0.12 {"cid":"bafy012"}')
   })
+
+  it('points the latest key at the newest full release, kept past the newest KEEP, else at the newest release', () => {
+    const release = (tag: string, prerelease: boolean, at: string): object =>
+      ({ tag_name: tag, draft: false, prerelease, published_at: at, assets: [{ name: 'ipfs.json', browser_download_url: `https://example.invalid/${tag}/ipfs.json` }] })
+    const sync = (releases: object[]): string => {
+      const run = bash(['log', 'safe_name', 'sync'], `
+        curl () {
+          local url=\${*: -1}
+          case $url in
+            */releases) echo "$RELEASES" ;;
+            */ipfs.json) url=\${url%/ipfs.json}; printf '{"cid":"bafy-%s"}\\n' "\${url##*/}" ;;
+          esac
+        }
+        keep_release () { return 0; }
+        point_latest () { echo "latest $1 $2"; }
+        ipfs () {
+          [ "$1 $2" = 'pin ls' ] || return 0
+          printf '%s\\n' 'bafy-v0.1.0 recursive orivon-release-v0.1.0' 'bafy-v0.1.1 recursive orivon-release-v0.1.1'
+        }
+        sync`, { RELEASES: JSON.stringify(releases), RELEASES_URL: 'https://example.invalid/releases', WORK: scratch(), KEEP: '2', PIN_PREFIX: 'orivon-release-', LATEST_KEY: 'latest-release' })
+      expect(run.status, run.stderr).toBe(0)
+      return run.stdout
+    }
+
+    const out = sync([
+      release('v0.1.0', false, '2026-11-05T00:00:00Z'),
+      release('v0.1.1', false, '2026-11-28T00:00:00Z'),
+      release('v0.1.2', true, '2026-11-30T00:00:00Z'),
+      release('v0.1.3', true, '2026-12-01T00:00:00Z')
+    ])
+    expect(out).toContain('latest bafy-v0.1.1 v0.1.1')
+    expect(out).not.toContain('release v0.1.1 unpinned')
+    expect(out).toContain('release v0.1.0 unpinned')
+
+    expect(sync([release('v0.1.2', true, '2026-11-30T00:00:00Z'), release('v0.1.3', true, '2026-12-01T00:00:00Z')]))
+      .toContain('latest bafy-v0.1.3 v0.1.3')
+  })
 })
 
 describe.skipIf(!onUnix)('point_latest', () => {

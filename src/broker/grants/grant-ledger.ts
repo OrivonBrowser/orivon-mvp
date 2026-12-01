@@ -202,7 +202,7 @@ export class GrantLedger {
    * grant-persistence design note, not repeated here. Runs `registerApp`'s
    * restore-and-re-validate step BEFORE `registerApp` itself has been called
    * for `origin` this session. `manifest` MUST already be proven a leaf of a
-   * hash-pinned bundle (`serve.ts`'s `verifiedManifestFor`) -- NEVER a bare
+   * hash-pinned bundle (`serve.ts`'s `resolveVerifiedBundle` or `resolveBundleAtStart`) -- NEVER a bare
    * disk read; that is what tells this apart from A137's withdrawn attempt.
    * A NO-OP once `registerApp` has hydrated this origin (`grantsHydrated`);
    * otherwise idempotent, and always superseded by its later hydration.

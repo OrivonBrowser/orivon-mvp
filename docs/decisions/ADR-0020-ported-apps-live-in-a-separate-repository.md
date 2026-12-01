@@ -105,7 +105,7 @@ building it is held by `../planning/torrent-app.md`, not by `build-plan.md`.
 
 The separate decision about `src/contracts/` that the third alternative above names is taken for one copy. The Node shim
 lives in its own repository, `orivon-shim`, under MIT, and holds a hash-checked copy of `src/contracts/`; the author of
-those files also licenses that copy under MIT ([ADR-0117](ADR-0117-the-node-shim-is-its-own-repository-under-mit-and-orivon-pins-a-version-of-it.md)).
+those files also licenses that copy under MIT ([ADR-0118](ADR-0118-the-node-shim-is-its-own-repository-under-mit-and-orivon-pins-a-version-of-it.md)).
 `src/contracts/` here keeps this repository's licence, and `orivon-ports` stays AGPL-3.0-only.
 
 ## Reversibility

@@ -11,8 +11,8 @@ answer; `update-check-runner.ts` is the real I/O (the state file, the GitHub fet
 `shell/shell-services.ts` builds once per process); `install-update-notice.ts` is the shell installer that schedules
 the look and retries while a release waits for a window. `updates-domain.ts` is what Settings may ask: to look now,
 what is on offer, and to open the release page. `update-schedule.ts` runs the look at start, hourly, and when the
-setting is switched on. `newest-release.ts` picks the newest release from the list GitHub answers, pre-releases
-included (every release here is one), skipping drafts and tags that are not versions. `github-release-version.ts`
+setting is switched on. `newest-release.ts` picks the newest full release from the list GitHub answers,
+skipping pre-releases, drafts and tags that are not versions. `github-release-version.ts`
 parses release tags, and must not merge with the broker's version comparator (its header says why). `release-url.ts`
 builds the release page address from fixed constants and a tag that looks like a version, and holds the address of the
 newest-release name. `update-test-seam.ts` is the test-build seam.

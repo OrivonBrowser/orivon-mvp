@@ -1,4 +1,4 @@
-# ADR-0117: The Node shim is its own repository under MIT, and Orivon pins a version of it
+# ADR-0118: The Node shim is its own repository under MIT, and Orivon pins a version of it
 
 - **Status:** accepted
 - **Date:** 2026-11-30

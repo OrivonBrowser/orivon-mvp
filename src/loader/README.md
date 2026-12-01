@@ -48,7 +48,7 @@ Topics cited elsewhere as this page's Design notes live with the folder that own
 | Topic | Home |
 |---|---|
 | A bundle streams to staging and is hashed from there, never whole in memory | [`ADR-0009`](../../docs/decisions/ADR-0009-the-bundle-hash-is-an-app-s-content-identity.md)'s streaming amendment, `fetch/asset.ts`, `leaf-hash.ts` |
-| Serving streams from disk; the whole-tree re-verification cost; what the served CSP admits | [`serve/`](serve/README.md) |
+| Serving streams from disk; when the pinned tree is verified; what the served CSP admits | [`serve/`](serve/README.md) |
 | The asset list read off the manifest, and `fetchBundle`'s checks unreachable on purpose | [`fetch/`](fetch/README.md) |
 | The third-party reach path, A199's cancellation, A200's allowance | [`reach/`](reach/README.md) |
 | Restoring at startup, a pin that fails verification, CSP read per request | [`electron/`](electron/README.md) |

@@ -2,8 +2,8 @@
 // file's header (append-only, one import + one array entry) and
 // docs/development/parallel-work.md.
 //
-// BUILDS AND PUBLISHES A REAL LOADER, and restores ADR-0007 cache-serving for
-// every app already pinned on this machine.
+// BUILDS AND PUBLISHES A REAL LOADER (`afterReady`), and restores ADR-0007
+// cache-serving for every app already pinned here, beside the window (`afterWindow`).
 //
 // load() now has a real caller: the discovery trigger -- the `<link
 // rel="orivon-manifest">` hint listener -- is wired in src/main/
@@ -33,6 +33,9 @@ import { UPDATE_CHECK_INTERVAL_MS, createLoader } from './index.js'
 import { publishLoader, type Subsystem } from '../main/registry.js'
 import { verifierContentAddress } from '../main/verifier/verifier-subsystem.js'
 
+/** What `afterReady` leaves for `afterWindow`: serving every pinned app again. Undefined where `afterReady` did not get this far. */
+let restoreApps: (() => Promise<void>) | undefined
+
 export const loaderSubsystem: Subsystem = {
   name: 'loader',
   afterReady: async (ctx) => {
@@ -52,7 +55,7 @@ export const loaderSubsystem: Subsystem = {
       // ADR-0007's serve-from-cache half: whatever eventually calls
       // load() (a future consent-flow lane) gets serving registered for
       // that origin immediately, in this same run -- restorePinnedServing
-      // below is the OTHER half, covering an app installed in a PRIOR run.
+      // (afterWindow) is the OTHER half, covering an app installed in a PRIOR run.
       // `ctx.broker` is threaded through so the served bundle's CSP
       // (S4-6, connect-src.ts) reads this origin's LIVE grant on every
       // request rather than none at all -- see registerServingFor's own
@@ -69,12 +72,18 @@ export const loaderSubsystem: Subsystem = {
     publishLoader(ctx, loader)
     maybeInstallDevServeHook(async (origin) => { await registerServingFor(storage, origin, ctx.broker) })
 
-    // ADR-0007's serve-from-cache half (electron/serve.ts): restores
-    // protocol.handle serving for every app this machine already has a
-    // pin for, before anything navigates -- so a previously-installed app
-    // keeps working offline across a restart, with no dependency on the
-    // consent-flow UI that triggers a fresh load() (that UI is a different
-    // build step 4 lane's work, not this subsystem's).
-    await restorePinnedServing(storage, ctx.broker)
+    // ADR-0007's serve-from-cache half (electron/serve.ts): protocol.handle
+    // serving for every app this machine already has a pin for, so a
+    // previously-installed app keeps working offline across a restart with no
+    // dependency on the consent-flow UI that triggers a fresh load(). It runs
+    // in the start's tail, not here: it can take seconds on a profile with
+    // many apps, and the window needs none of it.
+    restoreApps = async () => { await restorePinnedServing(storage, ctx.broker) }
+  },
+  // Runs after the route's and the extensions' tails (list order, subsystems.ts), so every session is routed before an
+  // app's session is prepared. The gate on web pages opens when it ends, so no tab for an installed app is made before
+  // its serving is in place (startup/DESIGN.md).
+  afterWindow: async () => {
+    await restoreApps?.()
   }
 }

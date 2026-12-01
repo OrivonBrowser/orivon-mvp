@@ -99,7 +99,7 @@ export interface LoaderStorage {
   readAsset(origin: string, path: string): Promise<Uint8Array | undefined>
   /**
    * Every origin this storage holds a STRUCTURALLY VALID pin record for --
-   * ADR-0007's "cached tree is re-verified at every load" needs a starting
+   * ADR-0007's re-verification of the cached tree needs a starting
    * list of origins to verify and serve, independent of any network fetch,
    * so a previously-installed app keeps working after a restart with no
    * connectivity (README.md's "offline first-run keeps working for
@@ -158,6 +158,14 @@ export interface LoaderStorage {
   readDdoc(origin: string): Promise<unknown>
   /** Persists the hash tree `origin` published with its pinned bundle, outside `code/`; `undefined` deletes it. */
   writeDdoc(origin: string, declaration: DdocDeclaration | undefined): Promise<void>
+  /**
+   * Whether `origin`'s files failed their whole-tree check when it first answered a request in some run, so the next
+   * start must verify them in full before serving it (`../electron/serve.ts`). False when no mark is there or it
+   * cannot be read; never throws.
+   */
+  readFullCheckMark(origin: string): Promise<boolean>
+  /** Leaves the mark (`marked`) or clears it, outside `code/`. */
+  writeFullCheckMark(origin: string, marked: boolean): Promise<void>
 }
 
 /**

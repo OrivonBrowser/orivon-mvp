@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import { createReadStream, lstatSync, mkdirSync, realpathSync } from 'node:fs'
 import type { BigIntStats } from 'node:fs'
-import { mkdir, open, readdir, readFile, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, open, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
 import { decodePercentEscapes, foldForIdentity } from '../../broker/policy/canonical-path.js'
@@ -20,6 +20,7 @@ import { ddocToJson } from '../ddoc-declaration.js'
 import type { AssetStream, LoaderStorage, OpenedAsset, StagingWriter } from './storage.js'
 import { appRootDirectoryName } from './storage.js'
 import { listOriginsWithRecord } from './list-records.js'
+import { renameOver } from './rename-over.js'
 import { parsePending } from '../pending-consent.js'
 
 function appRoot (userDataPath: string, origin: string): string {
@@ -44,6 +45,10 @@ function pendingPath (userDataPath: string, origin: string): string {
 
 function ddocPath (userDataPath: string, origin: string): string {
   return join(appRoot(userDataPath, origin), 'ddoc.json')
+}
+
+function fullCheckMarkPath (userDataPath: string, origin: string): string {
+  return join(appRoot(userDataPath, origin), 'full-check.json')
 }
 
 /**
@@ -116,7 +121,7 @@ async function writeAtomically (userDataPath: string, origin: string, target: st
   const temporary = join(stagingRoot(userDataPath, origin), randomUUID())
   await writeFile(temporary, content)
   await mkdir(dirname(target), { recursive: true })
-  await rename(temporary, target)
+  await renameOver(temporary, target)
 }
 
 /** A regular file's size and a chunked read of it, or undefined for anything else. */
@@ -349,6 +354,17 @@ export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
     writeDdoc: async (origin, declaration) => {
       await writeOrRemove(userDataPath, origin, ddocPath(userDataPath, origin), declaration === undefined ? undefined : ddocToJson(declaration))
     },
+    readFullCheckMark: async (origin) => {
+      try {
+        await access(fullCheckMarkPath(userDataPath, origin))
+        return true
+      } catch {
+        return false
+      }
+    },
+    writeFullCheckMark: async (origin, marked) => {
+      await writeOrRemove(userDataPath, origin, fullCheckMarkPath(userDataPath, origin), marked ? {} : undefined)
+    },
     writeAsset: async (origin, path, content) => {
       const resolved = resolveAssetPath(codeRoot(userDataPath, origin), path)
       await writeAtomically(userDataPath, origin, resolved, content)
@@ -370,7 +386,7 @@ export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
     commitStaged: async (origin, id, path) => {
       const resolved = resolveAssetPath(codeRoot(userDataPath, origin), path)
       await mkdir(dirname(resolved), { recursive: true })
-      await rename(stagedPath(userDataPath, origin, id), resolved)
+      await renameOver(stagedPath(userDataPath, origin, id), resolved)
     },
     readAssetStream: async (origin, path) => {
       try {

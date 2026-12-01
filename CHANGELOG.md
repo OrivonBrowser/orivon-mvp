@@ -18,6 +18,15 @@ now do and which ports to recheck. CI requires a line here for a row of that pag
 public surface of `src/contracts/` (named `contracts/<file>`).
 
 - **`@orivon/shim`**: the Node shim's source is now the repository [`OrivonBrowser/orivon-shim`](https://github.com/OrivonBrowser/orivon-shim), under MIT, and no longer `src/shim/` here. A port installs the package (`npm install --save-dev @orivon/shim`) and bundles with its esbuild plugin, and needs no Orivon checkout; `ORIVON_MVP_ROOT` is no longer how a port finds the shim. What each shimmed module does is unchanged. Recheck: any port that sets `ORIVON_MVP_ROOT` or imports the plugin by a path into an Orivon checkout.
+### Changed
+
+- **A start with many installed apps no longer waits for every app's files to be checked**: Orivon used to read every file of every installed app before it showed the window (4 to 8 seconds on a profile of 35 apps and 810 MB, more from a cold disk). It now checks each app's record and manifest at the start, which reads one small file per app, and checks the rest of an app's files the first time the app is opened, or a few seconds after the start when nobody has opened it. A damaged app is found then, is refused for the rest of that run, and is checked in full before it is served at the next start, so reopening it after a restart repairs it.
+- **The window no longer waits for your installed apps to be restored**: the start used to check each installed app's files before showing the first window, which took seconds with dozens of apps. The window now shows first and the apps are served again beside it; a page still opens only once they are, and Settings sections that list or change your apps answer at the same moment.
+- **The update check offers only full releases**: a pre-release no longer raises the question under the address bar, the Settings > About row or the new-tab "Update Orivon" button.
+- **`latest.orivonstack.eth` and the Linux one-line install take the newest full release**: a newer pre-release no longer replaces it there, as it already did not in the macOS and Windows one-line installs; with no full release, the newest pre-release is taken.
+### Fixed
+
+- **An installed app updates on Windows while a page of the earlier build is still loading its files.** Windows refuses to replace a file a page still holds open, so the update failed with `EPERM: operation not permitted, rename`; the loader now tries each such rename again for up to 15 s, on Windows only.
 
 ## [0.1.1] - 2026-11-28
 

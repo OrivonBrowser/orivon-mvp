@@ -1,7 +1,8 @@
 # `src/loader/cache/`: writing and pruning what's on disk
 
 **What lives here.** `storage.ts` (the `LoaderStorage` interface), `node-storage.ts` (the
-`node:fs` implementation) and `install.ts` (commits staged files, pin and DDOC).
+`node:fs` implementation), `rename-over.ts` (the rename both of its writes use) and `install.ts`
+(commits staged files, pin and DDOC).
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
 [`../ddoc-declaration.ts`](../ddoc-declaration.ts) and [`../leaf-hash.ts`](../leaf-hash.ts).
