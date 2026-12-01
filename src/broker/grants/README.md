@@ -56,10 +56,10 @@ never a second place authority can be minted.
   and the declined set do, because re-validating needs a manifest. `grantsHydrated` makes it
   happen once per origin per session, so a later `registerApp` cannot undo an in-session revoke.
 - **`hydrateFromPinnedManifest` runs the same read earlier** (A158), from a manifest proven a
-  leaf of a hash-pinned bundle (`src/loader/serve/serve.ts`'s `verifiedManifestFor`). That ties
-  it to a bundle the person consented to, which a manifest saved bare to disk is not (A137's
-  ruling): forging it means forging a pin record and a matching bundle, the boundary cached
-  serving already relies on. The later `registerApp` replaces whatever it seeded.
+  leaf of a hash-pinned bundle (`src/loader/serve/serve.ts`'s `resolveVerifiedBundle` or
+  `resolveBundleAtStart`). That ties it to a bundle the person consented to, which a manifest
+  saved bare to disk is not (A137's ruling): forging it means forging a pin record and a matching
+  manifest, the boundary cached serving already relies on. The later `registerApp` replaces whatever it seeded.
 - **Writes are whole-file**: the full grant set, on every `grant()`/`revoke()`, so a reader never
   sees half a change. Loopback and plain-http origins are not persisted either way (T13c).
 

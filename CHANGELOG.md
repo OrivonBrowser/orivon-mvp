@@ -17,6 +17,10 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+### Changed
+
+- **A start with many installed apps no longer waits for every app's files to be checked**: Orivon used to read every file of every installed app before it showed the window (4 to 8 seconds on a profile of 35 apps and 810 MB, more from a cold disk). It now checks each app's record and manifest at the start, which reads one small file per app, and checks the rest of an app's files the first time the app is opened, or a few seconds after the start when nobody has opened it. A damaged app is found then, is refused for the rest of that run, and is checked in full before it is served at the next start, so reopening it after a restart repairs it.
+
 ## [0.1.1] - 2026-11-28
 
 Release, published 2026-11-28. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.1.1).
