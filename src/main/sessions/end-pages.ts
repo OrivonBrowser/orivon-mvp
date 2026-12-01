@@ -208,7 +208,7 @@ export async function endEarlierPages (origin: string, isEntering: (page: WebCon
   await endTogether(ended)
   await bounded(Promise.all(closes.map(closeAndWait)), RENDERER_GONE_MS)
   // Their own load is no wait of the serving: a page that never commits must not hold the update.
-  for (const page of elsewhere) reloadAndWait(page).catch((error: unknown) => { console.error('[workers] a page of another origin could not be loaded again after its renderer was ended with the earlier build\'s:', error) })
+  for (const page of elsewhere) reloadAndWait(page).catch((error: unknown) => { console.error(`[workers] a page of another origin could not be loaded again after its renderer was ended with the pages of ${replaced}:`, error) })
   return {
     ended: new WeakSet(ended),
     note: `the renderer of ${String(ended.length)} page(s) of ${replaced} was ended (${String(sharing.length)} shared a renderer process with one of them: ${String(elsewhere.length)} of another origin loaded again, ${String(closes.length)} closed)`
