@@ -1,0 +1,36 @@
+<!doctype html>
+
+    
+    <script src="orivon/hint/hint.js" data-tier="2" data-app="qr-wallet" data-name="QR Wallet" data-eth="qrwallet.orivonstack.eth" data-text="Inside Orivon, QR Wallet is an Account of your Orivon wallet whose keys stay on a device that you talk to only through QR codes." data-report-url="https://github.com/OrivonBrowser/orivon-ports/issues/new?template=port-problem.yml&amp;app=QR%20Wallet&amp;title=Problem%20with%20the%20Orivon%20community%20build%20of%20QR%20Wallet"></script><link rel="orivon-manifest" href=".well-known/orivon.json"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>QR Wallet</title>
+<style>
+  :root { --bg: #f4f1ea; --fg: #1b1b1b; --muted: #5b5b5b; --line: #cfc9bb; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #202225; --fg: #eeeeee; --muted: #a9a9a9; --line: #4a4d52; } }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 600px; margin: 0 auto; padding: 32px 16px; }
+  h1 { margin: 0 0 12px; font-size: 24px; }
+  h2 { margin: 24px 0 6px; font-size: 16px; }
+  p, ol, ul { margin: 0 0 12px; color: var(--muted); }
+  ol, ul { padding-left: 22px; }
+  strong { color: var(--fg); }
+  .needs { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; }
+</style>
+<main>
+  <h1>QR Wallet</h1>
+  <p>QR Wallet is an Account of Orivon's wallet. Its keys stay on a signing device that has no cable, no Bluetooth and no network: the browser and the device talk only through QR codes, one scanned by the device and one scanned back by your camera.</p>
+  <p class="needs"><strong>It needs Orivon.</strong> In another browser this page is all there is: the Account is a part of the Orivon wallet, and only Orivon runs it.</p>
+  <h2>Add it</h2>
+  <ol>
+    <li>In Orivon, open Wallet, then Accounts.</li>
+    <li>Choose QR Wallet and press Set up.</li>
+    <li>Show the device's connection code to the camera. The device's keys are not copied: only its public keys are read.</li>
+  </ol>
+  <h2>Devices</h2>
+  <ul>
+    <li><strong>Keystone 3 Pro</strong>: the device it is built and tested with.</li>
+    <li>Passport, Jade, SeedSigner, Krux and Specter DIY speak the same QR language, so they are accepted. Orivon has not tested them.</li>
+  </ul>
+</main>

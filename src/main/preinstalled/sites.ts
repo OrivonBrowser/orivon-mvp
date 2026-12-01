@@ -17,4 +17,17 @@ export interface PreinstalledSite {
   readonly publisher: Publisher
 }
 
-export const PREINSTALLED_SITES: readonly PreinstalledSite[] = []
+/**
+ * The publisher of an entry is what `publisher-reader.ts` reads for its name, and a name with no entry of its own is read as the account that owns its
+ * nearest ancestor with one (`protocols/ens/owner.ts`). So while `qrwallet.orivonstack.eth` has none, the account below is the owner of
+ * `orivonstack.eth` and no key is recorded; the entry is read again, and set again here, when the name is created and published.
+ */
+export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [
+  {
+    address: 'qrwallet.orivonstack.eth',
+    folder: 'qr-wallet',
+    ids: ['qr-wallet'],
+    bundleHash: 'sha256:ce81352f42be712aef113c6fa62062fd8aaf73e6ce3b75a1dfc76795ef2a7e7b',
+    publisher: { kind: 'ens', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
+  }
+]

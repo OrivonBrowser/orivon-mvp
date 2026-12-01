@@ -2,6 +2,7 @@
 // panel opens, the row is the one a network add writes (the same rows, records and identity), and from then on it is an added copy. It is added with the
 // site unreachable too, follows its name to a new version, and is gone for good once removed, until the person adds it from the site again. The site is
 // the page-hosted name resolver of test/apps/integrations/fixturens-resolver/, listed through the test build's own variable (ORIVON_TEST_PREINSTALLED_SITES).
+// The last case lists the sites the build itself carries (`list`), whatever they are.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-preinstalled-sites.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -15,7 +16,10 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { listFixtureSite, recordedOutcome, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
+import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
+import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
+import { originOf } from '../../src/main/preinstalled/snapshot.js'
+import { listFixtureSite, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
 
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
@@ -178,6 +182,43 @@ it('a pre-installed row follows its name to a new version as an added copy does,
       if (app !== undefined) await closeElectron(app)
       await rig.close()
       listing.dispose()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('the sites the build lists are added at a first start, one row for every id each lists, and a second start adds nothing again', async () => {
+  await runPhase('preinstalled-listed', async (check) => {
+    check('the build lists at least one site', PREINSTALLED_SITES.length > 0)
+    const rig = await startRig({}, {})
+    const env = { ORIVON_TEST_PREINSTALLED_SITES: 'list' }
+    const held = (userData: string): Record<string, unknown> => Object.fromEntries(PREINSTALLED_SITES.map((site) => [site.folder, { rows: siteRows(userData, originOf(site)), records: siteRecords(userData, originOf(site)), tries: recordedTries(userData, originOf(site)) }]))
+    let app: ElectronApplication | undefined
+    try {
+      app = await launchPhase(rig, { names: {}, env })
+      await stubNativeDialogs(app)
+      const userData = profileOf(app)
+      for (const site of PREINSTALLED_SITES) {
+        const origin = originOf(site)
+        check(`${site.folder}: the profile adds the site and writes down how it ended`, await waitFor(() => recordedOutcome(userData, origin) === 'installed', 120_000), String(recordedOutcome(userData, origin)))
+        const ids = new Set(siteRows(userData, origin).map((row) => row.id))
+        for (const id of site.ids) check(`${site.folder}: a row for ${id}`, ids.has(`${origin}#${id}`), JSON.stringify([...ids]))
+        check(`${site.folder}: each id has the record an add writes`, site.ids.every((id) => siteRecords(userData, origin).some((record) => record.declarationId === id)))
+        check(`${site.folder}: each record holds the publisher and the bundle hash the list names`, readStoredGrants(userData).filter((record) => record.origin === origin).every((record) => JSON.stringify(record.publisher) === JSON.stringify(site.publisher) && record.bundleHash === site.bundleHash))
+      }
+      check('no question was asked', await questionGone(app))
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      const first = held(userData)
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      app = await launchPhase(rig, { names: {}, reuse: userData, env })
+      await stubNativeDialogs(app)
+      await delay(ABSENCE_SETTLE_MS * 4)
+      check('the second start added nothing: the same rows, records and one try for each site', JSON.stringify(held(userData)) === JSON.stringify(first), JSON.stringify([held(userData), first]))
+      check('no question was asked', await questionGone(app))
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

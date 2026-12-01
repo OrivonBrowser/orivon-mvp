@@ -45,6 +45,17 @@ export function recordedOutcome (userData: string, origin: string): string | und
   }
 }
 
+/** How many tries the record holds for `origin` (the entry is `<origin> <outcome> <tries>`); 0 while it holds none. */
+export function recordedTries (userData: string, origin: string): number {
+  try {
+    const file = JSON.parse(readFileSync(join(userData, 'integrations', 'preinstalled-sites.json'), 'utf8')) as { origins?: unknown }
+    const entry = (Array.isArray(file.origins) ? file.origins : []).find((each): each is string => typeof each === 'string' && each.startsWith(`${origin} `))
+    return Number(/ (\d+)$/.exec(entry ?? '')?.[1] ?? 0)
+  } catch {
+    return 0
+  }
+}
+
 /** The rows the sites added, as the registry file holds them, without the time each was written. */
 export const siteRows = (userData: string, origin: string) => readInstalledEntries(userData).filter((entry) => !entry.builtIn && entry.origin === origin).map(({ installedAt: _installedAt, ...rest }) => rest)
 
