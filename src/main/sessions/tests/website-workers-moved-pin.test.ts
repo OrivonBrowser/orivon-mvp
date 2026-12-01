@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { App } from 'electron'
-import { pageMaker, resetSeen, type FakePage } from './website-workers-fakes.js'
+import { pageMaker, resetSeen, tabsHeld, type FakePage } from './website-workers-fakes.js'
 
 // What happens to the pages of an installed site's earlier build, where the site runs in the session websites share, once its pin
 // moved: every one of them is ended in the turn the new build is about to be served, before anything loads, so the update cover's loads
@@ -55,6 +55,7 @@ vi.mock('../stale-pages.js', () => ({
     page.emit('did-navigate')
   }
 }))
+vi.mock('../../app-setup/tab-setup-ref.js', () => ({ tabSetupNow: () => seen.screens === undefined ? undefined : (page: FakePage) => seen.screens?.(page) }))
 vi.mock('../../route/site-routes.js', () => ({ sitePartitionForOrigin: () => undefined }))
 vi.mock('../../route/site-partition.js', () => ({ profilePartitionsHolding: () => [] }))
 vi.mock('../../diagnostics/problem-hook.js', () => ({ noteProblem: (problem: { area: string, code?: string, summary: string }) => { seen.problems.push(problem); return undefined } }))
@@ -120,6 +121,17 @@ describe('an accepted update of an installed site where websites run', () => {
     expect(seen.ends.every((end) => end.marked)).toBe(true)
     expect([tab, popup, website].every((page) => page.gone)).toBe(true)
     expect(seen.reloads).toEqual([])
+  })
+
+  it('puts up no cover of its own: the update\'s cover covers the tabs', async () => {
+    await serveBuildA()
+    const tab = pageAt(`${APP}/`, true, nextTick())
+    seen.pages = [tab]
+    seen.tabs = [tab]
+    tabsHeld(seen, [tab])
+    await seen.preparer?.({}, APP, 'pin', 'B')
+    expect(seen.ends.map((end) => end.url)).toEqual([`${APP}/`])
+    expect(seen.events.filter((event) => event.startsWith('cover:') || event.startsWith('ready:'))).toEqual([])
   })
 
   it('does not return until the renderer of every page it ended is gone, one that is slow to go included, so the cover\'s loads that follow the install are never lost with a renderer', async () => {

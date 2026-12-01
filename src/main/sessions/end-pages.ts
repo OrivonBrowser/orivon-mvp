@@ -191,8 +191,11 @@ async function bounded (work: Promise<unknown>, ms: number): Promise<void> {
  * the visit loads it itself only after the grants are applied and the host is told, so a renderer ended now would leave it a crashed tab
  * with the sad-tab card for that long; the settling waits for the visit's load instead. Resolves once every renderer is gone (a renderer
  * that does not go within `RENDERER_GONE_MS` is let be), so that nothing is loaded into a page still going.
+ * `covering`, when given, is handed the pages at an `https:` address of the origin before any is ended and returns what to call once every renderer is gone:
+ * it covers the tabs among them, so a tab that has no renderer shows a cover instead of a flat page or the sad-tab card, and ends each cover as its tab's new
+ * document is ready. A cover that cannot be put up is logged and the pages are ended all the same.
  */
-export async function endEarlierPages (origin: string, isEntering: (page: WebContents) => boolean, replaced: string): Promise<{ readonly ended: WeakSet<WebContents>, readonly note: string }> {
+export async function endEarlierPages (origin: string, isEntering: (page: WebContents) => boolean, replaced: string, covering?: (pages: readonly WebContents[]) => () => void): Promise<{ readonly ended: WeakSet<WebContents>, readonly note: string }> {
   const shells = (page: WebContents): boolean => isCarryPageUrl(page.getURL()) || isEntering(page)
   const ofOrigin = pagesOfOrigin(origin).filter((page) => !shells(page))
   const processes = new Set<number>()
@@ -205,7 +208,18 @@ export async function endEarlierPages (origin: string, isEntering: (page: WebCon
   const ended = [...ofOrigin, ...sharing]
   const closes = ended.filter((page) => !isHttpsAddress(page.getURL()))
   const elsewhere = sharing.filter((page) => isHttpsAddress(page.getURL()))
+  let uncover: (() => void) | undefined
+  try {
+    uncover = covering?.(ofOrigin.filter((page) => isHttpsAddressOf(page.getURL(), origin)))
+  } catch (error) {
+    console.error(`[workers] the tabs of ${replaced} could not be covered while their renderers are ended:`, error)
+  }
   await endTogether(ended)
+  try {
+    uncover?.()
+  } catch (error) {
+    console.error(`[workers] the covers over the tabs of ${replaced} could not be set to end with their loads:`, error)
+  }
   await bounded(Promise.all(closes.map(closeAndWait)), RENDERER_GONE_MS)
   // Their own load is no wait of the serving: a page that never commits must not hold the update.
   for (const page of elsewhere) reloadAndWait(page).catch((error: unknown) => { console.error(`[workers] a page of another origin could not be loaded again after its renderer was ended with the pages of ${replaced}:`, error) })

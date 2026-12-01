@@ -95,7 +95,10 @@ moves back to a checked source. An update is the same move between two builds.
   live serving, ends nothing; an update that does not land loads again, with no cover, a
   tab whose renderer was ended. A person sees the page run while the new version is fetched and installed, its scripts stop for
   the last 250 ms, then the shell's page colour shows behind the update's cover for a moment before the new document loads: the
-  cover stays up and no sad-tab card appears.
+  cover stays up and no sad-tab card appears. At a first serving each tab it ends is covered with the first visit's "Opening this site"
+  screen before its renderer is ended, and the cover goes once that tab's new document is ready, wherever the tab is loaded from (it
+  follows the tab if its contents are replaced, and is bounded like the update's reload cover): a tab in front in another window
+  shows the cover, never the sad-tab card, while it waits.
 - A page restored from the back-forward cache is no case: Back made a new document each time (20 of 20 moves, with and without a
   worker), and the history spec fails if a later engine restores one.
 - A report says whether the removal ran (`[workers] ... removed`, and the note `workers-not-removed` when it failed) and whether

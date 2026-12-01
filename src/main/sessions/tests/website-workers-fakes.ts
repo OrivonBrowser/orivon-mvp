@@ -43,7 +43,9 @@ export function newSeen () {
     hostGate: undefined as undefined | Promise<void>,
     /** Pages whose debugger another client holds, and pages whose debugger refuses the command. */
     held: new Set<object>(),
-    refuses: new Set<object>()
+    refuses: new Set<object>(),
+    /** The screens a window holds for a tab: undefined for a page no window holds as a tab. Each covers and each watch for the tab's next document is noted in `events`. */
+    screens: undefined as undefined | ((page: FakePage) => { cover: (state: unknown) => void, endWhenReady: () => void } | undefined)
   }
 }
 
@@ -71,6 +73,7 @@ export function resetSeen (seen: Seen): void {
   seen.order = []
   seen.held.clear()
   seen.refuses.clear()
+  seen.screens = undefined
   seen.hostGate = undefined
   seen.events.length = 0
   seen.problems.length = 0
@@ -140,4 +143,11 @@ export function pageMaker (seen: Seen): (url: string, ownDocument?: boolean, com
   }
 
   return pageAt
+}
+
+/** Screens that note, in `seen.events`, the cover put over each of the `tabs` and the moment its end is watched; any other page has none. */
+export function tabsHeld (seen: Seen, tabs: readonly FakePage[]): void {
+  seen.screens = (page) => tabs.includes(page)
+    ? { cover: (state) => { seen.events.push(`cover:${page.url}:${(state as { kind: string }).kind}`) }, endWhenReady: () => { seen.events.push(`ready:${page.url}`) } }
+    : undefined
 }

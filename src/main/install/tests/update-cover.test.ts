@@ -15,6 +15,7 @@ function fakeScreens (): { api: TabScreens, readonly calls: string[], moved: boo
   state.api = {
     cover: (cover: unknown) => { state.calls.push(`cover ${JSON.stringify(cover)}`) },
     reloadFresh: () => { state.calls.push('reloadFresh') },
+    endWhenReady: () => { state.calls.push('endWhenReady') },
     end: () => { state.calls.push('end') },
     moved: () => state.moved
   } as unknown as TabScreens

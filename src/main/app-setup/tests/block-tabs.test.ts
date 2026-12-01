@@ -15,6 +15,7 @@ function screensFake (calls: string[], choice: 'leave' | 'retry' = 'leave'): Tab
   return {
     cover: () => {},
     reloadFresh: () => {},
+    endWhenReady: () => {},
     blank: async () => { calls.push('blank') },
     sheet: async (sheet) => { calls.push(`sheet:${sheet.kind}`); return choice },
     end: () => { calls.push('end') },
