@@ -36,7 +36,10 @@ export * from './generated/http.js'
 
 // A135: anything else read off this default export (Server, validateHeaderName,
 // ...) names the gap instead of reading `undefined` -- see http/unsupported.ts.
+// `websocketMask` and `websocketUnmask` are the exception: `ws` takes a native masking path when
+// either is there, and the Node this shim reports has neither, so each reads `undefined`.
 export default refusingProxy({
   request, get, createServer, Server, ServerResponse, OutgoingMessage, IncomingMessage, ClientRequest,
-  validateHeaderName, validateHeaderValue, maxHeaderSize, STATUS_CODES, METHODS, Agent, globalAgent
+  validateHeaderName, validateHeaderValue, maxHeaderSize, STATUS_CODES, METHODS, Agent, globalAgent,
+  websocketMask: undefined, websocketUnmask: undefined
 }, otherHttpMember('http'))
