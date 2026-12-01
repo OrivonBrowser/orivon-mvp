@@ -51,6 +51,7 @@ export function embeddedStorage (bundle: EmbeddedBundle): LoaderStorage {
     readPending: async () => undefined,
     listPendingOrigins: async () => [],
     readDdoc: async () => undefined,
+    readFullCheckMark: async () => false,
     readStaged: async () => undefined,
     writePin: refuse,
     writeAsset: refuse,
@@ -63,6 +64,7 @@ export function embeddedStorage (bundle: EmbeddedBundle): LoaderStorage {
     writeUpdateCheck: refuse,
     writeUpdateOffer: refuse,
     writePending: refuse,
-    writeDdoc: refuse
+    writeDdoc: refuse,
+    writeFullCheckMark: refuse
   }
 }

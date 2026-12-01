@@ -47,8 +47,8 @@ function ddocPath (appsDir: string, origin: string): string {
   return join(appRoot(appsDir, origin), 'ddoc.json')
 }
 
-function fullCheckMarkPath (userDataPath: string, origin: string): string {
-  return join(appRoot(userDataPath, origin), 'full-check.json')
+function fullCheckMarkPath (appsDir: string, origin: string): string {
+  return join(appRoot(appsDir, origin), 'full-check.json')
 }
 
 /**
@@ -329,14 +329,14 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
     },
     readFullCheckMark: async (origin) => {
       try {
-        await access(fullCheckMarkPath(userDataPath, origin))
+        await access(fullCheckMarkPath(appsDir, origin))
         return true
       } catch {
         return false
       }
     },
     writeFullCheckMark: async (origin, marked) => {
-      await writeOrRemove(userDataPath, origin, fullCheckMarkPath(userDataPath, origin), marked ? {} : undefined)
+      await writeOrRemove(appsDir, origin, fullCheckMarkPath(appsDir, origin), marked ? {} : undefined)
     },
     writeAsset: async (origin, path, content) => {
       const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)

@@ -247,7 +247,7 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
           throw error
         }
       } else {
-        void webContentReady().then(() => { if (watched.has(owner)) sync(owner) })
+        void webContentReady().then(() => { if (watched.has(owner)) sync(owner) }).catch((error: unknown) => { console.warn('[widgets] a widget placed during the start was not made:', error) })
       }
       watch(owner)
       sync(owner)
