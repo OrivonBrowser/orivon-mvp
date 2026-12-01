@@ -71,8 +71,7 @@ reader refuses a domain with a key its type does not declare, a declared field t
 a lone surrogate, a number a double cannot hold, and more than 20 000 values or 24 levels. Each is a request whose digest another
 wallet could compute differently.
 
-**The reply is 65 bytes.** An Account answers r, s and a recovery bit of 0 or 1; `finish` also takes 64 bytes (the recovery bit
-is found by trying both) or a recovery byte of 27 or 28, and refuses a high s, so a signature has one spelling. A message or
+**The reply is 65 bytes.** An Account answers r, s and a recovery bit of 0 or 1; `finish` also takes 64 bytes or a recovery byte of 27 or 28, and refuses a high s, so a signature has one spelling. A message or
 typed-data signature leaves as r, s and 27 or 28, the form every wallet library reads; a transaction leaves serialised and
 signed. `finish` checks that the signature recovers to the address the request was prepared for.
 
@@ -114,9 +113,9 @@ http or https address with `//` after the scheme, or one that carries white spac
 hosts) draws a warning, and `sign-screening.ts` rates it High as it does a message written for another site, from the same test
 (`signInUriIsOnDomain`); an address on the asking host in another scheme than the site's is rated High with a warning of its own.
 
-**The network is read at most six times, and never trusted for the chain.** `prepare` reads the chain, then the nonce, the gas
-estimate and the fees as the page left them open; a tip left out is the recent median (`recentTip`). A page naming another chain
-than the browser's is refused. Gas is capped at 30 000 000.
+**The network is read at most six times, and never trusted for the chain.** `prepare` reads the chain, nonce, gas estimate,
+latest block and the fees the page left open (a tip left out is the recent median, a gas limit left out the estimate and a half
+more: `gas-margin.ts`). Another chain than the browser's is refused; gas is capped at 30 000 000.
 
 **A call to Uniswap's router is read command by command, and what it cannot read it says.** The Universal Router runs a string of commands, so a headline
 that read only the first would hide the rest: `decoders/universal-router.ts` reads every command (its type is the byte's low six bits, the top bit is the
