@@ -5,8 +5,8 @@
 // own split (dynamic `import('electron')`, so this module stays importable
 // outside a real Electron process).
 //
-// TWO CALLERS: subsystem.ts's afterReady calls restorePinnedServing() once,
-// at startup, for every origin listPinnedOrigins() finds on disk -- this is
+// TWO CALLERS: subsystem.ts's afterWindow calls restorePinnedServing() once,
+// in the start's tail, for every origin listPinnedOrigins() finds on disk -- this is
 // what makes "offline first-run keeps working for pre-cached apps"
 // (README.md) true across a restart, with no dependency on the consent-flow
 // UI that does not exist yet (build step 4's other lanes). A future caller

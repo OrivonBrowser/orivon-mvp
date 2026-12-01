@@ -4,10 +4,10 @@
 #   pin-releases.sh manifest <dir>   prints the ipfs.json the release workflow attaches: the CID of
 #                                    <dir> and each file's name and SHA-256. Hashes only; stores nothing.
 #   pin-releases.sh sync             run by a pinning node on a timer: adds the files of the newest KEEP
-#                                    releases, refuses one whose CID differs from its ipfs.json, pins it as
-#                                    orivon-release-<tag>, and unpins the older releases it pinned. With
-#                                    LATEST_KEY set, points that IPNS key at the newest release it keeps,
-#                                    with a start page that downloads the package for the visitor's system,
+#                                    releases and of the newest full release, refuses one whose CID differs
+#                                    from its ipfs.json, pins it as orivon-release-<tag>, and unpins the older
+#                                    releases it pinned. With LATEST_KEY set, points that IPNS key at the
+#                                    newest full release it keeps (else the newest release), with a start page that downloads the package for the visitor's system,
 #                                    each file also under its name with "latest" in place of the version,
 #                                    and the release's ipfs.json.
 #
@@ -93,7 +93,7 @@ keep_release () {
 }
 
 sync () {
-  local releases kept='' adding='' newest_tag='' newest_manifest='' tag cid manifest_url manifest name
+  local releases kept='' adding='' latest_cid='' latest_tag='' latest_manifest='' latest_full='' is_full tag cid manifest_url manifest name
   mkdir -p "$WORK"
   # Newest first; a release counts once the workflow has attached its ipfs.json.
   releases=$(curl -fsSL --retry 3 "$RELEASES_URL" | jq -c '[.[] | select(.draft | not)
@@ -101,7 +101,10 @@ sync () {
   # An empty answer is never a reason to unpin: stop before anything below can.
   if [ -z "$releases" ]; then echo "[pin-releases] no release carries an ipfs.json yet"; return 0; fi
   while read -r release; do
-    [ -n "$release" ] && [ "$(grep -c . <<<"$kept")" -lt "$KEEP" ] || continue
+    [ -n "$release" ] || continue
+    is_full=$(jq -r '.prerelease == false' <<<"$release")
+    # Past the newest KEEP, only the newest full release is still kept, for LATEST_KEY to open.
+    if [ "$(grep -c . <<<"$kept")" -ge "$KEEP" ] && { [ "$latest_full" = true ] || [ "$is_full" != true ]; }; then continue; fi
     tag=$(jq -r .tag_name <<<"$release")
     if ! safe_name "$tag"; then log "release '$tag': refused tag name"; continue; fi
     manifest_url=$(jq -r '.assets[] | select(.name == "ipfs.json") | .browser_download_url' <<<"$release")
@@ -109,22 +112,25 @@ sync () {
     cid=$(jq -r .cid <<<"$manifest")
     if keep_release "$tag" "$cid" "$manifest" "$release"; then
       kept+="$cid"$'\n'
-      if [ -z "$newest_tag" ]; then newest_tag=$tag; newest_manifest=$manifest; fi
+      # LATEST_KEY opens the newest full release kept, else the newest release kept.
+      if [ -z "$latest_tag" ] || { [ "$is_full" = true ] && [ "$latest_full" != true ]; }; then
+        latest_cid=$cid; latest_tag=$tag; latest_manifest=$manifest; latest_full=$is_full
+      fi
     elif [ $? -eq 2 ]; then
       adding+="$cid"$'\n'
     fi
   done <<<"$releases"
 
-  # Only the newest KEEP releases stay pinned. A pin this script did not name is never touched.
+  # Only the newest KEEP releases and the newest full release stay pinned. A pin this script did not name is never touched.
   while read -r cid _ name; do
     [[ ${name:-} == "$PIN_PREFIX"* ]] || continue
     if ! grep -qxF "$cid" <<<"$kept$adding"; then
       ipfs pin rm "$cid" >/dev/null
-      log "release ${name#"$PIN_PREFIX"} unpinned (ipfs://$cid): only the newest $KEEP stay pinned"
+      log "release ${name#"$PIN_PREFIX"} unpinned (ipfs://$cid): only the newest $KEEP and the newest full release stay pinned"
     fi
   done < <(ipfs pin ls --type=recursive --names)
 
-  if [ -n "${LATEST_KEY:-}" ] && [ -n "$kept" ]; then point_latest "$(head -n 1 <<<"$kept")" "$newest_tag" "$newest_manifest"; fi
+  if [ -n "${LATEST_KEY:-}" ] && [ -n "$latest_cid" ]; then point_latest "$latest_cid" "$latest_tag" "$latest_manifest"; fi
 }
 
 # The name a file of release <version> also has in the newest-release folder, with "latest" in place of the version

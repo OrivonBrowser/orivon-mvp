@@ -62,7 +62,7 @@ esac
 `
 
 interface Asset { name: string, digest?: string }
-interface Release { tag: string, draft?: boolean, assets?: Asset[], body?: string }
+interface Release { tag: string, draft?: boolean, prerelease?: boolean, assets?: Asset[], body?: string }
 
 let root: string
 let home: string
@@ -84,7 +84,7 @@ function publish (releases: Release[]): void {
   writeFileSync(join(fixtures, 'releases.json'), JSON.stringify(releases.map((release) => ({
     tag_name: release.tag,
     draft: release.draft === true,
-    prerelease: true,
+    prerelease: release.prerelease ?? true,
     body: release.body ?? '',
     assets: (release.assets ?? []).map((asset) => ({ name: asset.name, browser_download_url: `https://example.test/${asset.name}`, ...(asset.digest === undefined ? {} : { digest: asset.digest }) }))
   }))))
@@ -147,7 +147,20 @@ async function stop (child: ChildProcess): Promise<void> {
 }
 
 describe.skipIf(!onUnix)('scripts/install-linux.sh', () => {
-  it('installs the newest version, pre-releases counted, drafts and non-version tags and a release with no AppImage skipped', () => {
+  it('installs the newest full release over any newer pre-release, by version', () => {
+    publish([
+      withImage('v0.2.0-rc.1'),
+      { ...withImage('v0.1.9'), prerelease: false },
+      { ...withImage('v0.1.10'), prerelease: false },
+      withImage('v0.1.11')
+    ])
+    const { status, out } = run(['--no-launch'])
+    expect(out).toContain('Installed Orivon v0.1.10')
+    expect(status).toBe(0)
+    expect(installedVersion()).toBe('# 0.1.10')
+  })
+
+  it('installs the newest version when no release is a full one, drafts and non-version tags and a release with no AppImage skipped', () => {
     publish([
       { tag: 'pre-releases', assets: [appImageFor('9.9.9')] },
       { ...withImage('v0.0.9'), draft: true },
@@ -400,10 +413,9 @@ describe.skipIf(!onUnix)('scripts/install-linux.sh', () => {
     expect(out).toContain('No release')
   })
 
-  it('reads the release list with jq when python3 is not there', () => {
+  it('reads the release list with jq when python3 is not there, and prefers a full release there too', () => {
     const jq = spawnSync('sh', ['-c', 'command -v jq'], { encoding: 'utf8' }).stdout.trim()
     if (jq === '') return
-    publish([withImage('v0.0.8'), withImage('v0.0.10-rc.1'), withImage('v0.0.10-rc.2'), withImage('v0.0.9')])
     // A folder holding only the commands the script uses, jq among them and python3 not.
     const lean = join(root, 'lean')
     mkdirSync(lean)
@@ -414,13 +426,18 @@ describe.skipIf(!onUnix)('scripts/install-linux.sh', () => {
     symlinkSync(jq, join(lean, 'jq'))
     symlinkSync(join(toolDir, 'curl'), join(lean, 'curl'))
     const bash = spawnSync('sh', ['-c', 'command -v bash'], { encoding: 'utf8' }).stdout.trim()
-    const result = spawnSync(bash, [SCRIPT, '--no-launch'], {
-      encoding: 'utf8',
-      env: { PATH: lean, HOME: home, FIXTURES: fixtures, ORIVON_TEST_STARTED: started }
-    })
-    expect(result.stderr).not.toContain('python3')
-    expect(result.status).toBe(0)
-    expect(installedVersion()).toBe('# 0.0.10-rc.2')
+    const install = (releases: Release[]): string => {
+      publish(releases)
+      const result = spawnSync(bash, [SCRIPT, '--no-launch'], {
+        encoding: 'utf8',
+        env: { PATH: lean, HOME: home, FIXTURES: fixtures, ORIVON_TEST_STARTED: started }
+      })
+      expect(result.stderr).not.toContain('python3')
+      expect(result.status).toBe(0)
+      return installedVersion()
+    }
+    expect(install([withImage('v0.0.8'), withImage('v0.0.10-rc.1'), withImage('v0.0.10-rc.2'), withImage('v0.0.9')])).toBe('# 0.0.10-rc.2')
+    expect(install([withImage('v0.0.11-rc.1'), { ...withImage('v0.0.10'), prerelease: false }, { ...withImage('v0.0.9'), prerelease: false }])).toBe('# 0.0.10')
   })
 
   describe('the app id and the options', () => {

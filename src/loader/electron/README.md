@@ -50,6 +50,10 @@ one exception stays fail-closed: an origin already served from cache, or holding
 this session keeps a handler that denies everything, since its partition carries authority and
 must never fall through to whatever the network serves next.
 
+**The restore runs in the start's tail.** `subsystem.ts` publishes the loader in `afterReady` and calls `restorePinnedServing` in
+`afterWindow`, so the first window never waits for the apps and the gate on web pages (`../../main/startup/DESIGN.md`) opens only
+once every one is served. A caller that can run earlier than the gate and asks whether an origin is an app finds the answer no.
+
 **A restored app is a registered app from startup.** The app-tab flag
 (`src/main/shell/tab-view.ts`'s `appTabArgsFor`) and `orivon.app.manifest()` ask whether the
 broker has a manifest for the origin, and a tab's flag is fixed when the tab is built. So

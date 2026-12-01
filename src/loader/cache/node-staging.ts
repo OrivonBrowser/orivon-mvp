@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile, link, lstat, mkdir, open, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { renameOver } from './rename-over.js'
 import type { StagedCopy, StagingWriter } from './storage.js'
 
 /** Area and file names are ours alone (`randomUUID`); anything else is refused rather than joined into a path. */
@@ -116,7 +117,7 @@ export async function writeAtomically (folder: string, target: string, content: 
     const temporary = join(folder, area, 'data')
     await writeFile(temporary, content)
     await mkdir(dirname(target), { recursive: true })
-    await rename(temporary, target)
+    await renameOver(temporary, target)
   } finally {
     release(folder, area)
     await removeArea(folder, area).catch((error: unknown) => { console.error('[loader] could not remove a temporary file', folder, error) })
