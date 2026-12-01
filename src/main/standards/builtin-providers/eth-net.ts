@@ -3,7 +3,6 @@
 // asks and how the reply becomes what the module declares.
 
 import { fail } from '../../../broker/errors.js'
-import { LIGHT_CLIENT_CANNOT_ANSWER } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import { sendRefusalOf } from '../../../protocols/verifier-host/light-client/send-refusal.js'
 import type { EthNetwork, EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import { HELIOS_NAME } from '../../integrations/builtins/network-nodes.js'
@@ -137,11 +136,10 @@ export const NET_FUNCTIONS: Readonly<Record<string, EthFunction>> = {
 }
 
 /**
- * What a refusal of the host means to a page. The host names its reason in words; `invalid` is the default, a light client with no case for the method
- * may be succeeded by a provider that has a node, and a log query over a range that cannot be answered is a `limit` the page narrows, with the words that say so.
+ * What a refusal of the host means to a page. The host names its reason in words; `invalid` is the default, and a log query over a range that cannot be answered
+ * is a `limit` the page narrows, with the words that say so.
  */
 function failedRefusal (fn: string, reason: string): never {
-  if (fn === 'feeHistory') return failedWith(reason.includes(LIGHT_CLIENT_CANNOT_ANSWER) ? 'unavailable' : 'invalid')
   const words = fn === 'getLogs' ? logRefusalWords(reason) : undefined
   return words === undefined ? failedWith('invalid') : failedWith('limit', words)
 }

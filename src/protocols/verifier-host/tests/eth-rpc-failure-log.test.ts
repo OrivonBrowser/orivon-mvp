@@ -111,7 +111,7 @@ describe('the log line of a read that failed', () => {
 
   it('says nothing of a read the host refuses before it asks anyone', async () => {
     expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_sendTransaction', params: [{ to: ACCOUNT }] }, failing(new Error('unused')))).toMatchObject({ failure: 'refused' })
-    expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_feeHistory', params: ['0x4', 'latest'] }, failing(new Error('unused')))).toMatchObject({ failure: 'refused' })
+    expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_feeHistory', params: ['0x0', 'latest'] }, failing(new Error('unused')))).toMatchObject({ failure: 'refused' })
     expect(lines()).toEqual([])
   })
 

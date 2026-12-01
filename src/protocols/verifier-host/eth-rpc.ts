@@ -9,12 +9,12 @@ import type { CcipRequest, Eip1193Provider } from '../ens/resolver.js'
 import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLookups, revertData } from './lookup-following.js'
-import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
+import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
 import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, TOO_SLOW, WHOLE_RETRY_MS, namedBlocks, readLogs, rangeTooLarge } from './log-reads.js'
 import type { LogReadDeps } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import { displayEndpoint } from './light-client/endpoint-mask.js'
-import { ASK_LOGS_METHOD } from './light-client/server-ask.js'
+import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD } from './light-client/server-ask.js'
 import { serverTroublesOf } from './light-client/server-troubles.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
@@ -36,8 +36,14 @@ const BLOCK_PARAMETER: Readonly<Record<string, number>> = {
   eth_getBlockByNumber: 0, eth_getBalance: 1, eth_getTransactionCount: 1, eth_getCode: 1, eth_getStorageAt: 2, eth_call: 1, eth_estimateGas: 1, eth_getProof: 2
 }
 
-/** The methods a page may ask for that the light client has no case for (checked in Helios's `lib.ts`): refused before it is asked, because it would answer 'unavailable', which a router reads as worth retrying. */
-const UNSUPPORTED_BY_LIGHT_CLIENT: ReadonlySet<string> = new Set(['eth_feeHistory'])
+/**
+ * The methods a page may ask for that the light client has no case for (checked in Helios's `lib.ts`), and the provider method the light client answers in their place: the
+ * execution servers' own answer, which nothing checks. A fee estimate is no more than that already, as `eth_maxPriorityFeePerGas` is.
+ */
+const ASKED_OF_SERVERS: Readonly<Record<string, string>> = { eth_feeHistory: ASK_FEE_HISTORY_METHOD }
+
+/** The method to give a light client for a page's `method`. */
+const providerMethod = (method: string, source: EthSource): string => source.by === 'helios' && Object.hasOwn(ASKED_OF_SERVERS, method) ? ASKED_OF_SERVERS[method] as string : method
 
 /** A source that answers nothing, for a light client that is off. */
 export function offEthSource (reason: string): EthSource {
@@ -256,7 +262,6 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
     const refusal = ethRpcRefusal(request.method, request.params)
     if (refusal !== undefined) return refused(refusal)
     const { method } = request
-    if (source.by === 'helios' && UNSUPPORTED_BY_LIGHT_CLIENT.has(method)) return refused(`${LIGHT_CLIENT_CANNOT_ANSWER} ${method}`)
     const params = withBlock(method, request.params)
     by = answeredBy(request, source)
     if (method === 'eth_getLogs') {
@@ -267,7 +272,7 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
       if (pieces !== undefined) return pieces
     }
     if (method !== 'eth_call') {
-      result = await source.provider.request({ method, params })
+      result = await source.provider.request({ method: providerMethod(method, source), params })
     } else if (request.ccipRead === false) {
       try {
         result = await source.provider.request({ method, params })

@@ -15,7 +15,6 @@ const NAMED_BLOCKS: ReadonlySet<unknown> = new Set(['latest', 'finalized', 'safe
 
 /** The wording of the refusals a caller may act on; the built-in provider matches these rather than its own copy. */
 export const LOG_RANGE_TOO_WIDE = 'the range is wider than'
-export const LIGHT_CLIENT_CANNOT_ANSWER = 'the light client cannot answer'
 /** A range inside the span limit whose logs cannot all be checked in the call's time, and one whose logs are more than an answer holds; both end in what a caller does about them. */
 export const LOG_RANGE_TOO_SLOW = 'the logs of this range cannot be checked in time'
 export const LOG_RANGE_TOO_LARGE = 'the logs of this range are more than one answer can hold'

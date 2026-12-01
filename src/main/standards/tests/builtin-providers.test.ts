@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { EthRpcReply, HostReplies } from '../../../protocols/verifier-host/protocol.js'
-import { LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
+import { LOG_RANGE_TOO_WIDE } from '../../../protocols/verifier-host/eth-rpc-params.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
@@ -192,7 +192,6 @@ describe('ETH_NET_0_1 over the light client', () => {
     expect(provider.codes).toEqual(['ETH_NET_0_1'])
     expect(await answer('getBalance', ['not an address'], refused('eth_getBalance: address is not an address'))).toBe('invalid')
     expect(await answer('getLogs', [{ fromBlock: '0x0', toBlock: '0x1000' }], refused(`eth_getLogs: ${LOG_RANGE_TOO_WIDE} 1024 blocks`))).toBe('limit')
-    expect(await answer('feeHistory', [1, 'latest'], refused(`${LIGHT_CLIENT_CANNOT_ANSWER} eth_feeHistory`))).toBe('unavailable')
     expect(await answer('feeHistory', [1, 'pending'], refused('eth_feeHistory: the newest block is not valid'))).toBe('invalid')
     expect(await answer('estimateGas', [{ to: ADDRESS }], { ok: false, failure: 'reverted', reason: 'the call reverted', data: '0x' })).toBe('invalid')
     expect(await answer('chainId', [], { ok: false, failure: 'unavailable', reason: 'the light client is off' })).toBe('unavailable')

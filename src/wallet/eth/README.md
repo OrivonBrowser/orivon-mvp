@@ -114,9 +114,16 @@ http or https address with `//` after the scheme, or one that carries white spac
 hosts) draws a warning, and `sign-screening.ts` rates it High as it does a message written for another site, from the same test
 (`signInUriIsOnDomain`); an address on the asking host in another scheme than the site's is rated High with a warning of its own.
 
-**The network is read at most five times, and never trusted for the chain.** `prepare` reads the chain, then the nonce, the gas
+**The network is read at most six times, and never trusted for the chain.** `prepare` reads the chain, then the nonce, the gas
 estimate and the fees as the page left them open. A page naming another chain than the browser's is refused rather than signed
 for a network the person was not shown. Gas is capped at 30 000 000.
+
+**A tip the page leaves out is what an ordinary transaction paid lately, never less than the node suggests.** A node's `eth_maxPriorityFeePerGas` is the lowest tip that
+gets a transaction into a block, and a pool that is full takes no transaction that pays less than the ones it already holds, so a transaction at that tip can be signed,
+shown and refused after it. `prepare` reads `feeHistory` for the last ten blocks at the 50th percentile and takes the median of the rewards, which is the tip when it is
+more than the node's suggestion. A network that gives no fee history, or the rewards of fewer than five blocks, leaves the suggestion standing. A tip the page names is kept,
+and with it no fee history is read; a cap the page names is kept, and the tip is held under it down to the node's suggestion. The cap the page leaves out is twice the base fee
+and the tip, so the fee the sheet shows (the gas at the cap) follows the tip.
 
 **A call to Uniswap's router is read command by command, and what it cannot read it says.** The Universal Router runs a string of commands, so a headline
 that read only the first would hide the rest: `decoders/universal-router.ts` reads every command (its type is the byte's low six bits, the top bit is the
