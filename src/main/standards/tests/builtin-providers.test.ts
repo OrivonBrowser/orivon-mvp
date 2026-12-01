@@ -13,6 +13,7 @@ import { createIpfsProvider, IPFS_PROVIDER_ID } from '../builtin-providers/ipfs.
 import { createSwarmProvider, SWARM_PROVIDER_ID } from '../builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import { createConnectionLevels } from '../connection-levels.js'
+import { SEND_REFUSAL_WORDS } from '../page-words.js'
 import type { ProviderContext } from '../standard-router.js'
 
 const SITE = 'https://bisq.eth'
@@ -127,6 +128,21 @@ describe('ETH_NET_0_1 over the light client', () => {
     it('is invalid when the network refused the transaction or the host refused the request', async () => {
       expect(await answerWith({ ok: false, failure: 'rejected', reason: 'the server refused the transaction (code -32000)' })).toBe('invalid')
       expect(await answerWith(refused('eth_sendRawTransaction: the raw transaction is not valid'))).toBe('invalid')
+    })
+
+    it('says why the network refused it, in the words of the reason the host named, and in no words of a server', async () => {
+      const said = async (reason: string): Promise<string> => {
+        try {
+          await sendWith(verifierOf({ verifierEthRpc: vi.fn(async (): Promise<EthRpcReply> => ({ ok: false, failure: 'rejected', reason })) }))
+        } catch (error) {
+          return (error as { message: string }).message
+        }
+        throw new Error('the send was answered')
+      }
+      expect(await said('the server refused the transaction: underpriced (code -32000)')).toBe(SEND_REFUSAL_WORDS.underpriced)
+      expect(await said('the server refused the transaction: insufficient-funds')).toBe(SEND_REFUSAL_WORDS['insufficient-funds'])
+      expect(await said('the server refused the transaction (code -32000)')).toBe('the request was refused')
+      expect(await said('the server refused the transaction: because-it-said-so')).toBe('the request was refused')
     })
 
     it('is unavailable only when the host says nothing was sent, so no other provider can send it twice', async () => {

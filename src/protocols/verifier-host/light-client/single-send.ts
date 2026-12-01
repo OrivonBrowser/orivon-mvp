@@ -7,6 +7,8 @@ import type { Hex } from 'viem'
 import { ResolutionError } from '../../resolution/records.js'
 import type { WebFetch } from '../egress.js'
 import { problemOf } from './rpc-failover.js'
+import { classifySendRefusal, sendRefusalWords } from './send-refusal.js'
+import type { SendRefusalReason } from './send-refusal.js'
 
 export const SEND_METHOD = 'eth_sendRawTransaction'
 
@@ -21,13 +23,19 @@ const NONCE_TOO_LOW = /nonce too low|nonce is too low|oldnonce|nonce has already
 
 /**
  * Why a send did not end in a hash. `rejected`: a server answered and will not take the transaction, so sending it again
- * changes nothing. `undetermined`: it left this computer and no usable answer came back, so the network may hold it.
+ * changes nothing; `reason` is the one word of `send-refusal.ts` for why, and the message names it. `undetermined`: it left this
+ * computer and no usable answer came back, so the network may hold it.
  */
 export class SendFailure extends Error {
   override readonly name = 'SendFailure'
-  constructor (readonly outcome: 'rejected' | 'undetermined', message: string) {
+  constructor (readonly outcome: 'rejected' | 'undetermined', message: string, readonly reason?: SendRefusalReason) {
     super(message)
   }
+}
+
+/** A refusal of a server, with the word for it in the message, which is all that is kept of what the server said. */
+function refusal (reason: SendRefusalReason, code: number | undefined): SendFailure {
+  return new SendFailure('rejected', sendRefusalWords(reason, code), reason)
 }
 
 export interface SingleSend {
@@ -65,6 +73,8 @@ export function createSingleSend (endpoints: () => readonly string[], fetch: Web
       const response = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }), signal })
       if (!response.ok) {
         heard(endpoint, `answered ${String(response.status)}`)
+        // A server that is too busy to read the request has taken nothing, so the transaction can go to another.
+        if (response.status === 429) throw refusal('rate-limited', undefined)
         throw new SendFailure('undetermined', `the server answered ${String(response.status)}; the transaction may have reached the network`)
       }
       text = await response.text()
@@ -108,10 +118,10 @@ export function createSingleSend (endpoints: () => readonly string[], fetch: Web
         // The first send may have been mined before this one: the receipt tells that transaction from another that took the nonce.
         const receipt = await exchange(endpoint, 'eth_getTransactionReceipt', [hash], signal)
         if ('result' in receipt && isRecord(receipt.result)) return hash
-        if ('result' in receipt) throw new SendFailure('rejected', 'the nonce was used by another transaction')
+        if ('result' in receipt) throw refusal('nonce-used', undefined)
         throw new SendFailure('undetermined', 'the server could not say whether the transaction was mined')
       }
-      throw new SendFailure('rejected', `the server refused the transaction${sent.error.code === undefined ? '' : ` (code ${String(sent.error.code)})`}`)
+      throw refusal(classifySendRefusal(sent.error.code, sent.error.message), sent.error.code)
     }
   }
 }

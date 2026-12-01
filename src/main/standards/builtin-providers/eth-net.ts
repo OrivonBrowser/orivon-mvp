@@ -4,9 +4,10 @@
 
 import { fail } from '../../../broker/errors.js'
 import { LIGHT_CLIENT_CANNOT_ANSWER } from '../../../protocols/verifier-host/eth-rpc-params.js'
+import { sendRefusalOf } from '../../../protocols/verifier-host/light-client/send-refusal.js'
 import type { EthNetwork, EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import { HELIOS_NAME } from '../../integrations/builtins/network-nodes.js'
-import { logRefusalWords } from '../page-words.js'
+import { SEND_REFUSAL_WORDS, logRefusalWords } from '../page-words.js'
 import type { CodeProvider } from '../standard-router.js'
 import { failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
@@ -163,7 +164,8 @@ function callAnswer (reply: EthRpcReply): unknown {
 /**
  * A send's reply. The router tries the next provider when this one is `unavailable`, which for a broadcast would send the
  * transaction twice, so that code is for a reply that says nothing was sent. A send whose outcome is not known, and a host
- * that stays silent, are a `timeout`: the page reads the transaction by its hash.
+ * that stays silent, are a `timeout`: the page reads the transaction by its hash. A server's refusal is `invalid` in the words of
+ * the reason the host named, one of a closed set, so the page is told what was wrong and never what the server said.
  */
 export async function sent (ask: () => Promise<EthRpcReply>): Promise<unknown> {
   let reply: EthRpcReply
@@ -174,7 +176,11 @@ export async function sent (ask: () => Promise<EthRpcReply>): Promise<unknown> {
   }
   if (reply.ok) return NET_FUNCTIONS['sendRawTransaction']?.answer(reply.result)
   if (reply.failure === 'unavailable') return failedWith('unavailable')
-  if (reply.failure === 'refused' || reply.failure === 'rejected') return failedWith('invalid')
+  if (reply.failure === 'rejected') {
+    const reason = sendRefusalOf(reply.reason)
+    return failedWith('invalid', reason === undefined ? undefined : SEND_REFUSAL_WORDS[reason])
+  }
+  if (reply.failure === 'refused') return failedWith('invalid')
   throw fail('timeout', 'the call took too long')
 }
 

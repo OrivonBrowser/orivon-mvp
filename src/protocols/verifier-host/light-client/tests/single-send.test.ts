@@ -109,12 +109,30 @@ describe('createSingleSend', () => {
     expect(await failureOf(createSingleSend(() => [A], net.fetch).send(RAW))).toMatchObject({ outcome: 'undetermined' })
   })
 
-  it('reports an error of the server to the caller and sends nowhere else', async () => {
-    const net = network({ [A]: () => refusedWith('insufficient funds for gas * price + value', -32000), [B]: () => accepted() })
+  it('reports an error of the server to the caller as one word for why, never the server\'s own text, and sends nowhere else', async () => {
+    const net = network({ [A]: () => refusedWith('insufficient funds for gas * price + value: balance 0x0C8B0442753E888B6261Bc94a02CEFEd4c56b90c', -32000), [B]: () => accepted() })
     const error = await failureOf(createSingleSend(() => [A, B], net.fetch).send(RAW))
-    expect(error).toMatchObject({ outcome: 'rejected', message: expect.stringContaining('-32000') })
-    expect((error as Error).message).not.toMatch(/insufficient/)
+    expect(error).toMatchObject({ outcome: 'rejected', reason: 'insufficient-funds', message: 'the server refused the transaction: insufficient-funds (code -32000)' })
+    expect((error as Error).message).not.toMatch(/gas \* price|balance|0x/)
     expect(net.posts).toHaveLength(1)
+  })
+
+  it('names the reason of a refusal that is a server\'s fee or quota, and of one that no word of the list says', async () => {
+    const reasons: Array<[string, string]> = [['transaction underpriced', 'underpriced'], ['max fee per gas less than block base fee', 'fee-below-base'], ['invalid chain id for signer: have 5 want 1', 'chain-id'], ['nobody has ever said this', 'other']]
+    for (const [message, reason] of reasons) {
+      const net = network({ [A]: () => refusedWith(message) })
+      expect(await failureOf(createSingleSend(() => [A], net.fetch).send(RAW))).toMatchObject({ outcome: 'rejected', reason })
+    }
+  })
+
+  it('names a nonce that another transaction used', async () => {
+    const net = network({ [A]: (post) => post.method === 'eth_getTransactionReceipt' ? json({ result: null }) : refusedWith('nonce too low') })
+    expect(await failureOf(createSingleSend(() => [A], net.fetch).send(RAW))).toMatchObject({ outcome: 'rejected', reason: 'nonce-used', message: 'the server refused the transaction: nonce-used' })
+  })
+
+  it('reads a server too busy to answer (429) as a refusal of the server, with nothing taken', async () => {
+    const net = network({ [A]: () => new Response('slow down', { status: 429 }) })
+    expect(await failureOf(createSingleSend(() => [A], net.fetch).send(RAW))).toMatchObject({ outcome: 'rejected', reason: 'rate-limited', message: 'the server refused the transaction: rate-limited' })
   })
 
   it('reports a connection that failed, a status, and an answer that is no hash as undetermined, and sends nowhere else', async () => {

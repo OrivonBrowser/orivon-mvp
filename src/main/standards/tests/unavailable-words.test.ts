@@ -9,7 +9,8 @@ import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
 import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/ens/pay-to-words.js'
 import { KEEP_PAGE_WORDS } from '../../../protocols/verifier-host/keep-words.js'
 import { HASH_TYPE_REFUSAL_WORDS } from '../../../wallet/btc/psbt-inspect.js'
-import { pageUnavailableWords } from '../page-words.js'
+import { SEND_REFUSAL_REASONS } from '../../../protocols/verifier-host/light-client/send-refusal.js'
+import { SEND_REFUSAL_WORDS, pageInvalidWords, pageUnavailableWords } from '../page-words.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { CodeProvider } from '../standard-router.js'
 
@@ -68,5 +69,28 @@ describe('what the router tells a page of an unavailable call', () => {
     const plain = failing('plain', fail('unavailable', 'x'))
     expect(await told(words, plain)).toEqual(ROUTER_WORDS)
     expect(await told(plain, words)).toEqual({ code: 'unavailable', message: CANNOT_READ_OWNER })
+  })
+})
+
+describe('the words a page reads for a send a server refused', () => {
+  it('are one sentence for each reason, all different, and nothing else', () => {
+    expect(Object.keys(SEND_REFUSAL_WORDS).sort()).toEqual([...SEND_REFUSAL_REASONS].sort())
+    expect(new Set(Object.values(SEND_REFUSAL_WORDS)).size).toBe(SEND_REFUSAL_REASONS.length)
+    for (const words of Object.values(SEND_REFUSAL_WORDS)) expect(pageInvalidWords(fail('invalid', words))).toBe(words)
+    expect(pageInvalidWords(fail('invalid', `${SEND_REFUSAL_WORDS.underpriced} at 0xabc`))).toBeUndefined()
+    expect(pageInvalidWords(fail('invalid', 'the server at https://rpc.example said no'))).toBeUndefined()
+    expect(pageInvalidWords('not an error')).toBeUndefined()
+    expect(pageInvalidWords(undefined)).toBeUndefined()
+  })
+
+  it('are passed on by the router under the code invalid, and any other invalid gets the one wording every invalid has', async () => {
+    const words = SEND_REFUSAL_WORDS['insufficient-funds']
+    expect(await told(failing('p', fail('invalid', words)))).toEqual({ code: 'invalid', message: words })
+    expect(await told(failing('p', fail('invalid', 'the server at https://rpc.example said no')))).toEqual({ code: 'invalid', message: 'the answer does not have the declared shape' })
+  })
+
+  it('are not passed on under another code', async () => {
+    expect(await told(failing('p', fail('unavailable', SEND_REFUSAL_WORDS.underpriced)))).toEqual(ROUTER_WORDS)
+    expect(await told(failing('p', fail('limit', SEND_REFUSAL_WORDS.underpriced)))).toEqual({ code: 'limit', message: 'too many calls' })
   })
 })
