@@ -131,8 +131,9 @@ body[data-overlay='confirm-sheet'] .cs[data-panel] { display: grid; grid-templat
 body[data-overlay='confirm-sheet'] .cs[data-panel] > * { min-height: 0; }
 body[data-overlay='confirm-sheet'] .cs-top { display: flex; flex-direction: column; overflow-y: auto; }
 body[data-overlay='confirm-sheet'] .cs-top > * { flex: none; }
-/* In the band the head stays, and so do the facts' headline, pill and chips: the facts take what the head leaves (at least enough to read a
-   headline) and their rows scroll inside; a band too short for even that scrolls as a whole. */
+/* In the band the head stays, and so do the facts' headline, pill and chips: the facts take what the head leaves and their rows scroll inside; a band too short for
+   that scrolls as a whole. The floor below is the least for a strip of one headline line and a few rows: the page raises it to the strip's own lines and three lines of
+   rows when they are taller (facts-floor.ts), so a long head, headline or run of chips never leaves the rows no height. */
 body[data-overlay='confirm-sheet'] .cs-top .cs-facts { flex: 0 1 auto; min-height: 120px; margin-bottom: 8px; }
 /* The steps of a series that carries a panel follow the facts in this band, which scrolls as a whole: the totals keep their height (see the series rules below) and the steps
    are what the person scrolls to, never a box of their own inside a band. */

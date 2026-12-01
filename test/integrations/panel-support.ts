@@ -71,6 +71,25 @@ export const PANEL_SPEC: ConfirmSpec = {
   operationId: 'op-7'
 }
 
+// The tallest head a site can make the sheet draw: the origin it asks from and the origin it asks for (each the longest the sheet keeps, 300 characters, with no space to break at), the
+// longest name of the provider that scores it, a verb, a step and an operation score at theirs. With the facts below, the strip is cut to the least it keeps and the band scrolls as a whole.
+const LONG_ORIGIN = `https://${'abcdefghij'.repeat(30)}`.slice(0, 300)
+export const TALLEST_HEAD: Partial<ConfirmSpec> = {
+  asker: { kind: 'site', origin: LONG_ORIGIN, scoreLevel: 4, provider: 'P'.repeat(60) },
+  onBehalfOf: LONG_ORIGIN,
+  verb: 'v'.repeat(80),
+  step: 's'.repeat(80),
+  operationScore: { level: 3, provider: 'Q'.repeat(60) }
+}
+/** The message of facts whose own lines are as tall as the sheet keeps them: several lines of the request's box. */
+export const LONG_MESSAGE = `"${'a message the person signs and must be able to read to the end, which takes several lines of the request box. '.repeat(3)}"`
+/** A headline of the sheet's cap in length, four chips of the longest words and that message: the strip's own lines take most of what it has, and the rows are longer than the room left. */
+export const LONG_FACTS: ConfirmSpec['facts'] = {
+  headline: 'Sign a message that has a headline long enough to take several lines in the facts strip of the sheet, one after another until it reaches the cap of the sheet'.slice(0, 160),
+  rows: [{ label: 'Message', value: LONG_MESSAGE, payload: true }],
+  chips: [0, 1, 2, 3].map((at) => ({ kind: 'caution' as const, text: `Chip ${String(at)} says a good deal more than a chip does, up to the cap of the sheet`.slice(0, 64) }))
+}
+
 export interface Place { readonly x: number, readonly y: number, readonly width: number, readonly height: number }
 
 export interface WindowViews {
