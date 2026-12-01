@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asksChain, errorOfOrivon, hexOfBytes, isAddress, MAINNET, permissionsOf, planRequest, ProviderRpcError, sameAccounts, sameAddress } from '../eip1193.js'
+import { asksChain, errorOfOrivon, hexOfBytes, isAddress, MAINNET, permissionsOf, planRequest, ProviderRpcError, sameAccounts, sameAddress, transactionRejected } from '../eip1193.js'
 import { readResult } from '../eip1193-reads.js'
 import type { EthereumPlan } from '../eip1193.js'
 
@@ -180,6 +180,11 @@ describe('helpers', () => {
     expect(errorOfOrivon('limit').code).toBe(-32005)
     expect(errorOfOrivon('timeout').code).toBe(-32603)
     expect(errorOfOrivon('anything else').code).toBe(-32603)
+  })
+
+  it('names a transaction the network refused with EIP-1474\'s -32003, which is no invalid parameter', () => {
+    expect(transactionRejected()).toMatchObject({ code: -32003, message: 'Transaction rejected.' })
+    expect(transactionRejected('its fee is too low')).toMatchObject({ code: -32003, message: 'Transaction rejected: its fee is too low.' })
   })
 })
 

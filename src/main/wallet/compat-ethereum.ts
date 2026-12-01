@@ -5,12 +5,12 @@ import { isOrivonErrorLike } from '../../broker/errors.js'
 import type { CompatTools, CompatHandler, CompatWaiter } from '../../broker/transport/control-ctx.js'
 import type { CompatReply } from '../../broker/transport/compat-validation.js'
 import {
-  MAINNET, ProviderRpcError, asksChain, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, invalidParams, isAddress, permissionsOf, planRequest, sameAddress, unauthorized, unknownCallsId, unsupportedMethod, userRejected
+  MAINNET, ProviderRpcError, asksChain, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, invalidParams, isAddress, permissionsOf, planRequest, sameAddress, transactionRejected, unauthorized, unknownCallsId, unsupportedMethod, userRejected
 } from '../../wallet/compat/eip1193.js'
 import { readResult } from '../../wallet/compat/eip1193-reads.js'
 import { callsIdOf, callsStatusOf, includedSteps, seriesIdOf } from '../../wallet/compat/eip5792.js'
 import type { EthereumPlan } from '../../wallet/compat/eip1193.js'
-import { pageLimitWords } from '../standards/page-words.js'
+import { pageInvalidWords, pageLimitWords } from '../standards/page-words.js'
 import type { CompatEvents } from './compat-events.js'
 import { pageKeyOf } from './compat-page.js'
 import { sendOutcomeOf, siteNonces } from './site-nonces.js'
@@ -194,7 +194,10 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
     return bytes
   }
 
-  /** Sends the signed bytes once and tells the nonces how it ended. */
+  /**
+   * Sends the signed bytes once and tells the nonces how it ended. A refusal of the network is the page's `-32003`, "Transaction rejected", with the words that say why when the
+   * router passed them on: the transaction was well formed, which `-32602` says it was not.
+   */
   async function broadcast (tools: CompatTools, from: string, raw: Uint8Array): Promise<string> {
     const nonces = deps.nonces ?? siteNonces
     let hash: unknown
@@ -202,7 +205,7 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
       hash = await tools.call(NETWORK, 'sendRawTransaction', [raw])
     } catch (error) {
       nonces.sent(from, raw, sendOutcomeOf(error))
-      throw error
+      throw isOrivonErrorLike(error) && error.code === 'invalid' ? transactionRejected(pageInvalidWords(error)) : error
     }
     if (typeof hash !== 'string') {
       nonces.sent(from, raw, 'unknown')

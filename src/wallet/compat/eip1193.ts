@@ -23,6 +23,8 @@ export const unrecognizedChain = (): ProviderRpcError => new ProviderRpcError(49
 export const methodNotFound = (): ProviderRpcError => new ProviderRpcError(-32601, 'The method does not exist or is not available.')
 export const invalidParams = (words: string): ProviderRpcError => new ProviderRpcError(-32602, words)
 export const internalError = (): ProviderRpcError => new ProviderRpcError(-32603, 'Internal error')
+/** EIP-1474's "Transaction rejected": the network refused a transaction that was signed. `words` say what was wrong, and are a closed sentence the browser wrote, never a server's text. */
+export const transactionRejected = (words?: string): ProviderRpcError => new ProviderRpcError(-32003, words === undefined ? 'Transaction rejected.' : `Transaction rejected: ${words}.`)
 export const requestLimit = (): ProviderRpcError => new ProviderRpcError(-32005, 'Too many requests.')
 
 // The errors EIP-5792 adds for a batch of calls. Their words never carry what the page wrote.
