@@ -147,21 +147,22 @@ under "On IPFS", which the workflow writes, and in the `ipfs.json` attached to i
   `manifest`, using Kubo at a pinned version and checksum, in a job with a read-only token. It
   only hashes: nothing is uploaded to IPFS from CI.
 - **A pinning node** runs `pin-releases.sh sync` on a timer. It reads the public releases list,
-  downloads the files of the newest three releases, checks each against its SHA-256, adds them
+  downloads the files of the newest three releases and of the newest full release, checks each against its SHA-256, adds them
   with the same flags, and refuses a release whose files add up to any other CID. An add that
   does not finish (Kubo's client gives up, the connection drops) proves nothing about the files:
   the release is tried again on the next run, and a pin Kubo makes meanwhile is kept. It pins what
   it keeps as `orivon-release-<tag>` and unpins the older releases it pinned; a pin without that
-  name is never touched. With `LATEST_KEY` set it also points that IPNS key at the newest release
-  it keeps, so one `ipns://` address, and a `.eth` name whose contenthash is that address, always
-  opens the newest release; each release's own CID stays in its description. That address opens
+  name is never touched. With `LATEST_KEY` set it also points that IPNS key at the newest full release
+  it keeps (a release not marked pre-release on GitHub; the newest release when it keeps none), so one
+  `ipns://` address, and a `.eth` name whose contenthash is that address, always opens the newest full
+  release, the one the update check offers; each release's own CID stays in its description. That address opens
   the release's files, the same blocks, plus an `index.html` that starts the download of the
   package for the visitor's system (the `.exe` on Windows, the Apple silicon or Intel `.dmg` on
   macOS, the `.deb` on Linux) and lists every file; on a phone, an unknown system or without
   JavaScript it is only the list. The page asks search engines not to index it. Each file is also
   there under its name with `latest` in place of the version (`Orivon-Setup-latest-x64.exe`,
   `Orivon-latest-arm64.dmg`, `orivon_latest_amd64.deb`, and so on), the same blocks again, so a link
-  to it opens the newest release whatever its version; the page lists only the real names. The
+  to it opens the newest full release whatever its version; the page lists only the real names. The
   release's `ipfs.json` is there too, with the SHA-256 of each file and the release's CID. The
   pinner composes that folder in the node's MFS and pins it as `orivon-latest-release`, so its
   CID differs from the release's.
@@ -198,7 +199,7 @@ unpinned, and each move of the latest key. `ipfs key gen --type=ed25519 latest-r
 once. A refused release is not downloaded again until its `ipfs.json` names another CID.
 
 **Filebase holds the live versions only.** `scripts/filebase-sync.mjs`, run from a timer on the pinning
-node, pins on Filebase the version each IPNS key of the node's Kubo points at (the newest release is
+node, pins on Filebase the version each IPNS key of the node's Kubo points at (the newest full release is
 among them, through the `latest-release` key's start page), the CIDs in a keep file, and the live pins
 of the DecentraWiki relay, and unpins everything else once it is two hours old: the version a key
 moved past, the per-file pins a folder upload leaves behind, the releases that are no longer the newest.
@@ -758,8 +759,8 @@ installs the newest published release through it.
 **Linux one-line install.** `scripts/install-linux.sh`, run as
 `curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-linux.sh | bash`
 (or `bash -s <id>` with an app id), installs or updates Orivon for the person alone, with no sudo, on
-x86_64, from the release's AppImage unpacked once. It reads the newest releases from GitHub's API and takes the highest version, pre-releases
-counted, drafts and tags that are not versions (`pre-releases`) skipped, and a release whose AppImage is not
+x86_64, from the release's AppImage unpacked once. It reads the newest releases from GitHub's API and takes the full release with the highest
+version, else the pre-release with the highest version, drafts and tags that are not versions (`pre-releases`) skipped, and a release whose AppImage is not
 attached yet passed over. It downloads that `Orivon-<version>-x86_64.AppImage`, compares its SHA-256 with the digest
 GitHub reports for the asset, and refuses a mismatch or a missing digest before it installs anything. Then it
 unpacks the AppImage with its own `--appimage-extract` (no FUSE is involved) and writes, under the home folder only:
