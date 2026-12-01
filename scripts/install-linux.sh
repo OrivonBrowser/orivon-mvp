@@ -51,8 +51,9 @@ EOF
 }
 
 # Prints the tag, the download URL and the digest ("sha256:<hex>") of the release to install, one per line:
-# the release with the highest version that is not a draft and has an x86_64 AppImage. A release published but
-# not yet carrying its packages is skipped; one whose AppImage has no digest is picked and refused later.
+# of the releases that are not drafts and have an x86_64 AppImage, the full release with the highest version,
+# else the pre-release with the highest version. A release published but not yet carrying its packages is
+# skipped; one whose AppImage has no digest is picked and refused later.
 pick_with_python () {
   local code
   # The list reaches Python on stdin: one command-line argument is capped at 128 KiB on Linux, and GitHub's list is larger.
@@ -73,9 +74,11 @@ for release in releases if isinstance(releases, list) else []:
     if asset is None:
         continue
     pre = match.group(4)
-    # A release ranks above its own pre-releases; numbers rank below words inside a pre-release.
+    # A full release on GitHub ranks above every pre-release; then a release ranks above its own pre-releases,
+    # and numbers rank below words inside a pre-release.
     ids = [] if pre is None else [(0, int(i), "") if i.isdigit() else (1, 0, i) for i in pre.split(".")]
-    key = (int(match.group(1)), int(match.group(2)), int(match.group(3)), 1 if pre is None else 0, ids)
+    full = 1 if release.get("prerelease") is False else 0
+    key = (full, int(match.group(1)), int(match.group(2)), int(match.group(3)), 1 if pre is None else 0, ids)
     if best is None or key > best[0]:
         best = (key, release["tag_name"], asset.get("browser_download_url", ""), str(asset.get("digest") or ""))
 if best:
@@ -95,7 +98,7 @@ pick_with_jq () {
       | ($r.assets // [] | map(select(.name | test("^Orivon-.*-x86_64\\.AppImage$"))) | first) as $a
       | select($a != null)
       | { tag: $r.tag_name, url: $a.browser_download_url, digest: ($a.digest // ""),
-          key: [ ($v.m | tonumber), ($v.n | tonumber), ($v.p | tonumber),
+          key: [ (if $r.prerelease == false then 1 else 0 end), ($v.m | tonumber), ($v.n | tonumber), ($v.p | tonumber),
                  (if $v.pre == null then 1 else 0 end),
                  (($v.pre // "") | if . == "" then [] else split(".") | map(if test("^[0-9]+$") then [0, tonumber] else [1, .] end) end) ] } ]
     | sort_by(.key) | last // empty | [.tag, .url, .digest] | .[]'
