@@ -10,7 +10,7 @@ import {
 import { readResult } from '../../wallet/compat/eip1193-reads.js'
 import { callsIdOf, callsStatusOf, includedSteps, seriesIdOf } from '../../wallet/compat/eip5792.js'
 import type { EthereumPlan } from '../../wallet/compat/eip1193.js'
-import { pageInvalidWords, pageLimitWords } from '../standards/page-words.js'
+import { NOT_YET_WORDS, pageInvalidWords, pageLimitWords, pageUnavailableWords } from '../standards/page-words.js'
 import type { CompatEvents } from './compat-events.js'
 import { pageKeyOf } from './compat-page.js'
 import { sendOutcomeOf, siteNonces } from './site-nonces.js'
@@ -104,6 +104,11 @@ function spansTooMany (args: readonly unknown[]): boolean {
   const from = number(fromBlock)
   const to = number(toBlock)
   return from !== undefined && to !== undefined && to - from + 1 > MAX_LOG_SPAN
+}
+
+/** Whether the provider said that the transaction a read names is in no block it has checked yet: for a node that is a transaction it has not seen, which a page that waits for it reads again. */
+function isNotYet (error: unknown, plan: Extract<EthereumPlan, { kind: 'read' }>): boolean {
+  return (plan.fn === 'getTransactionReceipt' || plan.fn === 'getTransaction') && isOrivonErrorLike(error) && error.code === 'unavailable' && pageUnavailableWords(error) === NOT_YET_WORDS
 }
 
 /** A refusal of a read: the connection was taken back under it (4100), or a log query is over what can be answered, which the page narrows (-32005, with the words that say so). */
@@ -223,6 +228,7 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
     try {
       return readResult(plan.shape, await tools.call(READS, plan.fn, plan.args))
     } catch (error) {
+      if (isNotYet(error, plan)) return readResult(plan.shape, null)
       throw readFailure(error, plan)
     }
   }

@@ -13,7 +13,7 @@ import { createIpfsProvider, IPFS_PROVIDER_ID } from '../builtin-providers/ipfs.
 import { createSwarmProvider, SWARM_PROVIDER_ID } from '../builtin-providers/swarm.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
 import { createConnectionLevels } from '../connection-levels.js'
-import { SEND_REFUSAL_WORDS } from '../page-words.js'
+import { NOT_YET_WORDS, SEND_REFUSAL_WORDS } from '../page-words.js'
 import type { ProviderContext } from '../standard-router.js'
 
 const SITE = 'https://bisq.eth'
@@ -197,6 +197,30 @@ describe('ETH_NET_0_1 over the light client', () => {
     expect(await answer('chainId', [], { ok: false, failure: 'unavailable', reason: 'the light client is off' })).toBe('unavailable')
     expect(await answer('chainId', [], { ok: false, failure: 'unverifiable', reason: 'the proof failed' })).toBe('unavailable')
     expect(await answer('chainId', [], { ok: false, failure: 'reverted', reason: 'x', data: '0x' })).toBe('unavailable')
+  })
+
+  it('tells a read of a transaction or its receipt that no block the light client follows holds yet in the words a page reads as "not there yet", and every other failure in the plain ones', async () => {
+    const unavailable = (reason: string): EthRpcReply => ({ ok: false, failure: 'unavailable', reason })
+    const outcome = async (fn: string, reply: EthRpcReply): Promise<string> => {
+      const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => reply) })
+      try {
+        await createEthNetProvider(verifier, env).call('ETH_NET_0_1', fn, [HASH], ctx)
+        return 'resolved'
+      } catch (error) {
+        const { code, message } = error as { code?: string, message?: string }
+        return `${String(code)}: ${String(message)}`
+      }
+    }
+    const plain = 'unavailable: no provider can answer this call now'
+    for (const [fn, reason] of [
+      ['getTransactionReceipt', 'receipt not found'], ['getTransaction', 'block not found'],
+      ['getTransactionReceipt', 'block 9 is outside EIP-2935 ring buffer range (latest: 8, buffer size: 8191)'], ['getTransaction', 'block 9 is outside EIP-2935 ring buffer range (latest: 8, buffer size: 8191)']
+    ] as const) expect(await outcome(fn, unavailable(reason)), `${fn}: ${reason}`).toBe(`unavailable: ${NOT_YET_WORDS}`)
+    // The same words from a read of anything else, a block too old to prove, and a light client that is off say nothing of a transaction yet to come.
+    expect(await outcome('getBalance', unavailable('receipt not found'))).toBe(plain)
+    expect(await outcome('getTransactionReceipt', unavailable('block 1 is outside EIP-2935 ring buffer range (latest: 9000, buffer size: 8191)'))).toBe(plain)
+    expect(await outcome('getTransactionReceipt', unavailable('the light client is off'))).toBe(plain)
+    expect(await outcome('getTransactionReceipt', { ok: false, failure: 'unverifiable', reason: 'receipt not found' })).toBe(plain)
   })
 
   it('refuses an answer that is not what the module says, as invalid', async () => {

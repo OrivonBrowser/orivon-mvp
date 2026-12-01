@@ -3,10 +3,11 @@
 // asks and how the reply becomes what the module declares.
 
 import { fail } from '../../../broker/errors.js'
+import { notYetInABlock } from '../../../protocols/verifier-host/light-client/helios-errors.js'
 import { sendRefusalOf } from '../../../protocols/verifier-host/light-client/send-refusal.js'
 import type { EthNetwork, EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import { HELIOS_NAME } from '../../integrations/builtins/network-nodes.js'
-import { SEND_REFUSAL_WORDS, logRefusalWords } from '../page-words.js'
+import { NOT_YET_WORDS, SEND_REFUSAL_WORDS, logRefusalWords } from '../page-words.js'
 import type { CodeProvider } from '../standard-router.js'
 import { failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
@@ -147,6 +148,8 @@ function failedRefusal (fn: string, reason: string): never {
 export function failedAs (fn: string, reply: Extract<EthRpcReply, { ok: false }>): never {
   // A gas estimate that reverts is how a page learns the transaction would fail: the page's own transaction, not a provider's absence.
   if (fn === 'estimateGas' && reply.failure === 'reverted') return failedWith('invalid')
+  // A transaction no followed block holds yet stays an `unavailable` for every internal caller, which tells it from one that is gone (a payment waits on it); a page is given the words, and the shim answers it `null`.
+  if ((fn === 'getTransactionReceipt' || fn === 'getTransaction') && reply.failure === 'unavailable' && notYetInABlock(reply.reason)) return failedWith('unavailable', NOT_YET_WORDS)
   return reply.failure === 'refused' ? failedRefusal(fn, reply.reason) : failedWith('unavailable')
 }
 
