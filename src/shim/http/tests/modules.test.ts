@@ -106,6 +106,16 @@ describe('http/http.ts', () => {
     }
   })
 
+  // `ws` takes a native masking path when `http.websocketMask` is there: a member the Node this shim reports
+  // does not have must read `undefined`, as on that Node, never a stand-in a masked frame would call.
+  it('reads undefined for websocketMask and websocketUnmask on the default export, the members a library tests for before using', async () => {
+    installFakeOrivon()
+    const http = (await import('../http.js')).default as unknown as Record<string, unknown>
+    expect(http.websocketMask).toBeUndefined()
+    expect(http.websocketUnmask).toBeUndefined()
+    expect(typeof http.setMaxIdleHTTPParsers).toBe('function')
+  })
+
   it('exports an Agent that can be constructed and subclassed, and a globalAgent that is one', async () => {
     installFakeOrivon()
     const http = await import('../http.js')
