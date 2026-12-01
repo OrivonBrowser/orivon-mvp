@@ -82,7 +82,7 @@ export function mountSetup ({ root, flow, scanner }) {
       joins: `This device is already paired as ${preview.label}. Adding this code gives it these keys too:`,
       known: `${preview.label} is already paired with every key in this code. There is nothing new to add.`
     }[preview.kind])
-    setText(checkSkipped, preview.skipped === 0 ? '' : `${String(preview.skipped)} ${preview.skipped === 1 ? 'key' : 'keys'} in the code, of other coins, ${preview.skipped === 1 ? 'is' : 'are'} not used.`)
+    setText(checkSkipped, preview.skipped === 0 ? '' : `${String(preview.skipped)} other ${preview.skipped === 1 ? 'key' : 'keys'} in the code ${preview.skipped === 1 ? 'is' : 'are'} not used.`)
     setShown(addButton, preview.kind !== 'known')
   }
 

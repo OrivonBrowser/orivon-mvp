@@ -49,9 +49,15 @@ function previewStoreOf (storage) {
 
 const wordsOf = (error) => (error instanceof PairingError || error instanceof StoreError ? error.message : UNUSABLE)
 
+/** What the problem report is told of a refused code: the rule and the path it was about, in a word. A path is no secret; a key never goes here. */
+const reportOf = (error) => {
+  if (!(error instanceof PairingError || error instanceof StoreError)) return 'unreadable'
+  return typeof error.path === 'string' ? `${error.code} at ${error.path}` : error.code
+}
+
 /**
  * @param {{ storage: { getItem: (key: string) => string | null, setItem: (key: string, value: string) => void }, makeDecoder?: typeof createDecoder, note?: (reason: string, detail: string) => void }} deps
- * `note` is the problem report's hook: it hears of a camera that did not start.
+ * `note` is the problem report's hook: it hears of a camera that did not start and of a code that was refused, with the rule and the path.
  */
 export function createSetupFlow ({ storage, makeDecoder = createDecoder, note = () => {} }) {
   const store = accountStore(storage)
@@ -187,6 +193,7 @@ export function createSetupFlow ({ storage, makeDecoder = createDecoder, note = 
         set({ step: 'check', camera: 'off', problem: null, progress: 1, notice: null, preview })
       } catch (error) {
         // The code was whole but is not one to keep: say why, and read the next one.
+        note('pairing-refused', reportOf(error))
         startReading()
         set({ progress: 0, notice: { kind: 'refused', text: wordsOf(error) } })
       }
@@ -201,6 +208,7 @@ export function createSetupFlow ({ storage, makeDecoder = createDecoder, note = 
       try {
         result = store.add(pairing)
       } catch (error) {
+        note('pairing-refused', reportOf(error))
         set({ notice: { kind: 'refused', text: wordsOf(error) } })
         return false
       }

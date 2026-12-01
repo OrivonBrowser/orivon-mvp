@@ -1,11 +1,14 @@
 // What a signing device shows to connect, read into one shape: the device's fingerprint, what it calls itself, and the extended public
 // keys the Account can serve. Three codes carry them: `crypto-hdkey` (one key), `crypto-account` (a fingerprint and an output descriptor
 // per key) and `crypto-multi-accounts` (a fingerprint and several keys). A code that holds a private key, or a key that does not say
-// whose it is or where it comes from, is refused whole; a key of another coin or another shape is left out and listed in `skipped`.
+// whose it is or where it comes from, is refused whole; a key of another coin or another shape is left out and listed in `skipped`. A key
+// that goes on from another key of the same code by unhardened steps is held to that key, not to its own depth: it must be what the other
+// key derives, or the code is refused, and when it is, it adds nothing and is left out as `derived-from-another-key`.
 
 import { bytesToHex, secp256k1 } from '../vendor/bitcoin.js'
 import { CryptoHDKey, CryptoMultiAccounts, DataItem, extend } from '../vendor/ur.js'
 import { ECDSA, kindOf, pathText, servedUnder } from './key-list.js'
+import { deriveFrom } from './keys.js'
 // Loading the codec registers the CBOR tags a pairing code uses that the registry predates.
 import './ur-codec.js'
 
@@ -22,11 +25,15 @@ const OUTPUT_TAG = 308
 const SCRIPT_OF = { pkh: ['pkh'], 'sh(wpkh)': ['sh', 'wpkh'], wpkh: ['wpkh'], tr: ['tr'] }
 
 export class PairingError extends Error {
-  /** @param {string} code a word for the test; `message` is for the person */
-  constructor (code, message) {
+  /**
+   * @param {string} code a word for the test; `message` is for the person
+   * @param {string | null} [path] the path of the key the refusal is about, for the problem report: a path is no secret, a key never goes here
+   */
+  constructor (code, message, path = null) {
     super(message)
     this.name = 'PairingError'
     this.code = code
+    this.path = path
   }
 }
 
@@ -99,7 +106,7 @@ function originPath (hd) {
   return components.map((step) => ({ index: step.getIndex(), hardened: step.isHardened() }))
 }
 
-/** The key as a record the store keeps, or a refusal. `fingerprint` is the device's, already settled. */
+/** The key as a record the store keeps, or a refusal that names `path`. */
 function keyRecord (hd, path, kind) {
   const key = hd.getKey()
   const chainCode = hd.getChainCode()
@@ -108,9 +115,9 @@ function keyRecord (hd, path, kind) {
     if (key.length !== 33) throw new Error('not a compressed key')
     secp256k1.ProjectivePoint.fromHex(key)
   } catch {
-    throw new PairingError('bad-key', 'A key in this code is not a valid public key')
+    throw new PairingError('bad-key', 'A key in this code is not a valid public key', path)
   }
-  if (chainCode === undefined || chainCode.length !== 32) throw new PairingError('no-chain-code', 'A key in this code has no chain code, so no address can be derived from it')
+  if (chainCode === undefined || chainCode.length !== 32) throw new PairingError('no-chain-code', 'A key in this code has no chain code, so no address can be derived from it', path)
   return { path, publicKey: bytesToHex(key), chainCode: bytesToHex(chainCode), kind }
 }
 
@@ -132,6 +139,11 @@ export function readPairing (code) {
   }
 }
 
+/** Whether the key at `segments` goes on from the key at `above` by unhardened steps only, the one case where one is derived from the other. */
+const goesOn = (segments, above) => above.length < segments.length &&
+  above.every((step, at) => step.index === segments[at].index && step.hardened === segments[at].hardened) &&
+  segments.slice(above.length).every((step) => !step.hardened)
+
 function pairingOf (found) {
   if (!found.entries.every(({ hd }) => hd.getKey() instanceof Uint8Array)) throw new PairingError('unreadable', 'This code could not be read as a device to connect')
   for (const { hd } of found.entries) {
@@ -143,8 +155,8 @@ function pairingOf (found) {
   const fingerprint = found.fingerprint ?? owns.find((own) => own !== undefined)
   if (fingerprint === undefined) throw new PairingError('no-fingerprint', 'This code does not say which device it comes from')
   if (owns.some((own) => own !== undefined && own !== fingerprint)) throw new PairingError('fingerprint-mismatch', 'The keys in this code do not all come from one device')
-  const keys = new Map()
   const skipped = [...found.skipped]
+  const usable = []
   for (const { hd, scripts } of found.entries) {
     const segments = originPath(hd)
     if (segments === null) {
@@ -161,20 +173,36 @@ function pairingOf (found) {
       skipped.push({ path, reason: 'script-not-served' })
       continue
     }
+    usable.push({ hd, path, segments, kind })
+  }
+  // A key goes after every key it goes on from, so that each is held to the one that holds it.
+  usable.sort((a, b) => a.segments.length - b.segments.length)
+  const keys = new Map()
+  for (const { hd, path, segments, kind } of usable) {
+    const above = [...keys.values()].find((held) => goesOn(segments, held.segments))
+    if (above !== undefined) {
+      // Its own depth is not read: a device may declare the depth of the key it was derived from. What it must be is what that key derives.
+      const derived = deriveFrom(above.record, path)
+      if (derived === null || bytesToHex(derived.publicKey) !== bytesToHex(hd.getKey())) {
+        throw new PairingError('conflict', "A key in this code is not what the key it comes from gives: the device's code is not trusted", path)
+      }
+      if (!skipped.some((skip) => skip.path === path)) skipped.push({ path, reason: 'derived-from-another-key' })
+      continue
+    }
     // Only a key the Account will use is held to its own words: other coins' keys carry depths of their own conventions.
     const depth = hd.getOrigin().getDepth()
-    if (depth !== undefined && depth !== segments.length) throw new PairingError('depth-mismatch', "A key in this code has a depth that does not match its path: the device's code is not trusted")
+    if (depth !== undefined && depth !== segments.length) throw new PairingError('depth-mismatch', "A key in this code has a depth that does not match its path: the device's code is not trusted", path)
     const record = keyRecord(hd, path, kind)
     const same = keys.get(path)
-    if (same !== undefined && (same.publicKey !== record.publicKey || same.chainCode !== record.chainCode)) throw new PairingError('conflict', 'This code gives two different keys for one path')
-    keys.set(path, record)
+    if (same !== undefined && (same.record.publicKey !== record.publicKey || same.record.chainCode !== record.chainCode)) throw new PairingError('conflict', 'This code gives two different keys for one path', path)
+    keys.set(path, { record, segments })
   }
   if (keys.size === 0) throw new PairingError('no-usable-keys', 'This device shared no key the QR Wallet can use')
   const { name, firmware } = found.device
   return {
     fingerprint,
     device: { name: name ?? DEFAULT_NAME, ...(firmware === undefined ? {} : { firmware }) },
-    keys: [...keys.values()].sort((a, b) => (a.path < b.path ? -1 : 1)),
+    keys: [...keys.values()].map(({ record }) => record).sort((a, b) => (a.path < b.path ? -1 : 1)),
     skipped
   }
 }
