@@ -17,6 +17,10 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+### Fixed
+
+- **An installed app updates on Windows while a page of the earlier build is still loading its files.** Windows refuses to replace a file a page still holds open, so the update failed with `EPERM: operation not permitted, rename`; the loader now tries each such rename again for up to 15 s, on Windows only.
+
 ## [0.1.1] - 2026-11-28
 
 Release, published 2026-11-28. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.1.1).
