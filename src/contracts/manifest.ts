@@ -134,6 +134,9 @@ export interface Manifest {
   readonly crossOriginIsolated?: true
   /** The one ENS name or DNS host the app calls home, in URL host spelling; a judged score counts only there (ADR-0056). */
   readonly domain?: string
+  /** Other ENS names or DNS hosts, in URL host spelling, serving this same content: 15 at most, only with `domain`, none repeating it or another.
+   * Not a home (installs, updates, grants and storage stay with `domain`, a judged score counts only there, ADR-0056); a Web3 Score provider reads them to check and judge (ADR-0118). */
+  readonly otherDomains?: readonly string[]
   /** Where a person reports a problem with this app, on the publisher's own tracker: one absolute `https:` URL (ADR-0096). */
   readonly support?: { readonly issues: string }
 }
