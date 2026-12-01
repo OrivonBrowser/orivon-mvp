@@ -22,8 +22,9 @@ import { askInWindow, updatePlace } from './update-window.js'
 // parsed from package.json at runtime: a runtime parse of a free-text git URL
 // would add a failure mode (a reformatted field silently breaking the update
 // check) for no benefit.
-// The list, not `/releases/latest`: that endpoint never answers a pre-release, and every release here is one.
-const RELEASES_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=10`
+// The list, not `/releases/latest`: that endpoint picks by date, and here the version decides (./newest-release.ts).
+// Thirty, so the pre-releases published since the last full release do not push it off the page.
+const RELEASES_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=30`
 const FETCH_TIMEOUT_MS = 10_000
 
 const statePath = (app: App): string => join(app.getPath('userData'), 'update-check-state.json')

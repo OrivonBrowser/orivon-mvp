@@ -17,6 +17,10 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+### Changed
+
+- **The update check offers only full releases**: a pre-release no longer raises the question under the address bar, the Settings > About row or the new-tab "Update Orivon" button.
+
 ## [0.1.1] - 2026-11-28
 
 Release, published 2026-11-28. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.1.1).

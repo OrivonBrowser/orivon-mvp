@@ -758,7 +758,7 @@ installs the newest published release through it.
 **Linux one-line install.** `scripts/install-linux.sh`, run as
 `curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-linux.sh | bash`
 (or `bash -s <id>` with an app id), installs or updates Orivon for the person alone, with no sudo, on
-x86_64, from the release's AppImage unpacked once. It reads the newest releases from GitHub's API the way the update check does: the highest version, pre-releases
+x86_64, from the release's AppImage unpacked once. It reads the newest releases from GitHub's API and takes the highest version, pre-releases
 counted, drafts and tags that are not versions (`pre-releases`) skipped, and a release whose AppImage is not
 attached yet passed over. It downloads that `Orivon-<version>-x86_64.AppImage`, compares its SHA-256 with the digest
 GitHub reports for the asset, and refuses a mismatch or a missing digest before it installs anything. Then it
