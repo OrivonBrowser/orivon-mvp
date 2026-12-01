@@ -44,7 +44,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] ends the website\'s 
       })
       const running = app
       await stubNativeDialogs(running)
-      await watchEnds(running)
+      await watchEnds(running, origin)
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
@@ -102,7 +102,7 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab car
       })
       const running = app
       await stubNativeDialogs(running)
-      await watchEnds(running)
+      await watchEnds(running, origin)
       const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
       if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
@@ -142,12 +142,14 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab car
       const start = timeline[0]?.at ?? 0
       const windows = await windowsOf(running, after.map((page) => page.id))
       console.log(`[measured] the other window's tab was #${String(other?.id)}, the entering tab #${String(entering?.id)}; the app's pages are in windows ${JSON.stringify(windows)}; timeline from the first end:\n${timeline.map((entry) => `  +${String(entry.at - start)} ms #${String(entry.id)} ${entry.what} ${entry.url ?? ''}${entry.stack === undefined ? '' : `\n      ${entry.stack.join('\n      ')}`}`).join('\n')}`)
-      const span = (seen: { looks: number, firstAt: number, lastAt: number }): { looks: number, from: number, to: number } => ({ looks: seen.looks, from: seen.firstAt - start, to: seen.lastAt - start })
-      const secondWindow = Math.max(...Object.values(windows))
-      const cover = looks.covered[secondWindow]
-      console.log(`[measured] looks ${String(looks.looks)}; sad-tab card open at ${String(looks.card)}; crashed at ${JSON.stringify(Object.fromEntries(Object.entries(looks.crashed).map(([id, seen]) => [`#${id}`, span(seen)])))}, of which with no cover on screen ${JSON.stringify(looks.bare)}; cover on screen, by window ${JSON.stringify(Object.fromEntries(Object.entries(looks.covered).map(([id, seen]) => [id, { ...span(seen), longestGap: seen.longestGap }])))}`)
-      check(`a cover was on screen in the other window from before its tab's renderer was ended (first look at ${String(cover === undefined ? 'never' : cover.firstAt - start)} ms from the end)`, cover !== undefined && cover.firstAt - start <= 25)
-      check(`the other window's tab, with no renderer, was never on screen with nothing over it (${JSON.stringify(looks.bare)})`, (looks.bare[other?.id ?? -1] ?? 0) === 0)
+      const waited = Object.entries(looks.waiting)
+      console.log(`[measured] looks ${String(looks.looks)}; sad-tab card open at ${String(looks.card)}; crashed at ${JSON.stringify(looks.crashed)}; windows that lost a renderer, in ms from the first end: ${JSON.stringify(Object.fromEntries(waited.map(([id, seen]) => [id, { ...seen, endedAt: seen.endedAt - start, bareFirstAt: seen.bareFirstAt === undefined ? undefined : seen.bareFirstAt - start, bareLastAt: seen.bareLastAt === undefined ? undefined : seen.bareLastAt - start, readyAt: seen.readyAt === undefined ? undefined : seen.readyAt - start }])))}`)
+      const [lost, ...rest] = waited
+      check(`the shell ended a renderer in one window only (${JSON.stringify(waited.map(([id]) => id))})`, lost !== undefined && rest.length === 0)
+      const waiting = lost?.[1]
+      const at = (when: number | undefined): string => when === undefined ? 'never' : String(when - start)
+      check(`from the end until the other window's tab showed the app's document, a cover was on screen at every look (${String(waiting?.looks ?? 0)} looks, ${String(waiting?.bare ?? 0)} with nothing over the tab: first at ${at(waiting?.bareFirstAt)} ms, last at ${at(waiting?.bareLastAt)} ms)`, waiting !== undefined && waiting.looks >= 4 && waiting.bare === 0)
+      check(`the other window's tab showed the app's document in the end (ready at ${at(waiting?.readyAt)} ms)`, waiting?.readyAt !== undefined)
       check(`no cover is left on screen once the app's document is ready (${String(await coverTitle(running))})`, (await coverTitle(running)) === null)
       check(`the sad-tab card was never open at any of the ${String(looks.looks)} looks (open at ${String(await cardSamples(running))})`, looks.card === 0)
       check('its grants are saved', savedGrants(userData, origin).includes('fs'))
