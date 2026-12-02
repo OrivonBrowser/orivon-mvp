@@ -99,7 +99,7 @@ it('ends the shelf with "Find more in Orivon Store", which opens the store in a 
     await card(page, 'orivon.ipfs').waitFor()
     const store = page.getByRole('link', { name: 'Find more in Orivon Store' })
     expect(await store.count()).toBe(1)
-    expect(await store.getAttribute('href')).toBe('ipfs://store.orivonstack.eth')
+    expect(await store.getAttribute('href')).toBe('ipfs://store.orivon.eth')
     expect(await page.locator('.pwo-seeall a').allTextContents()).toEqual(['See all packages', 'Find more in Orivon Store'])
     const indexAddress = page.url()
     const before = (await tabIds(chrome)).length
@@ -109,7 +109,7 @@ it('ends the shelf with "Find more in Orivon Store", which opens the store in a 
     // the descriptor): `ipfs://<name>/` once its records were found on IPFS, its own `https` URL when the source that loaded it names no scheme, and the bare name
     // while nothing was found or is known, which is what a name that does not resolve here keeps. Never a gateway, and never another host.
     let shown: unknown
-    expect(await waitFor(async () => { shown = (await activeTabInfo(chrome)).address; return /^((ipfs|https):\/\/store\.orivonstack\.eth\/|store\.orivonstack\.eth)$/.test(String(shown)) }), String(shown)).toBe(true)
+    expect(await waitFor(async () => { shown = (await activeTabInfo(chrome)).address; return /^((ipfs|https):\/\/store\.orivon\.eth\/|store\.orivon\.eth)$/.test(String(shown)) }), String(shown)).toBe(true)
     expect(page.url()).toBe(indexAddress)
   } finally {
     await closeElectron(app)

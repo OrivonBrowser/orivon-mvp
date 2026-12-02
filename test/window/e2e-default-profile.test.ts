@@ -18,7 +18,7 @@ const UBLOCK_ORIGIN_ID = 'fkgkibajhfbepljeaefdnfnegdcjomkh'
 const BAR = ['Uniswap', 'James Carnley', 'ENS Interviews', 'Web3 Compass', 'Vitalik Buterin']
 const FEATURED = [
   ['Explore', 'ipfs://explore.orivonstack.eth'],
-  ['Orivon Store', 'ipfs://store.orivonstack.eth'],
+  ['Orivon Store', 'ipfs://store.orivon.eth'],
   ['WebTorrent', 'ipfs://webtorrent.orivonstack.eth'],
   ['ASGARDEX', 'ipfs://asgardex.orivonstack.eth'],
   ['Ledger Wallet', 'ipfs://ledgerwallet.orivonstack.eth'],
