@@ -322,7 +322,7 @@ it('[app:tls-listener-never-delivers-a-failed-handshake] a client that sends gar
   })
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:tls-listener-never-delivers-a-failed-handshake] connections that say nothing fill one address\'s places and no more: the ninth from it is reset and counted, and its places free when they go', async () => {
+it('[app:tls-listener-never-delivers-a-failed-handshake] clients on this computer are not capped by address: nine connections that say nothing are all held, and a good one is served beside them', async () => {
   await withListener({ cert: server.leafCert, key: server.leafKey }, async ({ id, port }) => {
     const silent = Array.from({ length: 9 }, () => {
       const socket = netConnect({ host: '127.0.0.1', port })
@@ -331,16 +331,14 @@ it('[app:tls-listener-never-delivers-a-failed-handshake] connections that say no
       return socket
     })
     try {
-      // Eight are held for the handshake deadline: the one that is reset is the ninth, and the report counts it by its own code.
-      const report = await reportWhere(({ listeners }) => listeners.some((l) => l.port === port && l.lastErrorCode === 'ERR_TLS_TOO_MANY_PENDING'))
-      expect(report.listeners.find((l) => l.port === port)?.handshakesFailed).toBeGreaterThanOrEqual(1)
-      // The reset reaches the client a moment after the report shows it.
-      expect(await waitFor(async () => silent.filter((socket) => socket.destroyed).length === 1, CLIENT_TIMEOUT_MS), 'exactly one was reset').toBe(true)
+      // Every client here is 127.0.0.1, the address all programs on this computer share, which the per-address cap leaves
+      // out: the ninth is held like the rest. The good connection arrives after them, so a reset of one would be seen first.
+      expect(await waitFor(async () => (await dial(port, {}, 'beside the silent ones')).text === 'answer: beside the silent ones', CLIENT_TIMEOUT_MS), 'a good connection is served while nine silent ones are held').toBe(true)
+      expect(silent.filter((socket) => socket.destroyed), 'none of the silent ones was reset').toHaveLength(0)
     } finally {
       for (const socket of silent) socket.destroy()
     }
-    expect(await waitFor(async () => (await dial(port, {}, 'after the silent ones')).text === 'answer: after the silent ones', CLIENT_TIMEOUT_MS), 'a good connection is served once the places are free').toBe(true)
-    expect((await seenAtLeast(id, 1)).map((entry) => entry.received)).toContain('after the silent ones')
+    expect((await seenAtLeast(id, 1)).map((entry) => entry.received)).toContain('beside the silent ones')
   })
 }, QA_TEST_TIMEOUT_MS)
 

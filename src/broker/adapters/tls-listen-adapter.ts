@@ -19,7 +19,7 @@
 // DESIGN.md says why it is shaped so.
 
 import { constants as cryptoConstants, X509Certificate } from 'node:crypto'
-import { Socket } from 'node:net'
+import { BlockList, isIPv6, Socket } from 'node:net'
 import { createServer as createTlsServer } from 'node:tls'
 import type { Server as TlsServer, TLSSocket } from 'node:tls'
 import { LIMITS } from '../../contracts/index.js'
@@ -48,10 +48,21 @@ export const MAX_HANDSHAKES_IN_PROGRESS = 16
  * How many connections from one remote address a listener holds that are waiting for a handshake slot or running one.
  * A silent client holds its place for the whole `LIMITS.secureHandshakeMs`, so without this one address filled the
  * `LISTEN_ACCEPT_QUEUE_LIMIT` places of every other (security-model.md T11d). It does not count a connection that has
- * finished its handshake. PROVISIONAL (ADR-0120): enough for a browser's parallel connections; the many-addresses case
- * it does not close is named in T11d.
+ * finished its handshake. A loopback client is not counted: every program on this computer shares that address, so the
+ * cap would bind them all together, and the listener's own bounds still hold for them. PROVISIONAL (ADR-0120): enough
+ * for a browser's parallel connections; the many-addresses case it does not close is named in T11d.
  */
 export const MAX_PENDING_PER_ADDRESS = 8
+
+/** This computer's own addresses, which `MAX_PENDING_PER_ADDRESS` leaves out. `BlockList` matches an IPv4-mapped IPv6 address by its IPv4 rule. */
+const LOOPBACK = new BlockList()
+LOOPBACK.addSubnet('127.0.0.0', 8, 'ipv4')
+LOOPBACK.addAddress('::1', 'ipv6')
+
+function isLoopbackPeer (address: string | undefined): boolean {
+  if (address === undefined || address === '') return false
+  return LOOPBACK.check(address, isIPv6(address) ? 'ipv6' : 'ipv4')
+}
 
 /** Longest subject kept for the report: it is the app's own certificate, but a bound costs nothing. */
 const SUBJECT_CHARS = 256
@@ -62,6 +73,8 @@ export interface ListenSecureTuning {
   readonly handshakeMs?: number
   readonly maxHandshakes?: number
   readonly maxPerAddress?: number
+  /** Counts loopback clients against `maxPerAddress`, which production never does: a test has no other address to connect from. */
+  readonly capsLoopback?: boolean
   /** The deadline for opening a bundle or an encrypted key on the worker. */
   readonly credentialMs?: number
 }
@@ -243,6 +256,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
   const handshakeMs = tuning.handshakeMs ?? LIMITS.secureHandshakeMs
   const maxHandshakes = tuning.maxHandshakes ?? MAX_HANDSHAKES_IN_PROGRESS
   const maxPerAddress = tuning.maxPerAddress ?? MAX_PENDING_PER_ADDRESS
+  const capsLoopback = tuning.capsLoopback === true
 
   return async (ranges, signal, scope, tls) => {
     // Before the main thread loads them: what takes longer than the deadline to decrypt never reaches it.
@@ -344,7 +358,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
 
     bound.on('connection', (raw) => {
       if (accepts.ended) { resetIncoming(raw); return }
-      if (pendingFrom(raw.remoteAddress) >= maxPerAddress) {
+      if ((capsLoopback || !isLoopbackPeer(raw.remoteAddress)) && pendingFrom(raw.remoteAddress) >= maxPerAddress) {
         failed += 1
         lastErrorCode = 'ERR_TLS_TOO_MANY_PENDING'
         resetIncoming(raw)

@@ -401,8 +401,17 @@ describe('one address cannot hold a listener\'s places with connections that say
     expect(MAX_PENDING_PER_ADDRESS).toBe(8)
   })
 
+  it('does not cap clients on this computer, which all share the loopback address', async () => {
+    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 2 }))
+    const peers = Array.from({ length: 5 }, () => rawClient(listener.localPort))
+    await delay(300)
+
+    expect(peers.filter((peer) => peer.destroyed)).toHaveLength(0)
+    expect(listener.facts().handshakesFailed).toBe(0)
+  })
+
   it('resets that address\'s arrivals past the cap and counts each as a failed handshake, with a code of its own', async () => {
-    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 3 }))
+    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 3, capsLoopback: true }))
     const peers = Array.from({ length: 5 }, () => rawClient(listener.localPort))
     await delay(300)
 
@@ -411,7 +420,7 @@ describe('one address cannot hold a listener\'s places with connections that say
   })
 
   it.runIf(process.platform === 'linux')('still serves another address while the first is held at its cap', async () => {
-    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 2 }))
+    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 2, capsLoopback: true }))
     for (let silent = 0; silent < 3; silent += 1) rawClient(listener.localPort)
     await delay(200)
 
@@ -423,7 +432,7 @@ describe('one address cannot hold a listener\'s places with connections that say
   })
 
   it('does not count a connection that has finished its handshake, whether or not the app has read it yet', async () => {
-    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 2 }))
+    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 2, capsLoopback: true }))
     for (let established = 0; established < 6; established += 1) await secured(client(listener.localPort))
     await delay(100)
 
@@ -432,7 +441,7 @@ describe('one address cannot hold a listener\'s places with connections that say
   })
 
   it('frees a place when a silent connection goes away', async () => {
-    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 2 }))
+    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 2, capsLoopback: true }))
     const first = rawClient(listener.localPort)
     rawClient(listener.localPort)
     await delay(100)
