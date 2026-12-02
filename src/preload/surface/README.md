@@ -89,9 +89,7 @@ object with its own data fields, is null. The answer is read through own data de
 through a getter or the prototype chain, and a page's list of codes or groups is copied into a fresh list of strings
 (at most 64) before it crosses the bridge. A function is guarded like every other member, so a script an extension runs from its own
 files (a main-world content script, `chrome.scripting`, a web-accessible script) is refused at `use()` and at a handle's
-functions. The filter cannot tell inline code an extension runs in the page's world from the page's own, so it counts it as the page's:
-only an app's own page policy stops inline script, and on any other site an extension with access to the page can use what the page holds
-by that route (T52, `DESIGN.md`). A page-side call that is abandoned sends `use.cancel` for its pending
+functions. The filter counts inline code an extension runs in the page's world as the page's own: only an app's page policy stops it (T52, `DESIGN.md`). A page-side call that is abandoned sends `use.cancel` for its pending
 request (`control-call.ts` picks the cancel by the method's namespace); the contract gives a handle function no
 signal, so nothing abandons one from the page. The broker refuses a `use.call` or `use.stream` under an id the frame still has open
 (`../../broker/transport/README.md`), and this side never sends one: every id comes from one counter in `control-call.ts`, and an id a stream
