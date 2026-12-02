@@ -7,8 +7,14 @@
 
 import type { SecureListenOptions } from '../../contracts/index.js'
 import { isBindScope } from '../policy/bind-scope.js'
-import { SHARED_TLS_OPTIONS, sharedTlsOptionProblem } from './secure-connect-params.js'
+import { caProblem, SHARED_TLS_OPTIONS, sharedTlsOptionProblem, unknownOptionProblem } from './secure-connect-params.js'
 import type { Problem } from './secure-connect-params.js'
+
+/** The caps a listener tightens; every other one is `SECURE_CONNECT_LIMITS`'s. */
+export const SECURE_LISTEN_LIMITS = {
+  /** Every `ca` string together: these are the roots a client's certificate must chain to, which a handful of CAs fill. */
+  caTotalChars: 64 * 1024
+} as const
 
 export type SecureListenParse =
   | { readonly ok: true, readonly params: SecureListenOptions }
@@ -17,12 +23,13 @@ export type SecureListenParse =
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 
 function optionProblem (key: string, value: unknown): Problem {
+  if (key === 'ca') return caProblem(value, SECURE_LISTEN_LIMITS.caTotalChars)
   if (SHARED_TLS_OPTIONS.has(key)) return sharedTlsOptionProblem(key, value)
   switch (key) {
     case 'port': return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 65535 ? undefined : 'port must be an integer from 0 to 65535'
     case 'scope': return isBindScope(value) ? undefined : "scope must be 'local' or 'network'"
     case 'requestCert': return typeof value === 'boolean' ? undefined : 'requestCert must be a boolean'
-    default: return `unknown option '${key}'`
+    default: return unknownOptionProblem(key)
   }
 }
 

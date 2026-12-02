@@ -3,9 +3,9 @@
 // (and, for connectSecure, a TLS handshake) with the remote host, only to be
 // torn down by acquire's own capacity check.
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createBroker } from '../index.js'
-import { APP, baseDeps, manifestWith, okSecureSocket, okSocket, resolvesPublic } from './index.test-helpers.js'
+import { APP, baseDeps, manifestWith, okListenedSecureServer, okSecureSocket, okSocket, resolvesPublic } from './index.test-helpers.js'
 
 describe('an outbound dial past the socket allowance never reaches the remote host', () => {
   it('net.connect refuses the second socket with limit, and dials only once', async () => {
@@ -34,6 +34,35 @@ describe('an outbound dial past the socket allowance never reaches the remote ho
     await expect(broker.net.connectSecure(APP, { host: 'api.example.com', port: 443 })).rejects.toMatchObject({ code: 'limit' })
     expect(handshakes).toBe(1)
     await first.close()
+  })
+})
+
+describe('a listener past the socket allowance spends no work on its credentials', () => {
+  it('net.listenSecure refuses the second listener with limit before the adapter parses a key, and starts only the first', async () => {
+    const listenSecure = vi.fn(async () => okListenedSecureServer())
+    const broker = createBroker(baseDeps({ listenSecure }))
+    await broker.registerApp(APP, manifestWith({ net: { tcp: { listen: { local: ['30000-30010'] } }, concurrentSockets: 1 } }))
+    await broker.grant(APP, 'tcp.listen.local', ['30000-30010'])
+    const tls = { cert: 'CERT-PEM', key: 'KEY-PEM' }
+
+    const first = await broker.net.listenSecure(APP, { port: 30000, ...tls })
+    await expect(broker.net.listenSecure(APP, { port: 30001, ...tls })).rejects.toMatchObject({ code: 'limit' })
+    expect(listenSecure).toHaveBeenCalledTimes(1)
+
+    await first.close()
+    await broker.net.listenSecure(APP, { port: 30002, ...tls })
+    expect(listenSecure).toHaveBeenCalledTimes(2)
+  })
+
+  it('net.listen refuses it too, without binding a port only to release it', async () => {
+    const listen = vi.fn(async () => ({ localAddress: '127.0.0.1', localPort: 30000, accept: async () => null, destroy: async () => {} }))
+    const broker = createBroker(baseDeps({ listen }))
+    await broker.registerApp(APP, manifestWith({ net: { tcp: { listen: { local: ['30000-30010'] } }, concurrentSockets: 1 } }))
+    await broker.grant(APP, 'tcp.listen.local', ['30000-30010'])
+
+    await broker.net.listen(APP, { port: 30000 })
+    await expect(broker.net.listen(APP, { port: 30001 })).rejects.toMatchObject({ code: 'limit' })
+    expect(listen).toHaveBeenCalledTimes(1)
   })
 })
 

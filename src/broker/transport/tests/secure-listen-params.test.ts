@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { SECURE_CONNECT_LIMITS } from '../secure-connect-params.js'
-import { parseSecureListenParams } from '../secure-listen-params.js'
+import { parseSecureListenParams, SECURE_LISTEN_LIMITS } from '../secure-listen-params.js'
 
 const BASE = { port: 8443, cert: 'CERT', key: 'KEY' }
 
@@ -105,7 +105,7 @@ describe('refuses an oversized option, so one call cannot make the main process 
   it.each([
     ['cert', { ...BASE, cert: 'x'.repeat(L.pemChars + 1) }],
     ['key', { ...BASE, key: 'x'.repeat(L.pemChars + 1) }],
-    ['ca (one string)', { ...BASE, ca: 'x'.repeat(L.caTotalChars + 1) }],
+    ['ca (one string)', { ...BASE, ca: 'x'.repeat(SECURE_LISTEN_LIMITS.caTotalChars + 1) }],
     ['ca (too many entries)', { ...BASE, ca: Array.from({ length: L.caEntries + 1 }, () => 'PEM') }],
     ['pfx', { port: 1, pfx: new Uint8Array(L.pfxBytes + 1) }],
     ['passphrase', { ...BASE, passphrase: 'x'.repeat(L.passphraseChars + 1) }],
@@ -120,7 +120,7 @@ describe('refuses an oversized option, so one call cannot make the main process 
       port: 8443,
       cert: 'x'.repeat(L.pemChars),
       key: 'x'.repeat(L.pemChars),
-      ca: Array.from({ length: L.caEntries }, () => 'x'.repeat(Math.floor(L.caTotalChars / L.caEntries))),
+      ca: Array.from({ length: L.caEntries }, () => 'x'.repeat(Math.floor(SECURE_LISTEN_LIMITS.caTotalChars / L.caEntries))),
       passphrase: 'x'.repeat(L.passphraseChars),
       alpnProtocols: Array.from({ length: L.alpnEntries }, () => 'x'.repeat(L.alpnEntryChars))
     }
@@ -138,5 +138,54 @@ describe('refuses an oversized option, so one call cannot make the main process 
     expect(problemOf({ ...BASE, ca: [secret, 7] })).not.toContain(secret)
     expect(problemOf({ ...BASE, scope: secret })).not.toContain(secret)
     expect(problemOf({ cert: secret, key: secret })).not.toContain(secret)
+  })
+})
+
+describe('a listener\'s ca is the clients\' roots, so it is capped well below what a dial may trust', () => {
+  it('is at most 64 KiB in all, where connectSecure allows 512 KiB', () => {
+    expect(SECURE_LISTEN_LIMITS.caTotalChars).toBe(64 * 1024)
+    expect(SECURE_CONNECT_LIMITS.caTotalChars).toBe(512 * 1024)
+  })
+
+  it('refuses a ca of 64 KiB and one character, as a string or as entries summing to it', () => {
+    const over = SECURE_LISTEN_LIMITS.caTotalChars + 1
+
+    expect(problemOf({ ...BASE, ca: 'x'.repeat(over) })).toMatch(/ca exceeds 65536 characters in total/)
+    expect(problemOf({ ...BASE, ca: ['x'.repeat(over - 1), 'y'] })).toMatch(/ca exceeds 65536 characters in total/)
+  })
+
+  it('accepts a ca of exactly 64 KiB', () => {
+    expect(parseSecureListenParams({ ...BASE, ca: 'x'.repeat(SECURE_LISTEN_LIMITS.caTotalChars) }).ok).toBe(true)
+  })
+})
+
+describe('refuses credentials with nothing in them, before any port is bound', () => {
+  it.each([
+    ['an empty cert', { port: 8443, cert: '', key: 'K' }, /cert must not be empty/],
+    ['an empty key', { port: 8443, cert: 'C', key: '' }, /key must not be empty/],
+    ['an empty cert and key', { port: 8443, cert: '', key: '' }, /must not be empty/],
+    ['an empty pfx', { port: 8443, pfx: new Uint8Array(0) }, /pfx must not be empty/],
+    ['an empty ca string', { ...BASE, ca: '' }, /ca entries must not be empty/],
+    ['an empty ca entry among others', { ...BASE, ca: ['PEM', ''] }, /ca entries must not be empty/]
+  ])('%s', (_label, payload, expected) => {
+    expect(problemOf(payload)).toMatch(expected)
+  })
+
+  it('still lets a passphrase be empty: a bundle may be protected by the empty one', () => {
+    expect(parseSecureListenParams({ port: 8443, pfx: new Uint8Array(1), passphrase: '' }).ok).toBe(true)
+  })
+})
+
+describe('keeps a refusal short however long the offending name is', () => {
+  it('cuts an unknown option\'s name to 64 characters', () => {
+    const problem = problemOf({ ...BASE, ['k'.repeat(10_000)]: 1 })
+
+    expect(problem).toContain(`'${'k'.repeat(64)}`)
+    expect(problem).not.toContain('k'.repeat(65))
+    expect(problem.length).toBeLessThan(120)
+  })
+
+  it('checks how many ca entries there are before looking inside them', () => {
+    expect(problemOf({ ...BASE, ca: new Array<unknown>(SECURE_CONNECT_LIMITS.caEntries + 1).fill(1) })).toMatch(/ca exceeds 64 entries/)
   })
 })

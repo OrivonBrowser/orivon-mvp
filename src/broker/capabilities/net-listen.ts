@@ -16,6 +16,7 @@ import { mapIoError } from '../io-errors.js'
 import { checkBind } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
 import { bindGrantFor, requestedScope } from './net-bind-grant.js'
+import { assertSocketRoom } from './socket-room.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type {
   AcceptedSecureDialed, CreateBrokerOptions, DialedSocket, FailableSecureTcpServer, ListenedSecureServer
@@ -89,6 +90,9 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
           throw fail('denied', 'a system proxy is configured; tcp.listen refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
+        // Before `start`, which parses a secure listener's credentials on the broker's thread: an origin at its allowance
+        // spends none of that, and binds nothing it must then release (`acquire` stays the authority).
+        assertSocketRoom(handleTable, key, socketAllowance(key))
         listened = await start(ranges, signal, scope)
       } catch (error) {
         throw mapIoError(error, 'net')
