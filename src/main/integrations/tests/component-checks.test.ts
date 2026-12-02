@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import { FILES } from '../../../shim/worker/tests/support/component-logic.js'
+import { FILES } from '@orivon/shim/worker/tests/support/component-logic.js'
 import type { BundleFiles } from '../conformance-at-install.js'
 import { checkComponent, runsAsComponent } from '../component-checks.js'
 

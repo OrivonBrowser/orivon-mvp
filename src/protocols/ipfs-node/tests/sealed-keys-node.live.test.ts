@@ -21,7 +21,7 @@ import { createFakeKeyring } from '../../../main/passwords/dev-password-storage.
 import { createCredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
 import type { CredentialVault } from '../../../main/standards/model-providers/credential-vault.js'
 import { IPFS_KEY_ID, IPFS_NODE_KEPT, configureIpfsNodeKey, ipfsNodeSecret } from '../../../main/verifier/ipfs-node-subsystem.js'
-import { hasJspi } from '../../../shim/wasi/tests/support/jspi.js'
+import { hasJspi } from '@orivon/shim/wasi/tests/support/jspi.js'
 import { envName } from '../../local-node/protocol.js'
 import type { FromNode, LocalNodeConfig, NodeSecret, PinnedFile } from '../../local-node/protocol.js'
 import { keepDepsOf } from '../../verifier-host/ipfs-keep.js'

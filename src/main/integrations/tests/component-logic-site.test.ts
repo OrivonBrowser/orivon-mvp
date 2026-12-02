@@ -7,7 +7,7 @@ import { componentLogicFiles, componentLogicIntegrations, componentLogicSiteFile
 import type { Integration } from '../../../contracts/index.js'
 import { readIntegrations } from '../../../loader/manifest/integrations.js'
 import { validateModule } from '../../../standards/validate-module.js'
-import { FILES } from '../../../shim/worker/tests/support/component-logic.js'
+import { FILES } from '@orivon/shim/worker/tests/support/component-logic.js'
 import { checkComponent } from '../component-checks.js'
 import type { BundleFiles } from '../conformance-at-install.js'
 import { checkStandard } from '../conformance-at-install.js'

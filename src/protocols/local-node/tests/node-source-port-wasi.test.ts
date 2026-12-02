@@ -4,9 +4,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Dial, DialedSocket, Listen } from '../../../broker/broker-contracts.js'
 import type { LookupAddress } from '../../../contracts/index.js'
-import type { IpSocketAddress } from '../../../shim/wasi-p2/addresses.js'
-import { socketInterfaces } from '../../../shim/wasi-p2/sockets.js'
-import type { TcpSocket } from '../../../shim/wasi-p2/tcp.js'
+import type { IpSocketAddress } from '@orivon/shim/wasi-p2/addresses.js'
+import { socketInterfaces } from '@orivon/shim/wasi-p2/sockets.js'
+import type { TcpSocket } from '@orivon/shim/wasi-p2/tcp.js'
 import { createNodeNet } from '../node-net.js'
 import type { NodeNetHooks } from '../node-net.js'
 

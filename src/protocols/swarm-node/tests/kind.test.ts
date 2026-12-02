@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { IPFS_NODE } from '../../ipfs-node/kind.js'
 import type { ChainAnswer } from '../../local-node/protocol.js'
-import { NODE_CHAIN_IMPORT } from '../../../shim/wasi-p2/jco-output.js'
+import { NODE_CHAIN_IMPORT } from '@orivon/shim/wasi-p2/jco-output.js'
 import { SWARM_NODE } from '../kind.js'
 
 describe('the Swarm node\'s kind', () => {

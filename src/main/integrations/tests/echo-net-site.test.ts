@@ -7,7 +7,7 @@ import { echoNetFiles, echoNetIntegrations, echoNetSiteFiles } from '../../../..
 import type { Integration } from '../../../contracts/index.js'
 import { readIntegrations } from '../../../loader/manifest/integrations.js'
 import { validateModule } from '../../../standards/validate-module.js'
-import { ECHO_FILES } from '../../../shim/worker/tests/support/echo-net.js'
+import { ECHO_FILES } from '@orivon/shim/worker/tests/support/echo-net.js'
 import { checkComponent } from '../component-checks.js'
 import type { BundleFiles } from '../conformance-at-install.js'
 import { checkStandard } from '../conformance-at-install.js'
