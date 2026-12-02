@@ -170,6 +170,16 @@ function isConnectFailure (error: unknown): boolean {
 }
 
 /**
+ * Rejects `'invalid'` unless `options`' credentials open: once per call, before any address or route is tried, so what takes
+ * longer than the deadline to decrypt never reaches the main thread (./credential-probe.ts). A routed dial
+ * (../route/routed-secure.ts) asks the same.
+ */
+export async function refuseUnopenableCredentials (options: SecureDialOptions, credentialMs?: number): Promise<void> {
+  const probe = await probeCredentials(options, credentialMs === undefined ? {} : { deadlineMs: credentialMs })
+  if (!probe.loads) throw fail('invalid', 'the TLS credentials or trust anchors could not be loaded', undefined, probe.code)
+}
+
+/**
  * Builds a `DialSecure`. `base` exists only for tests -- see `DialTlsOptions`'s
  * own doc for why production never supplies one.
  *
@@ -179,9 +189,7 @@ function isConnectFailure (error: unknown): boolean {
  */
 export function createDialTls (base: DialTlsOptions = {}): DialSecure {
   return async (target, options, signal) => {
-    // Once per call, before any address is tried: what takes longer than the deadline to decrypt never reaches the main thread.
-    const probe = await probeCredentials(options, base.credentialMs === undefined ? {} : { deadlineMs: base.credentialMs })
-    if (!probe.loads) throw fail('invalid', 'the TLS credentials or trust anchors could not be loaded', undefined, probe.code)
+    await refuseUnopenableCredentials(options, base.credentialMs)
     return await raceAddresses(
       target.addresses ?? [target.host],
       (address, attemptSignal) => dialOneSecure(connectOptionsFor(address, target, options, base), attemptSignal),
