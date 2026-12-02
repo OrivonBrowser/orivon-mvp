@@ -6,6 +6,7 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-ipc-power.test.ts
 import { fileURLToPath } from 'node:url'
+import { shimTsconfigRaw } from '@orivon/shim'
 import esbuild from 'esbuild'
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -62,7 +63,7 @@ let app$: AppServer
 beforeAll(async () => {
   const bundle = (await esbuild.build({
     stdin: { contents: SHIM_ENTRY, resolveDir: REPO_ROOT, loader: 'ts', sourcefile: 'shim-electron-entry.ts' },
-    bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent'
+    bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent', tsconfigRaw: shimTsconfigRaw
   })).outputFiles[0]?.text ?? ''
   app$ = await startAppServer({ '/': { type: HTML, body: PAGE }, '/shim.js': { type: JS, body: bundle } })
 })

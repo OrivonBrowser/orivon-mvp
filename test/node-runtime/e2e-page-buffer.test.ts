@@ -16,6 +16,7 @@ import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
+import { shimTsconfigRaw } from '@orivon/shim'
 import esbuild from 'esbuild'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
@@ -122,7 +123,7 @@ it('[app:page-globals-replaceable] gives a registered app tab the buffer package
   await runPhase('page Buffer global', async (check) => {
     const shimBundle = (await esbuild.build({
       stdin: { contents: SHIM_ENTRY, resolveDir: REPO_ROOT, loader: 'ts', sourcefile: 'shim-buffer-entry.ts' },
-      bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent'
+      bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent', tsconfigRaw: shimTsconfigRaw
     })).outputFiles[0]?.text ?? ''
     const appServer = await listen((req, res) => {
       if (req.url === '/shim-buffer.js') {

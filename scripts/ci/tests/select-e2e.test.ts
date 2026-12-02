@@ -1,6 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { areaOf, areasOf, decide, onlyShimMoved, packShards, selectImpacted, tokensFor, weightOf } from '../select-e2e.mjs'
+import { areaOf, areasOf, decide, lockOnlyShimMoved, onlyShimMoved, packShards, selectImpacted, shimMovedOnly, tokensFor, weightOf } from '../select-e2e.mjs'
 
 const SPECS = [
   'test/app-behaviours/e2e-app-broker-rules.test.ts',
@@ -96,6 +99,66 @@ describe('a new version of the Node shim', () => {
     expect(onlyShimMoved(before, manifest({ vite: '2.0.0', '@orivon/shim': '0.1.1' }))).toBe(false)
     expect(onlyShimMoved(before, manifest({ vite: '1.0.0', '@orivon/shim': '0.1.1' }, { scripts: { a: 'x' } }))).toBe(false)
     expect(onlyShimMoved(before, 'not json')).toBe(false)
+  })
+
+  describe('in the lockfile', () => {
+    type Entries = Record<string, object>
+    const lockfile = (shim: string, entries: Entries = {}, root: object = {}): string => JSON.stringify({
+      name: 'app',
+      lockfileVersion: 3,
+      packages: {
+        '': { name: 'app', devDependencies: { vite: '1.0.0', '@orivon/shim': shim }, ...root },
+        'node_modules/@orivon/shim': { version: shim, integrity: `sha512-${shim}`, dependencies: { events: '^3.3.0' } },
+        'node_modules/@orivon/shim/node_modules/left-pad': { version: shim },
+        'node_modules/events': { version: '3.3.0' },
+        'node_modules/vite': { version: '1.0.0' },
+        ...entries
+      }
+    })
+    const before = lockfile('0.1.0')
+
+    it('keeps the shortcut for the shim entry, the entries nested in it and its value in the root entry', () => {
+      expect(lockOnlyShimMoved(before, lockfile('0.1.1'))).toBe(true)
+      expect(lockOnlyShimMoved(before, lockfile('0.1.1', { 'node_modules/@orivon/shim/node_modules/right-pad': { version: '1' } }))).toBe(true)
+    })
+
+    it('loses it for any other locked package: a changed one, a new hoisted dependency of the shim, one dropped', () => {
+      expect(lockOnlyShimMoved(before, lockfile('0.1.1', { 'node_modules/vite': { version: '2.0.0' } }))).toBe(false)
+      expect(lockOnlyShimMoved(before, lockfile('0.1.1', { 'node_modules/new-shim-dependency': { version: '1.0.0' } }))).toBe(false)
+      expect(lockOnlyShimMoved(lockfile('0.1.1', { 'node_modules/new-shim-dependency': { version: '1.0.0' } }), before)).toBe(false)
+      expect(lockOnlyShimMoved(before, lockfile('0.1.1', { 'node_modules/@orivon/shim-other': { version: '1.0.0' } }))).toBe(false)
+    })
+
+    it('loses it when the root entry or the lockfile itself changes beyond the shim', () => {
+      expect(lockOnlyShimMoved(before, lockfile('0.1.1', {}, { devDependencies: { vite: '2.0.0', '@orivon/shim': '0.1.1' } }))).toBe(false)
+      expect(lockOnlyShimMoved(before, lockfile('0.1.1', {}, { license: 'MIT' }))).toBe(false)
+      expect(lockOnlyShimMoved(before, before.replace('"lockfileVersion":3', '"lockfileVersion":4'))).toBe(false)
+      expect(lockOnlyShimMoved(before, 'not json')).toBe(false)
+      expect(lockOnlyShimMoved(before, JSON.stringify({ name: 'app' }))).toBe(false)
+    })
+  })
+
+  it('is read from a branch by its package.json and its lockfile both', () => {
+    const root = mkdtempSync(join(tmpdir(), 'select-e2e-'))
+    const git = (...args: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root, encoding: 'utf8' })
+    const commit = (shim: string, vite: string, lockVite: string): void => {
+      writeFileSync(join(root, 'package.json'), manifest({ vite, '@orivon/shim': shim }))
+      writeFileSync(join(root, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: { '': { devDependencies: { vite, '@orivon/shim': shim } }, 'node_modules/@orivon/shim': { version: shim }, 'node_modules/vite': { version: lockVite } } }))
+      git('add', '.')
+      git('commit', '-m', shim)
+    }
+    try {
+      git('init', '-b', 'main')
+      commit('0.1.0', '1.0.0', '1.0.0')
+      git('branch', 'base')
+      commit('0.1.1', '1.0.0', '1.0.0')
+      const changed = ['package.json', 'package-lock.json']
+      expect(shimMovedOnly(root, 'base', 'HEAD', changed)).toBe(true)
+      commit('0.1.2', '1.0.0', '1.0.1')
+      expect(shimMovedOnly(root, 'base', 'HEAD', changed)).toBe(false)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('asks for the app core where any other change to package.json or its lockfile asks for everything', () => {

@@ -18,7 +18,7 @@ export const IMPACT_MAP = 'test/impact-map.json'
 export const WEIGHTS = 'test/spec-weights.json'
 export const FULL = '@full'
 export const CORE = '@core'
-/** The Node shim, a package the app core runs: a change to its code arrives as a new version of it in package.json. */
+/** The Node shim, a package the app core runs: a change to its code arrives as a new version of it in package.json and the lockfile. */
 export const SHIM_PACKAGE = '@orivon/shim'
 /** The files a new version of a dependency changes. */
 const DEPENDENCY_FILES = ['package.json', 'package-lock.json']
@@ -77,20 +77,56 @@ export function tokensFor (map, file) {
   return best === null ? (map.fallback ?? [FULL]) : best.run
 }
 
+/** A copy of a dependency-group holder (a manifest, or the lockfile's root entry) without the Node shim's own entry. */
+function withoutShimDependency (holder) {
+  const copy = { ...holder }
+  for (const group of DEPENDENCY_GROUPS) {
+    if (copy[group] !== undefined) {
+      copy[group] = { ...copy[group] }
+      delete copy[group][SHIM_PACKAGE]
+    }
+  }
+  return copy
+}
+
 /**
- * Whether two package.json texts differ in nothing but the Node shim's entry among the dependencies. The lockfile
- * then changes only as that entry makes it: the shim's own dependencies come and go with its version.
+ * Whether two package.json texts differ in nothing but the Node shim's entry among the dependencies.
  * @param {string} before
  * @param {string} after
  */
 export function onlyShimMoved (before, after) {
-  const withoutShim = (text) => {
-    const manifest = JSON.parse(text)
-    for (const group of DEPENDENCY_GROUPS) if (manifest[group] !== undefined) delete manifest[group][SHIM_PACKAGE]
-    return JSON.stringify(manifest)
+  const comparable = (text) => JSON.stringify(withoutShimDependency(JSON.parse(text)))
+  try {
+    return comparable(before) === comparable(after)
+  } catch {
+    return false
+  }
+}
+
+/** Whether a lockfile key is the shim's own entry or one nested inside it. */
+function isShimLockEntry (key) {
+  const own = `node_modules/${SHIM_PACKAGE}`
+  return key === own || key.startsWith(`${own}/`)
+}
+
+/**
+ * Whether two package-lock.json texts differ in nothing but the shim: the entry of the package and those nested in it,
+ * and the shim's value in the root entry's dependency maps. A dependency the shim brings that npm hoists to the top level
+ * is an entry of its own, so a new version that adds, drops or moves one is not this.
+ * @param {string} before
+ * @param {string} after
+ */
+export function lockOnlyShimMoved (before, after) {
+  const comparable = (text) => {
+    const lock = JSON.parse(text)
+    const packages = {}
+    for (const [key, entry] of Object.entries(lock.packages)) {
+      if (!isShimLockEntry(key)) packages[key] = key === '' ? withoutShimDependency(entry) : entry
+    }
+    return JSON.stringify({ ...lock, packages })
   }
   try {
-    return withoutShim(before) === withoutShim(after)
+    return comparable(before) === comparable(after)
   } catch {
     return false
   }
@@ -190,12 +226,13 @@ export function changedFiles (root, base, head = 'HEAD') {
   return git(root, 'diff', '--name-only', '--no-renames', `${mergeBase}...${head}`).split('\n').filter(Boolean)
 }
 
-/** Whether the branch's change to package.json is a new version of the Node shim and nothing else. */
+/** Whether the branch's change to package.json and the lockfile is a new version of the Node shim and nothing else. */
 export function shimMovedOnly (root, base, head, changed) {
   if (!changed.includes('package.json')) return false
   try {
     const mergeBase = git(root, 'merge-base', base, head).trim()
-    return onlyShimMoved(git(root, 'show', `${mergeBase}:package.json`), git(root, 'show', `${head}:package.json`))
+    const moved = (file, only) => only(git(root, 'show', `${mergeBase}:${file}`), git(root, 'show', `${head}:${file}`))
+    return moved('package.json', onlyShimMoved) && moved('package-lock.json', lockOnlyShimMoved)
   } catch {
     return false
   }

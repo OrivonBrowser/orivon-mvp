@@ -6,6 +6,7 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-screen-share.test.ts
 import { fileURLToPath } from 'node:url'
+import { shimTsconfigRaw } from '@orivon/shim'
 import esbuild from 'esbuild'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -72,7 +73,7 @@ let shimBundle = ''
 beforeAll(async () => {
   shimBundle = (await esbuild.build({
     stdin: { contents: SHIM_ENTRY, resolveDir: REPO_ROOT, loader: 'ts', sourcefile: 'shim-electron-entry.ts' },
-    bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent'
+    bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent', tsconfigRaw: shimTsconfigRaw
   })).outputFiles[0]?.text ?? ''
   const routes = { '/': { type: HTML, body: PAGE }, '/app.js': { type: JS, body: APP_JS }, '/shim.js': { type: JS, body: shimBundle } }
   declared = await startAppServer(routes)
