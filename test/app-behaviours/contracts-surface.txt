@@ -929,6 +929,7 @@ export interface Manifest {
   readonly consentGranularity?: ConsentGranularity
   readonly crossOriginIsolated?: true
   readonly domain?: string
+  readonly otherDomains?: readonly string[]
   readonly support?: { readonly issues: string }
   readonly integrations?: readonly Integration[]
   readonly package?: PackageInfo
