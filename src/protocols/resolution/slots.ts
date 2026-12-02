@@ -1,9 +1,24 @@
+/**
+ * What a task waiting for a slot is for. One behind is only being kept for later (a first visit's own copy of the app
+ * the page is loading) and gives way to a task something waits on now. Read when a slot is free, so whoever holds the
+ * object may raise it while the task waits.
+ */
+export interface SlotClaim {
+  readonly behind: boolean
+}
+
+/** How many freed slots in a row go to the front while somebody behind waits, before one goes behind. */
+export const FRONT_TURNS = 3
+
 interface Waiter {
   readonly grant: () => void
+  readonly claim: SlotClaim | undefined
 }
 
 /**
- * At most `limit` tasks at once; the rest wait their turn in order.
+ * At most `limit` tasks at once; the rest wait their turn, those in front before
+ * those behind, each side in order. While both wait, one slot in `FRONT_TURNS + 1`
+ * goes behind, so neither side is ever held back for as long as the other keeps coming.
  *
  * A slot a finishing task frees is handed to the next WAITER directly
  * (`release`, below), never freed and then re-taken by whoever calls `run`
@@ -23,6 +38,8 @@ interface Waiter {
  */
 export class Slots {
   private active = 0
+  /** Slots given to the front since the last one behind, counted only while somebody behind waits. */
+  private passed = 0
   private readonly waiting: Waiter[] = []
 
   constructor (private readonly limit: number) {}
@@ -35,8 +52,20 @@ export class Slots {
     return this.active < this.limit && this.waiting.length === 0
   }
 
+  private take (): Waiter | undefined {
+    const behind = this.waiting.findIndex((waiter) => waiter.claim?.behind === true)
+    const front = this.waiting.findIndex((waiter) => waiter.claim?.behind !== true)
+    if (behind === -1 || front === -1) {
+      this.passed = 0
+      return this.waiting.shift()
+    }
+    const turnBehind = this.passed === FRONT_TURNS
+    this.passed = turnBehind ? 0 : this.passed + 1
+    return this.waiting.splice(turnBehind ? behind : front, 1)[0]
+  }
+
   private release (): void {
-    const next = this.waiting.shift()
+    const next = this.take()
     if (next === undefined) {
       this.active--
       return
@@ -46,7 +75,7 @@ export class Slots {
     next.grant()
   }
 
-  async run<T> (task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  async run<T> (task: () => Promise<T>, signal?: AbortSignal, claim?: SlotClaim): Promise<T> {
     if (signal?.aborted === true) throw signal.reason
     if (this.active >= this.limit) {
       await new Promise<void>((resolve, reject) => {
@@ -56,6 +85,7 @@ export class Slots {
           reject(signal?.reason)
         }
         const waiter: Waiter = {
+          claim,
           grant: () => {
             signal?.removeEventListener('abort', onAbort)
             resolve()

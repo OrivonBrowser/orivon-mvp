@@ -16,7 +16,7 @@ import type { ProtocolRegistry } from '../../registry.js'
 import { MAX_ASSET_BYTES } from '../../../broker/policy/bundle-hash.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, FAILURE_HEADER } from '../../../loader/fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, FAILURE_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
@@ -377,7 +377,9 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
     const plan: ReadPlan = { route: paceOf(routeOf(req), routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
-    file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal), plan.route, plan.left, plan.retries)
+    // A read only being kept for later gives way, at the sources, to the reads a page waits on.
+    const behind = req.headers[PRIORITY_HEADER] === PRIORITY_BACKGROUND
+    file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal, behind), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
       res.writeHead(301, { location: `${url.pathname}/${url.search}`, 'cache-control': 'no-cache' }).end()
@@ -399,8 +401,8 @@ async function handle (registry: ProtocolRegistry, sites: SiteSource, routes: Se
       return
     }
     const reopenRange = range.kind === 'satisfiable' && expectedLeaf === undefined ? range.range : undefined
-    if (reopenRange !== undefined) file = await readWithRetries(async () => await site.open(url.pathname, reopenRange, left.signal), plan.route, plan.left, plan.retries)
-    const reopen = async (): Promise<GatheredFile> => await site.open(url.pathname, reopenRange, left.signal)
+    if (reopenRange !== undefined) file = await readWithRetries(async () => await site.open(url.pathname, reopenRange, left.signal, behind), plan.route, plan.left, plan.retries)
+    const reopen = async (): Promise<GatheredFile> => await site.open(url.pathname, reopenRange, left.signal, behind)
     const length = range.kind === 'satisfiable' ? range.range.end - range.range.start + 1 : file.size
     const headers: Record<string, string> = { ...common, 'content-length': String(length) }
     if (range.kind === 'satisfiable') headers['content-range'] = `bytes ${String(range.range.start)}-${String(range.range.end)}/${String(file.size)}`

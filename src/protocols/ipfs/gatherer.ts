@@ -137,10 +137,10 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
         servedFrom: { kind: local ? 'node' : 'gateways' },
         root: { kind: 'ipfs', cid: root.toString() },
         pointers,
-        async open (path, range, openSignal = signal) {
+        async open (path, range, openSignal = signal, behind = false) {
           let file
           try {
-            file = await openPath(source, root, path, range, openSignal, onRefusal)
+            file = await openPath(behind ? source.behind() : source, root, path, range, openSignal, onRefusal)
           } catch (error) {
             return noteFailure(error, path)
           }

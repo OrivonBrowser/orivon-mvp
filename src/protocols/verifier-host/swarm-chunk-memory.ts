@@ -2,8 +2,7 @@
 // cache in front, the database behind it. What is shared between callers in flight stays in memory alone.
 
 import { BlockCache } from '../gateways/cache.js'
-import type { BlockMemory, SharedFetch } from '../gateways/cache.js'
-import type { Refusal } from '../resolution/providers.js'
+import type { BlockMemory, SharedFetch, StartFetch } from '../gateways/cache.js'
 import { CHECK_HERE } from '../swarm/chunk-check.js'
 import type { CheckedOn, ChunkChecker } from '../swarm/chunk-check.js'
 import type { FeedId, KeptFeedUpdates, KeptUpdate } from '../swarm/feed.js'
@@ -49,7 +48,7 @@ export class KeptChunkMemory implements BlockMemory, KeptFeedUpdates {
     return row.then(async (found) => await this.settle(partition, key, found, ran))
   }
 
-  share (partition: string, key: string, start: (signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => Promise<Uint8Array>): SharedFetch {
+  share (partition: string, key: string, start: StartFetch): SharedFetch {
     return this.memory.share(partition, key, start)
   }
 

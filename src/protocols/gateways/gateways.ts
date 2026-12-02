@@ -4,6 +4,7 @@
 // checked by the caller before use.
 
 import { Slots } from '../resolution/slots.js'
+import type { SlotClaim } from '../resolution/slots.js'
 import { Outrun } from './race.js'
 import { GatewayHealth, retryAfterMs } from './gateway-health.js'
 import type { GatewayOutcome } from './gateway-health.js'
@@ -129,10 +130,10 @@ export class GatewayPool {
    * concurrency limit are already running against it -- never a global
    * limit shared with every other gateway, which is exactly what would let
    * one hung gateway starve the rest. */
-  async withSlot<T> (gateway: string, task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  async withSlot<T> (gateway: string, task: () => Promise<T>, signal?: AbortSignal, claim?: SlotClaim): Promise<T> {
     const slots = this.slots.get(gateway)
     if (slots === undefined) throw new Error(`${gateway} is not a configured gateway`)
-    return await slots.run(task, signal)
+    return await slots.run(task, signal, claim)
   }
 }
 
@@ -215,6 +216,8 @@ export interface GatewayRequest {
   readonly maxBytes: number
   /** An extra request whose outcome says nothing about the gateway: it is not noted, so its failure cools nothing and its time sets no hedge or route pace. */
   readonly unnoted?: boolean
+  /** What the request waits for its gateway's slot as; in front when absent. */
+  readonly claim?: SlotClaim | undefined
 }
 
 /**
@@ -292,5 +295,5 @@ export async function askGateway<T> (
     } finally {
       clock.finish()
     }
-  }, signal)
+  }, signal, req.claim)
 }

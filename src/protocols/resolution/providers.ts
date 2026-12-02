@@ -84,7 +84,7 @@ export interface MountedSite {
    */
   hasNewer?: () => boolean
   /** `/` and a directory serve its `index.html` (a protocol may list a directory that has none). Throws a ResolutionError; `not-found` for a missing path. */
-  open: (path: string, range?: GatherRange, signal?: AbortSignal) => Promise<GatheredFile>
+  open: (path: string, range?: GatherRange, signal?: AbortSignal, behind?: boolean) => Promise<GatheredFile>
   ddoc: () => DdocReport
 }
 

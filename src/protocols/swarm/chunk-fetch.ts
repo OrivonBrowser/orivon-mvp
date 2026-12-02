@@ -5,6 +5,7 @@
 
 import { ResolutionError } from '../resolution/records.js'
 import type { Refusal } from '../resolution/providers.js'
+import type { SlotClaim } from '../resolution/slots.js'
 import { BlockCache } from '../gateways/cache.js'
 import type { BlockMemory } from '../gateways/cache.js'
 import { failedAttempt, fetchAcrossGateways } from '../gateways/fetch-passes.js'
@@ -26,6 +27,7 @@ export interface ChunkDeps {
   readonly log?: (line: string) => void
   /** Where a content-addressed chunk is checked against its address. Unset, in the thread that asks. */
   readonly checker?: ChunkChecker
+  readonly claim?: SlotClaim | undefined
 }
 
 /** What a kind of chunk is checked against: its size cap, and a check returning what the bytes mean, or undefined when they are not the chunk at `address`. */
@@ -47,7 +49,7 @@ async function attemptEndpoint<T> (endpoint: string, address: string, accept: Ac
   try {
     bytes = await askGateway(
       deps.pool, deps.fetch, endpoint,
-      { url: `${endpoint}/chunks/${address}`, accept: 'application/octet-stream', timeoutMs: deps.limits.chunkTimeoutMs, maxBytes: accept.maxBytes },
+      { url: `${endpoint}/chunks/${address}`, accept: 'application/octet-stream', timeoutMs: deps.limits.chunkTimeoutMs, maxBytes: accept.maxBytes, claim: deps.claim },
       async (response, progress) => await readCapped(response, accept.maxBytes, progress),
       signal
     )
@@ -141,8 +143,14 @@ export class ChunkSource {
     private readonly deps: ChunkDeps,
     private readonly memory: BlockMemory = new BlockCache(),
     private readonly partition = '',
-    private readonly ready?: NodeWait
+    private readonly ready?: NodeWait,
+    private readonly isBehind = false
   ) {}
+
+  /** This source for a read only being kept for later: the same chunks and memory, giving way at the endpoints to a read something waits on. */
+  behind (): ChunkSource {
+    return new ChunkSource(this.deps, this.memory, this.partition, this.ready, true)
+  }
 
   /** Throws a ResolutionError: `unverifiable` once an endpoint has lied, `unavailable` when none answered or `ready` says the node will not serve. */
   async get (address: string, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<Uint8Array> {
@@ -157,12 +165,12 @@ export class ChunkSource {
     if (signal.aborted) throw signal.reason
     // Not `await this.ready?.(...)`: without a wait the fetch must still start on this turn, so a read made next joins it.
     if (this.ready !== undefined) await this.ready(signal)
-    const shared = this.memory.share(this.partition, address, async (sharedSignal, sharedOnRefusal) => {
-      const bytes = await fetchChunk(address, cacOf(this.deps), this.deps, sharedSignal, sharedOnRefusal)
+    const shared = this.memory.share(this.partition, address, async (sharedSignal, sharedOnRefusal, claim) => {
+      const bytes = await fetchChunk(address, cacOf(this.deps), { ...this.deps, claim }, sharedSignal, sharedOnRefusal)
       this.memory.remember(this.partition, address, bytes)
       return bytes
     })
-    return await shared.join(signal, onRefusal)
+    return await shared.join(signal, onRefusal, this.isBehind)
   }
 
   /**
@@ -211,22 +219,22 @@ export class ChunkSource {
   private fetchLeaves (parent: string, leaves: readonly SubtreeLeaf[], signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Array<Promise<Uint8Array>> {
     if (signal.aborted || !ADDRESS.test(parent)) return leaves.map(async (leaf) => await this.get(leaf.address, signal, onRefusal))
     /** The leaves this call fetches, in order, each settled with its chunk from the bulk answer or undefined. */
-    const owned: Array<{ readonly leaf: SubtreeLeaf, readonly answer: Pending<Uint8Array | undefined>, readonly wanted: AbortSignal }> = []
+    const owned: Array<{ readonly leaf: SubtreeLeaf, readonly answer: Pending<Uint8Array | undefined>, readonly wanted: AbortSignal, readonly claim: SlotClaim }> = []
     const answers = leaves.map(async (leaf) => {
       if (!ADDRESS.test(leaf.address)) throw new ResolutionError('unverifiable', `${leaf.address} is not a chunk address`)
       const kept = this.memory.recall(this.partition, leaf.address)
       if (kept !== undefined) return kept
-      const shared = this.memory.share(this.partition, leaf.address, async (sharedSignal, sharedOnRefusal) => {
+      const shared = this.memory.share(this.partition, leaf.address, async (sharedSignal, sharedOnRefusal, claim) => {
         const answer = pending<Uint8Array | undefined>()
-        owned.push({ leaf, answer, wanted: sharedSignal })
+        owned.push({ leaf, answer, wanted: sharedSignal, claim })
         const fromBulk = await answer.promise
         if (fromBulk === undefined && sharedSignal.aborted) throw sharedSignal.reason
         if (fromBulk === undefined && this.ready !== undefined) await this.ready(sharedSignal)
-        const bytes = fromBulk ?? await fetchChunk(leaf.address, cacOf(this.deps), this.deps, sharedSignal, sharedOnRefusal)
+        const bytes = fromBulk ?? await fetchChunk(leaf.address, cacOf(this.deps), { ...this.deps, claim }, sharedSignal, sharedOnRefusal)
         this.memory.remember(this.partition, leaf.address, bytes)
         return bytes
       })
-      return await shared.join(signal, onRefusal)
+      return await shared.join(signal, onRefusal, this.isBehind)
     })
     let next = 0
     let stopped: string | undefined
@@ -247,10 +255,12 @@ export class ChunkSource {
     const from = owned[0]!.leaf.offset
     const last = owned[owned.length - 1]!.leaf
     const body = new Uint8Array(last.offset + last.size - from)
+    // The one request for them all is behind only while no leaf in it is waited on from the front.
+    const claim: SlotClaim = { get behind () { return owned.every((one) => one.claim.behind) } }
     const bulkRead = async (): Promise<void> => {
       await askGateway(
         this.deps.pool, this.deps.fetch, endpoint,
-        { url: `${endpoint}/bytes/${parent}`, accept: 'application/octet-stream', timeoutMs: this.deps.limits.chunkTimeoutMs, maxBytes: from + body.length, unnoted: true },
+        { url: `${endpoint}/bytes/${parent}`, accept: 'application/octet-stream', timeoutMs: this.deps.limits.chunkTimeoutMs, maxBytes: from + body.length, unnoted: true, claim },
         async (response, progress) => {
           let skip = from
           stopped = 'the answer ended early'

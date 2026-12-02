@@ -126,3 +126,89 @@ describe('Slots', () => {
     expect(sawTwoAtOnce).toBe(false)
   })
 })
+
+describe('Slots with waiters behind', () => {
+  /** A pool of one slot that is held, and what ran once it was let go, in order. */
+  function held (): { queue: (name: string, claim?: { behind: boolean }, signal?: AbortSignal) => Promise<void>, release: () => Promise<string[]> } {
+    const slots = new Slots(1)
+    const gate = deferred<void>()
+    const ran: string[] = []
+    const runs: Array<Promise<void>> = [slots.run(async () => { await gate.promise })]
+    return {
+      queue: async (name, claim, signal) => {
+        const run = slots.run(async () => { ran.push(name) }, signal, claim)
+        runs.push(run.catch(() => {}))
+        await run
+      },
+      release: async () => {
+        gate.resolve()
+        await Promise.all(runs)
+        return ran
+      }
+    }
+  }
+  const behind = { behind: true }
+  /** Queues without waiting for the run: the slot is held, so nothing settles until `release`. */
+  const add = (pool: ReturnType<typeof held>, names: string, claim?: { behind: boolean }): void => {
+    for (const name of names.split(' ')) void pool.queue(name, claim)
+  }
+
+  it('hands a freed slot to a caller in front before one behind that queued earlier', async () => {
+    const pool = held()
+    add(pool, 'b1', behind)
+    add(pool, 'f1')
+    expect(await pool.release()).toEqual(['f1', 'b1'])
+  })
+
+  it('still gives those behind one grant in four while callers in front keep coming, each side in its own order', async () => {
+    const pool = held()
+    add(pool, 'b1 b2 b3', behind)
+    add(pool, 'f1 f2 f3 f4 f5 f6 f7 f8 f9')
+    expect(await pool.release()).toEqual(['f1', 'f2', 'f3', 'b1', 'f4', 'f5', 'f6', 'b2', 'f7', 'f8', 'f9', 'b3'])
+  })
+
+  it('runs those behind straight away, in order, while nothing is in front of them', async () => {
+    const pool = held()
+    add(pool, 'b1 b2 b3', behind)
+    expect(await pool.release()).toEqual(['b1', 'b2', 'b3'])
+  })
+
+  it('counts the turns passed to the front only while somebody behind is waiting', async () => {
+    const slots = new Slots(1)
+    const ran: string[] = []
+    const run = async (name: string, claim?: { behind: boolean }): Promise<void> => await slots.run(async () => { ran.push(name) }, undefined, claim)
+    await Promise.all(['a', 'b', 'c', 'd', 'e'].map(async (name) => await run(name)))
+    ran.length = 0
+    const gate = deferred<void>()
+    const holder = slots.run(async () => { await gate.promise })
+    const waiting = [run('b1', behind), ...['f1', 'f2', 'f3', 'f4'].map(async (name) => await run(name))]
+    gate.resolve()
+    await Promise.all([holder, ...waiting])
+    expect(ran).toEqual(['f1', 'f2', 'f3', 'b1', 'f4'])
+  })
+
+  it('treats a waiter whose claim is raised while it waits as one in front', async () => {
+    const pool = held()
+    const raised = { behind: true }
+    add(pool, 'b1', behind)
+    add(pool, 'b2', raised)
+    raised.behind = false
+    expect(await pool.release()).toEqual(['b2', 'b1'])
+  })
+
+  it('takes an aborted waiter behind out of the queue, and it never runs', async () => {
+    const pool = held()
+    const controller = new AbortController()
+    const gone = pool.queue('b1', behind, controller.signal)
+    add(pool, 'b2', behind)
+    add(pool, 'f1')
+    controller.abort(new Error('gone'))
+    await expect(gone).rejects.toThrow('gone')
+    expect(await pool.release()).toEqual(['f1', 'b2'])
+  })
+
+  it('starts a task at once when a slot is free, whatever its claim', async () => {
+    const slots = new Slots(2)
+    await expect(slots.run(async () => 'ran', undefined, behind)).resolves.toBe('ran')
+  })
+})

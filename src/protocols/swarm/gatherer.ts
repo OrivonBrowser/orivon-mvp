@@ -242,13 +242,14 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         root: { kind: 'swarm', cid: referenceCid(root) },
         pointers,
         hasNewer: () => newerKept,
-        async open (path, range, openSignal = signal) {
+        async open (path, range, openSignal = signal, behind = false) {
           let file: GatheredFile
           const fileDisk = newTally()
           // The node's answer to the mount's ask is not its answer now, and every read of this file waits on one ask.
           const waitingOn = node.again()
           try {
-            file = await openUnchecked(path, range, openSignal, sourceOf(fileDisk, waitingOn), sourceOf(fromDisk, waitingOn))
+            const read = (tally: Tally): ChunkSource => behind ? sourceOf(tally, waitingOn).behind() : sourceOf(tally, waitingOn)
+            file = await openUnchecked(path, range, openSignal, read(fileDisk), read(fromDisk))
           } catch (error) {
             return noteFailure(error, path)
           }

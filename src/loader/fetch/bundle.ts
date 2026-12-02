@@ -75,6 +75,8 @@ export interface FetchLimits {
   readonly strictDeclaration?: boolean
   /** The caller left: aborting it stops the download at once and fails it. */
   readonly signal?: AbortSignal
+  /** Assets asked for at once; `FETCH_CONCURRENCY` when absent. */
+  readonly concurrency?: number
 }
 
 const DEFAULT_LIMITS: FetchLimits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES }
@@ -260,7 +262,7 @@ async function fetchStaged (
     bundleController.abort()
     return entry
   }
-  const assets = await forEachBounded(assetPaths, FETCH_CONCURRENCY, fetchOne, () => { bundleController.abort() }, () => order.take())
+  const assets = await forEachBounded(assetPaths, limits.concurrency ?? FETCH_CONCURRENCY, fetchOne, () => { bundleController.abort() }, () => order.take())
   if (!Array.isArray(assets)) return assets
   assets[0] = entry
   const entries = [fetchedManifest.staged, ...assets]

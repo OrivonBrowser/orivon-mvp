@@ -12,7 +12,7 @@ import { IPFS } from '../../../ipfs/descriptor.js'
 import { createIpfsAddressResolvers } from '../../../ipfs/address-resolver.js'
 import { CID } from 'multiformats/cid'
 import { createRunCertificate } from '../certificate.js'
-import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../../../loader/fetch/content-root.js'
+import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER } from '../../../../loader/fetch/content-root.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
@@ -88,13 +88,16 @@ const folder = await buildDag({ 'a.txt': 'first', 'sub/b.txt': 'second' })
 const folderSource = new BlockSource(fakeGateways(folder.blocks).fetch, new GatewayPool(['https://a.gateway'], 4), DEFAULT_LIMITS)
 
 const opened: string[] = []
+/** Whether each open was asked for from behind, in the order of `opened`. */
+const openedBehind: boolean[] = []
 const partitions: string[] = []
 const site: MountedSite = {
   gatherer: 'stub',
   root: { kind: 'ipfs', cid: ROOT },
   pointers: [],
-  open: async (p, r, signal) => {
+  open: async (p, r, signal, behind) => {
     opened.push(p)
+    openedBehind.push(behind === true)
     if (p === '/file-root') return fileRoot(r)
     if (p === '/sub' || p === '/sub/') return await openPath(folderSource, folder.root, p, r, signal ?? new AbortController().signal, () => {})
     return p === '/stream.bin' ? streamed(signal) : open(p, r)
@@ -189,6 +192,15 @@ describe('the .eth loopback server', () => {
     const moved = await get('/app.js', { headers: { 'x-orivon-content-root': 'bafkqaaa' } })
     expect(moved.status).toBe(409)
     expect(moved.body.toString()).toContain(`now points to ${ROOT}`)
+  })
+
+  it('opens a file from behind only for a request that says it is being kept for later', async () => {
+    openedBehind.length = 0
+    await get('/app.js')
+    await get('/app.js', { headers: { [PRIORITY_HEADER]: PRIORITY_BACKGROUND } })
+    await get('/app.js', { headers: { [PRIORITY_HEADER]: 'something else' } })
+    await get('/app.js', { headers: { [PRIORITY_HEADER]: PRIORITY_BACKGROUND, range: 'bytes=1-3' } })
+    expect(openedBehind).toEqual([false, true, false, true, true])
   })
 
   it('redirects a directory without its slash, as a gateway does', async () => {
