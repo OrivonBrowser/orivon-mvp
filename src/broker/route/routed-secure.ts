@@ -3,7 +3,7 @@
 // dial runs (../adapters/tls-adapter.ts), against the name the app asked for.
 
 import type { Socket } from 'node:net'
-import { connectOptionsFor, dialOneSecure } from '../adapters/tls-adapter.js'
+import { connectOptionsFor, dialOneSecure, refuseUnopenableCredentials } from '../adapters/tls-adapter.js'
 import type { DialedSecureSocket, SecureDialOptions } from '../broker-contracts.js'
 import { fail } from '../errors.js'
 import { withDeadline } from './deadline.js'
@@ -17,6 +17,8 @@ export async function dialSecureThroughRoute (
   signal: AbortSignal,
   deadlineMs?: number
 ): Promise<DialedSecureSocket> {
+  // Before the route is asked for anything: credentials the runtime takes too long to open are refused as a direct dial refuses them.
+  await refuseUnopenableCredentials(options)
   // One deadline over the route's connect and the handshake together, as a direct dial has.
   return await withDeadline(signal, async (attempt) => {
     let carrier: Socket

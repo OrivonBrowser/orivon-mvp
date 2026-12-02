@@ -116,3 +116,37 @@ describe('refuses an oversized option, so one call cannot make the main process 
     expect(problemOf({ ...BASE, passphrase: secret.repeat(L.passphraseChars) })).not.toContain(secret)
   })
 })
+
+describe('refuses credentials with nothing in them', () => {
+  it.each([
+    ['an empty cert', { ...BASE, cert: '' }, /cert must not be empty/],
+    ['an empty key', { ...BASE, key: '' }, /key must not be empty/],
+    ['an empty pfx', { ...BASE, pfx: new Uint8Array(0) }, /pfx must not be empty/],
+    ['an empty ca string', { ...BASE, ca: '' }, /ca entries must not be empty/],
+    ['an empty ca entry among others', { ...BASE, ca: ['PEM', ''] }, /ca entries must not be empty/]
+  ])('%s', (_label, payload, expected) => {
+    expect(problemOf(payload)).toMatch(expected)
+  })
+
+  it('still lets a passphrase be empty', () => {
+    expect(parseSecureConnectParams({ ...BASE, pfx: new Uint8Array(1), passphrase: '' }).ok).toBe(true)
+  })
+})
+
+describe('keeps a refusal short however long the offending name is', () => {
+  it('cuts an unknown option\'s name to 64 characters', () => {
+    const problem = problemOf({ ...BASE, ['k'.repeat(10_000)]: 1 })
+
+    expect(problem).toContain(`'${'k'.repeat(64)}`)
+    expect(problem).not.toContain('k'.repeat(65))
+    expect(problem.length).toBeLessThan(120)
+  })
+
+  it('checks how many ca entries there are before looking inside them', () => {
+    expect(problemOf({ ...BASE, ca: new Array<unknown>(SECURE_CONNECT_LIMITS.caEntries + 1).fill(1) })).toMatch(/ca exceeds 64 entries/)
+  })
+
+  it('keeps accepting a ca of the full 512 KiB for a dial, which trusts roots rather than asking clients for theirs', () => {
+    expect(parseSecureConnectParams({ ...BASE, ca: 'x'.repeat(SECURE_CONNECT_LIMITS.caTotalChars) }).ok).toBe(true)
+  })
+})
