@@ -1,7 +1,7 @@
 // A dApp that is connected to the wallet loads again when it is reloaded. The page is built the way a server-rendered dApp is: the document carries an inline script that
 // defines the state the client reads when it starts, and the client is one external script (viem over `window.ethereum`, bundled for the page) that throws when that state
 // is missing, as a framework's hydration does. The first load, the connect, and the reload that follows: the document draws, the inline script runs, the client reads its
-// account again with no question, and nothing is thrown. A connected site is served a script policy, and that policy must leave the site's own inline script alone.
+// account again with no question, and nothing is thrown. A connected site is served exactly what it serves itself, so the site's own inline script runs.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-reload.test.ts
 import { fileURLToPath } from 'node:url'

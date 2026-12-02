@@ -95,35 +95,26 @@ async function startFixtureServer () {
     '/c': '<title>fixture-c</title><body>fixture C</body>',
     '/d': '<title>fixture-d</title><body>fixture D</body>',
     '/icon-page': '<title>fixture-icon</title><link rel="icon" href="/icon.png"><body>fixture icon page</body>',
-    // A page that loads the probe as an external script -- main-world-socket.ts's own
-    // extension-code check attributes a window.orivon.* call to the page only when
-    // the calling code is a script the page loaded from an address, never code
-    // Playwright's own evaluate() injects (measured live: such code carries no
-    // fileName at any frame, not even a dynamically createElement()'d <script>,
-    // which Chromium also attributes as `<anonymous>`) and never an inline script,
-    // which carries only the document's own address. The result crosses back out
-    // through a plain global a plain evaluateRetrying() read can see, which needs
-    // no attribution.
-    '/orivon-probe': '<title>fixture-orivon-probe</title><script src="/orivon-probe.js"></script><body>fixture orivon probe</body>'
-  }
-  const scripts = {
-    '/orivon-probe.js': 'window.__orivonProbe = (async () => {' +
+    // A literal, parser-inserted <script> -- main-world-socket.ts's own
+    // extension-code check attributes a window.orivon.* call to this
+    // document's own URL only when the calling code is real page script,
+    // never code Playwright's own evaluate() injects (measured live: such
+    // code carries no fileName at any frame, not even a dynamically
+    // createElement()'d <script>, which Chromium also attributes as
+    // `<anonymous>`). The result crosses back out through a plain global
+    // a plain evaluateRetrying() read can see, which needs no attribution.
+    '/orivon-probe': '<title>fixture-orivon-probe</title><script>window.__orivonProbe = (async () => {' +
       'const out = {}\n' +
       'try { out.grants = await window.orivon.app.grants() } catch (e) { out.grantsCode = e?.code ?? String(e) }\n' +
       'try { await window.orivon.app.manifest(); out.manifest = "resolved" } catch (e) { out.manifestCode = e?.code ?? String(e); out.manifestName = e?.name }\n' +
       'try { await window.orivon.fs.readFile("x.txt"); out.fs = "resolved" } catch (e) { out.fsCode = e?.code ?? String(e) }\n' +
       'window.__orivonProbeResult = out\n' +
-      '})()'
+      '})()</script><body>fixture orivon probe</body>'
   }
   const server = createServer((req, res) => {
     if (req.url === '/icon.png') {
       res.writeHead(200, { 'content-type': 'image/png' })
       res.end(FAVICON_PNG)
-      return
-    }
-    if (scripts[req.url] !== undefined) {
-      res.writeHead(200, { 'content-type': 'text/javascript' })
-      res.end(scripts[req.url])
       return
     }
     const body = pages[req.url] ?? '<title>fixture-404</title>'
@@ -293,7 +284,7 @@ async function main () {
         // contextBridge intact, which src/contracts/errors.ts's closed enum
         // depends on absolutely and which nothing in this repository
         // establishes anywhere else.
-        // Navigates to a fixture page whose OWN external script makes these
+        // Navigates to a fixture page whose OWN literal <script> makes these
         // calls (scripts/smoke.mjs's own startFixtureServer, '/orivon-probe'):
         // a window.orivon.* call made from code Playwright's evaluate()
         // itself injects has no page frame at all (measured live -- not

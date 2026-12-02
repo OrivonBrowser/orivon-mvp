@@ -12,7 +12,7 @@ vi.mock('../../../loader/electron/serve.js', () => ({
   liveCspHeaderFor
 }))
 
-const { CODE_GRANT_SCRIPT_CSP, defaultSessionGrantedOriginCsp, documentOriginOf, GRANTED_ORIGIN_CSP_FILTER, withAppendedCsp } = await import('../granted-origin-csp.js')
+const { defaultSessionGrantedOriginCsp, documentOriginOf, GRANTED_ORIGIN_CSP_FILTER, withAppendedCsp } = await import('../granted-origin-csp.js')
 
 const ORIGIN = 'http://127.0.0.1:8874'
 const CSP = "default-src 'self'; script-src 'self'"
@@ -237,50 +237,24 @@ describe('defaultSessionGrantedOriginCsp -- the default session\'s one handler f
 })
 
 describe('defaultSessionGrantedOriginCsp -- a site that holds only a code grant', () => {
-  const SEED: ResponseHeadersResult = { responseHeaders: {} }
+  const SEED: ResponseHeadersResult = { responseHeaders: { 'Content-Security-Policy': ["img-src 'self'"] } }
 
-  const directive = (policy: string, name: string): string[] | undefined => {
-    const found = policy.split(';').map((part) => part.trim().split(/\s+/)).find(([head]) => head === name)
-    return found?.slice(1)
-  }
-
-  it('gets a script policy that keeps inline script and workers but stops a blob: or data: script, and not the app policy, which would cut a site off its own CDN and API', async () => {
+  it('is served exactly what it serves itself: its document, its subframe and its worker script come back untouched, and no app policy is read for it', async () => {
     served.clear()
     liveCspHeaderFor.mockClear()
-    const handler = defaultSessionGrantedOriginCsp(brokerWith({ codeGrant: true }))
-    const result = await handler(details({}), SEED)
-
-    expect(result.responseHeaders['Content-Security-Policy']).toEqual([CODE_GRANT_SCRIPT_CSP])
-    expect(CODE_GRANT_SCRIPT_CSP).not.toMatch(/default-src|connect-src/)
-    expect(liveCspHeaderFor).not.toHaveBeenCalled()
-
-    const scripts = directive(CODE_GRANT_SCRIPT_CSP, 'script-src')
-    expect(scripts).toBeDefined()
-    expect(scripts).toEqual(expect.arrayContaining(["'self'", 'http:', 'https:']))
-    // A server-rendered site starts from its own inline scripts; the filter of `orivon.use` never counts one as the page's, so the policy need not stop them.
-    expect(scripts).toContain("'unsafe-inline'")
-    expect(scripts).not.toContain('blob:')
-    expect(scripts).not.toContain('data:')
-
-    const workers = directive(CODE_GRANT_SCRIPT_CSP, 'worker-src')
-    expect(workers).toBeDefined()
-    expect([...(workers ?? [])].sort()).toEqual([...(scripts ?? []).filter((source) => source !== "'unsafe-inline'"), 'blob:', 'data:'].sort())
-  })
-
-  it('keeps the server\'s own policy beside it, so the browser enforces both', async () => {
-    served.clear()
-    const handler = defaultSessionGrantedOriginCsp(brokerWith({ codeGrant: true }))
-    const result = await handler(details({ responseHeaders: { 'Content-Security-Policy': ["img-src 'self'"] } }), { responseHeaders: { 'Content-Security-Policy': ["img-src 'self'"] } })
-    expect(result.responseHeaders['Content-Security-Policy']).toEqual(["img-src 'self'", CODE_GRANT_SCRIPT_CSP])
-  })
-
-  it('covers a worker script of that site, and adds no isolation header to anything', async () => {
-    served.clear()
     const handler = defaultSessionGrantedOriginCsp(brokerWith({ codeGrant: true, isolated: true }))
-    const worker = await handler(details({ resourceType: 'script', url: `${ORIGIN}/worker.js` }), SEED)
-    const document = await handler(details({}), SEED)
-    expect(worker.responseHeaders['Content-Security-Policy']).toEqual([CODE_GRANT_SCRIPT_CSP])
-    expect(document.responseHeaders['cross-origin-opener-policy']).toBeUndefined()
+    for (const resourceType of ['mainFrame', 'subFrame', 'object', 'script', 'other'] as const) {
+      expect(await handler(details({ resourceType, url: `${ORIGIN}/page` }), SEED)).toBe(SEED)
+    }
+    expect(liveCspHeaderFor).not.toHaveBeenCalled()
+  })
+
+  it('never asks the code grants anything: a site that holds only one is told apart from a site that holds nothing by nothing in a response', async () => {
+    served.clear()
+    const asked = vi.fn(() => true)
+    const handler = defaultSessionGrantedOriginCsp({ app: { hasGrantsSync: () => false, manifest: vi.fn() }, use: { hasGrantsSync: asked } } as unknown as Broker)
+    expect(await handler(details({}), SEED)).toBe(SEED)
+    expect(asked).not.toHaveBeenCalled()
   })
 
   it('gives a site that holds an app grant too the full app policy alone', async () => {
@@ -288,17 +262,6 @@ describe('defaultSessionGrantedOriginCsp -- a site that holds only a code grant'
     liveCspHeaderFor.mockResolvedValueOnce(CSP)
     const handler = defaultSessionGrantedOriginCsp(brokerWith({ hasGrant: true, codeGrant: true }))
     const result = await handler(details({}), SEED)
-    expect(result.responseHeaders['Content-Security-Policy']).toEqual([CSP])
-  })
-
-  it('leaves a site that holds neither untouched, and asks the code grants nothing for a response that is no document', async () => {
-    served.clear()
-    const asked = vi.fn(() => true)
-    const handler = defaultSessionGrantedOriginCsp({ app: { hasGrantsSync: () => false, manifest: vi.fn() }, use: { hasGrantsSync: asked } } as unknown as Broker)
-    expect(await handler(details({ resourceType: 'image' }), SEED)).toBe(SEED)
-    expect(asked).not.toHaveBeenCalled()
-    expect(await handler(details({}), SEED)).not.toBe(SEED)
-    asked.mockReturnValue(false)
-    expect(await handler(details({}), SEED)).toBe(SEED)
+    expect(result.responseHeaders['Content-Security-Policy']).toEqual(["img-src 'self'", CSP])
   })
 })

@@ -140,12 +140,13 @@ export function installOrivon (
       close: async () => { await callRevived(d.close()) }
     })
   }
+
   // Refuses extension code at every page-callable method below, over every built-in the decision path calls -- decision rule, what it catches and why: README.md's Design notes.
   const RealError = Error
   const nativeCaptureStackTrace = RealError.captureStackTrace
   const { defineProperty: defineOwn, getOwnPropertyDescriptor: ownDescriptor, apply: applyOwn, getPrototypeOf: getProtoOf, setPrototypeOf: setProtoOf, ownKeys: ownKeysOf } = Reflect
   const someOwn = Array.prototype.some
-  const { indexOf: indexOfOwn, startsWith: startsWithOwn, slice: sliceOwn } = String.prototype
+  const { indexOf: indexOfOwn, startsWith: startsWithOwn } = String.prototype
   function hasSource (text: unknown, needles: readonly string[]): boolean {
     return typeof text === 'string' && applyOwn(someOwn, needles, [(needle: string) => applyOwn(indexOfOwn, text, [needle]) !== -1])
   }
@@ -153,11 +154,6 @@ export function installOrivon (
   interface CallerFrame { fileName?: string, scriptNameOrSourceURL?: string, evalOrigin?: string }
   // A document that is itself a local file runs scripts it loaded from `file:`, as a web page does from http(s); a web document has no `file:` frame of its own to count.
   const fileDocument = typeof window !== 'undefined' && window.location.protocol === 'file:'
-  // An inline `<script>` the parser read and an inline handler attribute are named after the document that holds them (with or without its fragment), not after a file: such a frame is never page code (README.md's Design notes).
-  const unfragmented = (address: string): string => { const at = applyOwn(indexOfOwn, address, ['#']) as number; return at === -1 ? address : applyOwn(sliceOwn, address, [0, at]) as string }
-  const documentAddress = (): string => typeof window === 'undefined' ? '' : unfragmented(`${window.location.href}`)
-  const openedAt = documentAddress()
-  const keepUnlessDocument = (name: string | undefined): string | undefined => name === undefined || name === '' || fileDocument || (unfragmented(name) !== openedAt && unfragmented(name) !== documentAddress()) ? name : undefined
   /** Pure over already-captured frames (the wrapper's own already excluded). A verbatim top-level copy lives in tests/main-world-socket-extension-filter.test.ts -- one test there asserts the two never drift; this one cannot be imported (file header). */
   function callerIsRefused (frames: readonly CallerFrame[]): boolean {
     const isExtension = (f: CallerFrame): boolean =>
@@ -185,7 +181,7 @@ export function installOrivon (
       const m = savedCallSiteMethods
       if (m.getFileName === undefined || m.getScriptNameOrSourceURL === undefined || m.isEval === undefined || m.getEvalOrigin === undefined) throw new RealError('orivon: CallSite methods unavailable')
       const value = {
-        fileName: keepUnlessDocument(applyOwn(m.getFileName, cs, []) ?? undefined), scriptNameOrSourceURL: applyOwn(m.getScriptNameOrSourceURL, cs, []) ?? undefined, evalOrigin: applyOwn(m.isEval, cs, []) ? applyOwn(m.getEvalOrigin, cs, []) : undefined
+        fileName: applyOwn(m.getFileName, cs, []) ?? undefined, scriptNameOrSourceURL: applyOwn(m.getScriptNameOrSourceURL, cs, []) ?? undefined, evalOrigin: applyOwn(m.isEval, cs, []) ? applyOwn(m.getEvalOrigin, cs, []) : undefined
       }
       if (!defineOwn(frames, i, { __proto__: null, value, writable: true, enumerable: true, configurable: true } as PropertyDescriptor)) throw new RealError('orivon: frame list unwritable')
     }

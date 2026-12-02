@@ -62,11 +62,10 @@ They are held and replayed in order, and the port is closed once the read has en
 `buildDirectory` out of `installOrivon` instead, which frees about 65 lines. It is the plan only if `test/capabilities/e2e-stream-builders-slot.test.ts`
 ever finds the slot readable.
 
-**A frame named after the document alone is never page code, because a content script can run code that V8 names that way.** An inline `<script>` the parser read is named
-after the document's address without its fragment, and an inline handler attribute after the address the document was opened at, fragment included (measured on Electron 44).
-A content script cannot run an inline `<script>` of its own in the main world (its isolated world's policy stops it, and so it does for a `blob:` or `data:` script), but it can set
-a handler attribute and click it, and the handler runs as the document's own code. The filter drops the name of any frame that is the document's, at the address it was opened at
-and at the one it has now (`history.pushState` moves it), before it looks for a script the page loaded, so a call whose stack holds only such frames is refused and one that also
-passes through a loaded file is not. A page that calls `orivon` from an inline script alone is refused too, and starts from a file it serves instead. A document that is itself a local
-file keeps its own inline scripts: the filter counts nothing else there. The routes that stay open are the ones that carry a file's address: a `<script src>` from a host the page's
-policy allows (T52). Frames with no name at all (a string timer, an inline script a script inserted) stay as they were: they hold no page frame, so a call made only from them is refused.
+**Inline code counts as the page's own, and no frame is dropped for being named after the document.** V8 names an inline `<script>` the parser read after the document's address
+without its fragment, and an inline handler attribute after the address the document was opened at, fragment included (measured on Electron 44). A content script cannot run an
+inline `<script>` of its own in the main world there, but it can set a handler attribute and click it, and the filter then sees a frame no different from the site's own inline
+code. Dropping every frame so named would protect little: code still reaches the filter through a frame of a file the page loaded (a callback, a getter, a chunk array's `push`,
+an `await`), through inline code of another document of the same origin (an iframe, a popup) and through an address the page moved to and back from with `history.replaceState`. It would
+also break every caller that is inline alone: a single-file dApp, an `ethereum.on` listener written inline. So the filter stays one rule, a loaded script's address or an extension's, and
+the route is an accepted risk (T52, `ADR-TBD-a-site-that-holds-a-code-grant-is-served-no-script-policy`).

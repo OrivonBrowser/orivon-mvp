@@ -96,8 +96,7 @@ it('[app:use-from-a-worker] a Worker\'s orivon.use opens the same question in th
   await delay(ABSENCE_SETTLE_MS)
   expect(await questionGone(app)).toBe(true)
 
-  // The site now holds a code grant, so its next document is served the script policy that stops `blob:` and `data:` scripts: the Worker
-  // is a new one, started from the site's own file, and it still gets its handle with no question.
+  // The site now holds a code grant: the Worker is a new one, started from the site's own file, and it still gets its handle with no question.
   const next = await leaveAndReturn(site)
   expect(await toWorker(next, { use: ['WEB3_SCORE_0_1'] }).reply).toMatchObject({ list: true, listFrozen: true, handles: [SCORE_HANDLE] })
   expect(await toWorker(next, { call: { index: 0, name: 'websiteScore', args: [SCORE_ADDRESS] } }).reply).toMatchObject({ value: { provider: null, level: null } })
