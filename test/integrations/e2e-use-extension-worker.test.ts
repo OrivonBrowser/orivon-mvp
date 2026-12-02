@@ -1,6 +1,6 @@
 // A Worker an extension's content script starts on a Web3site's page. The content script runs in an isolated world, but a Worker it
 // constructs belongs to the page's origin, so one from a `blob:` address and one from a `data:` address are startable by extension
-// code on a site whose policy keeps workers running. What this spec holds is what such a Worker is handed: no `orivon`, and so
+// code on a Web3site. What this spec holds is what such a Worker is handed: no `orivon`, and so
 // no `orivon.use` and no handle. A Worker gets `orivon` only over a port the page's own code serves it, and an extension's script
 // cannot reach a port the page holds. The page's own `blob:` Worker, on the same document, still gets its handle.
 //
