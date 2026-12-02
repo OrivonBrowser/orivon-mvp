@@ -78,6 +78,10 @@ import Electron are the plumbing around them.
 
 [`src/packages/`](src/packages/) holds the code of the packages that come with the browser (IPFS, Swarm), one folder each: its `main/` is tied to Electron, its `renderer/` is durable DOM code over the bridge. It is not core: core reaches each package through two doors, and a package never imports another ([`src/packages/README.md`](src/packages/README.md)).
 
+The Node shim is not in this tree. It is the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built in its own repository and pinned in
+`package.json`; the page layer and the child host bundle it at build time. It is tied to Electron, as the first
+section says, and its tables of what works, module by module, are in that repository (`docs/compatibility/`).
+
 [`spike/`](spike/) is week-0 evidence, historical and not live code.
 
 ## How a URL becomes an app

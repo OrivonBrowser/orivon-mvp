@@ -26,6 +26,7 @@ Status: `README.md`. What is next: `docs/roadmap.md`. What ships: `docs/features
 | Hunting for a document | `docs/README.md` |
 | Running, porting, updating, republishing or fixing a third-party app | the `orivon-porting` skill: it loads `../orivon-ports/CLAUDE.md` and the porting skill kept there |
 | Changes of the official Web3 Scoring provider | `~/git/web3-score-manager` |
+| Changing the Node shim, its esbuild plugin or the `electron` compatibility package | The `orivon-shim` repository (`<orivon-shim>`) and its `CLAUDE.md`; Orivon takes the change by bumping the `@orivon/shim` pin, with its catalogue row and spec |
 
 ## The load-bearing idea
 

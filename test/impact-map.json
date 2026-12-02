@@ -23,8 +23,6 @@
     { "prefix": "src/preload", "run": ["@core"] },
     { "prefix": "src/preload/surface/webauthn-probe.ts", "run": ["@core", "integrations"] },
     { "prefix": "src/loader", "run": ["@core"] },
-    { "prefix": "src/shim", "run": ["@core"] },
-    { "prefix": "src/shim-electron", "run": ["@core"] },
     { "prefix": "src/nostr", "run": ["@core"] },
     { "prefix": "src/standards", "run": ["@core", "integrations"] },
     { "prefix": "src/integrations", "run": ["@core", "integrations", "shell-pages"] },

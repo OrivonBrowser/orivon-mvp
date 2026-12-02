@@ -1,7 +1,7 @@
 # `src/loader/manifest/`: parsing and validating the manifest
 
 **What lives here.** `manifest.ts` (parses and validates `/.well-known/orivon.json`) and
-`capabilities.ts` (validates the `capabilities` sub-tree), `domain.ts` (the `domain` host grammar), `support.ts` (`support.issues`, one https URL),
+`capabilities.ts` (validates the `capabilities` sub-tree), `domain.ts` (the `domain` host grammar, and `otherDomains`, a list of hosts held to it), `support.ts` (`support.issues`, one https URL),
 `embed.ts` (`capabilities.web.embed`), `media.ts` (`capabilities.media`) and `presence-capabilities.ts`
 (`capabilities.secrets`, `trust` and `fetch`, each declared by presence), the last three split out of it under
 Rule 2, `app-flags.ts` (`consentGranularity` and `crossOriginIsolated`) and `package-info.ts` (`package`, the block that describes the origin's package). The three integration fields are `integrations.ts` (the common members, the Account type and
@@ -15,7 +15,7 @@ share), `name-call-contracts.ts` (the `contracts` a name resolver declares), `st
 [`../../libraries/library-ref.ts`](../../libraries/library-ref.ts) (the library id grammar) and
 [`../../protocols/protocol.ts`](../../protocols/protocol.ts) (the scheme grammar and the loading-screen limits a `protocol` entry is read by).
 
-**What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
+**What it must never import.** `@orivon/shim`, as the parent README says.
 
 ## Design notes
 

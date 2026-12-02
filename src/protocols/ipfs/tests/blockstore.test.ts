@@ -252,3 +252,48 @@ describe('BlockSource.get -- in-flight sharing, not just cache hits', () => {
     await expect(s.get(leaf, controller.signal, () => {})).rejects.toThrow('already gone')
   })
 })
+
+describe('BlockSource.behind', () => {
+  const blocks = [...dag.blocks.keys()].map((key) => CID.parse(key))
+  const [first, second, third] = [blocks[0]!, blocks[1]!, blocks[2]!]
+
+  /** One gateway with one slot, whose answers wait to be let through one at a time. */
+  function gated (): { source: BlockSource, asked: string[], next: () => Promise<void> } {
+    const gateways = fakeGateways(dag.blocks)
+    const asked: string[] = []
+    const gates: Array<() => void> = []
+    const source = new BlockSource(async (url, init) => {
+      asked.push(url.slice(`${A}/ipfs/`.length, url.indexOf('?')))
+      await new Promise<void>((resolve) => { gates.push(resolve) })
+      return await gateways.fetch(url, init)
+    }, new GatewayPool([A], 1), DEFAULT_LIMITS, new BlockCache(), 'https://app.example')
+    return { source, asked, next: async () => { gates.shift()?.(); await new Promise((resolve) => setTimeout(resolve, 5)) } }
+  }
+
+  it('asks for a block the page waits on before one queued earlier from behind', async () => {
+    const { source, asked, next } = gated()
+    const kept = source.behind()
+    const reads = [kept.get(first, signal, () => {}), kept.get(second, signal, () => {}), source.get(third, signal, () => {})]
+    for (let i = 0; i < 3; i++) await next()
+    await Promise.all(reads)
+    expect(asked).toEqual([first, third, second].map(String))
+  })
+
+  it('raises a block still queued from behind once the page waits on it too, asking for it once', async () => {
+    const { source, asked, next } = gated()
+    const kept = source.behind()
+    const reads = [kept.get(first, signal, () => {}), kept.get(second, signal, () => {}), kept.get(third, signal, () => {}), source.get(third, signal, () => {})]
+    for (let i = 0; i < 3; i++) await next()
+    await Promise.all(reads)
+    expect(asked).toEqual([first, third, second].map(String))
+  })
+
+  it('shares what either side fetched with the other', async () => {
+    const { source, asked, next } = gated()
+    const fromPage = source.get(first, signal, () => {})
+    await next()
+    await fromPage
+    await source.behind().get(first, signal, () => {})
+    expect(asked).toHaveLength(1)
+  })
+})

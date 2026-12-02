@@ -6,8 +6,8 @@
  * such file, what it reaches, what for, and how it takes the tunnel (or why it never leaves this computer). A file is
  * a path to the network when it imports `net`, `tls`, `http`, `https`, `http2`, `dgram` or `dns` (with or without
  * `node:`, a type-only import excepted), the `socks` package or the broker's socket adapters, calls Electron's
- * `net.request` or `net.fetch`, any `setProxy`, or `globalThis.fetch`, or, outside the renderer, the preload scripts
- * and the Node shim (code that runs in a page or a worker, whose `fetch` is the page's own), calls a session's
+ * `net.request` or `net.fetch`, any `setProxy`, or `globalThis.fetch`, or, outside the renderer and the preload
+ * scripts (code that runs in a page or a worker, whose `fetch` is the page's own), calls a session's
  * `fetch` or the global `fetch` without declaring a `fetch` of its own (a parameter, a destructured option or a
  * local: an injected one is the caller's path, and the caller is listed), falls back to the global `fetch`, or
  * constructs a `WebSocket`, `EventSource` or `XMLHttpRequest`.
@@ -31,7 +31,7 @@ export const TABLE_FILE = 'docs/architecture/egress.md'
 const SOURCE = /^src\/.*\.(ts|tsx|mts|cts|js|mjs|cjs)$/
 const NOT_SOURCE = /(^|\/)tests\/|\.test\.[cm]?[jt]sx?$|\.test-helpers\.[cm]?[jt]sx?$|\.d\.ts$/
 /** Page-side code: it runs in a page or a worker of an app or of the shell, so its `fetch` is the page's own and reaches the network through the page's session. */
-const PAGE_SIDE = /^src\/(renderer|preload|shim)\//
+const PAGE_SIDE = /^src\/(renderer|preload)\//
 
 const MODULES = 'net|tls|http|https|http2|dgram|dns|dns\\/promises'
 const IMPORT = /\b(?:import|export)\s+(type\s+)?([^;'"`]*?)\s*from\s*(['"])([^'"]+)\3/g

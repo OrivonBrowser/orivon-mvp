@@ -13,8 +13,7 @@ without `node:`; a type-only import does not count), the `socks` package or the 
 (`src/broker/adapters/`), calls Electron's `net.request` or `net.fetch`, a session's `fetch`, any `setProxy`, or
 `globalThis.fetch`; calls the global `fetch` without declaring one of its own, or falls back to it; or constructs a
 `WebSocket`, `EventSource` or `XMLHttpRequest`. Code that runs in a page or a worker (`src/renderer/`,
-`src/preload/`, `src/shim/`) is not scanned for `fetch`, since its `fetch` is the page's own and rides the page's
-session. A row may not name a file that is gone or that the scan no longer matches.
+`src/preload/`) is not scanned for `fetch`, since its `fetch` is the page's own and rides the page's session. A row may not name a file that is gone or that the scan no longer matches.
 
 **The last column** says one of these:
 

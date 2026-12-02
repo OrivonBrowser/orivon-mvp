@@ -1,11 +1,10 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { embeddedPackages, noticeOf, packageDirOf, renderNotices } from '../licence-notices-plugin.js'
-
-// test:changed reads src/shim/worker/ package.json
+import { shimRoot } from '../shim-package.js'
 
 const ROOT = '/work/orivon'
 
@@ -90,12 +89,37 @@ describe('noticeOf', () => {
 
 describe('embeddedPackages', () => {
   const root = mkdtempSync(join(tmpdir(), 'orivon-embedded-'))
-  writeFileSync(join(root, 'runtime.generated.json'), JSON.stringify({ source: 'x', packages: ['node_modules/pako', 'node_modules/@emnapi/core'] }))
+  const slashed = root.replace(/\\/g, '/')
+  const install = (path: string): void => {
+    mkdirSync(join(root, path), { recursive: true })
+    writeFileSync(join(root, path, 'package.json'), JSON.stringify({ name: path }))
+  }
+  const listing = (packages: string[]): string => JSON.stringify({ source: 'x', packages })
+  // A repository's own bundle, and a bundle inside an installed package, whose own dependencies this install laid out its way.
+  for (const path of ['node_modules/pako', 'node_modules/@emnapi/core', 'node_modules/@orivon/shim', 'node_modules/@orivon/shim/node_modules/own', 'node_modules/browserify-zlib', 'node_modules/browserify-zlib/node_modules/pako']) install(path)
+  writeFileSync(join(root, 'runtime.generated.json'), listing(['node_modules/pako', 'node_modules/@emnapi/core']))
   writeFileSync(join(root, 'other.json'), JSON.stringify({ packages: ['node_modules/not-listed'] }))
+  mkdirSync(join(root, 'node_modules/@orivon/shim/src'), { recursive: true })
+  const packaged = join(root, 'node_modules/@orivon/shim/src/bundle.generated.json')
+  writeFileSync(packaged, listing(['node_modules/own', 'node_modules/@emnapi/core', 'node_modules/browserify-zlib/node_modules/pako', 'node_modules/browserify-zlib', 'node_modules/gone', 'node_modules/gone/node_modules/deeper']))
 
   it('names the package folders a prebuilt bundle holds, from the root', () => {
-    const slashed = root.replace(/\\/g, '/')
     expect(embeddedPackages(join(root, 'runtime.generated.json'), root)).toEqual([`${slashed}/node_modules/pako`, `${slashed}/node_modules/@emnapi/core`])
+  })
+
+  it('finds a package of a bundle inside an installed package by its name, where this install holds it', () => {
+    const found = embeddedPackages(packaged, root)
+    expect(found.slice(0, 4)).toEqual([
+      `${slashed}/node_modules/@orivon/shim/node_modules/own`,
+      `${slashed}/node_modules/@emnapi/core`,
+      `${slashed}/node_modules/browserify-zlib/node_modules/pako`,
+      `${slashed}/node_modules/browserify-zlib`
+    ])
+  })
+
+  it('names a package this install lacks where the bundle\'s own tree held it, so the build can fail on it', () => {
+    const found = embeddedPackages(packaged, root)
+    expect(found.slice(4)).toEqual([`${slashed}/node_modules/@orivon/shim/node_modules/gone`, `${slashed}/node_modules/@orivon/shim/node_modules/gone/node_modules/deeper`])
   })
 
   it('reads no other file', () => {
@@ -105,7 +129,8 @@ describe('embeddedPackages', () => {
 
   it('gives every package inside the shim\'s Worker runtime a notice with its text, elliptic and its tree included', () => {
     const repository = fileURLToPath(new URL('../../', import.meta.url))
-    const dirs = embeddedPackages(join(repository, 'src/shim/worker/runtime.generated.json'), repository)
+    const dirs = embeddedPackages(join(shimRoot, 'src/shim/worker/runtime.generated.json'), repository)
+    expect(dirs.every((dir) => existsSync(dir)), 'a package of the runtime is not installed').toBe(true)
     const notices = dirs.map((dir) => noticeOf(dir, dir))
     expect(notices.every((notice) => notice !== undefined && notice.texts.length > 0), 'a package of the runtime has no notice').toBe(true)
     const text = renderNotices(notices.flatMap((notice) => notice === undefined ? [] : [notice]))

@@ -85,7 +85,7 @@ describe('buildKey', { timeout: 30_000 }, () => {
       ['an edit under test/', (root: string) => write(root, 'test/spec.test.ts', 'export const t = 1\n')],
       ['an edit to a unit test under a tests/ folder', (root: string) => write(root, 'src/main/tests/omnibox.test.ts', 'export const t = 1\n')],
       ['an edit to a fixture under a tests/ folder', (root: string) => write(root, 'src/main/tests/fixtures/vectors.json', '[1]\n')],
-      ['an edit to a helper under a __tests__/ folder', (root: string) => write(root, 'src/shim/__tests__/helper.ts', 'export const h = 1\n')],
+      ['an edit to a helper under a __tests__/ folder', (root: string) => write(root, 'src/trust/__tests__/helper.ts', 'export const h = 1\n')],
       ['an edit to a *.test.mjs file', (root: string) => write(root, 'src/main/old.test.mjs', 'export const m = 1\n')],
       ['a new unit test', (root: string) => write(root, 'src/broker/tests/new.test.ts', 'export {}\n')],
       ['a deleted unit test', (root: string) => rmSync(join(root, 'src/main/tests/omnibox.test.ts'))],
@@ -229,6 +229,20 @@ describe('buildKey', { timeout: 30_000 }, () => {
       expect(e2e(root)).not.toBe(before)
     })
 
+    it('leave out a file the configuration reaches by its path in node_modules, which the lockfile and the installed record cover', () => {
+      const root = withPlugins()
+      write(root, 'scripts/plugin.ts', "import { table } from '../node_modules/pkg/src/table.js'\nexport const plugin = table\n")
+      write(root, 'node_modules/pkg/src/table.ts', "import './more.js'\nexport const table = 1\n")
+      commitAll(root, 'a package by path')
+      expect(configImports(root)).toEqual(['scripts/plugin.ts'])
+      const before = e2e(root)
+      expect(before).not.toBeNull()
+      write(root, 'node_modules/pkg/src/table.ts', 'export const table = 2\n')
+      expect(e2e(root)).toBe(before)
+      write(root, 'node_modules/.package-lock.json', '{"packages":{"node_modules/pkg":{"version":"2.0.0"}}}\n')
+      expect(e2e(root)).not.toBe(before)
+    })
+
     it('find a folder import by the index file in it', () => {
       const root = withPlugins()
       write(root, 'electron.vite.config.ts', "import './scripts/folder'\n")
@@ -267,7 +281,7 @@ describe('buildKey', { timeout: 30_000 }, () => {
   describe('isUnitTest', () => {
     it.each([
       'src/main/tests/omnibox.test.ts',
-      'src/shim/wasi-p2/tests/fixtures/tour.generated.json',
+      'src/trust/wasi/tests/fixtures/tour.generated.json',
       'src/x/__tests__/y.ts',
       'src/deep/er/tests/a/b/c.ts',
       'src/main/old.test.mjs',

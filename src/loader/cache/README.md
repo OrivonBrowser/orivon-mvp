@@ -11,7 +11,7 @@ DDOC) and `library-link.ts` (makes a pinned library module the shared copy, by a
 `../fetch/` imports only this folder's types back, so the value dependency between the two runs
 one way, through `install.ts`.
 
-**What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
+**What it must never import.** `@orivon/shim`, as the parent README says.
 
 ## Design notes
 

@@ -1,6 +1,6 @@
 ---
 name: "orivon-electron"
-description: Use when writing or debugging code that runs webtorrent (or anything with a similar Node-dependency graph) inside an Orivon Electron renderer, when building the real orivon-node-shim, when an Electron+Vite renderer build fails with a confusing module-resolution error, when a gate/test hangs with no error under Playwright's _electron driver, or when anything Electron-related behaves inexplicably in this repository's dev environment. Captures Electron behaviour measured in this repository that is written down nowhere else.
+description: Use when writing or debugging code that runs webtorrent (or anything with a similar Node-dependency graph) inside an Orivon Electron renderer, when bundling the Node shim (the package `@orivon/shim`), when an Electron+Vite renderer build fails with a confusing module-resolution error, when a gate/test hangs with no error under Playwright's _electron driver, or when anything Electron-related behaves inexplicably in this repository's dev environment. Captures Electron behaviour measured in this repository that is written down nowhere else.
 ---
 
 # Orivon + Electron: rules for every task, and an index

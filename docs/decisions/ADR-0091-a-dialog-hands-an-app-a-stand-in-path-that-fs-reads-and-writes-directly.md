@@ -11,13 +11,13 @@
 pick through it.** No copy is made and no host path reaches the page. The seam is two small pieces, both tied to the
 shim and neither to the contracts:
 
-- **The table of picks** is [`src/shim-electron/picked-paths.ts`](../../src/shim-electron/picked-paths.ts) (durable). A pick is
+- **The table of picks** is [`src/shim-electron/picked-paths.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim-electron/picked-paths.ts) (durable). A pick is
   registered under a random 24-hex id: a picked file is `/orivon/picked/<id>/<name>`, a picked folder is
   `/orivon/picked/<id>`, and paths beneath the folder are relative to it. The namespace sits beside the app's own root
   (`/orivon/app`, `virtual-root.ts`) and never inside it. A path is normalised before it is matched, so a `..` can leave a
   pick for the app's root or the list of picks and can never stay inside one pick while reaching past its root, nor
   be handed to a handle as a relative path that climbs.
-- **The routing** is [`src/shim/fs/picked.ts`](../../src/shim/fs/picked.ts) (durable). Every asynchronous `fs` call asks the table
+- **The routing** is [`src/shim/fs/picked.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/fs/picked.ts) (durable). Every asynchronous `fs` call asks the table
   first: a path outside the namespace takes the app-root route unchanged. `readFile`, `writeFile`, `appendFile`, `stat`,
   `lstat`, `access`, `realpath`, `open` (and so `FileHandle` reads, writes, `truncate`, `sync`, the callback `read`/`write`
   family), `createReadStream`, `createWriteStream`, and, for a folder, `readdir`, `mkdir`, `rm`, `rmdir`, `unlink` and

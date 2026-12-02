@@ -2,7 +2,8 @@
 
 **What lives here.** The end-to-end specs, one folder per area (the Layout table below), the shared harness
 in [`support/`](support/), and [`apps/`](apps/), the apps those specs serve. Unit tests are colocated
-(`src/**/*.test.ts`, `scripts/**/*.test.ts`) and do not belong here.
+(`src/**/*.test.ts`, `scripts/**/*.test.ts`) and do not belong here; the Node shim's own unit tests are in its
+repository ([`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim)), and `node-runtime/` proves the pinned version in a tab.
 
 **What it depends on.** `@playwright/test`, `electron`, and `pngjs` and `pixelmatch` for the visual helpers.
 

@@ -3,6 +3,7 @@
 // loan that is repaid when someone else asks.
 
 import { Slots } from '../resolution/slots.js'
+import type { SlotClaim } from '../resolution/slots.js'
 
 export class PartitionSlots {
   private readonly all: Slots
@@ -22,10 +23,11 @@ export class PartitionSlots {
 
   /**
    * Runs `task` once one of the slots is free and `partition` holds fewer than its share. A request with no partition is never held to a
-   * share. `signal` aborting gives up a request that is waiting, in either line, and rejects with its reason.
+   * share. `signal` aborting gives up a request that is waiting, in either line, and rejects with its reason. `claim` says what the
+   * request waits as, in each line it waits in (`SlotClaim`).
    */
-  async run<T> (task: () => Promise<T>, signal?: AbortSignal, partition?: string): Promise<T> {
-    if (partition === undefined || this.share === undefined) return await this.all.run(task, signal)
+  async run<T> (task: () => Promise<T>, signal?: AbortSignal, partition?: string, claim?: SlotClaim): Promise<T> {
+    if (partition === undefined || this.share === undefined) return await this.all.run(task, signal, claim)
     let queue = this.queues.get(partition)
     if (queue === undefined) {
       queue = { own: new Slots(this.share), users: 0 }
@@ -34,7 +36,7 @@ export class PartitionSlots {
     const mine = queue
     mine.users++
     try {
-      return await mine.own.run(async () => await this.all.run(task, signal), signal)
+      return await mine.own.run(async () => await this.all.run(task, signal, claim), signal, claim)
     } finally {
       mine.users--
       if (mine.users === 0 && this.queues.get(partition) === mine) this.queues.delete(partition)

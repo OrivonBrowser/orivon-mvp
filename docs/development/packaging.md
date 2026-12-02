@@ -1009,8 +1009,8 @@ A library that reads its own files by path at run time (a `.wasm` beside its cod
 embedded as text or bytes by the bundler (`@a16z/helios` and `undici` embed their WebAssembly, and the reader's two
 library files come in as `?raw` imports), or copied into `out/` by the build. A builtin a library asks for lazily
 stays a `require` call where it asks (`build.commonjsOptions.ignore` in the main build holds `node:sqlite`, which
-undici loads only when its SQLite cache store is made), so a host does not load it at start. The shim's own package
-list, which `src/shim/bundler/esbuild-plugin.ts` starts from, is `orivon.shimPackages` in `package.json`.
+undici loads only when its SQLite cache store is made), so a host does not load it at start. The Node shim is the
+package `@orivon/shim`, a `devDependency` like the rest, and the packages it stands on are its own dependencies.
 
 ### Compiled code cache
 
@@ -1047,9 +1047,11 @@ A bundled package's folder is not in the package, so its licence text travels in
 set, and the renderer build, the last of the three, writes `out/THIRD-PARTY-NOTICES.txt` from it.
 `extraResources` copies that file beside `app.asar`, and `files` keeps it out of `app.asar` so it is not there twice.
 
-- **The shim's Worker runtime** is one prebuilt string (`src/shim/worker/runtime.generated.json`), so the plugin sees
-  one module for it. The file's `packages` field lists the package folders inside it, which the generator writes from
-  the bundler's metafile; the plugin adds them, and a folder that is not installed fails the build.
+- **The shim's Worker runtime** is one prebuilt string ([`src/shim/worker/runtime.generated.json`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/worker/runtime.generated.json) of `@orivon/shim`), so
+  the plugin sees one module for it. The file's `packages` field lists the package folders inside it, which the
+  generator writes from the bundler's metafile; the plugin finds each by its names, from the shim's folder, as Node
+  does, since an install lays the shim's dependencies out its own way. It adds them, and a package that is not
+  installed fails the build.
 - **The built-in integrations' page scripts** (the AI agent's and the `web3://` integration's, `scripts/page-script.ts`)
   are bundled by builds of their own, and the main build embeds each result as text, so the packages inside them
   ship. The agent's curated set (`preact`) is read from `node_modules` and embedded as text, never loaded as a

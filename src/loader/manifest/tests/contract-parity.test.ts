@@ -73,6 +73,7 @@ const KITCHEN_SINK: FullManifest = {
   consentGranularity: 'per-capability',
   crossOriginIsolated: true,
   domain: 'kitchen-sink.example.com',
+  otherDomains: ['kitchen-sink.example.org', 'kitchen-sink.example.net'],
   integrations: [{ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html', hosting: 'page', onTheFly: true, background: true, panel: 'panel.html', uses: [{ code: 'BTC_0_1', optional: true, why: 'Show a balance.' }] }],
   package: { summary: 'Every field', description: 'Every member of the block.\nTwo lines.', picture: 'banner.png', gui: 'gui.html', homepage: 'https://kitchen-sink.example/' },
   standards: ['BTC_NET_0_1'],

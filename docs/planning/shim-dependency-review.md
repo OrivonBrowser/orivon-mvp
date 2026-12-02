@@ -81,7 +81,7 @@ caller turned up while tracing webtorrent's real tree in this pass. It stays on 
 because [`compatibility-matrix.md`](compatibility-matrix.md) Table 3 names it and this review is
 not the authority to remove a row that document owns. But approving a dependency against zero
 confirmed callers is the exact anticipated-surface mistake
-[`src/shim/README.md`](../../src/shim/README.md) requirement 1 warns about (the `net.isIP`
+[`src/shim/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/README.md) requirement 1 warns about (the `net.isIP`
 incident). Recommend revisiting when Phase 3.2/3.3 or Phase 5.1's real run surfaces an actual
 caller, at which point the package is also the cheapest answer (0 transitive deps, trivial
 surface). This is a sequencing recommendation, not a rejection.

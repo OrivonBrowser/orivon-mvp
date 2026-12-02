@@ -311,9 +311,9 @@ describe('listenTcp against a real TCP client', () => {
   // program that listens twice on a single-port grant -- once ephemeral,
   // once naming that same port -- collides with itself. `platformCode`
   // pins the genuine EADDRINUSE `../socket-streams.ts`'s WASI-facing
-  // counterpart (`../../../shim/wasi-p2/addresses.ts`'s socketErrorCode)
+  // counterpart (`@orivon/shim/wasi-p2/addresses.ts`'s socketErrorCode)
   // maps to `address-in-use`, already proven by
-  // `shim/wasi-p2/tests/sockets.test.ts`'s own listen-failure case.
+  // `@orivon/shim`'s `wasi-p2/tests/sockets.test.ts`'s own listen-failure case.
   it('an ephemeral listen and an explicit one on a single-port grant collide with the real EADDRINUSE', async () => {
     const range = [{ lo: 30021, hi: 30021 }]
     const ephemeral = await listenTcp(range, neverAborts(), 'network')

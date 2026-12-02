@@ -197,7 +197,7 @@ describe('buildOrReuse across the two build kinds', { timeout: 30_000 }, () => {
     go('e2e')
     go('ordinary')
     write(root, 'src/main/tests/omnibox.test.ts', 'export const t = 1\n')
-    write(root, 'src/shim/__tests__/helper.ts', 'export const h = 1\n')
+    write(root, 'src/trust/__tests__/helper.ts', 'export const h = 1\n')
     go('e2e')
     go('ordinary')
     expect(state.runs).toBe(2)

@@ -92,7 +92,7 @@ answered inertly because there is no second program left to talk to, 5 are refus
 **Three ways to make it smaller**, cheapest first:
 
 1. Declare the file in the manifest, instead of injecting a `<script>` tag into the app's HTML.
-2. Cover more of the `electron` module in [`src/shim-electron/`](../../src/shim-electron/).
+2. Cover more of the `electron` module in [`src/shim-electron/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim-electron/).
    Whatever the shim covers, the per-app file does not have to.
 3. Record the calls at runtime behind a `Proxy` and generate the stub, leaving only the
    judgement calls to a person.
@@ -124,10 +124,10 @@ WebAssembly build (`sql.js` for `better-sqlite3`), which is the usual substitute
 GUI toolkit, so WebAssembly does not turn a Qt or JVM app into a tier-2 app.
 
 **A standalone WASI program, inside the app's tab.** WebAssembly that imports WASI instead of
-calling JavaScript runs against a host in the Node shim (`src/shim/wasi/`), reached through
+calling JavaScript runs against a host in the Node shim ([`src/shim/wasi/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi/)), reached through
 Node's `wasi` module: each file call it makes is an `orivon.fs` call under the app's grants, so it
 gains nothing the app's JavaScript lacks (ADR-0040). A preview1 program reaches files; a WASI 0.2
-component, which `spawn` runs from the jco output a port ships beside it (`src/shim/wasi-p2/`),
+component, which `spawn` runs from the jco output a port ships beside it ([`src/shim/wasi-p2/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi-p2/)),
 also opens sockets through `orivon.net`. The same shape is what native modules and child processes
 become for a ported app: an addon's WebAssembly build, a WASI program or component for `spawn`, a
 Web Worker for `fork`. Native machine code never runs for an app.

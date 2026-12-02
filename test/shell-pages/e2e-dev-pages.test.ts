@@ -15,6 +15,7 @@ import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../sup
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { chooseCode, openIntegrations } from '../support/integrations-page-support.js'
 import { privacyNotice } from '../../scripts/privacy-notice-plugin.js'
+import { shimEsbuild, shimTypeScript } from '../../scripts/shim-package.js'
 import { rendererAlias, rendererHmr, rendererHost, rendererRoot } from '../../electron.vite.config.js'
 import { NOBODY_WORDS } from '../../src/renderer/pages/integrations/nodes-model.js'
 import { INTERNAL_PAGES, hostOf } from '../../src/main/pages/internal-pages.js'
@@ -48,17 +49,19 @@ async function freePort (): Promise<number> {
 beforeAll(async () => {
   // The very settings electron.vite.config.ts's own `renderer` section gives
   // electron-vite, so the two can never drift apart: same root, same
-  // module-shim aliases, same host, same HMR host (rendererHost's own doc
-  // says why the host is pinned at all, and why to this value) -- pinned to
-  // the same concrete port too, so the HMR client is told the place this
-  // server actually listens on rather than Vite's own default.
+  // module-shim aliases, same shim TypeScript compilation, same host, same HMR
+  // host (rendererHost's own doc says why the host is pinned at all, and why
+  // to this value) -- pinned to the same concrete port too, so the HMR client
+  // is told the place this server actually listens on rather than Vite's own
+  // default.
   const port = await freePort()
   devServer = await createServer({
     root: rendererRoot,
     server: { port, strictPort: true, host: rendererHost, hmr: { ...rendererHmr, port } },
     logLevel: 'silent',
     resolve: { alias: rendererAlias },
-    plugins: [privacyNotice()]
+    plugins: [shimTypeScript(), privacyNotice()],
+    esbuild: shimEsbuild
   })
   await devServer.listen()
   devUrl = `http://${rendererHost}:${String(port)}`

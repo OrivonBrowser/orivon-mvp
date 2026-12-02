@@ -15,6 +15,7 @@ import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
+import { shimTsconfigRaw } from '@orivon/shim'
 import esbuild from 'esbuild'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
@@ -36,7 +37,7 @@ const FIRST = `window.__process = (() => {
 })()`
 
 // Libraries as they branch in the wild, bundled with the shim's `os`.
-const LIBRARIES = `import os from './src/shim/polyfills/os.js'
+const LIBRARIES = `import os from '@orivon/shim/polyfills/os.js'
 
 // iconv-lite: a stream API only where process.versions.node is set.
 const streamsEnabled = typeof process !== 'undefined' && !!process.versions && !!process.versions.node
@@ -106,7 +107,7 @@ it('[app:process-is-node-shaped] gives an app tab a Node process: a version, no 
   await runPhase('node-shaped process', async (check) => {
     const libraries = (await esbuild.build({
       stdin: { contents: LIBRARIES, resolveDir: REPO_ROOT, loader: 'ts', sourcefile: 'node-shaped-libraries.ts' },
-      bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent'
+      bundle: true, platform: 'browser', format: 'iife', target: 'es2022', write: false, logLevel: 'silent', tsconfigRaw: shimTsconfigRaw
     })).outputFiles[0]?.text ?? ''
     const js = { 'content-type': 'text/javascript; charset=utf-8' }
     const appServer = await listen((req, res) => {

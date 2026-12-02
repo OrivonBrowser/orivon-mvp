@@ -10,7 +10,7 @@ allowance queue).
 gives it). `reach.ts` stays free of broker policy and Electron entirely on purpose (see Design notes); `guard.ts` type-imports
 [`../serve/serve.ts`](../serve/serve.ts)'s `ReachDial`.
 
-**What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
+**What it must never import.** `@orivon/shim`, as the parent README says.
 
 ## Design notes
 

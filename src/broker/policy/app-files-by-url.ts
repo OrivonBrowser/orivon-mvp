@@ -7,7 +7,7 @@
 import { originFromUrl } from './origin.js'
 import type { RequestingDocument } from './own-listener-media.js'
 
-/** The virtual root every Node-shaped path in an app names (src/shim/virtual-root.ts), as a URL path prefix. */
+/** The virtual root every Node-shaped path in an app names (@orivon/shim/virtual-root.ts), as a URL path prefix. */
 export const APP_FILES_PREFIX = '/orivon/app/'
 
 export interface AppFileRequest {

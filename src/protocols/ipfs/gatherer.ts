@@ -184,12 +184,14 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
         gatherer: 'ipfs',
         root: { kind: 'ipfs', cid: root.toV1().toString() },
         pointers,
-        async open (path, range, openSignal = signal, openReport) {
+        async open (path, range, openSignal = signal, openReport, _query, behind = false) {
           // The read a page step lists is counted on its own, so what the page's other files check is never said as the document's.
           const own = openReport === undefined ? undefined : new PieceTally(openReport, BLOCKS, sourceNamed, options.now)
+          // A read only being kept for later gives way at the gateways to one something waits on.
+          const reader = behind ? reading.behind() : reading
           let file
           try {
-            file = await openPath(own === undefined ? reading : reading.counting(own), root, path, range, openSignal, onRefusal)
+            file = await openPath(own === undefined ? reader : reader.counting(own), root, path, range, openSignal, onRefusal)
           } catch (error) {
             return noteFailure(error, path)
           } finally {

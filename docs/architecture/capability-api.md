@@ -57,7 +57,7 @@
    renders rather than merely running a few milliseconds slower. On the page the mechanism is
    the runtime's synchronous renderer-to-main channel; in a forked child's Worker of a
    cross-origin isolated app it is the Worker waiting in `Atomics.wait` on the page
-   (`src/shim/worker/sync-channel.ts`). An app calling `readFileSync` cannot tell which one
+   ([`src/shim/worker/sync-channel.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/worker/sync-channel.ts)). An app calling `readFileSync` cannot tell which one
    answered it, and never will be able to.
 
    This is not a general licence to add more synchronous calls where they would be
@@ -175,6 +175,7 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
                                             // since an isolated page loses window.opener from its
                                             // popups and sends no credentials with cross-origin loads
   "domain": "app.orivonstack.eth",         // the one ENS name or DNS host the app calls home; see below
+  "otherDomains": ["app.orivon.eth"],      // other names that serve this same content; see below
   "support": { "issues": "https://example.com/app/issues" },  // where a person reports a problem; see below
   "integrations": [{ "type": "dashboard", "id": "home", "name": "Home", "entry": "home.html" }],  // pieces the site
                                            // carries for the browser to use; see below. Absent in older Orivon: ignored
@@ -255,6 +256,20 @@ a panel holds at most 30 rows, capabilities first, so a row that does not fit is
 does not know an integration's `type` skips that entry. The types, their members and their bounds are
 written in [`integrations.md`](integrations.md) and declared in `src/contracts/integrations.ts`. A code in
 `standards`, in an integration's `uses` or `codes` is a well-formed standard code (section `orivon.use`).
+
+### `otherDomains`: other names that serve the same content
+
+`Manifest.otherDomains` lists the other ENS names or DNS hosts that serve this same content, such
+as `share.orivon.eth` beside the `domain` `share.orivonstack.eth` when both point at one IPNS name.
+Each entry has the spelling `domain` has, so a malformed one rejects the manifest. At most 15; the
+list is allowed only with `domain`; no entry repeats `domain` or another entry. Absence is allowed,
+and like `domain` it is **self-asserted**.
+
+It is not a second home. Installs, updates, grants and storage stay with `domain` and with each
+origin (ADR-0056), and Orivon counts a judged level only at `domain`: the same files at a listed
+name show as unverified, as at any other name. The list is for a Web3 Score provider, which reads it
+to know which names to check and judge; where a judgement applies is the provider's decision, and
+the manifest cannot place one (ADR-0118).
 
 ### `support`: where a problem is reported
 

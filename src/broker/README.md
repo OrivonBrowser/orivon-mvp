@@ -14,7 +14,8 @@ change here that breaks one fails a test that names it. A new or changed capabil
 (the registry's read view, `Section`, `CallContext`) and, by value, `topLevel` of `call-context.ts`, which imports
 the broker by type only, so there is no cycle at run time.
 
-**What it must never import.** [`src/shim/`](../shim/), [`src/loader/`](../loader/), or any
+**What it must never import.** The Node shim, the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim) (a test here may import it, to run its
+code against the broker's helpers), [`src/loader/`](../loader/), or any
 renderer code. The broker is the authority; importing one of its consumers inverts the trust
 direction and makes the boundary meaningless.
 

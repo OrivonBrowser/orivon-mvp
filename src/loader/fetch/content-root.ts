@@ -103,6 +103,13 @@ export const LOAD_FROM_HEADER = 'x-orivon-load-from'
 /** Set to `1` on a request of a site the person asked to cross-check, and stripped from every other. */
 export const CROSS_CHECK_HEADER = 'x-orivon-cross-check'
 
+/**
+ * Set to `PRIORITY_BACKGROUND` on a read that is only keeping a copy for later: the verifier then lets the reads a page
+ * waits on go to its sources first. Honoured only on a read of the shell's own (`OWN_READ_HEADER`), never on a page's.
+ */
+export const PRIORITY_HEADER = 'x-orivon-priority'
+export const PRIORITY_BACKGROUND = 'background'
+
 export function pinnedToRoot (fetch: Fetch, cid: string | undefined): Fetch {
   if (cid === undefined) return fetch
   return async (url, pinnedAddresses, signal, headers) => await fetch(url, pinnedAddresses, signal, { ...headers, [CONTENT_ROOT_HEADER]: cid })

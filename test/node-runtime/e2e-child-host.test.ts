@@ -27,7 +27,7 @@ import {
 import { bundleForApp, serveApp } from './pinned-app.js'
 import type { ChildHostE2eResults } from './child-host-entry.js'
 import type { ChildHostSpawnEchoResult, ChildHostSpawnStartResult } from './child-host-spawn-entry.js'
-import { LISTENER_TARGET, listenerFixture } from '../../src/shim/wasi-p2/tests/support/component-fixture.js'
+import { LISTENER_TARGET, listenerFixture } from '@orivon/shim/wasi-p2/tests/support/component-fixture.js'
 import type { Manifest } from '../../src/contracts/index.js'
 
 const ORIGIN = 'https://child-host-e2e.orivon.test'

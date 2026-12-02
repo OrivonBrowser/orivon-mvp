@@ -136,8 +136,9 @@ export interface MountedSite {
    * on the step that lists that read, until the read ends. A gatherer that says anything owns the step's line from its first word; one that says nothing leaves
    * the server's bytes-sent line. Absent for every other file, and for a load nobody watches. `query` is the request's query without its `?`, which only a
    * protocol whose pages depend on it reads; every other gatherer ignores it.
+   * `behind` marks a read only being kept for later, which gives way at the sources to a read something waits on (`SlotClaim`); a gatherer with no queue ignores it.
    */
-  open: (path: string, range?: GatherRange, signal?: AbortSignal, report?: StepReport, query?: string) => Promise<GatheredFile>
+  open: (path: string, range?: GatherRange, signal?: AbortSignal, report?: StepReport, query?: string, behind?: boolean) => Promise<GatheredFile>
   /** The entries of the folder at `path`, each typed, which a scan of the whole content needs: `open` of a folder answers a page made for people. Offered by a protocol whose content is folders and files (IPFS). Throws a ResolutionError. */
   folder?: (path: string, signal?: AbortSignal) => Promise<FolderEntries>
   /** Whether `path` is a file or a folder, and its size, with no file read and no folder walked. Offered by the protocol that offers `folder`. Throws a ResolutionError; `not-found` for a missing path. */
