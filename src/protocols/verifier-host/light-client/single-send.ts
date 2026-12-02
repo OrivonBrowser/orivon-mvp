@@ -1,12 +1,14 @@
-// A signed transaction goes to one execution server, once. `failoverRpc` would send a request that fails to the next
-// server, which for a broadcast is a second send of money the person did not ask for twice; here an answer of any kind
-// ends the attempt. README.md's Design notes say what each outcome means to the caller.
+// A signed transaction goes to one execution server, and to a second only when the first refused it for a reason that is its own policy (a fee its pool will not take, a quota) or that nothing names. `failoverRpc` would
+// send a request that fails to the next server, which for a broadcast is a second send of money the person did not ask for twice; here an answer of any kind but such a refusal ends the attempt.
+// README.md's Design notes say what each outcome means to the caller.
 
 import { keccak256 } from 'viem'
 import type { Hex } from 'viem'
 import { ResolutionError } from '../../resolution/records.js'
 import type { WebFetch } from '../egress.js'
 import { problemOf } from './rpc-failover.js'
+import { classifySendRefusal, isServerPolicy, sendRefusalWords } from './send-refusal.js'
+import type { SendRefusalReason } from './send-refusal.js'
 
 export const SEND_METHOD = 'eth_sendRawTransaction'
 
@@ -21,13 +23,19 @@ const NONCE_TOO_LOW = /nonce too low|nonce is too low|oldnonce|nonce has already
 
 /**
  * Why a send did not end in a hash. `rejected`: a server answered and will not take the transaction, so sending it again
- * changes nothing. `undetermined`: it left this computer and no usable answer came back, so the network may hold it.
+ * changes nothing; `reason` is the one word of `send-refusal.ts` for why, and the message names it. `undetermined`: it left this
+ * computer and no usable answer came back, so the network may hold it.
  */
 export class SendFailure extends Error {
   override readonly name = 'SendFailure'
-  constructor (readonly outcome: 'rejected' | 'undetermined', message: string) {
+  constructor (readonly outcome: 'rejected' | 'undetermined', message: string, readonly reason?: SendRefusalReason) {
     super(message)
   }
+}
+
+/** A refusal of a server, with the word for it in the message, which is all that is kept of what the server said unless no word of the list names it: then its words, cleaned of every number that could be an address or an amount. */
+function refusal (reason: SendRefusalReason, code: number | undefined, said?: string): SendFailure {
+  return new SendFailure('rejected', sendRefusalWords(reason, code, said), reason)
 }
 
 export interface SingleSend {
@@ -53,18 +61,22 @@ export function createSingleSend (endpoints: () => readonly string[], fetch: Web
     else answeredAt.delete(endpoint)
   }
 
+  const healthy = (endpoint: string): boolean => now() - (answeredAt.get(endpoint) ?? Number.NEGATIVE_INFINITY) <= HEALTHY_WITHIN_MS
+
   function chosen (): string | undefined {
     const listed = endpoints()
-    return listed.find((endpoint) => now() - (answeredAt.get(endpoint) ?? Number.NEGATIVE_INFINITY) <= HEALTHY_WITHIN_MS) ?? listed[0]
+    return listed.find(healthy) ?? listed[0]
   }
 
-  /** One POST to `endpoint`. A server's text is read here and never repeated: it may quote the address. */
+  /** One POST to `endpoint`. A server's text is read here and never repeated as it stands: it may quote the address. */
   async function exchange (endpoint: string, method: string, params: readonly unknown[], signal: AbortSignal): Promise<Reply> {
     let text: string
     try {
       const response = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }), signal })
       if (!response.ok) {
         heard(endpoint, `answered ${String(response.status)}`)
+        // A server that is too busy to read the request has taken nothing, so the transaction can go to another.
+        if (response.status === 429) throw refusal('rate-limited', undefined)
         throw new SendFailure('undetermined', `the server answered ${String(response.status)}; the transaction may have reached the network`)
       }
       text = await response.text()
@@ -91,6 +103,31 @@ export function createSingleSend (endpoints: () => readonly string[], fetch: Web
     return { error: { code: typeof code === 'number' && Number.isInteger(code) ? code : undefined, message: typeof message === 'string' ? message : '' } }
   }
 
+  /** The server a send goes to after `refusing` refused it, for a reason that is the server's own: the first of the others that answered lately, or the first of them. */
+  function another (refusing: string): string | undefined {
+    const others = endpoints().filter((endpoint) => endpoint !== refusing)
+    return others.find(healthy) ?? others[0]
+  }
+
+  /** One server's whole answer to a send: the hash when it took the transaction, had it or mined it, and a `SendFailure` otherwise. */
+  async function sendTo (endpoint: string, rawTransaction: Hex, hash: Hex, signal: AbortSignal): Promise<Hex> {
+    const sent = await exchange(endpoint, SEND_METHOD, [rawTransaction], signal)
+    if ('result' in sent) {
+      if (typeof sent.result !== 'string' || !HASH.test(sent.result)) throw new SendFailure('undetermined', 'the server answered something that is not a transaction hash; the transaction may have reached the network')
+      return hash
+    }
+    if (ALREADY_KNOWN.test(sent.error.message)) return hash
+    if (NONCE_TOO_LOW.test(sent.error.message)) {
+      // The first send may have been mined before this one: the receipt tells that transaction from another that took the nonce.
+      const receipt = await exchange(endpoint, 'eth_getTransactionReceipt', [hash], signal)
+      if ('result' in receipt && isRecord(receipt.result)) return hash
+      if ('result' in receipt) throw refusal('nonce-used', undefined)
+      throw new SendFailure('undetermined', 'the server could not say whether the transaction was mined')
+    }
+    const reason = classifySendRefusal(sent.error.code, sent.error.message)
+    throw refusal(reason, sent.error.code, sent.error.message)
+  }
+
   return {
     heard,
     async send (rawTransaction) {
@@ -98,20 +135,14 @@ export function createSingleSend (endpoints: () => readonly string[], fetch: Web
       if (endpoint === undefined) throw new ResolutionError('unavailable', 'no execution server is configured')
       const hash = keccak256(rawTransaction)
       const signal = AbortSignal.timeout(SEND_DEADLINE_MS)
-      const sent = await exchange(endpoint, SEND_METHOD, [rawTransaction], signal)
-      if ('result' in sent) {
-        if (typeof sent.result !== 'string' || !HASH.test(sent.result)) throw new SendFailure('undetermined', 'the server answered something that is not a transaction hash; the transaction may have reached the network')
-        return hash
+      try {
+        return await sendTo(endpoint, rawTransaction, hash, signal)
+      } catch (error) {
+        // A server that will not take a transaction at its own price, or any more of them, or refuses it for a reason nothing names, says nothing of what another would do; the same bytes, which are the same hash, go to one other.
+        const next = error instanceof SendFailure && error.outcome === 'rejected' && error.reason !== undefined && isServerPolicy(error.reason) ? another(endpoint) : undefined
+        if (next === undefined) throw error
+        return await sendTo(next, rawTransaction, hash, signal)
       }
-      if (ALREADY_KNOWN.test(sent.error.message)) return hash
-      if (NONCE_TOO_LOW.test(sent.error.message)) {
-        // The first send may have been mined before this one: the receipt tells that transaction from another that took the nonce.
-        const receipt = await exchange(endpoint, 'eth_getTransactionReceipt', [hash], signal)
-        if ('result' in receipt && isRecord(receipt.result)) return hash
-        if ('result' in receipt) throw new SendFailure('rejected', 'the nonce was used by another transaction')
-        throw new SendFailure('undetermined', 'the server could not say whether the transaction was mined')
-      }
-      throw new SendFailure('rejected', `the server refused the transaction${sent.error.code === undefined ? '' : ` (code ${String(sent.error.code)})`}`)
     }
   }
 }

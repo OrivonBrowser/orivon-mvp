@@ -1,6 +1,7 @@
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
+import { parseTransaction } from 'viem'
 import { runConformance } from '../../../standards/conformance.js'
 import ethModule from '../../../standards/official/eth-0-1.json'
 import type { StandardModule } from '../../../standards/module-format.js'
@@ -118,8 +119,154 @@ describe('the Crypto of ETH_0_1 filling a transaction in', () => {
     const counter = { calls: [] as string[] }
     const { payload } = await run(createEthCrypto({ net: net(counter) }), operation('signTransaction', { to: PEER, value: '0x1' }))
     const read = readEthPayload(payload)
-    expect(read?.rows).toEqual(expect.arrayContaining([{ label: 'Nonce', value: '7' }, { label: 'Fee', value: 'up to 0.00000000000431 ETH' }]))
+    expect(read?.rows).toEqual(expect.arrayContaining([{ label: 'Nonce', value: '7' }, { label: 'Fee', value: 'up to 0.00000000000646 ETH' }]))
     expect(counter.calls.length).toBeLessThanOrEqual(MAX_NET_READS)
+  })
+
+  describe('the tip', () => {
+    const GWEI = 1_000_000_000n
+    /** The fees of the unsigned transaction a prepare handed to the Account, and what the net was asked. */
+    async function feesWith (extra: Record<string, unknown>, argument: Record<string, PlainValue> = { to: PEER, value: '0x1' }): Promise<{ tip: bigint, cap: bigint, gas: bigint, calls: string[], history: unknown[][], fee: string | undefined }> {
+      const calls: string[] = []
+      const history: unknown[][] = []
+      const net: EthNetCall = async (fn, args) => {
+        calls.push(fn)
+        if (fn === 'feeHistory') history.push([...args])
+        if (fn === 'feeHistory' && extra.feeHistory instanceof Error) throw extra.feeHistory
+        return fn === 'chainId' ? 1 : (extra[fn] ?? { getTransactionCount: 7, estimateGas: 21000, getBlock: { baseFeePerGas: '0x64' }, maxPriorityFeePerGas: '0x5' }[fn])
+      }
+      const prepared = await createEthCrypto({ net }).prepare(operation('signTransaction', argument), FROM)
+      if (!prepared.ok) throw new Error(prepared.reason)
+      const parsed = parseTransaction(`0x${bytesToHex(prepared.request.payload.subarray(1))}`)
+      const fee = readEthPayload(prepared.request.payload)?.rows.find((row) => row.label === 'Fee')?.value
+      return { tip: (parsed as { maxPriorityFeePerGas: bigint }).maxPriorityFeePerGas, cap: (parsed as { maxFeePerGas: bigint }).maxFeePerGas, gas: parsed.gas ?? 0n, calls, history, fee }
+    }
+    const rewards = (...gwei: number[]): { reward: string[][] } => ({ reward: gwei.map((value) => [`0x${(BigInt(value) * GWEI).toString(16)}`]) })
+
+    it('is what an ordinary transaction paid lately when the page names none: the median over the last ten blocks of each block\'s middle reward', async () => {
+      const found = await feesWith({ feeHistory: rewards(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) })
+      expect(found.history).toEqual([[10, 'latest', [50]]])
+      expect(found.tip).toBe(5_500_000_000n)
+      expect(found.cap).toBe(2n * 100n + 5_500_000_000n)
+    })
+
+    it('takes the middle value of an odd count of blocks, and is not moved by one block that paid a great deal', async () => {
+      expect((await feesWith({ feeHistory: rewards(1, 2, 3, 4, 900) })).tip).toBe(3n * GWEI)
+    })
+
+    it('is never below what the node suggests', async () => {
+      const found = await feesWith({ maxPriorityFeePerGas: `0x${(2n * GWEI).toString(16)}`, feeHistory: rewards(1, 1, 1, 1, 1, 1, 1, 1, 1, 1) })
+      expect(found.tip).toBe(2n * GWEI)
+      expect(found.cap).toBe(200n + 2n * GWEI)
+    })
+
+    it('shows the fee the new tip makes: the gas at the cap', async () => {
+      const low = await feesWith({})
+      const raised = await feesWith({ feeHistory: rewards(30, 30, 30, 30, 30, 30, 30, 30, 30, 30) })
+      expect(low.fee).toBe('up to 0.00000000000646 ETH')
+      expect(raised.cap).toBe(200n + 30n * GWEI)
+      expect(raised.fee).toBe('up to 0.000946 ETH')
+    })
+
+    it('is the suggestion alone when the network gives no fee history, gives too few blocks, or gives rewards that are not quantities', async () => {
+      for (const extra of [
+        { feeHistory: new Error('the node has no fee history') },
+        { feeHistory: undefined },
+        { feeHistory: { oldestBlock: '0xff', baseFeePerGas: ['0x1'], gasUsedRatio: [0.5] } },
+        { feeHistory: { reward: null } },
+        { feeHistory: rewards(30, 30, 30, 30) },
+        { feeHistory: { reward: [['nope'], [7], [], null, 'x', ['-1'], ['0x']] } }
+      ]) {
+        const found = await feesWith(extra)
+        expect(found.tip, JSON.stringify(extra)).toBe(5n)
+        expect(found.cap).toBe(205n)
+      }
+    })
+
+    it('keeps the tip and the cap the page names, and reads no fee history for a tip it named', async () => {
+      const named = await feesWith({ feeHistory: rewards(30, 30, 30, 30, 30, 30, 30, 30, 30, 30) }, { to: PEER, maxPriorityFeePerGas: '0x7', maxFeePerGas: '0x99' })
+      expect([named.tip, named.cap, named.calls.includes('feeHistory')]).toEqual([7n, 0x99n, false])
+      const tipOnly = await feesWith({ feeHistory: rewards(30, 30, 30, 30, 30, 30, 30, 30, 30, 30) }, { to: PEER, maxPriorityFeePerGas: '0x7' })
+      expect([tipOnly.tip, tipOnly.cap, tipOnly.calls.includes('feeHistory')]).toEqual([7n, 207n, false])
+    })
+
+    it('holds the tip under a cap the page named without one, as far as the node\'s suggestion allows', async () => {
+      const capped = await feesWith({ feeHistory: rewards(30, 30, 30, 30, 30, 30, 30, 30, 30, 30) }, { to: PEER, maxFeePerGas: '0x1000' })
+      expect([capped.tip, capped.cap]).toEqual([0x1000n, 0x1000n])
+      // A cap under the node's own suggestion is what it was before: refused, never raised.
+      const counter = { calls: [] as string[] }
+      expect(await refusal(createEthCrypto({ net: net(counter, { feeHistory: rewards(30, 30, 30, 30, 30, 30, 30, 30, 30, 30) }) }), operation('signTransaction', { to: PEER, maxFeePerGas: '0x3' }))).toBe('bad-arguments')
+    })
+
+    it('reads the network no more than its cap, the fee history included', async () => {
+      const found = await feesWith({ feeHistory: rewards(1, 2, 3, 4, 5, 6, 7, 8, 9, 10) })
+      expect(found.calls).toEqual(['chainId', 'getTransactionCount', 'estimateGas', 'getBlock', 'maxPriorityFeePerGas', 'feeHistory'])
+      expect(found.calls.length).toBeLessThanOrEqual(MAX_NET_READS)
+    })
+  })
+
+  describe('the gas limit', () => {
+    /** The parts of the call a node's answers are made of, as the real calls were measured: the light client's estimate is the gas of a run with no limit. */
+    const BARE_ESTIMATE = 36_104
+    /** The least limit the same call succeeds at, which is more, since the call inside it is handed 63/64 of what is left. */
+    const LEAST_THAT_RUNS = 36_223
+    /** The fixture chain: a transaction is mined successfully only when its limit is at least what the call needs. */
+    const mined = (gas: bigint): boolean => gas >= BigInt(LEAST_THAT_RUNS)
+    const GWEI = 1_000_000_000n
+
+    const gasWith = async (extra: Record<string, unknown>, argument: Record<string, PlainValue> = { to: PEER, value: '0x1' }): Promise<{ gas: bigint, calls: string[], fee: string | undefined }> => {
+      const calls: string[] = []
+      const net: EthNetCall = async (fn) => {
+        calls.push(fn)
+        if (fn === 'getBlock' && extra.getBlock instanceof Error) throw extra.getBlock
+        return fn === 'chainId' ? 1 : (extra[fn] ?? { getTransactionCount: 7, estimateGas: BARE_ESTIMATE, getBlock: { gasLimit: 60_000_000, baseFeePerGas: '0x64' }, maxPriorityFeePerGas: '0x5' }[fn])
+      }
+      const prepared = await createEthCrypto({ net }).prepare(operation('signTransaction', argument), FROM)
+      if (!prepared.ok) throw new Error(prepared.reason)
+      const parsed = parseTransaction(`0x${bytesToHex(prepared.request.payload.subarray(1))}`)
+      return { gas: parsed.gas ?? 0n, calls, fee: readEthPayload(prepared.request.payload)?.rows.find((row) => row.label === 'Fee')?.value }
+    }
+
+    it('is the estimate and a half more, so a call that needs more than the gas a run of it used is mined', async () => {
+      const found = await gasWith({})
+      expect(found.gas).toBe(54_156n)
+      expect(mined(BigInt(BARE_ESTIMATE))).toBe(false)
+      expect(mined(found.gas)).toBe(true)
+    })
+
+    it('shows the most the transaction can cost with that limit: the gas at the fee cap', async () => {
+      const found = await gasWith({ getBlock: { gasLimit: 60_000_000, baseFeePerGas: `0x${(10n * GWEI).toString(16)}` }, maxPriorityFeePerGas: `0x${GWEI.toString(16)}` })
+      // 54,156 gas at a cap of 21 gwei (twice the base fee, and the tip) is 0.001137 ETH, which the sheet rounds up.
+      expect(found.fee).toBe('up to 0.00114 ETH')
+    })
+
+    it('is held at nine tenths of the block\'s gas limit, and an estimate above that stands', async () => {
+      expect((await gasWith({ estimateGas: 30_000, getBlock: { gasLimit: 40_000, baseFeePerGas: '0x64' } })).gas).toBe(36_000n)
+      expect((await gasWith({ estimateGas: 38_000, getBlock: { gasLimit: 40_000, baseFeePerGas: '0x64' } })).gas).toBe(38_000n)
+    })
+
+    it('is held under what one transaction may ask for', async () => {
+      expect((await gasWith({ estimateGas: 12_000_000 })).gas).toBe(16_777_216n)
+      expect((await gasWith({ estimateGas: 20_000_000 })).gas).toBe(20_000_000n)
+    })
+
+    it('is held by that alone when the block has no gas limit, or the network gave no block for it', async () => {
+      expect((await gasWith({ estimateGas: 21_000, getBlock: { baseFeePerGas: '0x64' } })).gas).toBe(31_500n)
+      const named = { to: PEER, maxPriorityFeePerGas: '0x7', maxFeePerGas: '0x99' }
+      expect((await gasWith({ estimateGas: 21_000, getBlock: new Error('no block') }, named)).gas).toBe(31_500n)
+    })
+
+    it('is kept as the page named it, with no estimate and no margin', async () => {
+      const found = await gasWith({}, { to: PEER, gas: 50_000 })
+      expect(found.gas).toBe(50_000n)
+      expect(found.calls).not.toContain('estimateGas')
+    })
+
+    it('reads the block once for the limit and the fees together, and only when a limit or a fee is open', async () => {
+      expect((await gasWith({})).calls.filter((fn) => fn === 'getBlock')).toHaveLength(1)
+      expect((await gasWith({}, { to: PEER, gas: 50_000, maxPriorityFeePerGas: '0x7', maxFeePerGas: '0x99' })).calls).toEqual(['chainId', 'getTransactionCount'])
+      expect((await gasWith({}, { to: PEER, maxPriorityFeePerGas: '0x7', maxFeePerGas: '0x99' })).calls).toEqual(['chainId', 'getTransactionCount', 'estimateGas', 'getBlock'])
+    })
   })
 
   it('falls back to a legacy gas price on a network with no base fee', async () => {

@@ -7,6 +7,7 @@ import { fail } from '../../broker/errors.js'
 import type { CryptoProvider, CryptoRefusal, PlainValue } from '../../wallet/crypto.js'
 import { MAX_GAS } from '../../wallet/eth/eth-crypto.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
+import { gasLimitOfBlock, gasWithMargin } from '../../wallet/eth/gas-margin.js'
 import { checkWords, groupedGas, readSeriesTotals } from '../../wallet/eth/series-reading.js'
 import { payloadMatches, signedMatches } from '../../wallet/eth/series-verify.js'
 import type { StepFields } from '../../wallet/eth/series-verify.js'
@@ -103,10 +104,10 @@ function askOf (ask: unknown): Ask | null {
 
 const tell = (deps: SignFlowDeps, line: string): void => { (deps.say ?? ((text) => { console.warn(text) }))(line) }
 
-/** The node's estimate of the gas of a step, or null when it gave none. The wallet asks as the Crypto does, so a step is estimated from what the address has now. */
-async function estimateOf (net: EthNetCall, from: string, step: Step): Promise<number | null> {
+/** The gas limit of a step the site gave none for, or null when the node gave no estimate: the node's estimate with the margin a single transaction has (`gas-margin.ts`). The wallet asks as the Crypto does, so a step is estimated from what the address has now. */
+async function estimateOf (net: EthNetCall, from: string, step: Step, blockLimit: number | undefined): Promise<number | null> {
   const estimate = await net('estimateGas', [{ from, to: step.to, ...(step.value === 0n ? {} : { value: `0x${step.value.toString(16)}` }), ...(step.data.length === 0 ? {} : { data: step.data }) }]).catch((): null => null)
-  return typeof estimate === 'number' && Number.isSafeInteger(estimate) && estimate > 0 && estimate <= MAX_GAS ? estimate : null
+  return typeof estimate === 'number' && Number.isSafeInteger(estimate) && estimate > 0 && estimate <= MAX_GAS ? gasWithMargin(estimate, blockLimit) : null
 }
 
 /** What a refusal of the Crypto is to the site: its own arguments, or a source that cannot answer now. */
@@ -183,7 +184,9 @@ export async function signSeries (deps: SignFlowDeps, job: SeriesJob): Promise<S
 
 async function signPlaced (deps: SignFlowDeps, job: SeriesJob, ask: Ask, placed: PlacedTransaction[]): Promise<Omit<SignedSeries, 'placed'>> {
   const { session, context, crypto, net } = job
-  const gases = await Promise.all(ask.steps.map(async (step) => step.gas ?? await estimateOf(net, session.text, step)))
+  // The block is read once, and only when a step has no gas of its own to estimate.
+  const blockLimit = ask.steps.some((step) => step.gas === undefined) ? gasLimitOfBlock(await net('getBlock', ['latest']).catch((): null => null)) : undefined
+  const gases = await Promise.all(ask.steps.map(async (step) => step.gas ?? await estimateOf(net, session.text, step, blockLimit)))
   mustBeWanted(context)
   const missing = gases.findIndex((gas) => gas === null)
   if (missing >= 0) {

@@ -19,7 +19,7 @@ export const BTC_NET_CODE = 'BTC_NET_0_1'
 /** The full Ethereum network code, which the send of a series the person confirmed goes through. */
 export const ETH_NET_CODE = 'ETH_NET_0_1'
 
-/** Reads one site may cause in a window. A prepare makes at most five, and a build at most twenty-five. */
+/** Reads one site may cause in a window. A prepare makes at most six, and a build at most twenty-five. */
 export const READS_PER_SITE = 120
 export const READ_WINDOW_MS = 60_000
 const MAX_SITES_COUNTED = 512

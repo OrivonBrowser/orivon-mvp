@@ -22,7 +22,7 @@ import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
 import type { LightClientPace } from '../pace.js'
 import { pinnedReads } from './pinned-reads.js'
 import { failoverRpc } from './rpc-failover.js'
-import { ASK_LOGS_METHOD, askServersForLogs } from './server-ask.js'
+import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD, askServersForFeeHistory, askServersForLogs } from './server-ask.js'
 import { SEND_METHOD, createSingleSend } from './single-send.js'
 import { serverReads } from './server-reads.js'
 import { BLOCK_ROOT_PATTERN } from '../protocol.js'
@@ -453,6 +453,8 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
         if (args.method === SEND_METHOD) return await broadcast.send((args.params as readonly [Hex])[0])
         // One list of logs from the servers, with no check: the host decides what to ask the client from it (`../log-reads.ts`). `viaExecution` is read now, since it is replaced when the servers in use change.
         if (args.method === ASK_LOGS_METHOD) return await askServersForLogs(lane.viaExecution, names.execution, (args.params as readonly [unknown])[0], args.signal)
+        // Helios has no case for `eth_feeHistory`: the servers give it, unchecked, as they give the tip that `eth_maxPriorityFeePerGas` hands over.
+        if (args.method === ASK_FEE_HISTORY_METHOD) return await askServersForFeeHistory(lane.viaExecution, names.execution, args.params as readonly unknown[], args.signal)
         const watch = troubles.watch()
         try {
           return await client.request(args)

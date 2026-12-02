@@ -25,10 +25,11 @@ afterAll(async () => {
 })
 
 /**
- * What the band was given by main, the height of what it holds and the height of its box, all in the sheet's own pixels, and how much of the facts' rows
- * the strip holds back (the facts shrink and scroll their own rows before the band scrolls, when the band is at its cap).
+ * What the band was given by main, the height of its box, how far its children reach (their own boxes, from the top of the band to the bottom of the last one and
+ * its margin) and how far it scrolls, all in the sheet's own pixels, and how much of the facts' rows the strip holds back (the facts shrink and scroll their own rows
+ * before the band scrolls, when the band is at its cap).
  */
-interface Band { readonly given: number, readonly content: number, readonly drawn: number, readonly rowsHeldBack: number }
+interface Band { readonly given: number, readonly drawn: number, readonly content: number, readonly scroll: number, readonly rowsHeldBack: number }
 
 /** Puts `spec` to the front tab, waits for the panel to be laid over the sheet, reads the band and answers the sheet. */
 async function bandOf (spec: ConfirmSpec): Promise<Band> {
@@ -40,7 +41,9 @@ async function bandOf (spec: ConfirmSpec): Promise<Band> {
     const root = document.querySelector<HTMLElement>('.cs')
     const rows = document.querySelector<HTMLElement>('.cs-facts-scroll')
     if (top === null || root === null) return null
-    return { given: Number.parseFloat(root.style.getPropertyValue('--cs-top')), content: top.scrollHeight, drawn: top.clientHeight, rowsHeldBack: rows === null ? 0 : rows.scrollHeight - rows.clientHeight }
+    const from = top.getBoundingClientRect().top
+    const reach = Math.max(...[...top.children].map((child) => child.getBoundingClientRect().bottom + Number.parseFloat(getComputedStyle(child).marginBottom))) - from
+    return { given: Number.parseFloat(root.style.getPropertyValue('--cs-top')), drawn: top.clientHeight, content: Math.round(reach * 100) / 100, scroll: top.scrollHeight, rowsHeldBack: rows === null ? 0 : rows.scrollHeight - rows.clientHeight }
   })
   await finishConfirm(run.app, n)
   expect(await waitFor(async () => await confirmGone(run.app), 20_000), 'the sheet is gone').toBe(true)
@@ -49,12 +52,16 @@ async function bandOf (spec: ConfirmSpec): Promise<Band> {
   return band as Band
 }
 
-/** Nothing is hidden: the band holds what it draws, with no scroll to reach any of it, and it is no taller than that by more than `spare` pixels of the estimate's leaning high. */
-const holdsAll = (band: Band, spare = 1): void => {
+/**
+ * Nothing is hidden: the band draws what it holds with no scrollbar and none of the facts' rows held back, and it is no taller than its children by more than `spare`
+ * pixels, which is what main's estimate (it leans high where text wraps) may leave over. `content` is read from the children's own boxes: the band's `scrollHeight`
+ * is never below its `clientHeight`, so a band far taller than its text would pass a test made of the two.
+ */
+const holdsAll = (band: Band, spare = SPARE_PX): void => {
   const seen = JSON.stringify(band)
   expect(band.drawn, `the band is the height main gave it: ${seen}`).toBe(band.given)
   expect(band.given, `the estimate is under the cap, so the band is no cap: ${seen}`).toBeLessThan(MAX_TOP_PX)
-  expect(band.content, `a band under its cap draws what it holds with no scrollbar: ${seen}`).toBeLessThanOrEqual(band.drawn)
+  expect(band.scroll, `a band under its cap draws what it holds with no scrollbar: ${seen}`).toBeLessThanOrEqual(band.drawn)
   expect(band.rowsHeldBack, `the facts hold back none of their rows: ${seen}`).toBeLessThanOrEqual(0)
   expect(band.drawn - band.content, `the band is not taller than what it holds: ${seen}`).toBeLessThanOrEqual(spare)
 }
@@ -64,7 +71,7 @@ const scrollsAtCap = (band: Band): void => {
   const seen = JSON.stringify(band)
   expect(band.given, seen).toBe(MAX_TOP_PX)
   expect(band.drawn, seen).toBe(MAX_TOP_PX)
-  expect(band.content > band.drawn || band.rowsHeldBack > 0, `a band at its cap scrolls to the rest: ${seen}`).toBe(true)
+  expect(band.scroll > band.drawn || band.rowsHeldBack > 0, `a band at its cap scrolls to the rest: ${seen}`).toBe(true)
 }
 
 const message = (words: string, over: Partial<ConfirmSpec> = {}): ConfirmSpec => ({
@@ -78,7 +85,22 @@ const message = (words: string, over: Partial<ConfirmSpec> = {}): ConfirmSpec =>
 
 const ROWS = (count: number, value: string): ConfirmSpec['facts']['rows'] => Array.from({ length: count }, (_, index) => ({ label: `field ${String(index)}`, value, payload: true }))
 
+// How many lines a value takes in the request's box depends on the monospace face the system draws it in: a line of the rows holds about 86 characters in DejaVu Sans Mono and Menlo
+// (7.5 px a character) and about 94 in Consolas (6.9 px), so a sentence of about 90 characters is two lines in the first and one in the second, and nine such rows scroll in the one and fit in the other.
+// Three sentences are three lines or more in every face, so the typed data is longer than the room wherever it is drawn.
+const SENTENCE = 'a value long enough to take the line it is on and to wrap on to the next one when it has to.'
+const WRAPPING_VALUE = `${SENTENCE} ${SENTENCE} ${SENTENCE}`
+
 const caution = (text: string): ConfirmSpec['facts']['chips'][number] => ({ kind: 'caution', text })
+
+// How much taller than its children a band may be, in pixels: what main's estimate leans high by, measured for each case on the system's monospace face (DejaVu Sans Mono and Menlo, 7.5 px
+// a character) and on Consolas (6.87 px), whose longer lines draw fewer. A case that is counted exactly gets a pixel for rounding.
+const SPARE_PX = 1
+/** Main counts three chips to a row, so four short chips are two rows to it (22 + 6 + 22 px) and one row to the page (22 px). */
+const CHIP_ROW_SPARE_PX = 22 + 6
+/** A value of 92 characters is two lines to main, which counts 52 to a line of the request's box with its label, and one line in Consolas, which holds 94 beside the label: the strip is then 110 px of its own lines, held to its 120 px floor, against the 125 px main counted. */
+const CONSOLAS_LINE_SPARE_PX = 125 - 120
+
 
 it('draws a one-line message in the band main gave it, with no scrollbar beside it', async () => {
   holdsAll(await bandOf(message('"hello from the site"')))
@@ -89,13 +111,13 @@ it('draws a one-line message of a site with no score and a short origin in the b
 }, QA_TEST_TIMEOUT_MS)
 
 it('draws a message of two lines, and one with a line of the browser\'s own beside the message, in the band main gave it', async () => {
-  holdsAll(await bandOf(message(`"${'a short sentence, '.repeat(5)}"`)))
+  holdsAll(await bandOf(message(`"${'a short sentence, '.repeat(5)}"`)), CONSOLAS_LINE_SPARE_PX)
   holdsAll(await bandOf(message('"hello from the site"', { facts: { headline: 'Sign a message', rows: [{ label: 'Network', value: 'Ethereum' }, { label: 'Message', value: '"hello from the site"', payload: true }], chips: [] } })))
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('draws a transaction, with its chip, its rows and the memo that came out of the request, in the band main gave it', async () => {
   holdsAll(await bandOf(PANEL_SPEC))
-  holdsAll(await bandOf({ ...PANEL_SPEC, facts: { ...PANEL_SPEC.facts, chips: [caution('New address'), caution('Sends to a contract'), caution('Large amount'), caution('First time')] } }))
+  holdsAll(await bandOf({ ...PANEL_SPEC, facts: { ...PANEL_SPEC.facts, chips: [caution('New address'), caution('Sends to a contract'), caution('Large amount'), caution('First time')] } }), CHIP_ROW_SPARE_PX)
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('draws every line of the head in the band main gave it: whom the asker works for, the step, a badge that has a row of its own, and a headline of two lines', async () => {
@@ -133,7 +155,7 @@ it('draws a provider\'s block of one line, then with its parameters and tags, wi
 
 it('makes the band the cap and lets it scroll when a message or typed data is longer than the room', async () => {
   scrollsAtCap(await bandOf(message(`"${'a long message that goes on and on, '.repeat(40)}"`)))
-  scrollsAtCap(await bandOf({ ...message('"x"'), facts: { headline: 'Sign typed data', rows: ROWS(9, 'a value long enough to take the line it is on and to wrap on to the next one when it has to'), chips: [] } }))
+  scrollsAtCap(await bandOf({ ...message('"x"'), facts: { headline: 'Sign typed data', rows: ROWS(9, WRAPPING_VALUE), chips: [] } }))
   const long = { by: 'Attila', signature: 'register(label, owner)', sentence: [{ text: 'Register the name for a year, which moves the fee in ETH from your account to the registrar' }], params: [], more: 0, movesValue: true, grantsPower: false, items: { sentences: [1, 2, 3, 4, 5].map((at) => [{ text: `Call step${String(at)}() on the controller, which takes the fee and keeps the name for the person who asked` }]), more: 4 }, note: 'The note.' }
   scrollsAtCap(await bandOf(message('"hello"', { explained: long })))
 }, QA_TEST_TIMEOUT_MS * 3)
@@ -141,4 +163,11 @@ it('makes the band the cap and lets it scroll when a message or typed data is lo
 it('makes the band of a series with its steps the cap, and lets it scroll to them', async () => {
   const spec = { ...seriesSpec(), body: { kind: 'series' as const, title: 'List my offer on the exchange', steps: SERIES_STEPS, panel: { origin: PANEL_ORIGIN, path: PANEL_PATH } } }
   scrollsAtCap(await bandOf(spec))
+}, QA_TEST_TIMEOUT_MS)
+
+it('holds a band to the spare it may have over its children: a band given far more than its text needs is caught', async () => {
+  // Main counts 52 characters to a line of the request's box and every face draws 85 or more, so five rows of 50 characters are two lines each to main and one to the page: the band is five lines taller than its text.
+  const band = await bandOf({ ...message('"x"'), facts: { headline: 'Sign typed data', rows: ROWS(5, 'x'.repeat(50)), chips: [] } })
+  expect(() => { holdsAll(band) }, `a band five lines taller than its children passed: ${JSON.stringify(band)}`).toThrow(/not taller than what it holds/)
+  expect(band.drawn - band.content).toBeGreaterThan(5 * 15 - 1)
 }, QA_TEST_TIMEOUT_MS)

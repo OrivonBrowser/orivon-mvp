@@ -62,10 +62,25 @@ describe('startHeliosLightClient -- a signed transaction', () => {
     expect(helios.request.mock.calls.map(([args]) => (args as { method: string }).method)).not.toContain('eth_sendRawTransaction')
   })
 
-  it('is not sent again, to the second server or to the first, when the server refuses it', async () => {
-    const { client, posts } = await started(() => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'replacement transaction underpriced' } })))
+  it('is not sent again, to the second server or to the first, when the server refuses it for a reason of the transaction', async () => {
+    const { client, posts } = await started(() => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'insufficient funds for gas * price + value' } })))
     await expect(client.provider.request({ method: 'eth_sendRawTransaction', params: [RAW] })).rejects.toBeInstanceOf(SendFailure)
     expect(posts).toHaveLength(1)
     expect(posts[0]).not.toContain(B)
+  })
+
+  it('is sent once to the second server, and to no more, when the first refuses it for a reason of its own', async () => {
+    let asked = 0
+    const { client, posts } = await started(() => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, ...(++asked === 1 ? { error: { code: -32000, message: 'replacement transaction underpriced' } } : { result: keccak256(RAW) }) })))
+    expect(await client.provider.request({ method: 'eth_sendRawTransaction', params: [RAW] })).toBe(keccak256(RAW))
+    expect(posts).toHaveLength(2)
+    expect(posts[0]).toMatch(new RegExp(`^${A} `))
+    expect(posts[1]).toMatch(new RegExp(`^${B} `))
+  })
+
+  it('is refused with the word for the refusal of the second server when it refuses too', async () => {
+    const { client, posts } = await started(() => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message: 'transaction underpriced' } })))
+    await expect(client.provider.request({ method: 'eth_sendRawTransaction', params: [RAW] })).rejects.toMatchObject({ outcome: 'rejected', reason: 'underpriced' })
+    expect(posts).toHaveLength(2)
   })
 })

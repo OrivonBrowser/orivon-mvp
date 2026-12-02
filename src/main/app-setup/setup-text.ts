@@ -35,6 +35,8 @@ function displayVersion (version: string): string {
 
 export type CoverState =
   | { readonly kind: 'blocked' | 'download-failed', readonly name: string }
+  /** The website a tab shows is being replaced by the app that was let in: the tab has no page until it loads again. An unnamed site reads as "this site". */
+  | { readonly kind: 'opening', readonly name: string }
   /** An update the person took is being fetched, and the tab reloads when it is ready. `fromVersion` is absent when the version in use is not readable. */
   | { readonly kind: 'updating', readonly name: string, readonly fromVersion: string | undefined, readonly toVersion: string }
 
@@ -43,6 +45,7 @@ export function coverFor (state: CoverState): CoverText {
   switch (state.kind) {
     case 'blocked': return { title: `${name} was stopped`, detail: '', busy: false }
     case 'download-failed': return { title: `${name} was not opened`, detail: '', busy: false }
+    case 'opening': return { title: `Opening ${name}`, detail: '', busy: true }
     case 'updating': {
       const to = displayVersion(state.toVersion)
       const from = state.fromVersion === undefined ? '' : displayVersion(state.fromVersion)

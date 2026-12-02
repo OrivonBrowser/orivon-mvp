@@ -5,6 +5,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import { EgressRefused } from '../egress.js'
 import { answerEthRpc } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
+import { createSingleSend } from '../light-client/single-send.js'
 import type { HostRequest, LightClientState } from '../protocol.js'
 import { ACCOUNT, CONTRACT, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, REVERTING_CALL, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
 
@@ -55,6 +56,15 @@ describe('the log line of a read that failed', () => {
     expect(lines()).toEqual([`[verifier] an Ethereum read (eth_call) failed: unavailable: ${words}`])
   })
 
+  it('names the reason a server refused a signed transaction, as one word, and never what the server said', async () => {
+    const raw: Hex = `0x02${'ab'.repeat(40)}`
+    const refused = (message: string): Response => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32000, message } }))
+    const sender = createSingleSend(() => ['https://a.rpc/v3/secret-key'], async () => refused('transaction underpriced: 0x0C8B0442753E888B6261Bc94a02CEFEd4c56b90c'))
+    const source = failing(new Error('unused'), { provider: { request: async () => await sender.send(raw) } })
+    expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_sendRawTransaction', params: [raw] }, source)).toEqual({ ok: false, failure: 'rejected', reason: 'the server refused the transaction: underpriced (code -32000)' })
+    expect(lines()).toEqual(['[verifier] an Ethereum read (eth_sendRawTransaction) failed: rejected: the server refused the transaction: underpriced (code -32000)'])
+  })
+
   it('names a read that is not a call by its method, and a failure of another kind by that kind', async () => {
     const lying = failing(new ResolutionError('unverifiable', 'the light client refused an answer: invalid account proof'))
     expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_getBalance', params: [ACCOUNT] }, lying)).toMatchObject({ failure: 'unverifiable' })
@@ -101,7 +111,7 @@ describe('the log line of a read that failed', () => {
 
   it('says nothing of a read the host refuses before it asks anyone', async () => {
     expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_sendTransaction', params: [{ to: ACCOUNT }] }, failing(new Error('unused')))).toMatchObject({ failure: 'refused' })
-    expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_feeHistory', params: ['0x4', 'latest'] }, failing(new Error('unused')))).toMatchObject({ failure: 'refused' })
+    expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_feeHistory', params: ['0x0', 'latest'] }, failing(new Error('unused')))).toMatchObject({ failure: 'refused' })
     expect(lines()).toEqual([])
   })
 

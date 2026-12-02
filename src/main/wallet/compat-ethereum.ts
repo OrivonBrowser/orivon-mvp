@@ -5,12 +5,12 @@ import { isOrivonErrorLike } from '../../broker/errors.js'
 import type { CompatTools, CompatHandler, CompatWaiter } from '../../broker/transport/control-ctx.js'
 import type { CompatReply } from '../../broker/transport/compat-validation.js'
 import {
-  MAINNET, ProviderRpcError, asksChain, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, invalidParams, isAddress, permissionsOf, planRequest, sameAddress, unauthorized, unknownCallsId, unsupportedMethod, userRejected
+  MAINNET, ProviderRpcError, asksChain, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, invalidParams, isAddress, permissionsOf, planRequest, sameAddress, transactionRejected, unauthorized, unknownCallsId, unsupportedMethod, userRejected
 } from '../../wallet/compat/eip1193.js'
 import { readResult } from '../../wallet/compat/eip1193-reads.js'
 import { callsIdOf, callsStatusOf, includedSteps, seriesIdOf } from '../../wallet/compat/eip5792.js'
 import type { EthereumPlan } from '../../wallet/compat/eip1193.js'
-import { pageLimitWords } from '../standards/page-words.js'
+import { NOT_YET_WORDS, pageInvalidWords, pageLimitWords, pageUnavailableWords } from '../standards/page-words.js'
 import type { CompatEvents } from './compat-events.js'
 import { pageKeyOf } from './compat-page.js'
 import { sendOutcomeOf, siteNonces } from './site-nonces.js'
@@ -106,6 +106,11 @@ function spansTooMany (args: readonly unknown[]): boolean {
   return from !== undefined && to !== undefined && to - from + 1 > MAX_LOG_SPAN
 }
 
+/** Whether the provider said that the transaction a read names is in no block it has checked yet: for a node that is a transaction it has not seen, which a page that waits for it reads again. */
+function isNotYet (error: unknown, plan: Extract<EthereumPlan, { kind: 'read' }>): boolean {
+  return (plan.fn === 'getTransactionReceipt' || plan.fn === 'getTransaction') && isOrivonErrorLike(error) && error.code === 'unavailable' && pageUnavailableWords(error) === NOT_YET_WORDS
+}
+
 /** A refusal of a read: the connection was taken back under it (4100), or a log query is over what can be answered, which the page narrows (-32005, with the words that say so). */
 function readFailure (error: unknown, plan: Extract<EthereumPlan, { kind: 'read' }>): unknown {
   if (!isOrivonErrorLike(error)) return error
@@ -194,7 +199,10 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
     return bytes
   }
 
-  /** Sends the signed bytes once and tells the nonces how it ended. */
+  /**
+   * Sends the signed bytes once and tells the nonces how it ended. A refusal of the network is the page's `-32003`, "Transaction rejected", with the words that say why when the
+   * router passed them on: the transaction was well formed, which `-32602` says it was not.
+   */
   async function broadcast (tools: CompatTools, from: string, raw: Uint8Array): Promise<string> {
     const nonces = deps.nonces ?? siteNonces
     let hash: unknown
@@ -202,7 +210,7 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
       hash = await tools.call(NETWORK, 'sendRawTransaction', [raw])
     } catch (error) {
       nonces.sent(from, raw, sendOutcomeOf(error))
-      throw error
+      throw isOrivonErrorLike(error) && error.code === 'invalid' ? transactionRejected(pageInvalidWords(error)) : error
     }
     if (typeof hash !== 'string') {
       nonces.sent(from, raw, 'unknown')
@@ -220,6 +228,7 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
     try {
       return readResult(plan.shape, await tools.call(READS, plan.fn, plan.args))
     } catch (error) {
+      if (isNotYet(error, plan)) return readResult(plan.shape, null)
       throw readFailure(error, plan)
     }
   }

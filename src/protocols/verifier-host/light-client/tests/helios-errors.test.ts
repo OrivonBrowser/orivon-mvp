@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ResolutionError } from '../../../resolution/records.js'
-import { bootstrapFetchFailed, bootstrapMissing, clockBehind, heliosError, outOfSync, syncWords } from '../helios-errors.js'
+import { bootstrapFetchFailed, bootstrapMissing, clockBehind, heliosError, notYetInABlock, outOfSync, syncWords } from '../helios-errors.js'
 
 describe('heliosError', () => {
   it("turns a revert into the shape viem reads revert data from, so OffchainLookup is seen", () => {
@@ -108,5 +108,28 @@ describe('syncWords', () => {
 
   it('says it is syncing, claims no progress, and counts no seconds that the screen would show frozen', () => {
     expect(syncWords('syncing')).toBe('Helios is syncing with the Ethereum network')
+  })
+})
+
+describe('notYetInABlock', () => {
+  it.each([
+    ['a receipt no server has for the hash', 'receipt not found'],
+    ['a transaction no block holds yet', 'Error: block not found'],
+    ['a block one past the newest Helios has proved', 'Error: block 26538266 is outside EIP-2935 ring buffer range (latest: 26538265, buffer size: 8191)'],
+    ['a block several past it', 'block 26538270 is outside EIP-2935 ring buffer range (latest: 26538265, buffer size: 8191)'],
+    ['the newest block itself', 'block 26538265 is outside EIP-2935 ring buffer range (latest: 26538265, buffer size: 8191)']
+  ])('takes %s for one that a later read gives', (_name, text) => {
+    expect(notYetInABlock(text)).toBe(true)
+  })
+
+  it.each([
+    ['a block older than the history Helios keeps', 'Error: block 26529985 is outside EIP-2935 ring buffer range (latest: 26538284, buffer size: 8191)'],
+    ['a block the history of the newest still holds, were Helios to refuse it', 'block 26538264 is outside EIP-2935 ring buffer range (latest: 26538265, buffer size: 8191)'],
+    ['a proof that failed', 'evm error: "invalid storage proof for address: 0xeEeE, slot: 0x3608"'],
+    ['a server\'s own words quoting one', 'rpc error on method: eth_getTransactionReceipt, message: receipt not found'],
+    ['a client that is not synced', 'Helios is still syncing; reload in a moment'],
+    ['nothing', '']
+  ])('does not take %s for it', (_name, text) => {
+    expect(notYetInABlock(text)).toBe(false)
   })
 })

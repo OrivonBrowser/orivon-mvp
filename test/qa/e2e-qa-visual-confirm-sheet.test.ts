@@ -23,7 +23,7 @@ import { ethPayload } from '../../src/wallet/sign-payloads/eth.js'
 import { screenPayload } from '../../src/wallet/policy/sign-screening.js'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { providerNameShown, QUALIFIER } from '../../src/trust/provider-name.js'
-import { PANEL_SPEC, PANEL_URL, launchPanelSite, waitForPageAt, windowViews } from '../integrations/panel-support.js'
+import { LONG_FACTS, PANEL_SPEC, PANEL_URL, TALLEST_HEAD, launchPanelSite, waitForPageAt, windowViews } from '../integrations/panel-support.js'
 import { HID_PANEL_URL, askFromPanel, launchHidSite, openHidPanelSheet, plugKey } from '../integrations/hid-panel-support.js'
 import { virtualHidAvailable } from '../support/virtual-hid/index.ts'
 
@@ -32,6 +32,8 @@ const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || 
 if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
   throw new Error(`ORIVON_QA_SCHEMES must list "light" and/or "dark", comma-separated; got "${process.env['ORIVON_QA_SCHEMES'] ?? ''}"`)
 }
+
+const TALLEST_HEAD_EXPECTED = 'The page "Bisq exchange" dimmed under a translucent wash that stops at the address bar and the tab strip. On it, one tall sheet centred in the tab area. Its head, on a white ground, fills the top of it: the origin in bold, a run of letters from "https://" over four lines, behind a small round mark "A"; under it a badge row with a green shield and "L4 · PPPP..." in bold; "asks you to vvvv..." on one line; "for" and a second origin of letters, grey, over three lines; and a line of "ssss..." in the accent colour. At the right of the head a narrow grey column reads "Operation L3 (QQQQ..." over nine short lines. Under the head, the facts strip with a red stripe on its left edge: a bold headline of two lines, "Sign a message that has a headline long enough to take several lines in the facts strip of the sheet, one after another until it reaches the cap of the sheet", with a red pill "High risk" at its right, and the red "Unprotected" mark with its two-line note beside it. The strip is cut by the lower edge of the top band, where a scrollbar at the right of the sheet shows that the band scrolls to the four chips and the rows under what is drawn. Then the line "SHOWN BY FIXTURE LEDGER (HTTPS://PANELSITE.ETH)", the box with the Account\'s own page, and in the foot, never moved, the words "Only Reject and Sign here answer" with the buttons Reject and "Sign (press twice)".'
 
 const servers: FixtureServer[] = []
 afterAll(async () => {
@@ -269,6 +271,32 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS * 2)
 }
+
+it('the confirmation sheet draws the tallest head a site can make over a long headline and four chips, and the band scrolls to the rows (light)', async () => {
+  const server = await startServer((_request, response) => { html(response, PAGE) })
+  servers.push(server)
+  const run = await launchPanelSite({ scheme: 'light' })
+  try {
+    await visit(run.app, run.chrome, `${server.origin}/`)
+    await prepareWindow(run.app)
+    await runPhase('visual state of the confirmation sheet with the tallest head', async (check) => {
+      const n = await askConfirm(run.app, { ...PANEL_SPEC, ...TALLEST_HEAD, facts: LONG_FACTS, unprotected: true })
+      const sheet = await waitConfirm(run.app)
+      check('the panel is laid over the sheet', await waitFor(async () => (await windowViews(run.app)).panel?.visible === true, 30_000))
+      await waitConfirm(run.app)
+      checkState(check, await captureState(run.app, 'confirm-sheet-tallest-head-light', {
+        expected: TALLEST_HEAD_EXPECTED,
+        action: 'Opened a page, installed the fixture Account, and put a sign request to it from an origin of 300 characters, for another of 300, with a 60-character provider, a 80-character verb and step, a headline of 160 characters, four chips and the note about a page nothing checked, then waited out the sheet\'s guard.',
+        audit: { pages: [sheet], verticalScroll: 'allow' },
+        ignore: [FIXTURE_ADDRESS]
+      }))
+      await finishConfirm(run.app, n)
+      check('the sheet, its panel and its wash are gone', await waitFor(async () => !(await popoverShown(run.app, 'overlay=confirm-sheet')) && !(await popoverShown(run.app, 'overlay=confirm-cover')) && (await windowViews(run.app)).panel === null))
+    })
+  } finally {
+    await run.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
 
 /** Where the parts of a sheet whose rows are longer than its room stand once its last row is scrolled into view: inside `within`, the box the rows must not push them out of. */
 async function reachOf (sheet: Page, within: string): Promise<{ rowsScroll: boolean, bandScrolls: boolean, lastWithin: boolean, headlineWithin: boolean, pillWithin: boolean, chipsWithin: boolean, buttonsInPage: boolean }> {

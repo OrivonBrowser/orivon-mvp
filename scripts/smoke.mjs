@@ -163,11 +163,15 @@ async function main () {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
 
   try {
-    const bothWindows = await waitFor(() => app.windows().length === 2)
+    // The integrations the build installs by itself (src/main/preinstalled/) run their host page in a window of their own from the first
+    // start, at a moment the shell does not fix. The counts below leave those hosts out, as they leave an overlay out; each is still leak checked.
+    const isInstalledHost = (win) => /^https:\/\/[^/]+\/host\.html(?:[?#]|$)/.test(win.url())
+    const shellWindows = () => app.windows().filter((win) => !isInstalledHost(win))
+    const bothWindows = await waitFor(() => shellWindows().length === 2)
     check(
       'exactly two windows on launch (chrome + one default tab)',
       bothWindows,
-      bothWindows ? undefined : `saw ${app.windows().length} window(s)`
+      bothWindows ? undefined : `saw ${shellWindows().length} window(s)`
     )
 
     const chrome = findChrome(app)
@@ -180,7 +184,7 @@ async function main () {
       const windows = app.windows()
       // An overlay view is built on first use (the address dropdown after a typed address), so the count leaves it
       // out, except at launch, where no overlay may exist. Its own leak check still runs below.
-      const counted = label === 'on launch' ? windows : windows.filter((win) => !win.url().includes('/overlay/'))
+      const counted = shellWindows().filter((win) => label === 'on launch' || !win.url().includes('/overlay/'))
       check(
         `leak checks cover all ${expectedWindows} windows (${label})`,
         counted.length === expectedWindows,

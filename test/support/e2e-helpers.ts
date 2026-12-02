@@ -259,6 +259,35 @@ export async function evaluateInShowing<T> (app: ElectronApplication, chrome: Re
 
 let asPageCounter = 0
 
+/** The first line of a script `asPage` serves: it names the call, so a server that is asked for several scripts at once hands each its own (`asPageScripts`). */
+const AS_PAGE_FIRST_LINE = /^\/\/ asPage (\S+)\n/
+/** How many scripts a server keeps, the oldest dropped: a library that polls over the page makes one call every few hundred milliseconds. */
+const AS_PAGE_SCRIPTS_KEPT = 512
+
+/**
+ * Where a fixture server keeps the script `asPage` gives its `serve` hook. One slot for the server is enough for calls that follow one another, and wrong for calls
+ * that overlap, which a library polling over the page and a spec's own read make: the browser fetches the script a call added when the network gets to it, and by then
+ * the next call has replaced it, so the first call runs the second's script, its own marker is never set and it waits out its 30 s. Each script is kept under its call's
+ * marker, which the request for it names (`?asPage=<marker>`); a request that names none, or one this server has no script for, gets the latest script.
+ */
+export function asPageScripts (): { readonly set: (js: string) => void, readonly read: (requestUrl: string | undefined) => string } {
+  const byMarker = new Map<string, string>()
+  let latest = ''
+  return {
+    set: (js) => {
+      latest = js
+      const marker = AS_PAGE_FIRST_LINE.exec(js)?.[1]
+      if (marker === undefined) return
+      byMarker.set(marker, js)
+      if (byMarker.size > AS_PAGE_SCRIPTS_KEPT) byMarker.delete(byMarker.keys().next().value as string)
+    },
+    read: (requestUrl) => {
+      const marker = new URL(requestUrl ?? '/', 'http://localhost').searchParams.get('asPage')
+      return (marker === null ? undefined : byMarker.get(marker)) ?? latest
+    }
+  }
+}
+
 /**
  * Runs `fn` as a script the PAGE itself loaded (a real `<script src>` at a
  * same-origin http(s) URL), never through Playwright's own `page.evaluate()`
@@ -270,7 +299,8 @@ let asPageCounter = 0
  * the SAME origin `view` is currently showing) return whatever text this
  * call last gave it -- the individual fixture servers differ too much to
  * share one HTTP implementation, so only the calling convention is shared
- * here.
+ * here. A server that may be asked for two calls at once keeps each script
+ * under its call's marker (`asPageScripts`), which the URL asked names.
  *
  * `fn` is SERIALISED (`Function.prototype.toString()`) and re-evaluated
  * fresh in the page: it may use `window.orivon` (or any other page global)
@@ -289,7 +319,8 @@ export async function asPage<T> (
   ...args: readonly unknown[]
 ): Promise<T> {
   const marker = `__orivonAsPage${asPageCounter++}`
-  serve(`(async () => {
+  serve(`// asPage ${marker}
+(async () => {
     try {
       const fn = (${fn.toString()})
       const result = await fn(${args.map((a) => JSON.stringify(a)).join(', ')})

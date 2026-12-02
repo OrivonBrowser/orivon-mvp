@@ -4,7 +4,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { copyFile, link, lstat, mkdir, open, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises'
+import { copyFile, link, lstat, mkdir, open, readdir, rm, rmdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { renameOver } from './rename-over.js'
 import type { StagedCopy, StagingWriter } from './storage.js'
@@ -175,7 +175,7 @@ export async function replaceByLink (folder: string, target: string, from: strin
     }
     if (!await unchanged()) return false
     try {
-      await rename(temporary, target)
+      await renameOver(temporary, target)
     } catch (error) {
       console.warn('[loader] a pinned file could not be replaced by a link', (error as NodeJS.ErrnoException).code)
       return false

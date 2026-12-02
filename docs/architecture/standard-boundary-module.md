@@ -540,7 +540,7 @@ that tunnel.
   signed transaction once, to one execution server, and answers its hash: a server that already has it answers the
   same hash, a refusal is `invalid`, and a send that may have reached the network without an answer is `timeout`,
   never `unavailable`, so no other provider sends it again. `call` follows an offchain lookup unless told
-  not to. `feeHistory` is `unavailable` because the light client has no case for it.
+  not to. `feeHistory` is answered by the execution servers, unchecked, because the light client has no case for it.
 - **`ETHFS_0_1`** is answered by the EthFS node (`src/main/network-nodes/ethfs-node.ts`), which opens no connection and holds no key.
   It reads the FileStore through `ETH_NET_0_1` and signs through `ETH_0_1`, as `internal:ethfs` for the site that asked, so the
   person's order of Ethereum nodes and a site's tunnel apply. `readFile` checks every byte against the pointer that names it and
