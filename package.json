@@ -124,11 +124,13 @@
     "viem": "^2.56.8",
     "vite": "~7.3.6",
     "vitest": "^4.1.11",
-    "ws": "^8.22.0"
+    "ws": "^8.23.1"
   },
   "overrides": {
     "app-builder-lib": {
       "@electron/get": "^5.1.0"
-    }
+    },
+    "tar": "^8.0.4",
+    "ws": "$ws"
   }
 }

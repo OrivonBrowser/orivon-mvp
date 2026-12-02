@@ -171,6 +171,7 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
                                             // since an isolated page loses window.opener from its
                                             // popups and sends no credentials with cross-origin loads
   "domain": "app.orivonstack.eth",         // the one ENS name or DNS host the app calls home; see below
+  "otherDomains": ["app.orivon.eth"],      // other names that serve this same content; see below
   "support": { "issues": "https://example.com/app/issues" }  // where a person reports a problem; see below
 }
 ```
@@ -228,6 +229,20 @@ at the host that name gives (ADR-0056). The same files under another name, or a 
 `domain`, show as unverified and still run; a name that moves to such content cannot be switched
 to without the person's Trust & Force confirmation. Ports set it to the name they are published
 under.
+
+### `otherDomains`: other names that serve the same content
+
+`Manifest.otherDomains` lists the other ENS names or DNS hosts that serve this same content, such
+as `share.orivon.eth` beside the `domain` `share.orivonstack.eth` when both point at one IPNS name.
+Each entry has the spelling `domain` has, so a malformed one rejects the manifest. At most 15; the
+list is allowed only with `domain`; no entry repeats `domain` or another entry. Absence is allowed,
+and like `domain` it is **self-asserted**.
+
+It is not a second home. Installs, updates, grants and storage stay with `domain` and with each
+origin (ADR-0056), and Orivon counts a judged level only at `domain`: the same files at a listed
+name show as unverified, as at any other name. The list is for a Web3 Score provider, which reads it
+to know which names to check and judge; where a judgement applies is the provider's decision, and
+the manifest cannot place one (ADR-0118).
 
 ### `support`: where a problem is reported
 

@@ -11,6 +11,15 @@ describe('domainBinding', () => {
     expect(domainBinding('bafyexample.ipfs.orivon', { kind: 'app', domain: 'app.eth' })).toBe('other-home')
   })
 
+  it('stays other-home at a host the manifest lists only in otherDomains (ADR-0118)', () => {
+    // A manifest's `otherDomains` is for a Web3 Score provider to check and judge. It never reaches the binding: a host is
+    // `bound` only when it is the `domain`, even if the facts handed over carry the list.
+    const facts = { kind: 'app' as const, domain: 'share.orivonstack.eth', otherDomains: ['share.orivon.eth'] }
+    expect(domainBinding('share.orivon.eth', facts)).toBe('other-home')
+    expect(judgedLevelCounts(domainBinding('share.orivon.eth', facts))).toBe(false)
+    expect(domainBinding('share.orivonstack.eth', facts)).toBe('bound')
+  })
+
   it('is no-home for a manifest that names none', () => {
     expect(domainBinding('app.eth', { kind: 'app', domain: undefined })).toBe('no-home')
   })

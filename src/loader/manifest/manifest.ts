@@ -29,7 +29,7 @@ import { ownProperty } from '../../broker/policy/own-property.js'
 import { compareVersions } from '../../broker/policy/update.js'
 import { DDOC_PATH } from '../ddoc-declaration.js'
 import { readCapabilities } from './capabilities.js'
-import { readDomain } from './domain.js'
+import { readDomain, readOtherDomains } from './domain.js'
 import { readSupport } from './support.js'
 
 export interface ManifestOk {
@@ -77,7 +77,7 @@ const MAX_NAME_LENGTH = 200
 const MAX_VERSION_LENGTH = 256
 const MAX_ENTRY_LENGTH = 1024
 
-const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'support']
+const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'otherDomains', 'support']
 
 // The two literals contracts/manifest.ts's ConsentGranularity actually has --
 // kept here, not derived from the type, because TypeScript erases that type
@@ -450,6 +450,7 @@ function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
   const consentGranularity = readConsentGranularity(value)
   const crossOriginIsolated = readCrossOriginIsolated(value)
   const domain = readDomain(value)
+  const otherDomains = readOtherDomains(value, domain)
   const support = readSupport(value)
 
   const manifest: Manifest = {
@@ -463,6 +464,7 @@ function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
     ...(consentGranularity !== undefined && { consentGranularity }),
     ...(crossOriginIsolated !== undefined && { crossOriginIsolated }),
     ...(domain !== undefined && { domain }),
+    ...(otherDomains !== undefined && { otherDomains }),
     ...(support !== undefined && { support })
   }
   return { manifest, ignoredFields: unknownKeys(value, MANIFEST_KEYS) }
