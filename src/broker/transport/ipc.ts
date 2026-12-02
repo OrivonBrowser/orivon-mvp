@@ -284,7 +284,7 @@ export async function handleControlRequest (
     // Checked before dispatch() ever runs, so a throttled call never reaches
     // the broker at all (A38). Which budget a method draws on, and why one of
     // them paces instead of refusing: ./control-limiter.ts.
-    if (!(await admitControlCall(limiter, origin, envelope.method))) {
+    if (!(await admitControlCall(limiter, origin, envelope.method, envelope.payload))) {
       return { id: envelope.id, ok: false, code: 'limit', message: 'this origin is calling too frequently; wait and retry' }
     }
 

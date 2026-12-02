@@ -11,7 +11,7 @@ import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { LIMITS } from '../../../contracts/index.js'
 import type { ListenedSecureServer, SecureListenTls } from '../../secure-listen-contracts.js'
 import { LISTEN_ACCEPT_QUEUE_LIMIT } from '../accept-queue.js'
-import { createListenSecure, listenSecureTcp, MAX_HANDSHAKES_IN_PROGRESS } from '../tls-listen-adapter.js'
+import { createListenSecure, handshakeOf, listenSecureTcp, MAX_HANDSHAKES_IN_PROGRESS, MAX_PENDING_PER_ADDRESS } from '../tls-listen-adapter.js'
 import { generateClientCertFixture, generateSelfSignedFixture, generateTlsFixture } from './tls-adapter.test-helpers.js'
 import type { ClientCertFixture, TlsFixture } from './tls-adapter.test-helpers.js'
 
@@ -180,6 +180,93 @@ describe('a client certificate', () => {
   })
 })
 
+describe('a resumed session is never reported as authorized', () => {
+  /** The ticket a client got from its first connection: the next `session` event, resolved with none when the runtime sends no ticket. */
+  const ticketOf = async (peer: TLSSocket): Promise<Buffer | undefined> => await new Promise((resolve) => {
+    peer.once('session', resolve)
+    setTimeout(() => resolve(undefined), 1_000).unref()
+  })
+
+  /** Connects with `first`, waits for its ticket, then connects again passing it. Both connections reach the app. */
+  async function resumeAfter (listener: ListenedSecureServer, version: 'TLSv1.2' | 'TLSv1.3', first: Partial<ConnectionOptions>) {
+    const pinned = { minVersion: version, maxVersion: version } as const
+    const earlier = client(listener.localPort, { ...pinned, ...first })
+    const ticket = ticketOf(earlier)
+    const accepted = await listener.accept()
+    const session = await ticket
+    const later = client(listener.localPort, { ...pinned, ...first, ...(session === undefined ? {} : { session }) })
+    const reusedByClient = new Promise<boolean>((resolve) => { later.once('secureConnect', () => { resolve(later.isSessionReused()) }) })
+    const resumed = await listener.accept()
+    return { accepted, resumed, reusedByClient: await reusedByClient, gotTicket: session !== undefined }
+  }
+
+  const listenAskingForCertificates = async (): Promise<ListenedSecureServer> => await listen({ requestCert: true, rejectUnauthorized: false, ca: clientCert.caCert })
+
+  it.each(['TLSv1.3', 'TLSv1.2'] as const)('offers no resumption over %s, so a client with no certificate that presents its ticket gets a full handshake', async (version) => {
+    const listener = await listenAskingForCertificates()
+    const { accepted, resumed, reusedByClient } = await resumeAfter(listener, version, {})
+
+    expect(accepted).toMatchObject({ authorized: false, peerCertificate: null })
+    expect(resumed).toMatchObject({ authorized: false, peerCertificate: null })
+    expect(resumed?.authorizationError).toMatch(/^[A-Z0-9_]+$/)
+    expect(reusedByClient, 'the client\'s ticket was refused').toBe(false)
+  })
+
+  it.each(['TLSv1.3', 'TLSv1.2'] as const)('offers no resumption over %s, so a client whose certificate failed verification is still unauthorized the second time', async (version) => {
+    const listener = await listenAskingForCertificates()
+    const { resumed, reusedByClient } = await resumeAfter(listener, version, { cert: server.leafCert, key: server.leafKey })
+
+    expect(resumed).toMatchObject({ authorized: false })
+    expect(resumed?.authorizationError).toMatch(/^[A-Z0-9_]+$/)
+    expect(reusedByClient).toBe(false)
+  })
+
+  it('still reports a client whose certificate chains to the ca as authorized, on a full handshake each time', async () => {
+    const listener = await listenAskingForCertificates()
+    const { accepted, resumed, reusedByClient } = await resumeAfter(listener, 'TLSv1.3', { cert: clientCert.cert, key: clientCert.key })
+
+    expect(accepted?.authorized).toBe(true)
+    expect(resumed).toMatchObject({ authorized: true, peerCertificate: { subject: { CN: clientCert.commonName } } })
+    expect(reusedByClient).toBe(false)
+  })
+
+  describe('handshakeOf, whatever the runtime says', () => {
+    const stub = (over: Record<string, unknown>): TLSSocket => ({
+      authorized: true,
+      authorizationError: null,
+      alpnProtocol: false,
+      servername: 'localhost',
+      isSessionReused: () => false,
+      getPeerCertificate: () => ({ raw: new Uint8Array([1]), subject: { CN: 'c' }, issuer: {}, valid_from: '', valid_to: '', serialNumber: '', fingerprint: '', fingerprint256: '' }),
+      ...over
+    }) as unknown as TLSSocket
+
+    it('trusts the runtime when the session is new and the client presented a certificate', () => {
+      expect(handshakeOf(stub({}))).toMatchObject({ authorized: true })
+    })
+
+    it('says unauthorized, with a reason, for a reused session the runtime called authorized', () => {
+      const facts = handshakeOf(stub({ isSessionReused: () => true }))
+
+      expect(facts.authorized).toBe(false)
+      expect(facts.authorizationError).toBe('ERR_TLS_SESSION_REUSED')
+    })
+
+    it('says unauthorized, with a reason, for an authorized socket that has no peer certificate', () => {
+      const facts = handshakeOf(stub({ getPeerCertificate: () => ({}) }))
+
+      expect(facts.authorized).toBe(false)
+      expect(facts.authorizationError).toBe('ERR_TLS_NO_PEER_CERTIFICATE')
+      expect(facts.peerCertificate).toBeNull()
+    })
+
+    it('adds no reason to a socket the runtime already called unauthorized, nor to a listener that asked for no certificate', () => {
+      expect(handshakeOf(stub({ authorized: false, isSessionReused: () => true }))).toEqual(expect.not.objectContaining({ authorizationError: expect.anything() }))
+      expect(handshakeOf(stub({ authorized: false, getPeerCertificate: () => ({}) })).authorizationError).toBeUndefined()
+    })
+  })
+})
+
 describe('credentials the runtime cannot load reject the call before a port opens', () => {
   const secrets = ['TOPSECRETPASSPHRASE', 'PRIVATE KEY']
 
@@ -297,13 +384,61 @@ describe('a connection whose handshake does not finish never reaches the app', (
   })
 
   it('holds no more than the accept queue bound in all: the rest are reset on arrival', async () => {
-    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000 }))
+    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 1_000 }))
     const peers = Array.from({ length: LISTEN_ACCEPT_QUEUE_LIMIT + 6 }, () => rawClient(listener.localPort))
     await delay(300)
 
     const reset = peers.filter((peer) => peer.destroyed)
     expect(reset).toHaveLength(6)
     expect(listener.facts().handshakesFailed).toBe(0)
+  })
+})
+
+describe('one address cannot hold a listener\'s places with connections that say nothing', () => {
+  it('allows eight connections at a time that are waiting or handshaking, per remote address', () => {
+    expect(MAX_PENDING_PER_ADDRESS).toBe(8)
+  })
+
+  it('resets that address\'s arrivals past the cap and counts each as a failed handshake, with a code of its own', async () => {
+    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 3 }))
+    const peers = Array.from({ length: 5 }, () => rawClient(listener.localPort))
+    await delay(300)
+
+    expect(peers.filter((peer) => peer.destroyed)).toHaveLength(2)
+    expect(listener.facts()).toMatchObject({ handshakesFailed: 2, lastErrorCode: 'ERR_TLS_TOO_MANY_PENDING' })
+  })
+
+  it.runIf(process.platform === 'linux')('still serves another address while the first is held at its cap', async () => {
+    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 2 }))
+    for (let silent = 0; silent < 3; silent += 1) rawClient(listener.localPort)
+    await delay(200)
+
+    // The whole of 127.0.0.0/8 is loopback on Linux: a second source address on the same machine.
+    client(listener.localPort, { localAddress: '127.0.0.2' } as Partial<ConnectionOptions>)
+    const accepted = await listener.accept()
+
+    expect(accepted?.remoteAddress).toBe('127.0.0.2')
+  })
+
+  it('does not count a connection that has finished its handshake, whether or not the app has read it yet', async () => {
+    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 2 }))
+    for (let established = 0; established < 6; established += 1) await secured(client(listener.localPort))
+    await delay(100)
+
+    for (let delivered = 0; delivered < 6; delivered += 1) expect(await listener.accept()).not.toBeNull()
+    expect(listener.facts().handshakesFailed).toBe(0)
+  })
+
+  it('frees a place when a silent connection goes away', async () => {
+    const listener = await listen({}, createListenSecure({ handshakeMs: 5_000, maxPerAddress: 2 }))
+    const first = rawClient(listener.localPort)
+    rawClient(listener.localPort)
+    await delay(100)
+    first.destroy()
+    await delay(100)
+
+    client(listener.localPort)
+    expect(await listener.accept()).not.toBeNull()
   })
 })
 

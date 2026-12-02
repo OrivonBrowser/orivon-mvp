@@ -18,7 +18,7 @@
 // the deadline, resets the raw connection and the app never hears of it.
 // DESIGN.md says why it is shaped so.
 
-import { X509Certificate } from 'node:crypto'
+import { constants as cryptoConstants, X509Certificate } from 'node:crypto'
 import { Socket } from 'node:net'
 import { createServer as createTlsServer } from 'node:tls'
 import type { Server as TlsServer, TLSSocket } from 'node:tls'
@@ -27,6 +27,7 @@ import type { AcceptedHandshake } from '../../contracts/index.js'
 import type { CloseReason } from '../handles/handle-contracts.js'
 import type { AcceptedSecureDialed, ListenSecure, SecureListenTls, TlsServerFacts } from '../secure-listen-contracts.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
+import { probeCredentials } from './credential-probe.js'
 import { bindTcpServer, destroySocket, guardWaiting, resetIncoming } from './node-adapters.js'
 import { authorizationErrorOf } from './tls-adapter.js'
 import { toPeerCertificate } from './tls-peer-certificate.js'
@@ -43,6 +44,15 @@ import { errnoOf, fail } from '../errors.js'
  */
 export const MAX_HANDSHAKES_IN_PROGRESS = 16
 
+/**
+ * How many connections from one remote address a listener holds that are waiting for a handshake slot or running one.
+ * A silent client holds its place for the whole `LIMITS.secureHandshakeMs`, so without this one address filled the
+ * `LISTEN_ACCEPT_QUEUE_LIMIT` places of every other (security-model.md T11d). It does not count a connection that has
+ * finished its handshake. PROVISIONAL (ADR-0120): enough for a browser's parallel connections; the many-addresses case
+ * it does not close is named in T11d.
+ */
+export const MAX_PENDING_PER_ADDRESS = 8
+
 /** Longest subject kept for the report: it is the app's own certificate, but a bound costs nothing. */
 const SUBJECT_CHARS = 256
 const ERROR_CODE = /^[A-Za-z0-9_]{1,64}$/
@@ -51,6 +61,9 @@ const ERROR_CODE = /^[A-Za-z0-9_]{1,64}$/
 export interface ListenSecureTuning {
   readonly handshakeMs?: number
   readonly maxHandshakes?: number
+  readonly maxPerAddress?: number
+  /** The deadline for opening a bundle or an encrypted key on the worker. */
+  readonly credentialMs?: number
 }
 
 /** A connection whose handshake completed, waiting for the app's read or delivered to it. */
@@ -76,25 +89,42 @@ function credentialsRefusal (tls: SecureListenTls, error: unknown): Error {
 }
 
 /**
- * The listener's one TLS server, its credentials loaded once, now: built before any port is bound, so credentials the
- * runtime cannot load reject the call, and every connection's handshake reuses what was parsed.
+ * `tls.Server` keeps the options it was given as properties of its own, beside the context it builds from them: the key,
+ * the passphrase, the bundle and the CA text would live as long as the listener. Handshakes use only the context.
  */
-function createServerFor (tls: SecureListenTls, handshakeMs: number): TlsServer {
+function forgetCredentials (server: TlsServer): void {
+  const properties = server as unknown as Record<string, unknown>
+  for (const name of ['key', 'cert', 'pfx', 'passphrase', 'ca']) properties[name] = undefined
+}
+
+/**
+ * The listener's one TLS server, its credentials loaded once, now: built before any port is bound, so credentials the
+ * runtime cannot load reject the call, and every connection's handshake reuses what was parsed. It keeps none of the
+ * source: the bundle is handed over as a copy of its own (a view would pin the buffer it was sliced from), and the
+ * server's properties that name the credentials are cleared once it is built.
+ */
+export function createServerFor (tls: SecureListenTls, handshakeMs: number): TlsServer {
+  let server: TlsServer
   try {
-    return createTlsServer({
+    server = createTlsServer({
       ...(tls.cert === undefined ? {} : { cert: tls.cert }),
       ...(tls.key === undefined ? {} : { key: tls.key }),
-      ...(tls.pfx === undefined ? {} : { pfx: Buffer.from(tls.pfx.buffer, tls.pfx.byteOffset, tls.pfx.byteLength) }),
+      ...(tls.pfx === undefined ? {} : { pfx: Buffer.from(tls.pfx) }),
       ...(tls.passphrase === undefined ? {} : { passphrase: tls.passphrase }),
       ...(tls.ca === undefined ? {} : { ca: typeof tls.ca === 'string' ? tls.ca : [...tls.ca] }),
       requestCert: tls.requestCert === true,
       rejectUnauthorized: tls.rejectUnauthorized !== false,
+      // No tickets, and no `newSession` or `resumeSession` listener to give the runtime a session store: a listener that
+      // asks for a client certificate must see one in every handshake (`handshakeOf`).
+      secureOptions: cryptoConstants.SSL_OP_NO_TICKET,
       ...(tls.alpnProtocols === undefined ? {} : { ALPNProtocols: [...tls.alpnProtocols] }),
       handshakeTimeout: handshakeMs
     })
   } catch (error) {
     throw credentialsRefusal(tls, error)
   }
+  forgetCredentials(server)
+  return server
 }
 
 /** Subject on one line, however Node spelled it. */
@@ -127,11 +157,19 @@ function failureCode (error: unknown, socket: TLSSocket | undefined): string {
   return code !== undefined && ERROR_CODE.test(code) ? code : 'ERR_TLS_HANDSHAKE_FAILED'
 }
 
-function handshakeOf (socket: TLSSocket): AcceptedHandshake {
-  const authorizationError = authorizationErrorOf(socket)
+/**
+ * What the handshake established. `authorized` is the runtime's verdict only while a certificate was presented in THIS
+ * handshake: Node reports a resumed TLS 1.3 session as verified (`X509_V_OK`) though nothing was checked, so a client with
+ * none, or one that failed, would otherwise read as authorized. The listener offers no resumption (`createServerFor`);
+ * this is the second line.
+ */
+export function handshakeOf (socket: TLSSocket): AcceptedHandshake {
+  const peerCertificate = toPeerCertificate(socket.getPeerCertificate())
+  const unverified = !socket.authorized ? undefined : socket.isSessionReused() ? 'ERR_TLS_SESSION_REUSED' : peerCertificate === null ? 'ERR_TLS_NO_PEER_CERTIFICATE' : undefined
+  const authorizationError = unverified ?? authorizationErrorOf(socket)
   const alpnProtocol: string | false = typeof socket.alpnProtocol === 'string' ? socket.alpnProtocol : false
   const servername: string | false = typeof socket.servername === 'string' && socket.servername !== '' ? socket.servername : false
-  const facts = { authorized: socket.authorized, alpnProtocol, peerCertificate: toPeerCertificate(socket.getPeerCertificate()), servername }
+  const facts = { authorized: socket.authorized && unverified === undefined, alpnProtocol, peerCertificate, servername }
   return authorizationError === undefined ? facts : { ...facts, authorizationError }
 }
 
@@ -204,8 +242,12 @@ function attemptOf (socket: TLSSocket, attempts: WeakMap<Socket, Attempt>): Atte
 export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecure {
   const handshakeMs = tuning.handshakeMs ?? LIMITS.secureHandshakeMs
   const maxHandshakes = tuning.maxHandshakes ?? MAX_HANDSHAKES_IN_PROGRESS
+  const maxPerAddress = tuning.maxPerAddress ?? MAX_PENDING_PER_ADDRESS
 
   return async (ranges, signal, scope, tls) => {
+    // Before the main thread loads them: what takes longer than the deadline to decrypt never reaches it.
+    const probe = await probeCredentials(tls, tuning.credentialMs === undefined ? {} : { deadlineMs: tuning.credentialMs })
+    if (!probe.loads) throw credentialsRefusal(tls, { code: probe.code })
     const tlsServer = createServerFor(tls, handshakeMs)
     const served = pemFacts(tls)
     // A boolean, so no handler below keeps `tls`, and with it the key and the passphrase, alive for the listener's life.
@@ -224,6 +266,14 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
 
     /** Connections held in any stage, which the accept queue bound covers in all. */
     const held = (): number => waiting.length + handshaking.size + accepts.size
+
+    /** Connections from `address` that wait for a slot or run a handshake: at most 64 to look through, and a closed one has no address left to match. */
+    function pendingFrom (address: string | undefined): number {
+      let count = 0
+      for (const raw of waiting) if (raw.remoteAddress === address) count += 1
+      for (const attempt of handshaking) if (attempt.raw.remoteAddress === address) count += 1
+      return count
+    }
 
     function startWaiting (): void {
       while (!accepts.ended && handshaking.size < maxHandshakes) {
@@ -293,7 +343,14 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     })
 
     bound.on('connection', (raw) => {
-      if (accepts.ended || held() >= LISTEN_ACCEPT_QUEUE_LIMIT) { resetIncoming(raw); return }
+      if (accepts.ended) { resetIncoming(raw); return }
+      if (pendingFrom(raw.remoteAddress) >= maxPerAddress) {
+        failed += 1
+        lastErrorCode = 'ERR_TLS_TOO_MANY_PENDING'
+        resetIncoming(raw)
+        return
+      }
+      if (held() >= LISTEN_ACCEPT_QUEUE_LIMIT) { resetIncoming(raw); return }
       guardWaiting(raw, () => {
         const index = waiting.indexOf(raw)
         if (index !== -1) waiting.splice(index, 1)
@@ -316,8 +373,8 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       localPort: address.port,
       accept: accepts.accept,
       destroy: async (reason) => {
-        if (accepts.ended) return
-        teardown(reason)
+        // Not skipped once ended: a failure of the bound server ends the queue (`teardown`) and leaves the port listening.
+        if (!accepts.ended) teardown(reason)
         await new Promise<void>((resolve) => { bound.close(() => resolve()) })
       },
       facts: (): TlsServerFacts => {

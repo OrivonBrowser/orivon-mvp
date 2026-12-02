@@ -18,6 +18,7 @@ import type { SecureHandshake } from '../../contracts/index.js'
 import type { DialedSecureSocket, DialSecure, SecureDialOptions, SecureDialTarget } from '../broker-contracts.js'
 import { DIAL_STAGGER_MS, DIAL_TIMEOUT_MS, destroySocket } from './node-adapters.js'
 import { raceAddresses } from './staggered-dial.js'
+import { probeCredentials } from './credential-probe.js'
 import { errnoOf, fail } from '../errors.js'
 import { toPeerCertificate } from './tls-peer-certificate.js'
 import { socketReadable, socketWritable } from './socket-streams.js'
@@ -42,6 +43,8 @@ export interface DialTlsOptions {
   // mutable array, not a readonly one) -- widening it here would only make
   // TypeScript reject the object literal handed to `tls.connect` below.
   readonly ca?: string | Buffer | Array<string | Buffer>
+  /** The deadline for opening a bundle or an encrypted key on the worker (./credential-probe.ts). */
+  readonly credentialMs?: number
 }
 
 /**
@@ -73,7 +76,8 @@ export function connectOptionsFor (address: string, target: SecureDialTarget, op
     ...(ca === undefined ? {} : { ca }),
     ...(options.cert === undefined ? {} : { cert: options.cert }),
     ...(options.key === undefined ? {} : { key: options.key }),
-    ...(options.pfx === undefined ? {} : { pfx: Buffer.from(options.pfx.buffer, options.pfx.byteOffset, options.pfx.byteLength) }),
+    // A copy: a view would pin the whole buffer it was sliced from.
+    ...(options.pfx === undefined ? {} : { pfx: Buffer.from(options.pfx) }),
     ...(options.passphrase === undefined ? {} : { passphrase: options.passphrase }),
     ...(options.alpnProtocols === undefined ? {} : { ALPNProtocols: [...options.alpnProtocols] }),
     rejectUnauthorized: options.rejectUnauthorized !== false,
@@ -174,18 +178,23 @@ function isConnectFailure (error: unknown): boolean {
  * server answered, and the next address would answer the same.
  */
 export function createDialTls (base: DialTlsOptions = {}): DialSecure {
-  return async (target, options, signal) => await raceAddresses(
-    target.addresses ?? [target.host],
-    (address, attemptSignal) => dialOneSecure(connectOptionsFor(address, target, options, base), attemptSignal),
-    {
-      signal,
-      deadlineMs: DIAL_TIMEOUT_MS,
-      staggerMs: DIAL_STAGGER_MS,
-      timeoutError: () => fail('timeout', `connecting to ${target.host}:${String(target.port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),
-      isFatal: (error) => !isConnectFailure(error),
-      discard: async (dialed) => { await dialed.destroy('aborted') }
-    }
-  )
+  return async (target, options, signal) => {
+    // Once per call, before any address is tried: what takes longer than the deadline to decrypt never reaches the main thread.
+    const probe = await probeCredentials(options, base.credentialMs === undefined ? {} : { deadlineMs: base.credentialMs })
+    if (!probe.loads) throw fail('invalid', 'the TLS credentials or trust anchors could not be loaded', undefined, probe.code)
+    return await raceAddresses(
+      target.addresses ?? [target.host],
+      (address, attemptSignal) => dialOneSecure(connectOptionsFor(address, target, options, base), attemptSignal),
+      {
+        signal,
+        deadlineMs: DIAL_TIMEOUT_MS,
+        staggerMs: DIAL_STAGGER_MS,
+        timeoutError: () => fail('timeout', `connecting to ${target.host}:${String(target.port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),
+        isFatal: (error) => !isConnectFailure(error),
+        discard: async (dialed) => { await dialed.destroy('aborted') }
+      }
+    )
+  }
 }
 
 /**

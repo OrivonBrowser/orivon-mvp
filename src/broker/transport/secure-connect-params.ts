@@ -48,20 +48,31 @@ const HOSTNAME_CHARS = /^[A-Za-z0-9._-]+$/
 /** Printable ASCII: every registered ALPN protocol id is spelled in it. */
 const ALPN_CHARS = /^[\x21-\x7e]+$/
 
+/** An option's name in a refusal, cut: an app chooses the key, so its length is the app's. */
+const NAME_CHARS = 64
+
+/** The refusal for an option this call does not take. */
+export function unknownOptionProblem (key: string): string {
+  return `unknown option '${key.slice(0, NAME_CHARS)}'`
+}
+
 function pemProblem (name: string, value: unknown): Problem {
   if (typeof value !== 'string') return `${name} must be a PEM string`
+  if (value === '') return `${name} must not be empty`
   if (value.length > SECURE_CONNECT_LIMITS.pemChars) return `${name} exceeds ${String(SECURE_CONNECT_LIMITS.pemChars)} characters`
   return undefined
 }
 
-function caProblem (value: unknown): Problem {
+/** `ca`'s shape and size, with `totalChars` as the cap on every entry together: a dial trusts roots, a listener names the clients' (./secure-listen-params.ts). */
+export function caProblem (value: unknown, totalChars: number): Problem {
   const entries = typeof value === 'string' ? [value] : value
-  if (!Array.isArray(entries) || !entries.every((entry) => typeof entry === 'string')) {
-    return 'ca must be a PEM string or an array of them'
-  }
+  if (!Array.isArray(entries)) return 'ca must be a PEM string or an array of them'
+  // Before anything iterates it: an array of a million entries is refused for its length, not read.
   if (entries.length > SECURE_CONNECT_LIMITS.caEntries) return `ca exceeds ${String(SECURE_CONNECT_LIMITS.caEntries)} entries`
+  if (!entries.every((entry) => typeof entry === 'string')) return 'ca must be a PEM string or an array of them'
+  if (entries.some((entry: string) => entry === '')) return 'ca entries must not be empty'
   const total = (entries as string[]).reduce((sum, entry) => sum + entry.length, 0)
-  if (total > SECURE_CONNECT_LIMITS.caTotalChars) return `ca exceeds ${String(SECURE_CONNECT_LIMITS.caTotalChars)} characters in total`
+  if (total > totalChars) return `ca exceeds ${String(totalChars)} characters in total`
   return undefined
 }
 
@@ -88,10 +99,11 @@ export const SHARED_TLS_OPTIONS: ReadonlySet<string> = new Set(['rejectUnauthori
 export function sharedTlsOptionProblem (key: string, value: unknown): Problem {
   switch (key) {
     case 'rejectUnauthorized': return typeof value === 'boolean' ? undefined : 'rejectUnauthorized must be a boolean'
-    case 'ca': return caProblem(value)
+    case 'ca': return caProblem(value, SECURE_CONNECT_LIMITS.caTotalChars)
     case 'cert': case 'key': return pemProblem(key, value)
     case 'pfx':
       if (!(value instanceof Uint8Array)) return 'pfx must be a Uint8Array'
+      if (value.byteLength === 0) return 'pfx must not be empty'
       return value.byteLength > SECURE_CONNECT_LIMITS.pfxBytes ? `pfx exceeds ${String(SECURE_CONNECT_LIMITS.pfxBytes)} bytes` : undefined
     case 'passphrase':
       if (typeof value !== 'string') return 'passphrase must be a string'
@@ -107,7 +119,7 @@ function optionProblem (key: string, value: unknown): Problem {
     case 'host': return typeof value === 'string' ? undefined : 'host must be a string'
     case 'port': return typeof value === 'number' ? undefined : 'port must be a number'
     case 'servername': return servernameProblem(value)
-    default: return `unknown option '${key}'`
+    default: return unknownOptionProblem(key)
   }
 }
 
