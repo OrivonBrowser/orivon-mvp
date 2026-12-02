@@ -20,10 +20,13 @@ export interface AcceptedHandshake {
    */
   readonly authorized: boolean
   /**
-   * Why verification of the client's certificate failed, as the runtime's own
-   * code for it (the string Node puts in `tlsSocket.authorizationError`).
-   * Present only when `requestCert` with `rejectUnauthorized: false` let such
-   * a connection through.
+   * Why verification of the client's certificate failed: the runtime's own
+   * code for it (the string Node puts in `tlsSocket.authorizationError`), or
+   * one of the broker's when the runtime reported as verified a connection
+   * that presented no certificate in its own handshake:
+   * `ERR_TLS_NO_PEER_CERTIFICATE`, or `ERR_TLS_SESSION_REUSED` for a resumed
+   * session, which a listener never offers. Present only when `requestCert`
+   * with `rejectUnauthorized: false` let such a connection through.
    */
   readonly authorizationError?: string
   /** The protocol ALPN settled on, or false when none was offered or none agreed. */
