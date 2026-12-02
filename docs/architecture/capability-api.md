@@ -325,6 +325,9 @@ orivon.net.connectSecure({ host, port, ...tls }) // => Promise<SecureTcpSocket> 
                                           //   handshake; a SEPARATE grant (https.connect)
 orivon.net.listen({ port, scope })   // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
                                       //   scope: 'local' | 'network' (ADR-0034), default 'local'
+orivon.net.listenSecure({ port, scope, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
+                                      //   the broker (ADR-0119) under the app's own certificate and
+                                      //   key; listen()'s grant, no capability of its own
 orivon.net.udpBind({ port, scope })  // => Promise<UdpSocket>   // same scope, same default
 
 // --- fs, rooted at the app's files directory ---
@@ -503,6 +506,54 @@ interface SecureConnectOptions {
   readonly alpnProtocols?: readonly string[]
 }
 ```
+
+### `listenSecure`'s TLS options
+
+`listenSecure` opens a listener as `listen` does and takes the options of Node's `tls.createServer`
+that the broker honours, under Node's names except `alpnProtocols` (Node's `ALPNProtocols`).
+[`ADR-0119`](../decisions/ADR-0119-an-app-serves-tls-on-its-own-listener-terminated-in-the-broker-with-its-own-certificate.md)
+holds the decision. The app supplies its own certificate and key (`cert` and `key`, or `pfx`);
+without one the call rejects `'invalid'`, as it does for an oversized, malformed or unknown option,
+naming the option and never its value. The key crosses to the broker once, is held only in the
+listener's TLS context for the listener's life, and is never written to disk, logged or reported.
+The grant is `listen`'s own, `tcp.listen.local` or `tcp.listen.network` by `scope`: TLS on top
+changes nothing about who can reach the port. `handle-contracts.md` section SecureTcpServer
+defines what the call returns.
+
+```ts
+/**
+ * `orivon.net.listenSecure`'s argument: `listen`'s `port` and `scope`, and
+ * the TLS options of Node's `tls.createServer` that the broker honours...
+ */
+interface SecureListenOptions {
+  readonly port: number
+  /** `listen`'s `scope`, with its default (`'local'`) and its grant. */
+  readonly scope?: BindScope
+  /** The server's certificate chain in PEM. Paired with `key`; `pfx` is the alternative. */
+  readonly cert?: string
+  /** The private key for `cert`, in PEM. */
+  readonly key?: string
+  /** A PKCS#12 bundle holding the server's certificate chain and its key. */
+  readonly pfx?: Uint8Array
+  /** Decrypts `key` or `pfx`. */
+  readonly passphrase?: string
+  /** Trust anchors in PEM for the certificates CLIENTS present; they REPLACE the built-in roots, as Node's `ca` does. */
+  readonly ca?: string | readonly string[]
+  /** Default false. `true` asks each client for a certificate. */
+  readonly requestCert?: boolean
+  /**
+   * Default true, meaningful only with `requestCert`: a client whose certificate fails
+   * verification is refused at the handshake and never reaches the app. `false` lets it
+   * through with `authorized: false` and `authorizationError` set.
+   */
+  readonly rejectUnauthorized?: boolean
+  /** Protocols the server accepts through ALPN, most preferred first. */
+  readonly alpnProtocols?: readonly string[]
+}
+```
+
+Not offered in this version: several certificates chosen by SNI, replacing the certificate of a
+running listener, and session-ticket and resumption options.
 
 ### Secure connect, and why routed `fetch` needs no capability of its own
 
