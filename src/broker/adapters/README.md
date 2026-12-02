@@ -8,9 +8,9 @@ auditor asking what the program can reach starts here. `atomic-write.ts` is the 
 helper every store under `src/main/` and `src/broker/grants/` writes its small JSON files
 through: a sync `writeFileAtomic` and an async `writeFileAtomicAsync`, both temp-file-then-rename.
 
-`tls-listen-adapter.ts` serves TLS on the listener `node-adapters.ts`'s `bindTcpServer` opens, and `accept-queue.ts` is the bounded accept queue both share.
+`tls-listen-adapter.ts` serves TLS on the listener `node-adapters.ts`'s `bindTcpServer` opens, `accept-queue.ts` is the bounded accept queue both share, and `credential-probe.ts` opens a PKCS#12 bundle or an encrypted key on a worker thread, under a deadline, before the main thread loads it (for `tls-listen-adapter.ts` and `tls-adapter.ts` alike).
 
-**What it depends on.** `node:net`, `node:tls`, `node:dgram`, `node:dns/promises`, `node:fs`,
+**What it depends on.** `node:net`, `node:tls`, `node:worker_threads`, `node:dgram`, `node:dns/promises`, `node:fs`,
 `node:fs/promises`, `node:stream`, [`../broker-contracts.ts`](../broker-contracts.ts),
 [`../policy/connect.ts`](../policy/connect.ts) and
 [`../policy/bind-scope.ts`](../policy/bind-scope.ts), for the address a scope binds.

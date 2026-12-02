@@ -11,13 +11,14 @@
 // itself -- a mocked TLS layer would prove nothing about certificate
 // verification, which is the whole security property ADR-0017 rests on.
 
-import { checkServerIdentity, connect as tlsConnect } from 'node:tls'
-import type { ConnectionOptions, PeerCertificate as NodePeerCertificate, TLSSocket } from 'node:tls'
+import { checkServerIdentity, connect as tlsConnect, createSecureContext } from 'node:tls'
+import type { ConnectionOptions, PeerCertificate as NodePeerCertificate, SecureContext, SecureContextOptions, TLSSocket } from 'node:tls'
 import { isIP } from 'node:net'
 import type { SecureHandshake } from '../../contracts/index.js'
 import type { DialedSecureSocket, DialSecure, SecureDialOptions, SecureDialTarget } from '../broker-contracts.js'
 import { DIAL_STAGGER_MS, DIAL_TIMEOUT_MS, destroySocket } from './node-adapters.js'
 import { raceAddresses } from './staggered-dial.js'
+import { needsKeyDerivation, probeCredentials } from './credential-probe.js'
 import { errnoOf, fail } from '../errors.js'
 import { toPeerCertificate } from './tls-peer-certificate.js'
 import { socketReadable, socketWritable } from './socket-streams.js'
@@ -42,6 +43,8 @@ export interface DialTlsOptions {
   // mutable array, not a readonly one) -- widening it here would only make
   // TypeScript reject the object literal handed to `tls.connect` below.
   readonly ca?: string | Buffer | Array<string | Buffer>
+  /** The deadline for opening a bundle or an encrypted key on the worker (./credential-probe.ts). */
+  readonly credentialMs?: number
 }
 
 /**
@@ -61,23 +64,47 @@ export interface DialTlsOptions {
  * certificate must carry, because Node's default would verify against
  * `servername || host` -- and `host` here may be a checked address literal
  * rather than the name, or `servername` an empty string meaning "no SNI".
+ *
+ * With `context`, the credentials and trust anchors are the ones it was built from and none of them is passed again:
+ * `tls.connect` would open them afresh on every call, which for a bundle is the derivation each time.
  */
-export function connectOptionsFor (address: string, target: SecureDialTarget, options: SecureDialOptions, base: DialTlsOptions): ConnectionOptions {
+export function connectOptionsFor (address: string, target: SecureDialTarget, options: SecureDialOptions, base: DialTlsOptions, context?: SecureContext): ConnectionOptions {
   const identity = options.servername === undefined || options.servername === '' ? target.host : options.servername
   const sni = options.servername ?? (isIP(target.host) === 0 ? target.host : '')
-  const ca = options.ca === undefined ? base.ca : typeof options.ca === 'string' ? options.ca : [...options.ca]
   return {
     host: address,
     port: target.port,
     ...(sni === '' ? {} : { servername: sni }),
-    ...(ca === undefined ? {} : { ca }),
-    ...(options.cert === undefined ? {} : { cert: options.cert }),
-    ...(options.key === undefined ? {} : { key: options.key }),
-    ...(options.pfx === undefined ? {} : { pfx: Buffer.from(options.pfx.buffer, options.pfx.byteOffset, options.pfx.byteLength) }),
-    ...(options.passphrase === undefined ? {} : { passphrase: options.passphrase }),
+    ...(context === undefined ? credentialOptionsOf(options, base) : { secureContext: context }),
     ...(options.alpnProtocols === undefined ? {} : { ALPNProtocols: [...options.alpnProtocols] }),
     rejectUnauthorized: options.rejectUnauthorized !== false,
     checkServerIdentity: (_hostname: string, cert: NodePeerCertificate) => checkServerIdentity(identity, cert)
+  }
+}
+
+/** The credential and trust-anchor options of `options`, as `tls.connect` and `tls.createSecureContext` both take them. */
+function credentialOptionsOf (options: SecureDialOptions, base: DialTlsOptions): SecureContextOptions {
+  const ca = options.ca === undefined ? base.ca : typeof options.ca === 'string' ? options.ca : [...options.ca]
+  return {
+    ...(ca === undefined ? {} : { ca }),
+    ...(options.cert === undefined ? {} : { cert: options.cert }),
+    ...(options.key === undefined ? {} : { key: options.key }),
+    // A copy: a view would pin the whole buffer it was sliced from.
+    ...(options.pfx === undefined ? {} : { pfx: Buffer.from(options.pfx) }),
+    ...(options.passphrase === undefined ? {} : { passphrase: options.passphrase })
+  }
+}
+
+/**
+ * The context a dial's credentials make, opened once on this thread when they need a key derivation (the probe has just
+ * shown they open in time), so that each address a dial tries does not derive again; undefined when they need none.
+ */
+function contextFor (options: SecureDialOptions, base: DialTlsOptions): SecureContext | undefined {
+  if (!needsKeyDerivation(options)) return undefined
+  try {
+    return createSecureContext(credentialOptionsOf(options, base))
+  } catch (error) {
+    throw fail('invalid', 'the TLS credentials or trust anchors could not be loaded', undefined, errnoOf(error))
   }
 }
 
@@ -166,6 +193,16 @@ function isConnectFailure (error: unknown): boolean {
 }
 
 /**
+ * Rejects `'invalid'` unless `options`' credentials open: once per call, before any address or route is tried, so what takes
+ * longer than the deadline to decrypt never reaches the main thread (./credential-probe.ts). A routed dial
+ * (../route/routed-secure.ts) asks the same.
+ */
+export async function refuseUnopenableCredentials (options: SecureDialOptions, credentialMs?: number): Promise<void> {
+  const probe = await probeCredentials(options, credentialMs === undefined ? {} : { deadlineMs: credentialMs })
+  if (!probe.loads) throw fail('invalid', 'the TLS credentials or trust anchors could not be loaded', undefined, probe.code)
+}
+
+/**
  * Builds a `DialSecure`. `base` exists only for tests -- see `DialTlsOptions`'s
  * own doc for why production never supplies one.
  *
@@ -174,18 +211,22 @@ function isConnectFailure (error: unknown): boolean {
  * server answered, and the next address would answer the same.
  */
 export function createDialTls (base: DialTlsOptions = {}): DialSecure {
-  return async (target, options, signal) => await raceAddresses(
-    target.addresses ?? [target.host],
-    (address, attemptSignal) => dialOneSecure(connectOptionsFor(address, target, options, base), attemptSignal),
-    {
-      signal,
-      deadlineMs: DIAL_TIMEOUT_MS,
-      staggerMs: DIAL_STAGGER_MS,
-      timeoutError: () => fail('timeout', `connecting to ${target.host}:${String(target.port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),
-      isFatal: (error) => !isConnectFailure(error),
-      discard: async (dialed) => { await dialed.destroy('aborted') }
-    }
-  )
+  return async (target, options, signal) => {
+    await refuseUnopenableCredentials(options, base.credentialMs)
+    const context = contextFor(options, base)
+    return await raceAddresses(
+      target.addresses ?? [target.host],
+      (address, attemptSignal) => dialOneSecure(connectOptionsFor(address, target, options, base, context), attemptSignal),
+      {
+        signal,
+        deadlineMs: DIAL_TIMEOUT_MS,
+        staggerMs: DIAL_STAGGER_MS,
+        timeoutError: () => fail('timeout', `connecting to ${target.host}:${String(target.port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),
+        isFatal: (error) => !isConnectFailure(error),
+        discard: async (dialed) => { await dialed.destroy('aborted') }
+      }
+    )
+  }
 }
 
 /**

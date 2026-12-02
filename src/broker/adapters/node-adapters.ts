@@ -376,12 +376,12 @@ export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, sc
   })
 
   async function destroy (reason: CloseReason): Promise<void> {
-    if (accepts.ended) return
     // Never delivered to the app as a handle, so there is nothing here a
     // flushing reason could truncate -- unlike an established socket's own
     // write queue (../README.md's "unlink hook" design note), an unclaimed
     // raw connection is reset regardless of `reason`.
     for (const socket of accepts.end(reason)) resetIncoming(socket)
+    // Closed even when the queue had already ended: the server's own failure ends it and leaves the port listening.
     await new Promise<void>((resolve) => { bound.close(() => resolve()) })
   }
 

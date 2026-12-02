@@ -227,3 +227,43 @@ describe('createPacingLimiter', () => {
     expect(limiter.size()).toBe(1)
   })
 })
+
+describe('a call that costs more than one token', () => {
+  it('spends that many at once, and is refused, spending nothing, when fewer remain', () => {
+    const clock = fakeClock()
+    const limiter = createTokenBucketLimiter({ capacity: 10, refillPerSecond: 1, now: clock.now })
+
+    expect(limiter.tryConsume(APP, 7)).toBe(true)
+    expect(limiter.tryConsume(APP, 4), 'three left').toBe(false)
+    expect(limiter.tryConsume(APP, 3), 'the refusal spent nothing').toBe(true)
+    expect(limiter.tryConsume(APP)).toBe(false)
+  })
+
+  it('refills at the same rate whatever a call cost', () => {
+    const clock = fakeClock()
+    const limiter = createTokenBucketLimiter({ capacity: 10, refillPerSecond: 2, now: clock.now })
+    limiter.tryConsume(APP, 10)
+
+    clock.advance(1_500)
+
+    expect(limiter.tryConsume(APP, 4), 'three tokens have accrued').toBe(false)
+    expect(limiter.tryConsume(APP, 3)).toBe(true)
+  })
+
+  it('cannot cost more than the bucket holds: a call that large takes a full bucket, never waits for ever', () => {
+    const clock = fakeClock()
+    const limiter = createTokenBucketLimiter({ capacity: 10, refillPerSecond: 1, now: clock.now })
+
+    expect(limiter.tryConsume(APP, 1_000)).toBe(true)
+    expect(limiter.tryConsume(APP)).toBe(false)
+  })
+
+  it('costs one when no cost is given, and for a cost that is not a whole count above one', () => {
+    const clock = fakeClock()
+    const limiter = createTokenBucketLimiter({ capacity: 2, refillPerSecond: 1, now: clock.now })
+
+    expect(limiter.tryConsume(APP, Number.NaN)).toBe(true)
+    expect(limiter.tryConsume(APP, 0)).toBe(true)
+    expect(limiter.tryConsume(APP)).toBe(false)
+  })
+})

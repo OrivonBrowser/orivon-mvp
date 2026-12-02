@@ -319,6 +319,27 @@ it('Phase 2: a real https.connect grant, issued through the dev-only path, reach
           JSON.stringify(handshakeState)
         )
       }
+
+      // (c) INSIDE the granted pattern, with an empty certificate: refused at the broker's boundary as 'invalid', naming
+      // cert, before any resolution or dial -- the server above would answer 'unreachable'.
+      const emptyState = await asPage(view, setFixtureAsPageScript, AS_PAGE_SCRIPT_FULL_URL, async () => {
+        const orivon = (window as unknown as {
+          orivon: { net: { connectSecure: (o: Record<string, unknown>) => Promise<{ close?: () => Promise<void> } | undefined> } }
+        }).orivon
+        try {
+          const socket = await orivon.net.connectSecure({ host: 'localhost', port: 8877, cert: '', key: 'x' })
+          await socket?.close?.()
+          return { rejected: false as const }
+        } catch (e) {
+          const err = e as { code?: unknown, message?: unknown }
+          return { rejected: true as const, code: err?.code, message: err?.message }
+        }
+      })
+      check(
+        "an empty certificate is refused as 'invalid', naming cert, before any dial",
+        emptyState.rejected && emptyState.code === 'invalid' && typeof emptyState.message === 'string' && emptyState.message.includes('cert must not be empty'),
+        JSON.stringify(emptyState)
+      )
     } finally {
       await closeElectronApp(app)
       clearFixtureAsPageScript()
