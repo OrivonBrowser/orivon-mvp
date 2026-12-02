@@ -21,13 +21,13 @@ const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 
 /** One file, nothing but inline script, an inline handler on each button and a `blob:` script the page adds. */
 const PAGE = `<!doctype html><title>single file dapp</title><body>
-<p id="status">starting</p><p id="events">none</p><p id="blob">pending</p>
+<p id="status">starting</p><p id="events">none</p><p id="blob">pending</p><p id="revoked">no</p>
 <button id="connect" onclick="connect()">Connect</button><button id="revoke" onclick="revoke()">Revoke</button>
 <script>
   const text = (id, value) => { document.getElementById(id).textContent = value }
   const show = (accounts) => text('status', accounts.length === 0 ? 'disconnected' : 'connected ' + accounts[0])
   async function connect () { show(await ethereum.request({ method: 'eth_requestAccounts' })) }
-  async function revoke () { await ethereum.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }) }
+  async function revoke () { await ethereum.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }); text('revoked', 'yes') }
   ethereum.on('accountsChanged', (accounts) => text('events', 'accountsChanged ' + JSON.stringify(accounts)))
   ethereum.request({ method: 'eth_accounts' }).then(show)
   const own = document.createElement('script')
@@ -72,19 +72,27 @@ it('[app:ethereum-single-file-dapp-runs-connected] a dApp that is one file of in
   // The person presses the page's own button, an inline handler, and allows the site; the inline listener hears the connection.
   await view.click('#connect')
   await allowOnThisSite(app)
-  expect(await waitFor(async () => await connected(view))).toBe(true)
-  expect(await waitFor(async () => (await shown(view, 'events')).toLowerCase() === `accountsChanged ["${ADDRESS}"]`.toLowerCase())).toBe(true)
+  expect({
+    'the inline handler reached the wallet': await waitFor(async () => await connected(view)),
+    'the inline listener heard the connection begin': await waitFor(async () => (await shown(view, 'events')).toLowerCase() === `accountsChanged ["${ADDRESS}"]`.toLowerCase())
+  }).toEqual({ 'the inline handler reached the wallet': true, 'the inline listener heard the connection begin': true })
 
-  // Reloaded while connected, twice: the same inline script asks again and is told the account with no question, and the blob: script runs.
+  // Reloaded while connected, twice: the same inline script asks again and is told the account with no question, and the blob: script runs. Each route is read on its own, so a
+  // document that stops one names it.
   for (let round = 0; round < 2; round += 1) {
     await view.reload()
-    expect(await waitFor(async () => await connected(view))).toBe(true)
-    expect(await waitFor(async () => await shown(view, 'blob') === 'ran')).toBe(true)
+    expect({
+      'the inline script asked the wallet': await waitFor(async () => await connected(view)),
+      'the blob: script ran': await waitFor(async () => await shown(view, 'blob') === 'ran')
+    }).toEqual({ 'the inline script asked the wallet': true, 'the blob: script ran': true })
   }
 
   // An inline handler on the reloaded document reaches the wallet, and the inline listener hears the connection end.
   await view.click('#revoke')
-  expect(await waitFor(async () => await shown(view, 'events') === 'accountsChanged []')).toBe(true)
+  expect({
+    'the inline handler reached the wallet': await waitFor(async () => await shown(view, 'revoked') === 'yes'),
+    'the inline listener heard the connection end': await waitFor(async () => await shown(view, 'events') === 'accountsChanged []')
+  }).toEqual({ 'the inline handler reached the wallet': true, 'the inline listener heard the connection end': true })
 
   expect(thrown).toEqual([])
   expect(await questionGone(app)).toBe(true)

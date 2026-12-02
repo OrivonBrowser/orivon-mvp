@@ -63,8 +63,8 @@ They are held and replayed in order, and the port is closed once the read has en
 ever finds the slot readable.
 
 **Inline code counts as the page's own, and no frame is dropped for being named after the document.** V8 names an inline `<script>` the parser read after the document's address
-without its fragment, and an inline handler attribute after the address the document was opened at, fragment included (measured on Electron 44). A content script cannot run an
-inline `<script>` of its own in the main world there, but it can set a handler attribute and click it, and the filter then sees a frame no different from the site's own inline
+without its fragment, and an inline handler attribute after the address the document was opened at, fragment included (measured on Electron 44). On that engine a content script's own
+inline `<script>` did not run in the main world, but it can set a handler attribute and click it, and the filter then sees a frame no different from the site's own inline
 code. Dropping every frame so named would protect little: code still reaches the filter through a frame of a file the page loaded (a callback, a getter, a chunk array's `push`,
 an `await`), through inline code of another document of the same origin (an iframe, a popup) and through an address the page moved to and back from with `history.replaceState`. It would
 also break every caller that is inline alone: a single-file dApp, an `ethereum.on` listener written inline. So the filter stays one rule, a loaded script's address or an extension's, and
