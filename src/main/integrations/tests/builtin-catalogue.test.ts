@@ -12,6 +12,17 @@ describe('the built-in catalogue', () => {
     expect(featuredFeed().entries.map((entry) => `ipfs://${entry.address}`)).toEqual(shipped.map((app) => app.url))
   })
 
+  it('names each app by the host of the address Featured opens it at', () => {
+    expect(FEATURED_APPS.map((app) => [app.id, app.host])).toEqual(shipped.map((app) => [app.id, new URL(app.url).host]))
+  })
+
+  it('has the Orivon Store at store.orivon.eth, and the apps not moved at their orivonstack.eth names', () => {
+    const at = new Map(featuredFeed().entries.map((entry) => [entry.name, entry.address]))
+    expect(at.get('Orivon Store')).toBe('store.orivon.eth')
+    expect(at.get('Explore')).toBe('explore.orivonstack.eth')
+    expect(at.get('The Lounge')).toBe('thelounge.orivonstack.eth')
+  })
+
   it('is a feed Orivon reads back whole', () => {
     const feed = featuredFeed()
     expect(parseCatalogueFeed({ format: 'orivon-catalogue/1', name: feed.name, entries: feed.entries })).toEqual({ ok: true, feed })
