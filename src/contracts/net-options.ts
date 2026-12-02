@@ -1,6 +1,9 @@
-// What an app passes to orivon.net.connect and orivon.net.connectSecure. The methods
-// live in ./capability-api.ts, which re-exports these two types so that file stays
-// within its size limit and no import site changes.
+// What an app passes to orivon.net.connect, orivon.net.connectSecure and
+// orivon.net.listenSecure. The methods live in ./capability-api.ts, which
+// re-exports these three types so that file stays within its size limit and no
+// import site changes.
+
+import type { BindScope } from './capability-api.js'
 
 /**
  * `orivon.net.connect`'s argument.
@@ -72,3 +75,46 @@ export interface SecureConnectOptions {
   readonly alpnProtocols?: readonly string[]
 }
 
+/**
+ * `orivon.net.listenSecure`'s argument: `listen`'s `port` and `scope`, and
+ * the TLS options of Node's `tls.createServer` that the broker honours, under
+ * Node's own names except `alpnProtocols` (Node's `ALPNProtocols`). The app
+ * supplies its own certificate and key (`cert` and `key`, or `pfx`), as every
+ * Node server does; without one the call rejects with `'invalid'`. PEM values
+ * are strings and binary ones `Uint8Array`, each bounded in size as
+ * `SecureConnectOptions`' are: an oversized, malformed or unknown option
+ * rejects with `'invalid'` naming the option, never its value. Key material
+ * crosses to the broker once, is held only in the listener's TLS context for
+ * the listener's life, and is never written to disk, logged or reported
+ * (ADR-0119).
+ */
+export interface SecureListenOptions {
+  readonly port: number
+  /** `listen`'s `scope`, with its default (`'local'`) and its grant. */
+  readonly scope?: BindScope
+  /** The server's certificate chain in PEM. Paired with `key`; `pfx` is the alternative. */
+  readonly cert?: string
+  /** The private key for `cert`, in PEM. */
+  readonly key?: string
+  /** A PKCS#12 bundle holding the server's certificate chain and its key. */
+  readonly pfx?: Uint8Array
+  /** Decrypts `key` or `pfx`. */
+  readonly passphrase?: string
+  /**
+   * Trust anchors in PEM, one per string or several concatenated, for the
+   * certificates CLIENTS present. They REPLACE the runtime's built-in roots
+   * for this listener, exactly as Node's `ca` does.
+   */
+  readonly ca?: string | readonly string[]
+  /** Default false. `true` asks each client for a certificate; `AcceptedHandshake` reports what it presented. */
+  readonly requestCert?: boolean
+  /**
+   * Default true, and meaningful only with `requestCert`: a client whose
+   * certificate fails verification is refused at the handshake and never
+   * reaches the app. `false` lets it through with
+   * `AcceptedHandshake.authorized` false and `authorizationError` set.
+   */
+  readonly rejectUnauthorized?: boolean
+  /** Protocols the server accepts through ALPN, most preferred first. The one agreed is `AcceptedHandshake.alpnProtocol`. */
+  readonly alpnProtocols?: readonly string[]
+}

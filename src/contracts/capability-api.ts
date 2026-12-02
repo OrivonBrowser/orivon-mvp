@@ -39,10 +39,11 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp } from './app.js'
-import type { ConnectOptions, SecureConnectOptions } from './net-options.js'
+import type { ConnectOptions, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
 
-export type { ConnectOptions, SecureConnectOptions }
+export type { ConnectOptions, SecureConnectOptions, SecureListenOptions }
 
 /** The root object injected into an app's page as `orivon`. */
 export interface Orivon {
@@ -134,6 +135,27 @@ export interface OrivonNet {
    * `'network'`).
    */
   listen(opts: { port: number, scope?: BindScope }): Promise<TcpServer>
+  /**
+   * Opens a listener exactly as `listen` does and serves TLS on it: the
+   * handshake runs IN THE BROKER with the encryption stack already in the
+   * shipped runtime (ADR-0017, ADR-0119), and the app reads and writes
+   * plaintext. The app supplies its own certificate and key
+   * (`SecureListenOptions`, ./net-options.js).
+   *
+   * The grant is `listen`'s own, `tcp.listen.local` or `tcp.listen.network`
+   * by `scope`, and there is no capability of its own: what a grant shows a
+   * person is who can reach the port, and TLS on top changes nothing about
+   * that. (`connectSecure` has its own grant because its matching rule
+   * differs from `connect`'s.)
+   *
+   * Rejects as `listen` does, and with `'invalid'` for an option of the wrong
+   * type, an oversized or unknown one, missing credentials, or credentials
+   * the runtime cannot load (a key that does not match its certificate, a
+   * wrong passphrase). Not offered: several certificates chosen by SNI,
+   * replacing a running listener's certificate, session-ticket and
+   * resumption options.
+   */
+  listenSecure(opts: SecureListenOptions): Promise<SecureTcpServer>
   /**
    * Binds a UDP socket on `port`, checked against `udp.bind.local` or
    * `udp.bind.network` depending on `scope` (ADR-0034). Same `scope`

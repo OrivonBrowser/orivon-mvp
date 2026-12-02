@@ -18,7 +18,7 @@ function fakeOrivon (): Orivon {
   return {
     version: 0,
     app: { manifest: async () => MANIFEST, grants: async () => [], requestGrant: async () => false, onOpenUrl: () => () => {}, requestSchemeHandler: async () => false, isSchemeHandler: async () => false },
-    net: { connect: unused, connectSecure: unused, listen: unused, udpBind: unused, lookup: unused },
+    net: { connect: unused, connectSecure: unused, listen: unused, listenSecure: unused, udpBind: unused, lookup: unused },
     fs: {
       readFile: async () => new Uint8Array(),
       writeFile: async () => {},
