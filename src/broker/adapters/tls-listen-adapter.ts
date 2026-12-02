@@ -208,6 +208,8 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
   return async (ranges, signal, scope, tls) => {
     const tlsServer = createServerFor(tls, handshakeMs)
     const served = pemFacts(tls)
+    // A boolean, so no handler below keeps `tls`, and with it the key and the passphrase, alive for the listener's life.
+    const readCertificateFromHandshake = tls.cert === undefined
     // Paused: a byte read here, before the TLS layer owns the handle, would be one the handshake never sees.
     const { server: bound, address } = await bindTcpServer(ranges, signal, scope, { pauseOnConnect: true })
 
@@ -268,6 +270,8 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
       }
     }
 
+    // The server never listens, so nothing it could report is the app's to act on; an unhandled 'error' would end the main process.
+    tlsServer.on('error', () => {})
     tlsServer.on('tlsClientError', (error, socket) => {
       socket.on('error', () => {})
       failHandshake(attemptOf(socket, attempts), failureCode(error, socket), socket)
@@ -281,7 +285,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
         socket.destroy()
         return
       }
-      servedByHandshake ??= tls.cert === undefined ? servedFacts(socket) : undefined
+      servedByHandshake ??= readCertificateFromHandshake ? servedFacts(socket) : undefined
       const established: Established = { raw: attempt.raw, socket, handshake: handshakeOf(socket), peer }
       socket.once('close', () => { accepts.drop(established) })
       accepts.push(established)
