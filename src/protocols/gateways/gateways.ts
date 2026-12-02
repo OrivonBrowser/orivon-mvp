@@ -126,6 +126,11 @@ export class GatewayPool {
     this.health.get(gateway)?.note(outcome)
   }
 
+  /** Whether a request made of `gateway` now would wait for one of its slots. */
+  wouldQueue (gateway: string): boolean {
+    return this.slots.get(gateway)?.free === false
+  }
+
   /** Runs `task` in `gateway`'s own slot, once fewer than its own
    * concurrency limit are already running against it -- never a global
    * limit shared with every other gateway, which is exactly what would let
@@ -231,7 +236,9 @@ export interface GatewayRequest {
  * hedge already won) is `{ kind: 'cancelled' }` and is NOT recorded against
  * the gateway -- it says nothing about how the gateway is doing -- except
  * when the reason is `Outrun` and no headers had arrived: a gateway that
- * had the head start and sent nothing is noted as a timeout.
+ * had the head start and sent nothing is noted as a timeout. A request that
+ * waited for its slot had a head start only once it has been out for
+ * `MIN_HEDGE_DELAY_MS`.
  */
 export async function askGateway<T> (
   pool: GatewayPool,
@@ -241,6 +248,7 @@ export async function askGateway<T> (
   read: (response: Response, progress: () => void) => Promise<T>,
   signal: AbortSignal
 ): Promise<T> {
+  const queued = pool.wouldQueue(gateway)
   return await pool.withSlot(gateway, async () => {
     const startedAt = pool.now()
     const note = (outcome: GatewayOutcome): void => { if (req.unnoted !== true) pool.note(gateway, outcome) }
@@ -254,7 +262,8 @@ export async function askGateway<T> (
         response = await fetch(req.url, { headers: { accept: req.accept }, signal: AbortSignal.any([signal, clock.signal]) })
       } catch (error) {
         if (signal.aborted) {
-          if (signal.reason instanceof Outrun) note({ kind: 'timeout' })
+          // A request let out of a slot's queue a moment ago had no head start on the one that beat it.
+          if (signal.reason instanceof Outrun && (!queued || pool.now() - startedAt >= MIN_HEDGE_DELAY_MS)) note({ kind: 'timeout' })
           throw new GatewayFailure({ kind: 'cancelled' }, CANCELLED)
         }
         // A redirect is how some gateways refuse a single item (a content filter): it says nothing about

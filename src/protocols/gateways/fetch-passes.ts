@@ -3,6 +3,7 @@
 // a limit makes the answer fatal, or the passes run out.
 
 import { ResolutionError } from '../resolution/records.js'
+import type { SlotClaim } from '../resolution/slots.js'
 import { sleepOrAbort } from '../resolution/timing.js'
 import { GatewayFailure } from './gateways.js'
 import type { GatewayPool } from './gateways.js'
@@ -15,6 +16,8 @@ export const MAX_PASSES = 3
 export interface PassDeps {
   readonly pool: GatewayPool
   readonly hedgeDelayMs: number
+  /** What the read waits for a slot as; in front when absent. */
+  readonly claim?: SlotClaim | undefined
 }
 
 /**
@@ -94,6 +97,10 @@ export async function fetchAcrossGateways<T> (
   // few seconds) instead of settling for the gateways that said 404.
   const unwell = new Set<string>()
 
+  // A read from behind waits its turn at each gateway, which says nothing of how slow that gateway is: it hedges only
+  // after the longest wait, so a queue does not have the same answer asked of a second source.
+  const hedgeAfter = (leader: string): number => deps.claim?.behind === true ? deps.pool.route.wait(deps.hedgeDelayMs) : deps.pool.hedgeDelay(leader, deps.hedgeDelayMs)
+
   let pass = 0
   let cooldownWaits = 0
   while (pass < MAX_PASSES) {
@@ -115,7 +122,7 @@ export async function fetchAcrossGateways<T> (
 
     let result: PassResult<T>
     try {
-      result = await racePass(candidates, (gateway, attemptSignal) => attempt(gateway, attemptSignal, unwell), (leader) => deps.pool.hedgeDelay(leader, deps.hedgeDelayMs), signal)
+      result = await racePass(candidates, (gateway, attemptSignal) => attempt(gateway, attemptSignal, unwell), hedgeAfter, signal)
     } catch (error) {
       // racePass only ever rejects for the caller's own signal aborting
       // (its own attempts never reject: a bug there surfaces as `fatal`,

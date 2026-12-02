@@ -5,7 +5,7 @@ fetch and the bounded pool), `budget.ts` (the `Fetch` type, byte cap and idle de
 `install-origin.ts` (T12/A46's public-unicast guard), `verifier-origin.ts` (the hosts a protocol
 serves, exempt from that guard and given a longer idle deadline), `content-root.ts` (the root-CID
 request header, and the other headers shared with the verifier), `own-site-request.ts` (whether the browser's Fetch Metadata says a request for a site's host is the site's own, which the verifier's server and the shell's session both ask), `own-read.ts` (the secret that marks the main process's own reads of a host the verifier serves, so the verifier never hands one to the handler of an app served at that name), `update-check.ts` (the update-check interval and conditional-request validators),
-`undeclared-assets.ts` (warning about subresources the manifest doesn't declare), `read-order.ts` (the order the declared files are downloaded in) and
+`undeclared-assets.ts` (warning about subresources the manifest doesn't declare), `read-order.ts` (the order the declared files are downloaded in), `page-reads.ts` (whether a live app's pages are still reading) and
 `manifest-at-root.ts` (the manifest of the content a root CID names, and nothing else of the bundle; a 404 means "no manifest" only when it echoes that root in the root header, because a name pointing at no content answers 404 too).
 
 **What it depends on.** [`../../contracts/`](../../contracts/), [`../manifest/`](../manifest/)
@@ -48,11 +48,16 @@ and the tree sorts its leaves. The entry alone costs one round trip before the p
 
 **A first visit's download gives way to the page it runs beside** (`../first-visit.ts`). For an app the verifier serves
 it marks each request `x-orivon-priority: background`, which the verifier answers behind the page's own reads
-([`../../protocols/resolution/README.md`](../../protocols/resolution/README.md)), and it asks for two files at once
-(`BESIDE_PAGE_CONCURRENCY`) rather than `FETCH_CONCURRENCY`: Chromium keeps six connections to one host for the
+([`../../protocols/resolution/README.md`](../../protocols/resolution/README.md)), and it starts by asking for two files
+at once (`BESIDE_PAGE_CONCURRENCY`) rather than `FETCH_CONCURRENCY`: Chromium keeps six connections to one host for the
 browser's own requests, the page's live-served files among them, and a large file holds one for as long as it takes, so
-four large files left the page two. An ordinary host is downloaded from as always, and no mark is sent to it. The
-report's `the download of ... beside its page took` line says how long each took.
+four large files left the page two. A file's size is not known before it is asked for, so the limit cannot be on large
+files alone. Once the app has been served live and its pages have waited on no file for `PAGE_QUIET_MS`
+([`page-reads.ts`](page-reads.ts)), the download asks for `FETCH_CONCURRENCY`, so an app of many small files is not
+held to half its speed. It holds to two before Allow too: what is in flight when the tab reloads as the app stays in
+flight. Two and the quiet time are *provisional*: measurements of real apps would settle them. An ordinary host is
+downloaded from as always, and no mark is sent to it. The report's `the download of ... beside its page took` line says
+how long each took.
 
 **[`bundle.ts`](bundle.ts) owns one concern**: `(fetch, hintedUrl)` in, a validated bundle out.
 TOFU versus `decideUpdate()` is `../index.ts`'s job, and persistence is

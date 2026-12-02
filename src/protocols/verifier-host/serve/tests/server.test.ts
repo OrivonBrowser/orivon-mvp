@@ -12,7 +12,8 @@ import { IPFS } from '../../../ipfs/descriptor.js'
 import { createIpfsAddressResolvers } from '../../../ipfs/address-resolver.js'
 import { CID } from 'multiformats/cid'
 import { createRunCertificate } from '../certificate.js'
-import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER } from '../../../../loader/fetch/content-root.js'
+import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, OWN_READ_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER } from '../../../../loader/fetch/content-root.js'
+import { ShellRelay } from '../shell-relay.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { createVerifierServer } from '../server.js'
@@ -127,11 +128,12 @@ const registry = new ProtocolRegistry([
   defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers() })
 ])
 const certificate = createRunCertificate()
+const OWN_TOKEN = 'a-secret-chosen-for-this-run'
 let server: Server
 let port: number
 
 beforeAll(async () => {
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate)
+  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate, undefined, undefined, undefined, new ShellRelay({ post: () => {}, ownReadToken: OWN_TOKEN }))
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -194,13 +196,21 @@ describe('the .eth loopback server', () => {
     expect(moved.body.toString()).toContain(`now points to ${ROOT}`)
   })
 
-  it('opens a file from behind only for a request that says it is being kept for later', async () => {
+  it('opens a file from behind only for a read of the shell\'s own that says it is being kept for later', async () => {
+    const own = { [OWN_READ_HEADER]: OWN_TOKEN }
     openedBehind.length = 0
-    await get('/app.js')
-    await get('/app.js', { headers: { [PRIORITY_HEADER]: PRIORITY_BACKGROUND } })
-    await get('/app.js', { headers: { [PRIORITY_HEADER]: 'something else' } })
-    await get('/app.js', { headers: { [PRIORITY_HEADER]: PRIORITY_BACKGROUND, range: 'bytes=1-3' } })
+    await get('/app.js', { headers: own })
+    await get('/app.js', { headers: { ...own, [PRIORITY_HEADER]: PRIORITY_BACKGROUND } })
+    await get('/app.js', { headers: { ...own, [PRIORITY_HEADER]: 'something else' } })
+    await get('/app.js', { headers: { ...own, [PRIORITY_HEADER]: PRIORITY_BACKGROUND, range: 'bytes=1-3' } })
     expect(openedBehind).toEqual([false, true, false, true, true])
+  })
+
+  it('opens a page\'s own read in front whatever it claims about itself', async () => {
+    openedBehind.length = 0
+    await get('/app.js', { headers: { [PRIORITY_HEADER]: PRIORITY_BACKGROUND } })
+    await get('/app.js', { headers: { [PRIORITY_HEADER]: PRIORITY_BACKGROUND, [OWN_READ_HEADER]: 'a guess' } })
+    expect(openedBehind).toEqual([false, false])
   })
 
   it('redirects a directory without its slash, as a gateway does', async () => {

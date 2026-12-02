@@ -21,7 +21,7 @@ const LARGE_BYTES = 6 * 1024 * 1024
 /** The size the fixture gateway's importer cuts a file into. */
 const BLOCK_BYTES = 262_144
 /** How long the gateway holds each block back, as a distant one does: the reads then wait on its slots, not on the disk. */
-const BLOCK_DELAY_MS = 100
+const BLOCK_DELAY_MS = 250
 
 const files = (large: Record<string, string>): Record<string, string> => ({
   'index.html': '<!doctype html><meta charset="utf-8"><title>Many files app</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>Many files app<script type="module" src="main.js"></script></body>',

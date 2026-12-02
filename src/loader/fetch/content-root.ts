@@ -51,7 +51,7 @@ export const ROUTE_HEADER = 'x-orivon-route'
 
 /**
  * Set to `PRIORITY_BACKGROUND` on a read that is only keeping a copy for later: the verifier then lets the reads a page
- * waits on go to its sources first. A page that set it would slow only its own read.
+ * waits on go to its sources first. Honoured only on a read of the shell's own (`OWN_READ_HEADER`), never on a page's.
  */
 export const PRIORITY_HEADER = 'x-orivon-priority'
 export const PRIORITY_BACKGROUND = 'background'
