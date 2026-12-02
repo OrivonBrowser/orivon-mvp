@@ -1,4 +1,4 @@
-// net.connect / net.connectSecure / net.udpBind / net.listen / net.lookup's
+// net.connect / net.connectSecure / net.udpBind / net.listen / net.listenSecure / net.lookup's
 // page-facing bridge closures, split out of ./orivon.ts under
 // code-guidelines.md Rule 2 -- the net.* surface a `net.listen`/`net.lookup`
 // lane would otherwise have grown alongside every other capability's code.
@@ -16,7 +16,7 @@ import type { PortLike } from '../ports/socket.js'
 import { createServerPort } from '../ports/server.js'
 import type { AcceptedConnection } from '../ports/server.js'
 import type { MainWorldServerBridge, MainWorldSocketBridge, MainWorldUdpBridge } from './main-world-bridges.js'
-import type { BindScope, LookupAddress, SecureConnectOptions, SecureHandshake } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, LookupAddress, SecureConnectOptions, SecureHandshake, SecureListenOptions } from '../../contracts/index.js'
 
 /**
  * What `net.connect`'s CONTROL_CHANNEL reply actually carries -- deliberately
@@ -31,8 +31,8 @@ interface SocketDescriptor {
   readonly remotePort: number
   readonly localAddress: string
   readonly localPort: number
-  /** net.connectSecure's reply only. */
-  readonly tls?: SecureHandshake
+  /** net.connectSecure's reply, or a `net.listenSecure` connection's handshake. */
+  readonly tls?: SecureHandshake | AcceptedHandshake
 }
 
 /** `net.udpBind`'s reply. Repeated at this trust boundary for the same reason SocketDescriptor is. */
@@ -205,6 +205,22 @@ export async function netListenBridge (opts: { port: number, scope?: BindScope }
 }
 
 /**
+ * `net.listenSecure`'s own bridge closure -- a SIBLING of netListenBridge, as netConnectSecureBridge is of
+ * netConnectBridge: the method name and the options differ, and everything after the reply is the same. The options
+ * carry the app's key material, so they go to the broker in this one call and are kept nowhere on this side.
+ */
+export async function netListenSecureBridge (opts: SecureListenOptions): Promise<MainWorldServerBridge> {
+  const descriptor = await call<TcpServerDescriptor>('net.listenSecure', bindPayload(opts), TIMEOUT_MS.net)
+  try {
+    return buildServerBridgeResult(descriptor, await socketBridge.waitForPort(descriptor.id))
+  } catch (error) {
+    // Same reasoning as netListenBridge's own catch: release the slot the broker already counted.
+    call('net.close', { id: descriptor.id }, TIMEOUT_MS.net).catch(() => {})
+    throw error
+  }
+}
+
+/**
  * Builds ONE accepted connection's own bridge -- reusing buildBridgeResult
  * unchanged (code-guidelines.md Rule 3): an accepted socket and a dialled
  * one are the same thing once accepted, so this just reshapes
@@ -220,7 +236,9 @@ function buildAcceptedBridge (connection: AcceptedConnection): MainWorldSocketBr
       remoteAddress: connection.remoteAddress,
       remotePort: connection.remotePort,
       localAddress: connection.localAddress,
-      localPort: connection.localPort
+      localPort: connection.localPort,
+      // A TLS listener's connection: what its handshake established rides with it.
+      ...(connection.handshake === undefined ? {} : { tls: connection.handshake })
     },
     connection.port
   )

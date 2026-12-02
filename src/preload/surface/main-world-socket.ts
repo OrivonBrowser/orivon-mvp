@@ -6,7 +6,7 @@
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { SendRefusal, UdpSocket } from '../../contracts/handles.js'
-import type { BindScope, CapabilityRequest, SecureConnectOptions } from '../../contracts/index.js'
+import type { BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type {
   CallSiteMethods, MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFile, MainWorldServerBridge,
   MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge, OrivonLimits
@@ -60,6 +60,7 @@ export function installOrivon (
       authorized: tls.authorized,
       ...(tls.authorizationError === undefined ? {} : { authorizationError: tls.authorizationError }),
       alpnProtocol: tls.alpnProtocol,
+      ...('servername' in tls ? { servername: tls.servername } : {}), // a listener's connection only: a connectSecure socket was told its own
       peerCertificate: cert === null ? null : Object.freeze({ ...cert, subject: Object.freeze({ ...cert.subject }), issuer: Object.freeze({ ...cert.issuer }) })
     }
   }
@@ -408,8 +409,7 @@ export function installOrivon (
     return wrapped as unknown as F
   }
 
-  // UNWRAPPED net.connect/net.connectSecure for ../routed/dial.ts (internal-net slot below). ADR-0071: an AbortSignal cannot
-  // cross the bridge, so the isolated side gets a function registering its cancel instead.
+  // UNWRAPPED net.connect/net.connectSecure for ../routed/dial.ts (internal-net slot below). ADR-0071: an AbortSignal cannot cross the bridge, so the isolated side gets a function registering its cancel instead.
   async function dial (open: (rest: never, onAbandon?: (listener: () => void) => void) => Promise<Awaited<ReturnType<typeof bridge.netConnect>>>, opts: unknown): Promise<unknown> {
     const { signal, ...rest } = (typeof opts === 'object' && opts !== null ? opts : {}) as { signal?: unknown }
     if (signal !== undefined && !(signal instanceof AbortSignal)) throw toOrivonError('invalid', { message: 'orivon: signal must be an AbortSignal' })
@@ -428,8 +428,7 @@ export function installOrivon (
     throw toOrivonError(r.code, r.platformCode === undefined ? { message: r.message } : { message: r.message, platformCode: r.platformCode })
   }
   // The page's synchronous twin of `fs` (`Symbol.for('orivon.synchronous')`, like a Worker's): the path-based members only, no `open`, attributed like readFileSync.
-  const synchronousFs: Record<string, unknown> = {}
-  for (const op of ['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename']) synchronousFs[op] = guarded((...args: unknown[]) => syncCall(op, args), true)
+  const synchronousFs = Object.fromEntries(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename'].map((op) => [op, guarded((...args: unknown[]) => syncCall(op, args), true)]))
 
   const api = {
     version: 0,
@@ -479,6 +478,7 @@ export function installOrivon (
       connectSecure: guarded(netConnectSecureImpl),
       udpBind: guarded(async (opts: { port: number, scope?: BindScope }) => buildUdpSocket(await callRevived(bridge.netUdpBind(opts)))),
       listen: guarded(async (opts: { port: number, scope?: BindScope }) => buildServer(await callRevived(bridge.netListen(opts)))),
+      listenSecure: guarded(async (opts: SecureListenOptions) => buildServer(await callRevived(bridge.netListenSecure(opts)))),
       lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts)))
     })
   }
