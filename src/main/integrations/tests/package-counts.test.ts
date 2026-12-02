@@ -12,7 +12,7 @@ import type { PackageRecord } from '../package-names.js'
 import { FORWARD_EVERY_MS, createPackageUse } from '../package-use.js'
 import { builtIn, installed, nodeDeclaration, seeded } from './support.js'
 
-const STORE = 'https://store.orivonstack.eth'
+const STORE = 'https://store.orivon.eth'
 const TYPED = 'https://typed.example'
 const PAGE = 'https://page.example'
 const LIVE = (): boolean => true
@@ -32,6 +32,12 @@ describe('the origins of the Featured apps', () => {
     expect([...origins].sort()).toEqual(shipped.map((app) => app.url.replace('ipfs://', 'https://')).sort())
     expect(origins.has(STORE)).toBe(true)
     expect(FEATURED_APPS.length).toBe(origins.size)
+  })
+
+  it('hold the Orivon Store at the name it opens at, and nothing at the name it left', () => {
+    const origins = featuredOrigins({})
+    expect(origins.has('https://store.orivon.eth')).toBe(true)
+    expect(origins.has('https://store.orivonstack.eth')).toBe(false)
   })
 
   it('name no origin from the environment in a build that is not a test build', () => {
