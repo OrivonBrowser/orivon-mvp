@@ -55,22 +55,6 @@
     "postinstall": "node scripts/check-no-native-modules.mjs && node scripts/install-electron.mjs && node scripts/fetch-bundled-extensions.mjs && node scripts/fetch-local-nodes.mjs",
     "check:advisories": "node scripts/check-advisories.mjs"
   },
-  "orivon": {
-    "shimPackages": [
-      "@emnapi/core",
-      "@emnapi/runtime",
-      "@sqlite.org/sqlite-wasm",
-      "browserify-zlib",
-      "buffer",
-      "crypto-browserify",
-      "events",
-      "os-browserify",
-      "pako",
-      "path-browserify",
-      "stream-browserify",
-      "util"
-    ]
-  },
   "devDependencies": {
     "@a16z/helios": "0.11.1",
     "@dnsquery/dns-packet": "6.1.1",
