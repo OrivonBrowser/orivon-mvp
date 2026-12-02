@@ -1,7 +1,7 @@
 # `featured/`: the apps under "Orivon Featured", and their icons
 
 **`featured.json`** lists the entries the build ships. Each is `{ id, name, url, icon, pinned, order }`:
-`id` a lowercase slug that is also the first label of `url`'s name (`ipfs://<id>.orivonstack.eth`, or `ipfs://<id>.orivon.eth` for an app that moved), `icon` a file in this folder
+`id` a lowercase slug that is also the first label of `url`'s name (`ipfs://<id>.orivonstack.eth` or `ipfs://<id>.orivon.eth`), `icon` a file in this folder
 (`null` draws the first letter of `name`), `pinned` an entry shown before the others, and `order` the place among
 the pinned entries, then among the rest. A person's own choices (hidden, unpinned, and the app a new profile was given first)
 are kept per profile by [`src/main/newtab/`](../../../main/newtab/README.md).

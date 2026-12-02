@@ -45,7 +45,7 @@ export interface FeaturedTile {
 export const NO_PREFS: FeaturedPrefs = { newcomerPin: null, unpinned: [], hidden: [] }
 
 const ORIVON_NAME = /^ipfs:\/\/([a-z0-9-]+)\.orivonstack\.eth\/?$/
-/** The names a shipped entry may open at: `<id>.orivonstack.eth`, or `<id>.orivon.eth` for an app that has moved. */
+/** The names a shipped entry may open at: `<id>.orivonstack.eth` or `<id>.orivon.eth`. */
 const SHIPPED_NAME = /^ipfs:\/\/([a-z0-9-]+)\.(?:orivonstack|orivon)\.eth\/?$/
 const SLUG = /^[a-z0-9-]+$/
 
