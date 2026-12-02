@@ -8,7 +8,7 @@ Rule 2. `capabilities.clipboard` is still refused: it has no app door.
 **What it depends on.** [`../../contracts/`](../../contracts/) and
 [`../ddoc-declaration.ts`](../ddoc-declaration.ts) (the DDOC path constant `manifest.ts` reads).
 
-**What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
+**What it must never import.** `@orivon/shim`, as the parent README says.
 
 ## Design notes
 

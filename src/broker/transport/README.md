@@ -14,7 +14,7 @@ relays that wire a pump and a sink to a delivered port.
 registry definitions. `dispatch/` and `relay/` do not import each other, and `relay/` imports no
 `electron` value, so its tests run under plain Node.
 
-**What it must never import.** [`src/shim/`](../../shim/), [`src/loader/`](../../loader/),
+**What it must never import.** `@orivon/shim`, [`src/loader/`](../../loader/),
 [`src/preload/`](../../preload/) or any renderer code. This directory is the trust boundary;
 importing something on the far side of it inverts the trust direction.
 

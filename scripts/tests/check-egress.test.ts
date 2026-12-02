@@ -103,7 +103,6 @@ describe('what findEgress leaves alone', () => {
   it('leaves a fetch in a page-side file alone, and globalThis.fetch in it is still seen', () => {
     expect(reasons('await fetch(url)\n', 'src/renderer/a.ts')).toEqual([])
     expect(reasons('await fetch(url)\n', 'src/preload/a.ts')).toEqual([])
-    expect(reasons('await fetch(url)\n', 'src/shim/worker/a.ts')).toEqual([])
     expect(reasons('const f = target.fetch.bind(target)\n', 'src/preload/a.ts')).toEqual([])
     expect(reasons('const f = globalThis.fetch\n', 'src/preload/a.ts')).toEqual(['uses globalThis.fetch'])
   })

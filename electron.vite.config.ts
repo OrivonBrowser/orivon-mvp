@@ -4,8 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { createRequire, isBuiltin } from 'node:module'
 import { defineConfig } from 'electron-vite'
 import { build, normalizePath, type Plugin } from 'vite'
-import { aliasPattern, buildAliasEntries } from './src/shim/module-map.js'
-import { isShimSource } from './src/shim/is-shim-source.js'
+import { aliasPattern, aliasTarget, buildAliasEntries, isShimSource, shimEsbuild, shimRoot, shimTypeScript } from './scripts/shim-package.js'
 import { privacyNotice } from './scripts/privacy-notice-plugin.js'
 import { licenceNotices } from './scripts/licence-notices-plugin.js'
 import { buildCommit } from './scripts/build-commit.js'
@@ -14,12 +13,12 @@ import { releaseNotes } from './src/main/info/release-notes.js'
 
 export const root = dirname(fileURLToPath(import.meta.url))
 
-/** True for a file under src/shim/ itself, never its own tests (which drive real `node:*`
- * servers and disks): vitest.config.ts's own use of `isShimSource` applies the identical rule
- * for the unit suite; kept as its own export here since electron-vite's preload build needs it
- * too, and the two configs are not one bundle. */
+/** True for a file under the shim package's `src/shim/` itself, never its own tests (which drive
+ * real `node:*` servers and disks): vitest.config.ts's own use of `isShimSource` applies the
+ * identical rule for the unit suite; kept as its own export here since electron-vite's preload
+ * build needs it too, and the two configs are not one bundle. */
 export function isShimImporter (importer: string | undefined): boolean {
-  return isShimSource(root, importer)
+  return isShimSource(shimRoot, importer)
 }
 
 /** The Node modules a sandboxed preload's own `require` provides (Electron's sandboxed-preload
@@ -40,9 +39,9 @@ function bareSpecifier (specifier: string): string {
 /**
  * The preload build has no aliasing of its own, unlike the renderer build's
  * `resolve.alias` below -- so shim code bundled straight into a preload
- * (`src/shim/worker/host.ts`'s own header says which, and why) needs a bare
+ * (`@orivon/shim/worker/host.ts`'s own header says which, and why) needs a bare
  * Node specifier resolved through the SAME table. `config` and `resolveId`
- * split one job neither can do alone; see src/shim/worker/README.md's
+ * split one job neither can do alone; see the shim's src/shim/worker/README.md
  * Design notes for why both exist.
  */
 export function shimNodeSpecifiers (): Plugin {
@@ -67,8 +66,7 @@ export function shimNodeSpecifiers (): Plugin {
       if (!isOurs(source, importer)) return null
       const entry = targets.get(bareSpecifier(source))
       if (entry === undefined) return null
-      const target = entry.kind === 'package' ? entry.implementation : resolve(root, 'src/shim', entry.implementation)
-      return await this.resolve(target, importer, { ...options, skipSelf: true })
+      return await this.resolve(aliasTarget(entry), importer, { ...options, skipSelf: true })
     }
   }
 }
@@ -83,9 +81,9 @@ export function shimNodeSpecifiers (): Plugin {
  * the exact host named here. */
 export const rendererHost = '127.0.0.1'
 export const rendererRoot = resolve(root, 'src/renderer')
-export const rendererAlias = buildAliasEntries().map(({ specifier, kind, implementation, prefixOnly }) => ({
-  find: aliasPattern(specifier, prefixOnly),
-  replacement: kind === 'package' ? implementation : resolve(root, 'src/shim', implementation)
+export const rendererAlias = buildAliasEntries().map((entry) => ({
+  find: aliasPattern(entry.specifier, entry.prefixOnly),
+  replacement: aliasTarget(entry)
 }))
 export const rendererHmr = { host: rendererHost } as const
 
@@ -117,7 +115,7 @@ export function wrapSandboxedPreloadBody (entries: ReadonlySet<string> = new Set
 
 /** One expression evaluating to the `buffer` package's exports: the copy the shim's own `buffer` module imports, bundled whole. */
 async function bufferPackageExpression (): Promise<string> {
-  const entry = createRequire(resolve(root, 'src/shim/polyfills/buffer.ts')).resolve('buffer/')
+  const entry = createRequire(resolve(shimRoot, 'src/shim/polyfills/buffer.ts')).resolve('buffer/')
   const result = await build({
     configFile: false,
     logLevel: 'warn',
@@ -222,7 +220,8 @@ function bundledReleaseNotes (): ReturnType<typeof releaseNotes> {
 
 export default defineConfig({
   main: {
-    plugins: [chunkCheckWorker(), licenceNotices(root)],
+    plugins: [shimTypeScript(), chunkCheckWorker(), licenceNotices(root)],
+    esbuild: shimEsbuild,
     // Maps the virtual specifiers electron-chrome-extensions-lib.d.ts
     // declares to the real vendored files, for BUNDLING only -- tsc never
     // sees this file, so it resolves those specifiers through the .d.ts's
@@ -287,7 +286,8 @@ export default defineConfig({
     // decides a bare Node specifier is a builtin with nothing to bundle --
     // its own header has the full reasoning. Order after pageBufferPackage
     // is not load-bearing (different id, `enforce: 'post'` besides).
-    plugins: [pageBufferPackage(), shimNodeSpecifiers(), wrapSandboxedPreloadBody(), licenceNotices(root)],
+    plugins: [shimTypeScript(), pageBufferPackage(), shimNodeSpecifiers(), wrapSandboxedPreloadBody(), licenceNotices(root)],
+    esbuild: shimEsbuild,
     // Mirrors main's own `define` above: src/preload/sign-in-identity.ts
     // reads this same compiled-in flag for its test-only host seam, so the
     // flag must reach the preload bundle for an ordinary build to fold that
@@ -340,7 +340,8 @@ export default defineConfig({
   renderer: {
     root: rendererRoot,
     // The renderer is the last of the three builds: its plugin writes the file the first two added their packages to.
-    plugins: [privacyNotice(), licenceNotices(root, 'out/THIRD-PARTY-NOTICES.txt')],
+    plugins: [shimTypeScript(), privacyNotice(), licenceNotices(root, 'out/THIRD-PARTY-NOTICES.txt')],
+    esbuild: shimEsbuild,
     server: { host: rendererHost, hmr: rendererHmr },
     build: {
       // The new-tab page runs beside websites, and the shell scheme serves it only the files this
@@ -381,9 +382,10 @@ export default defineConfig({
       }
     },
     resolve: {
-      // Generated from src/shim/module-map.ts's SHIM_MODULE_MAP: change it
-      // there. 'local' resolves against src/shim/, 'package' is an npm
-      // specifier; each matches bare or `node:`-prefixed, as in vitest.config.ts.
+      // Generated from the shim package's src/shim/module-map.ts (SHIM_MODULE_MAP):
+      // change it there. 'local' resolves against the package's src/shim/,
+      // 'package' is an npm package the shim depends on (scripts/shim-package.ts);
+      // each matches bare or `node:`-prefixed, as in vitest.config.ts.
       // They must beat webtorrent's `browser` field, which maps `net`,
       // `bittorrent-dht`, `ut_pex`, conn-pool and utp to `false` and leaves
       // the renderer WebRTC-only (ADR-0001 reason 3). Never alias

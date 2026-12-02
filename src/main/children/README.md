@@ -18,7 +18,7 @@ it, answers `CHILD_HOST_CONNECT_CHANNEL`, and logs rather than crashes the proce
 answer ever reject.
 
 The page's own side of the handshake is `../../preload/expose-child-host-connect.ts` and
-`../../shim/child-process/host-client.ts`: the isolated-world preload holds the connection
+`@orivon/shim`'s [`src/shim/child-process/host-client.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/child-process/host-client.ts): the isolated-world preload holds the connection
 itself, and hands the page's own main-world code a small set of plain closures
 (`start`/`send`/`kill`) instead -- never the raw port
 ([security-model.md](../../../docs/architecture/security-model.md)'s T17 row).
@@ -41,8 +41,8 @@ the same reason `../sessions/README.md` gives for `web-context-host.ts`.
 **Durable or tied to Electron.** `page-tracker.ts` is plain TypeScript and would survive an
 engine change; every other file here is tied to Electron's `Session`, `WebContentsView` and
 `WebFrameMain`. What a child actually runs as -- a Web Worker, the routing between a page and
-its host -- lives in [`../../shim/worker/`](../../shim/worker/) and
-[`../../shim/child-process/`](../../shim/child-process/), both durable.
+its host -- lives in `@orivon/shim`'s [`src/shim/worker/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/worker/) and
+[`src/shim/child-process/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/child-process/), both durable.
 
 **Owner stream.** `shim` (ADR-0046).
 

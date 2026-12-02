@@ -86,7 +86,7 @@ export interface SecureConnectOptions {
  * rejects with `'invalid'` naming the option, never its value. Key material
  * crosses to the broker once, is held only in the listener's TLS context for
  * the listener's life, and is never written to disk, logged or reported
- * (ADR-0119).
+ * (ADR-0120).
  */
 export interface SecureListenOptions {
   readonly port: number
