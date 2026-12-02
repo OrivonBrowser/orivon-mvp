@@ -101,10 +101,10 @@ session is served through the verifier (`../shell/app-session.ts`), so its pinne
 carries the policy twice, which the browser enforces together.
 
 **A site that holds only a code grant gets a script policy, not the app policy.** The caller filter of `orivon.use`
-counts a script of any web address as the page's, so an extension's isolated content script that writes an inline
-`<script>` would pass it. `CODE_GRANT_SCRIPT_CSP` is appended for such a site: `script-src` with no inline script and no
-`blob:`, and a `worker-src` that keeps `blob:` and `data:` workers running (an extension's content script can start one too, but a
-worker is handed no `orivon`: it has one only over a port the page's own code serves it), nothing else, because the app policy would cut an ordinary site off its own CDN, API and images. The check is
-`broker.use.hasGrantsSync`, which keeps no state for a site that holds nothing and finds a remembered grant on disk at the first
-load after a restart. The site's own inline scripts, handlers and `javascript:` addresses stop running from its next load, and an extension can still add a
-`<script src>` from a host the policy allows.
+counts a script of any web address as the page's, `blob:` and `data:` ones included, so `CODE_GRANT_SCRIPT_CSP` is appended for
+such a site: `script-src` without `blob:` or `data:`, and a `worker-src` that keeps `blob:` and `data:` workers running (a worker has
+no `orivon` of its own, only over a port the page's own code serves it), nothing else, because the app policy would cut an
+ordinary site off its own CDN, API and images. Inline script stays, since the filter counts no frame named after the document alone
+(`../../preload/surface/DESIGN.md`). The check is `broker.use.hasGrantsSync`, which keeps no state for a site that holds nothing and
+finds a remembered grant on disk at the first load after a restart. The site's own `blob:` and `data:` scripts stop running from
+its next load, and an extension can still add a `<script src>` from a host the policy allows.

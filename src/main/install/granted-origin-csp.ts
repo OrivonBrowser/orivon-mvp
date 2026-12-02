@@ -76,16 +76,18 @@ export const GRANTED_ORIGIN_CSP_FILTER: WebRequestFilter = { urls: ['<all_urls>'
 const CODE_GRANT_SCRIPT_SOURCES = "'self' http: https: 'unsafe-eval' 'wasm-unsafe-eval'"
 
 /**
- * What a site that holds only a code grant is served beside its own policy: scripts from the document or any web host, none inline.
- * The caller filter of `orivon.use` counts a script of any http(s) address as the page's, and an extension's isolated content script can
- * write an inline `<script>`, which that filter would count as the page too; with no inline script the route is shut.
+ * What a site that holds only a code grant is served beside its own policy: scripts from the document, any web host or inline, none from a `blob:` or `data:` address.
+ * The caller filter of `orivon.use` counts a script of any http(s) address as the page's, and a `blob:` script an extension's isolated content script makes from its own
+ * bytes would pass it, so that route is shut here. Inline script is not shut: the filter never counts it (an inline `<script>` and an inline handler are named after the
+ * document, and a frame so named is not page code), and a server-rendered site starts from its own inline scripts, which this policy used to stop from the load after
+ * the person let the site use a standard (`ADR-TBD-a-site-holding-a-code-grant-keeps-its-inline-scripts`).
  * Only the script and worker directives: the full app policy would also cut the site off its own CDN, API and images.
  * Workers keep running, `blob:` and `data:` ones too: an extension's content script can start one, but a worker has no `orivon` of its own
  * (the page's code serves it one over a port), so allowing them reopens no route. A second Content-Security-Policy header is enforced beside the site's own, so a worker must pass both.
- * What it costs: the site's own inline scripts, handlers and `javascript:` addresses stop running from the next load, and an extension can
+ * What it costs: the site's scripts from a `blob:` or `data:` address stop running from the next load, and an extension can
  * still add `<script src>` from a host the policy allows (`docs/architecture/security-model.md` T52).
  */
-export const CODE_GRANT_SCRIPT_CSP = `script-src ${CODE_GRANT_SCRIPT_SOURCES}; worker-src ${CODE_GRANT_SCRIPT_SOURCES} blob: data:`
+export const CODE_GRANT_SCRIPT_CSP = `script-src ${CODE_GRANT_SCRIPT_SOURCES} 'unsafe-inline'; worker-src ${CODE_GRANT_SCRIPT_SOURCES} blob: data:`
 
 /**
  * `headers` plus `csp` as one more Content-Security-Policy value. The

@@ -61,3 +61,12 @@ They are held and replayed in order, and the port is closed once the read has en
 **The alternative to the stream-builders slot** is to keep the three builders inline and move `buildFile`, `buildWebContext` and
 `buildDirectory` out of `installOrivon` instead, which frees about 65 lines. It is the plan only if `test/capabilities/e2e-stream-builders-slot.test.ts`
 ever finds the slot readable.
+
+**A frame named after the document alone is never page code, because a content script can run code that V8 names that way.** An inline `<script>` the parser read is named
+after the document's address without its fragment, and an inline handler attribute after the address the document was opened at, fragment included (measured on Electron 44).
+A content script cannot run an inline `<script>` of its own in the main world (its isolated world's policy stops it, and so it does for a `blob:` or `data:` script), but it can set
+a handler attribute and click it, and the handler runs as the document's own code. The filter drops the name of any frame that is the document's, at the address it was opened at
+and at the one it has now (`history.pushState` moves it), before it looks for a script the page loaded, so a call whose stack holds only such frames is refused and one that also
+passes through a loaded file is not. A page that calls `orivon` from an inline script alone is refused too, and starts from a file it serves instead. A document that is itself a local
+file keeps its own inline scripts: the filter counts nothing else there. The routes that stay open are the ones that carry a file's address: a `<script src>` from a host the page's
+policy allows (T52). Frames with no name at all (a string timer, an inline script a script inserted) stay as they were: they hold no page frame, so a call made only from them is refused.

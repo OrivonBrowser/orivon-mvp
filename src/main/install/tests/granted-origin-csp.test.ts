@@ -244,7 +244,7 @@ describe('defaultSessionGrantedOriginCsp -- a site that holds only a code grant'
     return found?.slice(1)
   }
 
-  it('gets a script policy that stops inline script but keeps workers, and not the app policy, which would cut a site off its own CDN and API', async () => {
+  it('gets a script policy that keeps inline script and workers but stops a blob: or data: script, and not the app policy, which would cut a site off its own CDN and API', async () => {
     served.clear()
     liveCspHeaderFor.mockClear()
     const handler = defaultSessionGrantedOriginCsp(brokerWith({ codeGrant: true }))
@@ -257,13 +257,14 @@ describe('defaultSessionGrantedOriginCsp -- a site that holds only a code grant'
     const scripts = directive(CODE_GRANT_SCRIPT_CSP, 'script-src')
     expect(scripts).toBeDefined()
     expect(scripts).toEqual(expect.arrayContaining(["'self'", 'http:', 'https:']))
-    expect(scripts).not.toContain("'unsafe-inline'")
+    // A server-rendered site starts from its own inline scripts; the filter of `orivon.use` never counts one as the page's, so the policy need not stop them.
+    expect(scripts).toContain("'unsafe-inline'")
     expect(scripts).not.toContain('blob:')
     expect(scripts).not.toContain('data:')
 
     const workers = directive(CODE_GRANT_SCRIPT_CSP, 'worker-src')
     expect(workers).toBeDefined()
-    expect([...(workers ?? [])].sort()).toEqual([...(scripts ?? []), 'blob:', 'data:'].sort())
+    expect([...(workers ?? [])].sort()).toEqual([...(scripts ?? []).filter((source) => source !== "'unsafe-inline'"), 'blob:', 'data:'].sort())
   })
 
   it('keeps the server\'s own policy beside it, so the browser enforces both', async () => {

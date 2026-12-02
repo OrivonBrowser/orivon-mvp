@@ -89,8 +89,8 @@ object with its own data fields, is null. The answer is read through own data de
 through a getter or the prototype chain, and a page's list of codes or groups is copied into a fresh list of strings
 (at most 64) before it crosses the bridge. A function is guarded like every other member, so a script an extension runs from its own
 files (a main-world content script, `chrome.scripting`, a web-accessible script) is refused at `use()` and at a handle's
-functions. The filter cannot tell an inline script an extension writes into the page from the page's own: it is stopped
-by the page's Content-Security-Policy, which forbids inline scripts only on an origin that holds a grant (T52). A page-side call that is abandoned sends `use.cancel` for its pending
+functions. A frame named after the document alone, as an inline script or handler is, is no loaded file: code run that way
+never makes a call the page's (T52, `DESIGN.md`). A page-side call that is abandoned sends `use.cancel` for its pending
 request (`control-call.ts` picks the cancel by the method's namespace); the contract gives a handle function no
 signal, so nothing abandons one from the page. The broker refuses a `use.call` or `use.stream` under an id the frame still has open
 (`../../broker/transport/README.md`), and this side never sends one: every id comes from one counter in `control-call.ts`, and an id a stream
