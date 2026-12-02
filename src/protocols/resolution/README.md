@@ -71,13 +71,4 @@ record's type is tried in table order, an Ask row ends the plan, and an Off row 
 
 **A source counts with numbers and builds a line only when one is due.** [`piece-tally.ts`](piece-tally.ts)'s `PieceTally` is what the IPFS and Swarm gatherers keep for their loop over blocks and chunks: `add` is two additions and a clock read, and the line ("a.gateway: 1.2 KB, 5 blocks checked", or "5 of 12 blocks checked" with a fraction once `plan` says how many there are, and a `done` word of the noun's own for pieces that are read but not yet checked) is built at most once every `REPORT_INTERVAL_MS`, with `flush` for the end of a read, which no later piece would say. A line names a source by its host (`hostOf` keeps no user, path or query) or by the name a person gave it, never an address, a peer or a key. A content step lasts as long as the walk's `mount` call, so `MountHints.report` carries what the mount reads. The document's own read is the `page` step's: the server hands that step's report to `MountedSite.open` (its fourth argument) for the document of a watched page load, and to no other file. A gatherer counts that read on a tally of its own, and from its first line on owns the step's line; the server's bytes-sent line is what shows when it says nothing. Once `mount` has returned, a gatherer keeps no reference to `MountHints.report`: an `open` handed no report says nothing and counts nowhere, so a mounted site that outlives the load never holds its progress alive or writes lines into a step that has ended.
 
-**A slot goes to the front before what is behind** ([`slots.ts`](slots.ts)). A first visit downloads an app beside its
-page from the same sources, so the download's reads wait behind the page's (`SlotClaim`): a freed slot goes to a
-waiting page read first, and one in four goes behind while both wait, so a page that keeps reading never holds the
-download back for the whole visit. A block both sides want is fetched once and takes the front's turn
-(`../gateways/cache.ts`'s `SharedFetch`). A gatherer's `open` takes `behind` from the verifier's server (its sixth argument), which honours
-the download's mark only on a read of the shell's own; a read that says nothing is in front, a mount and a name lookup
-included. A read from behind also waits the longest the route allows before it asks a second gateway
-(`../gateways/fetch-passes.ts`), and one cancelled soon after leaving a queue is not held against its gateway: waiting a
-turn says nothing about how slow a gateway is. One in four is *provisional*: measurements of real apps
-would settle it.
+**A slot goes to the front before what is behind** ([`slots.ts`](slots.ts)): a read only being kept for later (`SlotClaim`) gives way to one something waits on. How, and why one slot in four goes behind: [`DESIGN.md`](DESIGN.md).
