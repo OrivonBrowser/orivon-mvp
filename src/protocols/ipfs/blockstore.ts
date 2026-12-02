@@ -20,8 +20,14 @@ export class BlockSource {
     private readonly pool: GatewayPool,
     readonly limits: IpfsLimits,
     private readonly cache: BlockMemory = new BlockCache(),
-    private readonly partition = ''
+    private readonly partition = '',
+    private readonly isBehind = false
   ) {}
+
+  /** This source for a read only being kept for later: the same blocks and memory, giving way at the gateways to a read something waits on. */
+  behind (): BlockSource {
+    return new BlockSource(this.fetch, this.pool, this.limits, this.cache, this.partition, true)
+  }
 
   /** Throws a ResolutionError: `unsupported` for a CID this build cannot
    * verify at all, `unverifiable` once a gateway has lied or a block
@@ -32,12 +38,12 @@ export class BlockSource {
     if (cached !== undefined) return cached
 
     const deps: FetchDeps = { fetch: this.fetch, pool: this.pool, limits: this.limits }
-    const shared = this.cache.share(this.partition, key, async (sharedSignal, sharedOnRefusal) => {
-      const bytes = await fetchVerifiedBlock(cid, deps, sharedSignal, sharedOnRefusal)
+    const shared = this.cache.share(this.partition, key, async (sharedSignal, sharedOnRefusal, claim) => {
+      const bytes = await fetchVerifiedBlock(cid, { ...deps, claim }, sharedSignal, sharedOnRefusal)
       this.cache.remember(this.partition, key, bytes)
       return bytes
     })
-    return await shared.join(signal, onRefusal)
+    return await shared.join(signal, onRefusal, this.isBehind)
   }
 }
 

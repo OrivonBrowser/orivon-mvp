@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Fetch } from '../fetch/bundle.js'
 import { createLoader } from '../index.js'
+import { PAGE_QUIET_MS } from '../fetch/page-reads.js'
+import type { PageReads } from '../fetch/page-reads.js'
+import type { LiveBundle } from '../serve/live-serve.js'
 import { DDOC_PATH } from '../ddoc-declaration.js'
 import { leafOf } from '../leaf-hash.js'
 import { MANIFEST_PATH } from '../../broker/policy/canonical-path.js'
@@ -352,5 +355,86 @@ describe('the consent that outlives a restart', () => {
     await loader.rememberConsent(read, declaration)
     await storage.writePin(ORIGIN, { schema: 1, origin: ORIGIN, bundleHash: `sha256:${'c'.repeat(64)}`, assets: [{ path: '/.well-known/orivon.json', leaf: `sha256:${'d'.repeat(64)}` }], version: '1.0.0', pinnedAt: 0, content: { cid: CID, via: 'ipns-key', pointersVerified: true } })
     expect(await loader.pendingConsents()).toEqual([])
+  })
+})
+
+describe('Loader.fetchForInstall beside the page', () => {
+  const NAMED = 'https://app.eth'
+  const files = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `${name}.js`)
+
+  /** An app at `origin` with six assets, the requests its fetch saw, and the most asset requests open at once. */
+  function app (origin: string, serveLive?: (bundle: LiveBundle) => Promise<void>): { loader: ReturnType<typeof createLoader>, seen: Array<{ url: string, priority: string | undefined }>, peak: () => number } {
+    const inner = stubFetch({
+      [`${origin}${MANIFEST_PATH}`]: { body: utf8(manifestJson({ assets: files })) },
+      [`${origin}/index.html`]: { body: utf8('<!doctype html>') },
+      [`${origin}${DDOC_PATH}`]: { status: 404, body: utf8('') },
+      ...Object.fromEntries(files.map((file) => [`${origin}/${file}`, { body: utf8(file) }]))
+    })
+    const seen: Array<{ url: string, priority: string | undefined }> = []
+    let open = 0
+    let most = 0
+    const loader = createLoader({ storage: memoryStorage(), now: () => 1_700_000_000_000, resolve: PUBLIC_RESOLVER, ...(serveLive === undefined ? {} : { serveLive }), fetch: async (url, pinned, signal, headers) => {
+      seen.push({ url, priority: headers?.['x-orivon-priority'] })
+      const asset = files.some((file) => url.endsWith(`/${file}`))
+      if (asset) most = Math.max(most, ++open)
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 2))
+        return await inner(url, pinned, signal, headers)
+      } finally {
+        if (asset) open--
+      }
+    } })
+    return { loader, seen, peak: () => most }
+  }
+
+  async function download (origin: string): Promise<ReturnType<typeof app>> {
+    const made = app(origin)
+    const read = await made.loader.readManifest(origin)
+    if (read.kind !== 'app') throw new Error(`expected an app, got ${read.kind}`)
+    expect(made.seen.map((request) => request.priority)).toEqual([undefined])
+    made.seen.length = 0
+    const fetched = await made.loader.fetchForInstall(read, origin)
+    if (!fetched.ok) throw new Error(fetched.reason)
+    return made
+  }
+
+  it('asks the verifier for every file from behind the page, two at a time while no page has gone quiet', async () => {
+    const made = await download(NAMED)
+    expect(made.seen.length).toBeGreaterThan(files.length)
+    expect(new Set(made.seen.map((request) => request.priority))).toEqual(new Set(['background']))
+    expect(made.peak()).toBe(2)
+  })
+
+  it('asks for four at a time once the app\'s pages have been served and gone quiet', async () => {
+    let served: PageReads | undefined
+    const made = app(NAMED, async (bundle) => { served = bundle.pageReads })
+    const read = await made.loader.readManifest(NAMED)
+    if (read.kind !== 'app') throw new Error('expected an app')
+    expect(await made.loader.serveLive(read, undefined, { onBadData: () => {} })).toBe(true)
+    vi.useFakeTimers()
+    try {
+      await served!.during(async () => {})
+      await vi.advanceTimersByTimeAsync(PAGE_QUIET_MS)
+    } finally {
+      vi.useRealTimers()
+    }
+    const fetched = await made.loader.fetchForInstall(read, NAMED)
+    expect(fetched.ok).toBe(true)
+    expect(made.peak()).toBe(4)
+  })
+
+  it('leaves an ordinary host, which has no page to stand behind, as every download reaches it', async () => {
+    const made = await download(ORIGIN)
+    expect(new Set(made.seen.map((request) => request.priority))).toEqual(new Set([undefined]))
+    expect(made.peak()).toBe(4)
+  })
+
+  it('reads the declared tree the page is checked against in front, not behind', async () => {
+    const made = app(NAMED)
+    const read = await made.loader.readManifest(NAMED)
+    if (read.kind !== 'app') throw new Error('expected an app')
+    made.seen.length = 0
+    await made.loader.readDeclaration(read)
+    expect(new Set(made.seen.map((request) => request.priority))).toEqual(new Set([undefined]))
   })
 })
