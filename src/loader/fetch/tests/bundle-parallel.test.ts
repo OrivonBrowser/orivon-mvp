@@ -37,6 +37,46 @@ describe('fetchBundle: bounded parallelism', () => {
     expect(peak).toBe(FETCH_CONCURRENCY)
   })
 
+  /** Eight assets that answer only when told to, under a download that holds back until `until` settles: how many have been asked for. */
+  function heldBack (until: Promise<void>): { asked: () => number, answerAll: () => Promise<void>, done: ReturnType<typeof fetchBundle> } {
+    const paths = Array.from({ length: 9 }, (_, i) => `a${String(i)}.js`)
+    const routes: Record<string, RouteSpec> = { [MANIFEST_URL]: { body: utf8(manifestJson({ entry: paths[0], assets: paths.slice(1) })) } }
+    for (const path of paths) routes[`${ORIGIN}/${path}`] = { body: utf8(`// ${path}`) }
+    let asked = 0
+    let open = false
+    const waiting: Array<() => void> = []
+    const done = fetchBundle(async (url, pinnedAddresses, signal) => {
+      if (paths.slice(1).some((path) => url === `${ORIGIN}/${path}`)) {
+        asked += 1
+        if (!open) await new Promise<void>((resolve) => { waiting.push(resolve) })
+      }
+      return await stubFetch(routes)(url, pinnedAddresses, signal)
+    }, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: 1_000_000, bundleBytes: 10_000_000, atFirst: { concurrency: 2, until } })
+    return { asked: () => asked, answerAll: async () => { open = true; waiting.splice(0).forEach((resolve) => { resolve() }) }, done }
+  }
+
+  const settled = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 20)) }
+
+  it(`asks for fewer at once until told it need not hold back, then for ${String(FETCH_CONCURRENCY)}`, async () => {
+    let release = (): void => {}
+    const download = heldBack(new Promise((resolve) => { release = resolve }))
+    await settled()
+    expect(download.asked()).toBe(2)
+    release()
+    await settled()
+    expect(download.asked()).toBe(FETCH_CONCURRENCY)
+    await download.answerAll()
+    expect((await download.done).ok).toBe(true)
+  })
+
+  it('finishes with the fewer when it is never told', async () => {
+    const download = heldBack(new Promise(() => {}))
+    await settled()
+    await download.answerAll()
+    expect((await download.done).ok).toBe(true)
+    expect(download.asked()).toBe(8)
+  })
+
   it('produces the same tree bundleTree computes over the same bytes, whatever order the assets finish in', async () => {
     const paths = ['index.html', 'b.js', 'c.css', 'd.js', 'e.js', 'f.js']
     const manifest = utf8(manifestJson({ entry: paths[0], assets: paths.slice(1) }))

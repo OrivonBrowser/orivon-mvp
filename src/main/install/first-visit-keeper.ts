@@ -252,6 +252,7 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
       if (ended) return { kind: 'done', outcome: 'blocked' }
       if (cancelled) return { kind: 'done', outcome: 'unfinished' }
       if (await deps.loader.pinFor(origin) !== null) return { kind: 'done', outcome: 'pinned' }
+      const startedAt = Date.now()
       let rechecked = false
       let refreshes = 0
       const refreshed = async (): Promise<boolean> => allowed && refreshes++ < MAX_REFRESHES && await refresh()
@@ -286,6 +287,7 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
           if (await refreshed()) continue
           return { kind: 'done', outcome: 'unfinished' }
         }
+        console.log(`[orivon] the download of ${origin} beside its page took ${((Date.now() - startedAt) / 1000).toFixed(1)} s`)
         return { kind: 'whole', bundle }
       }
     } catch (error) {

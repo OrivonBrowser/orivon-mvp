@@ -13,12 +13,13 @@ import type { ContentAddress } from '../broker/policy/pin.js'
 import { MAX_DDOC_BYTES, fetchDdocDeclaration } from './ddoc-declaration.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
 import { fetchBundle } from './fetch/bundle.js'
+import type { Fetch } from './fetch/budget.js'
 import { BUNDLE_TIMEOUT_MS, ByteBudget } from './fetch/budget.js'
 import type { FetchBundleRejected } from './fetch/budget.js'
 import { ensurePublicUnicastOrigin } from './fetch/install-origin.js'
 import { retryBackoffFor, retryTransient } from './fetch/retry.js'
 import type { StagedAsset } from './fetch/bundle.js'
-import { pinnedToRoot } from './fetch/content-root.js'
+import { PRIORITY_BACKGROUND, PRIORITY_HEADER, pinnedToRoot } from './fetch/content-root.js'
 import { fetchManifestAtRoot } from './fetch/manifest-at-root.js'
 import type { ManifestAtRoot } from './fetch/manifest-at-root.js'
 import type { CreateLoaderOptions } from './index.js'
@@ -26,10 +27,23 @@ import { leafOf } from './leaf-hash.js'
 import type { LoadRejected } from './load-result.js'
 import type { LiveBundle, LiveHooks } from './serve/live-serve.js'
 import { servedByVerifier } from './fetch/verifier-origin.js'
+import { PageReads } from './fetch/page-reads.js'
 import { parsePending, pendingRecord } from './pending-consent.js'
 import type { PendingConsent } from './pending-consent.js'
 
 interface InstallOriginRefusal { readonly ok: false, readonly reason: string }
+
+/**
+ * Files of a first visit's download asked of the verifier at once, until the app's pages have been served and gone
+ * quiet (fetch/page-reads.ts). Chromium keeps six connections to one host for the browser's own requests, among them
+ * the reads that serve the app's page, and a large file holds one for as long as it takes: two leave the page four.
+ */
+export const BESIDE_PAGE_CONCURRENCY = 2
+
+/** `fetch` for a download kept for later beside a page that is loading. Marks only what the verifier serves: no other host is told. */
+function behindThePage (fetch: Fetch): Fetch {
+  return async (url, pinnedAddresses, signal, headers) => await fetch(url, pinnedAddresses, signal, servedByVerifier(url) ? { ...headers, [PRIORITY_HEADER]: PRIORITY_BACKGROUND } : headers)
+}
 
 /** What the manifest of a first visit says. `website`: the content was proven to have none. `unread`: the read failed, which proves nothing. */
 export type FirstManifest =
@@ -142,9 +156,18 @@ export function createFirstVisit (
     return { kind: 'app', canonicalOrigin: origin, manifest: read.manifest, bytes: read.bytes, content }
   }
 
+  /** By origin, from the first download or serving of it until it stops being served. */
+  const pageReads = new Map<string, PageReads>()
+  function pageReadsOf (origin: string): PageReads {
+    let reads = pageReads.get(origin)
+    if (reads === undefined) pageReads.set(origin, reads = new PageReads())
+    return reads
+  }
+
   async function fetchForInstall (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal): Promise<FirstBundle> {
-    const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, strictDeclaration: true, ...(signal === undefined ? {} : { signal }) }
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, read.content?.cid), hintedUrl, options.resolve, options.storage, limits)
+    const besidePage = servedByVerifier(read.canonicalOrigin) ? { atFirst: { concurrency: BESIDE_PAGE_CONCURRENCY, until: pageReadsOf(read.canonicalOrigin).quiet } } : {}
+    const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, strictDeclaration: true, ...besidePage, ...(signal === undefined ? {} : { signal }) }
+    const fetched = await fetchBundle(behindThePage(pinnedToRoot(options.fetch, read.content?.cid)), hintedUrl, options.resolve, options.storage, limits)
     if (!fetched.ok) {
       const kind: Partial<Pick<FetchBundleRejected, 'transient' | 'tooLarge' | 'integrity' | 'status'>> = 'notModified' in fetched ? {} : fetched
       const moved = servedByVerifier(read.canonicalOrigin) && kind.status === 409
@@ -202,11 +225,12 @@ export function createFirstVisit (
         return await options.fetch(url, checked.addresses, init.signal, init.headers)
       }
     }
-    await options.serveLive({ origin, manifest: read.manifest, declaration, content: read.content?.cid, ...(fetchNetwork === undefined ? {} : { fetchNetwork }), ...hooks })
+    await options.serveLive({ origin, manifest: read.manifest, declaration, content: read.content?.cid, ...(fetchNetwork === undefined ? { pageReads: pageReadsOf(origin) } : { fetchNetwork }), ...hooks })
     return true
   }
 
   async function endLive (origin: string): Promise<void> {
+    pageReads.delete(origin)
     await options.storage.writePending(origin, undefined).catch((error: unknown) => { console.error('[loader] could not forget a consent record', origin, error) })
     await options.endLive?.(origin)
   }

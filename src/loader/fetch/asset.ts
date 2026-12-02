@@ -138,7 +138,8 @@ async function fetchAssetOnce (ctx: AssetFetchContext, assetPath: string): Promi
 }
 
 /**
- * Runs `work` over `items`, at most `limit` at once, each starting in the
+ * Runs `work` over `items`, at most `limit` at once (`more.lanes` above it
+ * once `more.when` settles), each starting in the
  * order `nextIndex` names them (input order when absent). Stops starting new
  * items after the first rejection, calls `onFailure` once so the caller can
  * abort what is still in flight, and returns that first rejection. The
@@ -149,7 +150,8 @@ export async function forEachBounded<T, R> (
   limit: number,
   work: (item: T, index: number) => Promise<R | FetchBundleRejected>,
   onFailure: () => void,
-  nextIndex: () => number | undefined = inputOrder(items.length)
+  nextIndex: () => number | undefined = inputOrder(items.length),
+  more?: { readonly lanes: number, readonly when: Promise<unknown> }
 ): Promise<R[] | FetchBundleRejected> {
   const results: R[] = new Array<R>(items.length)
   let failure: FetchBundleRejected | undefined
@@ -168,7 +170,10 @@ export async function forEachBounded<T, R> (
       results[index] = outcome as R
     }
   }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane))
+  const first = Array.from({ length: Math.min(limit, items.length) }, lane)
+  // The extra lanes start when `more.when` settles, or find nothing left once the first ones are through.
+  const extra = more === undefined ? [] : Array.from({ length: more.lanes }, async () => { await Promise.race([more.when, Promise.all(first)]); await lane() })
+  await Promise.all([...first, ...extra])
   return failure ?? results
 }
 

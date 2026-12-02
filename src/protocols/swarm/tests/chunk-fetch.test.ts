@@ -501,3 +501,56 @@ describe('ChunkSource with a checker of its own', () => {
     expect(logged).toEqual(['swarm: a bulk read gave 1 of 6 leaves (a leaf that failed its address); the rest are read one by one'])
   })
 })
+
+describe('ChunkSource.behind', () => {
+  /** One endpoint with one slot, whose answers wait to be let through one at a time. */
+  function gated (): { source: ChunkSource, asked: string[], next: () => Promise<void>, refs: string[], store: Map<string, Uint8Array>, subtree: { parent: string, leaves: SubtreeLeaf[] } } {
+    const store = new Map<string, Uint8Array>()
+    const refs = ['first', 'second', 'third'].map((text) => buildFile(bytes(text), store).ref)
+    // Each leaf different: three equal leaves have one address, and no subtree read.
+    const content = Uint8Array.from({ length: 3 * 4096 }, (_, i) => (i * 7 + (i >> 12)) & 255)
+    const parent = buildFile(content, store).ref
+    const links = store.get(parent)!.subarray(8)
+    const leaves = Array.from({ length: 3 }, (_, i) => ({ address: bytesToHex(links.subarray(i * 32, (i + 1) * 32)).slice(2), size: 4096, offset: i * 4096 }))
+    const swarm = fakeSwarm(store)
+    const asked: string[] = []
+    const gates: Array<() => void> = []
+    const fetch: Fetch = async (url, init) => {
+      asked.push(url.slice(A.length))
+      await new Promise<void>((resolve) => { gates.push(resolve) })
+      return await swarm.fetch(url, init)
+    }
+    const source = new ChunkSource({ fetch, pool: new GatewayPool([A], 1), limits: DEFAULT_LIMITS }, new BlockCache(), 'https://one.example')
+    return { source, asked, next: async () => { gates.shift()?.(); await new Promise((resolve) => setTimeout(resolve, 5)) }, refs, store, subtree: { parent, leaves } }
+  }
+
+  it('asks for a chunk the page waits on before one queued earlier from behind', async () => {
+    const { source, asked, next, refs } = gated()
+    const [first, second, third] = [refs[0]!, refs[1]!, refs[2]!]
+    const kept = source.behind()
+    const reads = [kept.get(first, signal, () => {}), kept.get(second, signal, () => {}), source.get(third, signal, () => {})]
+    for (let i = 0; i < 3; i++) await next()
+    await Promise.all(reads)
+    expect(asked).toEqual([first, third, second].map((ref) => `/chunks/${ref}`))
+  })
+
+  it('keeps a subtree read from behind behind a chunk the page waits on', async () => {
+    const { source, asked, next, refs, subtree } = gated()
+    const [first, third] = [refs[0]!, refs[2]!]
+    const kept = source.behind()
+    const reads = [kept.get(first, signal, () => {}), ...kept.leaves(subtree.parent, subtree.leaves, signal, () => {}), source.get(third, signal, () => {})]
+    for (let i = 0; i < 3; i++) await next()
+    await Promise.all(reads)
+    expect(asked).toEqual([`/chunks/${first}`, `/chunks/${third}`, `/bytes/${subtree.parent}`])
+  })
+
+  it('raises a subtree read once the page waits on one of its leaves', async () => {
+    const { source, asked, next, refs, subtree } = gated()
+    const [first, second] = [refs[0]!, refs[1]!]
+    const kept = source.behind()
+    const reads = [kept.get(first, signal, () => {}), kept.get(second, signal, () => {}), ...kept.leaves(subtree.parent, subtree.leaves, signal, () => {}), source.get(subtree.leaves[1]!.address, signal, () => {})]
+    for (let i = 0; i < 3; i++) await next()
+    await Promise.all(reads)
+    expect(asked).toEqual([`/chunks/${first}`, `/bytes/${subtree.parent}`, `/chunks/${second}`])
+  })
+})

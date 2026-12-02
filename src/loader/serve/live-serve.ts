@@ -18,6 +18,7 @@ import type { Manifest } from '../../contracts/index.js'
 import type { DdocDeclaration } from '../ddoc-declaration.js'
 import { entryCanonicalPath } from '../fetch/bundle.js'
 import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../fetch/content-root.js'
+import type { PageReads } from '../fetch/page-reads.js'
 import { leafOf } from '../leaf-hash.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import type { ReleaseReachSlot, ReserveReachSlot } from '../reach/guard.js'
@@ -74,6 +75,8 @@ export interface LiveServeDeps extends LiveVersion {
   readonly adopt?: ((version: LiveVersion) => Promise<void>) | undefined
   /** The first file was delivered: the app is in use. Called once. */
   readonly onServed?: (() => void) | undefined
+  /** Told of every `fetchVerified` read, so a download kept beside the app knows when its pages have gone quiet. */
+  readonly pageReads?: PageReads | undefined
   readonly grantedConnectPatterns?: GrantedConnectPatterns | undefined
   readonly grantedSecurePatterns?: GrantedSecurePatterns | undefined
   readonly grantedMediaSources?: GrantedMediaSources | undefined
@@ -85,7 +88,7 @@ export interface LiveServeDeps extends LiveVersion {
 }
 
 /** What a caller hands over to have an origin served live: the rest of `LiveServeDeps` is the shell's. */
-export type LiveBundle = Pick<LiveServeDeps, 'origin' | 'manifest' | 'declaration' | 'content' | 'fetchNetwork' | 'onBadData' | 'fresh' | 'adopt' | 'onServed'>
+export type LiveBundle = Pick<LiveServeDeps, 'origin' | 'manifest' | 'declaration' | 'content' | 'fetchNetwork' | 'onBadData' | 'fresh' | 'adopt' | 'onServed' | 'pageReads'>
 
 /** What a caller says it wants to hear of an app served live. */
 export type LiveHooks = Pick<LiveServeDeps, 'onBadData' | 'fresh' | 'adopt' | 'onServed'>
@@ -324,11 +327,13 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
         ? await passedOn(deps.fetchNetwork, request, path, {}, false, started, async () => await serve(request, true))
         : await checkedHere(deps.fetchNetwork, request, path, expected)
     }
-    if (deps.fetchVerified === undefined) return denyResponse('this app has nowhere to be served from')
+    const { fetchVerified, pageReads } = deps
+    if (fetchVerified === undefined) return denyResponse('this app has nowhere to be served from')
+    const asked: FetchUpstream = pageReads === undefined ? fetchVerified : async (url, init) => await pageReads.during(async () => await fetchVerified(url, init))
     const headers: Record<string, string> = {}
     if (started.content !== undefined) headers[CONTENT_ROOT_HEADER] = started.content
     if (expected !== undefined) headers[EXPECT_LEAF_HEADER] = expected
-    return await passedOn(deps.fetchVerified, request, path, headers, true, started, async () => again ? failedLoad() : await serve(request, true))
+    return await passedOn(asked, request, path, headers, true, started, async () => again ? failedLoad() : await serve(request, true))
   }
 
   return async (request) => {

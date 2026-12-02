@@ -4,8 +4,12 @@
 // against their address are ever remembered.
 
 import type { Refusal } from '../resolution/providers.js'
+import type { SlotClaim } from '../resolution/slots.js'
 
 const CACHE_BYTES = 64 * 1024 * 1024
+
+/** The one fetch a `SharedFetch` runs. `claim` is what its requests wait for a slot as, and may be raised while they wait. */
+export type StartFetch = (signal: AbortSignal, onRefusal: (refusal: Refusal) => void, claim: SlotClaim) => Promise<Uint8Array>
 
 /**
  * One fetch, shared by every caller that asks for the same key before it
@@ -16,20 +20,22 @@ const CACHE_BYTES = 64 * 1024 * 1024
  * joiner has left this way does the underlying fetch actually stop
  * (`start`'s own signal aborts). Every joiner still waiting when the fetch
  * settles gets the refusals a lying gateway earned, whether the fetch
- * succeeded or not, and whichever joiner's request triggered it.
+ * succeeded or not, and whichever joiner's request triggered it. The fetch
+ * stays behind (`SlotClaim`) only while every joiner asked from behind.
  */
 export class SharedFetch {
   private readonly controller = new AbortController()
   private readonly refusals: Refusal[] = []
   private liveJoiners = 0
   private settled = false
+  private readonly claim = { behind: true }
   private readonly result: Promise<Uint8Array>
 
   constructor (
-    start: (signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => Promise<Uint8Array>,
+    start: StartFetch,
     private readonly onSettled: () => void
   ) {
-    this.result = start(this.controller.signal, (refusal) => { this.refusals.push(refusal) })
+    this.result = start(this.controller.signal, (refusal) => { this.refusals.push(refusal) }, this.claim)
     // Always observed, whatever happens: a fetch every joiner has already
     // left (aborted) still needs its rejection caught here, or it becomes
     // an unhandled rejection in the process that started it.
@@ -39,7 +45,7 @@ export class SharedFetch {
     )
   }
 
-  async join (signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<Uint8Array> {
+  async join (signal: AbortSignal, onRefusal: (refusal: Refusal) => void, behind = false): Promise<Uint8Array> {
     // Checked before subscribing, not only via the 'abort' listener below --
     // adding a listener to a signal that has ALREADY fired never calls it
     // (the event already happened), so a caller joining with a signal that
@@ -47,6 +53,7 @@ export class SharedFetch {
     // fetch instead of giving up immediately, as this method's own contract
     // promises.
     if (signal.aborted) throw signal.reason
+    if (!behind) this.claim.behind = false
     this.liveJoiners++
     let answered = false
     try {
@@ -84,7 +91,7 @@ export interface BlockMemory {
   recallKept?: (partition: string, key: string, ran?: (on: number | 'host') => void) => Promise<Uint8Array | undefined>
   /** The in-flight fetch for `key` in `partition`, starting one with
    * `start` if none is already running. */
-  share: (partition: string, key: string, start: (signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => Promise<Uint8Array>) => SharedFetch
+  share: (partition: string, key: string, start: StartFetch) => SharedFetch
 }
 
 /** For a mount with no partition: it keeps nothing and shares nothing, so
@@ -132,7 +139,7 @@ export class BlockCache implements BlockMemory {
     return block
   }
 
-  share (partition: string, key: string, start: (signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => Promise<Uint8Array>): SharedFetch {
+  share (partition: string, key: string, start: StartFetch): SharedFetch {
     const id = `${partition}\n${key}`
     const existing = this.inFlight.get(id)
     if (existing !== undefined) return existing
