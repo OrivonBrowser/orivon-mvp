@@ -65,7 +65,7 @@ export class OgRefusal extends Error {
   override readonly name = 'OgRefusal'
 }
 
-/** A read of the servers that stopped because the call's time ran out: the scan that wanted it stops and says so, in words, as any scan out of time. */
+/** A read of the servers that was cut at the time of the call that let it go: the call that was waiting for it asks again while it has time, and stops and says so, in words, when it has none. */
 class TimeRanOut extends Error {
   override readonly name = 'TimeRanOut'
 }
@@ -94,8 +94,8 @@ export interface Session {
 
 /**
  * A read in flight or kept. `until` is the time of the call that let it go, for a read of the servers, which that time cuts: a read
- * left behind by a call that ran out of time is not joined by a later call, which begins its own. It is `Infinity` for a read the time
- * does not cut (the light client's) and once a read has ended and is kept.
+ * left behind by a call that ran out of time is not joined by a later call, which begins its own, and a call that joined it waits for it
+ * no longer than that. It is `Infinity` for a read the time does not cut (the light client's) and once a read has ended and is kept.
  */
 export interface Read<T> {
   readonly pending: Promise<T>
@@ -250,7 +250,7 @@ function turnBack (launcher: Launcher, call: Call, session: Session, until: numb
  * only when it ends at or below `final`, the highest block no reorganisation can still change; above it the node may yet answer
  * otherwise, so it is shared with the scans that want it now and dropped after. A window of old history is read from the servers.
  */
-function startWindow (chain: Chain, session: Session, scan: Scan, stretch: Stretch, { call, final, until }: { call: Call, final: number, until: number }): Promise<Log[]> {
+function startWindow (chain: Chain, session: Session, scan: Scan, stretch: Stretch, { call, final, until }: { call: Call, final: number, until: number }): Read<Log[]> {
   const { first, last, old } = stretch
   const key = windowKey(scan, stretch)
   const startedAt = session.now()
@@ -275,16 +275,24 @@ function startWindow (chain: Chain, session: Session, scan: Scan, stretch: Stret
   // A window that failed is asked again by the next scan that needs it, and so is one that may still change. So is a window of old history
   // that makes the scan refuse: one server's invented log must not refuse the next call too.
   pending.then((logs) => { done(last <= final && !(old && scan.refuses?.(logs) === true)) }, () => { done(false) })
-  return pending
+  return entry
 }
 
-/** Waits for a read that another scan or call may be making, at most until `until`: undefined when the time came first. */
-async function waitUntil<T> (session: Session, pending: Promise<T>, until: number): Promise<T | undefined> {
-  if (until === Infinity) return await pending
+/**
+ * Waits for a read that another scan or call may be making, at most until `until`, the time of the call that waits: undefined when that
+ * came first. A read of the servers is cut at the time of the call that let it go, and a call with time left after that, which finds the
+ * read not ended by then, gets `TimeRanOut` and begins the read again, as it would one that was never there. A timer that fires a moment
+ * before `session.now()` reaches that time is waited out by the call's next wait on the same read, which is for what is left.
+ */
+async function waitFor<T> (session: Session, read: Read<T>, until: number): Promise<T | undefined> {
+  const cut = Math.min(read.until, until)
+  if (cut === Infinity) return await read.pending
   let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined) }, Math.max(0, until - session.now())) })
+  const late = new Promise<undefined>((resolve) => { timer = setTimeout(() => { resolve(undefined) }, Math.max(0, cut - session.now())) })
   try {
-    return await Promise.race([pending, late])
+    const found = await Promise.race([read.pending, late])
+    if (found === undefined && cut < until) throw new TimeRanOut()
+    return found
   } finally {
     clearTimeout(timer)
   }
@@ -318,24 +326,24 @@ export async function scanLogs (chain: Chain, session: Session, scan: Scan, opti
   /**
    * The window of `stretch`: the one already asked for, or one let go now, when the resolver's turn comes and the time left allows.
    * A worker's first window of each kind in the call is let go whatever the pace says, while any time is left: `mine` tells it is not yet.
-   * @returns the window, in an object so that waiting for it is the caller's; undefined when the scan stops
+   * @returns the read of the window, which waiting for is the caller's; undefined when the scan stops
    */
-  async function windowFor (stretch: Stretch, mine: { proven: boolean, old: boolean }): Promise<{ pending: Promise<Log[]> } | undefined> {
+  async function windowFor (stretch: Stretch, mine: { proven: boolean, old: boolean }): Promise<Read<Log[]> | undefined> {
     const key = windowKey(scan, stretch)
     const asked = joinable(session, session.windows, key)
-    if (asked !== undefined) return { pending: asked.pending }
+    if (asked !== undefined) return asked
     const launcher = stretch.old ? session.oldLauncher : session.launcher
     const kind = stretch.old ? 'old' : 'proven'
     if (!await launcher.acquire(call, { until: scanDeadline, now: session.now, signal })) return undefined
-    const meanwhile = joinable(session, session.windows, key)?.pending
+    const meanwhile = joinable(session, session.windows, key)
     const room = session.now() < scanDeadline
     const fits = session.now() + expectedMs(session, stretch.old) <= scanDeadline
     if (meanwhile !== undefined || failure !== undefined || stopped || !(fits || (!mine[kind] && room))) {
       launcher.release(call)
-      return meanwhile === undefined ? undefined : { pending: meanwhile }
+      return meanwhile
     }
     mine[kind] = true
-    return { pending: startWindow(chain, session, scan, stretch, { call, final, until: scanDeadline }) }
+    return startWindow(chain, session, scan, stretch, { call, final, until: scanDeadline })
   }
 
   /**
@@ -346,7 +354,7 @@ export async function scanLogs (chain: Chain, session: Session, scan: Scan, opti
     for (;;) {
       try {
         const window = await windowFor(stretch, mine)
-        return window === undefined ? undefined : await waitUntil(session, window.pending, scanDeadline)
+        return window === undefined ? undefined : await waitFor(session, window, scanDeadline)
       } catch (error) {
         if (!(error instanceof TimeRanOut)) throw error
         if (session.now() >= scanDeadline) return undefined
@@ -409,13 +417,13 @@ export async function readTransactions (chain: Chain, session: Session, wanted: 
     const old = blockNumber < provenFrom
     const cache = old ? session.serverTransactions : session.transactions
     const asked = joinable(session, cache, key)
-    if (asked !== undefined) return await waitUntil(session, asked.pending, scanDeadline)
+    if (asked !== undefined) return await waitFor(session, asked, scanDeadline)
     const launcher = old ? session.oldLauncher : session.launcher
     if (!await launcher.acquire(call, { until: scanDeadline, now: session.now, signal })) return undefined
     const meanwhile = joinable(session, cache, key)
     if (meanwhile !== undefined || session.now() >= scanDeadline) {
       launcher.release(call)
-      return meanwhile === undefined ? undefined : await waitUntil(session, meanwhile.pending, scanDeadline)
+      return meanwhile === undefined ? undefined : await waitFor(session, meanwhile, scanDeadline)
     }
     const servers = chain.servers
     const pending = old && servers !== undefined ? backedOff(session, scanDeadline, async () => await servers.getTransaction(hash)) : chain.getTransaction(hash)
@@ -430,7 +438,7 @@ export async function readTransactions (chain: Chain, session: Session, wanted: 
     // An answer is kept for the resolver's life only when it is the transaction of a final block, and of the block the log claims: a node that does
     // not know one yet may know it a moment later, and one that answers another block's is not the transaction that logged it.
     pending.then((found) => { done(found !== null && found.blockNumber === blockNumber && blockNumber <= final) }, () => { done(false) })
-    return await waitUntil(session, pending, scanDeadline)
+    return await waitFor(session, entry, scanDeadline)
   }
 
   /** As `readOnce`, and begun again when a read this call joined was cut at the time of the call that began it while this call has time left. */

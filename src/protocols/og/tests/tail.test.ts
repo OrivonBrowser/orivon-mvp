@@ -4,7 +4,7 @@ import type { Chain, LogFilter, Transaction } from '../chain.js'
 import type { NameEntry } from '../census.js'
 import { inspectOg, resolveOg } from '../lookup.js'
 import { PROXY, TOPICS } from '../pins.js'
-import { FINISH_RESERVE_MS, OgRefusal, createSession, readTransactions, scanLogs, WINDOW, windowsOf } from '../tail.js'
+import { FINISH_RESERVE_MS, OgRefusal, OLD_IN_FLIGHT, createSession, readTransactions, scanLogs, WINDOW, windowsOf } from '../tail.js'
 import type { Scan } from '../tail.js'
 import { censusAt, fakeChain, FIRST_BLOCK, transactionHashOf, worldOf } from './world.js'
 import type { Faults, World } from './world.js'
@@ -347,6 +347,47 @@ describe('a read another call began', () => {
       vi.useRealTimers()
     }
   })
+
+  it('is begun again by a call that joined a read that hangs, when the call that began it runs out of time first', async () => {
+    vi.useFakeTimers()
+    try {
+      const servers = hangingServers(2)
+      const chain = { getLogs: async () => [], servers: servers.chain } as unknown as Chain
+      const session = createSession()
+      const scan = scanOf(20_000)
+      const first = scanLogs(chain, session, scan, { deadlineAt: Date.now() + FINISH_RESERVE_MS + 1_000, final: 20_000 }).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(500)
+      const second = scanLogs(chain, session, scan, { deadlineAt: Date.now() + FINISH_RESERVE_MS + 10_000, final: 20_000 }).catch((error: unknown) => error)
+      // Far past the time of the second call, so that a call that never asks again fails here and not by waiting for ever.
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(await first).toBeInstanceOf(OgRefusal)
+      expect(await second).toEqual([])
+      expect(servers.asked).toHaveLength(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is begun again by a call that starts when the clock it reads is a millisecond short of the time the call that began it ran out at', async () => {
+    vi.useFakeTimers()
+    try {
+      const servers = hangingServers(2)
+      const chain = { getLogs: async () => [], servers: servers.chain } as unknown as Chain
+      const session = createSession()
+      const scan = scanOf(20_000)
+      const first = scanLogs(chain, session, scan, { deadlineAt: Date.now() + FINISH_RESERVE_MS + 100, final: 20_000 }).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(await first).toBeInstanceOf(OgRefusal)
+      // A timer can fire before the clock `Date.now` reads says its time has come; the call that comes next reads that clock.
+      vi.setSystemTime(Date.now() - 1)
+      const second = scanLogs(chain, session, scan, { deadlineAt: Date.now() + FINISH_RESERVE_MS + 2_000, final: 20_000 }).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await second).toEqual([])
+      expect(servers.asked).toHaveLength(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('the windows a resolver keeps', () => {
@@ -414,6 +455,61 @@ describe("readTransactions: the transactions behind a name's registry logs", () 
     expect(found.map((one) => one.hash)).toEqual(wanted.map((one) => one.hash))
     expect(asked).toHaveLength(hungAsks + wanted.length)
     expect(session.serverTransactions.size).toBe(wanted.length)
+  })
+
+  /** The servers' transactions, for a chain read from the servers at `head`: the first `hung` asks never answer, the rest do. */
+  function hangingTransactions (world: World, hung: number): { chain: Chain, asked: string[], options: { final: number, head: number } } {
+    const made = fakeChain(world)
+    const asked: string[] = []
+    const servers = { ...made.chain, getTransaction: async (hash: string) => { asked.push(hash); return asked.length <= hung ? await new Promise<never>(() => {}) : await made.chain.getTransaction(hash) } } as Chain
+    return { chain: { ...made.chain, servers } as Chain, asked, options: { final: FINAL, head: 26_500_000 } }
+  }
+  const hashesOf = (found: Transaction[]): string[] => found.map((one) => one.hash)
+  /** How many times each wanted transaction was asked for, in the order wanted. */
+  const timesAsked = (wanted: { hash: string }[], asked: string[]): number[] => wanted.map(({ hash }) => asked.filter((one) => one === hash).length)
+
+  it('asks the servers again, for the call that joined the read, when the call that began it runs out of time with the read still hung', async () => {
+    vi.useFakeTimers()
+    try {
+      const world = slotWorld()
+      const wanted = wantedOf(world)
+      const { chain, asked, options } = hangingTransactions(world, OLD_IN_FLIGHT)
+      const session = createSession()
+      const first = readTransactions(chain, session, wanted, { ...options, deadlineAt: Date.now() + FINISH_RESERVE_MS + 1_000 }).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(500)
+      const hung = [...asked]
+      expect(hung).toHaveLength(OLD_IN_FLIGHT)
+      const second = readTransactions(chain, session, wanted, { ...options, deadlineAt: Date.now() + FINISH_RESERVE_MS + 10_000 }).then(hashesOf, (error: unknown) => error)
+      // Far past the time of the second call, so that a call that never asks again fails here and not by waiting for ever.
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(await first).toBeInstanceOf(OgRefusal)
+      expect(await second).toEqual(wanted.map((one) => one.hash))
+      expect(timesAsked(wanted, asked)).toEqual(wanted.map(({ hash }) => hung.includes(hash) ? 2 : 1))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('asks the servers again for a call that starts when the clock it reads is a millisecond short of the time the call that began the read ran out at', async () => {
+    vi.useFakeTimers()
+    try {
+      const world = slotWorld()
+      const wanted = wantedOf(world)
+      const { chain, asked, options } = hangingTransactions(world, OLD_IN_FLIGHT)
+      const session = createSession()
+      const first = readTransactions(chain, session, wanted, { ...options, deadlineAt: Date.now() + FINISH_RESERVE_MS + 100 }).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(await first).toBeInstanceOf(OgRefusal)
+      const hung = [...asked]
+      // A timer can fire before the clock `Date.now` reads says its time has come; the call that comes next reads that clock.
+      vi.setSystemTime(Date.now() - 1)
+      const second = readTransactions(chain, session, wanted, { ...options, deadlineAt: Date.now() + FINISH_RESERVE_MS + 2_000 }).then(hashesOf, (error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await second).toEqual(wanted.map((one) => one.hash))
+      expect(timesAsked(wanted, asked)).toEqual(wanted.map(({ hash }) => hung.includes(hash) ? 2 : 1))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('waits for a transaction the light client is reading, for the call that began the read has not cut it', async () => {
