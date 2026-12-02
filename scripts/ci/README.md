@@ -31,8 +31,8 @@ prefix. A rule runs `@core` (the app core: every spec the catalogue names as pro
 contracts, preload and loader map to the app core, so a change there always runs every proof of what an
 app relies on. So does a new version of the Node shim (`@orivon/shim`) when it is the only change to
 `package.json` and the lockfile moves only the shim's own entries (the package, those nested in it, and its
-value in the root entry); any other change to either, a hoisted dependency of the shim included, runs every spec. A new `src/` directory
-fails `check:impact-map` until it has a rule.
+value in the root entry); any other change to either, a hoisted dependency of the shim included, runs every
+spec. A new `src/` directory fails `check:impact-map` until it has a rule.
 
 ## Shards
 
