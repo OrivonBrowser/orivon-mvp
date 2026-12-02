@@ -8,15 +8,16 @@
 
 import { lookup } from 'node:dns/promises'
 import { connect as netConnect, createServer } from 'node:net'
-import type { Server, Socket } from 'node:net'
+import type { AddressInfo, Server, ServerOpts, Socket } from 'node:net'
 import type { CloseReason } from '../handles/handle-contracts.js'
-import type { Dial, DialedSocket, Listen, ListenedServer } from '../broker-contracts.js'
+import type { Dial, DialedSocket, Listen } from '../broker-contracts.js'
 import type { PortRange } from '../policy/bind.js'
 import { bindAddressFor } from '../policy/bind-scope.js'
 import { countPorts, portAt, randomStart } from './port-pick.js'
+import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import type { Resolver } from '../policy/connect.js'
 import { fail, isOrivonErrorLike } from '../errors.js'
-import type { LookupAddress } from '../../contracts/index.js'
+import type { BindScope, LookupAddress } from '../../contracts/index.js'
 import { socketReadable, socketWritable } from './socket-streams.js'
 import { raceAddresses } from './staggered-dial.js'
 
@@ -115,8 +116,7 @@ export function destroySocket (
       })
     case 'revoked':
     case 'aborted':
-      if (typeof socket.resetAndDestroy === 'function') socket.resetAndDestroy()
-      else socket.destroy()
+      resetIncoming(socket)
       return Promise.resolve()
     case 'failed':
       socket.destroy()
@@ -217,53 +217,6 @@ export const dialTcp: Dial = async (addresses, port, signal) => await raceAddres
 const LISTEN_BIND_ATTEMPTS = 64
 
 /**
- * How many accepted-but-not-yet-claimed connections one listening socket
- * holds before it refuses new ones outright, rather than queueing them
- * without limit.
- *
- * NOT THE SPECIFICATION'S OS-LEVEL BACKPRESSURE, and this is a real
- * deviation, flagged rather than smoothed over. handle-contracts.md's
- * conformance item 7 wants the OS listen backlog itself to apply pressure
- * once the app stops reading `connections` -- but vanilla Node `net` accepts
- * a connection and fires `'connection'` unconditionally the moment the OS
- * hands one over; there is no public API to defer the `accept()` syscall
- * itself independent of app readiness (checked against Node's own `lib/
- * net.js`, not assumed -- `pauseOnConnect` pauses an accepted SOCKET's data
- * flow, not the listener's accept loop). This bound is the fallback that
- * keeps an unread `connections` stream from pinning unbounded memory in the
- * main process regardless: past it, a new arrival is reset rather than
- * queued -- see ../README.md, Design notes, for the full reasoning and the
- * open question this is filed under.
- */
-const LISTEN_ACCEPT_QUEUE_LIMIT = 64
-
-interface AcceptWaiter {
-  readonly resolve: (value: DialedSocket | null) => void
-  readonly reject: (error: unknown) => void
-}
-
-/**
- * What a pending or future `accept()` resolves to for a given CloseReason --
- * shared by the waiter-settling code in `destroy()` and by `accept()` itself
- * for a call arriving after the server is already gone (Rule 3: one
- * implementation of "what does this reason mean to a caller", not two).
- *
- * 'closed'/'sessionEnded' are graceful: the app (or the session) chose to
- * stop, so `accept()` resolves null, the ReadableStream's own EOF signal.
- * Everything else is abrupt, and the CloseReason table
- * (../handles/handle-contracts.ts) requires "every promise the app is
- * currently awaiting on that handle" to REJECT with the terminal reason --
- * a pending `accept()` is exactly such a promise, and the generic handle-
- * table cascade has no reference to this ReadableStream's own pull promise
- * to reject it any other way.
- */
-function outcomeFor (reason: CloseReason): { ok: true, value: null } | { ok: false, error: ReturnType<typeof fail> } {
-  if (reason === 'closed' || reason === 'sessionEnded') return { ok: true, value: null }
-  if (reason === 'failed') return { ok: false, error: fail('internal', 'the listening socket failed') }
-  return { ok: false, error: fail('revoked', 'the grant authorising this listen was withdrawn') }
-}
-
-/**
  * Wraps a just-accepted raw socket the same way `dialOne` wraps a dialled
  * one -- same ./socket-streams.ts construction, same `destroySocket` close
  * table, because an accepted connection and a dialled one are the same kind
@@ -272,7 +225,7 @@ function outcomeFor (reason: CloseReason): { ok: true, value: null } | { ok: fal
  * both, rather than a second near-identical interface, is Rule 3 applied to
  * the type as well as the function.
  */
-function wrapAccepted (socket: Socket): DialedSocket {
+export function wrapAccepted (socket: Socket): DialedSocket {
   return {
     readable: socketReadable(socket),
     writable: socketWritable(socket),
@@ -307,16 +260,23 @@ function listenOne (server: Server, port: number, address: string): Promise<void
 }
 
 /**
- * `Listen` over real TCP. Binds inside `ranges` and nowhere else, and picks
- * the port at random within them for the same reason `bindUdp` does (A88).
+ * Binds a listening socket inside `ranges` and nowhere else, picking the
+ * port at random within them for the same reason `bindUdp` does (A88).
  * `scope` picks the interface (`bindAddressFor`): `'local'` is `127.0.0.1`
- * and only `'network'` is `0.0.0.0`.
+ * and only `'network'` is `0.0.0.0`. Shared by `listenTcp` and
+ * ./tls-listen-adapter.ts's secure listener, which differ only in what they
+ * do with each connection.
  *
  * IPv4 ONLY IN v0, matching `bindUdp`'s own scope note: nothing in the
  * corpus specifies dual-stack for a listening socket either, and IPv4
  * keeps this half of `net.*` consistent with the other.
  */
-export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope) => {
+export async function bindTcpServer (
+  ranges: readonly PortRange[],
+  signal: AbortSignal,
+  scope: BindScope,
+  serverOptions: ServerOpts = {}
+): Promise<{ readonly server: Server, readonly address: AddressInfo }> {
   if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
   const total = countPorts(ranges)
   if (total === 0) throw fail('internal', 'no granted port ranges to listen within')
@@ -327,7 +287,7 @@ export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, sc
   const start = randomStart(total)
   const attempts = Math.min(LISTEN_BIND_ATTEMPTS, total)
   for (let attempt = 0; attempt < attempts && !signal.aborted; attempt += 1) {
-    const candidate = createServer()
+    const candidate = createServer(serverOptions)
     try {
       await listenOne(candidate, portAt(ranges, (start + attempt) % total), bindAddress)
       server = candidate
@@ -348,104 +308,82 @@ export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, sc
     // bindUdp's own reasoning for the UDP sibling of this failure.
     throw fail('limit', 'no free port in the granted range', undefined, errnoCode(lastError))
   }
-  // A separate `const` from here on: `server` is a `let` narrowed above, and
-  // TypeScript does not carry that narrowing into the closures below, which
-  // may run long after this function returns.
-  const bound = server
 
-  const address = bound.address()
+  const address = server.address()
   if (address === null || typeof address === 'string') {
-    bound.close()
+    server.close()
     throw fail('internal', 'a listening TCP server reported no address')
   }
+  return { server, address }
+}
 
-  const queue: Socket[] = []
-  const waiters: AcceptWaiter[] = []
-  let destroyed = false
-  let terminalReason: CloseReason | undefined
-
-  // Every not-yet-claimed raw connection below is torn down with the same
-  // guaranteed-RST call `destroySocket`'s own 'revoked'/'aborted' branch
-  // uses, for the same reason: plain `.destroy()` does not guarantee a wire
-  // RST, only `resetAndDestroy()` does -- and a socket the app was never
-  // told about is never worth a graceful FIN.
-  function resetIncoming (socket: Socket): void {
+/**
+ * Every not-yet-claimed raw connection is torn down with the same
+ * guaranteed-RST call `destroySocket`'s own 'revoked'/'aborted' branch uses:
+ * plain `.destroy()` does not guarantee a wire RST, only `resetAndDestroy()`
+ * does -- and a socket the app was never told about is never worth a
+ * graceful FIN.
+ *
+ * A TLS socket's handle is the TLS layer, not the TCP one, so `resetAndDestroy()`
+ * throws on it (`ERR_INVALID_HANDLE_TYPE`): it is destroyed instead, which still
+ * ends the connection. An RST through the TCP socket under it is
+ * ./tls-listen-adapter.ts's, which holds that socket.
+ */
+export function resetIncoming (socket: Socket): void {
+  try {
     if (typeof socket.resetAndDestroy === 'function') socket.resetAndDestroy()
     else socket.destroy()
+  } catch {
+    socket.destroy()
   }
+}
 
-  /**
-   * A queued connection carries no listener at all until `accept()` later
-   * hands it to `wrapAccepted`, whose own `socketReadable`/`socketWritable`
-   * attach theirs synchronously. Node's rule for `'error'` is to rethrow when
-   * an emitter has zero listeners for it, so a peer that resets a queued
-   * connection before `accept()` would otherwise reach `index.ts`'s
-   * `uncaughtException` policy and take the whole process down. This no-op
-   * listener absorbs that; `wrapAccepted`'s own listener joins it once the
-   * socket is actually accepted; and the matching `'close'` listener drops a
-   * torn-down connection out of `queue` so a later `accept()` never hands the
-   * app a dead socket.
-   */
-  function guardQueued (socket: Socket): void {
-    socket.on('error', () => {})
-    socket.once('close', () => {
-      const index = queue.indexOf(socket)
-      if (index !== -1) queue.splice(index, 1)
-    })
-  }
+/**
+ * A raw connection that waits carries no listener at all until a read
+ * hands it to `wrapAccepted`, whose own `socketReadable`/`socketWritable`
+ * attach theirs synchronously. Node's rule for `'error'` is to rethrow when
+ * an emitter has zero listeners for it, so a peer that resets a waiting
+ * connection before the read would otherwise reach `index.ts`'s
+ * `uncaughtException` policy and take the whole process down. This no-op
+ * listener absorbs that, and `onClose` lets the caller drop a torn-down
+ * connection so a later read never hands the app a dead socket.
+ */
+export function guardWaiting (socket: Socket, onClose: () => void): void {
+  socket.on('error', () => {})
+  socket.once('close', onClose)
+}
+
+/**
+ * `Listen` over real TCP: `bindTcpServer`'s listener, each connection
+ * queued raw for the app's next read.
+ */
+export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope) => {
+  const { server: bound, address } = await bindTcpServer(ranges, signal, scope)
+  const accepts = createAcceptQueue<Socket, DialedSocket>(wrapAccepted)
 
   bound.on('connection', (socket) => {
-    if (destroyed) { resetIncoming(socket); return }
-    const waiter = waiters.shift()
-    if (waiter !== undefined) { waiter.resolve(wrapAccepted(socket)); return }
-    if (queue.length >= LISTEN_ACCEPT_QUEUE_LIMIT) { resetIncoming(socket); return }
-    guardQueued(socket)
-    queue.push(socket)
+    // A read already waiting takes it at once, with no queue to bound.
+    if (accepts.ended || (!accepts.reading && accepts.size >= LISTEN_ACCEPT_QUEUE_LIMIT)) { resetIncoming(socket); return }
+    if (!accepts.reading) guardWaiting(socket, () => { accepts.drop(socket) })
+    accepts.push(socket)
   })
   // The listening socket itself dying underneath us (EMFILE on a later
   // accept, for instance) must not vanish silently -- every waiter, and
   // every future accept(), is failed the same way an explicit destroy()
   // would fail them, per outcomeFor('failed').
   bound.on('error', () => {
-    if (destroyed) return
-    destroyed = true
-    terminalReason = 'failed'
-    for (const waiter of waiters.splice(0)) waiter.reject(fail('internal', 'the listening socket failed'))
-    for (const queued of queue.splice(0)) resetIncoming(queued)
+    for (const queued of accepts.end('failed')) resetIncoming(queued)
   })
 
   async function destroy (reason: CloseReason): Promise<void> {
-    if (destroyed) return
-    destroyed = true
-    terminalReason = reason
-    const outcome = outcomeFor(reason)
-    for (const waiter of waiters.splice(0)) {
-      if (outcome.ok) waiter.resolve(outcome.value)
-      else waiter.reject(outcome.error)
-    }
+    if (accepts.ended) return
     // Never delivered to the app as a handle, so there is nothing here a
     // flushing reason could truncate -- unlike an established socket's own
     // write queue (../README.md's "unlink hook" design note), an unclaimed
     // raw connection is reset regardless of `reason`.
-    for (const queued of queue.splice(0)) resetIncoming(queued)
+    for (const socket of accepts.end(reason)) resetIncoming(socket)
     await new Promise<void>((resolve) => { bound.close(() => resolve()) })
   }
 
-  function accept (): Promise<DialedSocket | null> {
-    const queued = queue.shift()
-    if (queued !== undefined) return Promise.resolve(wrapAccepted(queued))
-    if (destroyed) {
-      const outcome = outcomeFor(terminalReason ?? 'failed')
-      return outcome.ok ? Promise.resolve(outcome.value) : Promise.reject(outcome.error)
-    }
-    return new Promise((resolve, reject) => { waiters.push({ resolve, reject }) })
-  }
-
-  const listened: ListenedServer = {
-    localAddress: address.address,
-    localPort: address.port,
-    accept,
-    destroy
-  }
-  return listened
+  return { localAddress: address.address, localPort: address.port, accept: accepts.accept, destroy }
 }

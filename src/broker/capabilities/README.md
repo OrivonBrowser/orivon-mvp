@@ -4,9 +4,10 @@
 file per capability (`net`, `fs`, `user-selected`, `id`, `secrets`, `web`, `embed` for
 `web.embed`'s broker half, `ADR-0039`, and `trust`, which is only `trust.score`'s grant check, `ADR-0058`), plus the helpers they share.
 [`listener-registry.ts`](listener-registry.ts) is one of them: which ports each origin holds a
-listener on, written by `net-listen.ts`'s `listen` and read by `embed.ts`, because `web.embed`'s local
+listener on, written by `net-listen.ts`'s `listen` and `listenSecure` and read by `embed.ts`, because `web.embed`'s local
 pattern (`ADR-0047`) loads only while the embedding app holds its port. `createBroker` builds it
-once and hands the same object to both.
+once and hands the same object to both; it also lists each TLS listener with a reader of its facts, which
+`Broker.app.tlsListenersSync` returns for `orivon://report`.
 [`declined-consent.ts`](declined-consent.ts) is not an `orivon.*` capability: it is the advisory
 decline-tracking surface (A145) `createBroker` returns directly, split out here for the same
 "no state of its own, only `GrantLedger` and `canonical` taken as constructed dependencies" shape
@@ -51,7 +52,7 @@ threat and the cost (a self-signed LAN node needs a grant naming its address): T
 
 ### `net-listen.ts` and `net-udp.ts`: the scope picks the grant and the interface
 
-`listen` and `udpBind` take an optional `scope` (`ADR-0034`); omitted is `'local'`. A `'local'`
+`listen`, `listenSecure` (one `openListener` serves both: they differ in which adapter opens the listener and in what a connection carries, its handshake) and `udpBind` take an optional `scope` (`ADR-0034`); omitted is `'local'`. A `'local'`
 call is authorised by a live `.local` grant, or by a live `.network` grant, since `network`
 covers `local`, and binds `127.0.0.1` only. A `'network'` call needs the `.network` grant and
 binds every interface, and a `.local` grant never reaches it. When both grants are live and the
@@ -67,7 +68,7 @@ accepting once a slot frees.
 
 ### `net.ts`: the accept-queue bound is not the specification's backpressure
 
-`listen`'s (`net-listen.ts`) `LISTEN_ACCEPT_QUEUE_LIMIT` (`../adapters/node-adapters.ts`) resets new connections
+`listen`'s (`net-listen.ts`) `LISTEN_ACCEPT_QUEUE_LIMIT` (`../adapters/accept-queue.ts`) resets new connections
 once too many sit unclaimed, which bounds main-process memory (T11b). It is not the OS-backlog
 pressure `handle-contracts.md` item 7 describes, which Node cannot provide, and its number is
 provisional ([`A106`](../../../docs/open-questions.md)).

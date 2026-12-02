@@ -173,7 +173,10 @@ scaling of each screen; how much memory each kind of Orivon process uses; how ma
 tabs are open, how many of them are set to a tunnel and which one (a count, never an address),
 and whether the window is private; how long this start of Orivon took, step by step (whole milliseconds from the moment the system created the process to the first window, the first page and each of Orivon's own parts starting, under their fixed names, and whether it was the first start of a new profile); how many times Chromium's network service restarted, in how many of those the settings Orivon gives it were not back within five seconds, and how the latest one ended (two numbers and a fixed word such as `reapplied`); how many times Orivon's main process stopped answering for a second or more in this run, how many of those for five seconds or more, and the longest, in milliseconds (three numbers); whether your system's proxy settings are copied into Orivon's own sessions and, if not, a fixed word for why, with the kind of settings it read (words such as `gnome`, `manual` and `script`, never an address or an exception); your installed extensions (name, identifier,
 version, on or off); for each of the eight apps holding the most network connections, how many it
-holds and how many it may (numbers only, never the app's name or address); the values of a few settings that change how Orivon behaves (theme, cookies,
+holds and how many it may (numbers only, never the app's name or address); for each of the eight secure listeners
+(`listenSecure`) failing the most handshakes, its port, whether it listens on this computer only or on the network, the subject and the
+expiry date of the certificate the app serves, how many handshakes failed and the system's code for the last failure (the certificate's own
+words, cut to one short line, never a key, a passphrase, the certificate itself or the app's name); the values of a few settings that change how Orivon behaves (theme, cookies,
 Global Privacy Control, Do Not Track, HTTPS-only, the secure DNS mode, memory and energy saver, the WebGPU choice for X11,
 start-up mode, spell checking, developer tools, extension developer mode, update checks, the
 Ethereum light client and whether it asks Orivon's servers or your own, where `ipfs://` content

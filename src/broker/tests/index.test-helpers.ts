@@ -4,7 +4,7 @@
 
 import { vi } from 'vitest'
 import { createBroker } from '../index.js'
-import type { BoundUdpSocket, Broker, CreateBrokerOptions, DialedSecureSocket, DialedSocket, ListenedServer } from '../broker-contracts.js'
+import type { BoundUdpSocket, Broker, CreateBrokerOptions, DialedSecureSocket, DialedSocket, ListenedSecureServer, ListenedServer } from '../broker-contracts.js'
 import type { LedgerStorage, PersistedGrant, PersistedPick } from '../grants/ledger-storage.js'
 import type { Capabilities, Manifest } from '../../contracts/index.js'
 
@@ -81,6 +81,18 @@ export function okListenedServer (overrides: Partial<ListenedServer> = {}): List
     localPort: 6881,
     accept: async () => await new Promise(() => {}),
     destroy: vi.fn(),
+    ...overrides
+  }
+}
+
+/** A TLS listener whose accept never resolves, as `okListenedServer`'s; its facts are the empty report. */
+export function okListenedSecureServer (overrides: Partial<ListenedSecureServer> = {}): ListenedSecureServer {
+  return {
+    localAddress: '127.0.0.1',
+    localPort: 8443,
+    accept: async () => await new Promise(() => {}),
+    destroy: vi.fn(),
+    facts: () => ({ handshakesFailed: 0 }),
     ...overrides
   }
 }
@@ -269,6 +281,7 @@ export function baseDeps (overrides: Partial<CreateBrokerOptions> = {}): CreateB
     dialSecure: async () => okSecureSocket(),
     bind: async () => okUdpSocket(),
     listen: async () => okListenedServer(),
+    listenSecure: async () => okListenedSecureServer(),
     resolve: async () => [],
     resolveLookup: async () => [],
     // 'DIRECT': no proxy configured, matching every existing test's

@@ -3,7 +3,7 @@
 // code-guidelines.md Rule 2 -- see ./app.ts's header for the seam
 // this and its siblings share. Also owns deliverTcpSocket, the byte-pump
 // wiring net.connect and net.connectSecure share (code-guidelines.md Rule
-// 3): only they need it. net.listen's own delivery helper, deliverTcpServer,
+// 3): only they need it. net.listen's and net.listenSecure's own delivery helper, deliverTcpServer,
 // lives in ../relay/server.ts beside the relay it wires rather than here --
 // see that file's own doc for why.
 
@@ -12,6 +12,7 @@ import type { Broker, FailableSecureTcpSocket } from '../../broker-contracts.js'
 import type { FailableTcpSocket } from '../../handles/handle-contracts.js'
 import type { BindScope, SecureHandshake } from '../../../contracts/index.js'
 import { parseSecureConnectParams } from '../secure-connect-params.js'
+import { parseSecureListenParams } from '../secure-listen-params.js'
 import { createSocketRelay } from '../relay/socket.js'
 import { createDatagramRelay } from '../relay/datagram.js'
 import { deliverPort } from '../relay/deliver-port.js'
@@ -209,6 +210,16 @@ export async function dispatchNet (
       if (!isNetUdpBindParams(payload)) throw fail('invalid', "net.listen requires { port: number, scope?: 'local' | 'network' }")
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
       const server = await broker.net.listen(origin, bindOptions(payload))
+      return await deliverTcpServer(origin, server, event, transport)
+    }
+    // `net.listen` serving TLS (ADR-0120): the options are validated here, the credentials go to the broker once and
+    // are kept nowhere on this path, and the server is delivered exactly as net.listen's is. Each connection the
+    // server accepts later carries its handshake on its AcceptedMessage (../relay/server.ts).
+    case 'net.listenSecure': {
+      const parsed = parseSecureListenParams(payload)
+      if (!parsed.ok) throw fail('invalid', `net.listenSecure: ${parsed.problem}`)
+      if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
+      const server = await broker.net.listenSecure(origin, parsed.params)
       return await deliverTcpServer(origin, server, event, transport)
     }
     // The page withdrawing one of its own pending dials. Only the frame that sent the dial, under the origin derived

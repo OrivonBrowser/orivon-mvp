@@ -66,3 +66,44 @@ describe('createListenerRegistry', () => {
     expect(registry.holds(APP, 9000)).toBe(false)
   })
 })
+
+describe('createListenerRegistry: TLS listeners for orivon://report', () => {
+  const facts = { subject: 'CN=app.example', validTo: 'Dec  1 00:00:00 2027 GMT', handshakesFailed: 2, lastErrorCode: 'ERR_SSL_HTTP_REQUEST' }
+
+  it('lists each TLS listener of an origin with its port, scope and live facts', () => {
+    const registry = createListenerRegistry()
+    let current: { handshakesFailed: number } = { handshakesFailed: 0 }
+    registry.addSecure(APP, { port: 8443, scope: 'network', facts: () => current })
+    registry.addSecure(APP, { port: 9443, scope: 'local', facts: () => facts })
+    registry.addSecure('https://other.example', { port: 1, scope: 'local', facts: () => facts })
+
+    current = { handshakesFailed: 5 }
+
+    expect(registry.secureOf(APP)).toEqual([
+      { port: 8443, scope: 'network', handshakesFailed: 5 },
+      { port: 9443, scope: 'local', ...facts }
+    ])
+    expect(registry.secureOf('https://nobody.example')).toEqual([])
+  })
+
+  it('forgets a listener when its forget runs, and a second call changes nothing', () => {
+    const registry = createListenerRegistry()
+    const forget = registry.addSecure(APP, { port: 8443, scope: 'local', facts: () => facts })
+    forget()
+    forget()
+
+    expect(registry.secureOf(APP)).toEqual([])
+  })
+
+  it('answers for an origin spelled with its default port, like the ports it holds', () => {
+    const registry = createListenerRegistry()
+    registry.addSecure('https://app.example', { port: 8443, scope: 'local', facts: () => facts })
+
+    expect(registry.secureOf('https://app.example:443')).toHaveLength(1)
+  })
+
+  it('never throws, whatever the origin string', () => {
+    expect(createListenerRegistry().secureOf('not an origin')).toEqual([])
+  })
+})
+

@@ -2,6 +2,7 @@ import { connect as netConnect, createServer, type Server, type Socket } from 'n
 import { createBroker } from '../../index.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { dialTcp, listenTcp, nodeFs, resolveHost, resolveLookup } from '../node-adapters.js'
+import { listenSecureTcp } from '../tls-listen-adapter.js'
 
 // nodeFs's own suite (the BrokerFs real-filesystem adapter) moved to
 // ./node-fs-adapter.test.ts, paired with ../node-fs-adapter.ts's own split
@@ -338,6 +339,7 @@ describe('net.listen end to end: a real accepted connection, a real denial, a re
       dialSecure: async () => { throw new Error('not used by this test') },
       bind: async () => { throw new Error('not used by this test') },
       listen: listenTcp,
+      listenSecure: listenSecureTcp,
       resolve: async () => [],
       resolveLookup: async () => [],
       proxyConfigured: async () => false,

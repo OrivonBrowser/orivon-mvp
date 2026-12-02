@@ -1,5 +1,6 @@
 // `orivon.net`'s entry points -- connect, connectSecure, udpBind, listen,
-// lookup; udpBind and listen live in ./net-udp.ts and ./net-listen.ts. Split
+// listenSecure, lookup; udpBind and the listeners live in ./net-udp.ts and
+// ./net-listen.ts. Split
 // from ../index.ts along Rule 2's seam (README.md's Design notes). SAME
 // DEPENDENCY SHAPE AS ../index.ts ITSELF: the HandleTable, GrantLedger and
 // `canonical` it already built are passed in, and nothing below holds state
@@ -187,8 +188,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   /** `orivon.net.udpBind` -- ./net-udp.ts, sharing this file's state. */
   const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance })
 
-  /** `orivon.net.listen` -- ./net-listen.ts, sharing this file's state and `toFailableSocket`. */
-  const listen = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket })
+  /** `orivon.net.listen` and `listenSecure` -- ./net-listen.ts, sharing this file's state and `toFailableSocket`. */
+  const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket })
 
   /**
    * `orivon.net.lookup` (d-0030, narrowed by d-0031). Reads across
@@ -289,5 +290,5 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     })
   }
 
-  return { connect, connectSecure, udpBind, listen, lookup }
+  return { connect, connectSecure, udpBind, listen, listenSecure, lookup }
 }

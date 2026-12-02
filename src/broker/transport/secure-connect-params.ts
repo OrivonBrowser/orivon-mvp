@@ -14,8 +14,10 @@ import { MAX_HOST_LENGTH } from '../policy/canonical-host.js'
 /**
  * Far above any real certificate chain, key, CA bundle or PKCS#12 file, and
  * there so that one call cannot make the main process parse megabytes of
- * app-supplied input (security-model.md T11b): the broker loads all of it
- * synchronously, on its own thread, when the handshake starts.
+ * app-supplied input (security-model.md T11d): the broker loads all of it
+ * synchronously, on its own thread, when the handshake starts, or for a
+ * listener when `listenSecure` builds its TLS context. The caps are shared
+ * with ./secure-listen-params.ts.
  */
 export const SECURE_CONNECT_LIMITS = {
   /** `cert` and `key`, each: a chain of a dozen certificates fits. */
@@ -34,7 +36,7 @@ export type SecureConnectParse =
   | { readonly ok: true, readonly params: SecureConnectOptions }
   | { readonly ok: false, readonly problem: string }
 
-type Problem = string | undefined
+export type Problem = string | undefined
 type Mutable<T> = { -readonly [K in keyof T]: T[K] }
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set([
@@ -79,11 +81,12 @@ function alpnProblem (value: unknown): Problem {
   return valid ? undefined : `alpnProtocols entries must be 1 to ${String(alpnEntryChars)} printable ASCII characters`
 }
 
-/** The problem with one option's value, or undefined when it is acceptable. Never called with `undefined`. */
-function optionProblem (key: string, value: unknown): Problem {
+/** The options `connectSecure` and `listenSecure` both take, under Node's names: one definition of what each may hold. */
+export const SHARED_TLS_OPTIONS: ReadonlySet<string> = new Set(['rejectUnauthorized', 'ca', 'cert', 'key', 'pfx', 'passphrase', 'alpnProtocols'])
+
+/** The problem with one of `SHARED_TLS_OPTIONS`' values, or undefined when it is acceptable. Never called with `undefined`. */
+export function sharedTlsOptionProblem (key: string, value: unknown): Problem {
   switch (key) {
-    case 'host': return typeof value === 'string' ? undefined : 'host must be a string'
-    case 'port': return typeof value === 'number' ? undefined : 'port must be a number'
     case 'rejectUnauthorized': return typeof value === 'boolean' ? undefined : 'rejectUnauthorized must be a boolean'
     case 'ca': return caProblem(value)
     case 'cert': case 'key': return pemProblem(key, value)
@@ -93,8 +96,17 @@ function optionProblem (key: string, value: unknown): Problem {
     case 'passphrase':
       if (typeof value !== 'string') return 'passphrase must be a string'
       return value.length > SECURE_CONNECT_LIMITS.passphraseChars ? `passphrase exceeds ${String(SECURE_CONNECT_LIMITS.passphraseChars)} characters` : undefined
+    default: return alpnProblem(value)
+  }
+}
+
+/** The problem with one option's value, or undefined when it is acceptable. Never called with `undefined`. */
+function optionProblem (key: string, value: unknown): Problem {
+  if (SHARED_TLS_OPTIONS.has(key)) return sharedTlsOptionProblem(key, value)
+  switch (key) {
+    case 'host': return typeof value === 'string' ? undefined : 'host must be a string'
+    case 'port': return typeof value === 'number' ? undefined : 'port must be a number'
     case 'servername': return servernameProblem(value)
-    case 'alpnProtocols': return alpnProblem(value)
     default: return `unknown option '${key}'`
   }
 }

@@ -1,6 +1,8 @@
 import type { OrivonErrorCode } from '../../../contracts/errors.js'
 import { LIMITS } from '../../../contracts/index.js'
-import type { FailableTcpServer } from '../../handles/handle-contracts.js'
+import type { AcceptedHandshake } from '../../../contracts/index.js'
+import type { FailableSecureTcpServer } from '../../broker-contracts.js'
+import type { FailableTcpServer, FailableTcpSocket } from '../../handles/handle-contracts.js'
 import type { ControlEvent, PortLike, PortMessageOnTheWire, PortTransport, TcpServerDescriptor } from './port-transport.js'
 import { createAcceptPump } from './accept-pump.js'
 import { createSocketRelay } from './socket.js'
@@ -25,7 +27,8 @@ import { fail, isOrivonErrorLike } from '../../errors.js'
 
 export interface ServerRelayOptions {
   readonly origin: string
-  readonly server: FailableTcpServer
+  /** A `listenSecure` server's connections carry their handshake; `handshakeOf` reads it off each. */
+  readonly server: FailableTcpServer | FailableSecureTcpServer
   readonly port: PortLike
   readonly transport: PortTransport
   /** LIMITS.readWindowBytes in production -- passed straight through to each accepted connection's own createSocketRelay. */
@@ -39,6 +42,19 @@ export interface ServerRelay {
   readonly cleanup: () => void
   /** Stops the accept pump, then cleans up. Idempotent. */
   readonly stop: (code?: OrivonErrorCode) => void
+}
+
+/**
+ * What the handshake of a connection a TLS listener accepted established, or undefined for a plain listener's: the
+ * socket's own fields picked, never spread, since it also holds streams and functions a port cannot clone. The
+ * authorization error is left out rather than set to undefined when there is none, as the contract has it.
+ */
+function handshakeOf (socket: FailableTcpSocket): AcceptedHandshake | undefined {
+  if (!('authorized' in socket) || typeof socket.authorized !== 'boolean') return undefined
+  const { authorized, authorizationError, alpnProtocol, peerCertificate, servername } = socket as FailableTcpSocket & AcceptedHandshake
+  return authorizationError === undefined
+    ? { authorized, alpnProtocol, peerCertificate, servername }
+    : { authorized, authorizationError, alpnProtocol, peerCertificate, servername }
 }
 
 export function createServerRelay (options: ServerRelayOptions): ServerRelay {
@@ -121,6 +137,7 @@ export function createServerRelay (options: ServerRelayOptions): ServerRelay {
       // The port travels in the transfer list alone: a MessagePortMain inside
       // the message fails to clone, and the connection would never arrive.
       // The preload's wrapPort sets it back on the message as `port`.
+      const handshake = handshakeOf(socket)
       const accepted: PortMessageOnTheWire = {
         kind: 'accepted',
         handleId: server.id,
@@ -128,7 +145,8 @@ export function createServerRelay (options: ServerRelayOptions): ServerRelay {
         remoteAddress: socket.remoteAddress,
         remotePort: socket.remotePort,
         localAddress: socket.localAddress,
-        localPort: socket.localPort
+        localPort: socket.localPort,
+        ...(handshake === undefined ? {} : { handshake })
       }
       send(accepted, [pair.port2])
     }
@@ -173,7 +191,7 @@ export function createServerRelay (options: ServerRelayOptions): ServerRelay {
 }
 
 /**
- * Everything net.listen needs once the broker has handed back an acquired
+ * Everything net.listen and net.listenSecure need once the broker has handed back an acquired
  * FailableTcpServer: mint the server's own port pair, wire createServerRelay,
  * deliver the port to the calling frame (or abandon and release it if that
  * fails), and return the plain descriptor. Mirrors ../dispatch/net.ts's own
@@ -183,7 +201,7 @@ export function createServerRelay (options: ServerRelayOptions): ServerRelay {
  */
 export async function deliverTcpServer (
   origin: string,
-  server: FailableTcpServer,
+  server: FailableTcpServer | FailableSecureTcpServer,
   event: ControlEvent,
   transport: PortTransport
 ): Promise<TcpServerDescriptor> {
