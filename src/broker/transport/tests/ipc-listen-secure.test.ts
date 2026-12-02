@@ -12,7 +12,7 @@ import { fail } from '../../errors.js'
 // the broker once and echoed nowhere, a refusal naming the option and never the value. The handshake each accepted
 // connection carries is relay/tests/server.test.ts's.
 
-const KEY_MARKER = '-----BEGIN PRIVATE KEY-----\nTOP-SECRET-KEY-BYTES\n-----END PRIVATE KEY-----\n'
+const KEY_MARKER = 'TOP-SECRET-KEY-BYTES'
 const PAYLOAD = { port: 4443, cert: '-----BEGIN CERTIFICATE-----\nC\n-----END CERTIFICATE-----\n', key: KEY_MARKER }
 
 async function listenSecure (
