@@ -18,6 +18,8 @@ now do and which ports to recheck. CI requires a line here for a row of that pag
 public surface of `src/contracts/` (named `contracts/<file>`).
 
 - **`contracts/capability-api.ts`**, **`contracts/index.ts`**, **`contracts/ipc.ts`**, **`contracts/limits.ts`**, **`contracts/net-options.ts`** and **`contracts/secure-listen.ts`**: new `orivon.net.listenSecure`, which serves TLS on a listener under the app's own certificate and key, with `SecureListenOptions`, `SecureTcpServer`, `AcceptedSecureSocket`, `AcceptedHandshake` and `LIMITS.secureHandshakeMs`. No app needs to change. In this build the method is typed and not yet callable: the broker side has not landed.
+
+- **`@orivon/shim`**: the Node shim's source is now the repository [`OrivonBrowser/orivon-shim`](https://github.com/OrivonBrowser/orivon-shim), under MIT, and no longer `src/shim/` here. A port installs the package (`npm install --save-dev @orivon/shim`) and bundles with its esbuild plugin, and needs no Orivon checkout; `ORIVON_MVP_ROOT` is no longer how a port finds the shim. What each shimmed module does is unchanged. Recheck: any port that sets `ORIVON_MVP_ROOT` or imports the plugin by a path into an Orivon checkout.
 - **`contracts/manifest.ts`**: new optional manifest field `otherDomains`, up to 15 other ENS names or DNS hosts that serve the same content, allowed only with `domain`. Apps need not change; a port published at several names may list the others for a Web3 Score provider to check and judge. Orivon counts a judged level only at `domain`, as before.
 ## [0.1.1] - 2026-12-02
 

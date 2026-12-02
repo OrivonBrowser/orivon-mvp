@@ -21,8 +21,8 @@ const THRESHOLD = ['high', 'critical']
  *
  * A reason may not say "a development dependency, so it never ships": every
  * library is a devDependency, and the main, preload and renderer builds bundle
- * the ones the app imports, with `orivon.shimPackages` for the shim's own, into
- * the package. A package ships when `out/THIRD-PARTY-NOTICES.txt` lists it.
+ * the ones the app imports, with the dependencies of `@orivon/shim` for the shim's
+ * own, into the package. A package ships when `out/THIRD-PARTY-NOTICES.txt` lists it.
  */
 export const ACCEPTED = new Map([
   ['GHSA-ch52-4w7c-c8xp', 'http-cache-semantics is reached only through electron-builder\'s Electron download at packaging time, whose cache serves one user; no fixed release exists (decision-log d-0413)'],

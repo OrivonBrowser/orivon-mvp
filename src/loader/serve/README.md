@@ -12,7 +12,7 @@ pinned, from its own host or a verifier) and `byte-reserve.ts` (how many bytes o
 [`../reach/`](../reach/) for `fetchThirdParty`'s dial; `reach/` imports only `serve.ts`'s types
 back (`ReachDial`), so the value dependency runs one way, from `serve/` into `reach/`.
 
-**What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
+**What it must never import.** `@orivon/shim`, as the parent README says.
 
 ## Design notes
 

@@ -6,7 +6,7 @@
 // connection outside its manifest patterns and is rejected.
 //
 // THE HIGHEST-VALUE ASSERTION, BUILT AND VERIFIED FIRST: the out-of-manifest
-// refusal below, run through the real shim (src/shim/net/net.ts), not the
+// refusal below, run through the real shim (@orivon/shim/net/net.ts), not the
 // raw capability API test/capabilities/e2e-capability-boundary.test.ts already covers.
 // Without it, nothing fails if capability enforcement degrades to allow-all.
 //
@@ -20,7 +20,7 @@
 // which calls the real, published installApp (src/main/app-install-subsystem.ts)
 // -- (3) the real capability check, over the real IPC pipe, denying and
 // allowing exactly as production code would; (4) require('net') through the
-// REAL, unmodified src/shim/net/net.ts (bundled by esbuild for this fixture,
+// REAL, unmodified @orivon/shim/net/net.ts (bundled by esbuild for this fixture,
 // see ./app-loader-journey-shim-entry.ts's own header for exactly what that
 // substitutes for and why). What is NOT exercised: a real grant reaching that
 // pipe via a real, accepted install. src/loader/fetch/install-origin.ts's A46 (no
@@ -38,7 +38,7 @@
 // names its own, narrower substitution for the same underlying reason.
 //
 // TWO PRODUCTION GAPS FOUND WRITING THIS FILE (S4-7-e2e), BOTH CLOSED BY
-// S4-X-shimfix: A151, src/shim/globals.ts's installGlobals() had no
+// S4-X-shimfix: A151, @orivon/shim/globals.ts's installGlobals() had no
 // production call site anywhere, so any real app requiring a Node library
 // that touches `stream` failed immediately with `process is not defined`
 // (this file used to work around it in ./app-loader-journey-shim-entry.ts,
@@ -60,7 +60,7 @@ import esbuild from 'esbuild'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { shimEsbuildPlugin } from '../../src/shim/tests/support/shim-esbuild-plugin.js'
+import { shimEsbuildPlugin } from '@orivon/shim/tests/support/shim-esbuild-plugin.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 import type { ShimRoundTripFailure, ShimRoundTripResult } from './app-loader-journey-shim-entry.js'
@@ -274,7 +274,7 @@ it(
           'A152 (docs/open-questions.md), CLOSED: the shim reports this refusal as `denied`, its real ' +
           'code -- previously the generic `internal` fallback, because the RAW window.orivon.net.connect() ' +
           'rejection is a plain {name, message, code} object once it has crossed back from the main world ' +
-          'to the page, correctly shaped but never `instanceof Error`, and src/shim/node-errors.ts\'s ' +
+          'to the page, correctly shaped but never `instanceof Error`, and @orivon/shim/node-errors.ts\'s ' +
           'isOrivonError() used to require exactly that. It is now structural (still validated against ' +
           'the closed OrivonErrorCode enum, so a malformed value still fails closed to `internal`), and ' +
           'src/preload/surface/main-world-socket.ts also revives the crossed value into a real Error before the ' +

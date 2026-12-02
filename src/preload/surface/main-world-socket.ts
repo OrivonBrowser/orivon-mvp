@@ -2,7 +2,7 @@
 // re-evaluated fresh in the main world, so every helper it needs must be declared INSIDE its own body: no free
 // variables, no imports, no module-level consts (README.md's Design notes). `bridge` is a plain object of proxied
 // closures surface/orivon.ts built, one per CONTROL_CHANNEL method; `target` defaults to the real `window`
-// (overridable, matching src/shim/globals.ts) so a test never mutates the shared global.
+// (overridable, matching @orivon/shim/globals.ts) so a test never mutates the shared global.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { SendRefusal, UdpSocket } from '../../contracts/handles.js'

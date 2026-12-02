@@ -3,7 +3,7 @@
 // collects and why. The main, preload and renderer builds run one after another in one process, each adds the
 // packages it loaded to a shared set, and the last one (the renderer's, given `outFile`) writes the file.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { posix, resolve } from 'node:path'
+import { dirname, join, posix, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { standardTexts } from './licence-texts.js'
 
@@ -54,17 +54,38 @@ export function packageDirOf (id: string, root: string): string | undefined {
   return undefined
 }
 
+/** The folder of the package `name`, found from the folder `from` the way Node finds one: in the closest `node_modules` above it. Undefined when none holds it. */
+export function installedPackage (name: string, from: string): string | undefined {
+  for (let dir = from; ; dir = dirname(dir)) {
+    const candidate = join(dir, 'node_modules', name)
+    if (existsSync(join(candidate, 'package.json'))) return slashed(candidate)
+    if (dirname(dir) === dir) return undefined
+  }
+}
+
 /**
  * The package folders a prebuilt bundle held as a `*.generated.json` module is made of, from its `packages` field
- * (folders relative to `root`, written by the bundle's generator from the bundler's metafile): the build sees the
- * JSON as one module, not the packages inside its string. Empty for any other file.
+ * (written by the bundle's generator from the bundler's metafile, as folders of the tree that built it:
+ * `node_modules/a/node_modules/b` is `b` as `a` finds it): the build sees the JSON as one module, not the packages
+ * inside its string. Each folder is found by its names, from the package the JSON belongs to (or from `root`, for a
+ * JSON of this repository), because an install lays a package's dependencies out as its own resolution decides, not as
+ * the tree that built the bundle did. A package the install lacks is named where the generator's tree held it, so the
+ * build fails on it. Empty for any other file.
  */
 export function embeddedPackages (id: string, root: string): string[] {
   const file = fileOf(id)
   if (!GENERATED_JSON.test(file)) return []
   const { packages } = JSON.parse(readFileSync(file, 'utf8')) as { packages?: unknown }
   if (!Array.isArray(packages)) return []
-  return packages.filter((entry): entry is string => typeof entry === 'string').map((entry) => posix.join(slashed(root), entry))
+  const base = packageDirOf(file, root) ?? slashed(root)
+  return packages.filter((entry): entry is string => typeof entry === 'string').map((entry) => {
+    let dir: string | undefined = base
+    for (const name of entry.split(/(?:^|\/)node_modules\//).filter((part) => part !== '')) {
+      dir = installedPackage(name, dir)
+      if (dir === undefined) return posix.join(base, entry)
+    }
+    return dir
+  })
 }
 
 /** The name a package.json gives as the author, without the email and the address after it. */
@@ -154,7 +175,8 @@ export function licenceNotices (root: string, outFile?: string): Plugin {
       for (const id of this.getModuleIds()) {
         const dir = packageDirOf(id, root)
         if (dir !== undefined) bundled.add(dir)
-        else for (const embeddedDir of embeddedPackages(id, root)) embedded.add(embeddedDir)
+        // A prebuilt bundle of a package (the shim's Worker runtime) is a module of that package, and lists the packages inside it.
+        for (const embeddedDir of embeddedPackages(id, root)) embedded.add(embeddedDir)
       }
     },
     // A font or an image a stylesheet names by package (`url('@fontsource-variable/inter/files/...')`) is an asset, not a module.
@@ -170,7 +192,7 @@ export function licenceNotices (root: string, outFile?: string): Plugin {
     writeBundle () {
       if (outFile === undefined) return
       for (const dir of embedded) {
-        if (!existsSync(dir)) throw new Error(`a prebuilt bundle names the package folder ${dir}, which is not installed: regenerate the bundle (src/shim/worker/README.md)`)
+        if (!existsSync(dir)) throw new Error(`a prebuilt bundle names the package folder ${dir}, which is not installed: reinstall the package the bundle belongs to, or regenerate the bundle there`)
       }
       const dirs = [...new Set([...[...bundled].filter((dir) => existsSync(dir)), ...embedded])]
       const notices = dirs.flatMap((dir) => {

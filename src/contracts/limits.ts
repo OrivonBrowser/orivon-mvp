@@ -169,7 +169,7 @@ export const LIMITS = {
   /**
    * The longest a client may take to finish the handshake on a `listenSecure`
    * listener before the broker resets the connection, so a client that never
-   * finishes cannot hold a place (ADR-0119). PROVISIONAL: AI-chosen, awaiting
+   * finishes cannot hold a place (ADR-0120). PROVISIONAL: AI-chosen, awaiting
    * owner confirmation -- `docs/decisions/decision-log.md`.
    */
   secureHandshakeMs: 10_000

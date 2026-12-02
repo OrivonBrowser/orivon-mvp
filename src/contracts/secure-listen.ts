@@ -13,7 +13,8 @@ import type { PeerCertificate, TcpServer, TcpSocket } from './handles.js'
 export interface AcceptedHandshake {
   /**
    * True only when the listener asked for a client certificate
-   * (`SecureListenOptions.requestCert`) and the client's chained to its `ca`;
+   * (`SecureListenOptions.requestCert`) and the client's chained to a trusted
+   * root: the listener's `ca`, or the runtime's built-in roots without one;
    * false otherwise, every connection to a listener that asked for none
    * included.
    */
@@ -42,7 +43,7 @@ export interface AcceptedSecureSocket extends TcpSocket, AcceptedHandshake {}
 
 /**
  * What `orivon.net.listenSecure` returns: a `TcpServer` whose connections
- * arrive only once their TLS handshake has completed (ADR-0119).
+ * arrive only once their TLS handshake has completed (ADR-0120).
  * `connections` has `highWaterMark: 0` and each read delivers one
  * established connection, as `TcpServer`'s does. The broker runs the
  * handshakes of waiting connections ahead of the app's reads, a bounded

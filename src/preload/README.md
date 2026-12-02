@@ -24,9 +24,9 @@ change here that breaks one fails a test that names it. A new or changed capabil
 
 **What it depends on.** `electron` (via `require`: these are CommonJS),
 [`src/contracts/`](../contracts/) for types, and, from `expose-shim-globals.ts` only,
-[`src/shim/globals.ts`](../shim/globals.ts): the one shim file with no `electron` import and no
+`@orivon/shim/globals.js`: the one shim file with no `electron` import and no
 free identifier, so it can run in a preload and go to `contextBridge.executeInMainWorld`
-unchanged (A151). `child-host.ts` imports [`src/shim/worker/host.ts`](../shim/worker/host.ts)
+unchanged (A151). `child-host.ts` imports `@orivon/shim/worker/host.js`
 (ADR-0046): the one other shim file this directory reaches into, since the host runs that
 logic itself rather than exposing anything to a main world. `extension-api.ts` also imports
 [`../../vendor/electron-chrome-extensions/src/preload.js`](../../vendor/electron-chrome-extensions/src/preload.js)
@@ -53,7 +53,7 @@ across this boundary.
 | `internal.ts` | only a tab the shell opened as one of its own pages (`src/main/pages/`: Settings, History, ...) | `orivonInternal`: one `request(domain, command)` and one `onEvent`, after checking the document's scheme and host against the page the shell named; `src/main/pages/internal-ipc.ts` decides on every call what the page may reach |
 | `site-info.ts` | only the per-site popup (`src/main/permissions/site-info-panel.ts`) | `orivonSiteInfo`: this site's info, switches, picked paths and browser data |
 | `embed.ts` | only a page an app shows inside itself (`src/main/embed/embed-host.ts` sets it on every `<webview>` guest; ADR-0039) | Nothing on `window`: runs the script set with `orivon.web.setEmbedScript` before the page's own code, handing it `orivonEmbed`; also installs `./page-dialogs.ts`'s wrapper, so the shown page's `prompt` is asked in the app's tab |
-| `child-host.ts` | only the hidden child host (`src/main/children/child-host.ts`; ADR-0046), and only at its own `/.well-known/orivon/child-host` document | Nothing on `window`: builds `orivon` in this isolated world alone and runs `src/shim/worker/host.ts`'s relay over the ports main connects |
+| `child-host.ts` | only the hidden child host (`src/main/children/child-host.ts`; ADR-0046), and only at its own `/.well-known/orivon/child-host` document | Nothing on `window`: builds `orivon` in this isolated world alone and runs the relay of `@orivon/shim/worker/host.js` over the ports main connects |
 | `page-dialogs.ts` | every tab preload (`app.ts`, `newtab.ts`, `internal.ts`), and the embed guest's top frame | Nothing new on `window`: a `Proxy` over the page's own `prompt` (Electron's renderer throws for it, and the dialog event main listens to is never raised for it; `alert` and `confirm` are answered from that event, `src/main/shell/page-dialogs.ts`) that blocks on `PAGE_DIALOG_CHANNEL` until main has the person's answer, so the page keeps its synchronous contract and `toString` and the property's descriptor are the platform's. A reply that is not a string reads as Cancel, and so does a call Chromium would have ignored: the page being left, read from `window.event` through the getter taken before page scripts run (a page can replace the property), or a top-level document with an opaque origin. It registers no listener on the window |
 | `frame.ts` | every tab preload | `inMainFrame()`: a tab's preload runs in its top frame only (`nodeIntegrationInSubFrames` is off), and what it exposes asks here first, so a setting that ran it in a subframe would not hand that frame `window.orivon`. A preload that cannot tell which frame it is in counts as a subframe |
 | `newtab.ts` | only a fresh tab (`src/main/shell/tabs.ts`'s `createTab()` with no `url`) | Read-only bookmarks, this profile's Featured choices, the picture behind the page (its bytes, and a ping when it changes), the newer release on offer for the update button (its two versions, a ping when that changes, and a press that takes no argument), and navigate-this-tab; otherwise the same `exposeOrdinaryTabSurface()` as `app.ts` |
@@ -108,7 +108,7 @@ that always threw `'invalid'` would be worse than a method that is not there.
 **Why `Buffer` reaches the page inlined into [`page-buffer.ts`](page-buffer.ts)'s installer.**
 `executeInMainWorld` serialises a function alone, so the installer cannot import `buffer`;
 `electron.vite.config.ts`'s `pageBufferPackage` writes the package (resolved from
-[`../shim/polyfills/buffer.ts`](../shim/polyfills/buffer.ts)) into its body at build time.
+`@orivon/shim/polyfills/buffer.js`) into its body at build time.
 Measured in a headless Electron 44 tab under five page CSPs (none; the served bundle's own;
 `script-src 'self' 'unsafe-inline'`; nonce-only; nonce plus Trusted Types), this defines `Buffer`
 before the page's first inline `<head>` script, and the page can still assign over, shadow and
@@ -126,7 +126,7 @@ ADR-0017 requires be written down) are in [`routed/README.md`](routed/README.md)
 
 **[`child-host.ts`](child-host.ts) is the one preload whose build needs
 `wrapSandboxedPreloadBody`** (`electron.vite.config.ts`, applied to the child host's preload, the one that bundles shim code; every other preload's output is left as built). It
-alone pulls in `../shim/child-process/child.ts`, whose `stream` import brings in a bundled
+alone pulls in `@orivon/shim/child-process/child.js`, whose `stream` import brings in a bundled
 `readable-stream`, whose own `require('buffer')`/`require('util')` resolve through
 `shimNodeSpecifiers` to the shim's polyfills -- landing a real, unwrapped top-level `Buffer`
 declaration in the bundle, which collides with Electron's own sandboxed preload environment

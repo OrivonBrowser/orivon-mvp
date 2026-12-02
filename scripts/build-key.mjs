@@ -78,7 +78,9 @@ const named = (path) => BUILD_INPUTS.some((input) => path === input || path.star
  * what the configuration loads while it runs, such as the bundle plugins, found from the code so that an import
  * the configuration gains is covered without an edit to BUILD_INPUTS. A file that BUILD_INPUTS names as
  * a folder's content is listed, but its own imports are not followed: scripts/tests/build-key-inputs.test.ts
- * holds those to BUILD_INPUTS.
+ * holds those to BUILD_INPUTS. A file under node_modules is left out: an import by its path (the shim package's
+ * TypeScript, which Node cannot load by name, scripts/shim-package.ts) is a package, and package-lock.json and npm's
+ * record of the installed packages are in the key.
  * Null when the configuration or a file it imports cannot be read, or an import names no file.
  * @param {string} root Repository root.
  * @returns {string[] | null}
@@ -92,7 +94,7 @@ export function configImports (root) {
       for (const match of text.matchAll(RELATIVE_SPECIFIER)) {
         const path = resolveImport(root, from, match[1] ?? '')
         if (path === null) return null
-        if (found.has(path) || path === CONFIG) continue
+        if (path.startsWith('node_modules/') || found.has(path) || path === CONFIG) continue
         found.add(path)
         if (CODE_FILE.test(path) && !named(path)) queue.push(path)
       }

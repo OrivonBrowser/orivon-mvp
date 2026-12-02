@@ -4,7 +4,7 @@
 // and the reasons are in README.md.
 
 import { randomUUID } from 'node:crypto'
-import type { SocketNet } from '../../shim/wasi-p2/addresses.js'
+import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
 import type { BindScope, Datagram, LookupAddress, SendRefusal, TcpServer, TcpSocket, UdpSocket } from '../../contracts/index.js'
 import type { Bind, Dial, DialedSocket, Listen } from '../../broker/broker-contracts.js'
 import { dialTcp, listenTcp, resolveLookup } from '../../broker/adapters/node-adapters.js'

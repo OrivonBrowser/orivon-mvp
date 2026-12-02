@@ -24,7 +24,7 @@ change here that breaks one fails a test that names it. A new or changed capabil
 `net` calls (`CreateBrokerOptions.routeFor`) go through its route instead of the injected dial,
 resolve and T20 check.
 
-**What it must never import.** [`../../shim/`](../../shim/), [`../../loader/`](../../loader/), or
+**What it must never import.** `@orivon/shim`, [`../../loader/`](../../loader/), or
 any renderer code -- see the parent README's "What it must never import".
 
 **Tied to Electron?** No. `web.ts` reaches Electron only through the injected `webContextHost`.
