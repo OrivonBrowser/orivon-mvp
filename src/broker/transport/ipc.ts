@@ -23,6 +23,7 @@ import type { Subsystem, SubsystemContext } from '../../main/registry.js'
 import { createBroker } from '../index.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
 import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
+import { listenSecureTcp } from '../adapters/tls-listen-adapter.js'
 import { dialTls } from '../adapters/tls-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
@@ -406,6 +407,7 @@ export const brokerIpcSubsystem: Subsystem = {
       dialSecure: dialTls,
       bind: bindUdp,
       listen: listenTcp,
+      listenSecure: listenSecureTcp,
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.

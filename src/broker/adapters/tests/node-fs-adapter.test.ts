@@ -279,6 +279,7 @@ describe('the fs capability works end to end for an origin that has never writte
       dialSecure: async () => { throw new Error('not used by this test') },
       bind: async () => { throw new Error('not used by this test') },
       listen: async () => { throw new Error('not used by this test') },
+      listenSecure: async () => { throw new Error('not used by this test') },
       resolve: async () => [],
       resolveLookup: async () => [],
       proxyConfigured: async () => false,

@@ -15,6 +15,8 @@ import type { BrokerEmbedMethods } from './embed-contracts.js'
 import type { BrokerSecretsMethods, Keychain } from './secrets-contracts.js'
 import type { PickedPath } from './grants/picked-path-ledger.js'
 import type { DialSecure, FailableSecureTcpSocket } from './secure-dial-contracts.js'
+import type { Listen } from './listen-contracts.js'
+import type { FailableSecureTcpServer, ListenSecure, TlsListenerReport } from './secure-listen-contracts.js'
 import type {
   BindScope,
   CapabilityKind,
@@ -28,6 +30,7 @@ import type {
   OrivonErrorCode,
   Pattern,
   SecureConnectOptions,
+  SecureListenOptions,
   TcpSocket
 } from '../contracts/index.js'
 
@@ -130,46 +133,11 @@ export interface BoundUdpSocket {
  */
 export type Bind = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope) => Promise<BoundUdpSocket>
 
-/**
- * A listening TCP server's own side of the `Listen` contract below: what
- * `orivon.net.listen` needs beyond the handle bookkeeping `createBroker`
- * supplies once the server is registered.
- *
- * `accept()` IS THE PULL. handle-contracts.md's "TcpServer" section specifies
- * `connections` as a stream created with `highWaterMark: 0` so the broker
- * never pre-accepts a connection the app has not asked for by reading --
- * `../index.ts`'s `listen` calls this exactly once per `ReadableStream`
- * `pull()`, which is exactly once per app `read()`.
- *
- * RESOLVES null ONLY FOR A GRACEFUL END ('closed'/'sessionEnded' --
- * ../handles/handle-contracts.ts's CloseReason), matching `connections`'
- * own `controller.close()`. It REJECTS for an abrupt one ('revoked'/
- * 'aborted'/'failed'): a pending `accept()` is exactly the "promise the app
- * is awaiting on this handle" the "Revocation" section requires to reject,
- * and the generic handle-table cascade (`HandleTable.revoke`) has no
- * reference to this bespoke `ReadableStream`'s own pull promise -- only to
- * `ListenedServer.destroy` below, which is what settles it either way.
- */
-export interface ListenedServer {
-  readonly localAddress: string
-  /** Resolved BEFORE this object exists -- handle-contracts.md SSTcpServer, same rule as UdpSocket's localPort. */
-  readonly localPort: number
-  accept(): Promise<DialedSocket | null>
-  readonly destroy: DestroyResource
-}
-
-/**
- * Opens a TCP listening socket inside `ranges` -- every range already
- * returned by `checkBind` (policy/bind.ts, shared with `Bind` above: its own
- * header has always anticipated this second caller). An implementation MUST
- * NOT listen outside them, and MUST fail with 'limit' rather than widening
- * when every port in them is taken. `scope` is the interface, as for `Bind`
- * above: `'local'` is loopback only, `'network'` every interface.
- *
- * `signal` fires the instant the grant authorising this listen is revoked
- * while the bind is still in flight, exactly as `Dial`'s and `Bind`'s do.
- */
-export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope) => Promise<ListenedServer>
+// `ListenedServer` and `Listen` live in ./listen-contracts.js, re-exported like ./fs-contracts.js's.
+export type { Listen, ListenedServer } from './listen-contracts.js'
+export type {
+  AcceptedSecureDialed, FailableSecureTcpServer, ListenedSecureServer, ListenSecure, SecureListenTls, TlsListenerReport, TlsServerFacts
+} from './secure-listen-contracts.js'
 
 /**
  * T20: true when a proxy applies to `url`, so a net capability must refuse
@@ -183,6 +151,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly dialSecure: DialSecure
   readonly bind: Bind
   readonly listen: Listen
+  /** `orivon.net.listenSecure`'s real TLS listener (ADR-0120) -- ../adapters/tls-listen-adapter.ts's `listenSecureTcp`. */
+  readonly listenSecure: ListenSecure
   readonly resolve: Resolver
   readonly proxyConfigured: ProxyProbe
   /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */
@@ -294,6 +264,8 @@ export interface Broker {
     socketUsageSync(origin: string): SocketUsage
     /** Whether a system proxy applies to a direct dial of `host`:`port` by `origin`'s app (T20); false for a routed app. The loader dials with Node, which never sees the proxy, so it asks. Never throws. */
     reachBypassesProxy(origin: string, host: string, port: number): Promise<boolean>
+    /** The TLS listeners `origin` holds now, for `orivon://report`: port, scope, certificate subject and expiry, handshakes failed and the last error code, never key material (security-model.md T11d). Allocates nothing and never throws. */
+    tlsListenersSync(origin: string): readonly TlsListenerReport[]
   }
   readonly net: {
     /** Returns a `FailableTcpSocket` -- a `TcpSocket` plus one broker-internal
@@ -337,6 +309,12 @@ export interface Broker {
      * server tears down every socket it produced that is still open.
      */
     listen(origin: string, opts: { port: number, scope?: BindScope }): Promise<FailableTcpServer>
+    /**
+     * `listen` serving TLS (ADR-0120): the same grant, scope rule and refusals, the handshake run here on the trusted
+     * side with the app's own certificate (`opts`, already shape-checked at the IPC boundary), and every connection delivered only once its
+     * handshake has completed, carrying what it established. Credentials the runtime cannot load reject `'invalid'`.
+     */
+    listenSecure(origin: string, opts: SecureListenOptions): Promise<FailableSecureTcpServer>
     /** `orivon.net.lookup` (d-0030) -- bounded by the origin's tcp.connect/https.connect/udp.send grants; see capability-api.ts's own OrivonNet.lookup doc for the full spec. */
     lookup(origin: string, opts: { hostname: string }): Promise<readonly LookupAddress[]>
   }

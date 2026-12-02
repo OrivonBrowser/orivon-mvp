@@ -1,12 +1,15 @@
-// `orivon.net.listen`, split out of ./net.ts along Rule 2's seam: a listener
-// produces a STREAM of further handles rather than being one socket itself,
-// unlike `udpBind` (./net-udp.ts). The grant choice they share is in
-// ./net-bind-grant.ts. Takes the broker's own state, like ./net.ts, and holds
-// none.
+// `orivon.net.listen` and `orivon.net.listenSecure`, split out of ./net.ts along
+// Rule 2's seam: a listener produces a STREAM of further handles rather than
+// being one socket itself, unlike `udpBind` (./net-udp.ts). The grant choice
+// they share is in ./net-bind-grant.ts. The two differ in one call, which
+// listener `deps` opens, and in what each accepted connection carries; the
+// grant check, the refusals, the handle and its accounting are one
+// implementation (`openListener`). Takes the broker's own state, like
+// ./net.ts, and holds none.
 
-import type { BindScope } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, SecureListenOptions } from '../../contracts/index.js'
 import type { HandleTable } from '../handles/handles.js'
-import type { FailableTcpServer, FailableTcpSocket, HandleEntry } from '../handles/handle-contracts.js'
+import type { DestroyResource, FailableTcpServer, FailableTcpSocket, HandleEntry } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
@@ -14,7 +17,9 @@ import { checkBind } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
 import { bindGrantFor, requestedScope } from './net-bind-grant.js'
 import type { ListenerRegistry } from './listener-registry.js'
-import type { CreateBrokerOptions, DialedSocket, ListenedServer } from '../broker-contracts.js'
+import type {
+  AcceptedSecureDialed, CreateBrokerOptions, DialedSocket, FailableSecureTcpServer, ListenedSecureServer
+} from '../broker-contracts.js'
 
 export interface ListenOptions {
   readonly deps: CreateBrokerOptions
@@ -28,20 +33,48 @@ export interface ListenOptions {
   readonly toFailableSocket: (key: string, entry: HandleEntry, socketFields: Omit<DialedSocket, 'destroy'>) => FailableTcpSocket
 }
 
-export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket }: ListenOptions): (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableTcpServer> {
+/** What a listener `deps` opened: both `ListenedServer` and `ListenedSecureServer` fit, as `S` is what each connection is. */
+interface OpenedListener<S extends DialedSocket> {
+  readonly localAddress: string
+  readonly localPort: number
+  accept: () => Promise<S | null>
+  readonly destroy: DestroyResource
+}
+
+/** What `openListener` hands back: the handle, whose connections carry `S`'s extra fields (the handshake, for a secure one). */
+type OpenedServer<S extends DialedSocket> = Omit<FailableTcpServer, 'connections'> & {
+  readonly connections: ReadableStream<FailableTcpSocket & Omit<S, keyof DialedSocket>>
+}
+
+export interface Listeners {
+  readonly listen: (origin: string, opts: { port: number, scope?: BindScope }) => Promise<FailableTcpServer>
+  readonly listenSecure: (origin: string, opts: SecureListenOptions) => Promise<FailableSecureTcpServer>
+}
+
+export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, toFailableSocket }: ListenOptions): Listeners {
   /**
    * `checkBind` is shared with `udpBind` (./net-udp.ts) -- its own header has
    * always anticipated a second caller (policy/bind.ts). What differs from
    * `udpBind` is everything downstream of the check: a listener produces a
    * STREAM of further handles rather than being one itself.
+   *
+   * `start` opens the listener (`deps.listen`, or `deps.listenSecure` with the
+   * app's credentials); `track`, when given, registers it somewhere else that
+   * must forget it on every close path, returning the forget.
    */
-  return async function listen (origin, opts) {
+  async function openListener<S extends DialedSocket> (
+    origin: string,
+    opts: { port: number, scope?: BindScope },
+    method: 'net.listen' | 'net.listenSecure',
+    start: (ranges: Parameters<CreateBrokerOptions['listen']>[0], signal: AbortSignal, scope: BindScope) => Promise<OpenedListener<S>>,
+    track?: (listened: OpenedListener<S>, scope: BindScope) => () => void
+  ): Promise<OpenedServer<S>> {
     const key = canonical(origin)
 
     // `scope` picks the grants that may authorise the call (./net-bind-grant.ts)
-    // and the interface `deps.listen` opens: `'local'` is loopback only, and
+    // and the interface `start` opens: `'local'` is loopback only, and
     // only `'network'` reaches other devices.
-    const scope = requestedScope(opts.scope, 'net.listen')
+    const scope = requestedScope(opts.scope, method)
     // A route gives no address others can reach, so a routed app listens on
     // loopback only; its own pages and listeners need nothing more.
     const routed = deps.routeFor?.(key) !== undefined
@@ -49,14 +82,14 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     const { grant: current, ranges } = bindGrantFor(ledger, key, 'tcp.listen', scope, opts.port)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
-      let listened: ListenedServer
+      let listened: OpenedListener<S>
       try {
         // T20, as `udpBind`'s own check (./net-udp.ts).
         if (!routed && await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL)) {
           throw fail('denied', 'a system proxy is configured; tcp.listen refuses to bypass it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
-        listened = await deps.listen(ranges, signal, scope)
+        listened = await start(ranges, signal, scope)
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -72,19 +105,20 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       // Forgotten from the resource's own teardown, which every close path
       // reaches (`close`, a revoked or narrowed grant, `fail`), so no path
       // can leave a port registered that nothing holds.
-      let forgetPort = (): void => {}
+      const forgets: Array<() => void> = []
       const entry = handleTable.acquire({
         origin: key,
         kind: 'tcpServer',
         authorisedBy: { by: 'grant', grantId: current.id },
         destroy: async (reason) => {
-          forgetPort()
+          for (const forget of forgets) forget()
           await listened.destroy(reason)
         },
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkBind(patterns, listened.localPort).allowed
       })
-      forgetPort = listeners.add(key, listened.localPort)
+      forgets.push(listeners.add(key, listened.localPort))
+      if (track !== undefined) forgets.push(track(listened, scope))
 
       // `highWaterMark: 0`: handle-contracts.md's "TcpServer" section --
       // "the broker never pre-accepts a connection the app has not asked for
@@ -92,13 +126,13 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       // streams call `pull()` on demand once a reader's `read()` finds the
       // internal queue empty, which is exactly once per app read at hwm 0 --
       // no explicit queuing strategy needed for a one-item-per-pull stream.
-      const connections = new ReadableStream<FailableTcpSocket>({
+      const connections = new ReadableStream<FailableTcpSocket & Omit<S, keyof DialedSocket>>({
         async pull (controller) {
           // One pull must end with an enqueue, a close or an error: the accept
           // pump keeps a single read pending and a stream never calls pull()
           // again for a read it has already been asked to serve.
           for (;;) {
-            let accepted: DialedSocket | null
+            let accepted: S | null
             try {
               accepted = await listened.accept()
             } catch (error) {
@@ -123,7 +157,10 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
                 destroy,
                 socketLimit: socketAllowance(key)
               })
-              controller.enqueue(toFailableSocket(key, childEntry, socketFields))
+              // `toFailableSocket` spreads the fields it is given, so what a
+              // secure connection carries beyond a plain one's (its handshake)
+              // rides along: `Omit<S, ...>` says so for the types, which cannot.
+              controller.enqueue(toFailableSocket(key, childEntry, socketFields as Omit<DialedSocket, 'destroy'>) as FailableTcpSocket & Omit<S, keyof DialedSocket>)
               return
             } catch {
               // The server's own grant was revoked, or this origin's socket
@@ -149,5 +186,17 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         onUnlink: (listener) => { handleTable.onUnlink(key, entry.id, listener) }
       }
     })
+  }
+
+  return {
+    listen: async (origin, opts) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope) => await deps.listen(ranges, signal, scope)),
+    // The credentials ride only in this closure: held by the TLS context `deps.listenSecure` builds from them, and by nothing here.
+    listenSecure: async (origin, { port, scope, ...tls }) => await openListener<AcceptedSecureDialed>(
+      origin,
+      scope === undefined ? { port } : { port, scope },
+      'net.listenSecure',
+      async (ranges, signal, bindScope) => await deps.listenSecure(ranges, signal, bindScope, tls),
+      (listened, bindScope) => listeners.addSecure(canonical(origin), { port: listened.localPort, scope: bindScope, facts: (listened as ListenedSecureServer).facts })
+    ) as FailableSecureTcpServer
   }
 }
