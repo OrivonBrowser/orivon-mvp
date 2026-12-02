@@ -76,7 +76,7 @@ it('[app:first-visit-page-reads-ahead-of-the-download] serves the page\'s many m
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
 
-      const ready = await waitFor(async () => await pageValue(running, `${origin}/`, 'typeof process !== "undefined" && document.body?.dataset.app === "ready"') === true, 90_000, 50)
+      const ready = await waitFor(async () => await pageValue(running, `${origin}/`, 'typeof process !== "undefined" && document.body?.dataset.app === "ready"') === true, 90_000)
       const waiting = timesAsked().filter((times) => times === 0).length
       check('the app\'s page ran with every module', ready)
       check(`the page was ready while more than a third of the large files' blocks were still not asked for (${String(waiting)} of ${String(largeBlocks.length)})`, ready && waiting > largeBlocks.length / 3)

@@ -46,6 +46,14 @@ fonts, WebAssembly, a program over 1 MiB) is none of these.
 The result does not depend on the order: `fetchBundle` returns the entries as the manifest lists them,
 and the tree sorts its leaves. The entry alone costs one round trip before the parallel reads begin.
 
+**A first visit's download gives way to the page it runs beside** (`../first-visit.ts`). For an app the verifier serves
+it marks each request `x-orivon-priority: background`, which the verifier answers behind the page's own reads
+([`../../protocols/resolution/README.md`](../../protocols/resolution/README.md)), and it asks for two files at once
+(`BESIDE_PAGE_CONCURRENCY`) rather than `FETCH_CONCURRENCY`: Chromium keeps six connections to one host for the
+browser's own requests, the page's live-served files among them, and a large file holds one for as long as it takes, so
+four large files left the page two. An ordinary host is downloaded from as always, and no mark is sent to it. The
+report's `the download of ... beside its page took` line says how long each took.
+
 **[`bundle.ts`](bundle.ts) owns one concern**: `(fetch, hintedUrl)` in, a validated bundle out.
 TOFU versus `decideUpdate()` is `../index.ts`'s job, and persistence is
 [`../cache/install.ts`](../cache/install.ts)'s.
