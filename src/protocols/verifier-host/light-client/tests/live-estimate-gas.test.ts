@@ -4,6 +4,7 @@ import type { Hex } from 'viem'
 import { DEFAULT_ENDPOINTS } from '../../../../main/verifier/endpoints.js'
 import { allowlisted } from '../../egress.js'
 import { answerEthRpc } from '../../eth-rpc.js'
+import { failedInTheCall } from '../../least-gas.js'
 import type { EthSource } from '../../eth-rpc.js'
 import { startHeliosLightClient } from '../light-client.js'
 import type { LightClient } from '../../service.js'
@@ -139,6 +140,19 @@ describe.skipIf(!LIVE)('eth_estimateGas through the light client, live', () => {
     const balance = encodeFunctionData({ abi: erc20, functionName: 'balanceOf', args: [owner] })
     const data = encodeFunctionData({ abi: multicall, functionName: 'aggregate3', args: [[0, 1, 2, 3].map(() => ({ target: USDC, allowFailure: false, callData: balance }))] })
     await compare('multicall3-balances', { from: owner, to: MULTICALL3, data })
+  }, 240_000)
+
+  it('answers a call that fails at every limit as reverted, and tells a halt for lack of gas, which a larger limit cures, from it', async () => {
+    const broke = '0x000000000000000000000000000000000000dEaD'
+    const transfer = encodeFunctionData({ abi: erc20, functionName: 'transfer', args: [broke, 10n ** 18n] })
+    expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_estimateGas', params: [{ from: broke, to: USDC, data: transfer }, 'latest'] }, source)).toMatchObject({ ok: false, failure: 'reverted' })
+    // Helios's own words for a call that runs out of gas, and for a limit under the cost of the transaction: the host reads both as the call failing, so the search goes on to a limit that runs.
+    const from = await holder()
+    const small = encodeFunctionData({ abi: erc20, functionName: 'transfer', args: [broke, 1n] })
+    const short = await client.provider.request({ method: 'eth_call', params: [{ from, to: USDC, data: small, gas: '0x6000' }, 'latest'] }).then(() => undefined, (error: unknown) => error)
+    expect(failedInTheCall(short), String(short)).toBe(true)
+    const under = await client.provider.request({ method: 'eth_call', params: [{ from, to: USDC, data: small, gas: '0x5300' }, 'latest'] }).then(() => undefined, (error: unknown) => error)
+    expect(failedInTheCall(under), String(under)).toBe(true)
   }, 240_000)
 
   it('answers a plain transfer with 21,000 in one try', async () => {

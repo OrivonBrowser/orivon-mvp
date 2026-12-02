@@ -134,7 +134,10 @@ describe('what is the call failing, and what is not', () => {
     ['a revert as Helios words it, with a reason', new Error('execution reverted: Insufficient balance')],
     ['a halt as Helios words it', new Error('execution reverted: execution halted')],
     ['a revert that a wrapper prefixes', new Error('Error: execution reverted: 08c379a0')],
-    ['a revert that a wrapper caused', Object.assign(new Error('the call failed'), { cause: new Error('execution reverted: execution halted') })]
+    ['a revert that a wrapper caused', Object.assign(new Error('the call failed'), { cause: new Error('execution reverted: execution halted') })],
+    ['a limit below the cost of the transaction as Helios\'s EVM words it', new Error('Error: evm error: "generic: transaction validation error: call gas cost (21356) exceeds the gas limit (21248)"')],
+    ['a limit below the data floor as Helios\'s EVM words it', new Error('evm error: "generic: transaction validation error: gas floor (21400) exceeds the gas limit (21248)"')],
+    ['a limit below the cost of the transaction as a node words it', Object.assign(new Error('intrinsic gas too low'), { code: -32000 })]
   ])('%s is the call failing', (_name, error) => { expect(failedInTheCall(error)).toBe(true) })
 
   it.each([

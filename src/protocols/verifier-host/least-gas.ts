@@ -37,12 +37,14 @@ export type LeastGas =
 
 /** What a run that did not succeed says when it failed inside the call, as the light client says it: a revert's code or its own words, which a halt for lack of gas shares. */
 const REVERT_WORDS = /^(?:Error: )?execution reverted/i
+/** A limit below what a transaction costs before it runs anything, which the light client's EVM refuses as it would run it (its own words) and a node refuses as `intrinsic gas too low`: more gas cures it. */
+const BELOW_INTRINSIC = /(?:call gas cost|gas floor) \(\d+\) exceeds the gas limit|intrinsic gas too low/i
 
 /** Whether `error` is the call itself failing, at the gas it was given, and not the means of running it. */
 export function failedInTheCall (error: unknown): boolean {
   const chain = causes(error)
   if (chain.some((link) => link instanceof ResolutionError)) return false
-  return revertData(error) !== undefined || chain.some((link) => (link as { code?: unknown } | null)?.code === 3 || (link instanceof Error && REVERT_WORDS.test(link.message)))
+  return revertData(error) !== undefined || chain.some((link) => (link as { code?: unknown } | null)?.code === 3 || (link instanceof Error && (REVERT_WORDS.test(link.message) || BELOW_INTRINSIC.test(link.message))))
 }
 
 /**
