@@ -147,6 +147,7 @@ async function dispatch (
     case 'net.connectSecure':
     case 'net.udpBind':
     case 'net.listen':
+    case 'net.listenSecure':
     case 'net.close':
     case 'net.setNoDelay':
     case 'net.setKeepAlive':

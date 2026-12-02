@@ -56,7 +56,8 @@ export function stubBroker (
     connectSecure: (origin: string, opts: SecureConnectOptions) => Promise<FailableTcpSocket | FailableSecureTcpSocket>
     udpBind: (origin: string, opts: { port: number }) => Promise<FailableUdpSocket>
     listen: (origin: string, opts: { port: number }) => Promise<FailableTcpServer>
-    listenSecure: (origin: string, opts: SecureListenOptions) => Promise<FailableSecureTcpServer>
+    /** A plain `FailableTcpServer` is accepted, so a test about the control channel need not build a secure one: nothing here reads its connections. */
+    listenSecure: (origin: string, opts: SecureListenOptions) => Promise<FailableTcpServer | FailableSecureTcpServer>
     /** SYNCHRONOUS, like `socketAllowanceSync`: `Broker.app.tlsListenersSync` has no CONTROL_CHANNEL method (diagnostics' own call), but the stub satisfies `Broker`'s shape. */
     tlsListenersSync: Broker['app']['tlsListenersSync']
     lookup: (origin: string, opts: { hostname: string }) => Promise<readonly LookupAddress[]>
@@ -167,7 +168,7 @@ export function stubBroker (
       },
       listenSecure: async (origin, opts) => {
         calls.push({ method: 'net.listenSecure', origin, args: opts })
-        return await (overrides.listenSecure?.(origin, opts) ?? notStubbed())
+        return (await (overrides.listenSecure?.(origin, opts) ?? notStubbed())) as FailableSecureTcpServer
       },
       // Satisfies `Broker`; exercised by whichever suite drives net.lookup
       // through `overrides.lookup` -- unused elsewhere the same way udpBind
