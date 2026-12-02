@@ -77,22 +77,18 @@ it('[app:ethereum-single-file-dapp-runs-connected] a dApp that is one file of in
     'the inline listener heard the connection begin': await waitFor(async () => (await shown(view, 'events')).toLowerCase() === `accountsChanged ["${ADDRESS}"]`.toLowerCase())
   }).toEqual({ 'the inline handler reached the wallet': true, 'the inline listener heard the connection begin': true })
 
-  // Reloaded while connected, twice: the same inline script asks again and is told the account with no question, and the blob: script runs. Each route is read on its own, so a
-  // document that stops one names it.
-  for (let round = 0; round < 2; round += 1) {
+  // Reloaded while connected, twice: the same inline script asks again and is told the account with no question, and the blob: script runs. Then an inline handler of the reloaded
+  // document reaches the wallet, and the inline listener hears the connection end. Every route is read before any is judged, so a document that stops some names each of them.
+  const worked: Record<string, boolean> = {}
+  for (let round = 1; round <= 2; round += 1) {
     await view.reload()
-    expect({
-      'the inline script asked the wallet': await waitFor(async () => await connected(view)),
-      'the blob: script ran': await waitFor(async () => await shown(view, 'blob') === 'ran')
-    }).toEqual({ 'the inline script asked the wallet': true, 'the blob: script ran': true })
+    worked[`reload ${String(round)}: the inline script asked the wallet`] = await waitFor(async () => await connected(view))
+    worked[`reload ${String(round)}: the blob: script ran`] = await waitFor(async () => await shown(view, 'blob') === 'ran')
   }
-
-  // An inline handler on the reloaded document reaches the wallet, and the inline listener hears the connection end.
   await view.click('#revoke')
-  expect({
-    'the inline handler reached the wallet': await waitFor(async () => await shown(view, 'revoked') === 'yes'),
-    'the inline listener heard the connection end': await waitFor(async () => await shown(view, 'events') === 'accountsChanged []')
-  }).toEqual({ 'the inline handler reached the wallet': true, 'the inline listener heard the connection end': true })
+  worked['the inline handler reached the wallet'] = await waitFor(async () => await shown(view, 'revoked') === 'yes')
+  worked['the inline listener heard the connection end'] = await waitFor(async () => await shown(view, 'events') === 'accountsChanged []')
+  expect(Object.entries(worked).filter(([, ran]) => !ran).map(([route]) => route), 'the routes the reloaded document stopped').toEqual([])
 
   expect(thrown).toEqual([])
   expect(await questionGone(app)).toBe(true)
