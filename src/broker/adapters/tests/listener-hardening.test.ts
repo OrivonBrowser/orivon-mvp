@@ -127,13 +127,21 @@ describe('a listener holds its credentials only in the TLS context built from th
 })
 
 describe('closing a listener whose server failed still closes its port', () => {
-  const failServer = (index: number): void => { (made.net[index] as NetServer).emit('error', Object.assign(new Error('accept failed'), { code: 'EMFILE' })) }
+  // A port another test holds makes the adapter bind again with a new server, so the one to fail is the one on the listener's port.
+  const failServer = (port: number): void => {
+    const bound = made.net.find((one) => {
+      const at = (one as NetServer).address()
+      return typeof at === 'object' && at !== null && at.port === port
+    }) as NetServer | undefined
+    if (bound === undefined) throw new Error(`no server holds port ${String(port)}`)
+    bound.emit('error', Object.assign(new Error('accept failed'), { code: 'EMFILE' }))
+  }
 
   it('a plain listener: the port stops listening on destroy, though its own failure had already ended its queue', async () => {
     const listener = await listenTcp(RANGE, never, 'local')
     opened.push(listener)
     const pending = listener.accept()
-    failServer(0)
+    failServer(listener.localPort)
     await expect(pending).rejects.toMatchObject({ code: 'internal' })
     expect(await refused(listener.localPort), 'a failed server is still listening until it is closed').toBe(false)
 
@@ -146,7 +154,7 @@ describe('closing a listener whose server failed still closes its port', () => {
     const listener = await createListenSecure()(RANGE, never, 'local', { cert: server.leafCert, key: server.leafKey })
     opened.push(listener)
     const pending = listener.accept()
-    failServer(0)
+    failServer(listener.localPort)
     await expect(pending).rejects.toMatchObject({ code: 'internal' })
     await delay(20)
     expect(await refused(listener.localPort)).toBe(false)
