@@ -1,0 +1,5 @@
+# `src/broker/adapters/`: why the code has its shape
+
+This holds why the code here has the shape it has, and is read only when changing a decision made here. [`README.md`](README.md) is the map.
+
+**A TLS listener hands each raw connection to one `tls.Server` that never listens (`tls-listen-adapter.ts`).** `emit('connection')` makes Node run its own server logic, client-certificate verification included, which a hand-built `TLSSocket` would skip. `tls.Server` ignores a `secureContext` option, so the credentials are parsed once, at listen time, into that one server. Node's handshake timeout restarts on every byte, so each attempt also has an absolute timer. `resetAndDestroy()` throws on a TLS socket, whose handle is the TLS layer: the RST goes through the raw socket, and the TLS socket is destroyed after it has closed, since destroying both in one turn crashed the process natively. `attemptOf` finds a TLS socket's raw one by `_parent`, a private field, because `tlsClientError` after a hang-up leaves no address to match on; if Node renames it, an unattributed failure is still counted and the attempt's own timer frees its slot.

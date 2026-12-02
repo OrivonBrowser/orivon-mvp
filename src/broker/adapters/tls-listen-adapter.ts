@@ -16,6 +16,7 @@
 // 'secureConnection' or a 'tlsClientError', each carrying the TLS socket;
 // `attemptOf` finds the raw connection and its record from it. A failure, or
 // the deadline, resets the raw connection and the app never hears of it.
+// DESIGN.md says why it is shaped so.
 
 import { X509Certificate } from 'node:crypto'
 import { Socket } from 'node:net'
@@ -36,8 +37,9 @@ import { errnoOf, fail } from '../errors.js'
  * How many handshakes one listener runs at once. The handshake's cryptography
  * runs on the broker's own thread, so an unbounded number would let one app
  * on a `network` listener freeze every tab (security-model.md T11d); the rest
- * wait raw, inside the queue bound. PROVISIONAL: AI-chosen, awaiting owner
- * confirmation -- `docs/decisions/decision-log.md`, ADR-0120.
+ * wait raw, inside the queue bound. PROVISIONAL (ADR-0120): a guess at what
+ * the main thread absorbs, which timing a flood of real handshakes on a
+ * `network` listener would settle.
  */
 export const MAX_HANDSHAKES_IN_PROGRESS = 16
 

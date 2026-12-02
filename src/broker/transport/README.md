@@ -107,7 +107,7 @@ and the debt are bounded. Still open under A38: a burst of path calls can starve
 
 **An unknown `net.connectSecure` option is refused, not dropped**
 ([`secure-connect-params.ts`](secure-connect-params.ts)): an option an app believes it set must
-never be silently ignored.
+never be silently ignored, and `net.listenSecure`'s are checked beside them (`secure-listen-params.ts`, the same caps).
 
 ### The unlink hook: why teardown does not wait for `closed`
 
