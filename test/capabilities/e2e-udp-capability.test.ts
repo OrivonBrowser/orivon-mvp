@@ -48,6 +48,7 @@ import { HOST, STATIC_PORT } from '../apps/fixture/config.mjs'
 import { createBroker } from '../../src/broker/index.js'
 import type { BrokerFs, CreateBrokerOptions, Keychain } from '../../src/broker/broker-contracts.js'
 import { dialTcp, listenTcp, resolveHost, resolveLookup } from '../../src/broker/adapters/node-adapters.js'
+import { listenSecureTcp } from '../../src/broker/adapters/tls-listen-adapter.js'
 import { dialTls } from '../../src/broker/adapters/tls-adapter.js'
 import { bindUdp } from '../../src/broker/adapters/udp-adapter.js'
 import { installDevGrantHook } from '../../src/main/dev/dev-grant.js'
@@ -219,6 +220,7 @@ it('Phase 2: the real broker binds a real UDP socket, round-trips a datagram, an
       dialSecure: dialTls,
       bind: bindUdp,
       listen: listenTcp,
+      listenSecure: listenSecureTcp,
       resolve: resolveHost,
       resolveLookup,
       proxyConfigured: async () => false,

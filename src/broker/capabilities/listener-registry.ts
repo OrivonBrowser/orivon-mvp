@@ -2,7 +2,20 @@
 // pattern (ADR-0047) can be answered synchronously. `net.ts` registers a
 // listener when `orivon.net.listen` succeeds and drops it from the
 // resource's own teardown, which every close path reaches: the app's
-// `close`, a revoked or narrowed grant, and a listener that failed.
+// `close`, a revoked or narrowed grant, and a listener that failed. A
+// `listenSecure` listener is also listed here with a reader of its facts, for
+// `orivon://report`.
+
+import type { BindScope } from '../../contracts/index.js'
+import { isolationKeyFromUrl } from '../policy/origin.js'
+import type { TlsListenerReport, TlsServerFacts } from '../secure-listen-contracts.js'
+
+/** A TLS listener as the registry keeps it: its facts are read each time the report asks, never copied. */
+export interface SecureListenerEntry {
+  readonly port: number
+  readonly scope: BindScope
+  readonly facts: () => TlsServerFacts
+}
 
 /** Built once by ../index.ts and handed to both `net.ts` (writes) and `embed.ts` (reads). */
 export interface ListenerRegistry {
@@ -15,6 +28,10 @@ export interface ListenerRegistry {
    * (ADR-0047). A listener that throws is skipped. Returns the unsubscribe.
    */
   readonly onLastForgotten: (listener: (origin: string, port: number) => void) => () => void
+  /** Lists a TLS listener of `origin` (already canonical) for the report; the returned function forgets it, and is safe to call twice. */
+  readonly addSecure: (origin: string, entry: SecureListenerEntry) => () => void
+  /** The TLS listeners `origin` holds now, facts read live. Never throws: a string that is not an origin holds none. */
+  readonly secureOf: (origin: string) => readonly TlsListenerReport[]
 }
 
 export function createListenerRegistry (): ListenerRegistry {
@@ -23,6 +40,7 @@ export function createListenerRegistry (): ListenerRegistry {
   const ports = new Map<string, Map<number, number>>()
 
   const subscribers = new Set<(origin: string, port: number) => void>()
+  const secure = new Map<string, Set<SecureListenerEntry>>()
 
   function announce (origin: string, port: number): void {
     for (const listener of [...subscribers]) {
@@ -53,8 +71,25 @@ export function createListenerRegistry (): ListenerRegistry {
     }
   }
 
+  function addSecure (origin: string, entry: SecureListenerEntry): () => void {
+    const entries = secure.get(origin) ?? new Set<SecureListenerEntry>()
+    secure.set(origin, entries)
+    entries.add(entry)
+    return () => {
+      entries.delete(entry)
+      if (entries.size === 0 && secure.get(origin) === entries) secure.delete(origin)
+    }
+  }
+
+  function secureOf (origin: string): readonly TlsListenerReport[] {
+    const entries = secure.get(isolationKeyFromUrl(origin) ?? origin)
+    return entries === undefined ? [] : [...entries].map((entry) => ({ port: entry.port, scope: entry.scope, ...entry.facts() }))
+  }
+
   return {
     add,
+    addSecure,
+    secureOf,
     holds: (origin, port) => ports.get(origin)?.has(port) === true,
     onLastForgotten: (listener) => {
       subscribers.add(listener)

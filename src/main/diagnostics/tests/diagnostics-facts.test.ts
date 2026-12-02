@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildDiagnostics, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
 import { NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
-import { appSocketReadings, budgetChangeReadings, meteredReadings, REPORTED_APPS, REPORTED_METERED } from '../metered-readings.js'
+import { appSocketReadings, budgetChangeReadings, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_TLS_LISTENERS, tlsListenerReadings } from '../metered-readings.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { CRASH, FACTS, STARTUP } from './report-fixtures.js'
@@ -13,7 +13,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'settings', 'ownServers', 'logReads', 'ipfsReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'aiAgent', 'tlsListeners', 'settings', 'ownServers', 'logReads', 'ipfsReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -558,6 +558,39 @@ describe('meteredReadings', () => {
     const facts = { ...FACTS, browser: { ...FACTS.browser, metered: meteredReadings([{ ...reading, kind: 'integration' as const, used: 4_200_000, budget: NO_DAILY_LIMIT }]) } }
     expect(buildDiagnostics(facts).browser.metered).toEqual([{ kind: 'integration', code: 'METER_0_1', group: 'spend', used: 4_200_000, budget: 'no limit', refused: 0 }])
     expect(JSON.stringify(buildDiagnostics(facts).browser.metered)).toContain('"budget":"no limit"')
+  })
+})
+
+describe('tlsListenerReadings', () => {
+  const LISTENER = { port: 8443, scope: 'network' as const, subject: 'CN=app.example', validTo: 'Dec  1 00:00:00 2027 GMT', handshakesFailed: 2, lastErrorCode: 'ERR_SSL_HTTP_REQUEST' }
+
+  it('states each listener\'s port, scope, certificate subject and expiry, failed handshakes and last error code', () => {
+    expect(tlsListenerReadings([LISTENER])).toEqual([LISTENER])
+  })
+
+  it('says "not read yet" for the certificate of a pfx bundle before a handshake has read it, and "none" for no failure', () => {
+    expect(tlsListenerReadings([{ port: 8443, scope: 'local', handshakesFailed: 0 }])).toEqual([
+      { port: 8443, scope: 'local', subject: 'not read yet', validTo: 'not read yet', handshakesFailed: 0, lastErrorCode: 'none' }
+    ])
+  })
+
+  it('lists the listeners with the most failures first, and at most the first few', () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({ ...LISTENER, port: 9000 + index, handshakesFailed: index }))
+    const listed = tlsListenerReadings(many)
+    expect(listed).toHaveLength(REPORTED_TLS_LISTENERS)
+    expect(listed.map((reading) => reading.handshakesFailed)).toEqual([11, 10, 9, 8, 7, 6, 5, 4])
+  })
+
+  it('keeps only the named fields: a key, a passphrase or a certificate on the input cannot reach the report', () => {
+    const [reading] = tlsListenerReadings([{ ...LISTENER, key: 'PRIVATE KEY', passphrase: 'pw', cert: '-----BEGIN CERTIFICATE-----' } as never])
+    expect(Object.keys(reading ?? {})).toEqual(['port', 'scope', 'subject', 'validTo', 'handshakesFailed', 'lastErrorCode'])
+  })
+
+  it('cuts the subject to one short printable line, and an error code that is not a code to "other"', () => {
+    const [reading] = tlsListenerReadings([{ ...LISTENER, subject: `CN=${'a'.repeat(500)}\nO=b\u0000`, lastErrorCode: 'free text, not a code' }])
+    expect(reading?.subject.length).toBeLessThanOrEqual(120)
+    expect(reading?.subject).not.toMatch(/[^\x20-\x7e]/)
+    expect(reading?.lastErrorCode).toBe('other')
   })
 })
 

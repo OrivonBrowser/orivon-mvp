@@ -22,7 +22,7 @@ import { BUILD_COMMIT } from './build-commit.js'
 import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
 import { promptApiReading } from './prompt-api-hook.js'
 import { buildDiagnostics, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
-import { appSocketReadings, budgetChangeReadings, meteredReadings } from './metered-readings.js'
+import { appSocketReadings, budgetChangeReadings, meteredReadings, tlsListenerReadings } from './metered-readings.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { currentChannel, diagnostics, mainStalls } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
@@ -94,6 +94,16 @@ function readBudgetChanges (broker: SubsystemContext['broker']): ReturnType<type
   }
 }
 
+/** The TLS listeners every app holds, or none: read as `readAppSockets` is, from the broker's own report of them. */
+function readTlsListeners (broker: SubsystemContext['broker']): ReturnType<typeof tlsListenerReadings> {
+  if (broker === undefined) return []
+  try {
+    return tlsListenerReadings(broker.app.registeredOriginsSync().flatMap((origin) => broker.app.tlsListenersSync(origin)))
+  } catch {
+    return []
+  }
+}
+
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
   await refreshAgentReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
@@ -142,6 +152,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       budgetChanges: readBudgetChanges(broker),
       siteLimits: siteLimitReading(),
       aiAgent: agentReading(),
+      tlsListeners: readTlsListeners(broker),
       settings: reportedSettings((key) => services.settings.get(key)),
       ownServers: reportedOwnServers((key) => services.settings.get(key)),
       logReads: logReadReading(),

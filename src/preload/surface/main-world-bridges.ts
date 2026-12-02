@@ -20,7 +20,7 @@
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { StreamSource } from './main-world-code-stream.js'
 import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
-import type { BindScope, CapabilityRequest, InstallOutcome, InstallRequest, InstalledPackage, SecureConnectOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, CapabilityRequest, InstallOutcome, InstallRequest, InstalledPackage, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { MarkResult } from '../../contracts/mark.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
@@ -230,8 +230,8 @@ export interface MainWorldSocketBridge {
   readonly close: () => Promise<void>
   readonly setNoDelay: (on: boolean) => Promise<void>
   readonly setKeepAlive: (on: boolean, initialDelayMs?: number) => Promise<void>
-  /** A `net.connectSecure` socket's handshake facts, plain data from the broker's reply; absent on every other socket. */
-  readonly tls?: SecureHandshake
+  /** A `net.connectSecure` socket's handshake facts, or a `net.listenSecure` connection's (which also carry `servername`): plain data from the broker, absent on every other socket. */
+  readonly tls?: SecureHandshake | AcceptedHandshake
 }
 
 /**
@@ -313,6 +313,8 @@ export interface MainWorldBridge {
   netConnectSecure: (opts: Omit<SecureConnectOptions, 'signal'>, onAbandon?: (listener: () => void) => void) => Promise<MainWorldSocketBridge>
   netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
+  /** net.listenSecure's own closure -- resolves to netListen's bridge shape, each connection's bridge carrying its `tls`. The options, key material included, cross once, here, and the broker validates them. */
+  netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   /** `orivon.use`: the answer of `use.request`, one entry per code asked. `installOrivon` builds the handles; nothing in the answer is trusted until it has checked the names. */
   useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<MainWorldCodeSpec | null>>
   /** One function of one granted code (`use.call`); `onAbandon` registers the page's withdrawal, which sends `use.cancel`. */

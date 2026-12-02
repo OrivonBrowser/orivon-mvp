@@ -7,12 +7,12 @@
 // this one. Re-exported from there so no existing import site needed to
 // change.
 
-import type { Broker, FailableSecureTcpSocket, RawFileStat } from '../../broker-contracts.js'
+import type { Broker, FailableSecureTcpServer, FailableSecureTcpSocket, RawFileStat } from '../../broker-contracts.js'
 import type { BrokerUseMethods } from '../../use-contracts.js'
 import { LIMITS } from '../../../contracts/index.js'
 import type { CapabilityKind } from '../../../contracts/index.js'
 import { fail } from '../../errors.js'
-import type { ConnectOptions, Grant, LookupAddress, Manifest, SecureConnectOptions } from '../../../contracts/index.js'
+import type { ConnectOptions, Grant, LookupAddress, Manifest, SecureConnectOptions, SecureListenOptions } from '../../../contracts/index.js'
 import type { FailableDirectoryHandle, FailableFileHandle, FailableTcpServer, FailableTcpSocket, FailableUdpSocket } from '../../handles/handle-contracts.js'
 
 /** A recorded dial without its cancel signal, which every dial carries and no assertion on the other options cares about. */
@@ -91,6 +91,10 @@ export function stubBroker (
     connectSecure: (origin: string, opts: SecureConnectOptions) => Promise<FailableTcpSocket | FailableSecureTcpSocket>
     udpBind: (origin: string, opts: { port: number }) => Promise<FailableUdpSocket>
     listen: (origin: string, opts: { port: number }) => Promise<FailableTcpServer>
+    /** A plain `FailableTcpServer` is accepted, so a test about the control channel need not build a secure one: nothing here reads its connections. */
+    listenSecure: (origin: string, opts: SecureListenOptions) => Promise<FailableTcpServer | FailableSecureTcpServer>
+    /** SYNCHRONOUS, like `socketAllowanceSync`: `Broker.app.tlsListenersSync` has no CONTROL_CHANNEL method (diagnostics' own call), but the stub satisfies `Broker`'s shape. */
+    tlsListenersSync: Broker['app']['tlsListenersSync']
     lookup: (origin: string, opts: { hostname: string }) => Promise<readonly LookupAddress[]>
     readFile: (origin: string, path: string) => Promise<Uint8Array>
     writeFile: (origin: string, path: string, data: Uint8Array) => Promise<void>
@@ -167,6 +171,7 @@ export function stubBroker (
         return overrides.heldSync?.(origin, capability) ?? false
       },
       grantedPatternsSync: () => undefined,
+      tlsListenersSync: (origin) => overrides.tlsListenersSync?.(origin) ?? [],
       socketAllowanceSync: (origin) => {
         calls.push({ method: 'app.socketAllowanceSync', origin, args: undefined })
         return overrides.socketAllowanceSync?.(origin) ?? LIMITS.defaultConcurrentSockets
@@ -205,6 +210,10 @@ export function stubBroker (
       listen: async (origin, opts) => {
         calls.push({ method: 'net.listen', origin, args: opts })
         return await (overrides.listen?.(origin, opts) ?? notStubbed())
+      },
+      listenSecure: async (origin, opts) => {
+        calls.push({ method: 'net.listenSecure', origin, args: opts })
+        return (await (overrides.listenSecure?.(origin, opts) ?? notStubbed())) as FailableSecureTcpServer
       },
       // Satisfies `Broker`; exercised by whichever suite drives net.lookup
       // through `overrides.lookup` -- unused elsewhere the same way udpBind

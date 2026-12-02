@@ -137,6 +137,63 @@ describe('createServerRelay -- delivering an accepted connection', () => {
   })
 })
 
+describe('createServerRelay -- a TLS listener\'s connection carries what its handshake established', () => {
+  const CERT = {
+    subject: { CN: 'client.example' },
+    issuer: { CN: 'client.example' },
+    valid_from: 'Sep 23 00:00:00 2026 GMT',
+    valid_to: 'Sep 23 00:00:00 2027 GMT',
+    serialNumber: '01',
+    fingerprint: 'AA',
+    fingerprint256: 'BB',
+    raw: new Uint8Array([48, 1, 2])
+  }
+
+  async function deliver (socket: ReturnType<typeof fakeTcpSocket>['socket']): Promise<AcceptedMessage> {
+    const fake = fakeTcpServer()
+    const port = fakePort()
+    createServerRelay({ origin: ORIGIN, server: fake.server, port, transport: fakeMultiTransport(), readWindowBytes: 1_000, writeWindowBytes: 1_000 })
+    port.emit(credit(1))
+    await tick()
+    fake.acceptOne(socket)
+    await tick()
+    return accepted(port.sent)[0]!
+  }
+
+  it('sets the handshake on the message, the socket\'s own fields picked and nothing else', async () => {
+    const socket = Object.assign(fakeTcpSocket().socket, { authorized: true, alpnProtocol: 'h2' as const, peerCertificate: CERT, servername: 'app.example' })
+
+    const message = await deliver(socket)
+
+    expect(message.handshake).toEqual({ authorized: true, alpnProtocol: 'h2', peerCertificate: CERT, servername: 'app.example' })
+    expect(Object.keys(message.handshake!)).not.toContain('readable')
+  })
+
+  it('carries the authorization error only when there is one, and false for an ALPN or SNI that was not negotiated', async () => {
+    const socket = Object.assign(fakeTcpSocket().socket, {
+      authorized: false, authorizationError: 'DEPTH_ZERO_SELF_SIGNED_CERT', alpnProtocol: false as const, peerCertificate: null, servername: false as const
+    })
+
+    const message = await deliver(socket)
+
+    expect(message.handshake).toEqual({ authorized: false, authorizationError: 'DEPTH_ZERO_SELF_SIGNED_CERT', alpnProtocol: false, peerCertificate: null, servername: false })
+  })
+
+  it('sends a message structured clone accepts, since a port\'s postMessage clones it', async () => {
+    const socket = Object.assign(fakeTcpSocket().socket, { authorized: true, alpnProtocol: false as const, peerCertificate: CERT, servername: false as const })
+
+    const message = await deliver(socket)
+
+    expect(() => structuredClone(message)).not.toThrow()
+  })
+
+  it('leaves a plain listener\'s message with no handshake key at all', async () => {
+    const message = await deliver(fakeTcpSocket().socket)
+
+    expect('handshake' in message).toBe(false)
+  })
+})
+
 describe('createServerRelay -- teardown', () => {
   it('registers the server under (origin, id) at construction, and removes it on stop()', () => {
     const fake = fakeTcpServer()

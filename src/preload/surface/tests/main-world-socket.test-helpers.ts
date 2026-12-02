@@ -15,6 +15,7 @@ import type {
 } from '../main-world-bridges.js'
 import type { OrivonErrorCode } from '../../../contracts/errors.js'
 import type { BindScope } from '../../../contracts/capability-api.js'
+import type { SecureListenOptions } from '../../../contracts/index.js'
 import type { FileStat, SendRefusal } from '../../../contracts/handles.js'
 import type { ResponseEnvelope } from '../../../contracts/ipc.js'
 
@@ -216,6 +217,7 @@ export function fakeBridge (
   netConnectSecure: (opts: { host: string, port: number }, onAbandon?: (listener: () => void) => void) => Promise<ReturnType<typeof fakeSocketBridgeResult>>
   netUdpBind: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldUdpBridge>
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
+  netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
   useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<{ code: string, functions: readonly string[] } | null>>
   useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
@@ -271,6 +273,7 @@ export function fakeBridge (
     netConnectSecure: async (_opts) => netConnectSecureResult,
     netUdpBind: async (_opts) => udpResult ?? fakeUdpBridgeResult(),
     netListen: async (_opts) => serverResult ?? fakeServerBridgeResult(),
+    netListenSecure: async (_opts) => serverResult ?? fakeServerBridgeResult(),
     // Present so this fake still satisfies installOrivon's bridge shape --
     // no test in this file drives net.lookup (main-world-lookup.test.ts,
     // this lane's own sibling, does).

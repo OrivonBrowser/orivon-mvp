@@ -32,7 +32,7 @@ function fakeRawMessagePort (): { postMessage: (m: unknown) => void, onmessage: 
 }
 
 function accepted (overrides: Partial<{
-  socketId: string, remoteAddress: string, remotePort: number, localAddress: string, localPort: number, port: unknown
+  socketId: string, remoteAddress: string, remotePort: number, localAddress: string, localPort: number, port: unknown, handshake: unknown
 }> = {}): Record<string, unknown> {
   return {
     kind: 'accepted',
@@ -86,6 +86,20 @@ describe('createServerPort -- accepted connections', () => {
 
     receivedPort?.postMessage({ kind: 'credit', handleId: 'accepted-1', bytesConsumed: 1 })
     expect(raw.sent).toEqual([{ kind: 'credit', handleId: 'accepted-1', bytesConsumed: 1 }])
+  })
+
+  it('carries a TLS listener\'s handshake through, and gives a plain listener\'s connection none', () => {
+    const port = fakePort()
+    const serverPort = createServerPort({ handleId: HANDLE, port })
+    const received: Array<{ handshake?: unknown }> = []
+    serverPort.onAccepted((connection) => { received.push(connection) })
+    const handshake = { authorized: false, authorizationError: 'DEPTH_ZERO_SELF_SIGNED_CERT', alpnProtocol: 'h2', peerCertificate: null, servername: 'app.example' }
+
+    port.emit(accepted({ handshake }))
+    port.emit(accepted({}))
+
+    expect(received[0]?.handshake).toEqual(handshake)
+    expect('handshake' in received[1]!).toBe(false)
   })
 
   it('ignores an accepted message addressed to a different handle', () => {

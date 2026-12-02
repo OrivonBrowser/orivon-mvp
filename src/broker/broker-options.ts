@@ -11,6 +11,7 @@ import type { BrokerFs, PickPath } from './fs-contracts.js'
 import type { WebContextHost } from './web-context-contracts.js'
 import type { Keychain } from './secrets-contracts.js'
 import type { DialSecure } from './secure-dial-contracts.js'
+import type { ListenSecure } from './secure-listen-contracts.js'
 import type { Bind, Dial, Listen, ProxyProbe } from './broker-contracts.js'
 import type { LookupAddress } from '../contracts/index.js'
 
@@ -37,6 +38,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly dialSecure: DialSecure
   readonly bind: Bind
   readonly listen: Listen
+  /** `orivon.net.listenSecure`'s real TLS listener (ADR-0120) -- ../adapters/tls-listen-adapter.ts's `listenSecureTcp`. */
+  readonly listenSecure: ListenSecure
   readonly resolve: Resolver
   readonly proxyConfigured: ProxyProbe
   /** True for a loopback port Orivon listens on (verifier, local node, route front): `connect` refuses this machine there whatever the grant says. Read per call. */

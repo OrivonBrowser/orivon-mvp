@@ -82,7 +82,7 @@ export function connectOptionsFor (address: string, target: SecureDialTarget, op
 }
 
 /** Node types `authorizationError` as an Error; at runtime it is the verification error's code string (`_tls_wrap.js`'s onConnectSecure). */
-function authorizationErrorOf (socket: TLSSocket): string | undefined {
+export function authorizationErrorOf (socket: TLSSocket): string | undefined {
   if (socket.authorized) return undefined
   const raw: unknown = socket.authorizationError
   if (typeof raw === 'string') return raw

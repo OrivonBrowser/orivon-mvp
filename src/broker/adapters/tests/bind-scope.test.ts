@@ -7,6 +7,7 @@ import { createBroker } from '../../index.js'
 import type { Broker, BoundUdpSocket, ListenedServer } from '../../broker-contracts.js'
 import type { BindScope } from '../../../contracts/index.js'
 import { listenTcp, nodeFs } from '../node-adapters.js'
+import { listenSecureTcp } from '../tls-listen-adapter.js'
 import { bindUdp } from '../udp-adapter.js'
 
 // ADR-0034 against REAL sockets: what a `'local'` bind reaches, and what a
@@ -153,6 +154,7 @@ describe('through the broker with the real adapters: which grant opens which soc
       dialSecure: async () => { throw new Error('not used by this test') },
       bind: bindUdp,
       listen: listenTcp,
+      listenSecure: listenSecureTcp,
       resolve: async () => [],
       resolveLookup: async () => [],
       proxyConfigured: async () => false,
