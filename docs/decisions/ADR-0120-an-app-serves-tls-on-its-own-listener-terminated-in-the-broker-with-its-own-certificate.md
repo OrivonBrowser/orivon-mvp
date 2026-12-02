@@ -17,8 +17,12 @@ and the app reads and writes plaintext. It resolves to a `SecureTcpServer`. The 
    `rejectUnauthorized` (default true, meaningful only with `requestCert`) and `alpnProtocols`.
 2. **The app's own certificate and key.** The app supplies `cert` and `key`, or `pfx`, as every Node server does; without one the call
    rejects `'invalid'`. Each value is bounded in size as `SecureConnectOptions`' are, and an oversized, malformed or unknown option
-   rejects `'invalid'` naming the option, never its value. Key material crosses to the broker once, is held only in the listener's TLS
-   context for the listener's life, and is never written to disk, logged or reported.
+   rejects `'invalid'` naming the option, never its value; a listener's `ca` names the roots of its clients and is bounded tighter (64 KiB),
+   and an empty `cert`, `key`, `pfx` or `ca` entry is refused. A bundle, or a key given with a passphrase, is opened first on a worker
+   thread under a deadline (250 ms, *provisional*), because the cost of opening one follows the iteration count inside the file and the
+   runtime does it on the broker's thread; one that takes longer rejects `'invalid'`. Key material crosses to the broker once, is held
+   only in the listener's TLS context for the listener's life (the server object's own copies of the options are cleared once the context
+   is built), and is never written to disk, logged or reported.
 3. **The grant is `listen`'s own**: `tcp.listen.local` or `tcp.listen.network` by `scope` ([ADR-0034](./ADR-0034-listening-is-local-unless-the-app-declares-the-network.md)).
    There is no capability or manifest field of its own.
 4. **Accepted sockets arrive after their handshake.** `SecureTcpServer.connections` delivers `AcceptedSecureSocket`s: plaintext on
@@ -32,12 +36,15 @@ and the app reads and writes plaintext. It resolves to a `SecureTcpServer`. The 
    `orivon://report` counts them and keeps the last error code.
 
 Not offered in this version: several certificates chosen by SNI, replacing the certificate of a running listener, and session-ticket
-and resumption options.
+and resumption options. The listener offers no resumption at all, so a client certificate that was asked for is presented in the
+handshake that reports it: the runtime reports a resumed TLS 1.3 session as verified, which would read as `authorized` for a client that
+sent no certificate.
 
 **How the broker does it.** It hands each accepted plain socket to the runtime's own server-side TLS, configured once at `listenSecure`
 time from the app's options, so bad credentials fail the call and not every later handshake. At most 16 handshakes run at once per
 listener (*provisional*); the rest wait in the listener's existing bounded accept queue, and established connections wait there too
-until the app reads them.
+until the app reads them. No remote address may have more than 8 connections waiting or handshaking at once (*provisional*): its
+further arrivals are reset and counted as failed handshakes.
 
 ## Context
 

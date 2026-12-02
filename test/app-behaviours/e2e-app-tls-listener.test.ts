@@ -14,8 +14,8 @@ import { connect as tlsConnect } from 'node:tls'
 import type { ConnectionOptions } from 'node:tls'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { generateClientCertFixture, generateSelfSignedFixture, generateTlsFixture } from '../../src/broker/adapters/tests/tls-adapter.test-helpers.js'
-import type { ClientCertFixture, TlsFixture } from '../../src/broker/adapters/tests/tls-adapter.test-helpers.js'
+import { generateClientCertFixture, generateCostlyPfxFixture, generateSelfSignedFixture, generateTlsFixture } from '../../src/broker/adapters/tests/tls-adapter.test-helpers.js'
+import type { ClientCertFixture, CostlyPfxFixture, TlsFixture } from '../../src/broker/adapters/tests/tls-adapter.test-helpers.js'
 import { appManifest, grantApp, startAppServer } from './app-behaviour-support.js'
 import type { AppServer } from './app-behaviour-support.js'
 import type { Listened, ListenOptions, Seen } from './tls-listener-entry.js'
@@ -32,6 +32,8 @@ const CLIENT_TIMEOUT_MS = 15_000
 
 let server: TlsFixture
 let clients: ClientCertFixture
+/** A bundle that takes the runtime well over the broker's deadline to open: its cost is in its iteration count, not its 2.5 KB. */
+let costly: CostlyPfxFixture
 let appServer: AppServer
 let app: ElectronApplication
 let chrome: Page
@@ -40,6 +42,7 @@ let view: Page
 beforeAll(async () => {
   server = generateTlsFixture()
   clients = generateClientCertFixture()
+  costly = generateCostlyPfxFixture(4_000_000)
   const script = new TextDecoder().decode(await bundleForApp(fileURLToPath(new URL('./tls-listener-entry.ts', import.meta.url))))
   appServer = await startAppServer({
     '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>tls listener</title><body><script src="/app.js"></script></body>' },
@@ -105,6 +108,9 @@ interface Dialed {
   readonly authorized?: boolean
   readonly alpnProtocol?: string | false
   readonly serverCommonName?: string
+  /** Whether the runtime resumed an earlier session for this connection, and the ticket this connection was given. */
+  readonly reused?: boolean
+  readonly session?: Buffer
 }
 
 /** Node's own `tls.connect` to the listener, trusting the test CA and naming `localhost`; it sends `send` once the handshake finishes. */
@@ -116,9 +122,10 @@ async function dial (port: number, options: ConnectionOptions = {}, send = 'hell
     socket.setEncoding('utf8')
     socket.on('secureConnect', () => {
       const name = socket.getPeerCertificate().subject.CN
-      seen = { ...seen, secure: true, authorized: socket.authorized, alpnProtocol: socket.alpnProtocol ?? false, ...(typeof name === 'string' ? { serverCommonName: name } : {}) }
+      seen = { ...seen, secure: true, authorized: socket.authorized, reused: socket.isSessionReused(), alpnProtocol: socket.alpnProtocol ?? false, ...(typeof name === 'string' ? { serverCommonName: name } : {}) }
       socket.write(send)
     })
+    socket.on('session', (session: Buffer) => { seen = { ...seen, session } })
     socket.on('data', (chunk: string) => { seen = { ...seen, text: seen.text + chunk } })
     socket.on('error', (error: Error & { code?: string }) => { seen = { ...seen, error: error.code ?? error.message } })
     socket.on('close', () => { clearTimeout(timer); resolve(seen) })
@@ -263,6 +270,32 @@ it('[app:tls-listener-reports-the-client-certificate] with rejectUnauthorized fa
   })
 }, QA_TEST_TIMEOUT_MS)
 
+it('[app:tls-listener-reports-the-client-certificate] a client that presents the ticket of an earlier connection is given a full handshake, so one that sent no certificate, or one the ca does not vouch for, is never reported as authorized', async () => {
+  await withListener({ cert: server.leafCert, key: server.leafKey, requestCert: true, rejectUnauthorized: false, ca: clients.caCert }, async ({ id, port }) => {
+    const earlierNone = await dial(port, {}, 'first, without a certificate')
+    const laterNone = await dial(port, { ...(earlierNone.session === undefined ? {} : { session: earlierNone.session }) }, 'again, without a certificate')
+    const earlierForeign = await dial(port, { cert: server.leafCert, key: server.leafKey }, 'first, from another ca')
+    const laterForeign = await dial(port, { cert: server.leafCert, key: server.leafKey, ...(earlierForeign.session === undefined ? {} : { session: earlierForeign.session }) }, 'again, from another ca')
+
+    for (const [what, resumed] of [['no certificate', laterNone], ['a certificate from another ca', laterForeign]] as const) {
+      expect(resumed, `${what}: answered`).toMatchObject({ secure: true })
+      expect(resumed.reused, `${what}: the client's ticket was not honoured`).toBe(false)
+    }
+    const all = await seenAtLeast(id, 4)
+    expect(all.map((entry) => entry.authorized), 'no connection is authorized: none presented a certificate the ca vouches for').toEqual([false, false, false, false])
+    expect(all.map((entry) => entry.received)).toEqual(['first, without a certificate', 'again, without a certificate', 'first, from another ca', 'again, from another ca'])
+    for (const entry of all) expect(entry.authorizationError, 'each carries the runtime\'s code for why').toMatch(/^[A-Z0-9_]+$/)
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:tls-listener-serves-plaintext-to-the-app] a listener given an encrypted key and its passphrase serves its certificate', async () => {
+  await withListener({ cert: clients.cert, key: clients.encryptedKey, passphrase: clients.passphrase }, async ({ id, port }) => {
+    const client = await dial(port, { rejectUnauthorized: false, ca: undefined }, 'from an encrypted key')
+    expect(client).toMatchObject({ secure: true, serverCommonName: clients.commonName, text: 'answer: from an encrypted key' })
+    expect((await seenAtLeast(id, 1))[0]).toMatchObject({ received: 'from an encrypted key' })
+  })
+}, QA_TEST_TIMEOUT_MS)
+
 it('[app:tls-listener-never-delivers-a-failed-handshake] a client that sends garbage, plain HTTP or an ALPN offer the listener cannot meet is reset and never reaches the page, the next read is the next good connection, and the report counts the failures by the runtime\'s code', async () => {
   await withListener({ cert: server.leafCert, key: server.leafKey, alpnProtocols: ['h2'] }, async ({ id, port }) => {
     await dialPlain(port, 'not a TLS record at all\r\n')
@@ -282,6 +315,27 @@ it('[app:tls-listener-never-delivers-a-failed-handshake] a client that sends gar
     expect(report.listeners.find((l) => l.port === port), 'counted, with the code of the latest failure and never its text').toMatchObject({
       scope: 'local', handshakesFailed: 3, lastErrorCode: 'ERR_SSL_NO_APPLICATION_PROTOCOL'
     })
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:tls-listener-never-delivers-a-failed-handshake] connections that say nothing fill one address\'s places and no more: the ninth from it is reset and counted, and its places free when they go', async () => {
+  await withListener({ cert: server.leafCert, key: server.leafKey }, async ({ id, port }) => {
+    const silent = Array.from({ length: 9 }, () => {
+      const socket = netConnect({ host: '127.0.0.1', port })
+      socket.on('error', () => {})
+      socket.resume()
+      return socket
+    })
+    try {
+      // Eight are held for the handshake deadline: the one that is reset is the ninth, and the report counts it by its own code.
+      const report = await reportWhere(({ listeners }) => listeners.some((l) => l.port === port && l.lastErrorCode === 'ERR_TLS_TOO_MANY_PENDING'))
+      expect(report.listeners.find((l) => l.port === port)?.handshakesFailed).toBeGreaterThanOrEqual(1)
+      expect(silent.filter((socket) => socket.destroyed), 'exactly one was reset').toHaveLength(1)
+    } finally {
+      for (const socket of silent) socket.destroy()
+    }
+    expect(await waitFor(async () => (await dial(port, {}, 'after the silent ones')).text === 'answer: after the silent ones', CLIENT_TIMEOUT_MS), 'a good connection is served once the places are free').toBe(true)
+    expect((await seenAtLeast(id, 1)).map((entry) => entry.received)).toContain('after the silent ones')
   })
 }, QA_TEST_TIMEOUT_MS)
 
@@ -313,7 +367,7 @@ it('[app:tls-listener-appears-in-the-report-without-its-key] orivon://report lis
 it('[app:tls-listener-refuses-unusable-credentials] credentials the runtime cannot load reject the call as invalid before a port opens, the error names the option and never holds the key, the passphrase or the value given', async () => {
   const other = generateSelfSignedFixture()
   const marker = 'MARKER-5d0a7c1e'
-  const refusals: ReadonlyArray<{ readonly what: string, readonly options: ListenOptions }> = [
+  const refusals: ReadonlyArray<{ readonly what: string, readonly options: ListenOptions, readonly message?: string }> = [
     { what: 'a key that does not match its certificate', options: { cert: server.leafCert, key: other.key } },
     { what: 'a certificate with no key', options: { cert: server.leafCert } },
     { what: 'no certificate at all', options: {} },
@@ -321,12 +375,16 @@ it('[app:tls-listener-refuses-unusable-credentials] credentials the runtime cann
     { what: 'an encrypted key with no passphrase', options: { cert: clients.cert, key: clients.encryptedKey } },
     { what: 'an encrypted key under the wrong passphrase', options: { cert: clients.cert, key: clients.encryptedKey, passphrase: `${marker}-wrong` } },
     { what: 'a bundle under the wrong passphrase', options: { pfx: Array.from(clients.pfx), passphrase: `${marker}-wrong` } },
-    { what: 'an option the call does not know', options: { cert: server.leafCert, key: server.leafKey, bogusOption: marker } }
+    { what: 'an option the call does not know', options: { cert: server.leafCert, key: server.leafKey, bogusOption: marker } },
+    { what: 'a certificate that is empty', options: { cert: '', key: server.leafKey } },
+    { what: 'a bundle that is empty', options: { pfx: [] } },
+    // Last: the broker stops waiting for this one after its deadline, but its derivation runs on to the end on a thread of its own.
+    { what: 'a bundle whose key derivation takes longer than the broker allows', options: { pfx: Array.from(costly.pfx), passphrase: costly.passphrase }, message: 'pfx is too costly to decrypt' }
   ]
-  const never = [bodyLine(server.leafKey), bodyLine(other.key), bodyLine(clients.encryptedKey), marker, 'PRIVATE KEY']
-  for (const { what, options } of refusals) {
+  const never = [bodyLine(server.leafKey), bodyLine(other.key), bodyLine(clients.encryptedKey), marker, 'PRIVATE KEY', costly.passphrase]
+  for (const { what, options, message: expected } of refusals) {
     const result = await call('listen', { port: 0, ...options })
-    expect(result, what).toMatchObject({ ok: false, code: 'invalid' })
+    expect(result, what).toMatchObject({ ok: false, code: 'invalid', ...(expected === undefined ? {} : { message: expected }) })
     const message = result.ok ? '' : result.message
     for (const text of never) expect(message, `${what}: the message holds none of what was given`).not.toContain(text)
   }

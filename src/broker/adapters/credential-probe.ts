@@ -108,7 +108,7 @@ export async function probeCredentials (credentials: Credentials, tuning: { read
     }
     const answer = (message: unknown): void => { settle(() => { resolve(probeOf(message)) }) }
     timer = setTimeout(() => { settle(() => { reject(fail('internal', 'the TLS credential check did not start')) }) }, START_GUARD_MS)
-    port1.on('message', (message) => { answer(message); void worker.terminate() })
+    port1.on('message', (message) => { answer(message); void worker.terminate() }) // orivon:floating-ok -- `terminate` resolves once the thread ends and never rejects
     // The deadline counts from the worker's own start, so a slow start is not charged to the credentials.
     worker.once('online', () => {
       if (finished) return
@@ -118,7 +118,7 @@ export async function probeCredentials (credentials: Credentials, tuning: { read
         const late = receiveMessageOnPort(port1)
         if (late !== undefined) answer(late.message)
         else settle(() => { reject(fail('invalid', `${option} is too costly to decrypt`)) })
-        void worker.terminate()
+        void worker.terminate() // orivon:floating-ok -- `terminate` resolves once the thread ends and never rejects
       }, deadlineMs)
     })
     worker.once('error', () => { settle(() => { reject(fail('internal', 'the TLS credential check failed to run')) }) })

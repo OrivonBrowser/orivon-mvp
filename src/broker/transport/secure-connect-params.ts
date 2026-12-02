@@ -16,8 +16,9 @@ import { MAX_HOST_LENGTH } from '../policy/canonical-host.js'
  * there so that one call cannot make the main process parse megabytes of
  * app-supplied input (security-model.md T11d): the broker loads all of it
  * synchronously, on its own thread, when the handshake starts, or for a
- * listener when `listenSecure` builds its TLS context. The caps are shared
- * with ./secure-listen-params.ts.
+ * listener when `listenSecure` builds its TLS context (a bundle or an encrypted
+ * key first on a worker, ../adapters/credential-probe.ts). The caps are shared
+ * with ./secure-listen-params.ts, which tightens a listener's `ca`.
  */
 export const SECURE_CONNECT_LIMITS = {
   /** `cert` and `key`, each: a chain of a dozen certificates fits. */
