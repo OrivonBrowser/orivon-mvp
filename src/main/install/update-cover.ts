@@ -29,7 +29,11 @@ export function createUpdateCover (deps: UpdateCoverDeps): (origin: string, offe
       end: () => {
         if (settled) return
         settled = true
-        for (const screens of covered.values()) screens.end()
+        for (const [tab, screens] of covered) {
+          screens.end()
+          // The update did not land after the pages of the earlier build were ended (where websites run they are, as the new build is about to be served): a tab whose renderer is gone is loaded again, so none is left dead with nobody to load it.
+          if (!tab.isDestroyed() && tab.isCrashed()) tab.reloadIgnoringCache()
+        }
       },
       reloadThenEnd: () => {
         if (settled) return

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Hex } from 'viem'
 import { ResolutionError } from '../../resolution/records.js'
 import { MAX_CALL_LOOKUPS, answerEthRpc, offEthSource } from '../eth-rpc.js'
+import { ASK_FEE_HISTORY_METHOD } from '../light-client/server-ask.js'
 import type { EthSource } from '../eth-rpc.js'
 import type { EthRpcReply, HostRequest, LightClientState } from '../protocol.js'
 import { ACCOUNT, ANSWER, BALANCE, CONTRACT, ENDLESS_CALL, GATEWAY_ANSWER, HEAD, LOOKUP_CALL, NONCE, PLAIN_CALL, REVERTING_CALL, REVERT_DATA, ethRpcHandler } from '../../../../test/support/eth-rpc-fixture.ts'
@@ -61,14 +62,19 @@ describe('answerEthRpc', () => {
     expect(light.calls).toEqual([])
   })
 
-  it('refuses eth_feeHistory for the light client, which has no case for it, without asking it', async () => {
-    const light = source({ provider: { request: async () => { throw new Error('method not supported: eth_feeHistory') } } })
+  it('asks the light client, which has no case for eth_feeHistory, for the servers\' answer in its place, and reports it as one nothing proves', async () => {
+    const history = { oldestBlock: '0xfa', baseFeePerGas: ['0x1'], gasUsedRatio: [0.5], reward: [['0x5']] }
+    const calls: unknown[][] = []
+    const light = source({ provider: { request: async ({ method, params }) => { calls.push([method, params]); if (method === ASK_FEE_HISTORY_METHOD) return history; throw new Error(`method not supported: ${method}`) } } })
+    expect(await answerEthRpc(read('eth_feeHistory', ['0x4', 'latest', [50]]), light)).toEqual({ ok: true, result: history, answeredBy: { provider: 'helios', proven: false } })
+    expect(calls).toEqual([[ASK_FEE_HISTORY_METHOD, ['0x4', 'latest', [50]]]])
+  })
+
+  it('asks a test endpoint for eth_feeHistory by its own name', async () => {
     const calls: string[] = []
-    const watched = source({ provider: { request: async ({ method }) => { calls.push(method); throw new Error(`method not supported: ${method}`) } } })
-    expect(failure(await answerEthRpc(read('eth_feeHistory', ['0x4', 'latest']), watched))).toEqual({ ok: false, failure: 'refused', reason: 'the light client cannot answer eth_feeHistory' })
-    expect(calls).toEqual([])
-    expect(failure(await answerEthRpc(read('eth_feeHistory', ['0x4', 'latest']), light))).toMatchObject({ failure: 'refused' })
-    expect(await answerEthRpc(read('eth_feeHistory', ['0x4', 'latest']), source({ by: 'fixture' }))).toMatchObject({ ok: true })
+    const fixture = source({ by: 'fixture', provider: { request: async ({ method }) => { calls.push(method); return { oldestBlock: '0x1', baseFeePerGas: [], gasUsedRatio: [] } } } })
+    expect(await answerEthRpc(read('eth_feeHistory', ['0x4', 'latest']), fixture)).toMatchObject({ ok: true })
+    expect(calls).toEqual(['eth_feeHistory'])
   })
 
   it('asks for the head when a page leaves out the block, which is the block it reports', async () => {

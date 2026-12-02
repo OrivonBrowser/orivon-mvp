@@ -17,6 +17,7 @@ function screensFake (): TabScreens & { calls: string[] } {
   return {
     cover: () => {},
     reloadFresh: () => {},
+    endWhenReady: () => {},
     calls,
     blank: async () => { calls.push('blank') },
     sheet: async () => 'leave',

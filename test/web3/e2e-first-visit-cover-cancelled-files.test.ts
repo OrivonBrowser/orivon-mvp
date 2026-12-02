@@ -26,11 +26,15 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** Where each cover page's list of lines stood at one moment: the lines after it are the ones read since. */
+type Mark = ReadonlyMap<Page, number>
+
 /**
  * Notes every line the loading cover's detail reads, in the order it reads them, from the moment the cover's page exists: the cover is a warm overlay, so its page
- * is there from the launch, and an observer inside it sees each change however briefly the line stood.
+ * is there from the launch, and an observer inside it sees each change however briefly the line stood. `mark` notes where the lists stand and `since` returns only
+ * what was read after a mark, so a check about what followed an answer never reads a line the first load left behind.
  */
-async function recordCoverDetails (app: ElectronApplication): Promise<{ details: () => Promise<string[]>, stop: () => Promise<void> }> {
+async function recordCoverDetails (app: ElectronApplication): Promise<{ details: () => Promise<string[]>, mark: () => Promise<Mark>, since: (mark: Mark) => Promise<string[]>, stop: () => Promise<void> }> {
   const watched = new Set<Page>()
   let watching = true
   const watch = async (): Promise<void> => {
@@ -55,8 +59,11 @@ async function recordCoverDetails (app: ElectronApplication): Promise<{ details:
       await delay(25)
     }
   })()
+  const linesOf = async (page: Page): Promise<string[]> => page.isClosed() ? [] : await page.evaluate(() => (window as unknown as { __details?: string[] }).__details ?? []).catch(() => [] as string[])
   return {
-    details: async () => (await Promise.all([...watched].map(async (page) => page.isClosed() ? [] : await page.evaluate(() => (window as unknown as { __details?: string[] }).__details ?? []).catch(() => [] as string[])))).flat(),
+    details: async () => (await Promise.all([...watched].map(linesOf))).flat(),
+    mark: async () => new Map(await Promise.all([...watched].map(async (page) => [page, (await linesOf(page)).length] as const))),
+    since: async (mark) => (await Promise.all([...watched].map(async (page) => (await linesOf(page)).slice(mark.get(page) ?? 0)))).flat(),
     stop: async () => { watching = false; await loop }
   }
 }
@@ -93,13 +100,16 @@ it('[app:first-visit-cover-never-counts-a-cancelled-file-failed] says no file fa
         check(`the cover waits for the ${String(HELD.length)} held scripts of ${String(SCRIPTS.length)}`, await waitFor(async () => (await cover.details()).some((detail) => detail.startsWith(waiting)), 60_000))
         check('every held script was asked of the gateway, which answers none', await waitFor(() => HELD.every((path) => asked(path) >= 1), 30_000))
 
-        // The answer reloads the tab as the app, and the tab closes the requests it still waits for. Nothing failed.
+        // The answer reloads the tab as the app, and the tab closes the requests it still waits for. Nothing failed. The first load's own lines, such as "All 1 file fetched"
+        // while the page had asked for one file, were read before the answer: only a line read after it says the tab closed its requests, and the held scripts are let go after that.
+        const answered = await cover.mark()
         await answerQuestion(running, 'Grant all')
-        check('the cover read how many files were fetched once the tab reloaded', await waitFor(async () => (await cover.details()).some((detail) => /files? fetched/.test(detail)), 60_000))
+        check('the cover read how many files were fetched once the tab reloaded', await waitFor(async () => (await cover.since(answered)).some((detail) => /files? fetched/.test(detail)), 60_000))
         for (const release of releases) release()
         check('the reloaded app ran every script', await waitFor(async () => (await pageValue(running, `${origin}/`, '(window.__ran || []).length')) === SCRIPTS.length, 90_000))
         const lines = await cover.details()
-        check(`the cover read that the ${String(SERVED)} files that arrived were fetched, and no line of it says a file failed (${JSON.stringify(lines)})`, lines.some((detail) => detail.startsWith(`All ${String(SERVED)} files fetched`)) && lines.every((detail) => !/failed/.test(detail)))
+        const after = await cover.since(answered)
+        check(`the cover read that the ${String(SERVED)} files that arrived were fetched once the tab reloaded, and no line of it says a file failed (${JSON.stringify(lines)})`, after.some((detail) => detail.startsWith(`All ${String(SERVED)} files fetched`)) && lines.every((detail) => !/failed/.test(detail)))
       } finally {
         await cover.stop()
       }

@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { ResolutionError } from '../../resolution/records.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
-import { SendFailure } from '../light-client/single-send.js'
+import { SendFailure, createSingleSend } from '../light-client/single-send.js'
 import type { EthRpcReply, HostRequest } from '../protocol.js'
-import { SEND_KNOWN, SEND_MINED, SEND_OUTRUN, SEND_REFUSED, ethRpcHandler, hashOfRaw } from '../../../../test/support/eth-rpc-fixture.ts'
+import { SEND_KNOWN, SEND_MINED, SEND_OUTRUN, SEND_REFUSED, ethRpcHandler, hashOfRaw, startEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.ts'
+import type { EthRpcFixtureOptions, Reply } from '../../../../test/support/eth-rpc-fixture.ts'
 
 type Read = Extract<HostRequest, { kind: 'eth-rpc' }>
 const send = (...params: unknown[]): Read => ({ kind: 'eth-rpc', method: 'eth_sendRawTransaction', params })
@@ -82,5 +83,41 @@ describe('fixtureEthSource -- a signed transaction', () => {
     const { source: light, posts } = endpoint()
     expect(failure(await answerEthRpc(send(SEND_REFUSED), light))).toMatchObject({ failure: 'rejected', reason: expect.stringContaining('-32000') })
     expect(posts).toEqual(['eth_sendRawTransaction'])
+  })
+})
+
+describe('two execution servers over HTTP -- a signed transaction', () => {
+  const UNDERPRICED: Reply = { error: { code: -32000, message: 'transaction underpriced' } }
+  const refusingSends = (reply: Reply): EthRpcFixtureOptions => ({ handle: (call) => call.method === 'eth_sendRawTransaction' ? reply : undefined })
+
+  it('goes to the second server, the same bytes, when the first refuses it as underpriced the way geth does', async () => {
+    const first = await startEthRpcFixture(refusingSends(UNDERPRICED))
+    const second = await startEthRpcFixture()
+    try {
+      expect(await createSingleSend(() => [first.url, second.url], fetch).send(RAW)).toBe(hashOfRaw(RAW))
+      expect(first.sends).toEqual([RAW])
+      expect(second.sends).toEqual([RAW])
+    } finally {
+      await first.close()
+      await second.close()
+    }
+  })
+
+  it('is refused as underpriced, once at each, when both refuse it, and as the transaction\'s own at the first when that is what it said', async () => {
+    const first = await startEthRpcFixture(refusingSends(UNDERPRICED))
+    const second = await startEthRpcFixture(refusingSends(UNDERPRICED))
+    const poor = await startEthRpcFixture(refusingSends({ error: { code: -32000, message: 'insufficient funds for gas * price + value' } }))
+    try {
+      const both = await createSingleSend(() => [first.url, second.url], fetch).send(RAW).catch((error: unknown) => error)
+      expect(both).toMatchObject({ outcome: 'rejected', reason: 'underpriced' })
+      expect([first.sends.length, second.sends.length]).toEqual([1, 1])
+      const own = await createSingleSend(() => [poor.url, second.url], fetch).send(RAW).catch((error: unknown) => error)
+      expect(own).toMatchObject({ outcome: 'rejected', reason: 'insufficient-funds' })
+      expect([poor.sends.length, second.sends.length]).toEqual([1, 1])
+    } finally {
+      await first.close()
+      await second.close()
+      await poor.close()
+    }
   })
 })

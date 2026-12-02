@@ -10,6 +10,7 @@ import { badgeName, paintAddedMark, paintMark, paintShield, web3Shield } from '.
 import type { ConfirmExplained, ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
 import { explainBlock } from './explain-view.js'
+import { holdFactsFloor } from './facts-floor.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { seriesBody } from './series-view.js'
@@ -286,7 +287,12 @@ export const confirmSheetPage: OverlayPage = {
       const box = slot.getBoundingClientRect()
       void overlay.request({ type: 'frame', id: showing.id, rect: { x: box.left, y: box.top, width: box.width, height: box.height } })
     }
-    window.addEventListener('resize', reportFrame)
+    /** The facts keep a box for their rows however tall the head and their own lines are; the sheet, or the band over an Account's panel, scrolls as a whole instead (`holdFactsFloor`). */
+    function holdFacts (): void {
+      const strip = root.querySelector<HTMLElement>('.cs-facts')
+      if (strip !== null) holdFactsFloor(strip)
+    }
+    window.addEventListener('resize', () => { reportFrame(); holdFacts() })
 
     /** Bounds the sheet to the room the window leaves it, and marks it tight when that is too little to pin its headline and buttons over scrolling rows. */
     function bound (room: number): void {
@@ -347,6 +353,7 @@ export const confirmSheetPage: OverlayPage = {
         slotObserver = new ResizeObserver(reportFrame)
         slotObserver.observe(slot)
       }
+      holdFacts()
       const again = focused === undefined ? null : root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)
       if (again === null) root.focus()
       else again.focus()
@@ -384,6 +391,7 @@ export const confirmSheetPage: OverlayPage = {
         if (id === showing.id && isRoom(room)) {
           showing = { ...showing, room }
           bound(room)
+          holdFacts()
         }
       }
       const resized = asPanelHeight(event)

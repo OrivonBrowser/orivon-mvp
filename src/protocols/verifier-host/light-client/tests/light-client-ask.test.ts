@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LightClientConfig } from '../../protocol.js'
 import { startHeliosLightClient } from '../light-client.js'
-import { ASK_LOGS_METHOD, askServersForLogs } from '../server-ask.js'
+import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD, askServersForFeeHistory, askServersForLogs } from '../server-ask.js'
 import { resetHeliosClock } from '../clock.js'
 
 vi.mock('@a16z/helios', () => ({ createHeliosProvider: vi.fn() }))
@@ -139,6 +139,15 @@ describe('startHeliosLightClient -- a list of logs asked of the servers', () => 
     expect(helios.request.mock.calls.some(([args]) => (args as { method: string }).method.includes('Logs'))).toBe(false)
   })
 
+  it('answers the fee history as one request to the first server, sent by the client and never by Helios', async () => {
+    const history = { oldestBlock: '0xf6', baseFeePerGas: ['0x1', '0x1'], gasUsedRatio: [0.5], reward: [['0x5']] }
+    const { client, helios, posts } = await started(() => answerWith({ jsonrpc: '2.0', id: 1, result: history }))
+    expect(await client.provider.request({ method: ASK_FEE_HISTORY_METHOD, params: ['0xa', 'latest', [50]] })).toEqual(history)
+    expect(posts).toHaveLength(1)
+    expect(JSON.parse(posts[0]!.slice(A.length + 1))).toMatchObject({ method: 'eth_feeHistory', params: ['0xa', 'latest', [50]] })
+    expect(helios.request.mock.calls.some(([args]) => (args as { method: string }).method.includes('eeHistory'))).toBe(false)
+  })
+
   it('goes through the failover: a server that answers an error is passed over for the next', async () => {
     const { client, posts } = await started((url) => url === A ? answerWith({ jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'archive requests need a token' } }) : answerWith({ jsonrpc: '2.0', id: 1, result: [LOG] }))
     expect(await ask(client)).toEqual([LOG])
@@ -162,5 +171,33 @@ describe('startHeliosLightClient -- a list of logs asked of the servers', () => 
     const controller = new AbortController()
     controller.abort()
     await expect(client.provider.request({ method: ASK_LOGS_METHOD, params: [FILTER], signal: controller.signal })).rejects.toBeDefined()
+  })
+})
+
+describe('askServersForFeeHistory', () => {
+  const HISTORY = { oldestBlock: '0xf6', baseFeePerGas: ['0x1', '0x1'], gasUsedRatio: [0.5], reward: [['0x5']] }
+  const PARAMS = ['0xa', 'latest', [50]]
+  const sent = (answer: Response): { fetch: typeof globalThis.fetch, seen: RequestInit[] } => {
+    const seen: RequestInit[] = []
+    return { seen, fetch: (async (_url: string, init?: RequestInit) => { seen.push(init ?? {}); return answer }) as never }
+  }
+
+  it('posts the parameters as one eth_feeHistory and gives the history as it came', async () => {
+    const { fetch, seen } = sent(answerWith({ jsonrpc: '2.0', id: 1, result: HISTORY }))
+    expect(await askServersForFeeHistory(fetch as never, 'https://lane.invalid', PARAMS, undefined)).toEqual(HISTORY)
+    expect(JSON.parse(String(seen[0]!.body))).toMatchObject({ method: 'eth_feeHistory', params: PARAMS })
+  })
+
+  it.each([
+    ['a status', answerWith('busy', 503)],
+    ['a JSON-RPC error', answerWith({ jsonrpc: '2.0', id: 1, error: { code: -32601, message: 'eth_feeHistory does not exist at https://k.example/key123' } })],
+    ['text that is not JSON', answerWith('<html>')],
+    ['a list', answerWith({ jsonrpc: '2.0', id: 1, result: [HISTORY] })],
+    ['no result', answerWith({ jsonrpc: '2.0', id: 1 })]
+  ])('gives no history for %s, and repeats nothing a server said', async (_name, answer) => {
+    const error = await askServersForFeeHistory(sent(answer).fetch as never, 'https://lane.invalid', PARAMS, undefined).catch((caught: unknown) => caught as Error)
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toMatch(/^the execution servers gave no fee history: /)
+    expect((error as Error).message).not.toContain('key123')
   })
 })

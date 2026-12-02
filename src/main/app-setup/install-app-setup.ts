@@ -57,7 +57,8 @@ export const installAppSetup: ShellInstaller = {
       },
       blank: blankPage,
       stop: (contents) => { contents.stop() },
-      reload: (contents) => { contents.reloadIgnoringCache() }
+      reload: (contents) => { contents.reloadIgnoringCache() },
+      liveContents: (window, tabId) => window.tabs.liveWebContents(tabId)
     })
     publishTabSetup(setup)
     const visitStarts = firstVisitBeforeRequest({

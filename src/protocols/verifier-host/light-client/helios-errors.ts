@@ -40,6 +40,23 @@ export function outOfSync (error: unknown): number | undefined {
   return match === null ? undefined : Number(match[1])
 }
 
+const RECEIPT_NOT_FOUND = /^(?:Error: )?receipt not found$/
+/** What a transaction no block holds yet is to Helios: it asks the servers for the block of the transaction and the servers give none. */
+const BLOCK_NOT_FOUND = /^(?:Error: )?block not found$/
+/** Helios proves a block against the history its newest state keeps, which holds the hashes of the blocks before that state's own: the newest block is in no history yet, and one older than the history's length is in none any more. */
+const OUTSIDE_HISTORY = /^(?:Error: )?block (\d+) is outside EIP-2935 ring buffer range \(latest: (\d+), buffer size: \d+\)$/
+
+/**
+ * Whether Helios's words say that a transaction, or its receipt, is in no block it follows yet: nothing holds the transaction (it is pending, or no server has its receipt), or its
+ * block is the newest one Helios has proved or a newer one. A later read gives the answer, unlike a block too old for the history Helios keeps, which no later read proves, and unlike any
+ * failure of a proof. Each wording is Helios 0.12.0's whole message, nothing quoted around it, as `tests/live-receipt.test.ts` checks against the real servers.
+ */
+export function notYetInABlock (reason: string): boolean {
+  if (RECEIPT_NOT_FOUND.test(reason) || BLOCK_NOT_FOUND.test(reason)) return true
+  const outside = OUTSIDE_HISTORY.exec(reason)
+  return outside !== null && BigInt(outside[1] as string) >= BigInt(outside[2] as string)
+}
+
 /** Helios's failure when the consensus server answers 404 to the bootstrap request: the checkpoint it was given is not one that server starts a light client from. A 404 of any other request, and a failed request, are not it. */
 const BOOTSTRAP_MISSING = /could not fetch bootstrap:.*status: 404/s
 

@@ -4,7 +4,7 @@ import type { CompatReply } from '../../../broker/transport/compat-validation.js
 import type { CompatTools } from '../../../broker/transport/control-ctx.js'
 import { createEthereumEvents } from '../compat-ethereum.js'
 import { createCompatEvents } from '../compat-events.js'
-import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS } from '../../standards/page-words.js'
+import { LOG_RANGE_LARGE_WORDS, LOG_RANGE_SLOW_WORDS, SEND_REFUSAL_WORDS } from '../../standards/page-words.js'
 
 import { CONNECTED, HASH, MINE, ORIGIN, OTHER, RAW, SIGNATURE, allowAll, handlerOf, ok, refused, row, worldOf } from './compat-ethereum-support.js'
 import type { World, WorldOptions } from './compat-ethereum-support.js'
@@ -497,6 +497,22 @@ describe('sending a transaction', () => {
     const world = worldOf({ held: CONNECTED, call: (_code, fn) => { if (fn === 'getAddresses') return [MINE]; throw fail('closed', 'closed') } })
     expect(await handle(ORIGIN, { method: 'eth_sendTransaction', params: [transaction] }, world.tools)).toEqual(refused(4001))
     expect(world.calls.some((call) => call.fn === 'sendRawTransaction')).toBe(false)
+  })
+
+  it('answers a send the network refused with -32003, Transaction rejected, in the words that say why, and not with -32602', async () => {
+    const { handle } = handlerOf()
+    const refusedWith = (words: string): World => worldOf({ held: CONNECTED, call: (_code, fn) => { if (fn === 'getAddresses') return [MINE]; if (fn === 'sendRawTransaction') throw fail('invalid', words); return RAW } })
+    expect(await handle(ORIGIN, { method: 'eth_sendTransaction', params: [transaction] }, refusedWith(SEND_REFUSAL_WORDS.underpriced).tools)).toEqual({ ok: false, code: -32003, message: `Transaction rejected: ${SEND_REFUSAL_WORDS.underpriced}.` })
+    // Words that are no one of the closed set are the router's own, and say nothing of why.
+    expect(await handle(ORIGIN, { method: 'eth_sendTransaction', params: [transaction] }, refusedWith('the request was refused').tools)).toEqual({ ok: false, code: -32003, message: 'Transaction rejected.' })
+  })
+
+  it('tells the nonces a refused send was not taken, so the address is let go', async () => {
+    const sent: unknown[] = []
+    const { handle } = handlerOf({ nonces: { sent: (_address, _raw, outcome) => { sent.push(outcome) } } })
+    const world = worldOf({ held: CONNECTED, call: (_code, fn) => { if (fn === 'getAddresses') return [MINE]; if (fn === 'sendRawTransaction') throw fail('invalid', SEND_REFUSAL_WORDS.underpriced); return RAW } })
+    await handle(ORIGIN, { method: 'eth_sendTransaction', params: [transaction] }, world.tools)
+    expect(sent).toEqual(['not-sent'])
   })
 
   it('answers 4001 and sends nothing when the broadcast row is declined', async () => {
