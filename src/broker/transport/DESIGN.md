@@ -42,3 +42,8 @@ so it is held to the page's document and a frame that navigates or is removed en
 **`pay.request` answers with the payment's id and the sheet opens after.** A call whose budget ends while the person reads the sheet
 cannot be asked again unaware of it, and `pay.status` is a long poll on the id that the shell ends before the preload's budget does. A
 missing host (`ControlCtx.payHost`) is `unavailable`.
+
+**One question per frame.** A frame has at most one question open: a `use.request` that would ask while the frame's earlier
+question is unanswered is `limit`, so the person's queue of questions is never filled by a page. The place is held until the
+asker settles, even if the request's own outer bound has passed, so an asker must settle when its `abandoned` signal aborts.
+A request that needs no question is not held back.

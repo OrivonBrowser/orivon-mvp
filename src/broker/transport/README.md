@@ -122,11 +122,6 @@ switched off are taken back, and a code left with no group is declined and answe
 declined. The broker only holds the frame to the question and reads the answer: what counts as plain HTTP, which groups are held and the question itself are
 main's (`src/main/consent/held-use.ts`), and an extension is never asked. `use.call` is not asked again: a handle already built is used as it was given.
 
-**One question per frame.** A frame has at most one question open: a `use.request` that would ask while the frame's earlier
-question is unanswered is `limit`, so the person's queue of questions is never filled by a page. The place is held until the
-asker settles, even if the request's own outer bound has passed, so an asker must settle when its `abandoned` signal aborts.
-A request that needs no question is not held back.
-
 **Shape before routing, with a bounded walk.** `isUseCallParams` measures the arguments with `measureClonedBytes`, which does
 not recurse and stops at 65,536 values, 32 levels, a cycle, a value reached twice, or anything a structured clone cannot
 produce, so the size check is not itself a way to spend the main process's time. A byte view counts as the whole buffer behind
