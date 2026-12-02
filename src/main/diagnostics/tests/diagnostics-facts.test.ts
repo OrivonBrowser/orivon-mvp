@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { appSocketReadings, buildDiagnostics, channelOf, REPORTED_APPS, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { appSocketReadings, buildDiagnostics, channelOf, REPORTED_APPS, REPORTED_SETTINGS, REPORTED_TLS_LISTENERS, reportedSettings, siteAnswerCounts, tlsListenerReadings } from '../diagnostics-facts.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
 import { CRASH, FACTS, STARTUP } from './report-fixtures.js'
@@ -11,7 +11,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'startup', 'recentCrashes'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'signIns', 'extensions', 'appSockets', 'settings'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'signIns', 'extensions', 'appSockets', 'tlsListeners', 'settings'])
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {
@@ -190,6 +190,39 @@ describe('appSocketReadings', () => {
     expect(listed).toHaveLength(REPORTED_APPS)
     expect(listed[0]?.open).toBe(20)
     expect(Object.keys(listed[0] ?? {})).toEqual(['open', 'inFlight', 'allowance'])
+  })
+})
+
+describe('tlsListenerReadings', () => {
+  const LISTENER = { port: 8443, scope: 'network' as const, subject: 'CN=app.example', validTo: 'Dec  1 00:00:00 2027 GMT', handshakesFailed: 2, lastErrorCode: 'ERR_SSL_HTTP_REQUEST' }
+
+  it('states each listener\'s port, scope, certificate subject and expiry, failed handshakes and last error code', () => {
+    expect(tlsListenerReadings([LISTENER])).toEqual([LISTENER])
+  })
+
+  it('says "not read yet" for the certificate of a pfx bundle before a handshake has read it, and "none" for no failure', () => {
+    expect(tlsListenerReadings([{ port: 8443, scope: 'local', handshakesFailed: 0 }])).toEqual([
+      { port: 8443, scope: 'local', subject: 'not read yet', validTo: 'not read yet', handshakesFailed: 0, lastErrorCode: 'none' }
+    ])
+  })
+
+  it('lists the listeners with the most failures first, and at most the first few', () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({ ...LISTENER, port: 9000 + index, handshakesFailed: index }))
+    const listed = tlsListenerReadings(many)
+    expect(listed).toHaveLength(REPORTED_TLS_LISTENERS)
+    expect(listed.map((reading) => reading.handshakesFailed)).toEqual([11, 10, 9, 8, 7, 6, 5, 4])
+  })
+
+  it('keeps only the named fields: a key, a passphrase or a certificate on the input cannot reach the report', () => {
+    const [reading] = tlsListenerReadings([{ ...LISTENER, key: 'PRIVATE KEY', passphrase: 'pw', cert: '-----BEGIN CERTIFICATE-----' } as never])
+    expect(Object.keys(reading ?? {})).toEqual(['port', 'scope', 'subject', 'validTo', 'handshakesFailed', 'lastErrorCode'])
+  })
+
+  it('cuts the subject to one short printable line, and an error code that is not a code to "other"', () => {
+    const [reading] = tlsListenerReadings([{ ...LISTENER, subject: `CN=${'a'.repeat(500)}\nO=b\u0000`, lastErrorCode: 'free text, not a code' }])
+    expect(reading?.subject.length).toBeLessThanOrEqual(120)
+    expect(reading?.subject).not.toMatch(/[^\x20-\x7e]/)
+    expect(reading?.lastErrorCode).toBe('other')
   })
 })
 

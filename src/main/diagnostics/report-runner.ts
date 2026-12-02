@@ -19,7 +19,7 @@ import { tabChoiceCounts } from '../shell/tab-tunnel-facts.js'
 import { IS_TEST_BUILD, ingestBaseUrl, modeInputsFromEnv, testOverrides } from '../../telemetry/mode.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { BUILD_COMMIT } from './build-commit.js'
-import { appSocketReadings, buildDiagnostics, channelOf, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
+import { appSocketReadings, buildDiagnostics, channelOf, reportedSettings, siteAnswerCounts, tlsListenerReadings } from './diagnostics-facts.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
 import { diagnostics, mainStalls } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
@@ -51,6 +51,16 @@ function readAppSockets (broker: SubsystemContext['broker']): ReturnType<typeof 
   if (broker === undefined) return []
   try {
     return appSocketReadings(broker.app.registeredOriginsSync().map((origin) => broker.app.socketUsageSync(origin)))
+  } catch {
+    return []
+  }
+}
+
+/** The TLS listeners every app holds, or none: read as `readAppSockets` is, from the broker's own report of them. */
+function readTlsListeners (broker: SubsystemContext['broker']): ReturnType<typeof tlsListenerReadings> {
+  if (broker === undefined) return []
+  try {
+    return tlsListenerReadings(broker.app.registeredOriginsSync().flatMap((origin) => broker.app.tlsListenersSync(origin)))
   } catch {
     return []
   }
@@ -98,6 +108,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       signIns: cookieMirrorStatus(),
       extensions: (ctx.extensions?.list() ?? []).map(({ id, name, version, enabled }) => ({ id, name, version, enabled })),
       appSockets: readAppSockets(broker),
+      tlsListeners: readTlsListeners(broker),
       settings: reportedSettings((key) => services.settings.get(key))
     },
     crashes: diagnostics()?.crashes() ?? [],
