@@ -270,13 +270,17 @@ it('[app:tls-listener-reports-the-client-certificate] with rejectUnauthorized fa
   })
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:tls-listener-reports-the-client-certificate] a client that presents the ticket of an earlier connection is given a full handshake, so one that sent no certificate, or one the ca does not vouch for, is never reported as authorized', async () => {
+it('[app:tls-listener-reports-the-client-certificate] a listener issues no session ticket, and a client that presents one anyway is given a full handshake, so one that sent no certificate, or one the ca does not vouch for, is never reported as authorized', async () => {
   await withListener({ cert: server.leafCert, key: server.leafKey, requestCert: true, rejectUnauthorized: false, ca: clients.caCert }, async ({ id, port }) => {
     const earlierNone = await dial(port, {}, 'first, without a certificate')
     const laterNone = await dial(port, { ...(earlierNone.session === undefined ? {} : { session: earlierNone.session }) }, 'again, without a certificate')
     const earlierForeign = await dial(port, { cert: server.leafCert, key: server.leafKey }, 'first, from another ca')
     const laterForeign = await dial(port, { cert: server.leafCert, key: server.leafKey, ...(earlierForeign.session === undefined ? {} : { session: earlierForeign.session }) }, 'again, from another ca')
 
+    // The runtime's TLS here hands out none once tickets are off, so there is nothing for the second dial to present; a
+    // listener that issued one again would show here, and in the dials' answers below.
+    expect(earlierNone.session, 'the first connection was given no ticket').toBeUndefined()
+    expect(earlierForeign.session, 'the first connection was given no ticket').toBeUndefined()
     for (const [what, resumed] of [['no certificate', laterNone], ['a certificate from another ca', laterForeign]] as const) {
       expect(resumed, `${what}: answered`).toMatchObject({ secure: true })
       expect(resumed.reused, `${what}: the client's ticket was not honoured`).toBe(false)
@@ -330,7 +334,8 @@ it('[app:tls-listener-never-delivers-a-failed-handshake] connections that say no
       // Eight are held for the handshake deadline: the one that is reset is the ninth, and the report counts it by its own code.
       const report = await reportWhere(({ listeners }) => listeners.some((l) => l.port === port && l.lastErrorCode === 'ERR_TLS_TOO_MANY_PENDING'))
       expect(report.listeners.find((l) => l.port === port)?.handshakesFailed).toBeGreaterThanOrEqual(1)
-      expect(silent.filter((socket) => socket.destroyed), 'exactly one was reset').toHaveLength(1)
+      // The reset reaches the client a moment after the report shows it.
+      expect(await waitFor(async () => silent.filter((socket) => socket.destroyed).length === 1, CLIENT_TIMEOUT_MS), 'exactly one was reset').toBe(true)
     } finally {
       for (const socket of silent) socket.destroy()
     }

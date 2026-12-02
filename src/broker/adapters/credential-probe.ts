@@ -1,25 +1,37 @@
 // Opening a PKCS#12 bundle, or a key encrypted under a passphrase, costs time that follows the iteration count inside the
-// file and not its size (2.4 KB took 0.55 s at 8.4 million rounds, and the count goes to 2^31), and `node:tls` does it
-// synchronously. On the broker's own thread that freezes every tab (security-model.md T11d). So those credentials are
-// opened once, here, on a worker thread under a deadline, before the main thread ever loads them: an app's bundle that
-// takes longer is refused, and one that loads in time costs the main thread no more than the deadline.
+// file and not its size (a million rounds take 0.07 to 0.4 s by how the bundle is protected, and the count goes to 2^31),
+// and `node:tls` does it synchronously. On the broker's own thread that freezes every tab (security-model.md T11d). So
+// those credentials are opened once, here, on a worker thread under a deadline, before the main thread ever loads them:
+// an app's bundle that takes longer is refused, and one that loads in time costs the main thread about what it cost the
+// worker, which is charged to a budget shared by every caller (a bundle just under the deadline cannot be fed in a stream).
 //
 // TERMINATING A WORKER DOES NOT STOP A DERIVATION: `worker.terminate()` returns once the native call does (measured, a
-// 3 s derivation ran to its end after a terminate at 0.3 s). The thread therefore keeps its core until then, and counts
-// here until it exits, so a stream of costly bundles cannot start threads without bound. DESIGN.md says why.
+// 3 s derivation ran to its end after a terminate at 0.3 s, and the process cannot exit before it ends). The thread
+// therefore keeps its core until then, and counts here until it exits, so a stream of costly bundles cannot start
+// threads without bound. DESIGN.md says why.
 //
 // NO `electron` IMPORT, like every file here.
 
 import { MessageChannel, receiveMessageOnPort, Worker } from 'node:worker_threads'
+import type { MessagePort } from 'node:worker_threads'
 import { fail } from '../errors.js'
 
-/** What the main thread may spend opening one app's credentials, at most, plus the worker's start. PROVISIONAL: a guess at what a person's real bundle needs several times over. */
+/** What the main thread may spend opening one app's credentials, at most. PROVISIONAL: a guess at what a person's real bundle needs several times over. */
 export const CREDENTIAL_PROBE_MS = 250
+
+/**
+ * The main thread's time that credentials needing a derivation may take in all, as a bucket: it holds `MAIN_THREAD_BUDGET_MS`,
+ * each bundle that loaded takes what its derivation took, and it refills at `MAIN_THREAD_REFILL_MS_PER_SECOND` (a tenth
+ * of every second). A person's own bundle costs a few milliseconds; the bucket is what stops bundles that each fit under
+ * `CREDENTIAL_PROBE_MS` keeping the thread busy. PROVISIONAL, with the deadline.
+ */
+export const MAIN_THREAD_BUDGET_MS = 500
+export const MAIN_THREAD_REFILL_MS_PER_SECOND = 100
 
 /** Workers opening credentials at once, those the deadline stopped waiting for included. PROVISIONAL: one app's use is one, and each runaway keeps a core busy until its derivation ends. */
 export const MAX_CONCURRENT_PROBES = 2
 
-/** A worker that never reports that it started: the deadline counts from the start, so this is the other bound. */
+/** A worker that never reports that it is ready: the deadline counts from that report, so this is the other bound. */
 const START_GUARD_MS = 5_000
 const ERROR_CODE = /^[A-Za-z0-9_]{1,64}$/
 
@@ -46,19 +58,56 @@ const WORKER_SOURCE = `
 const { workerData } = require('node:worker_threads')
 const { createSecureContext } = require('node:tls')
 const { options, port } = workerData
+port.postMessage({ ready: true })
+const begun = performance.now()
 try {
   createSecureContext(options)
-  port.postMessage({ loads: true })
+  port.postMessage({ loads: true, ms: performance.now() - begun })
 } catch (error) {
   port.postMessage({ loads: false, code: error !== null && typeof error === 'object' && typeof error.code === 'string' ? error.code : undefined })
 }
 `
 
 let live = 0
+let spendable = MAIN_THREAD_BUDGET_MS
+let spendableAt = performance.now()
+
+/** The budget's balance now: what it held, refilled for the time since. */
+function budgetNow (): number {
+  const now = performance.now()
+  spendable = Math.min(MAIN_THREAD_BUDGET_MS, spendable + (now - spendableAt) * MAIN_THREAD_REFILL_MS_PER_SECOND / 1000)
+  spendableAt = now
+  return spendable
+}
+
+/** Fills the budget again. For tests, which would otherwise carry one test's spending into the next. */
+export function resetProbeBudget (): void {
+  spendable = MAIN_THREAD_BUDGET_MS
+  spendableAt = performance.now()
+}
 
 /** How many workers are open now, those a deadline stopped waiting for included. For tests, which wait for them to end. */
 export function probesRunning (): number {
   return live
+}
+
+function isReady (message: unknown): boolean {
+  return typeof message === 'object' && message !== null && (message as { ready?: unknown }).ready === true
+}
+
+/** The worker's answer, past any `ready` still queued before it; undefined when there is none yet. */
+function waitingAnswer (port: MessagePort): unknown {
+  for (;;) {
+    const next = receiveMessageOnPort(port)
+    if (next === undefined) return undefined
+    if (!isReady(next.message)) return next.message
+  }
+}
+
+/** What the worker's derivation took, or the whole deadline when it did not say. */
+function derivationMs (message: unknown, deadlineMs: number): number {
+  const { ms } = (typeof message === 'object' && message !== null ? message : {}) as { ms?: unknown }
+  return typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 ? ms : deadlineMs
 }
 
 function probeOf (message: unknown): Probe {
@@ -70,11 +119,13 @@ function probeOf (message: unknown): Probe {
 /**
  * Opens `credentials` on a worker thread, once, with `createSecureContext` and the same options the main thread will use.
  * Resolves what the worker found when it finished in time, rejects `'invalid'` naming `pfx` or `key` when it did not, and
- * `'limit'` when `MAX_CONCURRENT_PROBES` workers are already deriving. Credentials that need no derivation resolve at once.
+ * `'limit'` when `MAX_CONCURRENT_PROBES` workers are already deriving or the main thread's budget is spent. Credentials that
+ * need no derivation resolve at once.
  */
 export async function probeCredentials (credentials: Credentials, tuning: { readonly deadlineMs?: number } = {}): Promise<Probe> {
   if (!needsKeyDerivation(credentials)) return { loads: true }
   if (live >= MAX_CONCURRENT_PROBES) throw fail('limit', 'too many TLS credentials are being opened at once; wait and retry')
+  if (budgetNow() <= 0) throw fail('limit', 'TLS credentials are being opened too often; wait and retry')
   const deadlineMs = tuning.deadlineMs ?? CREDENTIAL_PROBE_MS
   const option = credentials.pfx === undefined ? 'key' : 'pfx'
   const { port1, port2 } = new MessageChannel()
@@ -106,26 +157,35 @@ export async function probeCredentials (credentials: Credentials, tuning: { read
       port1.close()
       outcome()
     }
-    const answer = (message: unknown): void => { settle(() => { resolve(probeOf(message)) }) }
-    timer = setTimeout(() => { settle(() => { reject(fail('internal', 'the TLS credential check did not start')) }) }, START_GUARD_MS)
-    port1.on('message', (message) => { answer(message); void worker.terminate() }) // orivon:floating-ok -- `terminate` resolves once the thread ends and never rejects
-    // The deadline counts from the worker's own start, so a slow start is not charged to the credentials.
-    worker.once('online', () => {
+    const answer = (message: unknown): void => {
+      const probe = probeOf(message)
+      // What the worker spent is what the main thread is about to: taken from the budget, which may go below nothing once.
+      if (probe.loads) spendable = budgetNow() - derivationMs(message, deadlineMs)
+      settle(() => { resolve(probe) })
+    }
+    const stop = (): void => { void worker.terminate() } // orivon:floating-ok -- `terminate` resolves once the thread ends and never rejects
+    timer = setTimeout(() => {
+      settle(() => { reject(fail('internal', 'the TLS credential check did not start')) })
+      stop()
+    }, START_GUARD_MS)
+    port1.on('message', (message) => {
+      if (!isReady(message)) { answer(message); stop(); return }
+      // The deadline counts from here, past the worker's start and its loading of `node:tls`: neither is the credentials' cost.
       if (finished) return
       clearTimeout(timer)
       timer = setTimeout(() => {
         // A busy main thread runs this timer before it reads a message that already arrived: look first.
-        const late = receiveMessageOnPort(port1)
-        if (late !== undefined) answer(late.message)
+        const late = waitingAnswer(port1)
+        if (late !== undefined) answer(late)
         else settle(() => { reject(fail('invalid', `${option} is too costly to decrypt`)) })
-        void worker.terminate() // orivon:floating-ok -- `terminate` resolves once the thread ends and never rejects
+        stop()
       }, deadlineMs)
     })
     worker.once('error', () => { settle(() => { reject(fail('internal', 'the TLS credential check failed to run')) }) })
     worker.once('exit', () => {
       if (finished) return
-      const last = receiveMessageOnPort(port1)
-      if (last !== undefined) answer(last.message)
+      const last = waitingAnswer(port1)
+      if (last !== undefined) answer(last)
       else settle(() => { reject(fail('internal', 'the TLS credential check ended without an answer')) })
     })
   })

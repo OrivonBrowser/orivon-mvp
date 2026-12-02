@@ -267,7 +267,7 @@ export function createListenSecure (tuning: ListenSecureTuning = {}): ListenSecu
     /** Connections held in any stage, which the accept queue bound covers in all. */
     const held = (): number => waiting.length + handshaking.size + accepts.size
 
-    /** Connections from `address` that wait for a slot or run a handshake: at most 64 to look through, and a closed one has no address left to match. */
+    /** Connections from `address` that wait for a slot or run a handshake: at most 64 to look through (one destroyed before its address was read has none to match). */
     function pendingFrom (address: string | undefined): number {
       let count = 0
       for (const raw of waiting) if (raw.remoteAddress === address) count += 1

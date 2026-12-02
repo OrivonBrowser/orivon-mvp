@@ -204,20 +204,22 @@ describe('a resumed session is never reported as authorized', () => {
 
   it.each(['TLSv1.3', 'TLSv1.2'] as const)('offers no resumption over %s, so a client with no certificate that presents its ticket gets a full handshake', async (version) => {
     const listener = await listenAskingForCertificates()
-    const { accepted, resumed, reusedByClient } = await resumeAfter(listener, version, {})
+    const { accepted, resumed, reusedByClient, gotTicket } = await resumeAfter(listener, version, {})
 
     expect(accepted).toMatchObject({ authorized: false, peerCertificate: null })
     expect(resumed).toMatchObject({ authorized: false, peerCertificate: null })
     expect(resumed?.authorizationError).toMatch(/^[A-Z0-9_]+$/)
+    expect(gotTicket, 'the client held a session to present').toBe(true)
     expect(reusedByClient, 'the client\'s ticket was refused').toBe(false)
   })
 
   it.each(['TLSv1.3', 'TLSv1.2'] as const)('offers no resumption over %s, so a client whose certificate failed verification is still unauthorized the second time', async (version) => {
     const listener = await listenAskingForCertificates()
-    const { resumed, reusedByClient } = await resumeAfter(listener, version, { cert: server.leafCert, key: server.leafKey })
+    const { resumed, reusedByClient, gotTicket } = await resumeAfter(listener, version, { cert: server.leafCert, key: server.leafKey })
 
     expect(resumed).toMatchObject({ authorized: false })
     expect(resumed?.authorizationError).toMatch(/^[A-Z0-9_]+$/)
+    expect(gotTicket, 'the client held a session to present').toBe(true)
     expect(reusedByClient).toBe(false)
   })
 

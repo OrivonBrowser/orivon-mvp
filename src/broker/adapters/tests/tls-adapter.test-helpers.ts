@@ -108,7 +108,7 @@ export interface CostlyPfxFixture {
   readonly passphrase: string
 }
 
-/** About 0.37 s of key derivation per million iterations on one core of an ordinary machine (measured); the file stays near 2.5 KB. */
+/** About 0.37 s of key derivation per million iterations on one core of an ordinary machine, with the bundle's own bags encrypted at that count (measured); the file stays near 2.5 KB. */
 export function generateCostlyPfxFixture (iterations: number): CostlyPfxFixture {
   const passphrase = 'orivon-test-costly'
   return inOpensslDir((run, _read, dir) => {

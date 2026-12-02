@@ -12,7 +12,11 @@ import type { ClientCertFixture, TlsFixture } from './tls-adapter.test-helpers.j
 import type { ListenedServer } from '../../broker-contracts.js'
 import type { ListenedSecureServer, SecureListenTls } from '../../secure-listen-contracts.js'
 
-const made = vi.hoisted(() => ({ tls: [] as Array<{ options: Record<string, unknown>, server: unknown }>, net: [] as unknown[] }))
+const made = vi.hoisted(() => ({
+  tls: [] as Array<{ options: Record<string, unknown>, server: unknown }>,
+  net: [] as unknown[],
+  connects: [] as Array<Record<string, unknown>>
+}))
 
 vi.mock('node:tls', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:tls')>()
@@ -21,7 +25,11 @@ vi.mock('node:tls', async (importOriginal) => {
     made.tls.push({ options, server })
     return server
   }
-  return { ...actual, default: { ...actual, createServer }, createServer }
+  const connect = (options: Record<string, unknown>, ...rest: unknown[]): unknown => {
+    made.connects.push(options)
+    return (actual.connect as (...a: unknown[]) => unknown)(options, ...rest)
+  }
+  return { ...actual, default: { ...actual, createServer, connect }, createServer, connect }
 })
 
 vi.mock('node:net', async (importOriginal) => {
@@ -36,6 +44,7 @@ vi.mock('node:net', async (importOriginal) => {
 
 const { createListenSecure, createServerFor } = await import('../tls-listen-adapter.js')
 const { listenTcp } = await import('../node-adapters.js')
+const { createDialTls } = await import('../tls-adapter.js')
 
 const RANGE = [{ lo: 40000, hi: 49999 }] as const
 const never = new AbortController().signal
@@ -54,6 +63,7 @@ afterEach(async () => {
   for (const listener of opened.splice(0)) await listener.destroy('closed')
   made.tls.length = 0
   made.net.length = 0
+  made.connects.length = 0
 })
 
 const delay = async (ms: number): Promise<void> => await new Promise((resolve) => setTimeout(resolve, ms))
@@ -153,5 +163,33 @@ describe('closing a listener whose server failed still closes its port', () => {
     await listener.destroy('closed')
 
     await expect(listener.destroy('closed')).resolves.toBeUndefined()
+  })
+})
+
+describe('a dial opens its bundle once, however many addresses it tries', () => {
+  it('hands every attempt the one context, and none of them the bundle or its passphrase to open again', async () => {
+    const dial = createDialTls()
+    // Nothing listens on port 1: each address is refused, so the dial tries them all.
+    const error = await dial({ host: 'bundle.example', port: 1, addresses: ['127.0.0.1', '127.0.0.2', '127.0.0.3'] }, { pfx: clients.pfx, passphrase: clients.passphrase }, never)
+      .then(() => undefined, (rejected: unknown) => rejected)
+
+    expect(error).toMatchObject({ code: 'ECONNREFUSED' })
+    expect(made.connects.length, 'every address was tried').toBe(3)
+    const contexts = new Set(made.connects.map((options) => options.secureContext))
+    expect(contexts.size).toBe(1)
+    expect(contexts.has(undefined)).toBe(false)
+    for (const options of made.connects) {
+      expect(options).not.toHaveProperty('pfx')
+      expect(options).not.toHaveProperty('passphrase')
+    }
+  })
+
+  it('passes plain PEM credentials as they are, since opening them costs no derivation', async () => {
+    const dial = createDialTls()
+    await dial({ host: 'pem.example', port: 1, addresses: ['127.0.0.1'] }, { cert: clients.cert, key: clients.key }, never).catch(() => undefined)
+
+    expect(made.connects).toHaveLength(1)
+    expect(made.connects[0]).toMatchObject({ cert: clients.cert, key: clients.key })
+    expect(made.connects[0]).not.toHaveProperty('secureContext')
   })
 })

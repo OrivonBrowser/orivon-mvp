@@ -8,7 +8,7 @@ import { performance } from 'node:perf_hooks'
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createDialTls } from '../tls-adapter.js'
 import { createListenSecure } from '../tls-listen-adapter.js'
-import { CREDENTIAL_PROBE_MS, MAX_CONCURRENT_PROBES, needsKeyDerivation, probeCredentials, probesRunning } from '../credential-probe.js'
+import { CREDENTIAL_PROBE_MS, MAX_CONCURRENT_PROBES, needsKeyDerivation, probeCredentials, probesRunning, resetProbeBudget } from '../credential-probe.js'
 import { generateClientCertFixture, generateCostlyKeyFixture, generateCostlyPfxFixture } from './tls-adapter.test-helpers.js'
 import type { ClientCertFixture, CostlyKeyFixture, CostlyPfxFixture } from './tls-adapter.test-helpers.js'
 
@@ -31,6 +31,7 @@ const delay = async (ms: number): Promise<void> => await new Promise((resolve) =
 
 /** A refused bundle's thread runs its derivation to the end (the file's header says why): each case starts once the last one's has. */
 beforeEach(async () => {
+  resetProbeBudget()
   for (let waited = 0; probesRunning() > 0 && waited < 10_000; waited += 25) await delay(25)
   expect(probesRunning()).toBe(0)
 })
@@ -169,5 +170,31 @@ describe('a worker that cannot be stopped holds its place until it ends', () => 
       if (!accepted) await delay(100)
     }
     expect(accepted, 'the slots free once the derivations end').toBe(true)
+  })
+})
+
+describe('the main thread\'s budget for opening credentials', () => {
+  /** Long enough that the fixture loads within it: the point is what a bundle that loads costs afterwards. */
+  const GENEROUS_MS = 10_000
+
+  it('is spent by what a bundle took to open, and a further one is refused as a limit once it is gone', async () => {
+    const costly = { pfx: costlyPfx.pfx, passphrase: costlyPfx.passphrase }
+    let loaded = 0
+    let refused: { code: string, message: string } | undefined
+    for (; loaded < 10 && refused === undefined; loaded += 1) {
+      refused = await refusal(async () => await probeCredentials(costly, { deadlineMs: GENEROUS_MS })).catch(() => undefined)
+    }
+
+    expect(refused, 'a stream of costly bundles that each fit the deadline is stopped').toEqual({ code: 'limit', message: 'TLS credentials are being opened too often; wait and retry' })
+    expect(loaded, 'the first one is not refused').toBeGreaterThan(1)
+
+    resetProbeBudget()
+    expect(await probeCredentials({ pfx: clients.pfx, passphrase: clients.passphrase })).toEqual({ loads: true })
+  })
+
+  it('is spent by a person\'s own bundle next to nothing', async () => {
+    for (let call = 0; call < 10; call += 1) {
+      expect(await probeCredentials({ pfx: clients.pfx, passphrase: clients.passphrase })).toEqual({ loads: true })
+    }
   })
 })
