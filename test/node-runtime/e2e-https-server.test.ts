@@ -56,7 +56,8 @@ interface Reply { readonly status: number | undefined, readonly headers: Record<
 /** One HTTPS request from this process's own Node, trusting only `ca`, and sending `servername` (and the ALPN names) in its handshake. */
 async function secureSend (port: number, ca: string, path: string, init: { method?: string, body?: string, servername?: string, trustAnyName?: boolean } = {}): Promise<Reply> {
   return await new Promise((resolve, reject) => {
-    const outgoing = httpsRequest({
+    // ALPNProtocols belongs to tls.connect's options, which https.request passes on; its typings do not list it.
+    const options = {
       host: '127.0.0.1',
       port,
       path,
@@ -66,7 +67,8 @@ async function secureSend (port: number, ca: string, path: string, init: { metho
       ALPNProtocols: ['http/1.1'],
       ...(init.trustAnyName === true ? { checkServerIdentity: () => undefined } : {}),
       agent: false
-    }, (res) => {
+    }
+    const outgoing = httpsRequest(options, (res) => {
       let text = ''
       res.setEncoding('utf8')
       res.on('data', (chunk: string) => { text += chunk })
@@ -93,16 +95,24 @@ async function plainSend (port: number): Promise<{ replied: boolean, ended: stri
 /** Raw TLS: one write, one answer, and what the client's handshake said about the server's certificate. */
 async function echoOnce (port: number, ca: string, text: string): Promise<{ reply: string, authorized: boolean }> {
   return await new Promise((resolve, reject) => {
-    const socket = tlsConnect({ host: '127.0.0.1', port, ca, servername: 'localhost' }, () => { socket.write(text) })
+    const socket = tlsConnect({ host: '127.0.0.1', port, ca, servername: 'localhost' }, () => { socket.write(`${text}\n`) })
+    let reply = ''
     socket.setEncoding('utf8')
-    socket.once('data', (reply: string) => { const authorized = socket.authorized; socket.destroy(); resolve({ reply, authorized }) })
+    socket.on('data', (chunk: string) => {
+      reply += chunk
+      if (!reply.endsWith('\n')) return
+      const authorized = socket.authorized
+      socket.destroy()
+      resolve({ reply: reply.slice(0, -1), authorized })
+    })
     socket.once('error', reject)
   })
 }
 
 it('[app:https-server-serves-over-tls] [app:tls-server-serves-over-tls] [app:tls-server-refuses-sni-callback-by-name] a page runs https.createServer and tls.createServer on loopback ports under its own certificate, and real clients outside the browser are answered over TLS', async () => {
   const port = await freePort()
-  const rawPort = await freePort()
+  let rawPort = await freePort()
+  while (rawPort === port) rawPort = await freePort()
   const dir = mkdtempSync(join(tmpdir(), 'orivon-https-server-'))
   const { cert, key } = selfSigned(dir, ['localhost'])
   const manifest: Manifest = {
@@ -148,7 +158,7 @@ it('[app:https-server-serves-over-tls] [app:tls-server-serves-over-tls] [app:tls
       check('a different name in the handshake is the name the handler saw, not a constant', sawOther.servername === 'other.test', JSON.stringify(sawOther))
 
       const plain = await plainSend(port)
-      check('a plain-HTTP request to the TLS port gets no answer from the page', !plain.replied, JSON.stringify(plain))
+      check('a plain-HTTP request to the TLS port gets no answer from the page, and the connection is ended, not left open', !plain.replied && plain.ended !== 'timeout', JSON.stringify(plain))
       await secureSend(port, cert, '/after-plain')
       const seen: HttpsServerSeen[] = await evaluateRetrying(view, async () => await (globalThis as unknown as { httpsServerE2e: { seen: () => HttpsServerSeen[] } }).httpsServerE2e.seen(), 10_000)
       const urls = seen.map((entry) => entry.url)
@@ -158,9 +168,11 @@ it('[app:https-server-serves-over-tls] [app:tls-server-serves-over-tls] [app:tls
       check('tls.createServer answers raw TLS: its secureConnection handler saw an encrypted socket and the name sent, and the client verified the certificate', echoed.reply === 'PING|encrypted=true|servername=localhost' && echoed.authorized, JSON.stringify(echoed))
 
       const refusals: HttpsServerRefusal[] = await evaluateRetrying(view, async () => await (globalThis as unknown as { httpsServerE2e: { refusals: () => HttpsServerRefusal[] } }).httpsServerE2e.refusals(), 10_000)
-      const named = (api: string, member: string): boolean => refusals.some((entry) => entry.api === api && entry.name === 'OrivonShimError' && entry.message.includes(member))
-      check('an SNICallback option refuses by name where the server is built, for https.createServer and for tls.createServer', named('https.createServer SNICallback', 'SNICallback') && named('tls.createServer SNICallback', 'SNICallback'), JSON.stringify(refusals))
-      check('addContext on an https server refuses by name', named('https.Server#addContext', 'addContext'), JSON.stringify(refusals))
+      const refusedBy = (entry: HttpsServerRefusal): boolean => entry.name === 'OrivonShimError' && entry.message.includes(entry.api.split(/[ #]/).pop() ?? '')
+      const refusedOptions = refusals.filter((entry) => entry.api.includes('.createServer '))
+      const refusedMethods = refusals.filter((entry) => entry.api.includes('Server#'))
+      check('each of SNICallback, ALPNCallback, secureContext, sessionTimeout and ticketKeys refuses by name where the server is built, for https.createServer and for tls.createServer', refusedOptions.length === 10 && refusedOptions.every(refusedBy), JSON.stringify(refusedOptions))
+      check('addContext, setSecureContext, setTicketKeys and getTicketKeys refuse by name when called, on an https server and on a tls server', refusedMethods.length === 8 && refusedMethods.every(refusedBy), JSON.stringify(refusedMethods))
 
       const stopped = await evaluateRetrying(view, async () => await (globalThis as unknown as { httpsServerE2e: { stop: () => Promise<{ closed: boolean, listening: boolean, rawListening: boolean }> } }).httpsServerE2e.stop(), 15_000)
       check('close() ended both servers in the page', stopped.closed && !stopped.listening && !stopped.rawListening, JSON.stringify(stopped))

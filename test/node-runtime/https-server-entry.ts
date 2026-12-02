@@ -58,8 +58,8 @@ async function start (): Promise<HttpsServerStartResult> {
         url: req.url,
         body,
         encrypted: (socket as unknown as { encrypted?: boolean }).encrypted,
-        alpnProtocol: socket.alpnProtocol,
-        servername: socket.servername,
+        alpnProtocol: socket.alpnProtocol ?? undefined,
+        servername: socket.servername ?? undefined,
         remotePort: socket.remotePort
       }
       seen.push(entry)
@@ -75,9 +75,14 @@ async function start (): Promise<HttpsServerStartResult> {
     rawSockets.add(socket)
     socket.once('close', () => { rawSockets.delete(socket) })
     socket.on('error', () => {})
+    let line = ''
     socket.on('data', (chunk: Uint8Array) => {
-      const text = new TextDecoder().decode(chunk).toUpperCase()
-      socket.write(`${text}|encrypted=${String((socket as unknown as { encrypted?: boolean }).encrypted)}|servername=${String(socket.servername)}`)
+      line += new TextDecoder().decode(chunk)
+      const end = line.indexOf('\n')
+      if (end === -1) return
+      const text = line.slice(0, end).toUpperCase()
+      line = line.slice(end + 1)
+      socket.write(`${text}|encrypted=${String((socket as unknown as { encrypted?: boolean }).encrypted)}|servername=${String(socket.servername)}\n`)
     })
   })
   raw = echo
@@ -85,14 +90,30 @@ async function start (): Promise<HttpsServerStartResult> {
   return { listening: created.listening, address: created.address(), rawListening: echo.listening }
 }
 
+/** The options a server refuses by name where it is built, each with a value of the kind a Node app passes. */
+const REFUSED_OPTIONS: ReadonlyArray<readonly [string, unknown]> = [
+  ['SNICallback', (_name: string, done: (error: Error | null) => void) => { done(null) }],
+  ['ALPNCallback', () => 'http/1.1'],
+  ['secureContext', {}],
+  ['sessionTimeout', 300],
+  ['ticketKeys', new Uint8Array(48)]
+]
+
+/** The server methods that refuse by name when called. */
+const REFUSED_METHODS = ['addContext', 'setSecureContext', 'setTicketKeys', 'getTicketKeys'] as const
+
 /** What each refused option or method says when an app uses it: the named refusal, thrown where the server is built or the method is called. */
 function refusals (): HttpsServerRefusal[] {
   const { cert, key } = setup()
-  const attempts: Array<[string, () => unknown]> = [
-    ['https.createServer SNICallback', () => https.createServer({ cert, key, SNICallback: (_name: string, done: (error: Error | null) => void) => { done(null) } } as https.ServerOptions)],
-    ['tls.createServer SNICallback', () => tls.createServer({ cert, key, SNICallback: (_name: string, done: (error: Error | null) => void) => { done(null) } })],
-    ['https.Server#addContext', () => { (https.createServer({ cert, key }) as unknown as { addContext: (name: string, context: object) => void }).addContext('other.test', {}) }]
+  const builders: ReadonlyArray<readonly [string, (options: Record<string, unknown>) => object]> = [
+    ['https', (options) => https.createServer({ cert, key, ...options } as https.ServerOptions)],
+    ['tls', (options) => tls.createServer({ cert, key, ...options })]
   ]
+  const attempts: Array<[string, () => unknown]> = []
+  for (const [owner, build] of builders) {
+    for (const [option, value] of REFUSED_OPTIONS) attempts.push([`${owner}.createServer ${option}`, () => build({ [option]: value })])
+    for (const method of REFUSED_METHODS) attempts.push([`${owner}.Server#${method}`, () => { (build({}) as unknown as Record<string, (...args: unknown[]) => unknown>)[method]?.('other.test', {}) }])
+  }
   return attempts.map(([api, attempt]) => {
     try {
       attempt()
