@@ -13,7 +13,8 @@ import type { PeerCertificate, TcpServer, TcpSocket } from './handles.js'
 export interface AcceptedHandshake {
   /**
    * True only when the listener asked for a client certificate
-   * (`SecureListenOptions.requestCert`) and the client's chained to its `ca`;
+   * (`SecureListenOptions.requestCert`) and the client's chained to a trusted
+   * root: the listener's `ca`, or the runtime's built-in roots without one;
    * false otherwise, every connection to a listener that asked for none
    * included.
    */

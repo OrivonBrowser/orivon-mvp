@@ -34,10 +34,10 @@ and the app reads and writes plaintext. It resolves to a `SecureTcpServer`. The 
 Not offered in this version: several certificates chosen by SNI, replacing the certificate of a running listener, and session-ticket
 and resumption options.
 
-**How the broker does it.** It upgrades each accepted plain socket with `new tls.TLSSocket(socket, { isServer: true, secureContext, ... })`,
-using one secure context made at `listenSecure` time, so bad credentials fail the call and not every later handshake. At most 16
-handshakes run at once per listener (*provisional*); the rest wait in the listener's existing bounded accept queue, and established
-connections wait there too until the app reads them.
+**How the broker does it.** It hands each accepted plain socket to the runtime's own server-side TLS, configured once at `listenSecure`
+time from the app's options, so bad credentials fail the call and not every later handshake. At most 16 handshakes run at once per
+listener (*provisional*); the rest wait in the listener's existing bounded accept queue, and established connections wait there too
+until the app reads them.
 
 ## Context
 

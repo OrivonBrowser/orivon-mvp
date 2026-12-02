@@ -372,7 +372,7 @@ handshake in the broker ([`ADR-0119`](../decisions/ADR-0119-an-app-serves-tls-on
  * it completed and never updated afterwards.
  */
 interface AcceptedHandshake {
-  /** True only when the listener asked for a client certificate and the client's chained to its `ca`; false otherwise. */
+  /** True only when the listener asked for a client certificate and the client's chained to a trusted root (its `ca`, or the built-in roots without one); false otherwise. */
   readonly authorized: boolean
   /** The runtime's code for why the client's certificate failed; present only when `requestCert` with `rejectUnauthorized: false` let such a connection through. */
   readonly authorizationError?: string
