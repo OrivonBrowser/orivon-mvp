@@ -36,6 +36,7 @@ export const REQUIRED_CONTRACT_FILES = [
   'integration-protocols.ts',
   'capability-api.ts',
   'net-options.ts',
+  'secure-listen.ts',
   'app.ts',
   'limits.ts',
   'ipc.ts',
