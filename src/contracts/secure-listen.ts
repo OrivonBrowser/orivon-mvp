@@ -43,7 +43,7 @@ export interface AcceptedSecureSocket extends TcpSocket, AcceptedHandshake {}
 
 /**
  * What `orivon.net.listenSecure` returns: a `TcpServer` whose connections
- * arrive only once their TLS handshake has completed (ADR-0119).
+ * arrive only once their TLS handshake has completed (ADR-0120).
  * `connections` has `highWaterMark: 0` and each read delivers one
  * established connection, as `TcpServer`'s does. The broker runs the
  * handshakes of waiting connections ahead of the app's reads, a bounded

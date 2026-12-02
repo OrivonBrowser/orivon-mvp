@@ -57,7 +57,7 @@
    renders rather than merely running a few milliseconds slower. On the page the mechanism is
    the runtime's synchronous renderer-to-main channel; in a forked child's Worker of a
    cross-origin isolated app it is the Worker waiting in `Atomics.wait` on the page
-   (`src/shim/worker/sync-channel.ts`). An app calling `readFileSync` cannot tell which one
+   ([`src/shim/worker/sync-channel.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/worker/sync-channel.ts)). An app calling `readFileSync` cannot tell which one
    answered it, and never will be able to.
 
    This is not a general licence to add more synchronous calls where they would be
@@ -326,7 +326,7 @@ orivon.net.connectSecure({ host, port, ...tls }) // => Promise<SecureTcpSocket> 
 orivon.net.listen({ port, scope })   // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
                                       //   scope: 'local' | 'network' (ADR-0034), default 'local'
 orivon.net.listenSecure({ port, scope, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
-                                      //   the broker (ADR-0119) under the app's own certificate and
+                                      //   the broker (ADR-0120) under the app's own certificate and
                                       //   key; listen()'s grant, no capability of its own
 orivon.net.udpBind({ port, scope })  // => Promise<UdpSocket>   // same scope, same default
 
@@ -511,7 +511,7 @@ interface SecureConnectOptions {
 
 `listenSecure` opens a listener as `listen` does and takes the options of Node's `tls.createServer`
 that the broker honours, under Node's names except `alpnProtocols` (Node's `ALPNProtocols`).
-[`ADR-0119`](../decisions/ADR-0119-an-app-serves-tls-on-its-own-listener-terminated-in-the-broker-with-its-own-certificate.md)
+[`ADR-0120`](../decisions/ADR-0120-an-app-serves-tls-on-its-own-listener-terminated-in-the-broker-with-its-own-certificate.md)
 holds the decision. The app supplies its own certificate and key (`cert` and `key`, or `pfx`);
 without one the call rejects `'invalid'`, as it does for an oversized, malformed or unknown option,
 naming the option and never its value. The key crosses to the broker once, is held only in the

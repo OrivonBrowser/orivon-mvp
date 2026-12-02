@@ -76,6 +76,10 @@ Electron and no I/O, portable anywhere. [`src/main/`](src/main/), [`src/preload/
 **entirely**. The rest sits between: the decisions in a directory are portable, and the files that
 import Electron are the plumbing around them.
 
+The Node shim is not in this tree. It is the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built in its own repository and pinned in
+`package.json`; the page layer and the child host bundle it at build time. It is tied to Electron, as the first
+section says, and its tables of what works, module by module, are in that repository (`docs/compatibility/`).
+
 [`spike/`](spike/) is week-0 evidence, historical and not live code.
 
 ## How a URL becomes an app

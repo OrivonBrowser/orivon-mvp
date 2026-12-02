@@ -32,7 +32,7 @@ It is silent because the throw happens inside a `process.nextTick` callback, and
 `queueMicrotask` does not route into the same handlers.** A polyfill chosen for API-shape compatibility changes error
 visibility in exactly the wrong direction for code whose job is partly security-relevant.
 
-In `src/shim/`, `globals.ts` is where this is settled: an exception escaping a `nextTick` or `setImmediate` callback is
+In the [`src/shim/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/) of `@orivon/shim`, `globals.ts` is where this is settled: an exception escaping a `nextTick` or `setImmediate` callback is
 reported to a process `uncaughtException` listener, or else to the page's `reportError`. **Audit every Node timing
 primitive (`nextTick`, `setImmediate`, microtask ordering) you add or change for this class of behavioural change, not
 just for call-signature compatibility.** A shim that type-checks and passes a synthetic test can still be a black hole

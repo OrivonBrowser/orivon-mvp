@@ -152,7 +152,7 @@ grant (`app.grants()`) and can replay it through `connect`.
 Why `https.connect` is not in that union: `OUTBOUND_CAPABILITIES`'s doc in
 [`../capabilities/net.ts`](../capabilities/net.ts). The refusal stays a uniform `'denied'`
 ([`handle-contracts.md`](../../../docs/architecture/handle-contracts.md) section How much failure detail
-an app receives); `src/shim/net/dns.ts`'s `describeLookupDenial` names it for a ported app from
+an app receives); `describeLookupDenial` in `@orivon/shim`'s [`src/shim/net/dns.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/net/dns.ts) names it for a ported app from
 the app's own grants.
 
 **[`paths.ts`](paths.ts)'s confinement verdict is platform-independent.** CI runs on Linux only,

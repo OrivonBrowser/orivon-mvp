@@ -138,7 +138,7 @@ export interface OrivonNet {
   /**
    * Opens a listener exactly as `listen` does and serves TLS on it: the
    * handshake runs IN THE BROKER with the encryption stack already in the
-   * shipped runtime (ADR-0017, ADR-0119), and the app reads and writes
+   * shipped runtime (ADR-0017, ADR-0120), and the app reads and writes
    * plaintext. The app supplies its own certificate and key
    * (`SecureListenOptions`, ./net-options.js).
    *

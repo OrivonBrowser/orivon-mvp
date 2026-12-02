@@ -7,7 +7,7 @@
 // import graph, a bundle, a walk over a folder) has no import edge to what it reads, so it says
 // where, on a line of its own at the start of a line:
 //
-//   // test:changed reads src/shim/ src/contracts/
+//   // test:changed reads src/broker/ src/contracts/
 //
 // Each path is a folder (ending in /) or a file, repo-relative and separated by spaces, and the
 // line may repeat. A code file under one brings that test. A change to what every test runs under
@@ -81,10 +81,10 @@ function git (...args) {
   return execFileSync('git', args, { encoding: 'utf8' }).split('\n').filter((line) => line !== '')
 }
 
-/** What of package.json a unit test can see: the module type, the dependencies and overrides, and the `orivon` block (the shim's package list). */
+/** What of package.json a unit test can see: the module type, and the dependencies and overrides (the Node shim's version among them). */
 export function dependencyFingerprint (text) {
   const pkg = JSON.parse(text)
-  return JSON.stringify([pkg.type, pkg.dependencies, pkg.devDependencies, pkg.overrides, pkg.orivon])
+  return JSON.stringify([pkg.type, pkg.dependencies, pkg.devDependencies, pkg.overrides])
 }
 
 /** Whether that differs from the merge base: a new script alone changes no test. */

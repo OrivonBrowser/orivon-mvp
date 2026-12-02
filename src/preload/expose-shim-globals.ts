@@ -1,5 +1,5 @@
 // Installs orivon-node-shim's Node globals (process, global, setImmediate,
-// clearImmediate -- src/shim/globals.ts -- and Buffer, ./page-buffer.ts) into
+// clearImmediate -- @orivon/shim/globals.ts -- and Buffer, ./page-buffer.ts) into
 // a real Orivon app tab's own main-world scope, once, before that tab's own
 // page script runs. Without them any app whose dependency graph touches
 // `stream` fails at load with `process is not defined`, and Node code using a
@@ -19,8 +19,8 @@
 // the page's own reportError, which fires the app's window 'error' handlers.
 
 import { contextBridge } from 'electron'
-import { installGlobals, NODE_IDENTITY, VIRTUAL_ROOT, VIRTUAL_TMPDIR } from '../shim/globals.js'
-import type { InstallGlobalsOptions } from '../shim/globals.js'
+import { installGlobals, NODE_IDENTITY, VIRTUAL_ROOT, VIRTUAL_TMPDIR } from '@orivon/shim/globals.js'
+import type { InstallGlobalsOptions } from '@orivon/shim/globals.js'
 import { installPageBuffer } from './page-buffer.js'
 
 /** Duplicated from expose-fetch-route.ts rather than imported -- src/preload/README.md forbids importing anything under src/main/ except ./channels.ts, and this is not a channel. */

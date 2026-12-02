@@ -363,7 +363,7 @@ interface TcpServer extends Handle {
 ### SecureTcpServer
 
 `orivon.net.listenSecure` returns a `SecureTcpServer`: a `TcpServer` that serves TLS, with the
-handshake in the broker ([`ADR-0119`](../decisions/ADR-0119-an-app-serves-tls-on-its-own-listener-terminated-in-the-broker-with-its-own-certificate.md)).
+handshake in the broker ([`ADR-0120`](../decisions/ADR-0120-an-app-serves-tls-on-its-own-listener-terminated-in-the-broker-with-its-own-certificate.md)).
 `capability-api.md`'s `SecureListenOptions` is what the app may ask it for.
 
 ```ts
@@ -665,7 +665,7 @@ sockets exercised cleanly) with headroom:
 | per-socket read window (section TcpSocket backpressure `WINDOW`) | 1 MiB |
 | per-socket write window (`LIMITS.writeWindowBytes`, section Backpressure: write direction) | 256 KiB |
 | `orivon.secrets.encrypt` plaintext (`LIMITS.secretBytes`, `ADR-0033`) | 64 KiB. **Provisional**, AI-chosen |
-| handshake of a `listenSecure` connection (`LIMITS.secureHandshakeMs`, `ADR-0119`) | 10 s, then the broker resets the connection. **Provisional**, AI-chosen |
+| handshake of a `listenSecure` connection (`LIMITS.secureHandshakeMs`, `ADR-0120`) | 10 s, then the broker resets the connection. **Provisional**, AI-chosen |
 
 Exceeding any of these yields `limit`.
 

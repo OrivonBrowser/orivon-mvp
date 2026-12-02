@@ -83,7 +83,7 @@ export const subsystems: Subsystem[] = [
   childrenSubsystem, // ADR-0046: the hidden child host each app's spawn/fork/thread runs in -> src/main/children/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   // The workers a website left are removed, and the worker scripts the shell did not serve are refused, before an app runs where websites run -> src/main/sessions/website-workers-subsystem.ts. Must stay above loaderSubsystem: it restores the pinned apps at start-up, and each is prepared by this subsystem's preparer. Reads ctx.routes -- must stay below routeSubsystem. Reads neither ctx.broker nor ctx.loader.
   websiteWorkersSubsystem,
-  // build step 3: shim      -> src/shim/
+  // build step 3: shim      -> @orivon/shim, a package
   loaderSubsystem, // build step 4: loader -> src/loader/
   appInstallSubsystem, // queue item S4-4: install-time consent -> src/main/app-install.ts. Reads ctx.broker AND ctx.loader -- must stay below both brokerIpcSubsystem and loaderSubsystem.
   // S4-2: the discovery trigger -> src/main/manifest-hint.ts. Reads BOTH

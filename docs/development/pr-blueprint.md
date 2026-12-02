@@ -100,7 +100,7 @@ Five required sections, two optional. In order:
 
 **Length.** An ordinary PR body is **at most 400 words**, and each `## Changes` entry at most
 six lines. The ceiling lifts for the critical path: a PR that touches `src/contracts/`,
-`src/broker/`, `src/loader/`, `src/shim/` or `src/main/consent/`, or carries `type:security`,
+`src/broker/`, `src/loader/`, `src/main/consent/` or the `@orivon/shim` pin in `package.json`, or carries `type:security`,
 takes the room it needs. A body nobody reads records nothing, so the default is the length a
 reader finishes.
 
@@ -369,7 +369,7 @@ further, to three sections: `## What changes for the user`, `## Changes` with a 
 and `## How it was verified`.
 
 Everything on the critical path (`src/broker/`, `src/contracts/`, `src/shared/`, `src/loader/`,
-`src/shim/`, `src/main/consent/`, and anything labelled `type:security`) takes the long form
+`src/main/consent/`, the `@orivon/shim` pin in `package.json`, and anything labelled `type:security`) takes the long form
 regardless of size: no ceiling, and never the three-section collapse.
 
 ### Nothing enforces this mechanically

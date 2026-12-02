@@ -11,7 +11,7 @@
          "Land the folder picker and close three broker defects"
 
   LENGTH: at most 400 words, each Changes entry at most six lines. No ceiling if the PR
-  touches src/contracts/, src/broker/, src/loader/, src/shim/ or src/main/consent/, or
+  touches src/contracts/, src/broker/, src/loader/, src/main/consent/ or the @orivon/shim pin, or
   carries type:security.
 
   A small PR that genuinely stands alone (a revert, a hotfix) may keep only

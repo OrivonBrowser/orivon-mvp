@@ -79,7 +79,7 @@ may rely on. `orivon` is Orivon's own, and Orivon sets its terms.
 - **A future global must be written this way**, including `window.nostr`. The guard is what makes
   that survive being forgotten.
 - **`process`, `setImmediate` and `clearImmediate` stay plain assignments.** That is already the
-  platform's descriptor. [`../../src/shim/tests/globals.test.ts`](../../src/shim/tests/globals.test.ts)
+  platform's descriptor. [`../../src/shim/tests/globals.test.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/tests/globals.test.ts)
   now asserts it, since nothing previously did.
 
 ## Reversibility

@@ -2,9 +2,9 @@
 // the way a server ported from Node would be: it imports the shim's ready module
 // first, then requires `node:sqlite` as CommonJS code does.
 
-import '../../src/shim/sqlite/ready.js'
+import '@orivon/shim/sqlite/ready.js'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
-import Database from '../../src/shim/sqlite/better-sqlite3.js'
+import Database from '@orivon/shim/sqlite/better-sqlite3.js'
 
 declare const require: (id: string) => unknown
 const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite')

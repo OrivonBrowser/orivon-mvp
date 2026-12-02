@@ -36,7 +36,7 @@ bounds how fast a file arrives, and `config.ts` asks for 250 where the node keep
 saved peer list reaches them in about two seconds; the mount that starts meanwhile waits two or three seconds longer for
 its first chunks, which the faster file more than repays. A first start finds its bootnodes over UDP DNS, which
 the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 servers at once
-([`../../shim/wasi-p2/README.md`](../../shim/wasi-p2/README.md)) and its first peer arrives three to eight seconds
+([`src/shim/wasi-p2/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/README.md) of `@orivon/shim`) and its first peer arrives three to eight seconds
 after the start.
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node
