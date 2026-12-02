@@ -1,4 +1,4 @@
-// test:changed reads src/main/ src/preload/ src/renderer/ src/shared/ src/shim/
+// test:changed reads src/main/ src/preload/ src/renderer/ src/shared/
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,7 +35,7 @@ const isComment = (line: string): boolean => /^\s*(\/\*\*|\*|\/\/)/.test(line)
 
 describe('loading a folder as an integration cannot be asked for from outside', () => {
   it('is imported by exactly two files of the browser: the install\'s subsystem, which builds the runner, and the commands, which hold its type', () => {
-    const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/shim', 'src/broker', 'src/contracts'].flatMap(sourcesUnder)
+    const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/broker', 'src/contracts'].flatMap(sourcesUnder)
     expect(files.length).toBeGreaterThan(500)
     const importers = files.filter((path) => !path.startsWith('src/main/unpacked/') && /from '[^']*\/unpacked\//.test(readFileSync(join(ROOT, path), 'utf8')))
     expect(importers).toEqual(['src/main/install/integration-install-subsystem.ts', 'src/main/integrations/unpacked-commands.ts'])
@@ -82,7 +82,7 @@ describe('loading a folder as an integration cannot be asked for from outside', 
   })
 
   it('sets the flag that lets the plan accept a folder\'s origin in one place: the deps the folder\'s runner makes', () => {
-    const setting = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/shim'].flatMap(sourcesUnder).filter((path) => /\bunpacked: true\b/.test(readFileSync(join(ROOT, path), 'utf8')))
+    const setting = ['src/main', 'src/preload', 'src/renderer', 'src/shared'].flatMap(sourcesUnder).filter((path) => /\bunpacked: true\b/.test(readFileSync(join(ROOT, path), 'utf8')))
     expect(setting).toEqual([PLAN, 'src/main/unpacked/unpacked-runner.ts'])
   })
 

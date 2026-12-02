@@ -7,13 +7,14 @@ import { echoNetFiles, echoNetIntegrations, echoNetSiteFiles } from '../../../..
 import type { Integration } from '../../../contracts/index.js'
 import { readIntegrations } from '../../../loader/manifest/integrations.js'
 import { validateModule } from '../../../standards/validate-module.js'
-import { ECHO_FILES } from '@orivon/shim/worker/tests/support/echo-net.js'
 import { checkComponent } from '../component-checks.js'
 import type { BundleFiles } from '../conformance-at-install.js'
 import { checkStandard } from '../conformance-at-install.js'
 import { buildInstallPlan, checkDeclaration } from '../install-plan.js'
 import { REACH_CLASS_BY_TYPE } from '../reach-tables.js'
 import { manifestRead, planDeps, standardsWith } from './plan-support.js'
+
+const ECHO_FILES = join(import.meta.dirname, '..', '..', '..', '..', 'test', 'apps', 'integrations', 'echo-net-component', 'files')
 
 const ORIGIN = 'https://echo-net-component.eth'
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')

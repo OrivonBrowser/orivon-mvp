@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import { FILES } from '@orivon/shim/worker/tests/support/component-logic.js'
 import type { BundleFiles } from '../conformance-at-install.js'
 import { checkComponent, runsAsComponent } from '../component-checks.js'
+
+const FILES = join(import.meta.dirname, '..', '..', '..', '..', 'test', 'apps', 'integrations', 'component-logic', 'files')
 
 const MODULE = 'logic/component-logic.wasm'
 const GLUE = 'logic/component-logic.p2/component-logic.js'

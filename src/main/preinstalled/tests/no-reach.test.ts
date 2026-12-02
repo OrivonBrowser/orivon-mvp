@@ -1,4 +1,4 @@
-// test:changed reads src/main/ src/preload/ src/renderer/ src/shared/ src/shim/
+// test:changed reads src/main/ src/preload/ src/renderer/ src/shared/
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -32,7 +32,7 @@ function fieldsOf (text: string, name: string): string[] {
 
 describe('the pre-install of the sites a build lists cannot be asked for from outside', () => {
   it('is imported by one file of the browser, the one that starts it with the install\'s own parts', () => {
-    const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/shim', 'src/broker', 'src/contracts'].flatMap(sourcesUnder)
+    const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/broker', 'src/contracts'].flatMap(sourcesUnder)
     expect(files.length).toBeGreaterThan(500)
     const importers = files.filter((path) => !path.startsWith('src/main/preinstalled/') && /from '[^']*\/preinstalled\//.test(readFileSync(join(ROOT, path), 'utf8')))
     expect(importers).toEqual([WIRING])
