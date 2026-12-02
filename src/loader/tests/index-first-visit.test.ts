@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Fetch } from '../fetch/bundle.js'
 import { createLoader } from '../index.js'
 import { PAGE_QUIET_MS } from '../fetch/page-reads.js'
@@ -9,6 +9,7 @@ import { leafOf } from '../leaf-hash.js'
 import { MANIFEST_PATH } from '../../broker/policy/canonical-path.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from './test-helpers.js'
 import type { RouteSpec } from './test-helpers.js'
+import { routeDomains, routeNothing } from '../../protocols/tests/name-router.test-helpers.js'
 
 // The two halves of a first visit: the manifest alone, so the person is asked before any file is
 // downloaded, and then the whole bundle, held in staging until the caller decides to install it.
@@ -375,6 +376,9 @@ describe('the consent that outlives a restart', () => {
 })
 
 describe('Loader.fetchForInstall beside the page', () => {
+  beforeEach(() => { routeDomains('eth') })
+  afterEach(() => { routeNothing() })
+
   const NAMED = 'https://app.eth'
   const files = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `${name}.js`)
 
