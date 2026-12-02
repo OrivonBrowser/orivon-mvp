@@ -60,6 +60,7 @@ describe('who may use the net path as an integration', () => {
   it('does not open a listener or a datagram socket for an integration in this build', async () => {
     const broker = brokerFor()
     expect((await rejection(broker.net.listen(PRINCIPAL, { port: 0 }))).code).toBe('internal')
+    expect((await rejection(broker.net.listenSecure(PRINCIPAL, { port: 0 }))).code).toBe('internal')
     expect((await rejection(broker.net.udpBind(PRINCIPAL, { port: 0 }))).code).toBe('internal')
   })
 })

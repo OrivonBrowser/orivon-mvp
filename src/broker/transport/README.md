@@ -121,6 +121,7 @@ taken back declined for the visit. A yes leaves the groups kept as given under p
 switched off are taken back, and a code left with no group is declined and answers `null`. A page that left while the question was open is `closed` and nothing is
 declined. The broker only holds the frame to the question and reads the answer: what counts as plain HTTP, which groups are held and the question itself are
 main's (`src/main/consent/held-use.ts`), and an extension is never asked. `use.call` is not asked again: a handle already built is used as it was given.
+A frame has at most one question open: a `use.request` that would ask while its earlier one is unanswered is `limit` ([DESIGN.md](DESIGN.md)).
 
 **Shape before routing, with a bounded walk.** `isUseCallParams` measures the arguments with `measureClonedBytes`, which does
 not recurse and stops at 65,536 values, 32 levels, a cycle, a value reached twice, or anything a structured clone cannot

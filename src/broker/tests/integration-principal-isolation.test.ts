@@ -34,7 +34,8 @@ describe('every capability but the net path refuses an integration principal', (
       async () => await broker.web.openContext(principal, { origin: 'https://other.example' }),
       async () => await broker.embed.setScript(principal, { source: 'x' }),
       async () => await broker.net.udpBind(principal, { port: 0 }),
-      async () => await broker.net.listen(principal, { port: 0 })
+      async () => await broker.net.listen(principal, { port: 0 }),
+      async () => await broker.net.listenSecure(principal, { port: 0 })
     ]
     for (const call of refused) expect((await rejection(call())).code).toBe('internal')
 

@@ -97,6 +97,7 @@ describe('a host that asks for a socket', () => {
 
     expect(await net.handle(event, request('net.udpBind', { port: 6881 }))).toMatchObject({ ok: false, code: 'denied' })
     expect(await net.handle(event, request('net.listen', { port: 8333 }, 'r2'))).toMatchObject({ ok: false, code: 'denied' })
+    expect(await net.handle(event, request('net.listenSecure', { port: 8443 }, 'r3'))).toMatchObject({ ok: false, code: 'denied' })
     expect(calls).toEqual([])
   })
 

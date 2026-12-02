@@ -26,7 +26,7 @@ import { INTEGRATION_HOST_NET_PORT_CHANNEL } from '../channels.js'
  * listens for it (the broker refuses both for a principal too), and a request for either is answered `denied`.
  */
 const METHODS: ReadonlySet<string> = new Set<NetControlMethod>(['net.connect', 'net.connectSecure', 'net.lookup', 'net.close', 'net.setNoDelay', 'net.setKeepAlive', 'net.cancel'])
-const REFUSED: ReadonlySet<string> = new Set<NetControlMethod>(['net.udpBind', 'net.listen'])
+const REFUSED: ReadonlySet<string> = new Set<NetControlMethod>(['net.udpBind', 'net.listen', 'net.listenSecure'])
 
 export interface HostNetDeps {
   /** The integration this host runs for, as the pool bound it to the host. */
