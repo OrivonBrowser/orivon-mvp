@@ -190,13 +190,20 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
 
   return {
     listen: async (origin, opts) => await openListener(origin, opts, 'net.listen', async (ranges, signal, scope) => await deps.listen(ranges, signal, scope)),
-    // The credentials ride only in this closure: held by the TLS context `deps.listenSecure` builds from them, and by nothing here.
-    listenSecure: async (origin, { port, scope, ...tls }) => await openListener<AcceptedSecureDialed>(
-      origin,
-      scope === undefined ? { port } : { port, scope },
-      'net.listenSecure',
-      async (ranges, signal, bindScope) => await deps.listenSecure(ranges, signal, bindScope, tls),
-      (listened, bindScope) => listeners.addSecure(canonical(origin), { port: listened.localPort, scope: bindScope, facts: (listened as ListenedSecureServer).facts })
-    ) as FailableSecureTcpServer
+    // The credentials ride only in `held`, which the one call to `start` empties: from then on the TLS context `deps.listenSecure` builds from them holds them, and nothing here.
+    listenSecure: async (origin, { port, scope, ...tls }) => {
+      let held: typeof tls | undefined = tls
+      return await openListener<AcceptedSecureDialed>(
+        origin,
+        scope === undefined ? { port } : { port, scope },
+        'net.listenSecure',
+        async (ranges, signal, bindScope) => {
+          const given = held as typeof tls
+          held = undefined
+          return await deps.listenSecure(ranges, signal, bindScope, given)
+        },
+        (listened, bindScope) => listeners.addSecure(canonical(origin), { port: listened.localPort, scope: bindScope, facts: (listened as ListenedSecureServer).facts })
+      ) as FailableSecureTcpServer
+    }
   }
 }
