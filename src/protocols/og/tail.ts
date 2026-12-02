@@ -65,7 +65,7 @@ export class OgRefusal extends Error {
   override readonly name = 'OgRefusal'
 }
 
-/** A read of the servers that was cut at the time of the call that let it go: the call that was waiting for it asks again while it has time, and stops and says so, in words, when it has none. */
+/** A read of the servers that the time of the call that let it go has come for: a call waiting for it stops waiting and goes on as if no read were there, which is to ask again while it has time of its own, and to stop and say so, in words, when it has none. */
 class TimeRanOut extends Error {
   override readonly name = 'TimeRanOut'
 }
@@ -230,7 +230,8 @@ async function readOldLogs (servers: Chain, session: Session, filter: LogFilter,
 
 /**
  * Gives a turn back once: when the read it was for ends or at `until`, whichever comes first. A server that hangs holds no turn past the
- * time of the call that let it go; the read itself may still be running, and an answer that comes later is kept as any other.
+ * time of the call that let it go; the read itself may still be running, and an answer that comes later is kept as any other, unless a call
+ * has begun the read again by then.
  */
 function turnBack (launcher: Launcher, call: Call, session: Session, until: number): () => void {
   let held = true
@@ -281,8 +282,9 @@ function startWindow (chain: Chain, session: Session, scan: Scan, stretch: Stret
 /**
  * Waits for a read that another scan or call may be making, at most until `until`, the time of the call that waits: undefined when that
  * came first. A read of the servers is cut at the time of the call that let it go, and a call with time left after that, which finds the
- * read not ended by then, gets `TimeRanOut` and begins the read again, as it would one that was never there. A timer that fires a moment
- * before `session.now()` reaches that time is waited out by the call's next wait on the same read, which is for what is left.
+ * read not ended by then, gets `TimeRanOut`: its caller goes on as if the read were not there. A timer that fires before `session.now()`
+ * has reached the read's cut finds it still joinable, and the call's next wait on it is for what is left of the time (which assumes
+ * `session.now` moves with the timers).
  */
 async function waitFor<T> (session: Session, read: Read<T>, until: number): Promise<T | undefined> {
   const cut = Math.min(read.until, until)

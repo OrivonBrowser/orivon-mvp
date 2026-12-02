@@ -512,6 +512,33 @@ describe("readTransactions: the transactions behind a name's registry logs", () 
     }
   })
 
+  it('waits out the millisecond that is left, then asks again, when the timer of a call that joined the read fires before the clock it reads reaches the cut', async () => {
+    vi.useFakeTimers()
+    try {
+      const world = slotWorld()
+      const wanted = wantedOf(world)
+      const hung = wanted.slice(0, OLD_IN_FLIGHT)
+      const { chain, asked, options } = hangingTransactions(world, OLD_IN_FLIGHT)
+      let behind = 0
+      const session = createSession({ now: () => Date.now() - behind })
+      const cut = Date.now() + 1_000
+      const first = readTransactions(chain, session, hung, { ...options, deadlineAt: cut + FINISH_RESERVE_MS }).catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(500)
+      const second = readTransactions(chain, session, wanted, { ...options, deadlineAt: cut + FINISH_RESERVE_MS + 9_000 }).then(hashesOf, (error: unknown) => error)
+      // From here the clock the session reads is a millisecond behind the timers: the second call's timer fires at the cut with the clock a millisecond short of it.
+      behind = 1
+      await vi.advanceTimersByTimeAsync(500)
+      expect(await first).toBeInstanceOf(OgRefusal)
+      expect(timesAsked(hung, asked)).toEqual([1, 1])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(timesAsked(hung, asked)).toEqual([2, 2])
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(await second).toEqual(wanted.map((one) => one.hash))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('waits for a transaction the light client is reading, for the call that began the read has not cut it', async () => {
     const world = slotWorld()
     const made = fakeChain(world)
