@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../fetch/content-root.js'
+import { PageReads } from '../../fetch/page-reads.js'
 import { leafOf } from '../../leaf-hash.js'
 import { parseManifest } from '../../manifest/manifest.js'
 import { createLiveRequestHandler } from '../live-serve.js'
@@ -47,6 +48,20 @@ async function handlerOver (overrides: Partial<LiveServeDeps> = {}, used = verif
   const handler = createLiveRequestHandler({ origin: ORIGIN, manifest: manifestOf(), declaration: await declared(), content: CID, fetchVerified: used.fetchVerified, onBadData: badData, ...overrides })
   return { handle: async (path, init) => await handler(new Request(`${ORIGIN}${path}`, init)), seen: used.seen, badData }
 }
+
+describe('the page\'s reads, noted for the download beside it', () => {
+  it('notes each read of the app\'s own files, and nothing it refuses without asking the verifier', async () => {
+    const pageReads = new PageReads()
+    let noted = 0
+    const during = pageReads.during.bind(pageReads)
+    pageReads.during = async (read) => { noted++; return await during(read) }
+    const { handle, seen } = await handlerOver({ pageReads })
+    expect((await handle('/app.js')).status).toBe(200)
+    expect((await handle('/not-listed.js')).status).toBe(404)
+    expect(seen).toHaveLength(1)
+    expect(noted).toBe(1)
+  })
+})
 
 describe('the handler an app runs on before its files are pinned', () => {
   it('serves the entry for the root, from the root the manifest came from, naming the leaf the declared tree gives it', async () => {
