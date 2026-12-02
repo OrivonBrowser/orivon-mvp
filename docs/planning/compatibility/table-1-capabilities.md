@@ -6,7 +6,7 @@ single name. It says what works today and nothing else.
 
 ## Table 1a: what orivon.* offers
 
-This table names every member of [`capability-api.ts`](../../../src/contracts/capability-api.ts) and [`handles.ts`](../../../src/contracts/handles.ts) (8 root members, 27 methods, 9 handle interfaces with 21 handle methods, 2 events), all 16 `CapabilityKind` values and 12 error codes of [`manifest.ts`](../../../src/contracts/manifest.ts) and [`errors.ts`](../../../src/contracts/errors.ts), all 19 `LIMITS` keys, and every manifest field that changes what an app may do.
+This table names every member of [`capability-api.ts`](../../../src/contracts/capability-api.ts) and [`handles.ts`](../../../src/contracts/handles.ts) (8 root members, 31 methods, 9 handle interfaces with 21 handle methods, 2 events), all 16 `CapabilityKind` values and 12 error codes of [`manifest.ts`](../../../src/contracts/manifest.ts) and [`errors.ts`](../../../src/contracts/errors.ts), all 21 `LIMITS` keys, and every manifest field that changes what an app may do.
 
 | Capability | Spec'd | Broker | Page | Node shim | Note |
 |---|:--:|:--:|:--:|:--:|---|
