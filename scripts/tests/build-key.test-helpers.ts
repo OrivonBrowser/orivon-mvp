@@ -34,7 +34,7 @@ export function inputsRepo (): string {
     'src/renderer/index.html': '<html></html>\n',
     'src/main/tests/omnibox.test.ts': 'export const t = 0\n',
     'src/main/tests/fixtures/vectors.json': '[]\n',
-    'src/shim/__tests__/helper.ts': 'export const h = 0\n',
+    'src/trust/__tests__/helper.ts': 'export const h = 0\n',
     'src/main/old.test.mjs': 'export const m = 0\n',
     'src/main/attests/seal.ts': 'export const s = 0\n',
     'src/main/store-test-hook.ts': 'export const k = 0\n',

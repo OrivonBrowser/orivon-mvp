@@ -45,7 +45,7 @@ shapes (a program the person picks, and a container image) as separate, smaller 
 | Where | What it says today |
 |---|---|
 | Table 1, `subprocess` | Excluded across all four columns: "Cut from v0 as largest attack surface" |
-| Table 3, "Unmapped Node builtins: `child_process`, `vm`" | Missing. Absent from [`module-map.ts`](../../src/shim/module-map.ts), so importing it **fails the renderer build** on the specifier, not with a named refusal. "`child_process` is the one that is a refusal rather than a gap" |
+| Table 3, "Unmapped Node builtins: `child_process`, `vm`" | Missing. Absent from [`module-map.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/module-map.ts), so importing it **fails the renderer build** on the specifier, not with a named refusal. "`child_process` is the one that is a refusal rather than a gap" |
 | Table 4 row 3 | Cheapest lever: a `module-map.ts` row each that refuses by name; `child_process` stays a refusal |
 | Table 4 row 11 | The container path "reopens `subprocess` in a narrow shape" |
 | Table 4 row 12 | "A standalone WASI program: the shim maps no `node:wasi` and nothing implements WASI over `orivon.*`". `wasm-compatibility.md` is the plan that closes it |
@@ -250,7 +250,7 @@ API. This is the A94 argument again: a mechanism swap, invisible to the caller.
 | `spawn(process.execPath, ...)` | Refuses `not-applicable`: `process.execPath` is empty in an app tab, and there is no Node to run |
 | A missing program (fetch 404, not `.wasm`) | An asynchronous `error` event whose `code` is `ENOENT`, Node's own shape for a program that is not there, so a library's "is the tool installed" check takes its ordinary branch |
 
-Every refusal goes through [`refusingProxy`](../../src/shim/unimplemented.ts) and
+Every refusal goes through [`refusingProxy`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/unimplemented.ts) and
 `ShimRefusalReason`, so `typeof child_process.fork === 'function'` still holds and only a call
 refuses, as the rest of the shim already does.
 
@@ -414,7 +414,7 @@ section 6 to state; these are the `child_process` rows.
 - **Table 5:** the last paragraph's "a place to run non-renderer code" gains: for WebAssembly, the
   app's own tab is that place; only native code still has none.
 - [`app-compatibility.md`](../architecture/app-compatibility.md) "Where WASM fits" gains "as a
-  program the app spawns"; [`src/shim/README.md`](../../src/shim/README.md) gains the module and a
+  program the app spawns"; [`src/shim/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/README.md) gains the module and a
   "may import `src/shim/wasi/`" line, the same side of the trust boundary as its existing import
   of `src/shim-electron/unimplemented.ts`.
 

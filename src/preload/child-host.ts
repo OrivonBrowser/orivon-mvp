@@ -6,7 +6,7 @@
 // there is nothing to expose it to, and `installOrivon`'s own `target`
 // parameter already exists for a caller that is not the real `window`
 // (its own header: "so a test never mutates the one shared global
-// environment"). Hands it to `../shim/worker/host.ts`, durable, which
+// environment"). Hands it to `@orivon/shim/worker/host.ts`, durable, which
 // relays every page's children over the ports main connects
 // (`../main/children/registry.ts`'s `postPagePort`).
 
@@ -16,7 +16,7 @@ import { LIMITS } from '../contracts/index.js'
 import { CHILD_HOST_PAGE_CHANNEL, CHILD_HOST_READY_CHANNEL } from '../main/channels.js'
 import { installOrivon } from './surface/main-world-socket.js'
 import { buildOrivonBridge } from './surface/orivon.js'
-import { createChildHost } from '../shim/worker/host.js'
+import { createChildHost } from '@orivon/shim/worker/host.js'
 
 const WELL_KNOWN_PATH = '/.well-known/orivon/child-host'
 

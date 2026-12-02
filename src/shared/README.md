@@ -23,13 +23,15 @@ which is the whole reason for the ceremony.
 
 ## Why it exists
 
-[`src/broker/`](../broker/) must never import [`src/shim/`](../shim/), and `src/shim/` must
-never import `src/broker/`, because importing the broker would hand renderer-side code main-process
+[`src/broker/`](../broker/) must never import [`src/preload/`](../preload/) or the Node shim (the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim)), and
+neither may import `src/broker/`, because importing the broker would hand renderer-side code main-process
 authority. Those boundaries are load-bearing and are not going to be relaxed.
 
 The consequence is that a helper both sides need had **nowhere legal to live**, so whichever
 stream wrote it second was forced to write a second copy. That is the one case where Rule 3
-("one implementation per idea") could not be followed. This directory is the answer to it.
+("one implementation per idea") could not be followed. This directory is the answer to it. The shim is built in its own repository and cannot import this one,
+so a helper it shares with the broker is a copy in each; the boundary this directory serves is the one
+inside this repository, between the broker and the preload.
 
 `src/contracts/` cannot serve the purpose: `npm run check:contracts` deliberately fails the
 build if anything there references code outside itself, and runtime helpers are not contracts.
@@ -52,5 +54,5 @@ later. Extract when the *reason* is shared.
 **None.** Every duplicate found in the tree so far sat inside a single directory and belongs
 there: `concat`/`encodeField`, for instance, both live in
 [`policy/bytes.ts`](../broker/policy/bytes.ts), because both callers are in `src/broker/policy/`.
-Nothing in the current tree crosses the `src/broker/` <-> `src/shim/` boundary this directory
+Nothing in the current tree crosses the `src/broker/` <-> `src/preload/` boundary this directory
 exists to serve.

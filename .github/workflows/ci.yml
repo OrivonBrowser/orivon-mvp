@@ -47,13 +47,6 @@ jobs:
       # test/support/launch-electron.mjs, whose import('electron') would fetch it anyway.
       - run: npm ci
 
-      # webtorrent's tree (spike/app, gitignored) for the real-peer DHT tests,
-      # which skip without it. `npm install`, since npm disagrees per platform
-      # on whether ws's optional natives belong in the lock and `npm ci` fails
-      # on that. --omit=optional keeps those natives out (Rule 8).
-      - name: Install the real-peer UDP test fixture
-        run: npm install --prefix spike/app --omit=optional --no-audit --no-fund
-
       - name: Typecheck
         run: npm run typecheck
 

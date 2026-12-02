@@ -23,8 +23,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isInvokedDirectly, trackedFiles } from './cli.mjs'
 
-/** Directories whose code can write to a page's global object. */
-export const SCANNED_DIRECTORIES = ['src/preload/', 'src/shim/', 'src/shim-electron/', 'src/loader/']
+/** Directories whose code can write to a page's global object. The Node shim's are scanned by the guard of its own repository. */
+export const SCANNED_DIRECTORIES = ['src/preload/', 'src/loader/']
 
 /**
  * Names Orivon owns outright rather than borrowing from the platform. The

@@ -3,10 +3,10 @@
 // glue is imported and each core module compiled from those same bytes (the
 // glue with its debug log switched off, the one edit), so nothing can change
 // between the check and the run. Entered through the WASI host
-// (src/shim/wasi-p2/run.ts).
+// (@orivon/shim/wasi-p2/run.ts).
 
-import { isJcoOutput, instantiateComponent, transpileCommand, unmarkedAsyncImports } from '../../shim/wasi-p2/run.js'
-import type { GetCoreModule, Instantiate } from '../../shim/wasi-p2/run.js'
+import { isJcoOutput, instantiateComponent, transpileCommand, unmarkedAsyncImports } from '@orivon/shim/wasi-p2/run.js'
+import type { GetCoreModule, Instantiate } from '@orivon/shim/wasi-p2/run.js'
 import { PinMismatch, readPinned } from './pinned-file.js'
 import type { PinnedFile } from './protocol.js'
 

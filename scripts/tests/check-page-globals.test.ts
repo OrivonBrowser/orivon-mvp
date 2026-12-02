@@ -56,10 +56,10 @@ describe('the rule', () => {
 
   it('leaves a non-global target alone when it merely omits writable', () => {
     // Function.prototype.name is { writable: false, configurable: true } in
-    // the platform itself, and src/shim-electron/unimplemented.ts restores
-    // exactly that. Flagging it would make the guard wrong, not strict.
+    // the platform itself, and the shim's unimplemented.ts restores exactly
+    // that. Flagging it would make the guard wrong, not strict.
     const source = install('{ value: prop, configurable: true }', 'fn', "'name'")
-    expect(checkPageGlobals(repo({ 'src/shim-electron/a.ts': source }))).toEqual(CLEAN)
+    expect(checkPageGlobals(repo({ 'src/loader/a.ts': source }))).toEqual(CLEAN)
   })
 
   it.each([...ORIVON_OWN_GLOBALS])('leaves %s alone -- Orivon owns the name, the platform sets no contract for it', (name) => {
@@ -215,9 +215,9 @@ describe('reporting', () => {
 
   it('sorts every report by path, then by line', () => {
     const two = install(LOCKED) + install(LOCKED, 'target', "'process'")
-    const result = checkPageGlobals(repo({ 'src/shim/b.ts': two, 'src/preload/a.ts': install(LOCKED) }))
+    const result = checkPageGlobals(repo({ 'src/loader/b.ts': two, 'src/preload/a.ts': install(LOCKED) }))
     expect(result.offenders.map((o) => `${o.file}:${o.line}`)).toEqual([
-      'src/preload/a.ts:2', 'src/shim/b.ts:2', 'src/shim/b.ts:5'
+      'src/loader/b.ts:2', 'src/loader/b.ts:5', 'src/preload/a.ts:2'
     ])
   })
 })

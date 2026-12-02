@@ -89,7 +89,7 @@ identity key. Standard web origin for HTTPS-delivered apps (`ADR-0003`).
 hash-pinned. The manifest is a hashed leaf, not served or pinned separately, so a manifest
 change alone changes the bundle hash (`ADR-0009`, `architecture/bundle-hash.md`).
 
-**`orivon-node-shim`**: implements Node's `net`, `dgram` and `fs` over `orivon.*`, so existing
+**`orivon-node-shim`**: the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built in its own repository and pinned here. It implements Node's `net`, `dgram` and `fs` over `orivon.*`, so existing
 Electron apps port mechanically. Load-bearing for every Node.js app (`ADR-0005`).
 
 **Developer mode**: off by default; loads unpacked, unsigned apps at the user's risk, with a
