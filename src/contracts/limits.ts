@@ -165,7 +165,14 @@ export const LIMITS = {
    */
   secretBytes: 64 * 1024,
   /** The most `capabilities.devices.hid` filters one manifest may declare (ADR-0068). */
-  hidFilters: 16
+  hidFilters: 16,
+  /**
+   * The longest a client may take to finish the handshake on a `listenSecure`
+   * listener before the broker resets the connection, so a client that never
+   * finishes cannot hold a place (ADR-0120). PROVISIONAL: AI-chosen, awaiting
+   * owner confirmation -- `docs/decisions/decision-log.md`.
+   */
+  secureHandshakeMs: 10_000
 } as const
 
 export type Limits = typeof LIMITS

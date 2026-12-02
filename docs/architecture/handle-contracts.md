@@ -147,11 +147,12 @@ facts as plain data, captured once when the handshake completed (the general rul
 
 ```ts
 /**
- * The server's certificate as a secure connection's handshake received it:
- * plain data, captured once when the handshake completed. The field names
- * and formats are Node's own `tlsSocket.getPeerCertificate()` ones, so a
- * ported app's pinning or identity-checking code reads them unchanged.
- * Public data the server sent; no key material is ever here.
+ * The peer's certificate as a secure connection's handshake received it (the
+ * server's, or the client's on a connection a listener accepted): plain data,
+ * captured once when the handshake completed. The field names and formats are
+ * Node's own `tlsSocket.getPeerCertificate()` ones, so a ported app's pinning
+ * or identity-checking code reads them unchanged. Public data the peer sent;
+ * no key material is ever here.
  */
 interface PeerCertificate {
   /** Distinguished-name fields (`CN`, `O`, `OU`, ...). A field the certificate repeats is an array. */
@@ -358,6 +359,52 @@ interface TcpServer extends Handle {
 - The bound `localPort` is resolved before the acquisition promise for the server settles, so
   requesting `port: 0` (ask the OS to pick one) still yields a real, populated `localPort`,
   the same synchronous-property rule as `TcpSocket`.
+
+### SecureTcpServer
+
+`orivon.net.listenSecure` returns a `SecureTcpServer`: a `TcpServer` that serves TLS, with the
+handshake in the broker ([`ADR-0120`](../decisions/ADR-0120-an-app-serves-tls-on-its-own-listener-terminated-in-the-broker-with-its-own-certificate.md)).
+`capability-api.md`'s `SecureListenOptions` is what the app may ask it for.
+
+```ts
+/**
+ * What an accepted secure connection's handshake established, captured when
+ * it completed and never updated afterwards.
+ */
+interface AcceptedHandshake {
+  /** True only when the listener asked for a client certificate and the client's chained to a trusted root (its `ca`, or the built-in roots without one); false otherwise. */
+  readonly authorized: boolean
+  /** The runtime's code for why the client's certificate failed; present only when `requestCert` with `rejectUnauthorized: false` let such a connection through. */
+  readonly authorizationError?: string
+  /** The protocol ALPN settled on, or false when none was offered or none agreed. */
+  readonly alpnProtocol: string | false
+  /** The CLIENT's certificate, or null when none was asked for or none presented. */
+  readonly peerCertificate: PeerCertificate | null
+  /** The name the client sent through SNI, or false when it sent none: Node's `tlsSocket.servername`. */
+  readonly servername: string | false
+}
+
+/** Plaintext on `readable`/`writable`, exactly as an accepted `TcpSocket`'s, plus what its handshake established. */
+interface AcceptedSecureSocket extends TcpSocket, AcceptedHandshake {}
+
+interface SecureTcpServer extends TcpServer {
+  readonly connections: ReadableStream<AcceptedSecureSocket>
+}
+```
+
+- **A connection arrives only once its handshake has completed.** `connections` has
+  `highWaterMark: 0` and each read delivers one established connection, as `TcpServer`'s does.
+- **The broker runs the handshakes of waiting connections ahead of the app's reads**, a bounded
+  number at a time per listener (16, *provisional*), each within `LIMITS.secureHandshakeMs`. The
+  connections waiting for a handshake, and the established ones waiting for a read, sit in the
+  listener's one bounded accept queue.
+- **A connection whose handshake fails or runs out of time is reset and never reaches the app.**
+  `orivon://report` counts it and keeps the last error code; no event or stream of them is
+  delivered to the app.
+- **The handshake's facts are plain data**, captured once (the general rule above). They cross to
+  the renderer on `AcceptedMessage.handshake`, which a plain listener's connections do not carry.
+- **Derived handles**, as `TcpServer`'s: they inherit the server's grant, and closing the server
+  closes the sockets it produced that are still open.
 
 ## UdpSocket
 
@@ -618,6 +665,7 @@ sockets exercised cleanly) with headroom:
 | per-socket read window (section TcpSocket backpressure `WINDOW`) | 1 MiB |
 | per-socket write window (`LIMITS.writeWindowBytes`, section Backpressure: write direction) | 256 KiB |
 | `orivon.secrets.encrypt` plaintext (`LIMITS.secretBytes`, `ADR-0033`) | 64 KiB. **Provisional**, AI-chosen |
+| handshake of a `listenSecure` connection (`LIMITS.secureHandshakeMs`, `ADR-0120`) | 10 s, then the broker resets the connection. **Provisional**, AI-chosen |
 
 Exceeding any of these yields `limit`.
 

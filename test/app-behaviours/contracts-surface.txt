@@ -26,9 +26,10 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp } from './app.js'
-import type { ConnectOptions, SecureConnectOptions } from './net-options.js'
+import type { ConnectOptions, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
-export type { ConnectOptions, SecureConnectOptions }
+export type { ConnectOptions, SecureConnectOptions, SecureListenOptions }
 export interface Orivon {
   readonly version: 0
   readonly app: OrivonApp
@@ -44,6 +45,7 @@ export interface OrivonNet {
   connect(opts: ConnectOptions): Promise<TcpSocket>
   connectSecure(opts: SecureConnectOptions): Promise<SecureTcpSocket>
   listen(opts: { port: number, scope?: BindScope }): Promise<TcpServer>
+  listenSecure(opts: SecureListenOptions): Promise<SecureTcpServer>
   udpBind(opts: { port: number, scope?: BindScope }): Promise<UdpSocket>
   lookup(opts: { hostname: string }): Promise<readonly LookupAddress[]>
 }
@@ -278,8 +280,14 @@ export type {
   OrivonSecrets,
   ConnectOptions,
   SecureConnectOptions,
+  SecureListenOptions,
   BindScope
 } from './capability-api.js'
+export type {
+  AcceptedHandshake,
+  AcceptedSecureSocket,
+  SecureTcpServer
+} from './secure-listen.js'
 export type { OrivonApp, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
@@ -313,6 +321,7 @@ export {
 } from './ipc.js'
 == ipc.ts
 import type { OrivonErrorCode } from './errors.js'
+import type { AcceptedHandshake } from './secure-listen.js'
 export interface RequestEnvelope<TPayload> {
   readonly id: string
   readonly method: string
@@ -418,6 +427,7 @@ export interface AcceptedMessage {
   readonly localAddress: string
   readonly localPort: number
   readonly port: MessagePort
+  readonly handshake?: AcceptedHandshake
 }
 export type BrokerToRendererMessage =
   | DataMessage | StreamEndMessage | WriteAckMessage | WriteFailedMessage
@@ -453,7 +463,8 @@ export const LIMITS = {
   embedScriptBytes: 4 * 1024 * 1024,
   embedEventUrlBytes: 2 * 1024 * 1024,
   secretBytes: 64 * 1024,
-  hidFilters: 16
+  hidFilters: 16,
+  secureHandshakeMs: 10_000
 } as const
 export type Limits = typeof LIMITS
 == manifest.ts
@@ -560,6 +571,7 @@ export type CapabilityKind =
   | 'trust.score'
   | 'devices.hid'
 == net-options.ts
+import type { BindScope } from './capability-api.js'
 export interface ConnectOptions {
   readonly host: string
   readonly port: number
@@ -577,6 +589,31 @@ export interface SecureConnectOptions {
   readonly passphrase?: string
   readonly servername?: string
   readonly alpnProtocols?: readonly string[]
+}
+export interface SecureListenOptions {
+  readonly port: number
+  readonly scope?: BindScope
+  readonly cert?: string
+  readonly key?: string
+  readonly pfx?: Uint8Array
+  readonly passphrase?: string
+  readonly ca?: string | readonly string[]
+  readonly requestCert?: boolean
+  readonly rejectUnauthorized?: boolean
+  readonly alpnProtocols?: readonly string[]
+}
+== secure-listen.ts
+import type { PeerCertificate, TcpServer, TcpSocket } from './handles.js'
+export interface AcceptedHandshake {
+  readonly authorized: boolean
+  readonly authorizationError?: string
+  readonly alpnProtocol: string | false
+  readonly peerCertificate: PeerCertificate | null
+  readonly servername: string | false
+}
+export interface AcceptedSecureSocket extends TcpSocket, AcceptedHandshake {}
+export interface SecureTcpServer extends TcpServer {
+  readonly connections: ReadableStream<AcceptedSecureSocket>
 }
 == trust.ts
 export interface OrivonTrust {

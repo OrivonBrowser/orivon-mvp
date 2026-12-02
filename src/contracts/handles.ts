@@ -100,11 +100,12 @@ export interface TcpSocket extends Handle {
 }
 
 /**
- * The server's certificate as a secure connection's handshake received it:
- * plain data, captured once when the handshake completed (rule 3 above). The
- * field names and formats are Node's own `tlsSocket.getPeerCertificate()`
- * ones, so a ported app's pinning or identity-checking code reads them
- * unchanged. Public data the server sent; no key material is ever here.
+ * The peer's certificate as a secure connection's handshake received it (the
+ * server's, or the client's on a connection a listener accepted): plain data,
+ * captured once when the handshake completed (rule 3 above). The field names
+ * and formats are Node's own `tlsSocket.getPeerCertificate()` ones, so a
+ * ported app's pinning or identity-checking code reads them unchanged. Public
+ * data the peer sent; no key material is ever here.
  */
 export interface PeerCertificate {
   /** Distinguished-name fields (`CN`, `O`, `OU`, ...). A field the certificate repeats is an array. */

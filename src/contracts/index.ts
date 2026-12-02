@@ -74,8 +74,15 @@ export type {
   OrivonSecrets,
   ConnectOptions,
   SecureConnectOptions,
+  SecureListenOptions,
   BindScope
 } from './capability-api.js'
+
+export type {
+  AcceptedHandshake,
+  AcceptedSecureSocket,
+  SecureTcpServer
+} from './secure-listen.js'
 
 export type { OrivonApp, CapabilityRequest } from './app.js'
 

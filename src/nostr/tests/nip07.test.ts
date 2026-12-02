@@ -30,6 +30,7 @@ function fakeOrivon (requestIdentity: Orivon['id']['requestIdentity']): Orivon {
       connect: notImplemented('net.connect'),
       connectSecure: notImplemented('net.connectSecure'),
       listen: notImplemented('net.listen'),
+      listenSecure: notImplemented('net.listenSecure'),
       udpBind: notImplemented('net.udpBind'),
       lookup: notImplemented('net.lookup')
     },
