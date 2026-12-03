@@ -113,10 +113,8 @@ launcher made is accepted, so a spec still cannot reach the real profile.
 
 ## Known risk
 
-Spike gate 3 is **BLOCKED, not failed**: the app works, confirmed by a direct non-Playwright
-launch, but Playwright's `_electron` driver could not attach to that window, for a cause still
-unidentified ([`open-questions.md`](../docs/open-questions.md) C6). Build step 2's end-to-end
-test uses the same driver. **Check this early**, not the day the test is due.
+Where Playwright's `_electron` driver misbehaves with this shell; how a spec drives the shell through it is
+[`testing.md`](../docs/development/testing.md) section Playwright's `_electron` driver and this shell.
 
 On a macOS runner, Playwright 1.62 sometimes never attaches a page opened in a later tab: Electron has it loaded
 and on screen, and `app.windows()` does not list it, with or without window focus (measured in a live session). A
