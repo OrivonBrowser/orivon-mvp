@@ -15,7 +15,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['test/**/*.test.ts'],
-    exclude: ['node_modules', 'out', 'dist', 'spike/**', 'test/apps/**'],
+    exclude: ['node_modules', 'out', 'dist', 'test/apps/**'],
     // The default reporter swallows a passing test's console.log, and a run
     // must report what it observed without anyone passing a flag.
     reporters: ['verbose'],

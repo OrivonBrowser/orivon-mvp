@@ -101,7 +101,7 @@ of the shape:
 - **An import statement does not end the run, and does not extend it either.** A header split by
   moving half of it below the imports is measured as one continuous block, not two short ones —
   there is no way to dodge the limit by relocating comments around an `import`.
-- **`src/contracts/` and `spike/` are exempt**, and test files are never checked at all (Rule 2
+- **`src/contracts/` and `vendor/` are exempt**, and test files are never checked at all (Rule 2
   already gives them a separate 800-line budget for the same underlying reason). Nowhere else is
   exempt by directory.
 - **CI workflows and root `*.config.ts` files carry a second budget**: no comment block anywhere

@@ -1,7 +1,5 @@
-// Real smoke check for build step 1's shell. Replaces spike/smoke-launch.mjs
-// (throwaway, spike-only) -- this is the shell's own regression check,
-// exercised against the actual built app via real clicks and typing, not
-// injected commands.
+// Real smoke check for the shell: its own regression check, exercised against
+// the actual built app via real clicks and typing, not injected commands.
 //
 // app.firstWindow() is not reliable here -- it depends on view-add order, an
 // implementation detail, not a contract. Windows are matched by URL via

@@ -70,12 +70,6 @@ Thumbs.db
 *.log
 npm-debug.log*
 
-# Spike-only build output and the isolated app tree (webtorrent is an app
-# asset, never a shell dependency - see CLAUDE.md Rule 8)
-spike/*/dist/
-spike/app/node_modules/
-spike/results/
-
 # Credentials never enter this repository -- it is public. The loop reads them
 # from ~/.config/orivon/notify.env (mode 600). scripts/check-no-secrets.mjs
 # enforces this. Example files are allowed and are meant to be committed.
