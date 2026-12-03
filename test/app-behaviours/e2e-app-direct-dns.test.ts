@@ -8,7 +8,7 @@
 // machine's does) would otherwise hand the system resolver the right answer by accident. macOS has no 127.0.0.2, so
 // there the name maps to 127.0.0.1 and the spec cannot tell the two resolvers apart.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-direct-dns.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-direct-dns.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'

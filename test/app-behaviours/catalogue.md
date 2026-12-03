@@ -5,7 +5,7 @@ and tied to the end-to-end spec that proves it. The suites in [`testing.md`](../
 by what Orivon built. This page is grouped by what an app needs, so a change that breaks an app turns
 a test red whose title carries the behaviour's id, whichever file the change was in.
 
-[`check:app-behaviours`](../../scripts/app-behaviours/check-app-behaviours.mjs) keeps this page and the specs in step:
+[`check:app-behaviours`](../../scripts/guards/app-behaviours.mjs) keeps this page and the specs in step:
 
 - each row names an `e2e-*.test.ts` spec that runs in CI, and that spec has a test titled
   `[app:<id>]`; a unit test may be listed beside it but never proves a row alone;

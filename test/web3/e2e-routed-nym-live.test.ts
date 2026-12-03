@@ -1,7 +1,7 @@
 // The real Nym module, live and opt-in (ORIVON_NYM_LIVE=1; CI never sets it): a routed app's HTTPS request, made with
 // connectSecure, reaches a service that tells it the address it saw, and that address is not the one this computer
 // has. The module's files are the ones the build pins, or the directory ORIVON_NYM_TUNNEL_DIR names (a build not yet
-// published). Needs the e2e build first (scripts/build-e2e.mjs) and the network; the first request takes some seconds
+// published). Needs the e2e build first (scripts/build/build-e2e.mjs) and the network; the first request takes some seconds
 // for the tunnel to come up.
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'

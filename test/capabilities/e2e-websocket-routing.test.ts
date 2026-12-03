@@ -18,7 +18,7 @@
 // evaluate callbacks, which cannot close over outer values.
 //
 // RUN THIS WITH: npm run test:e2e, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-websocket-routing.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-websocket-routing.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
@@ -203,8 +203,8 @@ it('an app tab\'s WebSocket reaches a granted host over orivon.net, and an ungra
         await hook(request)
         return true
       }, { origin: PAGE_ORIGIN, manifest, capability: 'tcp.connect', patterns: [GRANT_PATTERN] } satisfies DevGrantRequest)
-      check('the developer-only grant hook is installed in this build (built by scripts/build-e2e.mjs)', granted)
-      if (!granted) throw new Error('dev-grant hook missing -- was this built via scripts/build-e2e.mjs?')
+      check('the developer-only grant hook is installed in this build (built by scripts/build/build-e2e.mjs)', granted)
+      if (!granted) throw new Error('dev-grant hook missing -- was this built via scripts/build/build-e2e.mjs?')
 
       const view = await navigateToFixture(app, PAGE_URL, TITLE)
       const consoleLines: string[] = []

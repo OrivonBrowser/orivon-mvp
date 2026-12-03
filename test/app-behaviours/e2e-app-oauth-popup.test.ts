@@ -8,7 +8,7 @@
 // origin has no opener when it arrives (the shell rebuilds it as an app tab on the way, which cuts the link), so the
 // code reaches the app only through the channel. docs/open-questions.md A415 asks which of the two is wanted.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-oauth-popup.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-oauth-popup.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { appManifest, grantApp, startAppServer } from './app-behaviour-support.js'

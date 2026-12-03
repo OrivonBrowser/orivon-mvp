@@ -9,10 +9,10 @@
 //
 // Compiled out of an ordinary build: electron.vite.config.ts folds
 // __ORIVON_DEV_GRANT_ENABLED__ to a literal `false` unless
-// ORIVON_ENABLE_DEV_GRANT=1 was set at build time (scripts/build-e2e.mjs is
+// ORIVON_ENABLE_DEV_GRANT=1 was set at build time (scripts/build/build-e2e.mjs is
 // the only caller that sets it), which lets the minifier remove this file's
 // own contents from the compiled output entirely --
-// scripts/check-dev-grant-absent.mjs proves that against the real build
+// scripts/guards/dev-grant-absent.mjs proves that against the real build
 // rather than assuming it.
 
 import type { SubsystemContext, Subsystem } from '../registry.js'

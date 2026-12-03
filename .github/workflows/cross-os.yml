@@ -30,14 +30,14 @@ on:
       - scripts/ci/cross-os.mjs
       - package.json
       - package-lock.json
-      - scripts/install-electron.mjs
-      - scripts/check-no-native-modules.mjs
-      - scripts/build-ordinary.mjs
-      - scripts/build-e2e.mjs
-      - scripts/build-key.mjs
-      - scripts/build-reuse.mjs
-      - scripts/run-headless.mjs
-      - scripts/smoke.mjs
+      - scripts/build/install-electron.mjs
+      - scripts/guards/no-native-modules.mjs
+      - scripts/build/build-ordinary.mjs
+      - scripts/build/build-e2e.mjs
+      - scripts/build/build-key.mjs
+      - scripts/build/build-reuse.mjs
+      - scripts/run/run-headless.mjs
+      - scripts/qa/smoke.mjs
       - src/main/os/**
   schedule:
     - cron: '41 4 * * *'
@@ -112,12 +112,12 @@ jobs:
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 
       - name: Build as npm start does
-        run: node scripts/build-ordinary.mjs
+        run: node scripts/build/build-ordinary.mjs
 
       # A second build of the same inputs must reuse the first with this system's git, line endings and file times.
       - name: Build again, which reuses the first build
         shell: bash
-        run: node scripts/build-ordinary.mjs | tee cross-os/rebuild.log && grep -q 'Reusing out/' cross-os/rebuild.log
+        run: node scripts/build/build-ordinary.mjs | tee cross-os/rebuild.log && grep -q 'Reusing out/' cross-os/rebuild.log
 
       # The runner's 1024x768 screen carries the Dock, and AppKit keeps a window's height inside the screen minus the
       # menu bar and the Dock (a window may still be wider than the screen), so every window stops at 677 px, on a
@@ -144,15 +144,15 @@ jobs:
           } | tee cross-os/screen.txt
 
       # Its JSON result goes to cross-os/smoke.out; the failure list is printed to the log as well. Smoke launches the
-      # browser once, so ORIVON_STARTUP_PROFILE gives one CPU profile of its start per system (scripts/startup-profile-summary.mjs).
+      # browser once, so ORIVON_STARTUP_PROFILE gives one CPU profile of its start per system (scripts/qa/startup-profile-summary.mjs).
       - name: Smoke
         env:
           ORIVON_STARTUP_PROFILE: ${{ github.workspace }}/cross-os/startup.cpuprofile
-        run: node scripts/run-headless.mjs node scripts/smoke.mjs > cross-os/smoke.out
+        run: node scripts/run/run-headless.mjs node scripts/qa/smoke.mjs > cross-os/smoke.out
 
       - name: Build with the developer-only hooks the specs need
         if: ${{ !cancelled() && steps.install.outcome == 'success' && env.SPECS != 'none' }}
-        run: node scripts/build-e2e.mjs
+        run: node scripts/build/build-e2e.mjs
 
       # The e2e build moved the ordinary one out of out/ into the cache, and each build must move its kind back from there
       # with this system's file times and renames, whatever the other kind did to out/ in between: both log "moved back".
@@ -160,18 +160,18 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && env.SPECS != 'none' }}
         shell: bash
         run: |
-          node scripts/build-ordinary.mjs | tee cross-os/alternate.log
-          node scripts/build-e2e.mjs | tee -a cross-os/alternate.log
+          node scripts/build/build-ordinary.mjs | tee cross-os/alternate.log
+          node scripts/build/build-e2e.mjs | tee -a cross-os/alternate.log
           test "$(grep -c 'Reusing out/ (moved back from' cross-os/alternate.log)" = 2
           grep -q '"kind":"e2e"' out/.build-key
 
       - name: e2e specs
         if: ${{ !cancelled() && steps.install.outcome == 'success' && env.SPECS != 'none' }}
-        run: node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts $SPECS
+        run: node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts $SPECS
 
       - name: Inspection sheet of the captured states
         if: ${{ !cancelled() && steps.install.outcome == 'success' && env.SPECS != 'none' }}
-        run: node scripts/qa-report.mjs
+        run: node scripts/qa/qa-report.mjs
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ !cancelled() }}

@@ -62,7 +62,7 @@ Background: [`.claude/skills/orivon-electron/SKILL.md`](../../.claude/skills/ori
 | `npm run dev` | Runs the app with hot reload, on a fresh profile each launch (below). This is the one you want |
 | `npm run build` | Builds `main`, `preload` and `renderer` into `out/` |
 | `npm start` | Runs the built output, without the dev server, on your real profile, as a packaged build does |
-| `node scripts/launch-from-source.mjs install` | Linux: adds "Orivon (source)" to the dock and the app list (below); `remove` takes it away |
+| `node scripts/run/launch-from-source.mjs install` | Linux: adds "Orivon (source)" to the dock and the app list (below); `remove` takes it away |
 | `npm run typecheck` | `tsc --noEmit`. The compiler is the primary correctness check here |
 | `npm test` | Vitest, `environment: 'node'`. Unit tests only, no DOM |
 | `npm run check:natives` | **Rule 8.** Fails if any dependency needs a compiler. Also runs automatically on `postinstall` |
@@ -96,7 +96,7 @@ installed and pinned to the toolbar (`src/main/default-profile/`); only a profil
 never run on gets them (no `history.db`, `bookmarks.json` or `extensions/registry.json` when it starts), so removing
 one is never undone and an existing profile, even one with no bookmarks or extensions, keeps what it has. `npm install`, `npm run dev` and
 `npm start` fetch uBlock Origin's release file into `resources/default-profile/extensions/` (git ignores it) when
-it is missing, and unpack it there into the folder the browser loads it from; with no network the browser starts without it, and `node scripts/fetch-bundled-extensions.mjs`
+it is missing, and unpack it there into the folder the browser loads it from; with no network the browser starts without it, and `node scripts/build/fetch-bundled-extensions.mjs`
 retries. `ORIVON_DEFAULT_PROFILE=off` starts a profile blank:
 
 | `ORIVON_DEFAULT_PROFILE` | Behaviour |
@@ -126,13 +126,13 @@ of `win.show()` when `ORIVON_WINDOW_NO_FOCUS=1` is set **and** the window is the
 `ShellWindowOptions.firstOfLaunch`). It is **never** set for a real user's own launch
 (`npm start`, or a packaged build). Only:
 
-- `npm run dev`, via `scripts/dev.mjs`;
+- `npm run dev`, via `scripts/run/dev.mjs`;
 - every Electron launch made through [`test/support/launch-electron.mjs`](../../test/support/launch-electron.mjs),
   which both `npm run smoke` and `npm run test:e2e` go through, so this holds even running a
   single e2e file directly (`npx vitest run --config test/vitest.e2e.config.ts test/<area>/<file>.test.ts`), bypassing the npm scripts below entirely.
 
 `npm run smoke` and `npm run test:e2e` go a step further on Linux:
-[`scripts/run-headless.mjs`](../../scripts/run-headless.mjs) runs them under a fresh virtual
+[`scripts/run/run-headless.mjs`](../../scripts/run/run-headless.mjs) runs them under a fresh virtual
 display (`xvfb-run -a`) automatically, whenever `xvfb-run` is on `PATH`, so nothing appears on a
 real screen at all, not even briefly. **On macOS, on Windows, or a Linux box that never installed
 `xvfb-run`, they still run**, just directly, relying on the no-focus switch above instead of a
@@ -141,7 +141,7 @@ is safe to do while you are working.
 
 Under the virtual display, `run-headless.mjs` also gives the command a D-Bus session bus of its own
 (`dbus-run-session`, started inside `xvfb-run`, with
-[`scripts/private-session-bus.conf`](../../scripts/private-session-bus.conf), which starts no service
+[`scripts/run/private-session-bus.conf`](../../scripts/run/private-session-bus.conf), which starts no service
 on demand). A window on a virtual display can still reach the real screen over the desktop's bus: a
 file picker through the desktop portal, a notification, a media control in the top bar. On a machine
 someone may be at, which is anywhere but CI, that bus is the default; without `dbus-run-session` the
@@ -155,7 +155,7 @@ of `test/sites/e2e-site-permissions.test.ts` runs only on a private bus.
 
 `electron-vite dev` only rebuilds the main process and the preloads when `-w`/`--watch` is
 passed (confirmed in `node_modules/electron-vite/dist/cli.js`, which sets a build `watch`
-config on that flag and not otherwise). `scripts/dev.mjs` does **not** pass it.
+config on that flag and not otherwise). `scripts/run/dev.mjs` does **not** pass it.
 
 The flag makes the app **restart on every `src/main/` or `src/preload/` edit**, and a restart
 destroys and recreates the window. `ORIVON_WINDOW_NO_FOCUS` stops that window taking the
@@ -170,7 +170,7 @@ dead 28px band of chrome, because the renderer had hidden the row while main was
 reserving space for it. That reads as a bug in the feature. Restart before believing it.
 
 Related: `.claude/hookify.electron-launch-headless.local.md` blocks an agent from starting any
-Electron process that is not wrapped in `scripts/run-headless.mjs`. Starting a dev server is the
+Electron process that is not wrapped in `scripts/run/run-headless.mjs`. Starting a dev server is the
 owner's action.
 
 **An external `xvfb-run` around these commands is still harmless.** An automated run may wrap
@@ -225,7 +225,7 @@ Settings shows what it is doing.
 | `ORIVON_SECURE_DNS=off` | Replaces the default secure DNS (Quad9, with this computer's DNS as the fallback) with off, so the run asks no DNS provider; a profile that names its own choice keeps it. Set for every smoke and e2e launch like the one above |
 | `ORIVON_VERIFIER_LOG=1`, `ORIVON_IPFS_NODE_LOG=1`, `ORIVON_SWARM_NODE_LOG=1`, `ORIVON_NYM_TUNNEL_LOG=1` | Writes everything that host prints to the browser's log, where it is otherwise held to 60 lines a minute, a line printed again and again written once with a count and, for the Nym tunnel, only the host's own `[nym-tunnel]` lines kept. The node hosts and the Nym tunnel also print their own debug lines then. Read when the browser starts (`src/main/diagnostics/README.md`) |
 | `ORIVON_LIVE_ETH=1` | Runs `src/protocols/verifier-host/light-client/tests/live-ens.test.ts`, which resolves real names through the light client against mainnet. Skipped otherwise |
-| `ORIVON_OG_LIVE=1` | Runs `test/web3/e2e-og-domains-live.test.ts`, which opens real `.og` names in a tab through the light client, the default Ethereum servers and the IPFS network, and prints what each tab showed and how long it took. Run it after `node scripts/build-e2e.mjs`, through `node scripts/run-headless.mjs`; it skips, and exits 0, without the variable |
+| `ORIVON_OG_LIVE=1` | Runs `test/web3/e2e-og-domains-live.test.ts`, which opens real `.og` names in a tab through the light client, the default Ethereum servers and the IPFS network, and prints what each tab showed and how long it took. Run it after `node scripts/build/build-e2e.mjs`, through `node scripts/run/run-headless.mjs`; it skips, and exits 0, without the variable |
 | `ORIVON_TEST_ETH_FIXTURES`, `ORIVON_TEST_IPFS_GATEWAYS`, `ORIVON_TEST_DOH` | Test builds only (`npm run test:e2e` builds one): `.eth` names mapped to content with no light client, and the gateway and DNS-over-HTTPS endpoints to fetch it from. An ordinary build contains none of this (`npm run check:dev-grant-absent`) |
 | `ORIVON_TEST_IPFS_NODE`, `ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS` | Test builds only: an endpoint the host reads IPFS from as it does from Orivon's own node (always ready, no process started), and the wait before a block it could not give is asked for again, in place of the real node's 32 s. Needs `ORIVON_TEST_ETH_FIXTURES` too |
 | `ORIVON_TEST_DEFAULT_BROWSER=can-set\|default\|declined` | Test builds only: stands a recording host in for the operating system's default-browser calls, so Settings and the default-browser question can be driven with nothing reaching the machine (`src/main/os/default-browser-test-seam.ts`). An ordinary build contains none of this |
@@ -233,7 +233,7 @@ Settings shows what it is doing.
 | `ORIVON_TEST_BEACON_APIS`, `ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS` | Test builds only: the beacon servers asked for a fresh checkpoint (comma-separated origins) in place of the real two, and how many days old the release's own checkpoint is taken to be, so a suite reaches the state of an old release on any date (`src/main/verifier/test-seam.ts`). An ordinary build contains none of this |
 | `ORIVON_TEST_LOCAL_POINTER=1` | Test builds only: treats the pointer's screen position as unknown, as on a native Wayland session, so a tab drag is the browser's own drag and drop on a virtual X display (`src/main/shell/local-pointer.ts`). An ordinary build contains none of this |
 
-Each release ships a checkpoint for the light client. `node scripts/refresh-eth-checkpoint.mjs --write`
+Each release ships a checkpoint for the light client. `node scripts/data/refresh-eth-checkpoint.mjs --write`
 refreshes it and refuses unless two beacon APIs agree on the block at the first slot of the newest finalized epoch whose bootstrap the light client's consensus server serves (publicnode, or the API `--consensus <url>` names); the scheduled workflow
 `.github/workflows/refresh-eth-checkpoint.yml` runs it every Monday and Thursday and opens a pull request
 when the file changed. The Release workflow refuses a checkpoint over 7 days old. An install keeps a newer
@@ -259,15 +259,15 @@ build, a package included, and costs nothing unless asked for:
 
 ```bash
 ORIVON_STARTUP_PROFILE=/tmp/start.cpuprofile ./Orivon          # or any package, or `npm start`
-node scripts/startup-profile-summary.mjs /tmp/start.cpuprofile  # the whole profile
-node scripts/startup-profile-summary.mjs /tmp/start.cpuprofile --from-ms 900 --to-ms 1500
+node scripts/qa/startup-profile-summary.mjs /tmp/start.cpuprofile  # the whole profile
+node scripts/qa/startup-profile-summary.mjs /tmp/start.cpuprofile --from-ms 900 --to-ms 1500
 ```
 
 `--from-ms` and `--to-ms` are on the start-up line's clock, milliseconds since the system created the process, so the marks of
 the same launch (`afterWindowDone` to `storesLoaded`, say) bound the window directly. The summary lists the functions that
 ran longest by themselves and with what they called, with their file and line, and the files and packages that spent the
 time; `(idle)` is the event loop waiting, not working. The profile also opens in DevTools (Performance, Load profile)
-and in speedscope. `scripts/first-start-probe.mjs --profile <folder>` asks each counted launch of a package for one
+and in speedscope. `scripts/qa/first-start-probe.mjs --profile <folder>` asks each counted launch of a package for one
 (`scripts/ci/README.md` section Timing a start), and the Release and Cross-OS runs keep one per system.
 
 ---
@@ -303,7 +303,7 @@ A second start of a running browser opens a new window (no address, or `--new-wi
 (`--new-private-window`); an address opens in the window in use. The installed `.deb`'s icon menu carries both
 as actions.
 
-On Linux, `node scripts/launch-from-source.mjs install` gives a run from source the same: an "Orivon (source)" entry
+On Linux, `node scripts/run/launch-from-source.mjs install` gives a run from source the same: an "Orivon (source)" entry
 (`~/.local/share/applications/orivon-source.desktop`) with New Window and New Private Window. Its start builds, as
 `npm start` does, only when nothing runs this checkout's Electron (any profile or private session); with one open,
 a click reaches it at once and `out/` is never rebuilt under it. Once the entry is installed, Settings > Default browser can make that run from source

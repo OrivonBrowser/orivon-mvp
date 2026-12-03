@@ -7,7 +7,7 @@
 // webRequestBlocking out of the loaded manifest.
 //
 // Run with `npm run test:e2e`, or build and drive it through
-// scripts/run-headless.mjs with this file as the only spec.
+// scripts/run/run-headless.mjs with this file as the only spec.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'

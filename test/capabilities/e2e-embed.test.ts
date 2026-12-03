@@ -11,7 +11,7 @@
 // other e2e file uses: 8899 (granted) and 8900 (never granted).
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-embed.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-embed.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

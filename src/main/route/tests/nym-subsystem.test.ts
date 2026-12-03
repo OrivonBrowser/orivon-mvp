@@ -184,7 +184,7 @@ describe('the Nym tunnel as the shell reaches it', () => {
   })
 
   it('is unavailable, and forks nothing, when the module is not in this build', async () => {
-    const { nym, processes } = harness({ artifact: async () => ({ ok: false, reason: 'the Nym tunnel\'s file smolmix_wasm.js is missing from /x; run node scripts/fetch-local-nodes.mjs to fetch it' }) })
+    const { nym, processes } = harness({ artifact: async () => ({ ok: false, reason: 'the Nym tunnel\'s file smolmix_wasm.js is missing from /x; run node scripts/build/fetch-local-nodes.mjs to fetch it' }) })
     await expect(nym.ensure()).rejects.toBeInstanceOf(NymUnavailable)
     expect(processes).toHaveLength(0)
     expect(nym.state()).toMatchObject({ state: 'unavailable', cause: 'not-in-build' })

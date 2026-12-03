@@ -19,4 +19,4 @@ logs in again.
 
 - A headless GNOME or mutter session always gets `--no-x11`, so it starts no Xwayland of its own.
 - For X11, start a standalone `Xwayland` or `Xvfb` on a display number of two digits or more, such
-  as `:77`. `xvfb-run -a` and `scripts/run-headless.mjs` already pick free high numbers.
+  as `:77`. `xvfb-run -a` and `scripts/run/run-headless.mjs` already pick free high numbers.

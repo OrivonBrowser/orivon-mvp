@@ -48,7 +48,7 @@ Exempt: `CHANGELOG.md`, `docs/decisions/`, `docs/open-questions.md`, the readabi
 7. **Don't over-document trivia**, and don't create abstractions for elegance alone.
 8. **No native modules in Orivon's own dependencies**: they break run-from-source on Windows and macOS. JavaScript and WebAssembly pass. This bounds this repository's `npm install`, never the apps Orivon runs (ADR-0036).
 9. **Say which scope a sentence bounds**: this build, this repository, or the project. Never state a boundary of this build as permanent, or an aspiration as a plan here. Worked examples: `docs/development/readability-log.md` section What these rounds changed.
-10. **Remove worktrees once their work is on `main`**: `node scripts/worktree-gc.mjs --remove`.
+10. **Remove worktrees once their work is on `main`**: `node scripts/ai/worktree-gc.mjs --remove`.
 11. **If you create a PR, always ensure it has no merge conflicts and its CI checks pass**: `check`, and the e2e shards CI selected for what changed. A shard that fails on a spec your change cannot reach is rerun and named a flake in the PR, never ignored.
 12. **Ask questions trough the tool** and never stop working until feedback/decision from owner is the only real bottleneck, owner might be sleeping, and his response should not be the reason for you to stop unless there is no other way around.
 13. **Merge session changes in a PR's by yourself**, unless owner decision is critical. Same for orivon-ports repo operations as well. This is preferred for faster development. Most of the times if you wait for my approval to merge a PR to main you will end up in a conflict loop, since development goes so fast. If you don't merge it state it very clearly at the end of the prompt. Don't do it when the user just asks for a quick reply.
@@ -90,7 +90,7 @@ Exception: a change to `src/contracts/` or `src/shared/` goes alone and merges f
 
 Nothing an agent does may appear on the owner's screen or play on their speakers: no window, no opened tab, no notification, no sound (`test/support/launch-electron.mjs` silences every launch).
 
-- Launch Electron only through `smoke`, `test:e2e` or `node scripts/run-headless.mjs <command>`.
+- Launch Electron only through `smoke`, `test:e2e` or `node scripts/run/run-headless.mjs <command>`.
 - `ELECTRON_RUN_AS_NODE=1` is set in this shell; the `orivon-electron` skill says what it breaks.
 - No in-place branch switch or tree-wide discard: work in a worktree.
 - The machine is shared with the owner's editor and crashes under load: subagents may run in parallel, and every heavy command goes through `~/.claude/orivon-fleet/bin/heavy` (a hook routes it there itself, and refuses only a command it cannot rewrite), which starts each once its memory fits beside what runs, at idle CPU priority; `heavy-why` beside it says why one waits.

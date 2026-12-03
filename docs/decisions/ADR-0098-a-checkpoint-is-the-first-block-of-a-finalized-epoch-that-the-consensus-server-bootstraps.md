@@ -65,9 +65,9 @@ attempt as a whole is cut off at 20 s; the usual case takes about a second.
 
 ## Consequences
 
-- A release's checkpoint is the epoch start picked by `scripts/refresh-eth-checkpoint.mjs`, whose output is up to one
+- A release's checkpoint is the epoch start picked by `scripts/data/refresh-eth-checkpoint.mjs`, whose output is up to one
   epoch (about 6 minutes) older than the head; the 7-day release rule is unaffected.
-- `scripts/refresh-eth-checkpoint.mjs` and `src/main/verifier/checkpoint-fetch.ts` still hold the rule twice, compared by
+- `scripts/data/refresh-eth-checkpoint.mjs` and `src/main/verifier/checkpoint-fetch.ts` still hold the rule twice, compared by
   one unit test.
 - An install whose bundled checkpoint is not bootstrappable recovers in the run it fails in, with two extra requests
   to each server that run, and stores the renewed checkpoint for the next.

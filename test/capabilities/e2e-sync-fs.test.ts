@@ -33,7 +33,7 @@
 // platformCode.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts
 //
 // NOT RUN AS PART OF THIS LANE'S OWN VERIFICATION -- the conductor holds the
 // Electron launch token (this lane's own instructions). See the PR body's

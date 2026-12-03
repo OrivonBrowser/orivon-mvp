@@ -11,7 +11,7 @@
 (`MAX_CHECKPOINT_AGE_SECONDS`), the browser asks two independent beacon servers for their finalized block
 header at run time, uses the result only if both answer and give the same block root and the same slot, and
 keeps it as this install's checkpoint.** The two servers are `ethereum-beacon-api.publicnode.com` and
-`lodestar-mainnet.chainsafe.io`, the pair the release script `scripts/refresh-eth-checkpoint.mjs` already
+`lodestar-mainnet.chainsafe.io`, the pair the release script `scripts/data/refresh-eth-checkpoint.mjs` already
 requires to agree before a checkpoint is shipped. The request is a GET of `/eth/v1/beacon/headers/finalized` to
 each, made together through Orivon's own request path (`ownFetch`, so a tunnel and secure DNS apply), each with a
 6 s limit, when the verifier host starts (a `.eth` name typed or opened) and not before. The answer is refused
@@ -91,7 +91,7 @@ finalized, which refused every renewal while it was one of the pair.
   requests held for the verifier host wait for it too.
 - Two more servers are contacted, by an install that has no recent checkpoint, at a `.eth` open. They are listed in
   `docs/privacy/outbound-requests.md`, the privacy notice and Settings.
-- `scripts/refresh-eth-checkpoint.mjs` (JavaScript) and `src/main/verifier/checkpoint-fetch.ts` (TypeScript) hold
+- `scripts/data/refresh-eth-checkpoint.mjs` (JavaScript) and `src/main/verifier/checkpoint-fetch.ts` (TypeScript) hold
   the same rule twice, because a script cannot import the TypeScript; a unit test runs the same answers through both
   and compares the verdicts, and compares their server lists.
 - Finality moves every few minutes, so two honest servers can briefly differ; the renewal then fails and is tried

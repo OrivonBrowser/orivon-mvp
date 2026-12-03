@@ -72,7 +72,7 @@ why it asked nothing.
 
 **Tests.** `ORIVON_TEST_UPDATE_RELEASE=<tag>` stands a release in for GitHub's answer and
 `__orivonDevUpdateCheckNow()` runs one scheduled look, in a test build only (`update-test-seam.ts`;
-`scripts/check-dev-grant-absent.mjs` keeps both out of an ordinary build).
+`scripts/guards/dev-grant-absent.mjs` keeps both out of an ordinary build).
 
 ## Design notes
 

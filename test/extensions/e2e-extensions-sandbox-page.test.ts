@@ -20,7 +20,7 @@
 // less page proves the preload correctly refused to expose anything.
 //
 // Run with:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-sandbox-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-sandbox-page.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { readFileSync, writeFileSync, cpSync } from 'node:fs'
 import { join } from 'node:path'

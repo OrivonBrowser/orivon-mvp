@@ -11,8 +11,8 @@
 // A second test opens DevTools on a tab: the extension's devtools_page runs in
 // the frontend's subframe and chrome.devtools.panels.create must call back.
 //
-// Run with `npm run test:e2e`, or through scripts/run-headless.mjs with
-// test/vitest.e2e.config.ts after scripts/build-e2e.mjs.
+// Run with `npm run test:e2e`, or through scripts/run/run-headless.mjs with
+// test/vitest.e2e.config.ts after scripts/build/build-e2e.mjs.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { readdirSync, readFileSync } from 'node:fs'

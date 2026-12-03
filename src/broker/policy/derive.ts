@@ -15,7 +15,7 @@
 // ./derive-encoding.ts (the wire format), this file (the frozen core --
 // CURVE_ORDER and derivePrivateScalar), and ./derive-p256.ts (the P-256 point
 // derivation, which is the part allowed to grow). CURVE_ORDER stays here
-// deliberately -- scripts/check-vectors.mjs text-greps this file by path for
+// deliberately -- scripts/guards/vectors.mjs text-greps this file by path for
 // it.
 
 import { bigIntToScalarBytes, bytesToBigInt, encodeDeriveInfo } from './derive-encoding.js'
@@ -119,7 +119,7 @@ const OKM_BITS = 384
  *
  * These exact constants are read out of this file and compared against the
  * published decimal orders (SEC 2 v2, FIPS 186-4 D.1.2.3) by
- * scripts/check-vectors.mjs. That is deliberately a check on THIS text rather
+ * scripts/guards/vectors.mjs. That is deliberately a check on THIS text rather
  * than on a copy: a wrong order constant silently skews the scalar
  * distribution, and an earlier version of this comment claimed a verification
  * that only ever examined the checker's own duplicate of the values.

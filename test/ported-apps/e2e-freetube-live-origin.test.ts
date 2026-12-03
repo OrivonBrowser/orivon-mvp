@@ -21,7 +21,7 @@
 // about the change under review. A local run still runs it by default.
 //
 // RUN THIS WITH:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/ported-apps/e2e-freetube-live-origin.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/ported-apps/e2e-freetube-live-origin.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
@@ -59,7 +59,7 @@ it.skipIf(!LIVE)(
         const manifest = await readAppManifest()
         const granted = await grantOriginOnly(app.evaluate.bind(app), manifest, ORIGIN)
         check('the origin is registered and granted -- no pin, no cached bundle, no serve registration', granted.hooksPresent)
-        if (!granted.hooksPresent) throw new Error('dev grant hook missing -- build with node scripts/build-e2e.mjs')
+        if (!granted.hooksPresent) throw new Error('dev grant hook missing -- build with node scripts/build/build-e2e.mjs')
 
         await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
         const chrome = findChrome(app)

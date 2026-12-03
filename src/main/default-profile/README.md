@@ -34,6 +34,6 @@ blank profile; `npm run dev` leaves it on. The setting defaults (Web3 Score prov
 not behind the switch: they are schema defaults, not seeds.
 
 **A missing extension folder is reported, never fatal.** The folders come from
-[`scripts/fetch-bundled-extensions.mjs`](../../../scripts/fetch-bundled-extensions.mjs), which unpacks each fetched file
+[`scripts/build/fetch-bundled-extensions.mjs`](../../../scripts/build/fetch-bundled-extensions.mjs), which unpacks each fetched file
 beside it, and a failed download leaves undone; the browser then starts without them. An extension is loaded from its
 folder where it is, in the application's own resources, and never copied into the profile.

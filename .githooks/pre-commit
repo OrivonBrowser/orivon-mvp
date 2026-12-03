@@ -15,10 +15,10 @@
 # Enable with:  git config core.hooksPath .githooks
 set -u
 repo="$(git rev-parse --show-toplevel)"
-node "$repo/scripts/check-no-secrets.mjs" || {
+node "$repo/scripts/guards/no-secrets.mjs" || {
   echo ""
   echo "pre-commit: refusing to commit. Fix the finding above."
   echo "If this is a false positive, add the file to EXEMPT in"
-  echo "scripts/check-no-secrets.mjs and say why in the commit message."
+  echo "scripts/guards/no-secrets.mjs and say why in the commit message."
   exit 1
 }

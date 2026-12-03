@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { chunkCheckWorkerCode } from '../../../../scripts/chunk-check-worker-bundle.js'
+import { chunkCheckWorkerCode } from '../../../../scripts/build/bundles/chunk-check-worker-bundle.js'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 

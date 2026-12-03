@@ -50,11 +50,11 @@ npm run package:win     # on Windows
 npm run package:mac     # on macOS: both architectures
 ```
 
-Each first runs `node scripts/fetch-bundled-extensions.mjs --required`, which downloads the extensions a new profile starts with
+Each first runs `node scripts/build/fetch-bundled-extensions.mjs --required`, which downloads the extensions a new profile starts with
 (uBlock Origin, pinned to a release and its sha256 in `resources/default-profile/bundled-extensions.json`) and fails the
 package when one cannot be fetched or does not match, and unpacks it into a folder beside it, so a release never ships
 without them. `electron-builder.yml` copies `resources/default-profile/` into the package's resources folder, the unpacked
-folders and their records and not the `.crx` files: the installer writes the extension's files, and a first start writes none. Each then runs the ordinary build (`scripts/build-ordinary.mjs`: `out/main`, `out/preload`,
+folders and their records and not the `.crx` files: the installer writes the extension's files, and a first start writes none. Each then runs the ordinary build (`scripts/build/build-ordinary.mjs`: `out/main`, `out/preload`,
 `out/renderer`, with the developer-only grant path stripped), then `electron-builder` for that
 system with `--publish never`. `electron-builder` does not build the app itself: it packages
 whatever is in `out/`. Build each system on that system: a Windows installer can be built
@@ -63,13 +63,13 @@ elsewhere only through Wine, and a dmg only on macOS. Output lands in `release/`
 To check a package starts, launch it on a throwaway profile:
 
 ```bash
-node scripts/run-headless.mjs node scripts/smoke-packaged.mjs release/linux-unpacked/orivon
+node scripts/run/run-headless.mjs node scripts/release/smoke-packaged.mjs release/linux-unpacked/orivon
 ```
 
 It passes once the shell page has rendered from inside `app.asar`, and prints the app's output
 when it does not.
 
-To time how long a package takes to show the browser, `scripts/first-start-probe.mjs` launches it the same way and
+To time how long a package takes to show the browser, `scripts/qa/first-start-probe.mjs` launches it the same way and
 measures a first start and a next start; the release workflow runs it on each package, and
 [`scripts/ci/README.md`](../../scripts/ci/README.md) section Timing a start says how to read the numbers and to time
 a published release beside them.
@@ -83,7 +83,7 @@ a published release beside them.
 2. The workflow sets each package's version from the tag (`package.json` stays `0.0.0` in git),
    builds on `ubuntu-latest`, `windows-latest` and `macos-latest`, then installs the deb and runs
    the AppImage, installs the Windows installer silently, and mounts each dmg, checking its
-   signature, and launches each one with `scripts/smoke-packaged.mjs`. The Windows leg also installs
+   signature, and launches each one with `scripts/release/smoke-packaged.mjs`. The Windows leg also installs
    the Store package and launches it (section The Microsoft Store package).
 3. When every system passes, a separate job attaches the packages to the release and writes its
    description (section Release notes). If one system fails, nothing is attached: re-run the failed
@@ -92,19 +92,19 @@ a published release beside them.
    `store` (section The Microsoft Store package) and `aur` (section The Arch User Repository). Each
    writes a warning and succeeds while the secret it needs is empty, so a release is never red for a
    route that is not set up yet.
-4. Before any of that, the `preflight` job ([`scripts/release-preflight.mjs`](../../scripts/release-preflight.mjs))
+4. Before any of that, the `preflight` job ([`scripts/release/release-preflight.mjs`](../../scripts/release/release-preflight.mjs))
    refuses, in seconds and naming every reason, a tag that is not `v<semver>` and an `.eth` light-client checkpoint
    (`src/main/verifier/mainnet-checkpoint.json`) over 7 days old (`MAX_CHECKPOINT_AGE_DAYS` in the workflow): the app
    rejects one over 14, and an install of a release past that has to fetch a fresh one from two beacon servers, which
    it cannot when they are unreachable or disagree. `refresh-eth-checkpoint.yml` proposes a fresh one twice a week;
    merge it before tagging ([`release-checklist.md`](release-checklist.md)). It also warns when `CHANGELOG.md` has no
-   section for the version. `node scripts/release-preflight.mjs --tag v0.1.0` on `main` says the same before
+   section for the version. `node scripts/release/release-preflight.mjs --tag v0.1.0` on `main` says the same before
    publishing. A re-run cannot fix a release it refused, since the tag stays on the same commit: fix `main`, then
    take the release back to a draft and publish it again on a tag at the new `main`, which starts a new run:
    `gh release edit <tag> --draft`, then `gh release edit <tag> --tag <new tag> --target main --draft=false`
    (to keep the same tag name, delete the tag first: `git push origin :refs/tags/<tag>`).
 
-A pull request that changes `electron-builder.yml`, `build/`, `scripts/smoke-packaged.mjs`, the start probe or the
+A pull request that changes `electron-builder.yml`, `build/`, `scripts/release/smoke-packaged.mjs`, the start probe or the
 workflow runs the same build and launch, and keeps the packages for seven days as workflow
 artifacts instead of attaching them (the Store package, 30 days, in every run). Actions > Release > Run workflow does the same on demand.
 
@@ -143,7 +143,7 @@ under "On IPFS", which the workflow writes, and in the `ipfs.json` attached to i
 { "cid": "bafy...", "add": "ipfs add -r --cid-version=1 ...", "files": [{ "name": "orivon_0.1.0_amd64.deb", "sha256": "..." }] }
 ```
 
-- **The workflow** computes the CID with [`scripts/pin-releases.sh`](../../scripts/pin-releases.sh)
+- **The workflow** computes the CID with [`scripts/hosting/pin-releases.sh`](../../scripts/hosting/pin-releases.sh)
   `manifest`, using Kubo at a pinned version and checksum, in a job with a read-only token. It
   only hashes: nothing is uploaded to IPFS from CI.
 - **A pinning node** runs `pin-releases.sh sync` on a timer. It reads the public releases list,
@@ -169,7 +169,7 @@ under "On IPFS", which the workflow writes, and in the `ipfs.json` attached to i
 - **Anyone can pin a release too.** The CID depends only on the files and the flags in
   `pin-releases.sh`, so `pin-releases.sh sync` (or `ipfs add` with those flags) on any Kubo node
   reproduces it. Changing the flags changes every CID from the next release on.
-- **An additional pinning service** can hold the same releases: `scripts/pin-extra.mjs` pins the CIDs
+- **An additional pinning service** can hold the same releases: `scripts/hosting/pin-extra.mjs` pins the CIDs
   of the newest releases, and any `name=cid` lines in a file passed with `--extra`, on a service that
   speaks the IPFS Pinning Service API. It reads `PINNING_ENDPOINT` and `PINNING_TOKEN` from the
   environment and only adds what is missing; `--prune` also removes pins under the `orivon-` prefix
@@ -198,7 +198,7 @@ WantedBy=timers.target
 unpinned, and each move of the latest key. `ipfs key gen --type=ed25519 latest-release` creates the key
 once. A refused release is not downloaded again until its `ipfs.json` names another CID.
 
-**Filebase holds the live versions only.** `scripts/filebase-sync.mjs`, run from a timer on the pinning
+**Filebase holds the live versions only.** `scripts/hosting/filebase-sync.mjs`, run from a timer on the pinning
 node, pins on Filebase the version each IPNS key of the node's Kubo points at (the newest full release is
 among them, through the `latest-release` key's start page), the CIDs in a keep file, and the live pins
 of the DecentraWiki relay, and unpins everything else once it is two hours old: the version a key
@@ -228,7 +228,7 @@ It runs as root because the relay's state directory is private to the relay's us
 
 #### Orivon's sites on Swarm
 
-`scripts/swarm-feeds.mjs` publishes each of Orivon's own sites to a Swarm sequence feed and keeps the feed
+`scripts/hosting/swarm-feeds.mjs` publishes each of Orivon's own sites to a Swarm sequence feed and keeps the feed
 current. It runs on a machine that runs a [Bee](https://docs.ethswarm.org) node and can reach the pinning
 node's Kubo RPC, directly or over ssh. The pinning node keeps the IPNS keys, stays the trigger (a key that
 moves to a new CID is a new version) and keeps its own copy of every site. A run reads the names file (one
@@ -272,7 +272,7 @@ Build the one-file bundle (it carries `viem` and `multiformats`) and copy it to 
 Node and GNU `tar` there:
 
 ```sh
-npx esbuild scripts/swarm-feeds.mjs --bundle --platform=node --format=esm --outfile=swarm-feeds.mjs
+npx esbuild scripts/hosting/swarm-feeds.mjs --bundle --platform=node --format=esm --outfile=swarm-feeds.mjs
 ```
 
 Create the feed's key once, then read the two addresses to fund and to publish from:
@@ -343,7 +343,7 @@ the feed manifest, the newest index, the IPFS CID and Swarm reference it carries
 Kubo's resource manager keeps counting some inbound connections after they close (on Kubo 0.43.1, about
 one a minute, while the swarm's own opened and closed totals stay level), so its count climbs until it
 reaches the system limit. From then on every new dial is refused, and content only this node holds (a new release) cannot be fetched
-although it is pinned. A restart resets the count. [`scripts/ipfs-node-watchdog.sh`](../../scripts/ipfs-node-watchdog.sh)
+although it is pinned. A restart resets the count. [`scripts/hosting/ipfs-node-watchdog.sh`](../../scripts/hosting/ipfs-node-watchdog.sh)
 `check` restarts Kubo when the count is at least `LEAK_PCT` percent of the limit and exceeds the real
 connections by `GAP_PCT` percent of it, or when the API has not answered `API_FAILS` runs in a row. It
 waits while the release pinner is running and keeps `MIN_INTERVAL` seconds between restarts. A crash
@@ -377,13 +377,13 @@ record is valid and some peer holds it. Two things end that. Kubo's own republis
 after another, with no deadline, so one lookup that never ends (measured on Kubo 0.43.1: 47 hours) leaves
 every other key unrenewed until its record runs out. And `ipfs name publish` signs for 48 hours unless told
 otherwise, whatever `Ipns.RecordLifetime` says: that setting only drives Kubo's own republisher, so
-[`scripts/pin-releases.sh`](../../scripts/pin-releases.sh), which moves `latest-release`, makes 48 hour
+[`scripts/hosting/pin-releases.sh`](../../scripts/hosting/pin-releases.sh), which moves `latest-release`, makes 48 hour
 records. A DHT keeps a record for about 36 to 48 hours only, so a record valid for years must still be put
 again regularly. And the node's DHT client can wait for ever on one peer: on Kubo 0.43.1 a write to a peer
 that had stopped reading never returned, and every later lookup that reached that peer waited behind it, so
 the keys whose lookups pass that peer could not be put into the DHT through the node at all.
 
-[`scripts/ipns-republish.sh`](../../scripts/ipns-republish.sh) `run` does that without Kubo's republisher.
+[`scripts/hosting/ipns-republish.sh`](../../scripts/hosting/ipns-republish.sh) `run` does that without Kubo's republisher.
 For every key of the node except `SKIP_KEYS` (comma-separated, default `self`) it reads the record the node
 holds. With fewer than `RENEW_DAYS` (30) days left it signs the record anew for the same value, to last
 `LIFETIME` (`87672h`: 3653 days, ten calendar years whatever the leap days). Otherwise it puts the record on
@@ -426,7 +426,7 @@ out has still stored the new record on the node, which then goes out over HTTP. 
 
 #### The status page
 
-[`scripts/ipfs-status.sh`](../../scripts/ipfs-status.sh) answers "is everything served?" on one page. It
+[`scripts/hosting/ipfs-status.sh`](../../scripts/hosting/ipfs-status.sh) answers "is everything served?" on one page. It
 lists every IPNS key of the node with its `ipns://` address, the build it points at, whether that build
 is pinned, whether the IPNS record and the node as a provider are on the network, and whether public
 gateways hand back what the node holds, byte for byte: a site's whole `index.html` and 1 KiB at a random
@@ -561,7 +561,7 @@ by hand when that job cannot.
   launches it through its AUMID (`shell:AppsFolder\<PackageFamilyName>!Orivon`, the only way an app gets its package
   identity), asserts an `Orivon.exe` from the package's own folder keeps running for 20 seconds, then starts the
   app inside the package with `Invoke-CommandInDesktopPackage` and a DevTools port and runs
-  `scripts/smoke-packaged.mjs --attach <port>` against it, and removes the package. No secret is involved.
+  `scripts/release/smoke-packaged.mjs --attach <port>` against it, and removes the package. No secret is involved.
 - **What differs inside the package.** `process.windowsStore` is true. No update check runs and Settings says the
   Store delivers updates. The default-browser read compares the person's handler's `AppUserModelID` with the
   package's own, since a packaged handler has no path (`src/main/os/windows-store.ts`, `default-browser-runner.ts`);
@@ -685,8 +685,8 @@ checks fail on any other change. Answer its test comment, and comment `/retest` 
 ## Release notes
 
 The description of a GitHub release is written by the `notes` job (and attached by `publish`) with
-[`scripts/release-notes.mjs`](../../scripts/release-notes.mjs), which uses Node's built-ins only and is tested in
-[`scripts/tests/release-notes.test.ts`](../../scripts/tests/release-notes.test.ts). It writes, below a hidden marker line:
+[`scripts/release/release-notes.mjs`](../../scripts/release/release-notes.mjs), which uses Node's built-ins only and is tested in
+[`scripts/release/tests/release-notes.test.ts`](../../scripts/release/tests/release-notes.test.ts). It writes, below a hidden marker line:
 
 1. **What changed**: the `Added`, `Changed`, `Fixed`, `Security`, `Removed` and `Deprecated` entries of the tag's section
    in [`CHANGELOG.md`](../../CHANGELOG.md), verbatim, and a link to the file at the tag. `Changed for apps` is left to the
@@ -723,8 +723,8 @@ app is refused on its first open: open **System Settings > Privacy & Security** 
 **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Orivon.app`. The Intel dmg
 is built on an Apple silicon runner and launched there under Rosetta.
 
-**macOS one-line install.** `scripts/install-macos.sh`, run as
-`curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-macos.sh | bash`,
+**macOS one-line install.** `scripts/release/install-macos.sh`, run as
+`curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-macos.sh | bash`,
 installs or updates Orivon with no Gatekeeper prompt. Gatekeeper only checks files that carry the
 `com.apple.quarantine` attribute, which a browser adds to a download and `curl` does not; Apple
 silicon still wants a signature, and the build's is enough. The script reads the
@@ -742,8 +742,8 @@ the script and launches the result with the packaged smoke check; on pull reques
 it also installs the newest published release through it, which exercises the lookup, download and
 digest check.
 
-**Windows one-line install.** `scripts/install-windows.ps1`, run in PowerShell as
-`irm https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-windows.ps1 | iex`,
+**Windows one-line install.** `scripts/release/install-windows.ps1`, run in PowerShell as
+`irm https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-windows.ps1 | iex`,
 installs or updates Orivon with no SmartScreen warning. SmartScreen only inspects files that carry the Mark of the
 Web (a `Zone.Identifier` stream), which a browser adds to a download and `Invoke-WebRequest` does not. It picks the
 release and checks the download exactly as the macOS script does (the newest non-pre-release with an x64 installer
@@ -756,8 +756,8 @@ its own and can still flag an unsigned installer. Settings are environment varia
 through the script and launches the result with the packaged smoke check; on pull requests and manual runs it also
 installs the newest published release through it.
 
-**Linux one-line install.** `scripts/install-linux.sh`, run as
-`curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-linux.sh | bash`
+**Linux one-line install.** `scripts/release/install-linux.sh`, run as
+`curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-linux.sh | bash`
 (or `bash -s <id>` with an app id), installs or updates Orivon for the person alone, with no sudo, on
 x86_64, from the release's AppImage unpacked once. It reads the newest releases from GitHub's API and takes the full release with the highest
 version, else the pre-release with the highest version, drafts and tags that are not versions (`pre-releases`) skipped, and a release whose AppImage is not
@@ -815,7 +815,7 @@ releases from), `ORIVON_APPIMAGE` (a local AppImage, which skips the lookup, dow
 `ORIVON_GITHUB_TOKEN` (lifts the unauthenticated rate limit). Reading GitHub's answer needs `python3` or `jq`;
 the script reads either and refuses to guess without one. The digest check guards against a broken or swapped
 download in transit, not against someone who controls the GitHub repository. The unit tests
-(`scripts/tests/install-linux.test.ts`) run it in a scratch home against a stand-in `curl` and a stand-in AppImage;
+(`scripts/release/tests/install-linux.test.ts`) run it in a scratch home against a stand-in `curl` and a stand-in AppImage;
 the release workflow installs the AppImage it just built through it, checks the layout and starts the launcher with the
 packaged smoke check, times that launcher beside the plain AppImage, and on pull requests and manual runs also installs
 the newest published release.
@@ -874,7 +874,7 @@ xdg-settings check default-url-scheme-handler https orivon.desktop
 The file name is `orivon.desktop`, from `linux.executableName` and `desktopName` in `package.json`; confirm it
 with `ls /usr/share/applications | grep -i orivon`. A file of that name in `~/.local/share/applications` wins
 over it: the dock then starts whatever that file names, and a default-browser choice opens links with it. The entry is named "Orivon Browser", as
-the window's title is. A run from source has its own entry, `orivon-source.desktop` (`scripts/launch-from-source.mjs`),
+the window's title is. A run from source has its own entry, `orivon-source.desktop` (`scripts/run/launch-from-source.mjs`),
 and names its windows `orivon-source`, so the dock never shows it under the package's icon (ADR-0057). Whether a desktop lists Orivon in its browser list with
 only the two scheme handlers is unmeasured (`docs/open-questions.md` A387).
 
@@ -896,7 +896,7 @@ clicks (Settings > Default browser, or the question the default profile asks). A
 because a registration naming it would point at a file that moves; the one-line install's unpacked copy is an installed
 program in a stable folder with its own desktop entry, so it registers like a package. A run from source on Windows or
 macOS does not register, because it would register the Electron binary. A Linux run from source registers its own entry,
-`orivon-source.desktop`, once `scripts/launch-from-source.mjs install` has written it. On Linux the same click also
+`orivon-source.desktop`, once `scripts/run/launch-from-source.mjs install` has written it. On Linux the same click also
 runs `xdg-mime default` with that entry for `text/html`, `application/xhtml+xml` and `application/pdf`
 (`LINUX_DOCUMENT_TYPES` in `default-browser.ts`).
 
@@ -908,7 +908,7 @@ actions (`deb.desktop.desktopActions` in `electron-builder.yml`, which run `/opt
 `appImage:` each, because a `linux.desktop` would reach the AppImage's entry too, where `Exec` is `AppRun` and `/opt/Orivon`
 does not exist. A built AppImage's entry has no `Actions` line. On Windows the same two
 are jump-list tasks and on macOS dock-menu items, set by the running program (`src/main/os/install-launcher-menu.ts`).
-A run from source on Linux gets both from `scripts/launch-from-source.mjs install` (`docs/development/setup.md`).
+A run from source on Linux gets both from `scripts/run/launch-from-source.mjs install` (`docs/development/setup.md`).
 
 ## Windows and macOS: registering as a browser
 
@@ -926,11 +926,11 @@ and macOS' default-app lists (`docs/open-questions.md` A328).
 - **`orivon:` links.** The Windows installer also writes the class `Software\Classes\orivon` (`URL Protocol`, the same
   `-- "%1"` command), which is not a default-app choice and is removed on uninstall. On macOS and in the Store manifest
   the `protocols` entry carries it (`CFBundleURLTypes`; a `windows.protocol` extension), and on Linux the .deb's desktop
-  entry and the one-line install's (`scripts/install-linux.sh`) list `x-scheme-handler/orivon`. A run from source
+  entry and the one-line install's (`scripts/release/install-linux.sh`) list `x-scheme-handler/orivon`. A run from source
   registers none of them, and the Linux "Orivon (source)" entry does not list the scheme, so a checkout never takes
   the links from an installed Orivon; a bare AppImage does not integrate with the desktop and takes none either. The
   release workflow reads each registration back from the package it built and hands the installed program a link
-  through the system (`scripts/smoke-orivon-link.mjs`): the registry on Windows, LaunchServices on macOS, and on Linux
+  through the system (`scripts/release/smoke-orivon-link.mjs`): the registry on Windows, LaunchServices on macOS, and on Linux
   the desktop entry the system names for the scheme, which must start the installed program, with `gio open`, the
   opener a desktop session's `xdg-open` runs, and then with the generic `xdg-open` (forced with
   `XDG_CURRENT_DESKTOP=X-Generic`), the opener of a machine with no desktop environment, to hand the link over. What an
@@ -999,7 +999,7 @@ they are app assets fetched into `userData` (`ADR-0005`). `build/icon.png` is co
 hosts, the preloads and the pages use into `out/` (`electron.vite.config.ts`: `externalizeDeps: false` for the main
 build, which leaves only `electron` and the Node builtins external), so `app.asar` carries `out/` and `package.json`
 and no `node_modules/`. A package a build needs is a `devDependency`, which electron-builder never copies, and
-`scripts/tests/bundled-dependencies.test.ts` fails when a `dependencies` entry returns. A `devDependency` can therefore
+`scripts/build/tests/bundled-dependencies.test.ts` fails when a `dependencies` entry returns. A `devDependency` can therefore
 ship: it does when a build bundles it. The process reads a handful of files at start, where a tree of packages
 would have it resolve several hundred modules from disk.
 
@@ -1040,7 +1040,7 @@ the main process forks start when something asks for one, never at every start, 
 ### Licence notices
 
 A bundled package's folder is not in the package, so its licence text travels in `resources/THIRD-PARTY-NOTICES.txt`.
-`scripts/licence-notices-plugin.ts` runs in the main, preload and renderer builds and in the two builds they start
+`scripts/build/bundles/licence-notices-plugin.ts` runs in the main, preload and renderer builds and in the two builds they start
 (the page buffer and the chunk check thread); each adds the npm packages and the `vendor/` folders it loaded to one
 set, and the renderer build, the last of the three, writes `out/THIRD-PARTY-NOTICES.txt` from it.
 `extraResources` copies that file beside `app.asar`, and `files` keeps it out of `app.asar` so it is not there twice.
@@ -1051,7 +1051,7 @@ set, and the renderer build, the last of the three, writes `out/THIRD-PARTY-NOTI
   does, since an install lays the shim's dependencies out its own way. It adds them, and a package that is not
   installed fails the build.
 - **A package with no licence file** takes the standard text of the SPDX licence its `package.json` declares
-  (`scripts/licence-texts.ts`: MIT, ISC, BSD-2-Clause, BSD-3-Clause), with its `author` as the copyright holder, or
+  (`scripts/build/bundles/licence-texts.ts`: MIT, ISC, BSD-2-Clause, BSD-3-Clause), with its `author` as the copyright holder, or
   the project its `repository` names when it has none. For `A OR B` it reproduces the first alternative that has a
   text (the licensee picks one). A licence with no text there fails the build until its text is added.
 - **Provisional.** Whether shipping a generated notices file is the right answer is an owner question

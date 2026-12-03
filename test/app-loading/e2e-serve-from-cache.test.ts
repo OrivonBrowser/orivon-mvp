@@ -28,13 +28,13 @@
 // calls src/loader/dev-serve.ts's `__orivonDevRegisterServing` hook --
 // reachable only via Playwright's ElectronApplication.evaluate(), never
 // window.orivon or IPC, present only because npm run test:e2e builds with
-// ORIVON_ENABLE_DEV_GRANT=1 (scripts/build-e2e.mjs; dev-serve.ts shares
+// ORIVON_ENABLE_DEV_GRANT=1 (scripts/build/build-e2e.mjs; dev-serve.ts shares
 // dev-grant.ts's own flag rather than adding a second one -- see its
 // header) -- to register that pin's serving for real, exactly as
 // `onInstalled` would once a real https install completes.
 //
 // RUN THIS WITH: npm run test:e2e, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-serve-from-cache.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-serve-from-cache.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

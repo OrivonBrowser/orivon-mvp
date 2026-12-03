@@ -4,7 +4,7 @@
 // lock, which the browser grants, holds it while any blocker is started, and releases it with the last stop.
 // Everything happens inside the page: no system power call and no file is involved.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-ipc-power.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-electron-ipc-power.test.ts
 import { fileURLToPath } from 'node:url'
 import { shimTsconfigRaw } from '@orivon/shim'
 import esbuild from 'esbuild'

@@ -168,8 +168,8 @@ That is the whole of it: open the URL, answer the prompt, use the app.
 rather than a prompt, and checks instead of showing a window:
 
 ```bash
-node scripts/build-e2e.mjs
-node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/ported-apps/e2e-freetube-app.test.ts
+node scripts/build/build-e2e.mjs
+node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/ported-apps/e2e-freetube-app.test.ts
 ```
 
 That pins the real files from this directory, grants the manifest's own capabilities through the

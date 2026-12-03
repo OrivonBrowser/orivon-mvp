@@ -3,7 +3,7 @@
 // Score lookup about a page. Each name has a decoy on the same port on loopback, so a fetch that skipped the tunnel
 // would land on a decoy and count a hit. The `.eth` site is then shown as fully tunnelled, not in part.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-everywhere-own-requests.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-everywhere-own-requests.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

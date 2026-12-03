@@ -65,7 +65,7 @@ export async function grantApp (app: ElectronApplication, origin: string, manife
     }
     return true
   }, { origin, manifest, grants })
-  if (!installed) throw new Error('globalThis.__orivonDevGrant is missing: run this against the e2e build (node scripts/build-e2e.mjs)')
+  if (!installed) throw new Error('globalThis.__orivonDevGrant is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)')
 }
 
 /** Runs `fn` in `view` as a script the page loaded itself, so `window.orivon` answers it. `fn` closes over nothing. */

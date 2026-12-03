@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { isShimImporter, root, shimNodeSpecifiers } from '../../../electron.vite.config.js'
-import { shimRoot } from '../../../scripts/shim-package.js'
+import { shimRoot } from '../../../scripts/build/shim-package.js'
 
 const SHIM_IMPORTER = resolve(shimRoot, 'src/shim/wasi/fds.ts')
 const SHIM_TEST_IMPORTER = resolve(shimRoot, 'src/shim/wasi/tests/fds.test.ts')

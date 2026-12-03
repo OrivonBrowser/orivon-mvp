@@ -5,7 +5,7 @@
 // loopback address, so a dial that skipped Nym would land on a decoy, and a decoy that counts a connection fails
 // the test. With a module that cannot start, the app fails closed: nothing answers, nothing goes anywhere else.
 //
-// Run it with the e2e build (scripts/build-e2e.mjs), then through scripts/run-headless.mjs with vitest and
+// Run it with the e2e build (scripts/build/build-e2e.mjs), then through scripts/run/run-headless.mjs with vitest and
 // test/vitest.e2e.config.ts.
 import { createSocket } from 'node:dgram'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

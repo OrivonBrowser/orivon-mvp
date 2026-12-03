@@ -10,7 +10,7 @@ export const DEFAULT_ENDPOINTS = {
   executionRpcs: ['https://eth.drpc.org', 'https://rpc.mevblocker.io', 'https://ethereum-rpc.publicnode.com'],
   consensusRpc: 'https://ethereum-beacon-api.publicnode.com',
   // Asked together, and only when the release's and the stored checkpoint have both aged past the limit: the checkpoint is used
-  // only if every one answers and they agree (checkpoint-fetch.ts). scripts/refresh-eth-checkpoint.mjs asks the same two.
+  // only if every one answers and they agree (checkpoint-fetch.ts). scripts/data/refresh-eth-checkpoint.mjs asks the same two.
   checkpointBeaconApis: ['https://ethereum-beacon-api.publicnode.com', 'https://lodestar-mainnet.chainsafe.io'],
   // Asked in this order while all are healthy. trustless-gateway.link is last because it hangs rather than
   // answers (provisional: it moves back up once it answers again).

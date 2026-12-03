@@ -60,7 +60,7 @@ is, and takes the shim as one pinned input of it.
   bump.
 - Ports install the package and need no Orivon checkout to build; `ORIVON_MVP_ROOT` is not how a port finds the shim.
 - The package ships TypeScript, and a build tool applies no `tsconfig` found under `node_modules`. Orivon's Vite config
-  restores the shim's compiler options for its files (`electron.vite.config.ts`, `scripts/shim-package.ts`), and the
+  restores the shim's compiler options for its files (`electron.vite.config.ts`, `scripts/build/shim-package.ts`), and the
   package's esbuild plugin does the same for a port.
 
 ## Reversibility
