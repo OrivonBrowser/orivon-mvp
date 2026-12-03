@@ -1,5 +1,5 @@
 // Orivon's own signing policy layered on top of NIP-01, not a NIP itself.
-// src/nostr/README.md: every signature asks the person, and the kind only
+// src/wallet/nostr/README.md: every signature asks the person, and the kind only
 // sets how loud the question is. This table sets that tone and never skips
 // the question, made explicit and exhaustive rather than left as an inferred
 // pattern -- the failure direction that matters is getting it backwards: an

@@ -2,7 +2,7 @@
 // are on disk once however many sites pin them. A link is made only after both files are shown to hash to the hash the
 // manifest declares, and a pinned file is never opened for writing, so nothing written through one name reaches the other.
 import type { Manifest } from '../../contracts/index.js'
-import type { LibraryRef } from '../../libraries/library-ref.js'
+import type { LibraryRef } from '../../integrations/library-ref.js'
 import { libraryModules, sha256Of } from '../library-modules.js'
 import type { LibrarySource } from '../library-modules.js'
 import type { LoaderStorage } from './storage.js'

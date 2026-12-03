@@ -7,7 +7,7 @@
 // its pin (an online site) never reaches this file. Once the shared copy is used the site's pinned file is replaced by a link
 // to it, so the module is on disk once (cache/library-link.ts).
 import type { Manifest } from '../../contracts/index.js'
-import type { LibraryRef } from '../../libraries/library-ref.js'
+import type { LibraryRef } from '../../integrations/library-ref.js'
 import { linkPinnedModule } from '../cache/library-link.js'
 import type { LoaderStorage, OpenedAsset } from '../cache/storage.js'
 import { libraryModules, sha256Of } from '../library-modules.js'

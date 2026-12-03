@@ -4,8 +4,8 @@
 // inputs, bounds what Boltz asks for and when the coins come back, and keeps the swap before anything is locked.
 
 import { hex } from '@scure/base'
-import { Bolt11Error, decodeBolt11 } from '../lightning/bolt11.js'
-import type { Bolt11Invoice, InvoiceNetwork } from '../lightning/bolt11.js'
+import { Bolt11Error, decodeBolt11 } from '../bolt11.js'
+import type { Bolt11Invoice, InvoiceNetwork } from '../bolt11.js'
 import { BoltzError } from '../clients/boltz.js'
 import type { BoltzCall, BoltzClient, SubmarinePair } from '../clients/boltz.js'
 import { FeeUnreadable } from '../facilitator.js'

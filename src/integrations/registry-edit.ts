@@ -2,7 +2,7 @@
 // is refused; nothing here writes a file or reads the clock. A row is addressed by its id and its key.
 
 import type { Integration, IntegrationType, IntegrationWidget, StandardCode } from '../contracts/index.js'
-import type { LibraryRef } from '../libraries/library-ref.js'
+import type { LibraryRef } from './library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { extensionPrincipal, integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'

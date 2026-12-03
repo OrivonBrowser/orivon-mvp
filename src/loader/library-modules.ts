@@ -2,8 +2,8 @@
 // the install (a pinned module is linked to the held copy) and the serve (a held copy answers for the pinned file).
 import { createHash } from 'node:crypto'
 import type { Manifest } from '../contracts/index.js'
-import { libraryRefOf } from '../libraries/library-ref.js'
-import type { LibraryRef } from '../libraries/library-ref.js'
+import { libraryRefOf } from '../integrations/library-ref.js'
+import type { LibraryRef } from '../integrations/library-ref.js'
 import type { LoaderStorage, OpenedAsset } from './cache/storage.js'
 import { entryCanonicalPath } from './fetch/asset.js'
 

@@ -1,6 +1,6 @@
 // The one place the wallet compatibility shims are put together and published (`ctx.compat`, `../registry-compat.ts`). A shim
 // is one handler per control method, built over this window's wallet; the page-facing installer is in `src/preload/`, the mapping of
-// each request in `src/wallet/compat/` (`window.ethereum`) and `src/nostr/` (`window.nostr`). Another shim adds its entry to `createCompatHost` and nothing in `registry.ts`.
+// each request in `src/wallet/compat/` (`window.ethereum`) and `src/wallet/nostr/` (`window.nostr`). Another shim adds its entry to `createCompatHost` and nothing in `registry.ts`.
 import type { CompatHost, WeblnHandler } from '../../broker/transport/control-ctx.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { publishCompat } from '../registry.js'

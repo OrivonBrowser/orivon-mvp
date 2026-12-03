@@ -18,7 +18,7 @@ other file runs under plain vitest.
 
 **What it depends on.** The key layer ([`../../wallet/keys/`](../../wallet/keys/README.md)), the payload handlers
 ([`../../wallet/sign-payloads/`](../../wallet/sign-payloads/handlers.ts)), NIP-44 ([`../../wallet/nostr/nip44.ts`](../../wallet/nostr/nip44.ts)),
-the NIP-01 id of [`../../nostr/`](../../nostr/README.md) and the plain types of [`../../wallet/account.ts`](../../wallet/account.ts), which means
+the NIP-01 id of [`../../wallet/nostr/`](../../wallet/nostr/README.md) and the plain types of [`../../wallet/account.ts`](../../wallet/account.ts), which means
 `@noble/*`, `@scure/*` and `micro-packed`, and nothing else.
 
 **What it must never import.** `electron`; `net`, `tls`, `http`, `https`, `http2`, `dgram`, `dns` or `child_process`, or the `_http_*` and `_tls_*` aliases of the first ones;

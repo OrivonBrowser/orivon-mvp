@@ -7,7 +7,7 @@
 import { lstatSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
-import type { LibraryRef } from '../../libraries/library-ref.js'
+import type { LibraryRef } from '../../integrations/library-ref.js'
 import { openFile } from '../../loader/cache/node-storage.js'
 import type { OpenedAsset } from '../../loader/cache/storage.js'
 import type { NewProblem } from '../diagnostics/problem-notes.js'

@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-// test:changed reads src/protocols/account-signer/ src/wallet/ src/nostr/
+// test:changed reads src/protocols/account-signer/ src/wallet/
 
 const ROOT = resolve(import.meta.dirname, '../../../..')
 const ENTRY = join(ROOT, 'src/protocols/account-signer/entry.ts')
@@ -112,7 +112,7 @@ describe('the account signer has no way to a network', () => {
 
   it('loads a source file only from the folders that may be there', () => {
     const outside = files.map((file) => file.slice(ROOT.length + 1))
-      .filter((file) => !/^src\/(?:protocols\/account-signer|wallet|nostr|contracts)\//.test(file))
+      .filter((file) => !/^src\/(?:protocols\/account-signer|wallet|contracts)\//.test(file))
     expect(outside).toEqual([])
   })
 

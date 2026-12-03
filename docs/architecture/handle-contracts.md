@@ -500,7 +500,7 @@ asked under the calling origin: one ordinary question for the `public-key` and `
 The page-side handle is built over `use.request` and `use.call` (`src/preload/surface/main-world-socket.ts`); the Account, not the
 broker, serialises and signs (`src/wallet/nostr/`). The per-origin identity is a different surface: `orivon.id.publicKey` and
 `orivon.id.sign` reach the broker through `src/broker/transport/dispatch/id.ts`, over the P-256 key math in
-`src/broker/policy/derive.ts`. `src/nostr/kind-screening.ts`'s table sets how loud the question is and never skips it; it is a UI
+`src/broker/policy/derive.ts`. `src/wallet/nostr/kind-screening.ts`'s table sets how loud the question is and never skips it; it is a UI
 hint, not the enforcement boundary.
 
 ```ts

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import type { LibraryRef } from '../../../libraries/library-ref.js'
+import type { LibraryRef } from '../../../integrations/library-ref.js'
 import { createLibraryStore, MAX_LIBRARIES } from '../library-store.js'
 import type { ByteSource, LibraryStore } from '../library-store.js'
 

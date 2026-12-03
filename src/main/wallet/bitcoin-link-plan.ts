@@ -3,7 +3,7 @@
 // `../../protocols/links/bip321.ts`'s; nothing here reads a link again. Every sentence the person is told is in this file, so the words of
 // the notices are read in one place. Pure.
 import type { PaymentRequest } from '../../contracts/index.js'
-import { Bolt11Error, decodeBolt11 } from '../../payments/lightning/bolt11.js'
+import { Bolt11Error, decodeBolt11 } from '../../payments/bolt11.js'
 import { formatUnits } from '../../payments/units.js'
 import { clipDrawn, LINE_BREAKS } from '../../standards/decoders/hidden-characters.js'
 import type { BitcoinUri } from '../../protocols/links/bip321.js'

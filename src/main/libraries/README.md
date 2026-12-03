@@ -21,7 +21,7 @@ registry row that says this build ships it. The hash is the one the shim's bundl
 (`shimAssets()` in [`src/shim/bundler/`](../../shim/bundler/README.md)), and its test fails when the engine package changes, so a new
 engine release is a decision about every port's declaration and never a silent one.
 
-**What it depends on.** [`src/libraries/`](../../libraries/) (the reference that names a copy), [`src/integrations/`](../../integrations/) (the type of a registry row),
+**What it depends on.** [`src/integrations/`](../../integrations/) (`library-ref.ts`, the reference that names a copy, and the type of a registry row),
 [`src/loader/cache/node-storage.ts`](../../loader/cache/node-storage.ts) (`openFile`, how a stored file is read as a
 loader asset) and, for the index file, [`src/main/integrations/`](../integrations/README.md) (`stored-file.ts`, how a file is read and set aside, and
 `kept-list.ts`, the scan of a file's text and the placement of the entries kept as written).

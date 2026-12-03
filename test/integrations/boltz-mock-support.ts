@@ -4,7 +4,7 @@
 // (e2e-pay-boltz-regtest.test.ts); this spec is about the page, the grant, the sheet and the receipt.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { buildInvoice, descriptionField, expiryField, paymentHashField, secretField } from '../../src/payments/lightning/tests/invoice-builder.js'
+import { buildInvoice, descriptionField, expiryField, paymentHashField, secretField } from '../../src/payments/tests/invoice-builder.js'
 import { startBoltzMock } from '../support/devnets/boltz-mock.js'
 import type { BoltzMock } from '../support/devnets/boltz-mock.js'
 

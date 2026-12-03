@@ -2,7 +2,7 @@
 // payload bytes alone, and the tone the confirmation is drawn in.
 import { clipDrawn, LINE_BREAKS, spellQuoted } from '../../standards/decoders/hidden-characters.js'
 import type { BuiltinDecoder } from '../../standards/decoders/types.js'
-import { screenEvent } from '../../nostr/kind-screening.js'
+import { screenEvent } from './kind-screening.js'
 import { readNostrEvent, type NostrEventFields } from '../sign-payloads/nostr.js'
 import { MAX_PLAINTEXT_BYTES, MAX_PAYLOAD_CHARS, MIN_PAYLOAD_CHARS } from './nip44.js'
 import { npubOf } from './npub.js'

@@ -23,7 +23,7 @@ import { BITCOIN, BOLTZ_FACILITATOR_ID, createBoltzFacilitator, LIGHTNING } from
 import { createDirectTransferFacilitator, DIRECT_TRANSFER_ID } from '../../src/payments/facilitators/direct-transfer.js'
 import { createThorchainFacilitator, THORCHAIN_ID } from '../../src/payments/facilitators/thorchain.js'
 import { createUniswapFacilitator, UNISWAP_ID } from '../../src/payments/facilitators/uniswap.js'
-import { validInvoice } from '../../src/payments/lightning/tests/invoice-builder.js'
+import { validInvoice } from '../../src/payments/tests/invoice-builder.js'
 import type { PaymentAsk } from '../../src/payments/types.js'
 import { createBoltzExecutor } from '../../src/main/payments/executors/boltz.js'
 import { createDirectTransferExecutor } from '../../src/main/payments/executors/direct-transfer.js'

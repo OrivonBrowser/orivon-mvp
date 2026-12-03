@@ -29,7 +29,7 @@ or not at all. Storing the result for preview, scanning it and publishing it are
 under plain vitest, and the build runs there over the real bundler. The Vite plugin that gives the worker its data lives in
 [`../../../scripts/agent-build-data.ts`](../../../scripts/agent-build-data.ts). Durable.
 
-**What it depends on.** [`../workspace/`](../workspace/) (the path rules, the store, the tool type), [`../../libraries/library-ref.ts`](../../libraries/library-ref.ts)
+**What it depends on.** [`../workspace/`](../workspace/) (the path rules, the store, the tool type), [`../../integrations/library-ref.ts`](../../integrations/library-ref.ts)
 for the reference that names the bundler's module, and two packages carried inside the worker's script: `esbuild-wasm` (MIT)
 and `preact` (MIT). Both are JavaScript and WebAssembly; neither is a native module.
 

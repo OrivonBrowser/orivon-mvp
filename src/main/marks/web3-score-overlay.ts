@@ -4,7 +4,7 @@
 import { readLook } from '../../trust/provider-look.js'
 import type { ProviderLook } from '../../trust/provider-look.js'
 import type { WebContents } from 'electron'
-import { markPulse } from '../marks/mark-pulse.js'
+import { markPulse } from './mark-pulse.js'
 import { CLOSE_LIKE_POPUP } from '../overlays/overlay-types.js'
 import type { OverlayDef } from '../overlays/overlay-types.js'
 import { openWeb3ScoreHelp } from './web3-score-help.js'
