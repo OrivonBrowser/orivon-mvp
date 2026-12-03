@@ -8,7 +8,7 @@
 import type { ElectronApplication } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { WEB3_DECLARATION_ID, WEB3_ORIGIN } from '../../src/builtin-web3/declaration.js'
+import { WEB3_DECLARATION_ID, WEB3_ORIGIN } from '../../src/packages/web3/integration/declaration.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { startEthStorageServer } from '../support/ethstorage-server.js'
 import type { EthStorageServer } from '../support/ethstorage-server.js'

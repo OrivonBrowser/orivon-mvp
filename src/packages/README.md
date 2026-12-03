@@ -8,9 +8,10 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 |---|---|
 | `ipfs/` | The IPFS package: the pinning service and its page |
 | `swarm/` | The Swarm package: the storage and the own node's page |
+| `web3/` | The web3:// package: the client, the integration's page and what carries and starts it |
 | `tests/boundary.test.ts` | Fails when core imports more of a package than its door, or a package imports another |
 
-A package folder holds `main/` (the code that runs in the main process, tied to Electron) and `renderer/` (its page, durable DOM code over the bridge), as its pieces need, and a `README.md`.
+A package folder holds `main/` (the code that runs in the main process, tied to Electron) and `renderer/` (its page, durable DOM code over the bridge), as its pieces need, and a `README.md`. A package whose code also runs outside both keeps that in folders of its own, none of which imports `main/` (`web3/` has `client/` and `integration/`).
 
 **The door.** Core reaches a package through exactly two files: `<name>/main/index.ts`, called once from where the standards install and where the internal pages start, and `<name>/renderer/index.ts`,
 imported by `../renderer/pages/package-gui/builtin-modules.ts`, the one list of the pages. Everything else under a package is its own: core imports none of it, and a test of core may. What a

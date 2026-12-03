@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { WEB3_DECLARATION } from '../../../builtin-web3/declaration.js'
+import { WEB3_DECLARATION } from '../../../packages/web3/integration/declaration.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
