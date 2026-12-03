@@ -179,7 +179,7 @@ follow from it:
   the gate notes a grant before answering it (`ADR-0026`).
 
 The notification measurement is the last phase of `test/sites/e2e-site-permissions.test.ts`, which
-runs only on a private session bus, which `scripts/run/run-headless.mjs` gives every run off CI
+runs only on a private session bus, which the headless runner gives every run off CI
 ([`setup.md`](../../../docs/development/setup.md)):
 `node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/sites/e2e-site-permissions.test.ts`.
 

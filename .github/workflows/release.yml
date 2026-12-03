@@ -379,10 +379,12 @@ jobs:
         shell: pwsh
         env:
           ORIVON_GITHUB_TOKEN: ${{ github.token }}
+          # The commit under test: the probe's file exists there whatever main holds.
+          PROBE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           $ErrorActionPreference = 'Stop'
           $probe = Join-Path $env:RUNNER_TEMP 'motw-probe.ps1'
-          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-macos.sh' -OutFile $probe
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/$env:PROBE_REF/scripts/release/install-macos.sh" -OutFile $probe
           if (Get-Item -LiteralPath $probe -Stream Zone.Identifier -ErrorAction SilentlyContinue) { throw 'Invoke-WebRequest marked the file as downloaded from the internet' }
           Get-Process -Name Orivon -ErrorAction SilentlyContinue | Stop-Process -Force
           Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Programs\Orivon" -ErrorAction SilentlyContinue

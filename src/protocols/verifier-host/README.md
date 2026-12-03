@@ -123,8 +123,8 @@ loop, as is every later one, and one line says why (never a path or an address).
 another caller of `ChunkSource`) each chunk is checked in the thread that asks. The log says where: a mount's line and a large
 file's carry `checked on N threads`, or `checked in the host`. The pool is **durable**: it takes the thread's starter as an argument and
 imports no Electron. [`chunk-check-worker.ts`](chunk-check-worker.ts) is the thread; `scripts/build/bundles/chunk-check-worker-bundle.ts` builds it
-into one script that loads nothing but `node:worker_threads`, `electron.vite.config.ts` puts that script into [`entry.ts`](entry.ts) as a
-string, and `entry.ts` starts each thread from it with `new Worker(code, { eval: true })`. A string is what a package can always start: it names no file inside `app.asar`, needs no
+into one script that loads nothing but `node:worker_threads`, `electron.vite.config.ts` puts it into [`entry.ts`](entry.ts) as a
+string, and `entry.ts` starts each thread with `new Worker(code, { eval: true })`. A string is what a package can always start: it names no file inside `app.asar`, needs no
 unpacked copy beside it, and holds no import of its own to resolve there, and it travels inside `verifier-host.js`, which the asar integrity
 check already covers. (Electron 44's utility process also starts a thread from a file inside the archive, so the string is a choice, not a
 limit.) The script is built from the same source the unit test runs, so a thread that cannot hash fails there before it fails in a package.
