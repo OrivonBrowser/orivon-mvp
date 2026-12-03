@@ -10,18 +10,10 @@
 // Phase 2 below imports real src/loader TypeScript directly (parseManifest)
 // rather than driving the app as a black box -- see the header on Phase 2
 // for why that is necessary. Plain `node` cannot resolve a `./index.js`
-// specifier to the `index.ts` file that is actually on disk; vitest already does this for
-// every other *.test.ts in this repo. Exact precedent for "a *.test.ts
-// under a directory vitest.config.ts's `include` does not cover, run
-// directly rather than via `npm test`": test/apps/fixture/manifest.test.ts
-// (fixture-01-app, merged). That file's own suggested escape hatch --
-// `npx vitest run <path>` -- turned out not to work against this repo's
-// installed vitest (4.1.11): an explicit path argument does NOT bypass
-// vitest.config.ts's `include` filter in this version, confirmed
-// empirically ("No test files found"). test/vitest.e2e.config.ts is the
-// other escape hatch that same README names ("a temporary config pointing
-// include at..."), scoped to test/**/*.test.ts. Run this file with
-// `npm run test:e2e`, or directly:
+// specifier to the `index.ts` file that is actually on disk; vitest can.
+// vitest.config.ts's `include` does not cover test/, and an explicit path
+// argument does not bypass it, so this file runs under
+// test/vitest.e2e.config.ts: `npm run test:e2e`, or directly:
 //
 //   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts
 //

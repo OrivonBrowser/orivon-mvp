@@ -69,9 +69,7 @@ The README stays the map (what is here, what it may depend on, what it must neve
 `DESIGN.md` is read only when changing a decision there. `npm run check:size` fails a `src/**/README.md`
 a change makes larger than 12 KB, or grows while already over it.
 
-Worked example: [`connection-log.ts`](../../src/trust/connection-log.ts), header 29 lines before
-this rule and 7 after. Its rationale lives in
-[`src/trust/README.md`](../../src/trust/README.md) section Design notes.
+Worked example: how the comments of one 29-line file header sort (7 lines stayed in the file):
 
 | Comment | Verdict |
 |---|---|
