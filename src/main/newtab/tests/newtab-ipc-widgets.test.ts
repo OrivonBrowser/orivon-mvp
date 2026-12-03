@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (event: unknown, command: unknown) => unknown) => { handlers.set(channel, fn) } }
 }))
 
-const { registerNewTabIpc } = await import('../../ipc/newtab-ipc.js')
+const { registerNewTabIpc } = await import('../newtab-ipc.js')
 const { NEWTAB_COMMAND_CHANNEL, NEWTAB_WIDGETS_CHANGED_CHANNEL } = await import('../../channels.js')
 
 const DASHBOARD_URL = 'http://localhost:5999/newtab/'

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { parseOmniboxInput } from '../../browsing/omnibox.js'
-import { gatewayRedirectFor } from '../eth-gateway-rule.js'
+import { gatewayRedirectFor } from '../../eth-gateway/eth-gateway-rule.js'
 
 // The address bar and `typedAddress` must read every typed text alike. The oracle is the rule as `resolveTarget` wrote it before it was shared:
 // parseOmniboxInput with the browser's two records, then the gateway.
