@@ -27,6 +27,13 @@ function callerFor (contents: WebContents, screens: TabScreens, windowForSender:
   }
 }
 
+/** Where the tab is as the app is entered, while that is still the visit's origin: a page may write its own address while it is asked about. Else `begun`. */
+function addressNow (contents: WebContents, origin: string, begun: string): string {
+  if (contents.isDestroyed()) return begun
+  const url = contents.getURL()
+  return originFromUrl(url) === origin ? url : begun
+}
+
 export function firstVisitBeforeRequest (deps: HookDeps): (details: OnBeforeRequestListenerDetails, current: CallbackResponse) => Promise<CallbackResponse> {
   return async (details, current) => {
     if (details.resourceType !== 'mainFrame' || details.method !== 'GET') return current
@@ -40,7 +47,7 @@ export function firstVisitBeforeRequest (deps: HookDeps): (details: OnBeforeRequ
       if (kind !== 'first') return
       const screens = setup(contents, details.url)
       if (screens === undefined) return
-      const host = tabHost(screens, () => details.url)
+      const host = tabHost(screens, () => addressNow(contents, origin, details.url))
       const result = await visit.run(origin, details.url, callerFor(contents, screens, deps.windowForSender), host, screens.signal)
       // A reload or a link inside the origin is the visit already running; the person's dismissal stands for the run.
       if (result.outcome === 'duplicate' || result.outcome === 'later') { host.end(); return }

@@ -1,7 +1,8 @@
 // A published app's first visit: the page loads at once as an ordinary website, with no Node globals and no
-// grants, while the person is asked as soon as the manifest is read; Allow reloads the tab as the app, with its
-// grants, while a file the first page never loads is still undownloaded; Deny leaves the site as the plain website
-// it already is and is not asked again. Driven through the test seam's gateway, so nothing leaves the machine.
+// grants, while the person is asked as soon as the manifest is read; Allow reloads the tab as the app, at the
+// address the page is at by then, with its grants, while a file the first page never loads is still undownloaded;
+// Deny leaves the site as the plain website it already is and is not asked again. Driven through the test seam's
+// gateway, so nothing leaves the machine.
 import { afterAll, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,7 +13,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import type { Page } from 'playwright'
-import { anyDocumentAt, coverTitle, documentParsed, pageAt, pinPath, savedGrants, withDeclaredTree } from './first-visit-support.js'
+import { anyDocumentAt, coverTitle, documentParsed, pageAt, pageValue, pinPath, savedGrants, withDeclaredTree } from './first-visit-support.js'
 
 const files = (name: string, id: string): Record<string, string> => ({
   'index.html': `<!doctype html><meta charset="utf-8"><title>${name}</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>${name}<script src="app.js"></script></body>`,
@@ -28,7 +29,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:first-visit-loads-as-a-website-while-asking] [app:first-visit-enters-at-once] [app:first-visit-deny-is-a-website] loads a first visit as a plain website while it asks, reloads as the app on Allow with the rest of the bundle still undownloaded, and leaves a refused app as the plain website it is', async () => {
+it('[app:first-visit-loads-as-a-website-while-asking] [app:first-visit-enters-at-once] [app:first-visit-enters-where-the-page-is] [app:first-visit-deny-is-a-website] loads a first visit as a plain website while it asks, reloads as the app on Allow, at the address the page has written by then, with the rest of the bundle still undownloaded, and leaves a refused app as the plain website it is', async () => {
   await runPhase('first-visit-order', async (check) => {
     const gateway = await startFixtureGateway({
       allowed: await withDeclaredTree(files('Allowed app', 'first.visit.allowed')),
@@ -70,13 +71,17 @@ it('[app:first-visit-loads-as-a-website-while-asking] [app:first-visit-enters-at
       check('nothing is pinned or granted yet', !existsSync(pinPath(userData, allowedOrigin)) && savedGrants(userData, allowedOrigin).length === 0)
       check('a file the first page never loads is still undownloaded', filesAsked('allowed', 'later.bin') === 0)
 
-      // 2. Allow: the tab reloads as the app, with its grants, and the rest of the bundle is still to come.
+      // 2. The page writes its own address while the question is open. Allow: the tab reloads as the app at that
+      // address, with its grants, and the rest of the bundle is still to come.
+      const written = `${allowedOrigin}/?q=typed#results`
+      await pageValue(running, `${allowedOrigin}/`, 'history.replaceState(null, "", "?q=typed#results")')
+      check('the website page is at the address it wrote', await waitFor(async () => (await pageAt(running, written))?.hasProcess === false, 10_000))
       await answerQuestion(running, 'Grant all')
-      const entered = await waitForTab(chrome, { address: `ipfs://${allowedRoot}/`, title: 'Allowed app' }, 60_000)
-      check(`the app opened (${JSON.stringify(entered.info)})`, entered.ok)
       let facts = null as PageFacts | null
-      await waitFor(async () => { facts = await pageAt(running, `${allowedOrigin}/`); return facts?.ran === 'ran' && facts.hasProcess }, 30_000)
-      check(`the tab reloaded as an app tab with the Node globals (${JSON.stringify(facts)})`, facts?.ran === 'ran' && facts.hasProcess)
+      await waitFor(async () => { facts = await pageAt(running, written); return facts?.ran === 'ran' && facts.hasProcess }, 30_000)
+      check(`the tab reloaded as an app tab with the Node globals, at the address the page had written (${JSON.stringify(facts)})`, facts?.ran === 'ran' && facts.hasProcess)
+      const entered = await waitForTab(chrome, { address: `ipfs://${allowedRoot}/?q=typed#results`, title: 'Allowed app' }, 30_000)
+      check(`the app opened, and the address bar keeps what the page wrote (${JSON.stringify(entered.info)})`, entered.ok)
       check('its grants are saved', savedGrants(userData, allowedOrigin).includes('fs'))
       check('a file the first page never loads is still undownloaded while the page shows', filesAsked('allowed', 'later.bin') === 0)
       check('nothing is pinned yet: the rest of the bundle comes later, in the background', !existsSync(pinPath(userData, allowedOrigin)))
