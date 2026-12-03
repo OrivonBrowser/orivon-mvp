@@ -241,8 +241,6 @@
     { "prefix": "test/apps/integrations/widget-fixture", "run": ["integrations"] },
     { "prefix": "test/apps/webauthn-rp", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/libraries", "run": ["integrations"] },
-    { "prefix": "test/apps/integrations/library-a", "run": ["integrations"] },
-    { "prefix": "test/apps/integrations/library-b", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/sqlite-consumer", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/ethfs-site", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/series-site", "run": ["integrations"] },

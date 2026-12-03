@@ -3,8 +3,9 @@
 **What lives here.** `files/add.wasm`, a WebAssembly module with no imports that exports `add`, and `site.mjs`, which builds the
 files of a Web3site that declares it as a `library` integration (`lib.add@1.0.0`, the hash worked out from the bytes) and
 loads it the way a page does: it fetches the module, hashes the bytes it was given, instantiates them and puts the result in
-the page title (`library ok 42 <sha256>`). [`../library-a/`](../library-a/) and [`../library-b/`](../library-b/) are two such
-sites, with addresses of their own. `BUILD.md` says how the module was written and lists its hash; `SHA256SUMS` is the same
+the page title (`library ok 42 <sha256>`). `librarySiteAFiles()` and `librarySiteBFiles()` are two such sites, labelled `library-a` and
+`library-b`, with addresses of their own: they declare the same library by the same hash, so the specs can show that the module is kept once
+and served to both. `BUILD.md` says how the module was written and lists its hash; `SHA256SUMS` is the same
 line for `sha256sum -c`.
 
 **The component that links a library.** `component-site.mjs` builds the files of a second site, served as `library-component.eth`, from
