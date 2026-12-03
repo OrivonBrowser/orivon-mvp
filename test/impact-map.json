@@ -39,7 +39,6 @@
     { "prefix": "src/main", "run": ["@full"] },
     { "prefix": "src/main/appearance", "run": ["shell-pages", "window"] },
     { "prefix": "src/main/auth", "run": ["sites"] },
-    { "prefix": "src/main/autofill", "run": ["sites"] },
     { "prefix": "src/main/browsing", "run": ["toolbar", "tabs", "sites"] },
     { "prefix": "src/main/children", "run": ["@core"] },
     { "prefix": "src/main/app-setup", "run": ["@core", "web3", "tabs"] },
