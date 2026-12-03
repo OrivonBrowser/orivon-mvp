@@ -8,10 +8,10 @@
  * alternatives it rejected. Every line of one passes Rule 1 read literally,
  * and half this codebase drifted that way before anyone noticed.
  *
- * WHY THE LEADING BLOCK AND NOT COMMENT DENSITY. Density was measured first and
- * does not separate the two cases: derive.ts is 67% comment and correct
- * (Rule 1 defends it by name), connection-log.ts is 75% and is an essay. What
- * does separate them is where the comment sits. A comment that earns its place
+ * WHY THE LEADING BLOCK AND NOT COMMENT DENSITY. Density does not separate the
+ * two cases: derive.ts is 67% comment and correct (Rule 1 defends it by name),
+ * while a file-header essay can sit at the same density. What does separate
+ * them is where the comment sits. A comment that earns its place
  * sits next to the line it protects; an essay accumulates at the top, detached
  * from any code, and is paid for by every reader before they reach line one.
  *

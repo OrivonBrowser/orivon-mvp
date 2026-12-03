@@ -7,7 +7,6 @@ import type { Runtime } from '../launch/start-launch.js'
 import type { SubsystemContext } from '../registry.js'
 import { installAppSetup } from '../app-setup/install-app-setup.js'
 import { installAuth } from '../auth/install-auth.js'
-import { installAutofill } from '../autofill/install-autofill.js'
 import { installChoosers } from '../devices/install-choosers.js'
 import { installDefaultBrowserAsk } from '../os/install-default-browser-ask.js'
 import { installDisplayCapture } from '../display-capture/install-display-capture.js'
@@ -49,7 +48,6 @@ export interface ShellInstaller {
 export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installAppSetup,
   installAuth,
-  installAutofill,
   installChoosers,
   installContentSettings,
   installDefaultBrowserAsk,
