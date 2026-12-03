@@ -193,7 +193,3 @@ the pinned bytes plus one fixed edit: jco's glue calls a debug log twice per imp
 and the log reads `process.env` each time, which in Node is a native lookup. Unless `JCO_DEBUG` is set, the
 definition of that log, matched exactly and only when it occurs once, is replaced by a function that does
 nothing (`withoutDebugLog`, `component.ts`); a glue that does not match loads unchanged.
-
-**Test seams.** `LoaderSeams` lets a test run a fixture component in a process with no JSPI by
-default, as `@orivon/shim/wasi-p2/tests/support/` does; a kind is a plain object, so a test supplies its
-own (`tests/service.test.ts` runs a second kind that is nothing like the Swarm node).

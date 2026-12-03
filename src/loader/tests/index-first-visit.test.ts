@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Fetch } from '../fetch/bundle.js'
 import { createLoader } from '../index.js'
 import { PAGE_QUIET_MS } from '../fetch/page-reads.js'
@@ -7,6 +7,7 @@ import type { LiveBundle } from '../serve/live-serve.js'
 import { DDOC_PATH } from '../ddoc-declaration.js'
 import { leafOf } from '../leaf-hash.js'
 import { MANIFEST_PATH } from '../../broker/policy/canonical-path.js'
+import { routeDomains, routeNothing } from '../../protocols/tests/name-router.test-helpers.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from './test-helpers.js'
 import type { RouteSpec } from './test-helpers.js'
 
@@ -375,6 +376,10 @@ describe('the consent that outlives a restart', () => {
 })
 
 describe('Loader.fetchForInstall beside the page', () => {
+  // `.eth` is a name of the verifier only while the name router puts it on the integration path, as a run with a name resolver on for it has it.
+  beforeEach(() => { routeDomains('eth') })
+  afterEach(() => { routeNothing() })
+
   const NAMED = 'https://app.eth'
   const files = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `${name}.js`)
 

@@ -19,3 +19,7 @@ tells the listeners, so a disk that refuses the change (`not-saved`) leaves the 
 handed to `change`, the service refuses it when a built-in that was there is not there after: removal is the one thing a
 built-in does not allow, whichever path asks (the domain command, a site's Delete, an uninstall, a revocation-list
 entry, which turns it off at most).
+
+**The badge is read from one predicate.** The page says 'Verified implementation' only when `isVerifiedImplementation` accepts
+the record the install left (every vector that ran passed and at least one expected a value); a run that passed only refusals
+shows its count without the badge, and a record without a run says 'Not checked'.
