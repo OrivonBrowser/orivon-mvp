@@ -19,7 +19,7 @@ a C++ toolchain, which breaks run-from-source (CLAUDE.md Rule 8).
 
 A naive renderer bundle is **WebRTC-only**: webtorrent's `browser` field maps `net`,
 `bittorrent-dht`, `ut_pex`, `utp` and `conn-pool` to `false`, which is Brave parity. The fix is
-per-module resolution overrides (`ARCHITECTURE.md` section Two facts that are expensive to rediscover).
+the alias table `electron.vite.config.ts` takes from the `@orivon/shim` package, which must beat that `browser` field.
 
 ## Media path
 
