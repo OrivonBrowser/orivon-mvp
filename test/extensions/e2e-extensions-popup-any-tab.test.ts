@@ -14,7 +14,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { activeTabInfo, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase, startPagesHeld, waitForStartPageLoaded } from '../support/e2e-helpers.js'
-import { closePopup, openExtensionPage, popupView, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
+import { closePopup, openExtensionPage, popupView, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 180_000
 let server: Server | undefined

@@ -33,7 +33,7 @@ import type { Server } from 'node:http'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, asPage, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { seedExtensions } from '../support/extensions-fixtures.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { ElectronApplication, Page } from 'playwright'
 
@@ -358,7 +358,7 @@ it(
         app = await launchElectron({
           appPath: '.',
           args: [HERMETIC_RESOLVER],
-          seedProfile: async (dir) => { seedExtensions(dir) },
+          seedProfile: async (dir) => { seedFixture(dir, 'content-marker'); seedFixture(dir, 'network-perms') },
           sandbox: true
         })
         const chrome = await waitForChrome(app)

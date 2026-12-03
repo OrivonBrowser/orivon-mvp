@@ -11,7 +11,7 @@
 //
 // Installs each through the real path: loadableManifest's stripped
 // manifest copy and a real per-slot key, the same as
-// test/support/extensions-fixtures.ts's seedExtensions and every other e2e file
+// test/support/extensions-fixtures.ts's seedFixture and every other e2e file
 // here -- never session.defaultSession.extensions.loadExtension() called
 // directly on the raw source.
 //

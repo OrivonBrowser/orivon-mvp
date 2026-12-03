@@ -18,7 +18,7 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { seedExtensions } from '../support/extensions-fixtures.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import { parseRegistry } from '../../src/main/extensions/registry.js'
 import { parsePrefsFile } from '../../src/main/extensions/extension-prefs.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
@@ -50,7 +50,7 @@ async function launched (args: string[] = []): Promise<{ app: ElectronApplicatio
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER, ...args],
-    seedProfile: async (dir) => { seeded = seedExtensions(dir) },
+    seedProfile: async (dir) => { seedFixture(dir, 'content-marker'); seedFixture(dir, 'network-perms'); seeded = registryOf(dir) },
     sandbox: true
   })
   expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
