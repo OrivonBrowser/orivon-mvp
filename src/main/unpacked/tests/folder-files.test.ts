@@ -136,6 +136,7 @@ describe('a folder that is refused', () => {
     expect(await refusal(root)).toBe('a/z is a symbolic link, and a link is never followed')
   })
 
+  // Writing and reading back thousands of files outlasts the default 5 s when the whole suite shares the disk.
   it('holds more files than a bundle may', async () => {
     const root = mkdtempSync(join(tmpdir(), 'orivon-unpacked-'))
     folders.push(root)
@@ -143,7 +144,7 @@ describe('a folder that is refused', () => {
     expect(await refusal(root)).toBe(`the folder holds more than ${String(MAX_BUNDLE_ENTRIES)} files`)
     rmSync(join(root, `f${String(MAX_BUNDLE_ENTRIES)}.txt`))
     expect((await paths(root)).length).toBe(MAX_BUNDLE_ENTRIES)
-  })
+  }, 30_000)
 
   onPosix('holds a file larger than an asset may be, which it does not read to find out', async () => {
     const root = folderOf({ 'index.html': 'page', 'big.bin': '' })
