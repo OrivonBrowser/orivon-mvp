@@ -30,8 +30,9 @@
 // 3. ANYTHING NODE EXPOSES SYNCHRONOUSLY IS RESOLVED BEFORE THE ACQUISITION
 //    PROMISE SETTLES, and handed over as a plain, already-populated value.
 //    Never a cache that starts empty and fills in from a later event. This is
-//    the fix for the problem spike/gate1b/shim/dgram.js had to work around,
-//    where `address()` was backed by a cache the 'listening' event filled.
+//    the fix for the problem the week-0 spike's dgram shim had to work around
+//    (docs/planning/spike-verdict.md), where `address()` was backed by a cache
+//    the 'listening' event filled.
 //
 // 4. EVERYTHING IS ASYNC. Node constructs sockets synchronously; across an IPC
 //    boundary nothing can be. There is no 'connect' event and no observable
@@ -246,7 +247,7 @@ export interface UdpSocket extends Handle {
   readonly localAddress: string
   /**
    * Resolved and populated at acquisition. THIS IS WHAT REMOVES THE
-   * SYNCHRONOUS address() PROBLEM that spike/gate1b/shim/dgram.js worked
+   * SYNCHRONOUS address() PROBLEM that the week-0 spike's dgram shim worked
    * around with a cache filled by the 'listening' event -- under this contract
    * there is no cache to fill, because the value is already there.
    */
