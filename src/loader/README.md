@@ -28,9 +28,11 @@ machinery, and only `electron/` imports `electron`.
 **Owner stream.** `loader`, build step 4.
 
 **Never probe automatically.** An unsolicited request to every origin visited is an attributable
-*"this visitor runs Orivon"* signal. The one discovery trigger is a `<link
+*"this visitor runs Orivon"* signal. On a plain `https` site the one discovery trigger is a `<link
 rel="orivon-manifest">` hint in HTML already delivered, and the well-known path is fetched
-**only after** seeing it (`capability-api.md` section How a URL becomes an app).
+**only after** seeing it. An address the verifier serves has its manifest read on the first visit
+instead, through the verifier, as content its name proves (`ADR-0074`; `capability-api.md` section
+How a URL becomes an app).
 
 **The update decision is where a silent failure is a security failure.** Its failure mode is "no
 prompt appeared", which no manual checklist catches, and the capability at stake is
