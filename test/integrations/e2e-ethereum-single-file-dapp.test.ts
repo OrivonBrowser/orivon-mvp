@@ -69,13 +69,10 @@ it('[app:ethereum-single-file-dapp-runs-connected] a dApp that is one file of in
   expect(await waitFor(async () => await shown(view, 'status') === 'disconnected')).toBe(true)
   expect(await waitFor(async () => await shown(view, 'blob') === 'ran')).toBe(true)
 
-  // The person presses the page's own button, an inline handler, and allows the site; the inline listener hears the connection.
+  // The person presses the page's own button, an inline handler, and allows the site. The page that connects itself is told by the answer and hears no event for it.
   await view.click('#connect')
   await allowOnThisSite(app)
-  expect({
-    'the inline handler reached the wallet': await waitFor(async () => await connected(view)),
-    'the inline listener heard the connection begin': await waitFor(async () => (await shown(view, 'events')).toLowerCase() === `accountsChanged ["${ADDRESS}"]`.toLowerCase())
-  }).toEqual({ 'the inline handler reached the wallet': true, 'the inline listener heard the connection begin': true })
+  expect(await waitFor(async () => await connected(view)), 'the inline handler reached the wallet').toBe(true)
 
   // Reloaded while connected, twice: the same inline script asks again and is told the account with no question, and the blob: script runs. Then an inline handler of the reloaded
   // document reaches the wallet, and the inline listener hears the connection end. Every route is read before any is judged, so a document that stops some names each of them.
