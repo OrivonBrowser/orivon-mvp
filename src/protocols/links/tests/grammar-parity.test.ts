@@ -114,7 +114,7 @@ function* random (seed: number): Generator<number> {
 
 const VECTORS = LINK_SCHEMES.flatMap((file) => [...file.vectors.handed, ...file.vectors.kept, ...file.vectors.refused, ...file.vectors.asks])
 
-describe('the link-scheme files read links as the code does', () => {
+describe('the link-scheme files read links as the strict parser and the recorded verdicts do', () => {
   it('names the four schemes in page order, and each is one the browser may hand on', () => {
     expect(LINK_SCHEMES.map((file) => file.scheme)).toEqual(['magnet', 'bitcoin', 'nostr', 'mailto'])
     for (const file of LINK_SCHEMES) expect(isHandableScheme(file.scheme), file.scheme).toBe(true)
@@ -231,17 +231,19 @@ describe('the link-scheme files read links as the code does', () => {
   })
 })
 
-describe('the one link a file refuses that today\'s code reads', () => {
+describe('the one link a file refuses that bip321.ts reads', () => {
   // `lno` is checked by `isBech32Data` on text that percent-decoding may have given a character that lower-cases to an ASCII letter: the Kelvin sign U+212A
-  // lower-cases to `k`. An upper-case offer written with that sign passes the code and is refused by the file, which reads the letters as written. The file is
-  // the stricter of the two: nothing the code refuses is accepted by it.
+  // lower-cases to `k`. An upper-case offer written with that sign passes `bip321.ts` and is refused by the file, which reads the letters as written, and so by the gate.
+  // The file is the stricter of the two: nothing `bip321.ts` refuses is accepted by it.
   const OFFER = `LNO1${'QPZRY9X8GF2TVDW0S3JN54%E2%84%AAHCE6MUA7L'}`
   const link = `bitcoin:?lno=${OFFER}`
 
-  it('is accepted by bip321.ts and refused by the file, in both forms', () => {
+  it('is accepted by bip321.ts and refused by the file, in both forms, and so by the gate', () => {
     expect(isWellFormedBitcoinUri(link)).toBe(true)
     expect(isPlainBitcoinUri(link)).toBe(true)
     expect(readLink(link, bitcoin, 'handed').ok).toBe(false)
     expect(readLink(link, bitcoin, 'kept').ok).toBe(false)
+    expect(askableScheme(link)).toBeNull()
+    expect(readableScheme(link)).toBeNull()
   })
 })

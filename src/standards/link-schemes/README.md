@@ -45,8 +45,9 @@ read with the question kept; at least one handed and one refused or asked.
 
 **Official only.** Only Orivon defines a link-scheme file; an integration that declares a link scheme neither adds nor loosens one.
 
-**Not read by the gate yet.** `src/main/sessions/external-links.ts` holds the same rules in code, and the parity test holds the files
-and that code to the same verdict on every link.
+**Read by.** The gate (`askableScheme`, `readableScheme` and `attachesAFile` in `src/main/sessions/external-links.ts`), which applies a scheme's file
+through `readLink` and gives a scheme with no file only the generic checks, and `OWN_GRAMMAR_SCHEMES` in `src/protocols/reserved-names.ts`, the
+schemes whose file has a path or query rule.
 
 ## Design notes
 
@@ -56,4 +57,4 @@ encodings (percent-decoding, bech32, base58check, type-length-value) and never a
 
 **A file that is stricter than a link needs is the safe error.** Each rule is stated to refuse, and `vectors` shows the links that
 decide it: a change to a file is a change to which links reach a program, and `src/protocols/links/tests/grammar-parity.test.ts` runs
-the vectors and the links of the parsers' own tests through the files and the code that reads them today.
+the vectors and the corpus of links through the files, against `src/protocols/links/bip321.ts` and the answers recorded for the other schemes.

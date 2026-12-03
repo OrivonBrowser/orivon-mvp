@@ -1,23 +1,23 @@
 // When a page may hand a link to another app on the computer. A page opening
-// mailto:, magnet:, bitcoin: or any scheme the browser does not handle
-// itself reaches the permission gate as `openExternal`; answering yes makes
-// Electron pass the URL to the OS's default app for that scheme, so this
-// never launches anything itself. The person is asked every time. A
-// `magnet:` link is additionally checked against its own strict grammar
-// before it is even offered -- see `isWellFormedMagnetLink` below -- and so
-// are `bitcoin:` and `nostr:` links (`src/protocols/links/`); only the payment
-// sheet reads a `bitcoin:` label or message that holds a control character. An app
-// that declares the scheme can be chosen instead (`LinkRouting`): the link
-// then goes to that app's page and the OS is never asked. A scheme whose
-// active row is a built-in with a handler goes to the handler first. An
-// `orvint:` link is neither: it is the browser's own door into a package's
-// page (`gui-links.ts`), and no program or app is ever offered it.
+// a link of a scheme the browser does not handle itself reaches the
+// permission gate as `openExternal`; answering yes makes Electron pass the
+// URL to the OS's default app for that scheme, so this never launches
+// anything itself. The person is asked every time. A link whose scheme has a
+// link-scheme file (`src/standards/link-schemes/`) is additionally read
+// against it before it is even offered (`readLink`, `src/protocols/links/`);
+// only a built-in that spells a link's text out reads one that holds a
+// control character (`readableScheme`). An app that declares the scheme can
+// be chosen instead (`LinkRouting`): the link then goes to that app's page
+// and the OS is never asked. A scheme whose active row is a built-in with a
+// handler goes to the handler first. An `orvint:` link is neither: it is the
+// browser's own door into a package's page (`gui-links.ts`), and no program
+// or app is ever offered it.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { isPlainBitcoinUri, isWellFormedBitcoinUri } from '../../protocols/links/bip321.js'
-import { isWellFormedNostrUri } from '../../protocols/links/nip21.js'
+import { asksFirst, readLink, type LinkForm } from '../../protocols/links/grammar.js'
 import { isOrvintLink } from '../../protocols/links/orvint.js'
 import { ORVINT_SCHEME } from '../../protocols/reserved-names.js'
+import { LINK_SCHEMES, linkSchemeFile } from '../../standards/link-schemes/index.js'
 import { tabPromptState, type PromptingTab } from './tab-prompts.js'
 
 /** What the confirm dialog names. */
@@ -57,41 +57,6 @@ const INTERNAL_SCHEME_PREFIXES: readonly string[] = ['orivon', ORVINT_SCHEME]
  */
 const SCHEME_GRAMMAR = /^[a-z][a-z0-9+.-]*$/
 
-/**
- * The exact topics a magnet link may name: a BitTorrent v1 info hash (BEP 9:
- * 40 hex or 32 base32 characters) or a v2 one (BEP 52: a SHA-256 multihash,
- * `1220` then 64 hex characters). A hybrid torrent names one of each.
- */
-const BTIH = /^urn:btih:(?:[0-9a-f]{40}|[a-z2-7]{32})$/i
-const BTMH = /^urn:btmh:1220[0-9a-f]{64}$/i
-
-/**
- * Every magnet parameter this browser will pass on to the OS: BEP 9's set
- * (`xt`, `dn`, `tr`, `xl`, `kt`, `ws`, `as`, `xs`, `x.pe`) plus `mt` and
- * `so`, in wide client use. A parameter outside it is refused rather than
- * passed through unexamined.
- */
-const KNOWN_MAGNET_PARAMS: ReadonlySet<string> = new Set(['xt', 'dn', 'tr', 'xl', 'kt', 'ws', 'as', 'xs', 'x.pe', 'mt', 'so'])
-
-/**
- * Whether a `magnet:` URL is well-formed enough to hand to the OS: no path
- * before its query, no parameter outside the known set, and one `xt` per
- * BitTorrent version, at least one, each a hash that version could have
- * produced. Anything a strict grammar does not recognise is refused rather
- * than passed to whatever the OS associates with the scheme (T23).
- */
-function isWellFormedMagnetLink (parsed: URL): boolean {
-  if (parsed.pathname !== '') return false
-  const params = new URLSearchParams(parsed.search)
-  for (const name of params.keys()) {
-    if (!KNOWN_MAGNET_PARAMS.has(name)) return false
-  }
-  const xt = params.getAll('xt')
-  const v1 = xt.filter((topic) => BTIH.test(topic)).length
-  const v2 = xt.filter((topic) => BTMH.test(topic)).length
-  return xt.length > 0 && v1 + v2 === xt.length && v1 <= 1 && v2 <= 1
-}
-
 /** Whether a page's link of this scheme may go to another program or app at all, whoever the person would pick. */
 export function isHandableScheme (scheme: string): boolean {
   if (!SCHEME_GRAMMAR.test(scheme)) return false
@@ -99,7 +64,8 @@ export function isHandableScheme (scheme: string): boolean {
   return !(NEVER_EXTERNAL.has(scheme) || INTERNAL_SCHEME_PREFIXES.some((prefix) => scheme.startsWith(prefix)) || BUILTIN_ADDRESSES.servesScheme(scheme))
 }
 
-function schemeOfLink (url: string, bitcoinAllowed: (uri: string) => boolean): string | null {
+/** The scheme of `url` when it may go on, in `form`: the generic checks, and for a scheme with a link-scheme file, that the file reads the link. */
+function schemeOfLink (url: string, form: LinkForm): string | null {
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -108,37 +74,31 @@ function schemeOfLink (url: string, bitcoinAllowed: (uri: string) => boolean): s
   }
   const scheme = parsed.protocol.slice(0, -1)
   if (!isHandableScheme(scheme)) return null
-  if (scheme === 'magnet' && !isWellFormedMagnetLink(parsed)) return null
-  if (scheme === 'bitcoin' && !bitcoinAllowed(url)) return null
-  if (scheme === 'nostr' && !isWellFormedNostrUri(url)) return null
+  const file = linkSchemeFile(scheme)
+  if (file !== undefined && !readLink(url, file, form).ok) return null
   return scheme
 }
 
 /**
  * The scheme to ask about, lower-cased and without its colon, or null for one the person is never asked about. This is the check for
- * a link given to a program or an app, so a `bitcoin:` link with a control, a bidirectional mark or any other character that draws as nothing or
- * as a blank in any parameter's value is refused.
+ * a link given to a program or an app, so a link whose scheme file reads it strictly (`readLink`, form `handed`) is the only one of its scheme that passes: a control,
+ * a bidirectional mark or any other character that draws as nothing or as a blank in a value is refused.
  */
 export function askableScheme (url: string): string | null {
-  return schemeOfLink(url, isPlainBitcoinUri)
+  return schemeOfLink(url, 'handed')
 }
 
-/** The scheme of a link the browser may read at all: `askableScheme`'s, except that a `bitcoin:` label and message may hold any character, since the payment sheet that reads them spells it. */
+/** The scheme of a link the browser may read at all: `askableScheme`'s, except that a scheme whose file lets the text of a value be spelled out (form `kept`) may hold any character there, since the built-in that reads it spells it. */
 export function readableScheme (url: string): string | null {
-  return schemeOfLink(url, isWellFormedBitcoinUri)
+  return schemeOfLink(url, 'kept')
 }
 
-/** A `mailto:` link that names a file for the mail program to read, which some do from a link (`attach` and `attachment` take it as an attachment, `insert` as text for the body): it is never sent on without the question, whatever the scheme is set to. */
+/** A link whose scheme file keeps the question for the system's app (its `ask` fields, which name what the program on the other side would read from the computer): it is never sent on without the question, whatever the scheme is set to. */
 export function attachesAFile (url: string): boolean {
-  if (!/^mailto:/iu.test(url)) return false
-  try {
-    return /[?&;](?:attach(?:ment)?|insert)\s*=/iu.test(decodeURIComponent(url))
-  } catch {
-    return true
-  }
+  return LINK_SCHEMES.some((file) => asksFirst(url, file))
 }
 
-/** The longest link handed to an app: far past any real magnet or payment link, short enough that a page cannot queue megabytes in an app's inbox. */
+/** The longest link handed to an app: far past any real link a program or an app is handed, short enough that a page cannot queue megabytes in an app's inbox. */
 export const MAX_ROUTED_URL_LENGTH = 4096
 
 /** An app that declares a scheme and holds a grant, as the question names it. */

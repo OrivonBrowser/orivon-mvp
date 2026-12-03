@@ -1,5 +1,5 @@
-// The links of the strict parsers' own tests (bip321.test.ts, nip21.test.ts), written out as lists so the grammar-parity test can read each one through today's
-// code and through the link-scheme files. Built links are built the way those tests build them.
+// The links of the strict `bitcoin:` parser's own tests (bip321.test.ts) and the links the strict `nostr:` parser was tested with, written out as lists so the grammar-parity
+// test can read each one through the gate and through the link-scheme files. Built links are built the way those tests built them.
 import { asciiBytes, bech32Of, hexBytes, nip19, tlv, wordsOf } from './encode.js'
 
 export const E_ACUTE = String.fromCharCode(233)
@@ -129,7 +129,7 @@ const BECH32M_NPUB = bech32Of('npub', wordsOf(hexBytes(PUBKEY_A)), 'bech32m')
 const NO_PADDING_ZERO = bech32Of('npub', [...wordsOf(hexBytes(PUBKEY_A)).slice(0, -1), 31])
 const tlvOnly = (hrp: string, ...parts: number[][]): string => `nostr:${nip19(hrp, parts.flat())}`
 
-/** What nip21.test.ts refuses, with the name it gives each. */
+/** The nostr links the strict parser refused, with the name each had. */
 export const NOSTR_REFUSED: Array<[string, string]> = [
   ['an empty string', ''],
   ['no scheme', NPUB_A],
@@ -206,7 +206,7 @@ export const BITCOIN_ACCEPTED: string[] = [
   ...['0', '0.00000001', '21000000', '20999999.99999999', '1.5', '100'].map((amount) => `bitcoin:${P2PKH}?amount=${amount}`)
 ]
 
-/** What nip21.test.ts accepts, written out. */
+/** The nostr links the strict parser accepted, written out. */
 export const NOSTR_ACCEPTED: string[] = [
   ...NOSTR_NPUB_LINKS(),
   `nostr:${nip19('note', hexBytes(EVENT_ID))}`,

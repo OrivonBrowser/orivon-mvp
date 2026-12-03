@@ -165,7 +165,7 @@ function readParam (values: readonly string[], param: ParamRule, form: LinkForm,
 }
 
 /** Whether the file keeps the question for the link: one of its `ask` fields is in it, in any case once decoded, or it cannot be decoded. */
-function asksFirst (url: string, file: LinkSchemeFile): boolean {
+export function asksFirst (url: string, file: LinkSchemeFile): boolean {
   if (file.ask === undefined || !new RegExp(`^${file.scheme.replace(/[.+]/g, '\\$&')}:`, 'iu').test(url)) return false
   try {
     return new RegExp(`[?&;](?:${file.ask.join('|')})\\s*=`, 'iu').test(decodeURIComponent(url))

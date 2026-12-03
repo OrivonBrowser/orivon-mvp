@@ -1,7 +1,8 @@
 // The top-level names and the address schemes no protocol and no installed integration may claim. Plain data (the IANA
-// snapshot is a JSON file beside it) with no code imported, so the shell, the protocol descriptors and the registry of
-// integrations (which adds the ICANN names and the schemes of the built-in protocols to it) read one list.
+// snapshot is a JSON file beside it, and the link-scheme files are validated data) with no code imported, so the shell, the protocol
+// descriptors and the registry of integrations (which adds the ICANN names and the schemes of the built-in protocols to it) read one list.
 
+import { LINK_SCHEMES } from '../standards/link-schemes/index.js'
 import iana from './iana-uri-schemes.json'
 import rootZone from './iana-root-zone.json'
 
@@ -64,8 +65,8 @@ export const NEVER_EXTERNAL_SCHEMES: readonly string[] = [
   'ms-msdt', 'search-ms'
 ]
 
-/** The link schemes the browser reads with a grammar of its own (each is one of `ROUTED_SCHEMES` in `src/main/integrations/builtins/link-schemes.ts`, which also holds `mailto`): none is hierarchical, so none can serve pages. */
-export const OWN_GRAMMAR_SCHEMES: readonly string[] = ['magnet', 'bitcoin', 'nostr']
+/** The link schemes the browser reads with a grammar of its own, those whose link-scheme file (`src/standards/link-schemes/`) has a path or query rule: none is hierarchical, so none can serve pages. */
+export const OWN_GRAMMAR_SCHEMES: readonly string[] = LINK_SCHEMES.filter((file) => file.path !== undefined || file.query !== undefined).map((file) => file.scheme)
 
 /**
  * The schemes IANA lists as permanent, as a pinned snapshot in `iana-uri-schemes.json`: what means something outside the browser is checked
