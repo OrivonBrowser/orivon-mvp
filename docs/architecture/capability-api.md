@@ -620,7 +620,7 @@ if (net) {
   Rejects `'closed'` when the question ends with no answer (Escape, the tab closing, the page leaving). The question
   waits for the person for as long as they take: no time of the browser's ends it. Rejects
   `'invalid'` for a malformed code or more than 8 codes.
-- From the load after a site first holds a code grant, its documents are served a `script-src` with no `unsafe-inline` and no `blob:`: inline scripts, inline event handlers and `javascript:` addresses stop running. Workers keep running, a `blob:` or `data:` one too.
+- A site that holds a code grant is served exactly what it serves itself, so its inline scripts, inline event handlers, `blob:` scripts and workers run as they did before. An extension with access to the site can run code in the page's world that this call counts as the page's, and use what the site was let use; the question names the extensions that reach the site (security-model T52).
 - A Not now ends all asking until the page's last document closes: a later `orivon.use` resolves `null` for
   every code not already granted, whatever its spelling, with no question. A group the question offered and
   the person switched off is declined the same way, for that group alone, until the page's last document closes:

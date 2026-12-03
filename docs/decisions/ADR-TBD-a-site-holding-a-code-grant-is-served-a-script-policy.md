@@ -1,6 +1,6 @@
 # ADR-TBD: A site that holds a code grant is served a script policy with no inline script
 
-- **Status:** proposed
+- **Status:** superseded by [`ADR-TBD`](ADR-TBD-a-site-that-holds-a-code-grant-is-served-no-script-policy.md): a site that holds a code grant is served no script policy of its own
 - **Date:** 2026-10-27
 - **Type:** security
 - **Decided by:** the owner, who chose a policy that stops inline script and keeps `blob:` and `data:` workers over one that stops workers too, and over none

@@ -128,9 +128,6 @@ export type UseResult<Codes extends readonly StandardCode[]> = {
  * question is still unanswered; `'closed'` when the question ends with no answer
  * (Escape, the tab closing, the page leaving). After a Not now, every code not already
  * granted is `null`, with no question, until the page's last document closes.
- * From the load after a site first holds a code grant, its documents are served a
- * `script-src` with no `unsafe-inline` and no `blob:`: inline scripts, handlers and `javascript:`
- * addresses stop running. Workers, a `blob:` or `data:` one too, keep running.
  * Works in a Worker as in a page.
  */
 export interface OrivonUse {

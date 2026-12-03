@@ -100,11 +100,8 @@ before its tab moves to the app's partition, gets this policy too; its pinned co
 session is served through the verifier (`../shell/app-session.ts`), so its pinned copy reaches this handler as well and
 carries the policy twice, which the browser enforces together.
 
-**A site that holds only a code grant gets a script policy, not the app policy.** The caller filter of `orivon.use`
-counts a script of any web address as the page's, so an extension's isolated content script that writes an inline
-`<script>` would pass it. `CODE_GRANT_SCRIPT_CSP` is appended for such a site: `script-src` with no inline script and no
-`blob:`, and a `worker-src` that keeps `blob:` and `data:` workers running (an extension's content script can start one too, but a
-worker is handed no `orivon`: it has one only over a port the page's own code serves it), nothing else, because the app policy would cut an ordinary site off its own CDN, API and images. The check is
-`broker.use.hasGrantsSync`, which keeps no state for a site that holds nothing and finds a remembered grant on disk at the first
-load after a restart. The site's own inline scripts, handlers and `javascript:` addresses stop running from its next load, and an extension can still add a
-`<script src>` from a host the policy allows.
+**A site that holds only a code grant is served no policy of its own.** The handler never reads code grants: a document or
+worker script of a site with no app grant is returned as the server sent it, whatever the site was let use through `orivon.use`.
+Its inline scripts, inline handlers and `blob:` scripts run as they do on any site, and so do the ones an extension with access to the
+site puts into the page, which the caller filter of `orivon.use` counts as the page's own code
+(`docs/architecture/security-model.md` T52, `ADR-TBD-a-site-that-holds-a-code-grant-is-served-no-script-policy`).

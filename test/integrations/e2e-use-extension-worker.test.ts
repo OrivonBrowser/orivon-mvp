@@ -1,11 +1,11 @@
 // A Worker an extension's content script starts on a Web3site's page. The content script runs in an isolated world, but a Worker it
 // constructs belongs to the page's origin, so one from a `blob:` address and one from a `data:` address are startable by extension
-// code on a site whose policy keeps workers running. What this spec holds is what such a Worker is handed: no `orivon`, and so
+// code on a Web3site. What this spec holds is what such a Worker is handed: no `orivon`, and so
 // no `orivon.use` and no handle. A Worker gets `orivon` only over a port the page's own code serves it, and an extension's script
 // cannot reach a port the page holds. The page's own `blob:` Worker, on the same document, still gets its handle.
 //
 // The extension's workers are read twice: on a document of a site that holds nothing, and on the next document of the site once
-// it has been let use a code, which is served the script policy that stops inline script and keeps workers.
+// it has been let use a code.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-extension-worker.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -114,10 +114,9 @@ it('[app:extension-worker-gets-no-orivon] a blob: or data: Worker an extension\'
   await answerQuestion(app, 'Allow on this site')
   expect(await asked.reply).toMatchObject({ list: true, handles: [SCORE_HANDLE] })
 
-  // Holding a code grant: the next document is served the script policy that keeps workers, and the extension's workers are
-  // still no better off. The page's own Worker gets its handle with no question, from a document that also holds theirs.
+  // Holding a code grant: the extension's workers are still no better off. The page's own Worker gets its handle with no question,
+  // from a document that also holds theirs.
   const next = await openExtWorkers()
-  expect(await next.evaluate(() => (window as unknown as { __inlineRan?: boolean }).__inlineRan), 'the script policy of a code grant stops inline script').toBeUndefined()
   await expectNoOrivon(next)
   await delay(ABSENCE_SETTLE_MS)
   expect(await questionGone(app)).toBe(true)
