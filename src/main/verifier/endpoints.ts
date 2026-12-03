@@ -1,13 +1,13 @@
-// The servers the verifier asks by default, chosen by the ENS and IPFS spike
-// (docs/planning/spike-results/ens-ipfs.md). Each is trusted for
+// The servers the verifier asks by default. Each is trusted for
 // availability only: the light client proves what the RPC and the beacon
 // API say, and every block and record from the rest is checked. The RPCs and the
 // beacon API are contacted only while the light client runs: it starts on demand,
 // sleeps after 10 minutes idle, and starts at launch only when its checkpoint is over 7 days old.
 
 export const DEFAULT_ENDPOINTS = {
-  // Each answer is proven, so any of these may serve a request; the first is the fastest measured.
-  executionRpcs: ['https://eth.drpc.org', 'https://rpc.mevblocker.io', 'https://ethereum-rpc.publicnode.com'],
+  // Each answer is proven, so any of these may serve a request; while all are healthy the earlier is asked first. Each must
+  // resolve on Quad9, the default secure DNS, and give an eth_getProof with no key (tests/live-default-servers.test.ts).
+  executionRpcs: ['https://eth.rpc.blxrbdn.com', 'https://ethereum-rpc.publicnode.com', 'https://api.zan.top/eth-mainnet', 'https://ethereum-json-rpc.stakely.io'],
   consensusRpc: 'https://ethereum-beacon-api.publicnode.com',
   // Asked together, and only when the release's and the stored checkpoint have both aged past the limit: the checkpoint is used
   // only if every one answers and they agree (checkpoint-fetch.ts). scripts/refresh-eth-checkpoint.mjs asks the same two.

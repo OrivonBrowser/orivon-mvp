@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkpointProblem, ipfsNodeView, lightClientLog, lightClientView } from '../status-view.js'
 import type { VerifierFacts } from '../status-view.js'
+import { DEFAULT_ENDPOINTS } from '../endpoints.js'
 
 const NOW = 1_790_000_000_000
 const ENDPOINTS = { executionRpcs: ['https://a.rpc', 'https://b.rpc'], consensusRpc: 'https://beacon', gateways: ['https://gw'], swarmEndpoints: ['https://bzz'], ipnsNameServices: ['https://names'], dnsOverHttps: ['https://doh'] }
@@ -264,8 +265,15 @@ describe('the servers the person named', () => {
     expect(view.endpoints.slice(0, 2).map((group) => group.label)).toEqual(['Your Ethereum RPCs', 'Beacon API'])
   })
 
-  it('masks even Orivon\'s servers the same way, which hold no key and read as they did', () => {
-    expect(lightClientView(facts({}), NOW).endpoints[0]).toEqual({ label: 'Ethereum RPCs', urls: ['https://a.rpc', 'https://b.rpc'] })
+  it('lists each of Orivon\'s own servers whole, one with a path included: they are public and hold no key', () => {
+    const { executionRpcs, consensusRpc } = DEFAULT_ENDPOINTS
+    const view = lightClientView(facts({ endpoints: { ...ENDPOINTS, executionRpcs, consensusRpc } }), NOW)
+    expect(view.endpoints.slice(0, 2)).toEqual([{ label: 'Ethereum RPCs', urls: [...executionRpcs] }, { label: 'Beacon API', urls: [consensusRpc] }])
+    expect(executionRpcs.some((url) => new URL(url).pathname !== '/')).toBe(true)
+  })
+
+  it('masks the path of a server that is not one of Orivon\'s, whoever it is said to belong to', () => {
+    expect(lightClientView(facts({ endpoints: { ...ENDPOINTS, executionRpcs: ['https://api.zan.top/eth-mainnet/other'] } }), NOW).endpoints[0]?.urls).toEqual(['https://api.zan.top/••••'])
   })
 
   it('says the chain is followed through their servers', () => {

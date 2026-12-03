@@ -1,0 +1,110 @@
+import { connect } from 'node:http2'
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_ENDPOINTS } from '../endpoints.js'
+
+// Opt-in, live: ORIVON_LIVE_ETH=1 npx vitest run src/main/verifier/tests/live-default-servers.test.ts
+// It asks each default mainnet execution server what the browser needs of it: its host resolves on Quad9, the default secure
+// DNS, and, with no key, it says it is mainnet and proves an account at a recent block.
+
+const LIVE = process.env['ORIVON_LIVE_ETH'] === '1'
+/** The ENS registry, an account every node can prove. */
+const ACCOUNT = '0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e'
+/** A server behind a load balancer may refuse a recent block's proof from one backend and give it from the next, so one proof in these tries is what is asked. */
+const PROOF_TRIES = 5
+const REQUEST_MS = 20_000
+
+// Written past the console, which the default reporter shows nothing of for a file whose tests all skip.
+if (!LIVE) process.stderr.write('The default execution servers were not asked: skipped. Set ORIVON_LIVE_ETH=1 to ask them over the network.\n')
+
+/** The DNS message that asks for the A records of `host` (RFC 1035). */
+function question (host: string): Buffer {
+  const header = Buffer.from([0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0])
+  const labels = host.split('.').flatMap((label) => [Buffer.from([label.length]), Buffer.from(label)])
+  return Buffer.concat([header, ...labels, Buffer.from([0, 0, 1, 0, 1])])
+}
+
+/** The offset just past the name that starts at `at`: labels up to an empty one, or up to a pointer to the rest. */
+function afterName (message: Buffer, at: number): number {
+  let next = at
+  for (;;) {
+    const length = message.readUInt8(next)
+    if (length === 0) return next + 1
+    if ((length & 0xc0) === 0xc0) return next + 2
+    next += length + 1
+  }
+}
+
+interface DnsAnswer { readonly rcode: number, readonly addresses: readonly string[] }
+
+function readAnswer (message: Buffer): DnsAnswer {
+  const addresses: string[] = []
+  let at = afterName(message, 12) + 4
+  for (let left = message.readUInt16BE(6); left > 0; left--) {
+    at = afterName(message, at)
+    const length = message.readUInt16BE(at + 8)
+    if (message.readUInt16BE(at) === 1 && length === 4) addresses.push([...message.subarray(at + 10, at + 14)].join('.'))
+    at += 10 + length
+  }
+  return { rcode: message.readUInt8(3) & 0x0f, addresses }
+}
+
+/** What Quad9's DNS-over-HTTPS says of `host`, asked as the browser asks it: an RFC 8484 message over HTTP/2, the only version Quad9 takes. */
+async function askQuad9 (host: string): Promise<DnsAnswer> {
+  const session = connect('https://dns.quad9.net')
+  try {
+    return await new Promise((resolve, reject) => {
+      session.on('error', reject)
+      const request = session.request({ ':method': 'POST', ':path': '/dns-query', 'content-type': 'application/dns-message', accept: 'application/dns-message' }, { signal: AbortSignal.timeout(REQUEST_MS) })
+      const chunks: Buffer[] = []
+      let status: number | undefined
+      request.on('error', reject)
+      request.on('response', (headers) => { status = headers[':status'] })
+      request.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+      request.on('end', () => {
+        if (status === 200) resolve(readAnswer(Buffer.concat(chunks)))
+        else reject(new Error(`Quad9 answered HTTP ${String(status)}`))
+      })
+      request.end(question(host))
+    })
+  } finally {
+    session.close()
+  }
+}
+
+interface RpcAnswer { readonly result?: unknown, readonly refusal?: string }
+
+/** One keyless JSON-RPC request. A redirect is a failure, as it is to the browser. */
+async function ask (url: string, method: string, params: readonly unknown[]): Promise<RpcAnswer> {
+  const response = await fetch(url, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(REQUEST_MS) })
+  const text = await response.text()
+  if (!response.ok) return { refusal: `HTTP ${String(response.status)} ${text.slice(0, 200)}` }
+  const body = JSON.parse(text) as { result?: unknown, error?: { code?: number, message?: string } }
+  return body.error === undefined ? { result: body.result } : { refusal: `JSON-RPC ${String(body.error.code)} ${body.error.message ?? ''}` }
+}
+
+/** Asks for a proof of `ACCOUNT` at the newest block's parent, named by its hash as the light client names a block. Why none was given, or nothing when one was. */
+async function proofRefusal (url: string): Promise<string | undefined> {
+  const head = await ask(url, 'eth_getBlockByNumber', ['latest', false])
+  const blockHash = (head.result as { parentHash?: string } | undefined)?.parentHash
+  if (blockHash === undefined) return `no newest block: ${head.refusal ?? 'an answer with no parent hash'}`
+  const proof = await ask(url, 'eth_getProof', [ACCOUNT, [], { blockHash }])
+  const nodes = (proof.result as { accountProof?: readonly unknown[] } | undefined)?.accountProof ?? []
+  return nodes.length > 0 ? undefined : proof.refusal ?? 'an answer with no proof'
+}
+
+describe.skipIf(!LIVE)('the default execution servers, live', () => {
+  it.each([...DEFAULT_ENDPOINTS.executionRpcs])('%s resolves on Quad9, is mainnet and proves an account with no key', async (url) => {
+    const host = new URL(url).hostname
+    const dns = await askQuad9(host)
+    expect({ rcode: dns.rcode, resolved: dns.addresses.length > 0 }, `Quad9 on ${host}`).toEqual({ rcode: 0, resolved: true })
+    expect(await ask(url, 'eth_chainId', [])).toEqual({ result: '0x1' })
+    const refusals: string[] = []
+    for (let tried = 0; tried < PROOF_TRIES; tried++) {
+      const refusal = await proofRefusal(url).catch((error: unknown) => String(error))
+      if (refusal === undefined) break
+      refusals.push(refusal)
+    }
+    console.log(`[default servers] ${host}: resolves on Quad9, mainnet, ${refusals.length < PROOF_TRIES ? 'proof given' : 'no proof'}${refusals.length === 0 ? '' : ` (refused ${String(refusals.length)} times: ${refusals.join('; ')})`}`)
+    expect(refusals.length, refusals.join('; ')).toBeLessThan(PROOF_TRIES)
+  }, 180_000)
+})

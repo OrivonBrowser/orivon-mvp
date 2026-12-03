@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { DEFAULT_ENDPOINTS } from '../../src/main/verifier/endpoints.js'
 import type { ElectronApplication, Page } from 'playwright'
 
 afterAll(async () => {
@@ -166,7 +167,7 @@ it('asks the server the person named in place of Orivon\'s, hides its key everyw
       // "Servers it asks": the person's server, masked, in place of Orivon's.
       let servers = ''
       const shownServers = await waitFor(async () => { servers = await rowText(settings, 'web3-servers'); return servers.includes(masked) }, 20_000)
-      check(`"Servers it asks" names the server masked and not Orivon's execution servers (${servers})`, shownServers && !servers.includes(KEY) && !servers.includes('eth.drpc.org') && /Your Ethereum RPCs/.test(servers))
+      check(`"Servers it asks" names the server masked and not Orivon's execution servers (${servers})`, shownServers && !servers.includes(KEY) && !DEFAULT_ENDPOINTS.executionRpcs.some((url) => servers.includes(new URL(url).host)) && /Your Ethereum RPCs/.test(servers))
       check(`"Servers it asks" names the beacon server masked in place of Orivon's (${servers})`, servers.includes(beaconMasked) && /Your beacon server/.test(servers))
 
       // The beacon server will not give the bootstrap, and says so; Orivon's servers are not asked instead.
@@ -205,8 +206,8 @@ it('asks the server the person named in place of Orivon\'s, hides its key everyw
       const restarted = await waitFor(async () => { const pid = await verifierPid(app as ElectronApplication); return pid !== undefined && pid !== oldPid }, 30_000)
       check('the next .eth name starts a new host', restarted)
       let again = ''
-      const orivons = await waitFor(async () => { again = await rowText(settings, 'web3-servers'); return again.includes('eth.drpc.org') }, 20_000)
-      check(`"Servers it asks" is Orivon's again (${again})`, orivons && !/Your /.test(again) && !again.includes(`127.0.0.1:${String(fixture.port)}`) && !again.includes(`127.0.0.1:${String(beacon.port)}`))
+      const orivons = await waitFor(async () => { again = await rowText(settings, 'web3-servers'); return DEFAULT_ENDPOINTS.executionRpcs.every((url) => again.includes(url)) }, 20_000)
+      check(`"Servers it asks" is Orivon's again, each of its execution servers whole (${again})`, orivons && !/Your /.test(again) && !again.includes(`127.0.0.1:${String(fixture.port)}`) && !again.includes(`127.0.0.1:${String(beacon.port)}`))
       await delay(ABSENCE_SETTLE_MS)
       check(`the fixtures are asked nothing more (${String(fixture.paths.length)} and ${String(beacon.paths.length)} requests, ${String(before)} and ${String(beaconBefore)} before)`, fixture.paths.length === before && beacon.paths.length === beaconBefore)
       expect([listed, beaconListed, asked, shownServers, failed, cardFailed, logged, previewed, gone, restarted, orivons]).toEqual([true, true, true, true, true, true, true, true, true, true, true])
