@@ -26,7 +26,7 @@ the claim that keeps the protocol's own screen off), [`../overlays/`](../overlay
 
 **The first page is never held.** The request goes on in `onBeforeRequest` and the page loads as the ordinary website it is, in the default session, with no
 grants and no Node globals; the visit runs beside it. The ways out of the visit: leave the page as it is (a site that is no app, a question closed with every switch off, a block's sheet read), or
-send the tab to the same address through the address bar's own path (something was granted), so the tab swaps to the app's session before the page loads again, now as the app.
+send the tab, through the address bar's own path, to the address its page is at by then while that is still the app's origin (something was granted), so the tab swaps to the view an app needs before the page loads again, now as the app.
 
 **The visit follows the tab, not the page.** A question about a page that has not committed cannot ask the page which origin it is on, so the tab
 counts as still there until it starts another navigation or is destroyed (`TabScreens.moved`).

@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import type { OnBeforeRequestListenerDetails, WebContents } from 'electron'
 import type { FirstVisit, FirstVisitResult, SetupHost } from '../../install/first-visit.js'
@@ -31,18 +32,26 @@ function screensFake (): TabScreens & { calls: string[] } {
   }
 }
 
-function rig (options: { kind?: 'first' | 'declined' | 'known' | 'settling' | 'later', run?: (host: SetupHost) => Promise<FirstVisitResult>, screens?: boolean, contents?: boolean } = {}): { handler: ReturnType<typeof firstVisitBeforeRequest>, screens: ReturnType<typeof screensFake>, visit: FirstVisit, run: ReturnType<typeof vi.fn> } {
+function rig (options: { kind?: 'first' | 'declined' | 'known' | 'settling' | 'later', run?: (host: SetupHost) => Promise<FirstVisitResult>, screens?: boolean, contents?: boolean, at?: () => string, destroyed?: boolean, commits?: boolean } = {}): { handler: ReturnType<typeof firstVisitBeforeRequest>, screens: ReturnType<typeof screensFake>, visit: FirstVisit, run: ReturnType<typeof vi.fn>, page: EventEmitter } {
   const screens = screensFake()
-  const run = vi.fn(async (_origin: string, _url: string, _caller: unknown, host: SetupHost, _signal?: AbortSignal): Promise<FirstVisitResult> => await (options.run ?? (async () => { host.plain(); return { outcome: 'plain', why: 'website' } }))(host))
+  const page = new EventEmitter()
+  const run = vi.fn(async (_origin: string, _url: string, _caller: unknown, host: SetupHost, _signal?: AbortSignal): Promise<FirstVisitResult> => {
+    // The document the request asked for commits while the visit runs.
+    if (options.commits !== false) page.emit('did-navigate')
+    return await (options.run ?? (async () => { host.plain(); return { outcome: 'plain', why: 'website' } }))(host)
+  })
   const visit: FirstVisit = { kindOf: vi.fn(async () => options.kind ?? 'first'), run: run as unknown as FirstVisit['run'], resume: async () => {}, notLetIn: () => undefined, askAgain: async () => true }
-  const contents = { isDestroyed: () => false } as unknown as WebContents
+  const destroyed = options.destroyed === true
+  // A destroyed web contents throws from everything but `isDestroyed`.
+  const getURL = (): string => { if (destroyed) throw new TypeError('Object has been destroyed'); return (options.at ?? (() => URL_))() }
+  const contents = Object.assign(page, { isDestroyed: () => destroyed, getURL }) as unknown as WebContents
   const handler = firstVisitBeforeRequest({
     firstVisit: () => visit,
     tabSetup: () => options.screens === false ? () => undefined : () => screens,
     contentsById: () => options.contents === false ? undefined : contents,
     windowForSender: () => undefined
   })
-  return { handler, screens, visit, run }
+  return { handler, screens, visit, run, page }
 }
 
 describe('firstVisitBeforeRequest', () => {
@@ -56,9 +65,10 @@ describe('firstVisitBeforeRequest', () => {
 
   it('lets a request through for an origin that is not a first visit, without holding it', async () => {
     for (const kind of ['known', 'declined', 'settling', 'later'] as const) {
-      const { handler, run } = rig({ kind })
+      const { handler, run, page } = rig({ kind })
       expect(await handler(details(), CONTINUE)).toBe(CONTINUE)
       expect(run).not.toHaveBeenCalled()
+      await vi.waitFor(() => { expect(page.listenerCount('did-navigate')).toBe(0) })
     }
   })
 
@@ -82,6 +92,39 @@ describe('firstVisitBeforeRequest', () => {
     const { handler, screens } = rig({ run: async (host) => { host.enter(); return { outcome: 'entered', background: Promise.resolve('pinned' as const) } } })
     expect(await handler(details(), CONTINUE)).toBe(CONTINUE)
     await vi.waitFor(() => { expect(screens.calls).toEqual([`navigate:${URL_}`]) })
+  })
+
+  it('loads the app at the address the page is at when it is let in, however the page rewrote it while it was asked about', async () => {
+    const written = `${ORIGIN}/page?q=typed#results`
+    for (const kind of ['entered', 'known', 'settling'] as const) {
+      let at = URL_
+      const { handler, screens } = rig({
+        at: () => at,
+        run: async (host) => {
+          at = written
+          if (kind !== 'entered') return { outcome: kind }
+          host.enter()
+          return { outcome: 'entered', background: Promise.resolve('pinned' as const) }
+        }
+      })
+      await handler(details(), CONTINUE)
+      await vi.waitFor(() => { expect(screens.calls).toEqual([`navigate:${written}`]) })
+    }
+  })
+
+  it('loads the app at the address the visit began with when the tab shows no address of the origin', async () => {
+    for (const options of [{ at: () => '' }, { at: () => 'about:blank' }, { at: () => 'https://other.ipfs.orivon/page?q=typed' }, { destroyed: true }]) {
+      const { handler, screens } = rig({ ...options, run: async () => ({ outcome: 'known' }) })
+      await handler(details(), CONTINUE)
+      await vi.waitFor(() => { expect(screens.calls).toEqual([`navigate:${URL_}`]) })
+    }
+  })
+
+  it('loads the app at the address the visit began with until its own document has committed: the tab still shows the page before it', async () => {
+    const { handler, screens, page } = rig({ commits: false, at: () => `${ORIGIN}/before`, run: async () => ({ outcome: 'known' }) })
+    await handler(details(), CONTINUE)
+    await vi.waitFor(() => { expect(screens.calls).toEqual([`navigate:${URL_}`]) })
+    await vi.waitFor(() => { expect(page.listenerCount('did-navigate')).toBe(0) })
   })
 
   it('leaves the page where it is when the visit ends with the app not opened', async () => {
