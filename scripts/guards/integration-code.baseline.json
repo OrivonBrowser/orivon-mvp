@@ -517,6 +517,7 @@
     "src/standards/decoders/ipfs-store.ts": 6,
     "src/standards/decoders/swarm-publish.ts": 6,
     "src/standards/floors.ts": 1,
+    "src/standards/link-schemes/index.ts": 9,
     "src/standards/module-format.ts": 3,
     "src/standards/official/index.ts": 36,
     "src/standards/record-identity.ts": 18,
