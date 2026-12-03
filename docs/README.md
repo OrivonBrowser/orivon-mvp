@@ -124,7 +124,18 @@ Four reversals worth knowing about, because they are the ones people still repea
 | What is undecided or contradictory? | [`open-questions.md`](open-questions.md); settled ones are in [`decisions/resolved-questions.md`](decisions/resolved-questions.md) |
 | How do I write a pull request here? | [`development/pr-blueprint.md`](development/pr-blueprint.md) |
 | What does a term mean? | [`glossary.md`](glossary.md) |
-| What prior material exists, and where? | [`inventory.md`](inventory.md) |
+| What prior material exists, and where? | Section Prior material, below |
+
+## Prior material
+
+Where Orivon's earlier material lives and how far to trust it; none of it is a decision. The owner's
+OrivonBook (`<book-drafts>`, a thesis draft) holds strongly but is unfinished: ask the owner before
+quoting it into a public page. The earlier vision docs (`<vision-corpus-repo>`) and the owner's
+private planning notes (`<early-notes>`) are outdated framings: verify anything taken from them with
+the owner, and never cite them as the authority for a design. `<prior-mvp>`, an earlier Electron
+prototype, is not a baseline; `github.com/OrivonBrowser/native-ddoc-lib` is a contributor's
+unreviewed proof of concept for DDOC. A disagreement between these sources, or with the code, is an
+entry in [`open-questions.md`](open-questions.md).
 
 ## Reference shorthand
 

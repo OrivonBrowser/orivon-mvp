@@ -1,7 +1,7 @@
 /**
- * Fails if the developer-only grant path (docs/planning/unattended-build-
- * queue.md item 0.3, src/main/dev-grant.ts) is reachable in an ordinary
- * build -- the same one `npm run build` and `npm run package:linux` produce.
+ * Fails if the developer-only grant path (src/main/dev/dev-grant.ts) is
+ * reachable in an ordinary build -- the same one `npm run build` and
+ * `npm run package:linux` produce.
  * It must exist only for `npm run test:e2e`, the sole caller that sets
  * ORIVON_ENABLE_DEV_GRANT (scripts/build/build-e2e.mjs).
  *
@@ -140,9 +140,9 @@ if (isInvokedDirectly(import.meta.url)) {
       )
     }
     console.error(
-      '\nsrc/main/dev-grant.ts must be compiled out unless ORIVON_ENABLE_DEV_GRANT=1 was set' +
-      "\nat build time (electron.vite.config.ts's `define`, scripts/build/build-e2e.mjs). See" +
-      '\n.claude/unattended-build-queue.md item 0.3.\n'
+      '\nsrc/main/dev/dev-grant.ts must be compiled out unless ORIVON_ENABLE_DEV_GRANT=1 was set' +
+      "\nat build time (electron.vite.config.ts's `define`, scripts/build/build-e2e.mjs): only the" +
+      '\ne2e build may let a test grant a capability, never a build that ships.\n'
     )
     process.exit(1)
   }

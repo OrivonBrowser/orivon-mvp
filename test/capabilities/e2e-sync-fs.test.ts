@@ -1,4 +1,4 @@
-// The end-to-end test for orivon.fs.readFileSync (queue item 2.2, ADR-0016),
+// The end-to-end test for orivon.fs.readFileSync (ADR-0016),
 // same two-phase shape as ./e2e-id-capability.test.ts and for the same
 // reason -- see ./e2e-capability-boundary.test.ts's own header before
 // changing this file's shape.
@@ -23,7 +23,7 @@
 // (broker-contracts.ts's own doc on Broker.grant).
 //
 // Phase 2 is what Phase 1 cannot show: a REAL grant, issued through
-// src/main/dev-grant.ts's hook (queue item 0.3's pattern, see
+// src/main/dev/dev-grant.ts's hook (the pattern of
 // ./e2e-capability-boundary.test.ts's own Phase 2) against the SAME broker
 // the real shell's real IPC pipe is wired to -- never a second, disconnected
 // Broker instance. It writes a real file through the already-proven
@@ -176,7 +176,7 @@ it('Phase 2: a real fs grant, issued through the dev-only path, lets a real page
       try {
         const beforeGrant = await navigateToFixture(app, FIXTURE_URL, 'Orivon fixture app')
 
-        // THE GRANT, through the production dev-only route (queue item 0.3),
+        // THE GRANT, through the production dev-only route,
         // exercised inside THIS launched app's own main process via
         // Playwright's ElectronApplication.evaluate() -- never via IPC or
         // window.orivon -- landing on the actual running broker, so

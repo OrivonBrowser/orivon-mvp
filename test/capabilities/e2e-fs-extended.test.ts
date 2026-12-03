@@ -1,4 +1,4 @@
-// The end-to-end test for orivon.fs's extended surface (queue item 2.1):
+// The end-to-end test for orivon.fs's extended surface:
 // mkdir, readdir, stat, rm, rename. Same two-phase shape as
 // ./e2e-sync-fs.test.ts and for the same reason -- see
 // ./e2e-capability-boundary.test.ts's own header before changing this
@@ -21,7 +21,7 @@
 // origin yet (broker-contracts.ts's own doc on Broker.grant).
 //
 // Phase 2 is what Phase 1 cannot show: a REAL grant, issued through
-// src/main/dev-grant.ts's hook (queue item 0.3's pattern, see
+// src/main/dev/dev-grant.ts's hook (the pattern of
 // ./e2e-capability-boundary.test.ts's own Phase 2) against the SAME broker
 // the real shell's real IPC pipe is wired to. It builds a real nested
 // directory tree on real disk, lists it, stats a real file and a real
@@ -161,7 +161,7 @@ it('Phase 2: a real fs grant lets a real page build, list, stat, rename and dele
       try {
         const beforeGrant = await navigateToFixture(app, FIXTURE_URL, 'Orivon fixture app')
 
-        // The grant, through the production dev-only route (queue item 0.3),
+        // The grant, through the production dev-only route,
         // exercised inside THIS launched app's own main process -- see
         // ./e2e-sync-fs.test.ts's own Phase 2 for the identical pattern.
         const grantOutcome = await app.evaluate(async (_electron, request: DevGrantRequest) => {

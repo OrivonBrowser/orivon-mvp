@@ -53,7 +53,7 @@ async function fsWriteFile (path: string, data: Uint8Array): Promise<void> {
   await call('fs.writeFile', { path, data }, TIMEOUT_MS.fs)
 }
 
-// The extended fs surface (queue item 2.1). No main-world stream wrapping
+// The extended fs surface. No main-world stream wrapping
 // needed -- exactly fs.readFile/writeFile's own reasoning above -- so these
 // four are wired the same way, reaching `call()` directly rather than
 // through the executeInMainWorld dance net.connect needs.

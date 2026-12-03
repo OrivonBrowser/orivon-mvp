@@ -1,7 +1,5 @@
-// OrivonApp.requestGrant's mechanism (contracts/capability-api.ts) -- the
-// first production caller of broker.grant() (docs/planning/
-// unattended-build-queue.md item 4.1; compatibility-matrix.md Table 4 row
-// 1: "no grant exists in production"). Transport-agnostic on purpose: this
+// OrivonApp.requestGrant's mechanism (contracts/capability-api.ts) -- a
+// production caller of broker.grant(). Transport-agnostic on purpose: this
 // module has no Electron import and no IPC of its own, the same reason
 // app-install.ts and dev-grant.ts stay thin glue over ../broker/broker-
 // contracts.js -- whatever wires window.orivon.app.requestGrant to a real
@@ -9,7 +7,7 @@
 // this function directly, passing the ORIGIN IT DERIVED from the sender
 // frame (T3), never one read out of the request payload.
 //
-// The three security properties item 4.1 names, and where each is enforced:
+// The three security properties a grant request keeps, and where each is enforced:
 //   1. never exceeds the manifest      -- decideGrantRequest (../broker/
 //      policy/request-grant.ts), called BEFORE any prompt.
 //   2. the origin is the broker's      -- `origin` is a parameter here, the
@@ -28,9 +26,9 @@ import type { CapabilityRequest, Pattern, CapabilityKind } from '../../contracts
  * Asks a person whether `origin` may hold `capability` over `patterns` --
  * ALREADY NARROWED to what the manifest declares (decideGrantRequest ran
  * first, in `requestGrant` below, before this is ever called) -- never the
- * app's raw, unchecked request. This is the ONLY seam item 4.2's real
- * prompt (breadth visible, a rendered manifest) needs to replace; nothing
- * about `requestGrant`'s own logic changes when it does.
+ * app's raw, unchecked request. It is the ONLY seam the prompt (breadth
+ * visible, a rendered manifest) plugs into; `requestGrant`'s own logic does
+ * not depend on which prompt answers.
  */
 export type ConsentPrompt = (origin: string, capability: CapabilityKind, patterns: readonly Pattern[], caller?: DialogCaller, abandoned?: AbortSignal) => Promise<boolean>
 

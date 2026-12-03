@@ -1,5 +1,5 @@
-// Developer-only grant path (.claude/unattended-build-queue.md item
-// 0.3). Reachable ONLY from Node code already running inside this process --
+// Developer-only grant path, how the e2e suite grants a capability.
+// Reachable ONLY from Node code already running inside this process --
 // e.g. Playwright's ElectronApplication.evaluate(), which the e2e suite uses
 // instead of calling the broker's own grant()/registerApp() directly from
 // test code. NEVER wired to window.orivon, IPC or any renderer-reachable

@@ -1,11 +1,8 @@
 // Unit coverage for launch-electron.mjs's teardown machinery -- the
 // process-tree kill, the userDataDir removal, and the survivor check --
 // written so every one of these can be proven WITHOUT a real Electron
-// launch. That split matters here specifically: this lane
-// (stream/test-01-launch-hygiene) does not hold the conductor's Electron
-// launch token, and launching Electron incorrectly from a lane that is
-// fixing launch-hygiene bugs is exactly how the owner's machine gets a new
-// orphan (.claude/unattended-run-protocol.md).
+// launch: a launch-hygiene test that launched Electron itself could leave
+// the very orphan process it exists to prevent.
 //
 // Every test below spawns ordinary `node` child processes -- never
 // `electron` -- to exercise collectProcessTree/killProcessTree's generic

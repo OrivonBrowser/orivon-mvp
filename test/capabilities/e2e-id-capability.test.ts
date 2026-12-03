@@ -1,4 +1,4 @@
-// The end-to-end test for orivon.id.publicKey/sign (queue item 2.5), same
+// The end-to-end test for orivon.id.publicKey/sign, same
 // two-phase shape as ./e2e-capability-boundary.test.ts and for the same
 // reason -- see that file's own header before changing this one's shape.
 //
@@ -19,12 +19,11 @@
 // publicKey/sign work under it, that a different (ungranted) curve is still
 // denied, and that revoking the grant denies a subsequent call.
 //
-// UPDATED (.claude/unattended-build-queue.md item 0.3): the grant
-// itself now goes through src/main/dev-grant.ts's hook rather than this file
-// calling broker.registerApp()/grant() directly. revoke() and app.grants()
+// The grant goes through src/main/dev/dev-grant.ts's hook, never a direct
+// broker.registerApp()/grant() call from this file. revoke() and app.grants()
 // below stay direct broker calls -- neither has a page-facing equivalent (a
-// page must never revoke its own grant), so there is no "test-only API"
-// question for them to raise the way there was for the grant itself.
+// page must never revoke its own grant), so neither stands in for a
+// production entry point the way a test-made grant would.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts
@@ -85,7 +84,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await killChild(staticServer)
-  // The suite's own self-check (unattended-run-protocol.md): after Phase
+  // The suite's own self-check: after Phase
   // 1's own app has torn itself down, nothing this file launched may still
   // be a live Electron process.
   expect(await assertNoElectronSurvivors()).toEqual([])

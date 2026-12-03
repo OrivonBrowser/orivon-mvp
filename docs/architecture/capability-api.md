@@ -568,11 +568,10 @@ confirmed rather than assumed:
   That rewriting has to happen somewhere trusted; it does not need a new grantable capability
   to do it, because the trust boundary it needs already exists at `net.connectSecure`, where an
   HTTP/1.1 client built over that byte-oriented socket can set any header on the request it
-  constructs, the same way `orivon-node-shim`'s `http`/`https` modules will (Phase 3.3,
-  `.claude/unattended-build-queue.md`).
+  constructs, the same way the shim's `http`/`https` modules do.
 - Routing the page's global `fetch` to that HTTP client for granted hosts, and reconstructing
-  a `Response` from what comes back, is `orivon-node-shim`/the compatibility layer's job
-  (Phase 3.4), the same "bytes and streams underneath, familiar shapes one layer up" split
+  a `Response` from what comes back, is the compatibility layer's job (the routed `fetch`),
+  the same "bytes and streams underneath, familiar shapes one layer up" split
   ADR-0008 already draws for `net` and `fs`. Nothing about *routing* `fetch` or *choosing a
   header* needs the broker to know what HTTP is; it only needs to hand back a plaintext
   duplex for a hostname it has already verified, which `connectSecure` already does.

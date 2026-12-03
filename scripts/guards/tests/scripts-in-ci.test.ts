@@ -4,10 +4,8 @@ import { join } from 'node:path'
 
 /**
  * Every `check:*` script in package.json must be invoked somewhere in
- * .github/workflows/ci.yml -- a guard nobody runs protects nothing. This
- * lane (F4) exists because check:dev-grant-absent was exactly that: written,
- * passing by hand, and never wired in. See
- * .claude/unattended-build-queue.md item 0.3.
+ * .github/workflows/ci.yml -- a guard nobody runs protects nothing, and a
+ * guard can be written and pass by hand while CI never calls it.
  *
  * Deliberately a vitest test, not an eighth check:* script: `npm test` is
  * already unconditional in ci.yml's `check` job, so this guard cannot itself

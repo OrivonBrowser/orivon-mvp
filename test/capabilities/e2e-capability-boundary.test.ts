@@ -19,7 +19,7 @@
 //
 // NOT a bare `electron-vite build` -- that omits ORIVON_ENABLE_DEV_GRANT=1,
 // so Phase 2's dev-grant hook (below) would be absent and it would fail
-// immediately, by design (.claude/unattended-build-queue.md item 0.3).
+// immediately, by design: only the e2e build carries that hook.
 //
 // THE GAP THIS TEST WORKS AROUND, READ BEFORE CHANGING THE SHAPE OF THIS
 // FILE. docs/development/testing.md's ideal end-to-end test drives the
@@ -50,17 +50,15 @@
 // a permission-prompt UI a person actually approved -- is still build step
 // 4's job, not this file's.
 //
-// UPDATED (.claude/unattended-build-queue.md item 0.3): Phase 2 used
-// to build its own, separate Broker instance and call its registerApp()/
-// grant() directly from test code, disconnected from the real launched
-// shell -- so it proved the broker's OWN logic under a grant, but never
-// that a grant issued anywhere reaches the real IPC pipe Phase 1 exercises.
-// It now grants through src/main/dev-grant.ts's developer-only hook instead
-// -- reachable only via Playwright's ElectronApplication.evaluate(), never
+// HOW PHASE 2 GRANTS. Through src/main/dev/dev-grant.ts's developer-only
+// hook, never a separate Broker instance of its own: a grant on a broker
+// disconnected from the launched shell would prove the broker's OWN logic,
+// never that a grant reaches the real IPC pipe Phase 1 exercises. The hook
+// is reachable only via Playwright's ElectronApplication.evaluate(), never
 // via window.orivon or any renderer-facing surface, and absent entirely
 // from an ordinary build (scripts/guards/dev-grant-absent.mjs) -- against
 // the SAME broker instance the real shell's real IPC is wired to. What
-// Phase 2 now proves: a real page's window.orivon.net.connect, over the
+// Phase 2 proves: a real page's window.orivon.net.connect, over the
 // real IPC pipe Phase 1 shows correctly denies without one, completes a
 // real granted round trip once that same pipe's broker holds a grant, and
 // still denies a connection outside it.
@@ -171,7 +169,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await Promise.all([killChild(echoServer), killChild(staticServer)])
-  // The suite's own self-check (unattended-run-protocol.md): after every
+  // The suite's own self-check: after every
   // `it` above has torn its own app down, nothing this file launched may
   // still be a live Electron process.
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -422,11 +420,11 @@ it('Phase 2: a real grant, issued through the dev-only path rather than test cod
   await runPhase('Phase 2', async (check) => {
     // ---- a real grant, on the SAME broker the real IPC pipe is wired to
     // Fetches and parses the fixture's real manifest exactly as its own page
-    // does, then grants it via src/main/dev-grant.ts's hook -- invoked
+    // does, then grants it via src/main/dev/dev-grant.ts's hook -- invoked
     // through Playwright's ElectronApplication.evaluate(), which runs
     // inside THIS launched app's own main process, never via IPC or
-    // window.orivon. This is queue item 0.3's replacement for this test
-    // calling broker.registerApp()/grant() itself: the grant lands on the
+    // window.orivon, and never this test calling
+    // broker.registerApp()/grant() itself: the grant lands on the
     // actual running broker, so everything after it goes over the real IPC
     // pipe Phase 1 shows correctly denies without one, not a second,
     // disconnected Broker instance. Independent of Phase 1's own app -- see
