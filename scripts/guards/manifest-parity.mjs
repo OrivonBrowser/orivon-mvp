@@ -31,12 +31,13 @@ const EMBED_CONTRACT_FILE = 'src/contracts/embed.ts'
 const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
 const ACCOUNT_DESCRIPTORS_CONTRACT_FILE = 'src/contracts/account-descriptors.ts'
 const INTEGRATION_PROTOCOLS_CONTRACT_FILE = 'src/contracts/integration-protocols.ts'
+const INTEGRATION_SEARCH_CONTRACT_FILE = 'src/contracts/integration-search.ts'
 const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
 const PRESENCE_LOADER_FILE = 'src/loader/manifest/presence-capabilities.ts'
 
 /**
- * The integration interfaces, each with the loader array that must list its keys. Those of the Account document and of the
- * protocol type are in their own contract files, named in `contractFile`.
+ * The integration interfaces, each with the loader array that must list its keys. Those of the Account document, of the
+ * protocol type and of the search type are in their own contract files, named in `contractFile`.
  */
 const INTEGRATION_INTERFACES = {
   IntegrationBase: { arrayName: 'INTEGRATION_BASE_KEYS' },
@@ -60,7 +61,7 @@ const INTEGRATION_INTERFACES = {
   StandardIntegration: { arrayName: 'STANDARD_INTEGRATION_KEYS' },
   CatalogueIntegration: { arrayName: 'CATALOGUE_INTEGRATION_KEYS' },
   DashboardIntegration: { arrayName: 'DASHBOARD_INTEGRATION_KEYS' },
-  SearchIntegration: { arrayName: 'SEARCH_INTEGRATION_KEYS' },
+  SearchIntegration: { arrayName: 'SEARCH_INTEGRATION_KEYS', contractFile: INTEGRATION_SEARCH_CONTRACT_FILE },
   LinkSchemeIntegration: { arrayName: 'LINK_SCHEME_INTEGRATION_KEYS' },
   ProtocolIntegration: { arrayName: 'PROTOCOL_INTEGRATION_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE }
 }

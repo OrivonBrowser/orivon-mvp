@@ -8,12 +8,13 @@
 // the person installs it from the site, and the integration's own grants are
 // asked at that moment. An Orivon that predates this file ignores the fields,
 // and one that does not know a `type` skips that entry. The Account document
-// is in ./account-descriptors.ts and the protocol type in
-// ./integration-protocols.ts, which hold the types that grew past this file.
+// is in ./account-descriptors.ts, the protocol type in
+// ./integration-protocols.ts and the search type in ./integration-search.ts, which hold the types that grew past this file.
 
 import type { AccountDescriptor } from './account-descriptors.js'
 import type { HidDeviceFilter } from './devices.js'
 import type { ProtocolIntegration } from './integration-protocols.js'
+import type { SearchIntegration } from './integration-search.js'
 import type { StandardCode } from './standards.js'
 
 /**
@@ -58,6 +59,8 @@ export const INTEGRATION_LIMITS = {
   iconBytes: 65536,
   /** Characters of `IntegrationBase.id`. */
   idLength: 40,
+  /** Characters of `SearchIntegration.keyword`. */
+  keywordLength: 20,
   /** Characters of `IntegrationBase.name`. */
   nameLength: 60,
   /** Codes in `Manifest.standards`. */
@@ -421,15 +424,6 @@ export interface CatalogueIntegration extends IntegrationBase {
 /** The new-tab page. Widgets are `Manifest.widgets`, not a type. */
 export interface DashboardIntegration extends IntegrationBase {
   readonly type: 'dashboard'
-}
-
-/** An engine for the address bar. */
-export interface SearchIntegration extends IntegrationBase {
-  readonly type: 'search'
-  /** The address a search goes to, with the query where `%s` stands. */
-  readonly url: string
-  /** The address that returns suggestions for a query typed so far. */
-  readonly suggest?: string
 }
 
 /** Opens links of the schemes it lists (`magnet`, `nostr`). */

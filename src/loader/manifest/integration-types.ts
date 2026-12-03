@@ -2,14 +2,16 @@
 // and checked. `integrations.ts` owns the key lists the parity guard reads, the common members
 // and the Account type; this file holds the other seventeen, each returning only its own members.
 
+import { INTEGRATION_LIMITS, SEARCH_KEYWORD_PATTERN } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { LIBRARY_ID_PATTERN } from '../../integrations/library-ref.js'
 import { LOADING_DETAIL_LIMIT, LOADING_TITLE_LIMIT, SCHEME } from '../../protocols/protocol.js'
+import { isFixedReservedScheme } from '../../protocols/reserved-names.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { validateSchemeName } from './capabilities.js'
 import { address, bundlePath, checkStandardCode, compact, httpsUrl, optionalText, present, requiredText, sha256, skip, standardCode, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
-import { describeValue, extraKey, isRecord, reject } from './manifest.js'
+import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isRecord, reject } from './manifest.js'
 import { readNameCallContracts } from './name-call-contracts.js'
 
 /** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
@@ -41,10 +43,57 @@ function libraryId (raw: Fields, path: string): string {
   return value
 }
 
+/** The longest address a search may go to; `isValidSearchTemplate` holds the person's own engines to the same length. */
+const MAX_SEARCH_URL = 2048
+
+/**
+ * Why `value` is not an address a search can be made with, or null when it is (the rule `SearchIntegration.url` states): the
+ * query where `%s` stands exactly once and never in the authority, no credentials, nothing a person cannot see, and a scheme of
+ * `https` or of the address grammar that the browser does not keep for itself.
+ */
+function searchUrlRejection (value: string): string | null {
+  if (value.length === 0 || value.length > MAX_SEARCH_URL) return `must be 1 to ${String(MAX_SEARCH_URL)} characters`
+  if (UNSAFE_TEXT_CHARS.test(value) || /\s/.test(value)) return 'must not contain whitespace or an unsafe character (a control code, bidi override or zero-width character)'
+  const schemeEnd = value.indexOf('://')
+  const scheme = schemeEnd === -1 ? '' : value.slice(0, schemeEnd)
+  if (scheme !== 'https' && (!SCHEME.test(scheme) || isFixedReservedScheme(scheme))) return 'must start with https:// or with the lower-case scheme of an address Orivon opens, which is not one the browser keeps for itself'
+  if (value.split('%s').length !== 2) return 'must carry the query exactly once, as %s'
+  const authority = value.slice(schemeEnd + 3).split(/[/?#]/, 1)[0] ?? ''
+  if (authority.includes('%s')) return 'must not carry the query in the host: a typed search must never choose which server is contacted'
+  if (authority.includes('@')) return 'must not carry a user name or password'
+  try {
+    if (new URL(value.replace('%s', 'x')).hostname === '') return 'must name a host'
+  } catch {
+    return 'is not an absolute URL'
+  }
+  return null
+}
+
 function searchUrl (raw: Fields, path: string): string {
-  const url = httpsUrl(raw, path, 'url', true) as string
-  if (url.split('%s').length !== 2) reject(`${path}.url must carry the query exactly once, as %s: ${describeValue(url)}`)
-  return url
+  const value = present(raw, 'url')
+  if (value === undefined) reject(`${path}.url is required`)
+  if (typeof value !== 'string') reject(`${path}.url must be a string, got ${describeValue(value)}`)
+  const problem = searchUrlRejection(value)
+  if (problem !== null) reject(`${path}.url ${problem}: ${describeValue(value)}`)
+  return value
+}
+
+/** The word typed before a query, or undefined when absent. One outside the grammar is a member this build does not read, so its entry is skipped. */
+function searchKeyword (raw: Fields, path: string): string | undefined {
+  const value = present(raw, 'keyword')
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.length === 0 || value.length > INTEGRATION_LIMITS.keywordLength || !SEARCH_KEYWORD_PATTERN.test(value)) {
+    skip(`${path}.keyword must be 1-${String(INTEGRATION_LIMITS.keywordLength)} letters, digits, dots, underscores or hyphens, got ${describeValue(value)}`)
+  }
+  return value
+}
+
+/** The address-bar mode, or undefined when absent (the engine serves `web2`). A mode this build does not have skips the entry. */
+function searchMode (raw: Fields, path: string): 'web2' | 'web3' | undefined {
+  const value = present(raw, 'mode')
+  if (value === undefined) return undefined
+  if (value !== 'web2' && value !== 'web3') skip(`${path}.mode must be "web2" or "web3", got ${describeValue(value)}`)
+  return value
 }
 
 /** A scheme becomes a label of the host `<name>.<scheme>.orivon`, so it is stricter than the RFC 3986 grammar a link scheme follows. */
@@ -112,7 +161,7 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   standard: (raw, path) => ({ code: standardCode(raw, path, 'code', true), module: bundlePath(raw, path, 'module', true), hash: sha256(raw, path, 'hash', true) }),
   catalogue: (raw, path) => ({ feed: address(raw, path, 'feed') }),
   dashboard: () => ({}),
-  search: (raw, path) => compact({ url: searchUrl(raw, path), suggest: httpsUrl(raw, path, 'suggest') }),
+  search: (raw, path) => compact({ url: searchUrl(raw, path), suggest: httpsUrl(raw, path, 'suggest'), keyword: searchKeyword(raw, path), mode: searchMode(raw, path) }),
   'link-scheme': (raw, path) => ({ schemes: stringList(raw, path, 'schemes', (scheme, at) => { validateSchemeName(scheme, at) }, true) }),
   // The page the person asks the agent through: every agent has one, so a manifest without it is refused rather than installed unopenable.
   'ai-agent': (raw, path) => {

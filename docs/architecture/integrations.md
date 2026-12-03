@@ -6,8 +6,9 @@ installs. A site names the integrations it carries in its manifest, so the brows
 and a person can add them with one click.
 
 The types are defined in [`src/contracts/integrations.ts`](../../src/contracts/integrations.ts), with the Account
-document in [`account-descriptors.ts`](../../src/contracts/account-descriptors.ts) and the protocol type in
-[`integration-protocols.ts`](../../src/contracts/integration-protocols.ts); the
+document in [`account-descriptors.ts`](../../src/contracts/account-descriptors.ts), the protocol type in
+[`integration-protocols.ts`](../../src/contracts/integration-protocols.ts) and the search type in
+[`integration-search.ts`](../../src/contracts/integration-search.ts); the
 manifest fields that carry them are in [`src/contracts/manifest.ts`](../../src/contracts/manifest.ts).
 Those files transcribe this page; where they disagree, this page wins ([`src/contracts/README.md`](../../src/contracts/README.md), section Source of truth).
 
@@ -90,13 +91,23 @@ lower-case hexadecimal digits.
 | `standard` | The definition of one standard code | `code`, `module`, `hash` | `data` |
 | `catalogue` | Browser-wide suggestions from a content-addressed feed ([catalogue-feed.md](catalogue-feed.md)) | `feed` (`ipfs://<cid>`) | `data` |
 | `dashboard` | The new-tab page | none | `page` |
-| `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
+| `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?`, `keyword?`, `mode?` | `data` |
 | `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
 | `ai-agent` | The assistant: turns what the person says into calls to standard codes, and has no network of its own | none | `page` |
 | `protocol` | The pages of the address schemes it lists, such as `web3://`, answered over `PROTOCOL_0_1` | `schemes`, `followsNames?`, `loadingScreen?`, `net?` | `page` |
 
 The defaults are provisional until the install step reads them; what would settle them is the first
 integration of each type installed from a real site.
+
+A `search` declaration's `url` carries the query as `%s` exactly once and never in the host (a typed query must not choose which
+server is contacted), carries no user name or password, is at most 2048 characters, and has a scheme that is `https` or one of the
+address grammar (lower-case letters and digits) that the browser, Chromium and IANA's permanent list do not keep for themselves:
+an `ipfs://` template passes, `http://` and `orivon://` do not. A `url` that breaks the rule refuses the manifest. `keyword?` is
+what the person types before a query to search with the engine, 1 to 20 letters, digits, dots, underscores or hyphens (the grammar
+of the keyword of the person's own engines); `mode?` is `web2` or `web3`, and `web2` when left out. A keyword or a mode outside
+those skips the entry and is listed, as an unknown member of another type does. The loader reads and keeps both members. The engine
+list does not use them yet, and the install check below takes an `https` address (or `http` on this computer), so a declaration that names another scheme
+is read and then refused at install (section Install checks).
 
 An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`, `scheme`,
 `capabilities`), `key` (`keyList`, `held` as `here`, `device` or `elsewhere`, and `transport` when
@@ -1197,7 +1208,7 @@ on the Electron shell.
 
 | Part | Where |
 |---|---|
-| The types and their bounds | `src/contracts/integrations.ts`; the Account document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts` |
+| The types and their bounds | `src/contracts/integrations.ts`; the Account document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts`; the search type and its keyword grammar in `integration-search.ts` |
 | The manifest fields | `src/contracts/manifest.ts` (`integrations`, `package`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
 | The loader | `src/loader/manifest/integrations.ts`, `package-info.ts`, `standards.ts` and `widgets.ts` validate those fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |

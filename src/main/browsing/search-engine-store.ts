@@ -6,7 +6,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { writeFileAtomicAsync } from '../../broker/adapters/atomic-write.js'
 import { DebouncedWriter } from '../storage/debounced-writer.js'
-import { checkDraft, isKeywordText, MAX_ENGINES } from './search-engine-rules.js'
+import { checkDraft, isKeywordText, MAX_ENGINES, MAX_KEYWORD_LENGTH } from './search-engine-rules.js'
 import type { EngineDraft, EngineField, EngineReason } from './search-engine-rules.js'
 import { SEARCH_ENGINES, isValidSearchTemplate, web2Engines } from './search-engines.js'
 import type { EngineView } from './search-resolve.js'
@@ -186,7 +186,7 @@ function readEngine (entry: unknown): StoredEngine | null {
   if (!isRecord(entry)) return null
   const { id, name, keyword, template } = entry
   if (typeof id !== 'string' || id === '' || id.length > 64 || typeof name !== 'string' || name.trim() === '' || name.length > 60) return null
-  if (typeof keyword !== 'string' || keyword.length > 20 || !isKeywordText(keyword)) return null
+  if (typeof keyword !== 'string' || keyword.length > MAX_KEYWORD_LENGTH || !isKeywordText(keyword)) return null
   if (typeof template !== 'string' || !isValidSearchTemplate(template)) return null
   return { id, name, keyword, template }
 }

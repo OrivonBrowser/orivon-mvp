@@ -5,6 +5,7 @@
 - **Type:** product / architecture
 - **Decided by:** owner (search is an integration type, and today's engines register as built-ins); AI recommendation for the mapping between the registry's one default and Settings' one engine per mode, which is *provisional*
 - **Builds on:** [ADR-TBD](ADR-TBD-integration-grant-and-per-profile-registry.md) (one registry per profile; search is an additive type that keeps one default)
+- **Amended by:** [ADR-TBD](ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md) (a declaration may carry a keyword and a mode, and an address on a scheme other than `https`)
 
 ## Decision
 
