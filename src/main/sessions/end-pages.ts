@@ -8,6 +8,7 @@
 import type { WebContents } from 'electron'
 import { isCarryPageUrl } from '../../loader/electron/carry-page.js'
 import { markEndedOnPurpose, takeEndedOnPurpose } from '../diagnostics/crash-lookup.js'
+import { isDashboardSessionFor } from '../newtab/dashboard-sessions.js'
 import { pagesInProcesses, pagesOfOrigin, processOf } from '../app-setup/pages-of-origin.js'
 import { reloadStalePage } from './stale-pages.js'
 
@@ -187,7 +188,9 @@ async function bounded (work: Promise<unknown>, ms: number): Promise<void> {
  * - a page at an `https:` address of another origin is loaded again, since it did nothing to deserve the end;
  * - any other (`about:blank`, a `blob:` address) is closed: a load of an initial empty document may load nothing, and a load of a
  *   `blob:` address may bring the earlier build's bytes again.
- * The storage carry's hidden page is the shell's own and is not ended. Nor is the page a first visit is sending in: it is on screen, and
+ * The storage carry's hidden page is the shell's own and is not ended. Nor is a page in the session of a dashboard of the origin: the shell
+ * answered its document from the dashboard's own files, so it is neither the website nor the earlier build, and ending its renderer would
+ * lose a dashboard tab for nothing. Nor is the page a first visit is sending in: it is on screen, and
  * the visit loads it itself only after the grants are applied and the host is told, so a renderer ended now would leave it a crashed tab
  * with the sad-tab card for that long; the settling waits for the visit's load instead. Resolves once every renderer is gone (a renderer
  * that does not go within `RENDERER_GONE_MS` is let be), so that nothing is loaded into a page still going.
@@ -197,7 +200,7 @@ async function bounded (work: Promise<unknown>, ms: number): Promise<void> {
  */
 export async function endEarlierPages (origin: string, isEntering: (page: WebContents) => boolean, replaced: string, covering?: (pages: readonly WebContents[]) => () => void): Promise<{ readonly ended: WeakSet<WebContents>, readonly note: string }> {
   const shells = (page: WebContents): boolean => isCarryPageUrl(page.getURL()) || isEntering(page)
-  const ofOrigin = pagesOfOrigin(origin).filter((page) => !shells(page))
+  const ofOrigin = pagesOfOrigin(origin).filter((page) => !shells(page) && !isDashboardSessionFor(page.session, origin))
   const processes = new Set<number>()
   for (const page of ofOrigin) {
     const process = processOf(page)

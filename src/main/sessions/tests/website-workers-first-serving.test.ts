@@ -64,6 +64,7 @@ const { websiteWorkersSubsystem } = await import('../website-workers-subsystem.j
 const { releaseWorkerScripts } = await import('../app-workers.js')
 const { nextTick, resetSettlingForTests, workerAnswersTrusted } = await import('../worker-settle.js')
 const { createSubsystemContext, publishOpenTabs } = await import('../../registry.js')
+const { markDashboardSession } = await import('../../newtab/dashboard-sessions.js')
 seen.tick = nextTick
 
 const APP = 'https://kept.eth'
@@ -216,6 +217,22 @@ describe('the first serving of an installed site where websites run', () => {
     seen.pages = [hidden, other]
     await seen.preparer?.({}, APP, 'verifier')
     expect(seen.ends.map((end) => end.url)).toEqual([`${APP}/other`])
+  })
+
+  it('never ends a page in the session of a dashboard of the origin, whose document the shell answered from the dashboard\'s own files, and ends one in the session of another origin\'s dashboard', async () => {
+    await websiteWorkersSubsystem.afterReady?.(ctx())
+    const ownDashboard = {}
+    markDashboardSession(ownDashboard, APP)
+    const otherDashboard = {}
+    markDashboardSession(otherDashboard, 'https://other.eth')
+    const dashboard = pageAt(`${APP}/home.html`, true, nextTick(), ownDashboard)
+    const website = pageAt(`${APP}/other`)
+    const elsewhere = pageAt(`${APP}/elsewhere`, false, undefined, otherDashboard)
+    seen.pages = [dashboard, website, elsewhere]
+    await seen.preparer?.({}, APP, 'verifier')
+    expect(seen.ends.map((end) => end.url).sort()).toEqual([`${APP}/elsewhere`, `${APP}/other`])
+    expect(dashboard.ending).toBe(false)
+    expect(seen.marks).not.toContain(dashboard.id)
   })
 
   describe('the cover over the tabs it ends', () => {
