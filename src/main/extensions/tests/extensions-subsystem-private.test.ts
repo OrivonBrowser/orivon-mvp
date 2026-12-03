@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// afterReady in a private runtime: the extensions of its own registry (the copy it was given) load, the
+// afterReady and afterWindow in a private runtime: the extensions of its own registry (the copy it was given) load, the
 // Web Store page's APIs are still served (so a store tab never reaches the native ones) with installs
 // refused, every install route refuses, and removing or turning off an extension is refused. The ordinary
 // runtime is the control.
@@ -16,6 +16,7 @@ const installApis = vi.fn()
 let published: any
 let startsNew = false
 const seedBundledExtensions = vi.fn(async () => {})
+const refreshBundledExtensions = vi.fn()
 
 let registryNow: any[] = []
 let listNow: { issued: number, entries: { kind: string, value: string, reason: string }[] } = { issued: 0, entries: [] }
@@ -39,7 +40,7 @@ vi.mock('../registry-runner.js', () => ({
 }))
 vi.mock('../../integrations/revocation-store.js', () => ({ revocationsInForce: () => listNow }))
 vi.mock('../../default-profile/profile-start.js', () => ({ startsFromDefaultProfile: () => startsNew }))
-vi.mock('../seed-bundled.js', () => ({ seedBundledExtensions }))
+vi.mock('../seed-bundled.js', () => ({ seedBundledExtensions, refreshBundledExtensions }))
 vi.mock('../../default-profile/default-profile-dir.js', () => ({ currentDefaultProfileDir: () => '/default-profile' }))
 vi.mock('../../registry.js', () => ({ publishExtensions: (_ctx: unknown, api: unknown) => { published = api } }))
 
@@ -56,6 +57,13 @@ function ctx (privateSession: boolean): any {
   return { privateSession, app: { getPath: () => profile } }
 }
 
+/** The two hooks in the order a start runs them: the registrations, then the tail that loads the extensions and starts the store. */
+async function start (privateSession: boolean): Promise<void> {
+  const runtime = ctx(privateSession)
+  await extensionsSubsystem.afterReady!(runtime)
+  await extensionsSubsystem.afterWindow!(runtime)
+}
+
 const REFUSED = { installed: false, reason: 'Extensions cannot be added in a private window. Add them in a normal window.' }
 
 beforeEach(() => {
@@ -66,6 +74,7 @@ beforeEach(() => {
   startWebStore.mockClear()
   installApis.mockClear()
   seedBundledExtensions.mockClear()
+  refreshBundledExtensions.mockClear()
   startsNew = false
   published = undefined
   profile = '/profile'
@@ -73,9 +82,9 @@ beforeEach(() => {
 
 afterEach(() => { if (profile !== '/profile') rmSync(profile, { recursive: true, force: true }) })
 
-describe('extensionsSubsystem.afterReady', () => {
+describe('extensionsSubsystem', () => {
   it('in a private runtime loads its own registry, starts the store with installs refused and refuses every install route', async () => {
-    await extensionsSubsystem.afterReady!(ctx(true))
+    await start(true)
     expect(loadExtension).toHaveBeenCalledTimes(1)
     expect(startWebStore).toHaveBeenCalledTimes(1)
     expect((startWebStore.mock.calls[0] as any[])[0].privateSession).toBe(true)
@@ -86,7 +95,7 @@ describe('extensionsSubsystem.afterReady', () => {
   })
 
   it('refuses to remove or turn off an extension in a private runtime', async () => {
-    await extensionsSubsystem.afterReady!(ctx(true))
+    await start(true)
     await expect(published.uninstall('a'.repeat(32))).rejects.toThrow('changed in a normal window')
     await expect(published.setEnabled('a'.repeat(32), false)).rejects.toThrow('changed in a normal window')
   })
@@ -97,7 +106,7 @@ describe('extensionsSubsystem.afterReady', () => {
     const file = join(profile, 'extensions', 'prefs.json')
     const before = JSON.stringify({ version: 1, extensions: { x: { pinned: true, privateWindows: true } } })
     writeFileSync(file, before)
-    await extensionsSubsystem.afterReady!(ctx(true))
+    await start(true)
     expect(installApis).toHaveBeenCalledTimes(1)
     const prefs = installApis.mock.calls[0]![0].prefs
     expect(prefs.get('x').pinned).toBe(true)
@@ -108,7 +117,7 @@ describe('extensionsSubsystem.afterReady', () => {
   })
 
   it('in an ordinary runtime loads the enabled extensions and starts the Web Store', async () => {
-    await extensionsSubsystem.afterReady!(ctx(false))
+    await start(false)
     expect(loadExtension).toHaveBeenCalledTimes(1)
     expect(startWebStore).toHaveBeenCalledTimes(1)
     expect(installApis).toHaveBeenCalledTimes(1)
@@ -116,19 +125,19 @@ describe('extensionsSubsystem.afterReady', () => {
 
   it('seeds the bundled extensions into an ordinary profile that starts from the default profile, and into no other', async () => {
     startsNew = true
-    await extensionsSubsystem.afterReady!(ctx(false))
+    await start(false)
     expect(seedBundledExtensions).toHaveBeenCalledTimes(1)
     expect(seedBundledExtensions.mock.calls[0]).toEqual([expect.objectContaining({ userDataPath: '/profile' }), '/default-profile'])
 
     seedBundledExtensions.mockClear()
     startsNew = false
-    await extensionsSubsystem.afterReady!(ctx(false))
+    await start(false)
     expect(seedBundledExtensions).not.toHaveBeenCalled()
   })
 
   it('seeds nothing in a private runtime', async () => {
     startsNew = true
-    await extensionsSubsystem.afterReady!(ctx(true))
+    await start(true)
     expect(seedBundledExtensions).not.toHaveBeenCalled()
   })
 
@@ -139,7 +148,7 @@ describe('extensionsSubsystem.afterReady', () => {
     })
 
     it('is never loaded, and is switched off in the registry so it stays off at the next start', async () => {
-      await extensionsSubsystem.afterReady!(ctx(false))
+      await start(false)
       expect(loadExtension).toHaveBeenCalledTimes(1)
       expect(loadExtension).toHaveBeenCalledWith('/slot/1', { allowFileAccess: false })
       expect(registryNow.map((entry) => [entry.id, entry.enabled])).toEqual([[PLAIN.id, true], [CARRIED.id, false]])
@@ -147,13 +156,13 @@ describe('extensionsSubsystem.afterReady', () => {
     })
 
     it('is left out in a private runtime as well, from the copy of the list the profile kept', async () => {
-      await extensionsSubsystem.afterReady!(ctx(true))
+      await start(true)
       expect(loadExtension).toHaveBeenCalledTimes(1)
       expect(registryNow.find((entry) => entry.id === CARRIED.id)?.enabled).toBe(false)
     })
 
     it('cannot be switched on while the list names it, and the page is told why', async () => {
-      await extensionsSubsystem.afterReady!(ctx(false))
+      await start(false)
       await expect(published.setEnabled(CARRIED.id, true)).rejects.toThrow('It reads every page.')
       expect(registryNow.find((entry) => entry.id === CARRIED.id)?.enabled).toBe(false)
       expect(published.revocationOf(CARRIED)).toBe('It reads every page.')
@@ -165,11 +174,21 @@ describe('extensionsSubsystem.afterReady', () => {
       listNow = { issued: 0, entries: [] }
       const running = ctx(false)
       await extensionsSubsystem.afterReady!(running)
+      await extensionsSubsystem.afterWindow!(running)
       expect(registryNow.map((entry) => entry.enabled)).toEqual([true, true])
       running.integrations = { revocationFor: (subject: { hashes: string[] }) => subject.hashes.includes(FILE_HASH) ? 'It reads every page.' : undefined }
       expect(await published.turnOffRevoked()).toEqual([CARRIED.id])
       expect(registryNow.map((entry) => entry.enabled)).toEqual([true, false])
       await expect(published.setEnabled(CARRIED.id, true)).rejects.toThrow('It reads every page.')
     })
+  })
+
+  it('brings the bundled extensions up to date before anything loads, in a private runtime too: a peer of a package that mounts itself anew runs from another folder than the window that copied its registry', async () => {
+    await start(false)
+    expect(refreshBundledExtensions).toHaveBeenCalledWith('/profile', '/default-profile')
+
+    refreshBundledExtensions.mockClear()
+    await start(true)
+    expect(refreshBundledExtensions).toHaveBeenCalledWith('/profile', '/default-profile')
   })
 })

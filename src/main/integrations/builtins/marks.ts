@@ -25,6 +25,7 @@ const MARK_OF_ROW: Readonly<Record<string, string>> = {
   'builtin:boltz-swap': 'boltz',
   'builtin:uniswap': 'uniswap',
   'builtin:ens': 'ens',
+  'builtin:og': ORIVON,
   'builtin:nym': 'nym',
   'builtin:ublock': 'ublock',
   'builtin:search-web3-explore': 'explore',

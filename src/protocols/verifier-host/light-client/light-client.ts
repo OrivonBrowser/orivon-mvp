@@ -24,6 +24,7 @@ import { pinnedReads } from './pinned-reads.js'
 import { failoverRpc } from './rpc-failover.js'
 import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD, askServersForFeeHistory, askServersForLogs } from './server-ask.js'
 import { SEND_METHOD, createSingleSend } from './single-send.js'
+import { serverReads } from './server-reads.js'
 import { BLOCK_ROOT_PATTERN } from '../protocol.js'
 import type { FromHost, LightClientConfig, LightClientState, TunnelRoute } from '../protocol.js'
 import type { LightClient } from '../service.js'
@@ -435,6 +436,8 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   return {
     status: () => state,
     stop,
+    // Through the lane's own failover, as a request of Helios's goes: the servers now in use, which a start that finds one on another chain changes.
+    serverReads: serverReads(() => lane.viaExecution, names.execution, clean),
     provider: {
       request: async (args) => {
         if (stopped) throw new ResolutionError('unavailable', 'the light client has stopped')

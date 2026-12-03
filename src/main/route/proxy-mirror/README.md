@@ -20,6 +20,7 @@ A session that follows the system takes the copy through the route controller's 
 | `read-wpad-dns.ts` | The search domains of `resolv.conf`, of `LOCALDOMAIN` and of the default resolver in `scutil --dns` | Durable: pure |
 | `wpad-candidates.ts` | The addresses of a search, in Chromium's order: what DHCP gave (`http:` only), then `http://wpad.<domain>/wpad.dat` for each domain, with the parents Windows adds, short of a public suffix; at most eight | Durable: pure |
 | `discovered-script.ts` | The search itself and its schedule: each address fetched in turn through the call it is handed, the first that loads and is a script held for the mirror to compose like any other, a host the router sends anywhere but to the computer's resolver never asked about | Durable: pure over the calls it is handed |
+| `early-read.ts` | Picks the settings reader and starts it before the browser is ready | Tied to the operating system: it starts a program |
 | `mirrored-config.ts` | The config for manual settings (the system's rules and exceptions, then `*.suffix` for every routed suffix) and for a script (its wrapped text as a `data:` address) | Durable: pure |
 | `pac-wrapper.ts` | The system's proxy script made into a script of Orivon's own that answers the name test's answer (the front, or `DIRECT` for every routed name) before the system's text runs, and runs that text where it cannot reach what decides it | Durable: pure text, which Chromium's PAC context runs |
 | `name-script.ts` | The one script the sessions that follow the computer take where the name front listens: a host on the integration path answers the front, a name of a developer run answers `DIRECT`, ahead of it, for the launch's own clause to carry, and every other host the computer's own answer: none, a manual proxy translated rule by rule, or the system's script wrapped; the composer caches by its inputs | Durable: pure text, which Chromium's PAC context runs |
@@ -35,8 +36,8 @@ A session that follows the system takes the copy through the route controller's 
 | `bridge-mode.ts` | When the bridge carries a setting the pass would leave to the system (`bridgeCarries`), and the config that points a session at it (`bridgeConfigFor`: `fixed_servers` to the bridge's loopback port, with `<-loopback>` and the names a launch maps to a non-public address as the bypass) | Durable: pure |
 | `sign-in-blocks.ts` | The settings a proxy's sign-in blocked the bridge for, each for ten minutes (for good when the proxy's challenge was NTLM or Negotiate), and a count of the blocks that lapsed, which the pass reads as an input so that a retry starts a decision | Durable: pure over a clock |
 
-**What it depends on.** [`../system-follow.ts`](../system-follow.ts) (the config's type), [`../within.ts`](../within.ts), [`../name-relay/quiet-session.ts`](../name-relay/quiet-session.ts) (the spell checker taken off the session that fetches a script), and
-[`../../../protocols/builtin.ts`](../../../protocols/builtin.ts) (which suffixes the verifier serves). `run-readers.ts` uses `node:child_process` and `node:path`, and `read-kde-files.ts` `node:fs/promises` (which `discovery-sources.ts` uses to read `resolv.conf`).
+**What it depends on.** [`../system-follow.ts`](../system-follow.ts) (the config's type), [`../within.ts`](../within.ts), [`../name-relay/quiet-session.ts`](../name-relay/quiet-session.ts) (the spell checker taken off the session that fetches a script), [`../../../protocols/builtin.ts`](../../../protocols/builtin.ts) (which suffixes the verifier serves), and
+[`../../launch/launch-context.ts`](../../launch/launch-context.ts) (the command line). `run-readers.ts` uses `node:child_process` and `node:path`, and `read-kde-files.ts` `node:fs/promises` (which `discovery-sources.ts` uses to read `resolv.conf`).
 
 **What it must never import.** An Electron value (a type is fine): `../route-subsystem.ts` supplies the sessions. Nothing here calls `setProxy` on a
 session that carries traffic, and the one thing that makes a request is `pac-fetch.ts`, to the address of the script the system names or one a search for it names (`discovered-script.ts`); the sessions
@@ -215,9 +216,7 @@ takes too long or cannot start is `unreadable` whichever it was, and the canary 
 processes at once (about 26 ms of wall time and 14 ms of CPU each on a GitHub Windows runner), and the 30-second reads with the 2-second question
 cost 0.6% of one core in all of Orivon's processes together over twenty minutes.
 
-**An unchanged read does nothing.** The settings and Chromium's two base answers are compared with the last pass; only a difference, or a
-state that is not settled (`unreadable`, `disagrees`), runs the check again. The 2-second question is asked in process of the session
-that only follows the system: it costs no process and no network for fixed rules.
+**When a read starts, and an unchanged one:** [`DESIGN.md`](DESIGN.md).
 
 **Each KDE rule is what Chromium's `kioslaverc` reader makes of the key, measured.** Chromium reads `$HOME/.config/kioslaverc` for KDE 5 and 6,
 the `XDG_CONFIG_DIRS` below it, and `$KDEHOME/share/config` alone when `KDEHOME` is set; it never looks at `XDG_CONFIG_HOME`, though KDE

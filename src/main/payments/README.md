@@ -66,6 +66,7 @@ executors of the direct transfer, of the Boltz swap, of THORChain and of Uniswap
 | `compat-webln.ts` | `createWeblnCompat`: `window.webln.sendPayment` read as a payment: the invoice decoded and checked here (network, amount in whole satoshis, time left for a lockup to confirm), the ask built from the invoice's own amount, the gate entered through `beginInternal`, and the preimage checked against the invoice's payment hash before the page is told |
 | `pay-link.ts` | `createLinkPayer`: a payment that main builds for a `bitcoin:` link, shown in the same sheet as a page's `orivon.pay`, with no page waiting on the answer |
 | `install-pay.ts` | `installPay`: wires the gate to the shell's tabs, the pop-up blocker's record of the person's input, the trust the tab's window reads and the question panel, and publishes `ctx.payHost` |
+| `install-wallet-payments.ts` | `installWalletPayments`, which `index.ts` calls once the windows exist: the wallet's codes, the payments' environment, and the gate and sheet a `bitcoin:` link and `window.webln` pay through |
 | `leg-scores.ts` | `createLegScores`: each leg's Web3 Score from the contracts its signatures are for, and the route's weakest-leg score; `legSubject`, `legSubjects` |
 | `channel-facilitators.ts` | `createChannelFacilitators`: a facilitator for each installed payment row (never a built-in one) while the browser can check a receipt, the assets a row can start a route from, and the steps and status the executor asks for |
 | `facilitator-channel.ts` | `createChannelFacilitator`: the quote carries a pair and an amount, `prepare` the destination and refund address, and every answer is read as untrusted; a refused answer strikes the integration with fixed words |
@@ -378,7 +379,7 @@ on only `MEMPOOL_GIVE_UP_MS` after the later of the last send recorded and the l
 confirmations included), never in a step that sent or whose resend timed out. While sends keep timing out the leg waits with no bound of its own: with a
 deadline, abandon ends it a grace after the last send recorded; without one it waits until a send is answered.
 
-**A log line never names what could trace the person to a payment.** The report that orivon://report sends carries the log, so a line about a send or a swap names it by a number of the launch (`send #1`, `swap #2`, from `executors/log-labels.ts`; one swap has one number in every line) and by the payment's id (`executors/payment-scope.ts`), which also tells one launch's lines from another's, never by a transaction id, a swap's id or address, a Bitcoin address or an amount.
+**A log line never names what could trace the person to a payment**: a send or a swap is a number of the launch, never an address or an amount ([`DESIGN.md`](DESIGN.md)).
 
 **A payment in progress.** `runner.ts` keeps a payment's state in `in-progress.json` before the step the state describes, with the signed bytes
 of a leg in the same write that moves it to `broadcast`, so after a crash a leg is either sent again from the held bytes or asked for a signature

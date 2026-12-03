@@ -6,6 +6,10 @@ vi.mock('../../local-files/file-fuse.js', () => ({ knownFileProtocolFuse: () => 
 
 import { setCrashLookups } from '../../diagnostics/crash-lookup.js'
 import { OFFER_SHOWN_MS, restoreOverlayFor } from '../restore-overlay.js'
+import { openWebContent } from '../web-ready.js'
+
+// Web pages may load: restore-overlay-web-ready.test.ts is the one that holds the gate shut.
+openWebContent()
 
 const window = (url: string): SavedWindow => ({ bounds: { x: 10, y: 10, width: 800, height: 600 }, maximized: false, active: 0, tabs: [{ url, title: '', pinned: false }] })
 const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 } }
@@ -77,6 +81,13 @@ describe('the restore overlay', () => {
     expect(handler.show?.({ restore: false, report: true })).toMatchObject({ restore: false, report: true })
     expect(handler.show?.({ restore: true, report: true })).toMatchObject({ restore: true, report: true })
     expect(handler.show?.({ report: 'yes' })).toMatchObject({ restore: true, report: false })
+  })
+
+  it('hands the page the crash\'s reason when it is a string, and none otherwise', () => {
+    const { handler } = setup(previous)
+    expect(handler.show?.({ restore: true, report: true, reason: 'display-lost' })).toMatchObject({ reason: 'display-lost' })
+    expect(handler.show?.({ restore: true, report: true, reason: 7 })).not.toHaveProperty('reason')
+    expect(handler.show?.({ restore: true })).not.toHaveProperty('reason')
   })
 
   it('opens the report page at the last run\'s crash on Report, closes, and restores nothing', () => {

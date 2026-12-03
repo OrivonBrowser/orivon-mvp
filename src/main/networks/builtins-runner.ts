@@ -3,6 +3,7 @@
 // `../integrations/builtin-health.ts`'s and `../integrations/seed-builtins.ts`'s.
 
 import { session } from 'electron'
+import { isWebContentReady, webContentReady } from '../startup/web-ready.js'
 import { useEngineSource } from '../browsing/search-engines.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { paymentsFeed } from '../wallet/payments-feed.js'
@@ -26,7 +27,8 @@ const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.li
 
 /**
  * Registers the rows that follow a setting or an extension and publishes the health every row reports. The session's loaded
- * extensions are the truth for what is enabled: an extension loads before the registry file says so. The search engines the
+ * extensions are the truth for what is enabled: an extension loads before the registry file says so. Until the start's tail has
+ * loaded them (the gate on web pages opens after it), one the registry has on counts as on as well. The search engines the
  * address bar offers are the registry's rows from here, and `searchEnginesChanged` is told when those change.
  */
 export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, searchEnginesChanged: () => void): void {
@@ -43,14 +45,20 @@ export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, s
   const loaded = session.defaultSession.extensions
   const extensions = {
     list: () => {
-      const enabled = new Set(loaded.getAllExtensions().map((extension) => extension.id))
-      const known = new Set([...enabled, ...(ctx.extensions?.list() ?? []).map((extension) => extension.id)])
+      const installed = ctx.extensions?.list() ?? []
+      const pending = isWebContentReady() ? [] : installed.filter((extension) => extension.enabled)
+      const enabled = new Set([...loaded.getAllExtensions(), ...pending].map((extension) => extension.id))
+      const known = new Set([...enabled, ...installed.map((extension) => extension.id)])
       return [...known].map((id) => ({ id, enabled: enabled.has(id) }))
     },
     onChange: (listener: () => void) => {
       loaded.on('extension-loaded', listener)
       loaded.on('extension-unloaded', listener)
+      // Once the extensions are loaded, what loaded decides: one that did not reads as off from then.
+      let stopped = false
+      webContentReady().then(() => { if (!stopped) listener() }).catch(() => {})
       return () => {
+        stopped = true
         loaded.removeListener('extension-loaded', listener)
         loaded.removeListener('extension-unloaded', listener)
       }

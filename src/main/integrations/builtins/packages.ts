@@ -59,6 +59,7 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     rows: ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client']
   },
   { name: 'orivon.ethfs', title: 'EthFS', mark: 'ethereum', rows: ['builtin:ethfs', 'builtin:load-ethfs'], protocols: ['ethfs'] },
+  { name: 'orivon.og', title: '.og names', summary: 'Turns .og names, from the Linagee registry, into the records that say where a site is.', mark: 'orivon', rows: ['builtin:og'], protocols: ['og'] },
   { name: 'orivon.thorchain', title: 'THORChain', mark: 'thorchain', rows: ['builtin:thornode', 'builtin:thorchain'] },
   { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz', 'builtin:boltz-swap'] },
   single('builtin:uniswap', 'orivon.uniswap', 'Uniswap'),

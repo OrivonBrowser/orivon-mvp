@@ -13,9 +13,9 @@ describe('the words of the Cached files option of Clear data', () => {
     expect(CACHED_FILES_HELP).toContain('The addresses you made for published sites are not removed.')
   })
 
-  it('keeps what it said before: kept pages and images, the network each .eth name was found on, and all time', () => {
+  it('keeps what it said before: kept pages and images, the network each .eth or .og name was found on, and all time', () => {
     expect(CACHED_FILES_HELP).toContain('Pages and images kept to load sites faster')
-    expect(CACHED_FILES_HELP).toContain('which network each .eth name was last found on')
+    expect(CACHED_FILES_HELP).toContain('which network each .eth or .og name was last found on')
     expect(CACHED_FILES_HELP.endsWith('Always for all time.')).toBe(true)
   })
 
