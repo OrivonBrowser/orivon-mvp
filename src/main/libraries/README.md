@@ -134,7 +134,3 @@ place. A tool outside Orivon that edits one of these files in place would change
 only after its bytes hash to the hash the site declared; a copy found under a hash is served only after the site that
 asks for it has shown, from its own pin, that it ships the same bytes. At a load, a site cannot declare a hash it does not
 carry to find out what this computer holds, and the load takes no longer when the copy is absent.
-
-**A private session reads and writes none of it.** Without a store in the context the loader serves every declared
-module from the site's own file and the install runner keeps nothing, so a private window leaves no trace in the
-profile's libraries and learns nothing of them.

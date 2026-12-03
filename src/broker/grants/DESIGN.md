@@ -10,3 +10,8 @@ matching bundle, the boundary cached serving already relies on.
 the code again for the visit. It is not `declineFor`'s record: that one holds until the visit ends, so a page that asked for a site's own code before the
 person added the integration defining it would never be asked again until a restart. `declineWhileUndefined`'s record is read only while no module defines
 the code, so the next ask after an install is a question.
+
+**`LedgerStorage` is synchronous, unlike `LoaderStorage`, on purpose.** Callers invoke
+`Broker.registerApp` without awaiting it, which is safe only because nothing inside it yields;
+an async write would let the next line run before the write landed.
+`loader/cache/node-storage.ts` uses sync `fs` for tiny files for the same reason.

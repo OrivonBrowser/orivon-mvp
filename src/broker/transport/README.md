@@ -6,7 +6,7 @@ the per-origin rate limiter, and the page's synchronous `fs` channel (`readFileS
 [`ADR-0016`](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)).
 [`dispatch/`](dispatch/) holds `dispatch()`'s per-capability switch cases; [`relay/`](relay/)
 holds the byte path: the credit-window pumps, the sinks, the port registry and the per-kind
-relays that wire a pump and a sink to a delivered port.
+relays that wire a pump and a sink to a delivered port. [`pending-dials.ts`](pending-dials.ts) is the table of dials still being made, which `net.cancel` withdraws from (`ADR-0071`).
 
 **What it depends on.** `electron`, [`../index.ts`](../index.ts), [`../handles/`](../handles/),
 [`../adapters/`](../adapters/), [`../grants/`](../grants/),
@@ -55,11 +55,6 @@ grant check comes first, so an app without `trust.score` learns nothing, not eve
 **`ControlEvent` lives in [`relay/port-transport.ts`](relay/port-transport.ts).** `dispatch/net.ts`
 needs it and must not import `ipc.ts`, which imports `dispatchNet`: that is a cycle. `ipc.ts`
 re-exports it.
-
-**`net.cancel` withdraws a pending dial** ([`pending-dials.ts`](pending-dials.ts), `ADR-0071`). A `net.connect` or
-`net.connectSecure` request is findable by its id from the moment it arrives, even while the limiter holds it, under the
-sending frame and the origin derived for it; a frame cancels only what it began. The dial's `AbortSignal` goes to the
-broker, which answers the request `'closed'`. A `signal` in the payload of either call is never read.
 
 ### `compat.*` ([`dispatch/compat.ts`](dispatch/compat.ts), [`compat-validation.ts`](compat-validation.ts))
 
