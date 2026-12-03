@@ -96,11 +96,12 @@ export function problemOf (error: unknown): string {
  * one fails, the last answer to arrive is returned, so the light client
  * reports that error rather than a made-up one. A pass that ends so, with at
  * least one endpoint failing in a way it may not repeat (a JSON-RPC error
- * answer, a rate limit, a server error, a silence it was given up on for), is
- * followed by one more pass over the endpoints, in the order then current,
- * after `RPC_AGAIN_MS`; a pass in which every endpoint was unreachable or
- * refused by its status is not, since asking again would change nothing. The
- * caller's signal bounds the pause and the second pass as it bounds the first.
+ * answer, a rate limit, a server error, a silence it was given up on for
+ * here), is followed by one more pass over the endpoints, in the order then
+ * current, after `RPC_AGAIN_MS`. No other pass is: an endpoint that could not
+ * be reached, that refused by its status, or whose silence `fetch` itself
+ * reports earns none. The caller's signal bounds the pause and the second
+ * pass as it bounds the first.
  *
  * Each endpoint keeps a `GatewayHealth` for as long as this fetch lives, and
  * a request asks the endpoints that are not cooling first, in the order
