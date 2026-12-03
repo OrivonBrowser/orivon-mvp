@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { CUSTOM_SEARCH_ENGINE, SEARCH_ENGINES, WEB3_SEARCH_ENGINES, isValidSearchTemplate } from '../../../../main/browsing/search-engines.js'
-import { searchFactsOf, searchSource } from '../../../../main/integrations/builtins/search.js'
+import { CUSTOM_SEARCH_ENGINE, isValidSearchTemplate } from '../../../../main/browsing/search-engines.js'
+import { searchFactsOf, searchSource, servedBy } from '../../../../main/integrations/builtins/search.js'
+import { seeded } from '../../../../main/integrations/tests/support.js'
+import { SEARCH_ROWS } from '../../../../packages/search/main/index.js'
 import { SETTINGS } from '../../../../main/settings/schema.js'
-import { CUSTOM_ENGINE, FALLBACK_ENGINE, MODES, SEARCH_KEYS, customAddressProblem, engineProblem, engineRowOf, engineSmall, isOpen, modeOf, searchPage } from '../search-model.js'
+import { CUSTOM_ENGINE, MODES, SEARCH_KEYS, customAddressProblem, engineProblem, engineRowOf, engineSmall, isOpen, modeOf, searchPage } from '../search-model.js'
 import type { CustomOption, EngineOption, SearchValues } from '../search-model.js'
 import type { IntegrationRow } from '../types.js'
 
 function row (engine: string, mode: 'web3' | 'web2', extra: Partial<IntegrationRow> = {}, address?: string): IntegrationRow {
   return {
     id: mode === 'web3' ? `builtin:search-web3-${engine}` : `builtin:search-${engine}`, key: 'search', type: 'search', name: engine.toUpperCase(), builtIn: true, state: 'on', order: 0, isDefault: false,
-    health: { status: 'working' }, privateWindows: true, search: { mode, engine, ...(address === undefined ? {} : { address }) }, ...extra
+    health: { status: 'working' }, privateWindows: true, search: { mode, engine: mode === 'web3' ? `builtin:search-web3-${engine}` : `builtin:search-${engine}`, ...(address === undefined ? {} : { address }) }, ...extra
   }
 }
 
@@ -17,7 +19,7 @@ const EXPLORE = row('explore', 'web3', {}, 'ipfs://explore.example.eth/#/search?
 const DUCK = row('duckduckgo', 'web2', {}, 'https://duckduckgo.com/?q=%s')
 const BRAVE = row('brave', 'web2', {}, 'https://search.brave.com/search?q=%s')
 const ROWS = [EXPLORE, DUCK, BRAVE]
-const values = (over: Partial<SearchValues> = {}): SearchValues => ({ mode: 'web3', web3Engine: 'explore', engine: 'duckduckgo', customUrl: '', ...over })
+const values = (over: Partial<SearchValues> = {}): SearchValues => ({ mode: 'web3', web3Engine: EXPLORE.id, engine: DUCK.id, customUrl: '', ...over })
 const rowsOf = (panel: ReturnType<typeof searchPage>['panels'][number]): EngineOption[] => panel.options.filter((option): option is EngineOption => option.kind === 'row')
 const chosenNames = (panel: ReturnType<typeof searchPage>['panels'][number]): string[] => panel.options.filter((option) => option.chosen).map((option) => option.kind === 'row' ? option.row.name : 'custom')
 
@@ -47,7 +49,7 @@ describe('the two panels of the Search page', () => {
 
   it('keep a default each, whichever mode is in use, so a choice in one never moves the other', () => {
     for (const mode of ['web3', 'web2']) {
-      const { panels } = searchPage(ROWS, values({ mode, web3Engine: 'explore', engine: 'brave' }))
+      const { panels } = searchPage(ROWS, values({ mode, web3Engine: EXPLORE.id, engine: BRAVE.id }))
       expect(panels.map(chosenNames)).toEqual([['EXPLORE'], ['BRAVE']])
     }
   })
@@ -55,18 +57,18 @@ describe('the two panels of the Search page', () => {
 
 describe('the engine a mode searches with', () => {
   it('is the one its setting names while that engine is on', () => {
-    expect(engineRowOf(ROWS, 'web2', 'brave')?.name).toBe('BRAVE')
+    expect(engineRowOf(ROWS, 'web2', BRAVE.id)?.name).toBe('BRAVE')
   })
 
   it('is the first one that is on when the setting names none that is: an unknown id, an engine that is off, or one Orivon turned off', () => {
     expect(engineRowOf(ROWS, 'web2', 'gone')?.name).toBe('DUCKDUCKGO')
-    expect(engineRowOf([{ ...DUCK, state: 'off' }, BRAVE], 'web2', 'duckduckgo')?.name).toBe('BRAVE')
-    expect(engineRowOf([{ ...DUCK, state: 'off', turnedOff: 'revoked' }, BRAVE], 'web2', 'duckduckgo')?.name).toBe('BRAVE')
+    expect(engineRowOf([{ ...DUCK, state: 'off' }, BRAVE], 'web2', DUCK.id)?.name).toBe('BRAVE')
+    expect(engineRowOf([{ ...DUCK, state: 'off', turnedOff: 'revoked' }, BRAVE], 'web2', DUCK.id)?.name).toBe('BRAVE')
   })
 
   it('is none while no engine of the mode is on, and a row that is off cannot be chosen', () => {
-    expect(engineRowOf([{ ...EXPLORE, state: 'off' }, DUCK], 'web3', 'explore')).toBeUndefined()
-    const { panels } = searchPage([EXPLORE, { ...DUCK, state: 'off' }], values({ engine: 'duckduckgo' }))
+    expect(engineRowOf([{ ...EXPLORE, state: 'off' }, DUCK], 'web3', EXPLORE.id)).toBeUndefined()
+    const { panels } = searchPage([EXPLORE, { ...DUCK, state: 'off' }], values({ engine: DUCK.id }))
     const web2 = rowsOf(panels[1] as never)
     expect(web2.map((option) => [option.open, option.chosen])).toEqual([[false, false]])
     expect(isOpen({ ...DUCK, state: 'on', turnedOff: 'x' })).toBe(false)
@@ -74,8 +76,8 @@ describe('the engine a mode searches with', () => {
 
   it('is read among the rows of its own mode: an id both modes share is two engines', () => {
     const twin = row('explore', 'web2', {}, 'https://explore.example/?q=%s')
-    expect(engineRowOf([EXPLORE, twin], 'web2', 'explore')?.id).toBe(twin.id)
-    expect(engineRowOf([EXPLORE, twin], 'web3', 'explore')?.id).toBe(EXPLORE.id)
+    expect(engineRowOf([EXPLORE, twin], 'web2', twin.id)?.id).toBe(twin.id)
+    expect(engineRowOf([EXPLORE, twin], 'web3', EXPLORE.id)?.id).toBe(EXPLORE.id)
   })
 
   it('keeps the person\'s order, and puts an engine a site offered in the panel of the Web2', () => {
@@ -175,12 +177,12 @@ describe('the path of a search', () => {
   })
 
   it('follows the mode and the engine of that mode', () => {
-    const page = searchPage(ROWS, values({ mode: 'web2', engine: 'brave' }))
+    const page = searchPage(ROWS, values({ mode: 'web2', engine: BRAVE.id }))
     expect(read(page)).toEqual(['cause: You type uniswap', 'first: Web2', 'step: BRAVE', 'answer: https://search.brave.com/search?q=uniswap'])
   })
 
   it('reads the first engine that is on when the setting names one that is not', () => {
-    expect(read(searchPage([EXPLORE, { ...DUCK, state: 'off' }, BRAVE], values({ mode: 'web2', engine: 'duckduckgo' }))).at(2)).toBe('step: BRAVE')
+    expect(read(searchPage([EXPLORE, { ...DUCK, state: 'off' }, BRAVE], values({ mode: 'web2', engine: DUCK.id }))).at(2)).toBe('step: BRAVE')
   })
 
   it('opens the person\'s own address with the word in it, and says so when it cannot be used, naming the engine that searches instead', () => {
@@ -190,28 +192,23 @@ describe('the path of a search', () => {
     expect(read(searchPage(ROWS, values({ mode: 'web2', engine: CUSTOM_ENGINE }))).at(-1)).toBe('miss: Not set yet, so DUCKDUCKGO is used')
   })
 
-  it('names the engine the address bar searches with while no engine of the mode is on, which is the first one Orivon ships', () => {
+  it('ends in a miss while no engine of the mode is on: nothing searches in its place', () => {
     const web3 = searchPage([{ ...EXPLORE, state: 'off' }, DUCK], values())
-    expect(read(web3)).toEqual(['cause: You type uniswap', 'first: Web3', 'step: EXPLORE', 'answer: ipfs://explore.example.eth/#/search?q=uniswap'])
+    expect(read(web3)).toEqual(['cause: You type uniswap', 'first: Web3', 'miss: No Web3 engine is on'])
     expect(web3.panels[0]?.options.some((option) => option.chosen)).toBe(false)
-    expect(read(searchPage([EXPLORE, { ...DUCK, state: 'off' }, { ...BRAVE, state: 'off' }], values({ mode: 'web2' })))).toEqual(['cause: You type uniswap', 'first: Web2', 'step: DUCKDUCKGO', 'answer: https://duckduckgo.com/?q=uniswap'])
+    expect(read(searchPage([EXPLORE, { ...DUCK, state: 'off' }, { ...BRAVE, state: 'off' }], values({ mode: 'web2' })))).toEqual(['cause: You type uniswap', 'first: Web2', 'miss: No Web2 engine is on'])
     const own = searchPage([EXPLORE, { ...DUCK, state: 'off' }, { ...BRAVE, state: 'off' }], values({ mode: 'web2', engine: CUSTOM_ENGINE }))
-    expect(read(own).at(-1)).toBe('miss: Not set yet, so DUCKDUCKGO is used')
-  })
-
-  it('says no engine is on only when the engine to name is not among the rows', () => {
-    expect(read(searchPage([{ ...DUCK, state: 'off' }], values()))).toEqual(['cause: You type uniswap', 'first: Web3', 'miss: No Web3 engine is on'])
+    expect(read(own).at(-1)).toBe('miss: Not set yet')
   })
 })
 
 describe('what the page copies from main', () => {
   it('is the id main keeps for the person\'s own address, the settings main holds, and the facts main sends of each engine it ships', () => {
     expect(CUSTOM_ENGINE).toBe(CUSTOM_SEARCH_ENGINE)
-    expect(FALLBACK_ENGINE).toEqual({ web3: WEB3_SEARCH_ENGINES[0]?.id, web2: SEARCH_ENGINES[0]?.id })
     for (const key of SEARCH_KEYS) expect(Object.hasOwn(SETTINGS, key), key).toBe(true)
     // Every engine row Orivon ships draws a mode, an id Settings keeps and an address a search can go to.
-    const shipped = searchSource().map((source) => searchFactsOf({ ...source, state: 'on', order: 0 } as never))
-    expect(shipped.map((facts) => facts?.engine)).toEqual([...WEB3_SEARCH_ENGINES, ...SEARCH_ENGINES].map((engine) => engine.id))
+    const shipped = seeded(...searchSource()).map((entry) => searchFactsOf(entry, servedBy(new Set())))
+    expect(shipped.map((facts) => facts?.engine)).toEqual(SEARCH_ROWS.map((shippedRow) => shippedRow.rowId))
     expect(shipped.every((facts) => facts?.address?.includes('%s') === true)).toBe(true)
   })
 })

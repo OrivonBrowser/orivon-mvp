@@ -13,6 +13,9 @@ import type { StandardsRead } from './planned-uses.js'
 /** What the install prompt adds under an Account's grant: the browser cannot see what an Account does with a key it holds. */
 export const ACCOUNT_DETAIL = 'Orivon cannot stop an Account from signing without asking.'
 
+/** The line under a search engine's grant when it declares a keyword: what to type to use it, and that another engine holding the word keeps it. */
+export const keywordDetail = (name: string, keyword: string): string => `Type "${keyword}" before a search to use ${name}, while no other engine holds that word. A keyword you gave an engine of your own is never taken.`
+
 /** The row of a Crypto's grant: what it decides for every site the person uses the coin on. */
 export const CRYPTO_WORDS = (coins: string): string => `Answers ${coins} for every site: builds what your account signs`
 
@@ -75,7 +78,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   const camera = declaration.type === 'account' && declaration.camera === true ? cameraAccessRow() : undefined
   return [
     coins === undefined
-      ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : {}) }
+      ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : declaration.type === 'search' && declaration.keyword !== undefined ? { detail: keywordDetail(declaration.name, declaration.keyword) } : {}) }
       : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true },
     ...netGrantsOf(declaration),
     ...(devices === undefined ? [] : [{ id: HID_GRANT_ID, risk: devices.risk, words: devices.words, optional: true }]),

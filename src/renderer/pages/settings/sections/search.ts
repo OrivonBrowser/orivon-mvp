@@ -9,19 +9,19 @@ export const search: Section = {
       id: 'search-mode',
       label: 'Address bar searches',
       help: 'You can also switch with the Web3 or Web2 button in the address bar while you type.',
-      keywords: ['web3', 'web2', 'mode', 'explore', 'ipfs', 'ens', 'address bar', 'omnibox', 'switch'],
+      keywords: ['web3', 'web2', 'mode', 'ipfs', 'ens', 'address bar', 'omnibox', 'switch'],
       control: { type: 'choice', key: 'search.mode' }
     },
     {
       id: 'search-web3-engine',
       label: 'Web3 search engine',
-      keywords: ['web3', 'explore', 'ipfs', 'ens', 'decentralised', 'address bar', 'omnibox'],
+      keywords: ['web3', 'ipfs', 'ens', 'decentralised', 'address bar', 'omnibox'],
       control: { type: 'choice', key: 'search.web3Engine', options: (state) => state.engines.web3Choices }
     },
     {
       id: 'search-engine',
       label: 'Web2 search engine',
-      keywords: ['web2', 'duckduckgo', 'google', 'bing', 'brave', 'startpage', 'address bar', 'omnibox'],
+      keywords: ['web2', 'address bar', 'omnibox'],
       control: { type: 'choice', key: 'search.engine', options: (state) => state.engines.web2Choices }
     },
     {

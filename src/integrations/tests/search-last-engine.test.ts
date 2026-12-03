@@ -3,10 +3,19 @@ import type { Integration } from '../../contracts/index.js'
 import { setState } from '../registry-edit.js'
 import { entriesOf, searchModeOf } from '../registry-model.js'
 import type { IntegrationEntry } from '../registry-model.js'
-import { accepted, builtIn, installed, installedId, seeded } from './fixtures.js'
+import { HASH, accepted, builtIn as plainBuiltIn, installed, installedId, seeded } from './fixtures.js'
+import type { NewBuiltIn } from '../registry-edit.js'
 
 const ref = (id: string): { id: string, key: string } => ({ id, key: 'search' })
 const siteEngine = (id: string): Integration => ({ type: 'search', id, name: id.toUpperCase(), url: 'https://search.example/?q=%s' }) as Integration
+
+/** A row of the browser's own, described as a row that runs no files: its mode is the one its declaration names, as for an engine a site offers. */
+const builtIn = (name: string, type: 'search' | 'network-node', key: string): NewBuiltIn => {
+  if (type !== 'search') return plainBuiltIn(name, type, key)
+  const web3 = name.startsWith('search-web3-')
+  const declaration: Integration = { type: 'search', id: name.slice('search-'.length), name: name.toUpperCase(), url: web3 ? 'ipfs://engine.eth/?q=%s' : 'https://engine.example/?q=%s', ...(web3 ? { mode: 'web3' as const } : {}) }
+  return plainBuiltIn(name, type, key, { hosted: { origin: 'https://search.orivon.invalid', declaration, declarationHash: HASH } })
+}
 
 /** Two Web3 engines and two Web2 ones, shipped as the browser ships them. */
 const shipped = (): readonly IntegrationEntry[] => seeded(
@@ -17,13 +26,15 @@ const off = (entries: readonly IntegrationEntry[], ...ids: string[]): readonly I
 const stateOf = (entries: readonly IntegrationEntry[], id: string): string | undefined => entriesOf(entries, 'search', 'search').find((row) => row.id === id)?.state
 
 describe('the mode a search row is searched in', () => {
-  it('is the Web3 for a shipped Web3 engine, the Web2 for every other row of the type, and none for a row of another type', () => {
+  it('is the one the declaration names (the Web2 when it names none), for a shipped engine as for a site\'s, and none for a row of another type', () => {
     const entries = seeded(builtIn('search-web3-explore', 'search', 'search'), builtIn('search-brave', 'search', 'search'), installed(siteEngine('mine'), 'search'), builtIn('ipfs-node', 'network-node', 'IPFS_0_1'))
     expect(Object.fromEntries(entries.map((row) => [row.id, searchModeOf(row)]))).toEqual({
       'builtin:search-web3-explore': 'web3', 'builtin:search-brave': 'web2', [installedId('mine')]: 'web2', 'builtin:ipfs-node': undefined
     })
-    expect(searchModeOf({ type: 'network-node', builtIn: true, id: 'builtin:search-web3-explore' })).toBeUndefined()
-    expect(searchModeOf({ type: 'search', builtIn: false, id: 'https://site.example#search-web3-explore' })).toBe('web2')
+    expect(searchModeOf({ type: 'network-node', declaration: { type: 'search', id: 'x', name: 'X', url: 'ipfs://x.eth/?q=%s', mode: 'web3' } })).toBeUndefined()
+    expect(searchModeOf({ type: 'search', declaration: { type: 'search', id: 'search-web3-explore', name: 'X', url: 'https://site.example/?q=%s' } })).toBe('web2')
+    expect(searchModeOf({ type: 'search', declaration: { type: 'search', id: 'x', name: 'X', url: 'ipfs://site.eth/?q=%s', mode: 'web3' } })).toBe('web3')
+    expect(searchModeOf({ type: 'search' })).toBe('web2')
   })
 })
 

@@ -9,7 +9,7 @@ import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { paymentsFeed } from '../wallet/payments-feed.js'
 import { createBuiltinHealth } from '../integrations/builtin-health.js'
 import type { HealthSettingKey } from '../integrations/builtin-health.js'
-import { engineSourceOver, enginesSignature } from '../integrations/builtins/search.js'
+import { engineSourceOver, enginesSignature, servedOver } from '../integrations/builtins/search.js'
 import { mirrorBuiltins } from '../integrations/seed-builtins.js'
 import { publishIntegrationHealth } from '../registry.js'
 import { claudeCodeSlot } from '../registry-claude-code.js'
@@ -34,10 +34,11 @@ const HEALTH_SETTINGS: ReadonlySet<string> = new Set<HealthSettingKey>(['web3.li
 export function startBuiltins (settings: SettingsStore, ctx: SubsystemContext, searchEnginesChanged: () => void): void {
   const { integrations } = ctx
   if (integrations === undefined) return
-  useEngineSource(engineSourceOver(() => integrations.entries()))
-  let engines = enginesSignature(integrations.entries())
+  useEngineSource(engineSourceOver(() => integrations.entries(), integrations.revocationOf))
+  const signature = (): string => enginesSignature(integrations.entries(), servedOver(integrations.entries(), integrations.revocationOf))
+  let engines = signature()
   integrations.onChange(() => {
-    const next = enginesSignature(integrations.entries())
+    const next = signature()
     if (next === engines) return
     engines = next
     searchEnginesChanged()

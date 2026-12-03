@@ -138,7 +138,7 @@ it('adds a search engine from a site, lists it with its site, searches with it a
       check('the removal succeeds', await waitFor(async () => (await hookState(app!)).removals[0]?.ok === true, 30_000))
       check('it leaves the list', await waitFor(async () => (await itemNamed(settings, 'Site search').count()) === 0))
       check('the first engine Orivon ships is the default again', await waitFor(async () => (await itemNamed(settings, 'DuckDuckGo').locator('.badge.ok').count()) === 1))
-      check('the select shows it', (await settings.locator('#row-search-engine select').inputValue()) === 'duckduckgo')
+      check('the select shows it', (await settings.locator('#row-search-engine select').inputValue()) === 'builtin:search-duckduckgo')
       await typeInBar(findChrome(app), 'once more')
       await delay(300)
       check('the address bar searches it', (await firstRow(app)).includes('DuckDuckGo'))

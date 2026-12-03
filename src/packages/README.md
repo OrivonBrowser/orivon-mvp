@@ -7,6 +7,7 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 | Folder | What it is |
 |---|---|
 | `ipfs/` | The IPFS package: the pinning service and its page |
+| `search/` | The search package: the nine engines that come with the browser, as declarations of `orivon.search` |
 | `swarm/` | The Swarm package: the storage and the own node's page |
 | `web3/` | The web3:// package: the client, the integration's page and what carries and starts it |
 | `tests/boundary.test.ts` | Fails when core imports more of a package than its door, or a package imports another |

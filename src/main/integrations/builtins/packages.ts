@@ -6,6 +6,7 @@
 // this build describes and fails for one that no package holds or two do, so a feature that ships a built-in adds its row here with it.
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
+import { SEARCH_ROWS } from '../../../packages/search/main/index.js'
 import { markOf } from './marks.js'
 import { STANDARD_ID_PREFIX } from './standards.js'
 
@@ -67,11 +68,8 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     name: 'orivon.search',
     title: 'Default search',
     summary: 'The search engines the address bar can use, Web3 Explore among them.',
-    mark: 'explore',
-    rows: [
-      'builtin:search-web3-explore', 'builtin:search-duckduckgo', 'builtin:search-brave', 'builtin:search-google', 'builtin:search-bing',
-      'builtin:search-startpage', 'builtin:search-mojeek', 'builtin:search-qwant', 'builtin:search-ecosia'
-    ]
+    mark: SEARCH_ROWS[0]?.icon ?? 'orivon',
+    rows: SEARCH_ROWS.map((row) => row.rowId)
   },
   single('builtin:ublock', 'orivon.extensions', 'Default Extensions', { summary: 'The extensions a new profile starts with: uBlock Origin, which blocks ads and trackers.', gui: true }),
   single('builtin:sqlite3', 'orivon.sqlite', 'SQLite'),

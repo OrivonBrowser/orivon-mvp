@@ -127,9 +127,9 @@ describe('checkCatalogueFeed', () => {
 describe('checkSearchTemplate', () => {
   const engine = (url: string): SearchIntegration => ({ type: 'search', id: 's', name: 'S', url })
 
-  it('passes an https address with the query in it, and refuses any other', () => {
-    expect(checkSearchTemplate(engine('https://search.example/?q=%s'))).toEqual({ ok: true })
-    for (const url of ['https://search.example/?q=', 'http://search.example/?q=%s', 'https://%s.example/', 'https://user:pw@search.example/?q=%s']) {
+  it('passes an https address, or one of a protocol Orivon opens, with the query in it, and refuses any other', () => {
+    for (const url of ['https://search.example/?q=%s', 'ipfs://search.eth/#/search?q=%s', 'unclaimed://search/?q=%s']) expect(checkSearchTemplate(engine(url)), url).toEqual({ ok: true })
+    for (const url of ['https://search.example/?q=', 'http://search.example/?q=%s', 'https://%s.example/', 'https://user:pw@search.example/?q=%s', 'orivon://settings/?q=%s', 'ipfs://search.eth/']) {
       expect(checkSearchTemplate(engine(url))).toMatchObject({ ok: false, refusal: { code: 'bad-search' } })
     }
   })

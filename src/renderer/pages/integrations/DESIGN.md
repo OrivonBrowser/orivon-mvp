@@ -154,8 +154,7 @@ An engine that is off cannot be chosen. The rows keep the classes the other list
 `setState` (`src/integrations/registry-edit.ts`: `last-web3-engine`, `last-web2-engine`), the one seam every request that switches a row goes through, because the address
 bar always searches with one; the page says the refusal in words (`refusalWords`) and draws what main holds, so the row stays on. When the chosen engine of a mode is turned
 off, the choice is read as the first engine still on (`chosenRow` in main, `engineRowOf` here) and Settings keeps what it held. A site's engine removed while it was the only one on,
-or an engine Orivon turned off, can still leave a mode with none on: main then searches with the first engine Orivon ships, and the PATH names it (`FALLBACK_ENGINE`, a copy
-of main's choice that a unit test holds equal) instead of saying nothing is on.
+or an engine Orivon turned off, can still leave a mode with none on: main then searches with nothing, and the PATH ends in a miss that says no engine of the mode is on.
 
 **An integration's grants are drawn with the site-info popup's rows.** 'What it may do' and 'Uses from your browser' (`views/sections/grants.ts`,
 `use-groups.ts`) build each grant and group with `../shared/grant-rows.ts`, as the popup does for a site: same icon, words, switch, and a chip for a

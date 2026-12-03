@@ -12,6 +12,10 @@ id that key gives, `fkgkibajhfbepljeaefdnfnegdcjomkh`, on every profile (the Chr
 release is a change to the entry's version, url and sha256; a profile whose entry still says the extension came with
 Orivon takes the newer version at its next start, and one that has its own copy keeps it.
 
+**`site-engines.json`.** The four site shortcuts a new profile starts with (Wikipedia, YouTube, GitHub, OpenStreetMap): each an `id`, a `name`, the `keyword` typed before a query and a
+`template` with `%s` once, in `{ version, engines }` as the engine store writes its own file. They are the person's engines to edit and remove, not integrations, and
+`src/main/browsing/search-engine-store.ts` reads them once, when it creates the list of a profile that has none. A file that cannot be read starts the profile with none.
+
 **`bookmark-icons/`.** Each bookmark's icon, 96 by 96 pixels, shown only to name the site it belongs to; the
 marks belong to their owners.
 

@@ -220,8 +220,6 @@ export interface SearchPathInput {
   readonly address: string | undefined
   /** The engine that searches in the place of an address that cannot be used. */
   readonly instead?: string
-  /** The shipped engine the address bar searches with while no engine of the mode is on. */
-  readonly fallback?: IntegrationRow
 }
 
 export const CUSTOM_ENGINE_WORDS = 'Your search address'
@@ -233,15 +231,8 @@ export function searchPath (input: SearchPathInput): RequestPath {
   const chips: PathChip[] = [causeChip(cause, true), { look: 'first', mark: { kind: 'glyph', glyph: input.mode }, text: mode, title: `Searched on the ${mode}`, lit: true }]
   const { engine } = input
   if (engine === undefined) {
-    const { fallback } = input
-    if (fallback === undefined) {
-      chips.push(missChip(`No ${mode} engine is on`))
-      return pathOf(chips, cause, `searched on the ${mode}, but no ${mode} engine is on`)
-    }
-    const address = fallback.search?.address?.split('%s').join(SEARCH_EXAMPLE)
-    chips.push({ look: 'step', mark: markOf(fallback), text: fallback.name, tag: 'none on', title: `No ${mode} engine is on, so ${fallback.name} searches`, lit: address !== undefined })
-    if (address !== undefined) chips.push({ look: 'answer', mark: { kind: 'glyph', glyph: 'link' }, text: address, mono: true, title: address, lit: false })
-    return pathOf(chips, cause, `searched on the ${mode}, where no engine is on, so ${fallback.name} searches${address === undefined ? '' : ` and opens ${address}`}`)
+    chips.push(missChip(`No ${mode} engine is on`))
+    return pathOf(chips, cause, `searched on the ${mode}, but no ${mode} engine is on`)
   }
   const name = engine.kind === 'row' ? engine.row.name : CUSTOM_ENGINE_WORDS
   chips.push({ look: 'step', mark: engine.kind === 'row' ? markOf(engine.row) : { kind: 'glyph', glyph: 'link' }, text: name, title: name, lit: true })

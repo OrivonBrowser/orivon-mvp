@@ -56,8 +56,9 @@ default engine as typed: not an address, not a page of the shell, not a keyword 
 to 200 characters. The request goes to the engine's own https address with no cookie, no referrer and no redirect,
 after 150 ms without typing, and is cancelled by the next keystroke; the answer is read up to 64 KB and cut to four
 strings of at most 200 characters with control and direction characters removed. Only a built-in engine has an
-address (`SEARCH_ENGINES` in [`../browsing/search-engines.ts`](../browsing/search-engines.ts)), so a person's own
-engine never gets one. The rows join after row 1 as late rows and never move the selected one.
+address (its declaration's `suggest`, the browser's own engines' and a site's alike, read through `useEngineSource` in
+[`../browsing/search-engines.ts`](../browsing/search-engines.ts)), so a person's own engine never gets one. With no engine open, typed
+text that is no address is refused as `no-search-engine`, and the row says so and links to `orivon://integrations/type/search`. The rows join after row 1 as late rows and never move the selected one.
 
 **A row opened in a new tab keeps the tunnel choice of the tab it was typed in.** The suggestions for a tab with a choice are asked
 through its tunnel, so what the person does with the text next must leave the same way: Alt+Enter, a middle click on a row and a typed

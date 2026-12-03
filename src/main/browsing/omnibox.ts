@@ -9,10 +9,13 @@
 //
 // Input that is not an address goes to the search the caller hands in (./search-current.ts decides it from the
 // settings: the Web3 or the Web2 engine, by the search mode). With none handed in, the first Web2 engine
-// (./search-engines.ts).
+// (./search-engines.ts). While no engine is open there is nothing to search with, and the input is rejected as `no-search-engine`.
 
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { DEFAULT_SEARCH_ENGINE, searchUrlFor } from './search-engines.js'
+import { searchUrlFor } from './search-engines.js'
+
+/** Why input is rejected when no engine is open to search it with. */
+export const NO_SEARCH_ENGINE = 'no-search-engine'
 
 export type OmniboxResult =
   | { kind: 'url'; url: string }
@@ -69,14 +72,17 @@ function looksLikeHost (input: string): boolean {
   return !/^\d+$/.test(labels[labels.length - 1] ?? '')
 }
 
+/** The result of input that is not an address: a search at `url`, or the refusal while no engine is open to search with. */
+const searched = (url: string | undefined): OmniboxResult => url === undefined ? { kind: 'reject', reason: NO_SEARCH_ENGINE } : { kind: 'search', url }
+
 /**
- * `searchUrl` turns a query into the URL that searches for it. `isOutsideDns` says whether a host is a name no public DNS serves and no integration answers
+ * `searchUrl` turns a query into the URL that searches for it, or none when no engine is open. `isOutsideDns` says whether a host is a name no public DNS serves and no integration answers
  * (`../route/outside-dns.ts`); with none handed in, none is.
  */
 export function parseOmniboxInput (
   raw: string,
   isDevEthName: (host: string) => boolean = () => false,
-  searchUrl: (query: string) => string = (query) => searchUrlFor(DEFAULT_SEARCH_ENGINE, '', query),
+  searchUrl: (query: string) => string | undefined = (query) => searchUrlFor('', '', query),
   isOutsideDns: (host: string) => boolean = () => false
 ): OmniboxResult {
   const trimmed = raw.trim()
@@ -89,7 +95,7 @@ export function parseOmniboxInput (
   // instead of going to it. It comes before the scheme check because a search never navigates to that scheme.
   if (trimmed.startsWith('?')) {
     const query = trimmed.slice(1).trim()
-    return query === '' ? { kind: 'reject', reason: 'empty' } : { kind: 'search', url: searchUrl(query) }
+    return query === '' ? { kind: 'reject', reason: 'empty' } : searched(searchUrl(query))
   }
 
   if (hasDangerousScheme(trimmed)) {
@@ -137,7 +143,7 @@ export function parseOmniboxInput (
   }
 
   // Not URL-shaped: a search.
-  return { kind: 'search', url: searchUrl(trimmed) }
+  return searched(searchUrl(trimmed))
 }
 
 /**

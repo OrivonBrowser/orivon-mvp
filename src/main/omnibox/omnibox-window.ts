@@ -38,7 +38,7 @@ function openTabs ({ window, services: shell }: WindowContext): SuggestTab[] {
 
 function depsFor (ctx: WindowContext): OmniboxDeps {
   const { window, services: shell } = ctx
-  const searchUrl = (query: string): string => resolveCurrent(shell, query).url
+  const searchUrl = (query: string): string | undefined => resolveCurrent(shell, query).url
   /** A file on this computer first: only a person typing here may name one (`../browsing/local-file-input.ts`). */
   const classify = (text: string): ReturnType<typeof parseOmniboxInput> => {
     const file = parseLocalFileInput(text)
@@ -60,9 +60,10 @@ function depsFor (ctx: WindowContext): OmniboxDeps {
         suggest: {
           enabled: shell.settings.get('search.suggestions'),
           isPrivate: shell.isPrivate,
-          endpoint: testSuggestEndpoint() ?? suggestUrlFor(engine.id) ?? null,
+          endpoint: testSuggestEndpoint() ?? (engine === undefined ? undefined : suggestUrlFor(engine.id)) ?? null,
           isPlainSearch,
-          searchUrl: (query) => fillTemplate(engine.template, query),
+          // Nothing is asked while no engine is open (`isPlainSearch` is false then), so no row is ever made with this.
+          searchUrl: (query) => engine === undefined ? '' : fillTemplate(engine.template, query),
           fetch: suggestFetchFor(window.tabs.activeTunnelChoice())
         }
       }
@@ -70,7 +71,7 @@ function depsFor (ctx: WindowContext): OmniboxDeps {
     verbatim: (text) => verbatimRow(text, {
       classify,
       isInternal,
-      engineName: currentDefault(shell).name,
+      engineName: currentDefault(shell)?.name ?? '',
       keyword: (query) => {
         const resolved = resolveCurrent(shell, query)
         return resolved.byKeyword ? { name: resolved.engine.name, terms: resolved.terms } : null

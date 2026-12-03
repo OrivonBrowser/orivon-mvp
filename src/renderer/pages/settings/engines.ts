@@ -122,9 +122,9 @@ function createView (): EnginesView {
     const item = h('li', { className: 'engine-item' },
       mark,
       h('span', { className: 'engine-name', textContent: engine.name, title: engine.name }),
-      // An engine a site added has no keyword: it is searched by choosing it as the default, and removed on the Integrations page.
-      engine.kind === 'installed'
-        ? h('span', { className: 'engine-origin', textContent: `from ${engine.origin ?? ''}`, title: `Added from ${engine.origin ?? ''}` })
+      // An engine of an integration is searched by its keyword while it holds one, else by being chosen as the default; a site's is removed on the Integrations page.
+      engine.keyword === '' && engine.origin !== undefined
+        ? h('span', { className: 'engine-origin', textContent: `from ${engine.origin}`, title: `Added from ${engine.origin}` })
         : h('kbd', { textContent: engine.keyword, title: 'Keyword' }),
       h('span', { className: 'engine-template', textContent: engine.template, title: engine.template }),
       actions)
@@ -145,9 +145,9 @@ function createView (): EnginesView {
 }
 
 /** Remove asks twice: the first press turns the button into the confirming one for a few seconds. */
-/** The mark an engine is listed with: the service's own for an engine Orivon ships (its mark is named by the engine's id), else its first letter on a colour. */
+/** The mark an engine is listed with: the one its row names, else its first letter on a colour. */
 function engineMark (engine: EngineView): HTMLElement {
-  const src = engine.kind === 'builtin' ? serviceMark(engine.id) : undefined
+  const src = engine.icon === undefined ? undefined : serviceMark(engine.icon)
   if (src !== undefined) {
     const img = h('img', { className: 'engine-mark service-mark', src, alt: '', draggable: false })
     img.setAttribute('aria-hidden', 'true')

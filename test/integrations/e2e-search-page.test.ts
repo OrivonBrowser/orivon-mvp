@@ -102,12 +102,12 @@ it('draws the switch and both panels, and a choice made here is the one Settings
     expect(await engineRadio(page, 'Web2', 'DuckDuckGo').isChecked()).toBe(false)
     expect(await page.locator(PATH_LABEL).getAttribute('aria-label')).toContain('searched on the Web2 with Brave Search')
     settings = await openSettingsSearch(app, chrome)
-    expect(await settings.locator('#row-search-engine select').inputValue()).toBe('brave')
-    expect(await settings.locator('#row-search-web3-engine select').inputValue()).toBe('explore')
+    expect(await settings.locator('#row-search-engine select').inputValue()).toBe('builtin:search-brave')
+    expect(await settings.locator('#row-search-web3-engine select').inputValue()).toBe('builtin:search-web3-explore')
     expect(await settings.locator('#row-search-mode select').inputValue()).toBe('web2')
 
     // Settings changes both, and the page drawn after shows them.
-    await settings.locator('#row-search-engine select').selectOption('qwant')
+    await settings.locator('#row-search-engine select').selectOption('builtin:search-qwant')
     await settings.locator('#row-search-mode select').selectOption('web3')
     page = await openSearchPage(app, chrome)
     expect(await engineRadio(page, 'Web2', 'Qwant').isChecked()).toBe(true)
@@ -147,7 +147,7 @@ it('turns an engine off from its menu and cannot choose it, Settings stops offer
     expect(await waitFor(async () => await engineRadio(page, 'Web2', 'Brave Search').isDisabled())).toBe(true)
     expect(await brave.locator('.engine-chip').innerText()).toBe('Off')
     const settings = await openSettingsSearch(app, chrome)
-    expect(await settings.locator('#row-search-engine select option[value="brave"]').count()).toBe(0)
+    expect(await settings.locator('#row-search-engine select option[value="builtin:search-brave"]').count()).toBe(0)
 
     const again = await openSearchPage(app, chrome)
     await pressRowMenu(again.locator('.irow.engine-opt', { hasText: 'Brave Search' }))
@@ -155,7 +155,7 @@ it('turns an engine off from its menu and cannot choose it, Settings stops offer
     expect(await waitFor(async () => !(await engineRadio(again, 'Web2', 'Brave Search').isDisabled()))).toBe(true)
     await engineRadio(again, 'Web2', 'Brave Search').check()
     const back = await openSettingsSearch(app, chrome)
-    expect(await back.locator('#row-search-engine select').inputValue()).toBe('brave')
+    expect(await back.locator('#row-search-engine select').inputValue()).toBe('builtin:search-brave')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

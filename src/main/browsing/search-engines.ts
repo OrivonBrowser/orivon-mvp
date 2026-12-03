@@ -1,62 +1,27 @@
-// The search engines the address bar can send a query to, and the one rule for turning a query into a URL. The
-// lists below are what the browser ships; which of them are open, and which a site added, is the registry's, handed
-// in once through `useEngineSource`. Pure: no Electron, no Node.
+// The search engines the address bar can send a query to, and the one rule for turning a query into a URL. Which engines are open, and in which mode
+// each searches, is the registry's, handed in once through `useEngineSource`: the engines the browser ships and the ones a site added are search
+// integrations, and nothing here tells one from the other. With no engine open nothing is searched. Pure: no Electron, no Node.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 
-export interface SearchEngine {
+/** An engine of a search integration whose row is on: the browser's own or a site's, read from the same declaration. */
+export interface OpenEngine {
+  /** The id of its registry row. */
   readonly id: string
   readonly label: string
-  /** Typed first in the address bar, before a space, to search this engine alone. Fixed: a person cannot change it. */
-  readonly keyword: string
-  /** `%s` marks where the query goes. */
+  /** `%s` marks where the query goes. An address Orivon opens like any other: https, or the scheme of a protocol. */
   readonly template: string
-  /** The https address the engine answers a typed prefix at, `%s` in place of it; absent when it has no public one. */
+  /** The https address the engine answers a typed prefix at, `%s` in place of it; absent when it has none a typed prefix may go to. */
   readonly suggestUrl?: string
+  /** What its declaration asks to be typed before a query. The store decides whether it takes effect: a keyword another engine holds is not this engine's. */
+  readonly keyword?: string
+  /** The id of the mark the row is drawn with. */
+  readonly icon?: string
+  /** The site that offered it; absent for an engine the browser ships. */
+  readonly origin?: string
 }
 
-/** An engine a site offered and the person added, from an installed search integration. It has no keyword. */
-export interface InstalledSearchEngine {
-  readonly id: string
-  readonly label: string
-  readonly template: string
-  readonly suggestUrl?: string
-  /** The site that offered it. */
-  readonly origin: string
-}
-
-/** A Web2 engine as the lists below hold it: one the browser ships, or one a site offered. */
-export type WebEngine = SearchEngine | InstalledSearchEngine
-
-export const DEFAULT_SEARCH_ENGINE = 'duckduckgo'
 /** The id under which the person's own template is used. */
 export const CUSTOM_SEARCH_ENGINE = 'custom'
-
-export const SEARCH_ENGINES: readonly SearchEngine[] = [
-  { id: 'duckduckgo', label: 'DuckDuckGo', keyword: 'ddg', template: 'https://duckduckgo.com/?q=%s', suggestUrl: 'https://duckduckgo.com/ac/?q=%s&type=list' },
-  { id: 'startpage', label: 'Startpage', keyword: 'sp', template: 'https://www.startpage.com/do/search?q=%s', suggestUrl: 'https://www.startpage.com/osuggestions?q=%s' },
-  { id: 'brave', label: 'Brave Search', keyword: 'brave', template: 'https://search.brave.com/search?q=%s' },
-  { id: 'ecosia', label: 'Ecosia', keyword: 'eco', template: 'https://www.ecosia.org/search?q=%s', suggestUrl: 'https://ac.ecosia.org/autocomplete?q=%s&type=list' },
-  { id: 'qwant', label: 'Qwant', keyword: 'qw', template: 'https://www.qwant.com/?q=%s', suggestUrl: 'https://api.qwant.com/v3/suggest?q=%s' },
-  { id: 'mojeek', label: 'Mojeek', keyword: 'mj', template: 'https://www.mojeek.com/search?q=%s' },
-  { id: 'bing', label: 'Bing', keyword: 'bing', template: 'https://www.bing.com/search?q=%s', suggestUrl: 'https://api.bing.com/osjson.aspx?query=%s' },
-  { id: 'google', label: 'Google', keyword: 'g', template: 'https://www.google.com/search?q=%s', suggestUrl: 'https://suggestqueries.google.com/complete/search?client=firefox&q=%s' }
-]
-
-/** An engine that searches the Web3: a directory of sites on `ipfs://` and ENS names, not a crawl of https pages. It has no
- * keyword and no suggestion address; its template is an address Orivon opens like any other, so it is not held to
- * `isValidSearchTemplate`'s https rule. */
-export interface Web3SearchEngine {
-  readonly id: string
-  readonly label: string
-  /** `%s` marks where the query goes. */
-  readonly template: string
-}
-
-export const DEFAULT_WEB3_SEARCH_ENGINE = 'explore'
-
-export const WEB3_SEARCH_ENGINES: readonly Web3SearchEngine[] = [
-  { id: 'explore', label: 'Explore', template: 'ipfs://explore.orivonstack.eth/#/search?q=%s' }
-]
 
 /** Which list an address-bar search goes to: Web3 by default. */
 export const SEARCH_MODES = ['web3', 'web2'] as const
@@ -68,8 +33,8 @@ export const MAX_ENGINE_ID_LENGTH = 1100
 
 /** The engines that are open now, in the person's order. The registry's, once it has handed them in. */
 export interface EngineSource {
-  readonly web2: () => readonly WebEngine[]
-  readonly web3: () => readonly Web3SearchEngine[]
+  readonly web2: () => readonly OpenEngine[]
+  readonly web3: () => readonly OpenEngine[]
 }
 
 let source: EngineSource | null = null
@@ -80,35 +45,42 @@ export function useEngineSource (next: EngineSource): () => void {
   return () => { if (source === next) source = null }
 }
 
-/** The Web2 engines open now: the ones the browser ships and the ones a site added, in the person's order. */
-export function web2Engines (): readonly WebEngine[] {
-  return source?.web2() ?? SEARCH_ENGINES
+/** The Web2 engines open now, in the person's order; none before the registry is up. */
+export function web2Engines (): readonly OpenEngine[] {
+  return source?.web2() ?? []
 }
 
 /** The Web3 engines open now. */
-export function web3Engines (): readonly Web3SearchEngine[] {
-  return source?.web3() ?? WEB3_SEARCH_ENGINES
+export function web3Engines (): readonly OpenEngine[] {
+  return source?.web3() ?? []
 }
 
-/** The Web3 engine with this id; the first one open when the id is not one, and Explore when none is open. */
-export function web3EngineFor (engineId: string): Web3SearchEngine {
+/** The Web3 engine with this id; the first one open when the id is not one; undefined when none is open. */
+export function web3EngineFor (engineId: string): OpenEngine | undefined {
   const open = web3Engines()
-  return open.find((engine) => engine.id === engineId) ?? open[0] ?? (WEB3_SEARCH_ENGINES[0] as Web3SearchEngine)
+  return open.find((engine) => engine.id === engineId) ?? open[0]
 }
 
-/** Whether `value` has the form of an installed engine's id: its offering site's origin and its declaration's id. */
-const isInstalledEngineId = (value: string): boolean => parsePrincipal(`integration:${value}`)?.kind === 'integration'
+/** What an engine's id looks like before the registry is up: a row the browser ships, or a site's (its offering origin and its declaration's id). */
+const BUILT_IN_ENGINE_ID = /^builtin:[a-z0-9][a-z0-9-]{0,79}$/
+/** What a profile written before the engines were rows kept: the engine's own short id. */
+const SHORT_ENGINE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
+const isEngineId = (value: string): boolean => BUILT_IN_ENGINE_ID.test(value) || parsePrincipal(`integration:${value}`)?.kind === 'integration'
 
-/** Whether `value` names an engine the person may choose in this mode: one open now. Before the registry is up a site's engine cannot be told from one that is gone, so a value with the form of its id passes, and one that is gone reads as the first engine open. */
+/**
+ * Whether `value` names an engine the person may choose in this mode: a row's id (an engine whose row is off keeps being the choice, and is the default again
+ * when its row is on), the person's own address, or nothing (the first engine open). Before the registry is up the short id an older profile kept passes too
+ * (the start rewrites it to its row's id). A choice that names no engine open reads as the first engine open.
+ */
 export function isEngineChoice (mode: 'web2' | 'web3', value: string): boolean {
+  if (value === '') return true
   if (mode === 'web2' && value === CUSTOM_SEARCH_ENGINE) return true
-  if (source !== null) return (mode === 'web2' ? web2Engines() : web3Engines()).some((engine) => engine.id === value)
-  if (mode === 'web3') return WEB3_SEARCH_ENGINES.some((engine) => engine.id === value)
-  return SEARCH_ENGINES.some((engine) => engine.id === value) || isInstalledEngineId(value)
+  if (isEngineId(value)) return true
+  return source === null && SHORT_ENGINE_ID.test(value)
 }
 
 /** The Web2 engine with this id, among the ones open now. */
-export function webEngineFor (engineId: string): WebEngine | undefined {
+export function webEngineFor (engineId: string): OpenEngine | undefined {
   return web2Engines().find((engine) => engine.id === engineId)
 }
 
@@ -155,14 +127,15 @@ export function fillTemplate (template: string, query: string): string {
 }
 
 /** The template the default choice stands for. An unknown engine, one that is not open, or `custom` with no usable template, falls
- * back to the first engine open rather than to nothing. */
-export function defaultTemplate (engineId: string, customTemplate: string): string {
+ * back to the first engine open; with none open there is none. */
+export function defaultTemplate (engineId: string, customTemplate: string): string | undefined {
   let template = webEngineFor(engineId)?.template
   if (engineId === CUSTOM_SEARCH_ENGINE && isValidSearchTemplate(customTemplate)) template = customTemplate
-  return template ?? web2Engines()[0]?.template ?? (SEARCH_ENGINES[0] as SearchEngine).template
+  return template ?? web2Engines()[0]?.template
 }
 
-/** The URL that searches for `query` with the default choice. */
-export function searchUrlFor (engineId: string, customTemplate: string, query: string): string {
-  return fillTemplate(defaultTemplate(engineId, customTemplate), query)
+/** The URL that searches for `query` with the default choice, or undefined when no engine is open to search with. */
+export function searchUrlFor (engineId: string, customTemplate: string, query: string): string | undefined {
+  const template = defaultTemplate(engineId, customTemplate)
+  return template === undefined ? undefined : fillTemplate(template, query)
 }

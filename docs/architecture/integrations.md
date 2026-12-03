@@ -105,9 +105,10 @@ address grammar (lower-case letters and digits) that the browser, Chromium and I
 an `ipfs://` template passes, `http://` and `orivon://` do not. A `url` that breaks the rule refuses the manifest. `keyword?` is
 what the person types before a query to search with the engine, 1 to 20 letters, digits, dots, underscores or hyphens (the grammar
 of the keyword of the person's own engines); `mode?` is `web2` or `web3`, and `web2` when left out. A keyword or a mode outside
-those skips the entry and is listed, as an unknown member of another type does. The loader reads and keeps both members. The engine
-list does not use them yet, and the install check below takes an `https` address (or `http` on this computer), so a declaration that names another scheme
-is read and then refused at install (section Install checks).
+those skips the entry and is listed, as an unknown member of another type does. The loader reads and keeps both members. The engines that come with the browser are declarations of this type
+(`src/packages/search/`), read the way an installed one is, and the address bar tells none of them apart. An engine is listed only while its address's scheme is served: `https`, a protocol the
+browser carries, or a scheme an installed protocol integration claims. A declared keyword takes effect only while no other engine holds it: the person's own keywords are never replaced, and of
+two engines that declare one word the first in the person's order keeps it. The install question names the keyword. With no engine of the mode on, nothing is searched and the address bar says so.
 
 An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`, `scheme`,
 `capabilities`), `key` (`keyList`, `held` as `here`, `device` or `elsewhere`, and `transport` when
@@ -546,7 +547,7 @@ store of their own (`integrations/bundles/<originHash>/`). They are pinned once 
 |---|---|
 | Web3 Score provider | `provider.json` answers in the `orivon-web3-score/1` format within 15 seconds, and one bucket of each output it declares parses ('This score provider did not answer.') |
 | Catalogue | The feed is at the content identifier of its file and answers as a catalogue (`orivon-catalogue/1`, at most 2000 entries) |
-| Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
+| Search | The address is one a search can be made with: `https`, or the scheme of an address Orivon opens, with `%s` once and not in the host (the manifest's own rule) |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
 | Network node | A node that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, so its tests run against what would be added. The standards the site defines in the same install or update count beside the browser's own, so a node is tested against the code its site defines, and a standard the site edited replaces the held one for those tests (a code another origin defines is never replaced). A component's Worker is given no network in that host, and each socket it opens is refused, so its glue may name sockets and a test that needs an answer from the network is one the author marks `live` |
 | Name resolver | The contracts it declares are vetted first (section Name resolution). A resolver that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, with no network and no grant, and the vectors of each names code it lists go through that host's channel, so a resolver whose page answers what the standard says to refuse is refused with the count of the tests it failed, the same as a node. A build that cannot start the host refuses the resolver rather than add it unchecked |

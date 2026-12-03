@@ -5,7 +5,7 @@
 - **Type:** product / architecture
 - **Decided by:** owner (search is an integration type, and today's engines register as built-ins); AI recommendation for the mapping between the registry's one default and Settings' one engine per mode, which is *provisional*
 - **Builds on:** [ADR-TBD](ADR-TBD-integration-grant-and-per-profile-registry.md) (one registry per profile; search is an additive type that keeps one default)
-- **Amended by:** [ADR-TBD](ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md) (a declaration may carry a keyword and a mode, and an address on a scheme other than `https`)
+- **Amended by:** [ADR-TBD](ADR-TBD-every-built-in-service-is-an-integration-and-core-holds-none.md) (a declaration may carry a keyword and a mode, and an address on a scheme other than `https`); the amendment at the end of this record (the engines Orivon ships are declarations, and core holds none)
 
 ## Decision
 
@@ -78,3 +78,29 @@ modes, so the mapping above is needed wherever the two pages meet.
   and an installed id would read as the default.
 - **What would make us revisit:** a person making an installed engine the default without having seen that its site now
   receives what they type, or the mapping of the default flag turning out to surprise.
+
+## Amendment: the engines Orivon ships are declarations, and core holds none
+
+- **Status:** accepted; *provisional* where marked
+- **Decided by:** owner (core holds no engine's name, id or address; Rule 25); AI recommendation for the keyword rule and the scheme rule, both *provisional*
+
+The built-in engines are declarations of `orivon.search` in `src/packages/search/`, shown to the registry as hosted built-in rows, and the address bar reads every search integration the same way.
+This replaces what the Decision above says of built-ins and of an installed engine's keyword, and what the Consequences say of a mode with every engine off.
+
+- **One kind.** The engines the browser ships and those a site added are one kind, `integration`; the person's own engines (`site`, `custom`) stay as they were. The constants of engines,
+  the id prefixes that told a mode, the store's list of built-ins and the fallback engine are gone from core. The four site shortcuts a new profile starts with are
+  `resources/default-profile/site-engines.json`, read once by the engine store.
+- **Settings holds the id of a row.** `search.engine` and `search.web3Engine` hold the id of an engine's row, a shipped one's (`builtin:search-<name>`) as an installed one's, or `''` for the first engine on
+  (the new default). A profile that holds an earlier short id has it rewritten to its row's id at the start, in the mode the row is declared for; a short id no shipped engine declares becomes `''`.
+  An engine whose row is off keeps being the choice, and is the default again when it is on.
+- **A keyword takes effect only while no other engine holds it.** A declared keyword never replaces a keyword the person gave an engine of their own, and never replaces an earlier engine's: of two
+  declarations of one word, the first in the person's order holds it, and the other searches by being chosen. A word the person types for a new engine of their own is refused while an open engine holds it, as it was
+  while a shipped one did. The install question names the keyword of the engine it asks about, and says another engine holding the word keeps it. *Provisional:* an engine installed from a site that
+  declares a word a shipped engine holds searches by being chosen, not by the word; the first person to install one settles whether the question should say so before it is accepted.
+- **An engine is listed while its address's scheme is served.** The address is `https`, or a lower-case scheme the manifest reader accepts; it is listed only while that scheme is `https`, a protocol the
+  browser carries or one an installed protocol integration claims, and not revoked. The install check takes any address the manifest reader accepts; whether the scheme is served is asked each time the list is made.
+- **With no engine of the mode on, nothing is searched.** The address bar shows a row that says so and links to `orivon://integrations/type/search`, and the Integrations page's path names the miss. The
+  last engine of a mode still cannot be switched off from the Integrations page, so the person reaches this state only by uninstalling, revoking or losing the scheme.
+
+Alternatives rejected: a keyword table in core that names the shipped engines' words (core would hold their names again); letting a declared keyword replace the person's (a site could take a word the
+person typed); keeping a fallback engine for an empty mode (core would name an engine again, and a search that goes to an engine the person turned off is not theirs).

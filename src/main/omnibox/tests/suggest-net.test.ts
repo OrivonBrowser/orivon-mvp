@@ -81,9 +81,9 @@ describe('how the address bar asks for suggestions', () => {
 const resolveTo = (...addresses: string[]) => async (): Promise<string[]> => addresses
 
 describe('the addresses the main process may send typed text to', () => {
-  it('are the ones Orivon ships, without a lookup', async () => {
+  it('are every engine\'s alike: an address is looked up, the browser\'s own engines\' as a site\'s', async () => {
     const never = async (): Promise<string[]> => { throw new Error('no lookup') }
-    expect(await mayReachSuggestAddress('https://duckduckgo.com/ac/?q=x&type=list', never, false, null)).toBe(true)
+    expect(await mayReachSuggestAddress('https://search.example/ac/?q=x&type=list', never, false, null)).toBe(false)
   })
 
   it('include a site\'s public address and refuse one that is on this computer or its network', async () => {
