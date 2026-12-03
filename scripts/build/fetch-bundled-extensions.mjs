@@ -13,25 +13,17 @@
  *
  * Plain Node and `fetch`, so it runs on Windows and macOS as it does on Linux (Rule 8).
  */
-import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { isInvokedDirectly } from '../lib/cli.mjs'
+import { fetchExitCode, holdsPinned, isRequired, keepPinned, reportFailures } from './pinned.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const ROOT = join(here, '..', '..')
 const DEFAULT_PROFILE_DIR = join(ROOT, 'resources', 'default-profile')
 const TIMEOUT_MS = 120_000
-
-const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
-
-/** Whether `path` holds a file with this digest. */
-async function hasDigest(path, digest) {
-  if (!existsSync(path)) return false
-  return sha256(await readFile(path)) === digest
-}
 
 /**
  * Fetches each missing or altered entry. Resolves to the failures, one line each; an empty list
@@ -47,18 +39,15 @@ export async function fetchBundledExtensions(profileDir = DEFAULT_PROFILE_DIR, f
   const failures = []
   for (const entry of entries) {
     const target = join(folder, entry.file)
-    if (await hasDigest(target, entry.sha256)) continue
-    const temp = `${target}.download`
+    if (await holdsPinned(target, entry)) continue
     try {
       await mkdir(folder, { recursive: true })
-      const response = await fetchImpl(entry.url, { redirect: 'follow', signal: AbortSignal.timeout(TIMEOUT_MS) })
-      if (!response.ok) throw new Error(`HTTP ${response.status}`)
-      const bytes = Buffer.from(await response.arrayBuffer())
-      if (sha256(bytes) !== entry.sha256) throw new Error('the download does not match its pinned sha256')
-      await writeFile(temp, bytes)
-      await rename(temp, target)
+      await keepPinned(target, entry, async () => {
+        const response = await fetchImpl(entry.url, { redirect: 'follow', signal: AbortSignal.timeout(TIMEOUT_MS) })
+        if (!response.ok) throw new Error(`HTTP ${response.status}`)
+        return Buffer.from(await response.arrayBuffer())
+      }, 'the download does not match its pinned sha256')
     } catch (error) {
-      await rm(temp, { force: true })
       failures.push(`could not fetch ${entry.name} ${entry.version} from ${entry.url}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
@@ -119,7 +108,6 @@ export async function prepareBundledExtensions(profileDir = DEFAULT_PROFILE_DIR,
 
 if (isInvokedDirectly(import.meta.url)) {
   const failures = [...await fetchBundledExtensions(), ...await prepareBundledExtensions()]
-  for (const failure of failures) console.error(`[fetch-bundled-extensions] ${failure}`)
-  if (failures.length > 0) console.error('[fetch-bundled-extensions] a new profile starts without it; retry with: node scripts/build/fetch-bundled-extensions.mjs')
-  process.exit(failures.length > 0 && process.argv.includes('--required') ? 1 : 0)
+  reportFailures('fetch-bundled-extensions', failures, 'a new profile starts without it')
+  process.exit(fetchExitCode(failures, isRequired()))
 }

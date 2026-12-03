@@ -18,9 +18,8 @@
  *                                                       # merged into either
  *   node scripts/ai/worktree-gc.mjs --branches [--remove]  # the merged branches too
  */
-import { execFileSync } from 'node:child_process'
 import { resolve, sep } from 'node:path'
-import { isInvokedDirectly } from '../lib/cli.mjs'
+import { git, isInvokedDirectly } from '../lib/cli.mjs'
 
 export const BASE = 'origin/main'
 
@@ -150,9 +149,8 @@ export function noCommitOfItsOwn (subjects) {
   return subjects.length > 0 && subjects.every((subject) => /^(?:branch: Created from |(?:merge [^:]+|pull[^:]*): Fast-forward$|reset: moving to )/.test(subject))
 }
 
-const git = (args, cwd) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
 const succeeds = (args, cwd) => {
-  try { git(args, cwd); return true } catch { return false }
+  try { git(args, { cwd }); return true } catch { return false }
 }
 
 /**
@@ -163,7 +161,7 @@ export function resolveBases (root, refs) {
   return refs.map((ref) => {
     let head
     try {
-      head = git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], root).trim()
+      head = git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], { cwd: root }).trim()
     } catch (err) {
       // Exit 1 is git saying the ref names no commit; anything else (no git, not a repository) says what it is.
       if (err.status === 1) throw new Error(`unknown base: ${ref}`)
@@ -178,8 +176,8 @@ export function resolveBases (root, refs) {
 const mergedIntoFor = (root, bases) => (branch) =>
   bases.find((base) => succeeds(['merge-base', '--is-ancestor', `refs/heads/${branch}`, base.head], root))?.ref
 const isFreshFor = (root) => (branch) =>
-  noCommitOfItsOwn(git(['reflog', 'show', '--format=%gs', `refs/heads/${branch}`], root).split('\n').filter(Boolean))
-const listWorktrees = (root) => parseWorktreeList(git(['worktree', 'list', '--porcelain'], root))
+  noCommitOfItsOwn(git(['reflog', 'show', '--format=%gs', `refs/heads/${branch}`], { cwd: root }).split('\n').filter(Boolean))
+const listWorktrees = (root) => parseWorktreeList(git(['worktree', 'list', '--porcelain'], { cwd: root }))
 
 /** Runs `classify` against the repository at `root`. */
 export function findMergedWorktrees (root, bases = resolveBases(root, [BASE])) {
@@ -188,7 +186,7 @@ export function findMergedWorktrees (root, bases = resolveBases(root, [BASE])) {
     bases,
     cwd: process.cwd(),
     mergedInto: mergedIntoFor(root, bases),
-    isDirty: (path) => git(['status', '--porcelain'], path).trim() !== '',
+    isDirty: (path) => git(['status', '--porcelain'], { cwd: path }).trim() !== '',
     isFresh: isFreshFor(root)
   })
 }
@@ -199,7 +197,7 @@ export function findMergedWorktrees (root, bases = resolveBases(root, [BASE])) {
  */
 export function findMergedBranches (root, bases, released = new Set()) {
   const checkedOut = new Set(listWorktrees(root).flatMap((entry) => (entry.branch && !released.has(entry.branch) ? [entry.branch] : [])))
-  const branches = git(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads'], root).split('\n').filter(Boolean).map((line) => {
+  const branches = git(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads'], { cwd: root }).split('\n').filter(Boolean).map((line) => {
     const [refname = '', head = ''] = line.split(' ')
     return { name: refname.replace(/^refs\/heads\//, ''), head }
   })
@@ -228,7 +226,7 @@ if (isInvokedDirectly(import.meta.url)) {
     const { path, branch } = item
     if (!remove) { console.log(`merged  ${path} [${branch}]${into(item)}`); continue }
     try {
-      git(['worktree', 'remove', path], root)
+      git(['worktree', 'remove', path], { cwd: root })
       console.log(`removed ${path} [${branch}]${into(item)}`)
     } catch (err) {
       failed = true
@@ -245,7 +243,7 @@ if (isInvokedDirectly(import.meta.url)) {
     for (const item of merged.removable) {
       if (!remove) { console.log(`merged  branch ${item.name}${into(item)}`); continue }
       try {
-        git(['branch', '-D', '--', item.name], root)
+        git(['branch', '-D', '--', item.name], { cwd: root })
         console.log(`deleted branch ${item.name}${into(item)}`)
       } catch (err) {
         failed = true

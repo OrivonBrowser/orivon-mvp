@@ -8,10 +8,9 @@
  *
  * Imports `node:*` and a sibling guard's catalogue parser only.
  */
-import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { isInvokedDirectly } from '../lib/cli.mjs'
+import { git, isInvokedDirectly, mergeBaseOf } from '../lib/cli.mjs'
 import { CATALOGUE, parseCatalogue } from '../guards/app-behaviours.mjs'
 
 export const IMPACT_MAP = 'test/impact-map.json'
@@ -216,22 +215,19 @@ export function packShards (files, weights, { targetSeconds = TARGET_SECONDS, ma
   return shards
 }
 
-function git (root, ...args) {
-  return execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
-}
-
 /** Files changed between the merge base of `base` and `head`, old and new names of a rename both included. */
 export function changedFiles (root, base, head = 'HEAD') {
-  const mergeBase = git(root, 'merge-base', base, head).trim()
-  return git(root, 'diff', '--name-only', '--no-renames', `${mergeBase}...${head}`).split('\n').filter(Boolean)
+  const from = mergeBaseOf(base, head, { cwd: root })
+  return git(['diff', '--name-only', '--no-renames', `${from}...${head}`], { cwd: root }).split('\n').filter(Boolean)
 }
 
 /** Whether the branch's change to package.json and the lockfile is a new version of the Node shim and nothing else. */
 export function shimMovedOnly (root, base, head, changed) {
   if (!changed.includes('package.json')) return false
   try {
-    const mergeBase = git(root, 'merge-base', base, head).trim()
-    const moved = (file, only) => only(git(root, 'show', `${mergeBase}:${file}`), git(root, 'show', `${head}:${file}`))
+    const from = mergeBaseOf(base, head, { cwd: root })
+    const at = (ref, file) => git(['show', `${ref}:${file}`], { cwd: root })
+    const moved = (file, only) => only(at(from, file), at(head, file))
     return moved('package.json', onlyShimMoved) && moved('package-lock.json', lockOnlyShimMoved)
   } catch {
     return false

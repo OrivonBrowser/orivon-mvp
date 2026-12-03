@@ -15,7 +15,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isInvokedDirectly } from '../lib/cli.mjs'
+import { git, isInvokedDirectly } from '../lib/cli.mjs'
 import { LOG } from './renumber-decisions.mjs'
 
 const POLL_MS = 30_000
@@ -122,13 +122,13 @@ export function runIds (checks) {
  * aborting it so the worktree is as it was. A conflict in the decision log alone is settled by renumber-decisions.mjs.
  */
 export function updateBranch (worktree, headRef) {
-  const git = (...args) => execFileSync('git', ['-C', worktree, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-  git('fetch', '-q', 'origin')
+  const inWorktree = (...args) => git(args, { cwd: worktree }).trim()
+  inWorktree('fetch', '-q', 'origin')
   try {
-    git('merge', '-q', '--no-edit', 'origin/main')
+    inWorktree('merge', '-q', '--no-edit', 'origin/main')
   } catch {
     // Two branches that each add a decision row conflict on the log and nowhere else: renumber-decisions settles that.
-    const conflicted = git('diff', '--name-only', '--diff-filter=U').split('\n').filter((file) => file !== '')
+    const conflicted = inWorktree('diff', '--name-only', '--diff-filter=U').split('\n').filter((file) => file !== '')
     let settled = false
     if (conflicted.length === 1 && conflicted[0] === LOG) {
       try {
@@ -137,24 +137,24 @@ export function updateBranch (worktree, headRef) {
       } catch {}
     }
     if (!settled) {
-      try { git('merge', '--abort') } catch {}
+      try { inWorktree('merge', '--abort') } catch {}
       return undefined
     }
-    git('add', '-u')
-    git('commit', '-q', '--no-edit')
+    inWorktree('add', '-u')
+    inWorktree('commit', '-q', '--no-edit')
   }
   // A plain `push origin HEAD` goes to the local branch's name: renamed locally, it made a second remote branch and left the PR behind.
   // GitHub now and then rejects a good push ("fatal error in commit_refs"), so it is tried three times.
   for (let attempt = 1; ; attempt += 1) {
     try {
-      git('push', '-q', 'origin', `HEAD:refs/heads/${headRef}`)
+      inWorktree('push', '-q', 'origin', `HEAD:refs/heads/${headRef}`)
       break
     } catch (error) {
       if (attempt === PUSH_ATTEMPTS) throw new Error(`pushing to ${headRef} failed ${String(PUSH_ATTEMPTS)} times: ${String(error.stderr ?? error.message).trim()}`)
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, PUSH_RETRY_MS)
     }
   }
-  return git('rev-parse', 'HEAD')
+  return inWorktree('rev-parse', 'HEAD')
 }
 
 function gh (...args) {
@@ -199,7 +199,7 @@ async function firstRead (pr) {
 async function watch (pr, { maxReruns, merge, squash, stop, worktree }) {
   let { head } = await firstRead(pr)
   if (worktree !== undefined) {
-    const local = execFileSync('git', ['-C', worktree, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+    const local = git(['rev-parse', 'HEAD'], { cwd: worktree }).trim()
     head = await headOnceSeen(() => read(pr).head, local, { budgetMs: PUSH_SEEN_MS, pollMs: 5000, sleep })
     if (local !== head) { console.log(`${worktree} is at ${local.slice(0, 8)}, the PR at ${head.slice(0, 8)}: push it or name the right worktree`); return 2 }
   }

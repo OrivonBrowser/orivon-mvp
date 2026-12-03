@@ -8,10 +8,9 @@
  *
  * Imports `node:*` only: a guard that depended on `src/` could be disabled by the change it catches.
  */
-import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { isInvokedDirectly, relativeToRoot } from '../lib/cli.mjs'
+import { gitShow, isInvokedDirectly, mergeBaseOf, relativeToRoot } from '../lib/cli.mjs'
 
 export const CATALOGUE = 'test/app-behaviours/catalogue.md'
 export const CHANGELOG = 'CHANGELOG.md'
@@ -346,15 +345,6 @@ export function findUnrecordedChanges ({ baseCatalogue, headCatalogue, baseChang
   return unrecorded
 }
 
-/** `git show <ref>:<path>`, or null when the file is not there at that ref. */
-function showAt (root, ref, path) {
-  try {
-    return execFileSync('git', ['show', `${ref}:${path}`], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-  } catch {
-    return null
-  }
-}
-
 /**
  * Compares the working tree with the merge base of HEAD and `ref`.
  * @returns {{ ok: boolean, unrecorded: { id: string, why: string }[], skipped?: string }}
@@ -362,17 +352,17 @@ function showAt (root, ref, path) {
 export function checkAgainstBase (root, ref) {
   let base
   try {
-    base = execFileSync('git', ['merge-base', 'HEAD', ref], { cwd: root, encoding: 'utf8' }).trim()
+    base = mergeBaseOf(ref, 'HEAD', { cwd: root })
   } catch {
     return { ok: false, unrecorded: [], skipped: `no merge base between HEAD and ${ref}; fetch the base branch with full history` }
   }
-  const baseCatalogue = showAt(root, base, CATALOGUE)
-  if (baseCatalogue === null) return { ok: true, unrecorded: [], skipped: `${CATALOGUE} does not exist at ${ref}: nothing to compare` }
+  const baseCatalogue = gitShow(base, CATALOGUE, { cwd: root })
+  if (baseCatalogue === undefined) return { ok: true, unrecorded: [], skipped: `${CATALOGUE} does not exist at ${ref}: nothing to compare` }
   const headCatalogue = existsSync(join(root, CATALOGUE)) ? readFileSync(join(root, CATALOGUE), 'utf8') : ''
   const unrecorded = findUnrecordedChanges({
     baseCatalogue,
     headCatalogue,
-    baseChangelog: showAt(root, base, CHANGELOG) ?? '',
+    baseChangelog: gitShow(base, CHANGELOG, { cwd: root }) ?? '',
     headChangelog: readFileSync(join(root, CHANGELOG), 'utf8')
   })
   return { ok: unrecorded.length === 0, unrecorded }

@@ -134,6 +134,7 @@
     { "prefix": "vendor/nym-smolmix", "run": [] },
     { "prefix": "scripts/build/fetch-bundled-extensions.mjs", "run": ["extensions"] },
     { "prefix": "scripts/build/fetch-local-nodes.mjs", "run": ["web3"] },
+    { "prefix": "scripts/build/pinned.mjs", "run": ["extensions", "web3"] },
     { "prefix": "scripts/build/build-nym-tunnel.mjs", "run": [] },
     { "prefix": "scripts/release/install-linux.sh", "run": [] },
     { "prefix": "scripts/release/install-macos.sh", "run": [] },

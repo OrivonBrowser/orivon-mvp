@@ -16,10 +16,9 @@
  * `scripts/qa/smoke.mjs` specifically. Everything else -- including the rest of
  * `scripts/` and the apps under `test/apps/` -- is source, at 500 lines.
  */
-import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { isInvokedDirectly, relativeToRoot } from '../lib/cli.mjs'
+import { git, isInvokedDirectly, mergeBaseOf, relativeToRoot } from '../lib/cli.mjs'
 
 /** Source files split above this many lines. */
 export const SOURCE_LIMIT = 500
@@ -242,12 +241,7 @@ export function readmeSizes (root) {
  */
 function sizesAt (root, commit, files) {
   if (files.length === 0) return []
-  const out = execFileSync('git', ['cat-file', '--batch-check'], {
-    cwd: root,
-    encoding: 'utf8',
-    input: files.map((file) => `${commit}:${file}\n`).join(''),
-    stdio: ['pipe', 'pipe', 'pipe']
-  })
+  const out = git(['cat-file', '--batch-check'], { cwd: root, input: files.map((file) => `${commit}:${file}\n`).join('') })
   return out.split('\n').slice(0, files.length).map((line) => {
     const match = /^[0-9a-f]+ blob (\d+)$/.exec(line)
     return match === null ? null : Number(match[1])
@@ -283,9 +277,7 @@ export function checkReadmeSizes (root, base) {
 
   let commit
   try {
-    commit = execFileSync('git', ['merge-base', 'HEAD', base], {
-      cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
-    }).trim()
+    commit = mergeBaseOf(base, 'HEAD', { cwd: root })
   } catch {
     return {
       ok: false,

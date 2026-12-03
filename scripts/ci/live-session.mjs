@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { join } from 'node:path'
-import { isInvokedDirectly } from '../lib/cli.mjs'
+import { git, isInvokedDirectly } from '../lib/cli.mjs'
 import { dispatch, parseSystems } from './cross-os.mjs'
 import { MAX_EVAL_MS, tokenHash } from './live-host.mjs'
 
@@ -134,7 +134,7 @@ export const runTitle = (hash) => `token ${hash}`
 
 async function start (system, minutes) {
   parseSystems(system)
-  const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim()
+  const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']).trim()
   if (branch === JSON.parse(gh('repo', 'view', '--json', 'defaultBranchRef')).defaultBranchRef.name) {
     throw new Error(`live sessions never run on ${branch}: start one from a branch (git switch -c <name> and push it)`)
   }
