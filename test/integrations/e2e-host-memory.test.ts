@@ -305,9 +305,10 @@ test(title('background page nodes: one past the cap is refused at the browser\'s
       app = await launchPhase(rig, { names: {} })
       const kept = profileOf(app)
       const names = new Names()
+      const principals: string[] = []
       for (const index of INDEXES) {
         const origin = originOf(rig, `b${String(index)}`)
-        names.add(origin, 'node', `background node ${String(index)}`)
+        principals.push(names.add(origin, 'node', `background node ${String(index)}`))
         await devGrant(app, grantRequest(origin, manifestOf(`app.orivon.hostmemory.background${String(index)}`, `Background node site ${String(index)}`)))
         const installed = await seam<Installed>(app, 'install', `${origin}/`, ['node'])
         record(`background node ${String(index)} is installed (${JSON.stringify(installed)})`, installed.outcome === 'installed')
@@ -322,6 +323,10 @@ test(title('background page nodes: one past the cap is refused at the browser\'s
         lifetimes: (await lifetimes(running)).map((facts) => ({ node: names.principals.get(facts.principal) ?? facts.principal, state: facts.state, failing: facts.failing, skipped: facts.skipped }))
       })
       record(`${String(MAX_LIVE_HOSTS)} hosts are live a minute later, the one past the cap still refused (${JSON.stringify(found.idle60.live)})`, found.idle60.live.length === MAX_LIVE_HOSTS)
+      const asked = await seam<{ ok: boolean, reason?: string, detail?: string }>(running, 'start', principals[COUNT - 1] ?? '')
+      found.notes['start_of_the_one_past_the_cap'] = asked
+      flush()
+      record(`asking for the host of the one past the cap is refused (${JSON.stringify(asked)})`, !asked.ok)
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig.close()
