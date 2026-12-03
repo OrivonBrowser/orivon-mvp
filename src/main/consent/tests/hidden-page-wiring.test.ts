@@ -7,7 +7,7 @@ vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation: vi.fn() }))
 
 const { inSiteTabOf } = await import('../hidden-page-wiring.js')
 const { createSubsystemContext, publishOpenTabs, publishWindowForSender } = await import('../../registry.js')
-const { markWidgetPage } = await import('../../dashboard/widget-pages.js')
+const { markWidgetPage } = await import('../../newtab/widget-pages.js')
 
 import type { App, BaseWindow, WebContents } from 'electron'
 

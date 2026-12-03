@@ -20,12 +20,12 @@ import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, N
 import type { BackgroundStore, PageBackground } from '../newtab/background-store.js'
 import type { FeaturedState } from '../newtab/featured-state.js'
 import type { FeaturedStore } from '../newtab/featured-store.js'
-import type { DashboardNotice } from '../dashboard/dashboard-choice.js'
-import type { DashboardService } from '../dashboard/dashboard-service.js'
-import type { NewTabWidgetAnswer, NewTabWidgetCommand, NewTabWidgets } from '../dashboard/newtab-widgets.js'
+import type { DashboardNotice } from '../newtab/dashboard-choice.js'
+import type { DashboardService } from '../newtab/dashboard-service.js'
+import type { NewTabWidgetAnswer, NewTabWidgetCommand, NewTabWidgets } from '../newtab/newtab-widgets.js'
 import type { NewTabUpdate, UpdatePill } from '../self-update/update-pill.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
-import { createWidgetWatch } from './newtab-widget-watch.js'
+import { createWidgetWatch } from '../newtab/newtab-widget-watch.js'
 
 /** The dashboard's grid holds no more than this many tiles. */
 const DASHBOARD_TILES = 24

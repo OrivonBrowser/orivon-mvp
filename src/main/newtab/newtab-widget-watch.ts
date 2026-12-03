@@ -2,7 +2,7 @@
 // say) draws the list again instead of showing the one it first read. A page that has left the dashboard is dropped.
 import type { WebContents } from 'electron'
 import { NEWTAB_WIDGETS_CHANGED_CHANNEL } from '../channels.js'
-import type { NewTabWidgets } from '../dashboard/newtab-widgets.js'
+import type { NewTabWidgets } from './newtab-widgets.js'
 
 export interface WidgetWatch {
   /** Remembers a page that asked for the list, and starts listening for changes with the first one. */

@@ -20,7 +20,7 @@ vi.mock('../../integrations/integration-bundles.js', () => ({ bundlesNamedBy: vi
 vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader: vi.fn(() => ({})) }))
 vi.mock('../../builtin-web3/grants.js', () => ({ seedWeb3Grant: vi.fn(() => { built.calls.push('web3 grants seeded'); return 'seeded' }) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
-vi.mock('../../dashboard/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
+vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
 vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn(), verifierNameOwner: vi.fn(), verifierEthRpc: built.rpc }))
 vi.mock('../../standards/decoder-host/decoder-host-launch.js', () => ({ createDecoderHost: vi.fn() }))

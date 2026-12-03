@@ -16,7 +16,7 @@ import { loadOrderFacts, watchLoadOrder } from '../integrations/builtins/loading
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
-import { dashboardCommands } from '../dashboard/dashboard-commands.js'
+import { dashboardCommands } from '../newtab/dashboard-commands.js'
 import { replaceUsesFor } from '../integrations/replace-uses-wiring.js'
 import { isTurnedOff, turnedOffReason } from '../integrations/turned-off.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
