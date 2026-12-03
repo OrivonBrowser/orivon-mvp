@@ -8,7 +8,7 @@ import { scoreSiteFiles } from '../../../../test/apps/integrations/score-site/si
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { SCORE_BASE } from '../../integrations/tests/install-rig.js'
-import { UNPACKED_SOURCE_FACT } from '../../integrations/unpacked-words.js'
+import { UNPACKED_SOURCE_FACT } from '../unpacked-words.js'
 import { arithmetic, calculatorFolder, nameOf, nodesAnswering, unpackedRig } from './unpacked-rig.js'
 import type { Files, UnpackedRig } from './unpacked-rig.js'
 

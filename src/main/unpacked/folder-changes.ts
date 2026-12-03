@@ -2,7 +2,7 @@
 // and the ones whose declaration moved; and the words that say so, in the question about removing and in the line a card shows once the reload is done. Pure.
 import type { Manifest } from '../../contracts/index.js'
 import type { InstallPlan, PlanItem } from '../integrations/install-plan.js'
-import { UNPACKED_SOURCE_FACT, unpackedOriginLine, unpackedPlaceOf } from '../integrations/unpacked-words.js'
+import { UNPACKED_SOURCE_FACT, unpackedOriginLine, unpackedPlaceOf } from './unpacked-words.js'
 import type { InstalledRow } from '../integrations/update-plan.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
 

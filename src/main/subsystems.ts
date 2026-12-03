@@ -45,7 +45,7 @@ import { librariesSubsystem } from './libraries/libraries-subsystem.js'
 import { integrationsSubsystem } from './integrations/integrations-subsystem.js'
 import { integrationHostSubsystem } from './integration-host/integration-host-subsystem.js'
 import { thirdPartyTunnelSubsystem } from './integrations/third-party-tunnel-subsystem.js'
-import { dashboardSubsystem } from './dashboard/dashboard-subsystem.js'
+import { dashboardSubsystem } from './newtab/dashboard-subsystem.js'
 import { integrationInstallSubsystem } from './install/integration-install-subsystem.js'
 import { revocationSubsystem } from './integrations/revocation-subsystem.js'
 import { catalogueSubsystem } from './integrations/catalogue-subsystem.js'
@@ -119,7 +119,7 @@ export const subsystems: Subsystem[] = [
   loaderSubsystem, // build step 4: loader -> src/loader/
   integrationHostSubsystem, // the sealed hosts the installed integrations run in, started on demand and ended before an integration is removed -> src/main/integration-host/. Publishes ctx.integrationHost. Reads ctx.integrations, ctx.routes AND ctx.standards (the functions of the codes a component provides) -- must stay below all three, and above integrationInstallSubsystem.
   thirdPartyTunnelSubsystem, // the active tunnel integration, handed to the routes, and the check on `network.route.kind` = `integration` -> src/main/integrations/. Reads ctx.routes, ctx.integrations AND ctx.integrationHost -- must stay below all three.
-  dashboardSubsystem, // what a fresh tab opens: Orivon's new tab or the dashboard the person chose -> src/main/dashboard/. Publishes ctx.dashboard. Reads ctx.integrations, ctx.routes AND ctx.broker -- must stay below all three and below integrationHostSubsystem.
+  dashboardSubsystem, // what a fresh tab opens: Orivon's new tab or the dashboard the person chose -> src/main/newtab/. Publishes ctx.dashboard. Reads ctx.integrations, ctx.routes AND ctx.broker -- must stay below all three and below integrationHostSubsystem.
   integrationInstallSubsystem, // adding and removing the integrations a site offers -> src/main/install/. Publishes ctx.integrationInstall. Reads ctx.broker, ctx.loader, ctx.standards AND ctx.integrations -- must stay below all four.
   onTheFlySubsystem, // the integrations a site runs for itself alone, ended with its last page -> src/main/integrations/. Publishes ctx.onTheFly. Reads ctx.integrations, ctx.loader, ctx.broker, ctx.standards AND ctx.integrationHost, and the page tracker childrenSubsystem feeds -- must stay below all of them.
   revocationSubsystem, // the daily fetch of the list that switches integrations off -> src/main/integrations/. Reads ctx.integrations AND ctx.standards -- must stay below both. Fetches nothing in a private session.

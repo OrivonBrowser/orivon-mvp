@@ -12,6 +12,19 @@ const REQUEST_PATH = ['src/main/integrations/install-runner.ts', 'src/main/integ
 /** The one file of the request path that knows a folder's origin at all: the plan refuses it unless its own deps carry the flag. */
 const PLAN = 'src/main/integrations/install-plan.ts'
 
+/** The files the page and the questions use: the commands, their deps, the words and the slot. They hold the runner's type and never build a runner. */
+const PAGE_SIDE = ['unpacked-commands.ts', 'unpacked-deps.ts', 'unpacked-words.ts', 'registry-unpacked.ts']
+
+/** Every other source file here builds the install of a folder, reads it or keeps its record: the runner's own. A file added here is guarded as the runner's until it is named above. */
+const RUNNER_MODULES = readdirSync(join(ROOT, 'src/main/unpacked')).filter((name) => name.endsWith('.ts') && !PAGE_SIDE.includes(name)).map((name) => name.slice(0, -3)).join('|')
+
+/** An import of a runner file from outside this folder, and one from a file beside it. */
+const RUNNER_FROM_OUTSIDE = new RegExp(`from '[^']*/unpacked/(${RUNNER_MODULES})\\.js'`)
+const RUNNER_FROM_BESIDE = new RegExp(`from '\\./(${RUNNER_MODULES})\\.js'`)
+
+/** The one import of `../install/` in this folder: the deps build the caller of a question with the helper the install's watchers share, which is no entry into the install. */
+const QUESTION_CALLER_IMPORT = 'src/main/unpacked/unpacked-deps.ts: ../install/dialog-caller.js'
+
 /** Where the runner of a folder, its reading and its record are named. */
 const NAMES_THE_FOLDER_RUNNER = /createUnpackedInstall|unpacked-install|unpacked-runner|unpackedRunnerDeps|folder-read|folder-files|readFolder|unpacked-store|createUnpackedStore/
 
@@ -34,24 +47,24 @@ function fieldsOf (text: string, name: string): string[] {
 const isComment = (line: string): boolean => /^\s*(\/\*\*|\*|\/\/)/.test(line)
 
 describe('loading a folder as an integration cannot be asked for from outside', () => {
-  it('is imported by exactly two files of the browser: the install\'s subsystem, which builds the runner, and the commands, which hold its type', () => {
+  it('has its runner imported from outside by one file of the browser: the install\'s subsystem, which builds it', () => {
     const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/shim', 'src/broker', 'src/contracts'].flatMap(sourcesUnder)
     expect(files.length).toBeGreaterThan(500)
-    const importers = files.filter((path) => !path.startsWith('src/main/unpacked/') && /from '[^']*\/unpacked\//.test(readFileSync(join(ROOT, path), 'utf8')))
-    expect(importers).toEqual(['src/main/install/integration-install-subsystem.ts', 'src/main/integrations/unpacked-commands.ts'])
+    const importers = files.filter((path) => !path.startsWith('src/main/unpacked/') && RUNNER_FROM_OUTSIDE.test(readFileSync(join(ROOT, path), 'utf8')))
+    expect(importers).toEqual(['src/main/install/integration-install-subsystem.ts'])
   })
 
-  it('has the commands import it for types only, so a request can reach a runner that was built elsewhere and never build one', () => {
-    const imports = readFileSync(join(ROOT, 'src/main/integrations/unpacked-commands.ts'), 'utf8').split('\n').filter((line) => /from '[^']*\/unpacked\//.test(line))
-    expect(imports.length).toBeGreaterThan(0)
-    expect(imports.filter((line) => !line.startsWith('import type '))).toEqual([])
+  it('has the page\'s side import the runner for types only, so a request can reach a runner that was built elsewhere and never build one', () => {
+    const imports = PAGE_SIDE.flatMap((name) => readFileSync(join(ROOT, 'src/main/unpacked', name), 'utf8').split('\n').filter((line) => RUNNER_FROM_BESIDE.test(line)).map((line) => `${name}: ${line.trim()}`))
+    expect(imports.some((line) => line.startsWith('unpacked-commands.ts: '))).toBe(true)
+    expect(imports.filter((line) => !line.includes(': import type '))).toEqual([])
   })
 
   it('has the domain of the Integrations page reach the folders only through the commands file, and the page\'s own files hold no runner', () => {
     const domain = readFileSync(join(ROOT, 'src/main/integrations/integrations-domain.ts'), 'utf8').split('\n').filter((line) => /unpacked/i.test(line) && !isComment(line))
     expect(domain.length).toBeGreaterThan(0)
     expect(domain.filter((line) => !/unpackedCommands|UnpackedCommandDeps|unpacked-commands|unpacked\.(decorate|handle)/.test(line))).toEqual([])
-    const runner = ['src/main/integrations', 'src/main/pages'].flatMap(sourcesUnder).filter((path) => NAMES_THE_FOLDER_RUNNER.test(readFileSync(join(ROOT, path), 'utf8')) && path !== 'src/main/integrations/unpacked-commands.ts')
+    const runner = ['src/main/integrations', 'src/main/pages'].flatMap(sourcesUnder).filter((path) => NAMES_THE_FOLDER_RUNNER.test(readFileSync(join(ROOT, path), 'utf8')))
     expect(runner).toEqual([])
   })
 
@@ -87,6 +100,6 @@ describe('loading a folder as an integration cannot be asked for from outside', 
     const imports = own.flatMap((path) => [...readFileSync(join(ROOT, path), 'utf8').matchAll(/from '([^']+)'/g)].map((match) => `${path}: ${match[1] ?? ''}`))
     const forbidden = imports.filter((line) => /: (electron|\.\.\/install\/|\.\.\/integrations\/install-entry-points|\.\.\/\.\.\/renderer|\.\.\/\.\.\/preload|\.\.\/ipc|\.\.\/\.\.\/shared\/ipc)/.test(line) || /\/ipc[^/]*\.js'?$/.test(line))
     expect(own.length).toBeGreaterThan(3)
-    expect(forbidden).toEqual([])
+    expect(forbidden.filter((line) => line !== QUESTION_CALLER_IMPORT)).toEqual([])
   })
 })

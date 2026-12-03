@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import type { BookmarkStore } from '../../browsing/bookmarks.js'
-import type { NewTabWidgetCommand, NewTabWidgets } from '../../dashboard/newtab-widgets.js'
-import type { BackgroundStore } from '../../newtab/background-store.js'
-import { FeaturedStore } from '../../newtab/featured-store.js'
+import type { NewTabWidgetCommand, NewTabWidgets } from '../newtab-widgets.js'
+import type { BackgroundStore } from '../background-store.js'
+import { FeaturedStore } from '../featured-store.js'
 import type { WindowRegistry } from '../../shell/window-registry.js'
 
 // The Widgets row's commands answer the dashboard's own top frame alone, and the tab that owns what is placed is the sender of the
@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (event: unknown, command: unknown) => unknown) => { handlers.set(channel, fn) } }
 }))
 
-const { registerNewTabIpc } = await import('../newtab-ipc.js')
+const { registerNewTabIpc } = await import('../../ipc/newtab-ipc.js')
 const { NEWTAB_COMMAND_CHANNEL, NEWTAB_WIDGETS_CHANGED_CHANNEL } = await import('../../channels.js')
 
 const DASHBOARD_URL = 'http://localhost:5999/newtab/'

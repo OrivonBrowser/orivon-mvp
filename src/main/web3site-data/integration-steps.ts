@@ -4,8 +4,8 @@
 // wiring runs under plain vitest. See README.md.
 import type { Broker } from '../../broker/broker-contracts.js'
 import { principalKind } from '../../broker/policy/principal.js'
-import { restoreListGrant } from '../dashboard/dashboard-commands.js'
-import { holdsListGrant } from '../dashboard/list-grant.js'
+import { restoreListGrant } from '../newtab/dashboard-commands.js'
+import { holdsListGrant } from '../newtab/list-grant.js'
 import { installedFrom, libraryIdsOf, providedBy } from '../integrations/install-entry-points.js'
 import type { IntegrationInstall } from '../integrations/integration-install.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'

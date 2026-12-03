@@ -10,7 +10,7 @@
 import { dialog, type MessageBoxOptions } from 'electron'
 import { crossingAnchor, promptAnchor } from '../actions/prompt-anchor.js'
 import { requestSlot } from '../../overlays/tab-slots.js'
-import { isWidgetPage } from '../../dashboard/widget-pages.js'
+import { isWidgetPage } from '../../newtab/widget-pages.js'
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
 import { QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY, holdQuestion, releaseQuestion, updateQuestion } from './question-overlay.js'
 import { changedSpec, isPageKind, needsToolbar, normaliseSpec, type QuestionChange, type QuestionResult, type QuestionSpec } from './question-spec.js'

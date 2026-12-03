@@ -20,7 +20,7 @@ vi.mock('../../integrations/integration-bundles.js', () => ({ bundlesNamedBy: vi
 vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader: vi.fn(() => ({})) }))
 vi.mock('../../../packages/web3/main/grants.js', () => ({ seedWeb3Grant: vi.fn(() => { built.calls.push('web3 grants seeded'); return 'seeded' }) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
-vi.mock('../../dashboard/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
+vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
 vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn(), verifierNameOwner: vi.fn(), verifierEthRpc: built.rpc }))
 vi.mock('../../standards/decoder-host/decoder-host-launch.js', () => ({ createDecoderHost: vi.fn() }))
@@ -44,7 +44,7 @@ vi.mock('../../integrations/integration-install.js', () => ({
 const { integrationInstallSubsystem } = await import('../integration-install-subsystem.js')
 const { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } = await import('../../registry.js')
 const { RELEASES_OWED_FILE } = await import('../../integrations/releases-owed.js')
-const { unpackedSlot } = await import('../../registry-unpacked.js')
+const { unpackedSlot } = await import('../../unpacked/registry-unpacked.js')
 const { startUpdateWatch } = await import('../update-watch.js')
 const { slugOf, unpackedOrigin } = await import('../../../integrations/unpacked-origin.js')
 

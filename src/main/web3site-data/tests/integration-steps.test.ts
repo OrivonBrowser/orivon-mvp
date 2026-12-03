@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CodeGrantPlan } from '../../../broker/use-contracts.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { INTEGRATION_LIST_CODE } from '../../dashboard/dashboard-commands.js'
+import { INTEGRATION_LIST_CODE } from '../../newtab/dashboard-commands.js'
 import { deleteSiteData, permissionsStep } from '../delete-site-data.js'
 import type { DeletePlan, DeleteStep, IntegrationRemoval, SetAsideDone } from '../delete-site-data.js'
 import { deleteStepsOf } from '../delete-plan.js'

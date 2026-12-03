@@ -8,7 +8,7 @@ import { titlesOf } from './code-grant-plan.js'
 import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer, readsStartOnOf, scoreFact, startsOffNote } from './install-prompt.js'
 import type { PromptAnswer, PromptContent, PromptItem, PromptSource } from './install-prompt.js'
 import type { StandardsRead } from './planned-uses.js'
-import { UNPACKED_SOURCE_FACT, unpackedPlaceOf } from './unpacked-words.js'
+import { UNPACKED_SOURCE_FACT, unpackedPlaceOf } from '../unpacked/unpacked-words.js'
 import type { UpdatePlan } from './update-plan.js'
 
 /** The buttons, by index. */

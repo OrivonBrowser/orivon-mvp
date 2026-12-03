@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 import type { DialogCaller } from '../../consent/request-grant.js'
-import type { FolderCard, LastOutcome } from '../../unpacked/unpacked-install.js'
-import { integrationsDomain } from '../integrations-domain.js'
-import { createIntegrationsService } from '../integrations-service.js'
-import type { PageList } from '../page-rows.js'
+import type { FolderCard, LastOutcome } from '../unpacked-install.js'
+import { integrationsDomain } from '../../integrations/integrations-domain.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import type { PageList } from '../../integrations/page-rows.js'
 import type { UnpackedHost, UnpackedRunner } from '../unpacked-commands.js'
 import { NO_FOLDER_CHOSEN_WORDS, UNPACKED_NOT_HERE_WORDS, UNPACKED_OFF_WORDS } from '../unpacked-words.js'
-import { profile } from './support.js'
+import { profile } from '../../integrations/tests/support.js'
 
 const caller = { page: 'settings' as const, contents: {} as WebContents }
 const ORIGIN = 'https://names-0a1b2c3d.unpacked.invalid'
