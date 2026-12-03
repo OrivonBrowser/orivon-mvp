@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import {
   acceptFiles, checkIntegrationCode, formatBaseline, initBaseline, isScanned, loadBaseline, loadTerms, runCli, termHits, tokenize,
   updateBaseline
-} from '../check-integration-code.mjs'
+} from '../integration-code.mjs'
 
 const TERMS = ['zorblax', 'quuxnet']
 type Baseline = { folders: string[], files: Record<string, number> }

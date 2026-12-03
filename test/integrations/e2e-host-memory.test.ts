@@ -15,7 +15,7 @@
 //   ORIVON_HOST_MEMORY=1   run it
 //   ORIVON_HOST_MEMORY_IDLE_MS   the idle wait of each scene, 60000 by default; the figures to report come from the default
 //
-//   node scripts/build-e2e.mjs && ORIVON_HOST_MEMORY=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-host-memory.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_HOST_MEMORY=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-host-memory.test.ts
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -24,7 +24,7 @@ import { availableParallelism, cpus, release, tmpdir, totalmem } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { pssKbFromRollup } from '../../scripts/perf-probe.mjs'
+import { pssKbFromRollup } from '../../scripts/qa/perf-probe.mjs'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import { MAX_LIVE_HOSTS } from '../../src/main/integration-host/host-pool.js'

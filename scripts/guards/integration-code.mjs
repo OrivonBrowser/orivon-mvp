@@ -4,12 +4,12 @@
  * ratchet freezes what is there: a core file may name a service no more often than its baseline says, and a move that
  * lowers a count must lock the lower number in, so the service cannot slip back in after it left.
  *
- * A service is a TERM (scripts/check-integration-code.terms.json: lower-case words, so the data names the services and
+ * A service is a TERM (scripts/guards/integration-code.terms.json: lower-case words, so the data names the services and
  * this code does not). Each line is split on non-alphanumerics, then at camelCase and letter/digit boundaries
  * (`ensName` is ens, name; `IPFS_0_2` is ipfs, 0, 2; `ENSv2` is ens, v, 2), so `dialog` is not `og` and `tokens` is
  * not `ens`. A file's count is its number of term tokens, comments included.
  *
- * scripts/check-integration-code.baseline.json holds `folders` (whole folders that are one service and move as a
+ * scripts/guards/integration-code.baseline.json holds `folders` (whole folders that are one service and move as a
  * whole: skipped) and `files` (path to count). Fails when a scanned file is not listed, is over its count, or is under
  * it (stale: a move removed code), or when a listed folder or file is gone.
  *   --init [--folder <dir>...]  write the baseline from the tree; refused when one exists
@@ -26,10 +26,10 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isInvokedDirectly, trackedFiles } from './cli.mjs'
+import { isInvokedDirectly, trackedFiles } from '../lib/cli.mjs'
 
-const TERMS_FILE = new URL('./check-integration-code.terms.json', import.meta.url)
-const BASELINE_FILE = new URL('./check-integration-code.baseline.json', import.meta.url)
+const TERMS_FILE = new URL('./integration-code.terms.json', import.meta.url)
+const BASELINE_FILE = new URL('./integration-code.baseline.json', import.meta.url)
 
 const SCANNED_FILE = /^src\/.*\.(?:ts|mts|mjs|js|html|css)$/
 const TEST_FILE = /\.test\.ts$/
