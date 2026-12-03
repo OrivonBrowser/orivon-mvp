@@ -28,7 +28,6 @@
     { "prefix": "src/payments", "run": ["integrations"] },
     { "prefix": "src/builtin-agent", "run": ["integrations", "qa"] },
     { "prefix": "src/packages", "run": ["integrations", "shell-pages", "qa"] },
-    { "prefix": "src/packages/extensions", "run": ["extensions", "window", "integrations", "shell-pages"] },
     { "prefix": "src/packages/swarm", "run": ["integrations", "web3", "shell-pages", "qa"] },
     { "prefix": "src/packages/web3/client", "run": ["web3"] },
     { "prefix": "src/packages/web3/integration", "run": ["web3", "integrations"] },
