@@ -9,14 +9,10 @@
 // that look like unrelated bugs, and the whole point of a smoke/e2e run is to
 // produce a trustworthy result.
 //
-// It cost roughly an hour during the week-0 spike (2026-08-25), and the
-// misleading symptom was a module-format error that had nothing to do with
+// The symptom misleads: a module-format error that has nothing to do with
 // module formats. So the variable is stripped here and the launch asserts it
-// really is Electron.
-//
-// Ported verbatim from spike/launch.mjs (build step 1, 2026-08-26) -- this is
-// the load-bearing bit that must survive spike/ being deleted. See
-// .claude/skills/orivon-electron/SKILL.md for the full incident writeup.
+// really is Electron. See
+// .claude/skills/orivon-electron/references/headless-launch.md.
 import { _electron as electron } from 'playwright'
 import { realpathSync, rmSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'

@@ -121,14 +121,6 @@ describe('checkFileSizes', () => {
     })
   })
 
-  describe('spike/ is excluded (frozen week-0 scaffolding, predates these rules)', () => {
-    it('does not flag an oversized file under spike/', () => {
-      const root = fixture()
-      writeLines(root, 'spike/gate1b/vite.config.js', SOURCE_LIMIT + 400)
-      expect(checkFileSizes(root)).toEqual(CLEAN)
-    })
-  })
-
   describe('vendor/ is excluded (third-party source kept verbatim)', () => {
     it('does not flag an oversized file under vendor/', () => {
       const root = fixture()

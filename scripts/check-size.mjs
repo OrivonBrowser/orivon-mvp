@@ -49,18 +49,12 @@ const DECLARATION_FILE = /\.d\.ts$/
  *     coverage/ (generated test-coverage reports). `build/` is listed
  *     pre-emptively, before it exists: per electron-builder.yml's own comment
  *     it will hold icon source images, not code, the day someone adds one.
- *   - `spike/`: week-0 spike scaffolding, explicitly absent from
- *     parallel-work.md's ownership map and predates code-guidelines.md by
- *     weeks -- the orivon-electron skill states outright it is throwaway and
- *     will be deleted once reviewed. Confirmed (2026-09-03) that excluding it
- *     changes nothing about whether the guard currently passes: nothing under
- *     spike/ is over either limit today, checked file by file.
  *   - `vendor/`: third-party source kept in its upstream shape, patched as
  *     its UPSTREAM.md lists. Rule 2 is Orivon's own authoring style; it was
  *     never upstream's, and reformatting a vendored file to fit it would
  *     make future patches harder to diff against the original.
  */
-const SKIPPED_DIRECTORIES = new Set(['node_modules', 'out', 'dist', 'build', 'release', 'coverage', 'spike', 'vendor'])
+const SKIPPED_DIRECTORIES = new Set(['node_modules', 'out', 'dist', 'build', 'release', 'coverage', 'vendor'])
 
 /**
  * Top-level directories never walked: `resources/` holds data the app reads,

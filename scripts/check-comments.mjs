@@ -67,16 +67,12 @@ const IMPORT_STATEMENT = /^import\b/
  * declarations there ARE the product's API documentation, and thinning them
  * would trade the expensive thing for the cheap one.
  *
- * `spike/` is week-0 scaffolding, absent from parallel-work.md's ownership map
- * and documented as throwaway -- the same exclusion, for the same reason, that
- * scripts/check-size.mjs makes.
- *
  * `vendor/` is third-party source kept in its upstream shape, patched as its
  * UPSTREAM.md lists; Rule 1 is Orivon's own authoring style, and upstream's
  * comments are not held to it, the same reasoning scripts/check-size.mjs
  * uses for the same directory.
  */
-const EXEMPT_DIRECTORY = /^(src\/contracts|spike|vendor)\//
+const EXEMPT_DIRECTORY = /^(src\/contracts|vendor)\//
 
 /**
  * "Test file" exactly as code-guidelines.md Rule 2 defines it: the apps under

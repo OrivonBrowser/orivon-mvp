@@ -51,8 +51,7 @@ import { appRootDirectoryName } from '../../src/loader/cache/storage.js'
 import { nodeLoaderStorage } from '../../src/loader/cache/node-storage.js'
 import { partitionFor } from '../../src/broker/grants/origin-hash.js'
 
-// `.test` is the IANA-reserved, never-resolvable TLD -- same convention as
-// spike/adr7-probe/'s own PROBE_ORIGIN, and it means HERMETIC_RESOLVER's
+// `.test` is the IANA-reserved, never-resolvable TLD, so HERMETIC_RESOLVER's
 // blackhole-everything-but-loopback rule and this test agree on the same
 // property from two different angles: nothing can ever reach this origin
 // except the registered cache handler.

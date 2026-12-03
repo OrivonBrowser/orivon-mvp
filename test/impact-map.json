@@ -9,7 +9,6 @@
     "^docs/",
     "^devlog/",
     "^\\.claude/",
-    "^spike/",
     "(^|/)\\.gitignore$",
     "^LICENSE",
     "^src/(?:.*/)?tests/",
