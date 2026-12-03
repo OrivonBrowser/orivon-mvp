@@ -78,6 +78,9 @@ on, what it must never import.
 | [`src/preload/`](src/preload/) | the privilege boundary | entirely |
 | [`src/renderer/`](src/renderer/) | the browser's own UI | entirely |
 
+A new component is labelled the same way, by whether it would outlive a change of the engine beneath
+it ([`CLAUDE.md`](CLAUDE.md) Rule 5): the label says where care is worth spending.
+
 The Node shim is the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built
 in its own repository, pinned to an exact version
 ([`ADR-0119`](docs/decisions/ADR-0119-the-node-shim-is-its-own-repository-under-mit-and-orivon-pins-a-version-of-it.md))

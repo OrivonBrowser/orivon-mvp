@@ -16,8 +16,9 @@ import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support
 import { describeBuiltIns, entryPath, openIntegrations, redraw } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { seedExtensions } from '../support/extensions-fixtures.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
+import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { selfSigned } from '../support/self-signed.js'
 import { MARKS_FILE, bucketOf } from '../web3/score-provider-support.js'
 import type { Closable } from './integration-marks-support.js'
@@ -159,7 +160,7 @@ it('draws on the card of each extension the mark of its row, and on the card of 
   const { app, chrome } = await launchShell({
     env: { ORIVON_DEV_ORIGINS: '1' },
     sandbox: true,
-    seedProfile: seedProviderProfile(provider.address, (dir) => { seeded = seedExtensions(dir) })
+    seedProfile: seedProviderProfile(provider.address, (dir) => { seedFixture(dir, 'content-marker'); seedFixture(dir, 'network-perms'); seeded = readRegistry(dir) })
   })
   try {
     const page = await openIntegrations(app, chrome, '/type/extension')

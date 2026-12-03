@@ -14,7 +14,8 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { focusWebContents, webContentsFocused } from '../support/focus-helpers.js'
-import { closePopup, popupView, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
+import { closePopup, popupView, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 180_000
 

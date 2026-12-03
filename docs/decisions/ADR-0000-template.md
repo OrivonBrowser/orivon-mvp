@@ -1,5 +1,9 @@
 # ADR-0000: <title>
 
+> Copy this page to `ADR-NNNN-<slug>.md` under the next free number and delete this note. ADRs are
+> numbered in sequence and never renumbered once on `main`. A superseded ADR is rewritten in place
+> with the reversal recorded, as [`ADR-0004`](ADR-0004-telemetry.md) is.
+
 - **Status:** proposed | accepted | superseded by ADR-NNNN | rejected
 - **Date:** YYYY-MM-DD
 - **Type:** product | architecture | security | process

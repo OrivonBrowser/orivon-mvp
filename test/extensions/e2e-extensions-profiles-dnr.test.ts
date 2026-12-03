@@ -4,28 +4,23 @@
 // profile session.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-profiles-dnr.test.ts
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:https'
 import type { Server } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { loadableManifest, readExtensionManifest } from '../../src/broker/policy/extension-manifest.js'
-import { resolveSlotKey } from '../../src/main/extensions/install-runner.js'
-import { serializeRegistry } from '../../src/main/extensions/registry.js'
-import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import { selfSigned } from '../support/self-signed.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
-const FIXTURE_DIR = fileURLToPath(new URL('../apps/extensions/dnr-blocker/', import.meta.url)).replace(/[/\\]$/, '')
 const NAMES = { tunnelled: 'tunnelled.socks.test', direct: 'direct.socks.test', plain: 'plain.socks.test' } as const
 type Name = keyof typeof NAMES
 
@@ -38,23 +33,6 @@ let dir: string
 const servers: Server[] = []
 const ports = {} as Record<Name, number>
 const url = (name: Name): string => `https://${NAMES[name]}:${String(ports[name])}/`
-
-function seedBlocker (userDataDir: string): void {
-  const rawManifest: unknown = JSON.parse(readFileSync(join(FIXTURE_DIR, 'manifest.json'), 'utf8'))
-  const parsed = readExtensionManifest(rawManifest)
-  if (!parsed.ok) throw new Error(`dnr-blocker fixture's own manifest.json was refused: ${parsed.reason}`)
-  const { manifest, stripped } = loadableManifest(rawManifest as Record<string, unknown>)
-  const key = resolveSlotKey(userDataDir, 'dnr-blocker')
-  manifest.key = key
-  const targetDir = join(userDataDir, 'extensions', 'dnr-blocker', parsed.facts.version)
-  cpSync(FIXTURE_DIR, targetDir, { recursive: true })
-  writeFileSync(join(targetDir, 'manifest.json'), JSON.stringify(manifest))
-  const now = Date.now()
-  writeFileSync(join(userDataDir, 'extensions', 'registry.json'), serializeRegistry([{
-    id: generateId(key), name: parsed.facts.name, version: parsed.facts.version, enabled: true, installedAt: now, updatedAt: now,
-    source: { kind: 'unpacked', from: FIXTURE_DIR }, updater: { kind: 'none', reason: 'e2e fixture, seeded directly' }, path: targetDir, stripped
-  }]))
-}
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-extensions-profiles-dnr-e2e-'))
@@ -79,8 +57,7 @@ beforeAll(async () => {
     sandbox: true,
     args: [`--host-resolver-rules=${Object.values(NAMES).map((name) => `MAP ${name} 127.0.0.1`).join(', ')}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${tls.spki}`],
     seedProfile: async (userDataDir: string) => {
-      mkdirSync(join(userDataDir, 'extensions'), { recursive: true })
-      seedBlocker(userDataDir)
+      seedFixture(userDataDir, 'dnr-blocker')
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
       writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, origins: [origin('tunnelled')], off: [origin('direct')], apart: [origin('tunnelled')], apartDirect: [origin('direct')] }))
     }

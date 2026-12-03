@@ -12,7 +12,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { readRegistry, writeRegistry } from '../../src/main/extensions/registry-runner.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { BUNDLED_UBLOCK_ORIGIN, seedExtensions, seedPackedExtension } from '../support/extensions-fixtures.js'
+import { BUNDLED_UBLOCK_ORIGIN, seedFixture, seedPackedExtension } from '../support/extensions-fixtures.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { openExtensionsPage } from './extensions-e2e-helpers.js'
@@ -155,7 +155,7 @@ it('gives each extension a profile held before the registry of integrations a ro
   const seeded: string[] = []
   const app = await launched({
     seed: (dir) => {
-      seeded.push(...seedExtensions(dir).map((entry) => entry.id))
+      seeded.push(seedFixture(dir, 'content-marker'), seedFixture(dir, 'network-perms'))
       seedPackedExtension(dir, BUNDLED_UBLOCK_ORIGIN, 'ublock')
     }
   })

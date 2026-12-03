@@ -10,8 +10,7 @@ relative-to-control threshold and beats the product requirement tenfold.
 
 - `docs/planning/spike-verdict.md`: the readable summary; start there.
 - `docs/planning/spike-results/gate-{0,1a,1b,2,3,4}.json`: raw measured evidence.
-- `docs/planning/week-0-spike-plan.md` (superseded) and `spike-remaining-gates-plan.md`: the execution plans, with
-  their state tables and traps lists.
+- The same page's section The plan as run: what each gate had to prove, the renderer recipe and the traps.
 - In git history, the reference implementations: gate 1b's `vite.config.js` and `shim/*.js`, and the spike's
   `launch.mjs`, whose live descendant is `test/support/launch-electron.mjs`.
 - `docs/architecture/capability-api.md` sections Design rules and Throughput, and

@@ -16,8 +16,8 @@ import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { answerQuestion, noNativeDialogs, panelFits, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
-import { openExtensionsPage, seedFixture, waitRecovered } from '../extensions/extensions-e2e-helpers.js'
+import { FIXTURES_DIR, seedFixture } from '../support/extensions-fixtures.js'
+import { openExtensionsPage, waitRecovered } from '../extensions/extensions-e2e-helpers.js'
 
 /** The address field's text: it names the extension by an id that changes on every run, and it is centred, so the whole field is left out. */
 const ADDRESS: Rect = { x: 215, y: 44, width: 880, height: 26 }

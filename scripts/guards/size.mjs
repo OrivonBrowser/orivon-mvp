@@ -266,8 +266,8 @@ function sizesAt (root, commit, files) {
  * @returns {{ ok: boolean, grown: Array<{file: string, before: number | null, after: number}>,
  *   unreadable: Array<{file: string, error: string}>, warning?: string, error?: string }}
  *   `before` is `null` for a README the base does not have. `error` is a
- *   `base` that was given but names no merge base with HEAD: a comparison the
- *   caller asked for and could not be made fails rather than passing.
+ *   `base` that has no merge base with HEAD: a comparison with a base that
+ *   cannot be made fails rather than passing.
  */
 export function checkReadmeSizes (root, base) {
   const { readmes, unreadable } = readmeSizes(root)
@@ -277,7 +277,7 @@ export function checkReadmeSizes (root, base) {
       ok: !unreadableFails,
       grown: [],
       unreadable,
-      warning: 'no base to compare against (pass --base <ref> or set CHECK_SIZE_BASE), so README growth under src/ was not checked'
+      warning: 'no base to compare against (no origin/main ref here; pass --base <ref> or set CHECK_SIZE_BASE), so README growth under src/ was not checked'
     }
   }
 
@@ -320,8 +320,8 @@ export function describeReadmeGrowth (grown) {
 }
 
 /**
- * The base ref to judge README growth against: `--base <ref>`, else the
- * `CHECK_SIZE_BASE` environment variable, else none.
+ * The base ref the caller names: `--base <ref>`, else the `CHECK_SIZE_BASE`
+ * environment variable, else none.
  * @param {string[]} argv Arguments after the script name.
  * @param {Record<string, string | undefined>} env
  * @returns {{ base?: string, error?: string }}
@@ -337,14 +337,30 @@ export function readBaseArg (argv, env) {
   return fromEnv === undefined || fromEnv === '' ? {} : { base: fromEnv }
 }
 
+/**
+ * The base for a run whose caller names none, so that a local run judges what
+ * CI judges on a pull request to main.
+ * @param {string} root
+ * @returns {string | undefined} `origin/main` where `root` has that ref.
+ */
+export function defaultBase (root) {
+  try {
+    execFileSync('git', ['rev-parse', '--verify', '--quiet', 'origin/main^{commit}'], { cwd: root, stdio: 'ignore' })
+    return 'origin/main'
+  } catch {
+    return undefined
+  }
+}
+
 if (isInvokedDirectly(import.meta.url)) {
   const root = process.cwd()
-  const { base, error: baseError } = readBaseArg(process.argv.slice(2), process.env)
+  const { base: named, error: baseError } = readBaseArg(process.argv.slice(2), process.env)
   if (baseError !== undefined) {
     console.error(baseError)
     process.exit(1)
   }
 
+  const base = named ?? defaultBase(root)
   const { ok, offenders, unreadable } = checkFileSizes(root)
   const readme = checkReadmeSizes(root, base)
   const problems = []

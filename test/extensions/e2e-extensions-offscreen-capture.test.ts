@@ -1,7 +1,7 @@
 // chrome.offscreen, chrome.runtime.getContexts and chrome.tabCapture end to
 // end, against a small synthetic MV3 fixture
-// (test/apps/extensions/offscreen-capture/, seeded the way
-// e2e-extensions-toolbar.test.ts's own seedActionPopup is). Proves, against
+// (test/apps/extensions/offscreen-capture/, seeded with
+// test/support/extensions-fixtures.ts's seedFixture). Proves, against
 // the real shell and a real audio-playing tab: createDocument/hasDocument,
 // a refused getMediaStreamId before the toolbar action is ever clicked, an
 // allowed one after (the popup's own click), a live audio track in the
@@ -21,50 +21,15 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-offscreen-capture.test.ts
 import { describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
-import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { loadableManifest, readExtensionManifest } from '../../src/broker/policy/extension-manifest.js'
-import { serializeRegistry, type InstalledExtension } from '../../src/main/extensions/registry.js'
-import { resolveSlotKey } from '../../src/main/extensions/install-runner.js'
-import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 
-const FIXTURE_DIR = fileURLToPath(new URL('../apps/extensions/offscreen-capture', import.meta.url))
 const SLOT = 'offscreen-capture'
-
-/** Seeds the fixture the real way -- e2e-extensions-toolbar.test.ts's own
- * seedActionPopup, this file's own template. */
-function seedFixture (userDataDir: string, sourceDir: string, slot: string): string {
-  const rawManifest: unknown = JSON.parse(readFileSync(join(sourceDir, 'manifest.json'), 'utf8'))
-  const parsed = readExtensionManifest(rawManifest)
-  if (!parsed.ok) throw new Error(`fixture ${slot}'s own manifest.json was refused: ${parsed.reason}`)
-  const { manifest, stripped } = loadableManifest(rawManifest as Record<string, unknown>)
-  const key = resolveSlotKey(userDataDir, slot)
-  manifest.key = key
-  const targetDir = join(userDataDir, 'extensions', slot, parsed.facts.version)
-  cpSync(sourceDir, targetDir, { recursive: true })
-  writeFileSync(join(targetDir, 'manifest.json'), JSON.stringify(manifest))
-  const id = generateId(key)
-  const now = Date.now()
-  const entry: InstalledExtension = {
-    id,
-    name: parsed.facts.name,
-    version: parsed.facts.version,
-    enabled: true,
-    installedAt: now,
-    updatedAt: now,
-    source: { kind: 'unpacked', from: sourceDir },
-    updater: { kind: 'none', reason: 'e2e fixture, seeded directly' },
-    path: targetDir,
-    stripped
-  }
-  writeFileSync(join(userDataDir, 'extensions', 'registry.json'), serializeRegistry([entry]))
-  return id
-}
 
 async function startFixtureServer (): Promise<{ server: Server, origin: string }> {
   const server = createServer((_req, res) => {
@@ -120,7 +85,7 @@ describe('chrome.offscreen / chrome.runtime.getContexts / chrome.tabCapture', ()
         app = await launchElectron({
           appPath: '.',
           args: [HERMETIC_RESOLVER, '--autoplay-policy=no-user-gesture-required'],
-          seedProfile: async (dir) => { extensionId = seedFixture(dir, FIXTURE_DIR, SLOT) },
+          seedProfile: async (dir) => { extensionId = seedFixture(dir, SLOT) },
           sandbox: true
         })
         const liveApp = app
@@ -353,7 +318,7 @@ describe('chrome.offscreen / chrome.runtime.getContexts / chrome.tabCapture', ()
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER, '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream'],
-        seedProfile: async (dir) => { extensionId = seedFixture(dir, FIXTURE_DIR, SLOT) },
+        seedProfile: async (dir) => { extensionId = seedFixture(dir, SLOT) },
         sandbox: true
       })
       const liveApp = app
@@ -430,7 +395,7 @@ describe('chrome.offscreen / chrome.runtime.getContexts / chrome.tabCapture', ()
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER, '--autoplay-policy=no-user-gesture-required'],
-        seedProfile: async (dir) => { extensionId = seedFixture(dir, FIXTURE_DIR, SLOT) },
+        seedProfile: async (dir) => { extensionId = seedFixture(dir, SLOT) },
         sandbox: true
       })
       const liveApp = app
@@ -510,7 +475,7 @@ describeVolumeMaster('the owner\'s real Volume Master copy (opt-in, ORIVON_VOLUM
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER, '--autoplay-policy=no-user-gesture-required'],
-        seedProfile: async (dir) => { extensionId = seedFixture(dir, sourceDir, 'volume-master') },
+        seedProfile: async (dir) => { extensionId = seedFixture(dir, 'volume-master', sourceDir) },
         sandbox: true
       })
       const liveApp = app

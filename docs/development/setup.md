@@ -25,7 +25,23 @@ npm install
 npm run dev
 ```
 
-A window should appear. If it does not, read the next section before debugging anything else.
+A window should appear. If it does not, read section The `ELECTRON_RUN_AS_NODE` trap before debugging
+anything else.
+
+## Enable the pre-commit hook, once
+
+```bash
+git config core.hooksPath .githooks
+```
+
+It blocks a commit that would put a credential into this repository. This repo is public, so a
+token that reaches a commit and gets pushed is scraped within minutes, and the only correct
+response is rotating it. Deleting the line does not help, because the value stays in the object
+store and in every fork.
+
+The hook is one of three layers, and none is sufficient alone: the hook runs before the commit
+exists (and is bypassable with `--no-verify`), CI's `check:secrets` runs after push but before
+a merge, and branch protection on `main` asks for a pull request whose `check` passed.
 
 ---
 
@@ -67,18 +83,11 @@ Background: [`.claude/skills/orivon-electron/SKILL.md`](../../.claude/skills/ori
 | `npm test` | Vitest, `environment: 'node'`. Unit tests only, no DOM |
 | `npm run check:natives` | **Rule 8.** Fails if any dependency needs a compiler. Also runs automatically on `postinstall` |
 | `npm run check:contracts` | Fails if `src/contracts/` is incomplete or references anything outside itself |
-| `npm run check:secrets` | Fails if a credential is in a git-tracked file. **This repo is public**, so run `git config core.hooksPath .githooks` once, and it also runs before every commit |
+| `npm run check:secrets` | Fails if a credential is in a git-tracked file. With the hook enabled (section Enable the pre-commit hook, once) it also runs before every commit |
 | `npm run smoke` | Builds, then drives the **real** shell with real clicks. Slow, and the only check that proves a window appears |
 
-Before opening a pull request:
-
-```bash
-npm run typecheck && npm test && npm run check:natives && npm run check:contracts
-npm run smoke     # only if you touched src/main/
-```
-
-**Reading `npm run smoke` output:** it prints a JSON result and a failure list. **Read those,
-not the exit code alone.**
+What to run before opening a pull request, and how to read `npm run smoke`:
+[`CONTRIBUTING.md`](../../CONTRIBUTING.md) section Before you open a pull request.
 
 ---
 

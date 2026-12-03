@@ -10,7 +10,8 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, waitFor } from '../support/smoke-helpers.mjs'
 import { html, launchShell, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
-import { openExtensionsPage, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
+import { openExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 240_000
 const SITE_A = 'site-a.test'

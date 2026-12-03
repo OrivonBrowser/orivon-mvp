@@ -20,8 +20,8 @@ import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
-import { openExtensionPage, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { FIXTURES_DIR, seedFixture } from '../support/extensions-fixtures.js'
+import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 const FIXTURE_DIR = join(FIXTURES_DIR, 'api-sweep')
 const EXPECTED_DIR = join(FIXTURE_DIR, 'expected')

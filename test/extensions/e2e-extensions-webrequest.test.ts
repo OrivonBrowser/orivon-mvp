@@ -2,7 +2,7 @@
 // Fixture: test/apps/extensions/webrequest-mv2/ (blocking onBeforeRequest,
 // onBeforeSendHeaders and onHeadersReceived listeners, plus observers that
 // log what they see on their own background page). Seeded the real way
-// (test/extensions/e2e-extensions-dnr.test.ts's own doc): registry.json plus
+// (test/support/extensions-fixtures.ts's seedFixture): registry.json plus
 // loadableManifest's stripped copy, which keeps webRequest and
 // webRequestBlocking out of the loaded manifest.
 //
@@ -10,46 +10,10 @@
 // scripts/run/run-headless.mjs with this file as the only spec.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { loadableManifest, readExtensionManifest } from '../../src/broker/policy/extension-manifest.js'
-import { serializeRegistry, type InstalledExtension } from '../../src/main/extensions/registry.js'
-import { resolveSlotKey } from '../../src/main/extensions/install-runner.js'
-import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
-
-const FIXTURE_DIR = fileURLToPath(new URL('../apps/extensions/webrequest-mv2/', import.meta.url)).replace(/[/\\]$/, '')
-
-function seedWebRequestExtension (userDataDir: string): InstalledExtension {
-  const rawManifest: unknown = JSON.parse(readFileSync(join(FIXTURE_DIR, 'manifest.json'), 'utf8'))
-  const parsed = readExtensionManifest(rawManifest)
-  if (!parsed.ok) throw new Error(`webrequest-mv2 fixture's own manifest.json was refused: ${parsed.reason}`)
-  const { manifest, stripped } = loadableManifest(rawManifest as Record<string, unknown>)
-  const slot = 'webrequest-mv2'
-  const key = resolveSlotKey(userDataDir, slot)
-  manifest.key = key
-  const targetDir = join(userDataDir, 'extensions', slot, parsed.facts.version)
-  cpSync(FIXTURE_DIR, targetDir, { recursive: true })
-  writeFileSync(join(targetDir, 'manifest.json'), JSON.stringify(manifest))
-  const now = Date.now()
-  const entry: InstalledExtension = {
-    id: generateId(key),
-    name: parsed.facts.name,
-    version: parsed.facts.version,
-    enabled: true,
-    installedAt: now,
-    updatedAt: now,
-    source: { kind: 'unpacked', from: FIXTURE_DIR },
-    updater: { kind: 'none', reason: 'e2e fixture, seeded directly' },
-    path: targetDir,
-    stripped
-  }
-  writeFileSync(join(userDataDir, 'extensions', 'registry.json'), serializeRegistry([entry]))
-  return entry
-}
+import { seedFixture } from '../support/extensions-fixtures.js'
 
 const PAGE_HTML = `<!doctype html>
 <title>webrequest-fixture</title>
@@ -151,7 +115,7 @@ it('serves an MV2 extension\'s blocking and observing webRequest listeners from 
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        seedProfile: async (dir) => { extensionId = seedWebRequestExtension(dir).id },
+        seedProfile: async (dir) => { extensionId = seedFixture(dir, 'webrequest-mv2') },
         sandbox: true
       })
       const liveApp = app

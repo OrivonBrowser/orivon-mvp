@@ -11,7 +11,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { seedExtensions } from '../support/extensions-fixtures.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
@@ -36,7 +36,7 @@ let site: AppServer
 
 beforeAll(async () => {
   const decoder = new TextDecoder()
-  const launched = await launchShell({ seedProfile: async (dir: string) => { seedExtensions(dir, [SLOT]) } })
+  const launched = await launchShell({ seedProfile: async (dir: string) => { seedFixture(dir, SLOT) } })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)

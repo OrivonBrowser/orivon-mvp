@@ -1,7 +1,7 @@
 // A repeatable check against real, unpacked Chrome extensions -- the
 // closest thing this repo has to "does it work with the newest real
 // extensions" (the owner's own success metric,
-// docs/planning/extensions-build-plan.md). Skipped entirely unless
+// docs/planning/extensions-exploration.md). Skipped entirely unless
 // ORIVON_REAL_EXTENSIONS_DIR points at a folder of unpacked extension
 // directories (<dir>/<slot>/manifest.json for each of ubol, darkreader,
 // bitwarden, metamask and the optional ubo -- any subset present is measured, the rest are
@@ -11,7 +11,7 @@
 //
 // Installs each through the real path: loadableManifest's stripped
 // manifest copy and a real per-slot key, the same as
-// test/support/extensions-fixtures.ts's seedExtensions and every other e2e file
+// test/support/extensions-fixtures.ts's seedFixture and every other e2e file
 // here -- never session.defaultSession.extensions.loadExtension() called
 // directly on the raw source.
 //

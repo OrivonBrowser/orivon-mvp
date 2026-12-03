@@ -97,8 +97,8 @@ read the dates there.
 
 Four reversals worth knowing about, because they are the ones people still repeat:
 
-- The spike verdict supersedes [`planning/week-0-spike-plan.md`](planning/week-0-spike-plan.md).
-  Read [`planning/spike-verdict.md`](planning/spike-verdict.md) for current status.
+- The week-0 spike measured past what its plan expected: read the verdict at the top of
+  [`planning/spike-verdict.md`](planning/spike-verdict.md) for what holds, not the plan below it.
 - Protocol encryption was recorded as a limitation, then reversed: it works, and it should
   be on.
 - The "115-130 installs" figure was withdrawn as wrong by orders of magnitude.

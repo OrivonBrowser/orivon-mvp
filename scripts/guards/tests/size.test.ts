@@ -4,7 +4,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  checkFileSizes, checkReadmeSizes, describeReadmeGrowth, readBaseArg, readSafe, README_LIMIT, SOURCE_LIMIT, TEST_LIMIT
+  checkFileSizes, checkReadmeSizes, defaultBase, describeReadmeGrowth, readBaseArg, readSafe, README_LIMIT, SOURCE_LIMIT,
+  TEST_LIMIT
 } from '../size.mjs'
 
 const fixture = (): string => mkdtempSync(join(tmpdir(), 'orivon-size-'))
@@ -464,6 +465,19 @@ describe('the README cap', () => {
     })
   })
 
+  describe('defaultBase', () => {
+    it('is origin/main where that ref exists', () => {
+      const root = repoWith({ 'src/x.ts': 'x\n' })
+      expect(defaultBase(root)).toBeUndefined()
+      git(root, 'update-ref', 'refs/remotes/origin/main', 'main')
+      expect(defaultBase(root)).toBe('origin/main')
+    })
+
+    it('is none outside a git work tree', () => {
+      expect(defaultBase(fixture())).toBeUndefined()
+    })
+  })
+
   describe('readBaseArg', () => {
     it('reads --base, then CHECK_SIZE_BASE, then nothing', () => {
       expect(readBaseArg(['--base', 'origin/main'], {})).toEqual({ base: 'origin/main' })
@@ -502,7 +516,40 @@ describe('the README cap', () => {
       expect(run(root, [], { CHECK_SIZE_BASE: 'main' }).status).toBe(1)
     })
 
-    it('exits 0 with a warning when there is no base, and 0 when the README shrank', () => {
+    it('judges against origin/main when the caller names no base, and against the named one when it does', () => {
+      const root = repoWith({ 'src/a/README.md': sized(BIG) })
+      git(root, 'update-ref', 'refs/remotes/origin/main', 'main')
+      write(root, 'src/a/README.md', sized(BIG + 5))
+      git(root, 'commit', '-q', '-am', 'grow')
+      const unnamed = run(root, [])
+      expect(unnamed.status).toBe(1)
+      expect(unnamed.stderr).toContain(`src/a/README.md  (was ${String(BIG)} bytes, now ${String(BIG + 5)} bytes`)
+      expect(run(root, ['--base', 'HEAD']).status).toBe(0)
+      expect(run(root, [], { CHECK_SIZE_BASE: 'HEAD' }).status).toBe(0)
+    })
+
+    it('takes the merge base with origin/main, not its tip, and says what it compared with', () => {
+      const root = repoWith({ 'src/a/README.md': sized(BIG) })
+      git(root, 'switch', '-q', 'main')
+      write(root, 'src/a/README.md', sized(BIG - 100))
+      git(root, 'commit', '-q', '-am', 'shrink on main')
+      git(root, 'update-ref', 'refs/remotes/origin/main', 'main')
+      git(root, 'switch', '-q', 'change')
+      const result = run(root, [])
+      expect(result.status).toBe(0)
+      expect(result.stdout).toContain('since origin/main')
+    })
+
+    it('fails an origin/main that shares no history with HEAD, not passing it unjudged', () => {
+      const root = repoWith({ 'src/a/README.md': sized(BIG) })
+      const unrelated = git(root, 'commit-tree', '-m', 'unrelated', 'HEAD^{tree}').trim()
+      git(root, 'update-ref', 'refs/remotes/origin/main', unrelated)
+      const result = run(root, [])
+      expect(result.status).toBe(1)
+      expect(result.stderr).toContain('no merge base between HEAD and origin/main')
+    })
+
+    it('exits 0 with a warning when there is no base and no origin/main, and 0 when the README shrank', () => {
       const root = repoWith({ 'src/a/README.md': sized(BIG) })
       write(root, 'src/a/README.md', sized(BIG + 5))
       const unjudged = run(root, [])

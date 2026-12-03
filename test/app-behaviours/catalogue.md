@@ -12,11 +12,11 @@ a test red whose title carries the behaviour's id, whichever file the change was
 - no spec carries an `[app:<id>]` this page lacks;
 - a row that no spec proves yet says `not covered: <reason>`, and the reason is the debt.
 
-[`testing.md`](../../docs/development/testing.md) section App behaviours says how to add a row. **A row changes only with a line
+[`README.md`](README.md) section Adding a row says how to add a row. **A row changes only with a line
 under `### Changed for apps` in [`CHANGELOG.md`](../../CHANGELOG.md)** (`**<id>**: what changed. Apps
 that do Y must now do Z. Recheck: the ports.`): CI fails a pull request that rewrites or removes a
 behaviour's sentence without one, and the same for a change to the public surface of `src/contracts/`
-(section The contracts surface in [`testing.md`](../../docs/development/testing.md)). The matrix of what works today is
+([`README.md`](README.md) section When a row and a spec are required). The matrix of what works today is
 [`compatibility-matrix.md`](../../docs/planning/compatibility-matrix.md); this page is its test-side index.
 
 The Ports column names each orivon-ports port that relies on a row, and that port's README names

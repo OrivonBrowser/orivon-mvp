@@ -12,7 +12,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { BUNDLED_UBLOCK_ORIGIN, seedPackedExtension } from '../support/extensions-fixtures.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { closePopup, openExtensionPage, popupView, rpc, seedFixture, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
+import { closePopup, openExtensionPage, popupView, rpc, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 const SHOTS = process.env['ORIVON_SHOTS_DIR']
 const TEST_TIMEOUT_MS = 240_000
