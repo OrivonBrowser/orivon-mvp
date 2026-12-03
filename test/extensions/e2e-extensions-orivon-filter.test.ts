@@ -23,49 +23,12 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-orivon-filter.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
-import { cpSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, evaluateRetrying, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { loadableManifest, readExtensionManifest } from '../../src/broker/policy/extension-manifest.js'
-import { serializeRegistry, type InstalledExtension } from '../../src/main/extensions/registry.js'
-import { resolveSlotKey } from '../../src/main/extensions/install-runner.js'
-import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
-
-const FIXTURES_DIR = fileURLToPath(new URL('../apps/extensions/', import.meta.url)).replace(/[/\\]$/, '')
-const SLOT = 'orivon-caller'
-
-/** Mirrors test/support/extensions-fixtures.ts's seedFixture, narrowed to this one fixture: see its doc for the full mechanism this replays. */
-function seedExtension (userDataDir: string): void {
-  const sourceDir = join(FIXTURES_DIR, SLOT)
-  const rawManifest: unknown = JSON.parse(readFileSync(join(sourceDir, 'manifest.json'), 'utf8'))
-  const parsed = readExtensionManifest(rawManifest)
-  if (!parsed.ok) throw new Error(`fixture ${SLOT}'s own manifest.json was refused: ${parsed.reason}`)
-  const { manifest, stripped } = loadableManifest(rawManifest as Record<string, unknown>)
-  const key = resolveSlotKey(userDataDir, SLOT)
-  manifest.key = key
-  const targetDir = join(userDataDir, 'extensions', SLOT, parsed.facts.version)
-  cpSync(sourceDir, targetDir, { recursive: true })
-  writeFileSync(join(targetDir, 'manifest.json'), JSON.stringify(manifest))
-  const now = Date.now()
-  const entry: InstalledExtension = {
-    id: generateId(key),
-    name: parsed.facts.name,
-    version: parsed.facts.version,
-    enabled: true,
-    installedAt: now,
-    updatedAt: now,
-    source: { kind: 'unpacked', from: sourceDir },
-    updater: { kind: 'none', reason: 'e2e fixture, seeded directly' },
-    path: targetDir,
-    stripped
-  }
-  writeFileSync(join(userDataDir, 'extensions', 'registry.json'), serializeRegistry([entry]))
-}
 
 /**
  * External, never inline (CSP's own point): the page's own comparison
@@ -229,7 +192,7 @@ it('refuses window.orivon to a MAIN-world content script, an injected web-access
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        seedProfile: async (dir) => { seedExtension(dir) }
+        seedProfile: async (dir) => { seedFixture(dir, 'orivon-caller') }
       })
 
       const loaded = await waitFor(async () => (await (app as NonNullable<typeof app>).evaluate(

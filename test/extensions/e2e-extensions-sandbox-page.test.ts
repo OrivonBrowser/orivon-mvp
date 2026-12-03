@@ -22,32 +22,17 @@
 // Run with:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-sandbox-page.test.ts
 import { afterAll, expect, it } from 'vitest'
-import { readFileSync, writeFileSync, cpSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { Frame, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { loadableManifest, readExtensionManifest } from '../../src/broker/policy/extension-manifest.js'
-import { serializeRegistry, type InstalledExtension } from '../../src/main/extensions/registry.js'
-import { resolveSlotKey } from '../../src/main/extensions/install-runner.js'
-import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
-
-const FIXTURE_DIR = fileURLToPath(new URL('../apps/extensions/sandbox-page', import.meta.url))
-const SLOT = 'sandbox-page'
+import { seedFixture } from '../support/extensions-fixtures.js'
+import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 
 function seedSandboxPage (userDataDir: string): string {
-  const rawManifest: unknown = JSON.parse(readFileSync(join(FIXTURE_DIR, 'manifest.json'), 'utf8'))
-  const parsed = readExtensionManifest(rawManifest)
-  if (!parsed.ok) throw new Error(`sandbox-page fixture's manifest.json was refused: ${parsed.reason}`)
-  const { manifest, stripped } = loadableManifest(rawManifest as Record<string, unknown>)
-  const key = resolveSlotKey(userDataDir, SLOT)
-  manifest.key = key
-  const targetDir = join(userDataDir, 'extensions', SLOT, parsed.facts.version)
-  cpSync(FIXTURE_DIR, targetDir, { recursive: true })
-  writeFileSync(join(targetDir, 'manifest.json'), JSON.stringify(manifest))
-  const id = generateId(key)
+  const id = seedFixture(userDataDir, 'sandbox-page')
   // UPSTREAM.md patch 41: framer.html's own variant iframes need the real
   // generated id, not known until here -- substituted into the SEEDED
   // copy only, so the tracked fixture keeps the literal placeholder.
@@ -58,22 +43,10 @@ function seedSandboxPage (userDataDir: string): string {
   // runs, so it always answered false, regardless of isSandboxPageUrl's
   // own correctness -- a document present in the page's own initial HTML
   // does not have this race).
-  const framerPath = join(targetDir, 'framer.html')
+  const seeded = readRegistry(userDataDir).find((entry) => entry.id === id)
+  if (seeded === undefined) throw new Error('the sandbox-page fixture is missing from the registry it was seeded into')
+  const framerPath = join(seeded.path, 'framer.html')
   writeFileSync(framerPath, readFileSync(framerPath, 'utf8').replaceAll('__EXTENSION_ID__', id))
-  const now = Date.now()
-  const entry: InstalledExtension = {
-    id,
-    name: parsed.facts.name,
-    version: parsed.facts.version,
-    enabled: true,
-    installedAt: now,
-    updatedAt: now,
-    source: { kind: 'unpacked', from: FIXTURE_DIR },
-    updater: { kind: 'none', reason: 'e2e fixture, seeded directly' },
-    path: targetDir,
-    stripped
-  }
-  writeFileSync(join(userDataDir, 'extensions', 'registry.json'), serializeRegistry([entry]))
   return id
 }
 
