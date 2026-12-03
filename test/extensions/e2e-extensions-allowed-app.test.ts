@@ -13,7 +13,7 @@ import type { Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { seedExtensions } from '../support/extensions-fixtures.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from '../web3/first-visit-support.js'
@@ -84,8 +84,8 @@ it('[app:extensions-reach-an-allowed-site] runs the extensions\' content scripts
         sandbox: true,
         env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' },
         seedProfile: async (dir) => {
-          const seeded = seedExtensions(dir, ['content-marker', 'action-popup'])
-          popupId = seeded.find((entry) => entry.name === 'Orivon E2E Action Popup')?.id ?? ''
+          seedFixture(dir, 'content-marker')
+          popupId = seedFixture(dir, 'action-popup')
         }
       })
       const running = app
@@ -148,7 +148,7 @@ it('[app:extensions-reach-an-allowed-site] runs an allowed site with a tunnel en
         sandbox: true,
         env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'entry.eth': `ipfs://${root}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' },
         seedProfile: async (dir) => {
-          seedExtensions(dir, ['content-marker'])
+          seedFixture(dir, 'content-marker')
           // The site has an entry of its own that keeps it off the tunnel the rest of the browser follows: a website's session apart from the shared one.
           writeFileSync(join(dir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [], via: {}, off: [origin], apart: [], apartProxy: [], apartDirect: [] }))
         }

@@ -14,8 +14,8 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { answeringWith, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
-import { openExtensionPage, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { FIXTURES_DIR, seedFixture } from '../support/extensions-fixtures.js'
+import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 240_000
 

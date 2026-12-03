@@ -39,7 +39,7 @@ import type { Grant, Manifest } from '../../src/contracts/index.js'
 const FIXTURES_DIR = fileURLToPath(new URL('../apps/extensions/', import.meta.url)).replace(/[/\\]$/, '')
 const SLOT = 'orivon-caller'
 
-/** Mirrors test/extensions/e2e-extensions-load.test.ts's own seedExtensions, narrowed to this one fixture: see that file for the full mechanism this replays. */
+/** Mirrors test/support/extensions-fixtures.ts's seedFixture, narrowed to this one fixture: see its doc for the full mechanism this replays. */
 function seedExtension (userDataDir: string): void {
   const sourceDir = join(FIXTURES_DIR, SLOT)
   const rawManifest: unknown = JSON.parse(readFileSync(join(sourceDir, 'manifest.json'), 'utf8'))
