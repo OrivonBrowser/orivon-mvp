@@ -124,6 +124,29 @@ describe('PartitionSlots', () => {
     await Promise.all([...runs, ...more])
   })
 
+  it('lets a task in front go before one behind, in a partition\'s own line and in the line of the whole', async () => {
+    const behind = { behind: true }
+    for (const partition of [undefined, 'a']) {
+      const slots = new PartitionSlots(1, 1)
+      const order: string[] = []
+      const gates = new Map<string, () => void>()
+      const run = async (name: string, claim?: { behind: boolean }): Promise<void> => await slots.run(async () => {
+        order.push(name)
+        await new Promise<void>((resolve) => { gates.set(name, resolve) })
+      }, undefined, partition, claim)
+      const runs = [run('first'), run('later', behind), run('front')]
+      await settle()
+      gates.get('first')!()
+      await settle()
+      expect(order, String(partition)).toEqual(['first', 'front'])
+      gates.get('front')!()
+      await settle()
+      gates.get('later')!()
+      await Promise.all(runs)
+      expect(order, String(partition)).toEqual(['first', 'front', 'later'])
+    }
+  })
+
   it('forgets a partition once nothing of it runs or waits', async () => {
     const slots = new PartitionSlots(3, 1)
     for (let i = 0; i < 50; i++) await slots.run(async () => {}, undefined, `p${String(i)}`)

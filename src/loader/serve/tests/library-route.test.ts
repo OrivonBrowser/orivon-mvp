@@ -76,7 +76,7 @@ function sharedCopies (held: Record<string, Uint8Array> = {}): { source: Library
 
 const get = async (handler: Awaited<ReturnType<typeof createAppRequestHandler>>, path = '/lib/add.wasm'): Promise<Response> => await handler(new Request(`${ORIGIN}${path}`))
 const handlerFor = async (storage: MemoryStorage, libraries?: LibrarySource): Promise<Awaited<ReturnType<typeof createAppRequestHandler>>> =>
-  await createAppRequestHandler(storage, ORIGIN, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, libraries)
+  await createAppRequestHandler(storage, ORIGIN, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, libraries)
 
 type Handler = Awaited<ReturnType<typeof createAppRequestHandler>>
 const bytesOf = async (response: Response): Promise<Uint8Array> => new Uint8Array(await response.arrayBuffer())

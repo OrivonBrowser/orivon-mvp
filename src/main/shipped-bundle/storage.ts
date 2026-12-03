@@ -51,6 +51,8 @@ export function embeddedStorage (bundle: EmbeddedBundle): LoaderStorage {
     readPending: async () => undefined,
     listPendingOrigins: async () => [],
     readDdoc: async () => undefined,
+    // The whole tree is verified at every use of a shipped integration, so no start is ever owed a check and there is never a mark to read.
+    readFullCheckMark: async () => false,
     readStaged: async () => undefined,
     writePin: refuse,
     writeAsset: refuse,
@@ -63,6 +65,8 @@ export function embeddedStorage (bundle: EmbeddedBundle): LoaderStorage {
     writeUpdateCheck: refuse,
     writeUpdateOffer: refuse,
     writePending: refuse,
-    writeDdoc: refuse
+    writeDdoc: refuse,
+    // Clearing the mark that cannot exist is already done; leaving one is a write like the others.
+    writeFullCheckMark: async (_origin, marked) => { if (marked) await refuse() }
   }
 }
