@@ -23,3 +23,9 @@ entry, which turns it off at most).
 **The badge is read from one predicate.** The page says 'Verified implementation' only when `isVerifiedImplementation` accepts
 the record the install left (every vector that ran passed and at least one expected a value); a run that passed only refusals
 shows its count without the badge, and a record without a run says 'Not checked'.
+
+**A retired `web3.scoreProvider` stays in the settings file until its row would survive a restart.** `migrate-score-provider.ts` drops
+the key only when the registry would read the row back at the next start (`survivesRestart`). A provider on this computer, a plain-http
+address and an `ipfs://` address with a path are held by the registry until the browser quits, so their key stays and the row is rebuilt
+from it at each start; dropping the key first would lose the person's provider at the next start. The migration takes a row served from
+the browser's reserved name (source `own`) as the official provider's address.

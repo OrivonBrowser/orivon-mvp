@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
-import { ATTILA_ADDRESS, ATTILA_ID, SCORE_KEY, scoreSourcesFrom, scoreSourcesOf } from '../builtins/scores.js'
+import { ATTILA_DECLARATION, ATTILA_ROW_ID } from '../../../packages/components/integration/declaration.js'
+import { SCORE_KEY, scoreSourcesFrom, scoreSourcesOf } from '../builtins/scores.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { installed, profile } from './support.js'
 
+const ATTILA_ID = ATTILA_ROW_ID
+const ATTILA_ADDRESS = ATTILA_DECLARATION.address
 const kann = (address: string): Integration => ({ type: 'web3-score', id: 'kann', name: 'Kann', address })
 
 function start (userData = profile(), privateSession = false): IntegrationsService {
@@ -21,7 +24,7 @@ describe('the Web3 Score providers the registry lists', () => {
     seedBuiltins(service, builtinEnv())
     const rows = service.entries().filter((row) => row.type === 'web3-score')
     expect(rows.map((row) => [row.id, row.key, row.state, row.builtIn])).toEqual([[ATTILA_ID, SCORE_KEY, 'on', true]])
-    expect(scoreSourcesOf(service.entries())).toEqual([{ id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS }])
+    expect(scoreSourcesOf(service.entries())).toEqual([{ id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS, own: true }])
   })
 
   it('lists the providers that are on, in the person\'s order, with the address each declaration names', () => {
@@ -31,7 +34,7 @@ describe('the Web3 Score providers the registry lists', () => {
     expect(service.change((entries) => move(entries, { id: 'https://kann.example#kann', key: SCORE_KEY }, 0)).ok).toBe(true)
     expect(scoreSourcesOf(service.entries())).toEqual([
       { id: 'https://kann.example#kann', name: 'Kann', address: 'https://kann.example/score' },
-      { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS }
+      { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS, own: true }
     ])
   })
 

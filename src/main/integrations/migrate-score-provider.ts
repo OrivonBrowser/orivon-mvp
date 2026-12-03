@@ -1,7 +1,8 @@
 // Brings the Web3 Score provider a profile's settings file held (`web3.scoreProvider`, which the registry of integrations
 // replaced) into the registry, at each start while the file still holds it. A custom address becomes the installed
 // "Your provider", the only provider on, and the official one stays installed, off; an empty one turns the official provider
-// off; the official address changes nothing. The key leaves the file once the registry keeps the result across a restart.
+// off; the official address changes nothing. The official provider is any row served from the name the browser reserves for its own
+// integrations (`isOwnRow`). The key leaves the file once the registry keeps the result across a restart.
 import type { Integration } from '../../contracts/index.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { setState } from '../../integrations/registry-edit.js'
@@ -11,7 +12,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { declarationHashOf } from '../../loader/manifest/integrations.js'
 import type { ScoreSource } from '../../trust/score-mix.js'
 import { parseOmniboxInput } from '../browsing/omnibox.js'
-import { ATTILA_ADDRESS, ATTILA_ID, SCORE_KEY } from './builtins/scores.js'
+import { SCORE_KEY, isOwnRow, scoresSource } from './builtins/scores.js'
 import { parseInstalledEntries, serializeInstalled } from './entry-codec.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { isKept } from './registry-store.js'
@@ -68,9 +69,21 @@ const onlyThisOne = (id: string) => (entries: readonly IntegrationEntry[]): Regi
   return { ok: true, entries: current }
 }
 
-function turnAttilaOff (service: IntegrationsService): boolean {
-  const attila = findEntry(service.entries(), { id: ATTILA_ID, key: SCORE_KEY })
-  return attila === undefined || attila.state === 'off' || service.change((entries) => setState(entries, attila, 'off')).ok
+/** The rows of the official provider: those the browser's own files serve. */
+const officialRows = (entries: readonly IntegrationEntry[]): IntegrationEntry[] => entries.filter((row) => row.type === 'web3-score' && row.key === SCORE_KEY && isOwnRow(row))
+
+const addressOf = (row: { readonly declaration?: Integration }): string[] => row.declaration?.type === 'web3-score' ? [row.declaration.address] : []
+
+/**
+ * Whether `address` is where an official provider publishes: a row of the registry the browser's own files serve, or one the browser describes that
+ * a private session's registry lacks because the person kept it out of private windows, which a value naming it must not bring back.
+ */
+const isOfficialAddress = (entries: readonly IntegrationEntry[], address: string): boolean =>
+  officialRows(entries).some((row) => addressOf(row).includes(address)) || scoresSource().some((row) => addressOf(row.hosted ?? {}).includes(address))
+
+/** Every official provider off. */
+function turnOfficialOff (service: IntegrationsService): boolean {
+  return officialRows(service.entries()).every((row) => row.state === 'off' || service.change((entries) => setState(entries, row, 'off')).ok)
 }
 
 function installYourProvider (deps: ScoreMigrationDeps, address: string): IntegrationEntry | undefined {
@@ -92,10 +105,10 @@ function installYourProvider (deps: ScoreMigrationDeps, address: string): Integr
 }
 
 /** The providers a private session asks, from the value the profile's file holds: none, the registry's list, or the one address. */
-function privateOverride (value: unknown): ScoreSource[] | undefined {
+function privateOverride (entries: readonly IntegrationEntry[], value: unknown): ScoreSource[] | undefined {
   if (typeof value !== 'string') return undefined
   const address = value.trim()
-  if (address === ATTILA_ADDRESS) return undefined
+  if (isOfficialAddress(entries, address)) return undefined
   if (address === '') return []
   const origin = originFromUrl(address)
   return [{ id: `${origin ?? address}#${YOUR_PROVIDER_DECLARATION}`, name: YOUR_PROVIDER_NAME, address }]
@@ -120,7 +133,7 @@ export function migrateScoreProvider (deps: ScoreMigrationDeps): ScoreMigrationR
   const { service, settings } = deps
   const value = settings.retiredValue('web3.scoreProvider')
   if (service.privateSession) {
-    const override = value === undefined ? undefined : privateOverride(value)
+    const override = value === undefined ? undefined : privateOverride(service.entries(), value)
     return override === undefined ? { outcome: 'private-session' } : { outcome: 'private-session', override }
   }
   if (value === undefined) return { outcome: 'none' }
@@ -129,12 +142,12 @@ export function migrateScoreProvider (deps: ScoreMigrationDeps): ScoreMigrationR
     settings.dropRetired('web3.scoreProvider')
     return { outcome: 'none' }
   }
-  if (address === ATTILA_ADDRESS) {
+  if (isOfficialAddress(service.entries(), address)) {
     settings.dropRetired('web3.scoreProvider')
     return { outcome: 'default' }
   }
   if (address === '') {
-    if (!turnAttilaOff(service)) return { outcome: 'refused' }
+    if (!turnOfficialOff(service)) return { outcome: 'refused' }
     settings.dropRetired('web3.scoreProvider')
     return { outcome: 'off' }
   }
