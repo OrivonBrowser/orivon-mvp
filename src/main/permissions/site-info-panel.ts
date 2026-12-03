@@ -9,8 +9,8 @@
 
 import type { BaseWindow, View, WebContents } from 'electron'
 import type { SiteInfoController } from './site-info-controller.js'
-import { registerSiteInfoIpc } from '../ipc/site-info-ipc.js'
-import { registerSiteInfoTabIpc } from '../ipc/site-info-tab-ipc.js'
+import { registerSiteInfoIpc } from './site-info-ipc.js'
+import { registerSiteInfoTabIpc } from './site-info-tab-ipc.js'
 import { popupIsAbout } from './popover-arrival.js'
 import { createPopoverView } from './popover-view.js'
 import type { PopoverAnchor } from './popover-view.js'

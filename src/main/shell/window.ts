@@ -1,7 +1,7 @@
 // Composes the shell: a frameless BaseWindow (./window-frame.ts) holding a
 // chrome WebContentsView (tab strip + toolbar + bookmarks bar) on top and,
 // below it, whichever tab WebContentsView is active. See docs/architecture --
-// there is no shell doc, this file and its neighbours (tabs.ts, ipc.ts)
+// there is no shell doc, this file and its neighbours (tabs.ts, chrome-ipc.ts)
 // are the specification.
 import { app, clipboard, WebContentsView, type BaseWindow } from 'electron'
 import { join } from 'node:path'
@@ -10,7 +10,7 @@ import { rendererEntryUrl, validatedDevServerUrl } from './renderer-entry.js'
 import { lockNavigation } from './lock-navigation.js'
 import type { SubsystemContext } from '../registry.js'
 import { TabManager } from './tabs.js'
-import { registerShellIpc } from '../ipc/ipc.js'
+import { registerShellIpc } from './chrome-ipc.js'
 import { shellActions } from './window-actions.js'
 import { SplitFrame } from './split-frame.js'
 import { CHROME_TOP_ROWS, createWindowLayout } from './window-layout.js'
@@ -102,7 +102,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
   const unregisterChromeThemeListener = onThemeUpdated(applyChromeBackgroundForTheme)
   win.on('closed', () => { unregisterChromeThemeListener() })
   // The chrome preload is unconditionally privileged (src/preload/shell.ts
-  // gates on this same URL, ipc.ts's isFromChrome checks it a second time
+  // gates on this same URL, chrome-ipc.ts's isFromChrome checks it a second time
   // on every call) -- a view holding it must never end up attached to a
   // document other than this one. No further navigation happens from here,
   // so `chromeUrl` is also the one destination the lock still lets through.

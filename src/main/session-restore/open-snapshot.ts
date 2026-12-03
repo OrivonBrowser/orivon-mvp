@@ -1,5 +1,5 @@
 // Opens a saved tab in a window: the one place an address from the closed stack or the session file becomes a tab.
-import { gatewayEntries } from '../shell/eth-gateway-rule.js'
+import { gatewayEntries } from '../eth-gateway/eth-gateway-rule.js'
 import { openNowFromBrowser } from '../shell/open-from-browser.js'
 import { restoreHistory } from '../shell/tab-history.js'
 import type { TabManager } from '../shell/tabs.js'

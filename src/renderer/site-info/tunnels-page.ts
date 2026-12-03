@@ -1,4 +1,4 @@
-import type { ProxyAddressResult, TunnelResult } from '../../main/ipc/site-info-ipc.js'
+import type { ProxyAddressResult, TunnelResult } from '../../main/permissions/site-info-ipc.js'
 import type { SiteInfo, SiteTunnel, SiteTunnelKind, SiteTunnelProfile } from '../../main/permissions/site-info.js'
 import { resultOf } from '../pages/shared/proxy-words.js'
 import type { ProxyTestResult } from '../pages/shared/proxy-words.js'

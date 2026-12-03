@@ -279,7 +279,7 @@ async function describeOrigin (broker: Broker, origin: string, level?: ScoreLeve
   }
 }
 
-/** What both renderer surfaces actually call, over IPC (`./ipc.ts`) --
+/** What both renderer surfaces actually call, over IPC (`../shell/chrome-ipc.ts`) --
  * broker-shaped but broker-free at the call site, so a page (or a test)
  * never has to know whether `ctx.broker` happens to be published yet. */
 export interface PermissionsController {

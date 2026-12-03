@@ -3,7 +3,7 @@
 // another window. Assembled per window from the pieces window.ts made.
 import { isolationKeyFromUrl, originFromUrl } from '../../broker/policy/origin.js'
 import { hasOwnPartition } from './app-session.js'
-import type { ShellActions } from '../ipc/ipc.js'
+import type { ShellActions } from './chrome-ipc.js'
 import { copyAddress } from '../os/address-clipboard-runner.js'
 import { copyLinkCommand, copyWebLinkCommand, emailLinkCommand } from '../os/share-commands.js'
 import { realShareDeps } from '../os/share-runner.js'
