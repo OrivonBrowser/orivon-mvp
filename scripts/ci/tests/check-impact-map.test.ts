@@ -10,7 +10,7 @@ const GOOD = {
     { prefix: 'src/main', run: ['@full'] },
     { prefix: 'src/main/history', run: ['sites'] },
     { prefix: 'src/main/tab-groups', run: ['tabs'] },
-    { prefix: 'scripts/check-*', run: [] },
+    { prefix: 'scripts/guards', run: [] },
     { prefix: 'test/tabs', run: ['tabs'] },
     { prefix: 'test/sites', run: ['sites'] },
     { prefix: 'test/qa', run: ['qa'] }

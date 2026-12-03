@@ -27,7 +27,7 @@ const MAP = {
     { prefix: 'src/main', run: ['@full'] },
     { prefix: 'src/main/history', run: ['library'] },
     { prefix: 'src/main/tab-groups', run: ['tabs'] },
-    { prefix: 'scripts/check-*', run: [] },
+    { prefix: 'scripts/guards', run: [] },
     { prefix: 'scripts', run: ['@full'] },
     { prefix: 'test/library', run: ['library'] },
     { prefix: 'test/spec-weights.json', run: [] }
