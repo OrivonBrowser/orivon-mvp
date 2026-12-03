@@ -172,14 +172,14 @@ leave a row for the next start with no record. A restart sets the file aside aga
 `settlePins` skips every site while the file is not read whole, so the keys pinned for an Account in it are not forgotten.
 
 **The list of Web3 Score providers has one writer, the registry.** `builtins/scores.ts` ships the official provider as a
-row of the `web3-score` key, and `scoreSourcesOf` reads the rows that are on, in the person's order, as the providers
-`../browsing/mixed-score-client.ts` asks; no setting names one. A profile whose settings file still holds the retired
+row of the `web3-score` key holding only its declaration (`../../packages/components/`), and `scoreSourcesOf` reads the
+rows that are on, in the person's order, as the providers `../browsing/mixed-score-client.ts` asks; no setting names one.
+A row served from the browser's reserved name has the source `own`, the one mark telling it from an installed copy of
+the same declaration. A profile whose settings file still holds the retired
 `web3.scoreProvider` is read by `migrate-score-provider.ts` at each start: a custom address becomes the installed "Your
 provider", the only one on and allowed in private windows, with the official provider installed and off (a custom
 provider replaces the official one, never joins it), and an empty value turns the official one off. The key leaves the file
-only when the row would be read back at the next start (`survivesRestart`): a provider on this computer, a plain-http
-address and an `ipfs://` address with a path are held by the registry until the browser quits, so their key stays and
-the row is rebuilt at each start.
+only when the row survives a restart (`survivesRestart`, DESIGN.md).
 
 **The load order is the registry's one list.** The rows of the `data-gathering` type are the order a name's content is loaded
 in, across every record type: `builtins/loading.ts` describes the built-in rows with the place and the mode the recommended

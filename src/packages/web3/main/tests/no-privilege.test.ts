@@ -1,10 +1,9 @@
 // test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/trust/ src/main/marks/ src/main/integrations/ src/main/integration-host/ src/main/standards/registry-providers.ts src/integrations/ src/main/browsing/ src/main/permissions/
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-
-const ROOT = fileURLToPath(new URL('../../../../../', import.meta.url))
+import { ROOT, privilegedLines as privilegedLinesOf, sourcesUnder } from '../../../tests/privilege-scan.js'
+import type { PrivilegeRule } from '../../../tests/privilege-scan.js'
 
 /** What serves a page and judges it: none of it may know which row is the one the browser ships, so a file that deals with protocol rows may not mention a row being built in at all. */
 const SERVING = ['src/protocols/verifier-host', 'src/main/verifier', 'src/trust', 'src/main/marks']
@@ -28,27 +27,9 @@ const WIRES_SHIPPED_FILES = (path: string): boolean => path === 'src/main/integr
 const NAMES_THE_ROW = /builtin:web3|builtin-web3|packages\/web3|\bWEB3_(?:ROW_ID|PRINCIPAL|ORIGIN|DECLARATION\w*)\b|embeddedWeb3|builtinWeb3|web3\.orivon\.invalid/
 const SPEAKS_OF_PROTOCOL_ROWS = /PROTOCOL_0_1|PROTOCOL_CODE|protocolProviderOf|'protocol'|claimedSchemes/
 const BRANCHES_ON_BUILT_IN = /\bbuiltIn\b/
-const NAMES_A_PROTOCOL = /protocol/i
+const WEB3: PrivilegeRule = { names: NAMES_THE_ROW, speaksOf: SPEAKS_OF_PROTOCOL_ROWS, aboutType: /protocol/i }
 
-/**
- * The lines of `text` that name the row the browser ships (unless `mayNameIt`), or that mention a row being built in where the file deals with protocol rows (`wholeFile`)
- * or on the line that names a protocol.
- */
-export function privilegedLines (text: string, wholeFile = true, mayNameIt = false): readonly string[] {
-  const protocols = wholeFile ? SPEAKS_OF_PROTOCOL_ROWS.test(text) : false
-  return text.split('\n').filter((line) => (!mayNameIt && NAMES_THE_ROW.test(line)) || (BRANCHES_ON_BUILT_IN.test(line) && (protocols || (!wholeFile && NAMES_A_PROTOCOL.test(line)))))
-}
-
-function sourcesUnder (folder: string): string[] {
-  const found: string[] = []
-  for (const name of readdirSync(join(ROOT, folder))) {
-    const path = `${folder}/${name}`
-    if (name === 'tests' || name === 'node_modules') continue
-    if (statSync(join(ROOT, path)).isDirectory()) found.push(...sourcesUnder(path))
-    else if (name.endsWith('.ts') && !name.endsWith('.test.ts')) found.push(path)
-  }
-  return found
-}
+const privilegedLines = (text: string, wholeFile = true, mayNameIt = false): readonly string[] => privilegedLinesOf(text, WEB3, wholeFile, mayNameIt)
 
 describe('the built-in web3:// integration holds no privilege', () => {
   it('is named by no file on the path a protocol row is filed, revoked, claimed and capped through, and none of them mentions a row being built in', () => {

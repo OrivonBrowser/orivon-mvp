@@ -3,7 +3,7 @@ import { createMixedScoreClient } from '../mixed-score-client.js'
 import { bucketOf } from '../score-provider-client.js'
 import type { FetchedJson } from '../score-provider-client.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'
-import { ATTILA_ADDRESS, ATTILA_ID } from '../../integrations/builtins/scores.js'
+import { ATTILA_DECLARATION, ATTILA_ROW_ID } from '../../../packages/components/integration/declaration.js'
 import type { ScoreSource } from '../../../trust/score-mix.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 
@@ -11,7 +11,9 @@ const ID = 'sha256:26054c511f3394b66c6a022a48d82e559d637ac4b111657482ec6b7a7447f
 const ok = (body: unknown): FetchedJson => ({ kind: 'ok', body })
 /** Where the files of the address `ipfs://attila.orivonstack.eth/score` are asked for. */
 const OWN_BASE = 'https://attila.orivonstack.eth/score'
-const FIRST: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS }
+const ATTILA_ID = ATTILA_ROW_ID
+const ATTILA_ADDRESS = ATTILA_DECLARATION.address
+const FIRST: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS, own: true }
 const SECOND: ScoreSource = { id: 'https://second.example#your-provider', name: 'Your provider', address: 'https://second.example/score' }
 
 /** A provider's files: it names itself `name` and rates `ID` at `level`, or has no score for it. */
@@ -175,7 +177,7 @@ describe('the provider the browser ships, mixed', () => {
   const SELF = ' (as it names itself)'
   /** The name the official provider publishes in its description. */
   const OFFICIAL = 'Orivon Attila V0.0.1'
-  const OWN: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS }
+  const OWN: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS, own: true }
   const INSTALLED: ScoreSource = { id: 'https://third.example#provider', name: 'Third', address: 'https://third.example/score' }
 
   it('shows it by the name it publishes though that name holds Orivon, on the verdict, in the mix and as the first provider', async () => {
@@ -219,10 +221,11 @@ describe('the provider the browser ships, mixed', () => {
     expect(mixed.mix.disagreeing).toEqual([{ by: 'Kann', level: 2 }])
   })
 
-  it('knows it by its row\'s id and its address together, so neither alone is leave to a name that holds Orivon', async () => {
+  it('knows it by its source being marked as the browser\'s own and by nothing it says, so a row of the same id, address or name that is not marked is qualified', async () => {
     const otherAddress: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: 'https://copy.example/score' }
     const otherId: ScoreSource = { id: 'https://third.example#attila', name: 'Attila', address: ATTILA_ADDRESS }
-    for (const source of [otherAddress, otherId]) {
+    const unmarked: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS }
+    for (const source of [otherAddress, otherId, unmarked]) {
       const { client } = clientOf(provider(source.address === ATTILA_ADDRESS ? OWN_BASE : source.address, OFFICIAL, 3), { sources: [source], mix: true })
       expect((await client.verdictFor(ID)).mix.shown, JSON.stringify(source)).toEqual({ level: 3, by: `${OFFICIAL}${SELF}` })
       expect(await client.providerName(), JSON.stringify(source)).toBe(`${OFFICIAL}${SELF}`)

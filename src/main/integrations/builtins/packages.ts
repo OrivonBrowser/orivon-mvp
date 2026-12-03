@@ -4,6 +4,7 @@
 // the load order, the "ask each time" and the "don't open through Orivon" rows of a link scheme), which no package holds, or one of a family a package
 // names by `rowPrefix` (the rows of the standards). A unit test lists every row
 // this build describes and fails for one that no package holds or two do, so a feature that ships a built-in adds its row here with it.
+import { COMPONENTS_PACKAGE, SCORE_PROVIDER_ROWS } from '../../../packages/components/main/index.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 import { SEARCH_ROWS } from '../../../packages/search/main/index.js'
@@ -16,6 +17,8 @@ export interface BuiltinPackage {
   readonly title: string
   /** What the card says in one line; none for a package of one row, whose own page says what it does. */
   readonly summary?: string
+  /** The origin the package's rows that are only a declaration are served as (`NewBuiltIn.hosted`), under the name the browser reserves for its own integrations. */
+  readonly origin?: string
   /** The id of the bundled mark the card shows (`marks.ts`); absent for a package whose row names none. */
   readonly mark?: string
   /** The registry's rows of the package, by id: an integration with several keys is one member. */
@@ -74,11 +77,9 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   single('builtin:ublock', 'orivon.extensions', 'Default Extensions', { summary: 'The extensions a new profile starts with: uBlock Origin, which blocks ads and trackers.', gui: true }),
   single('builtin:sqlite3', 'orivon.sqlite', 'SQLite'),
   {
-    name: 'orivon.components',
-    title: 'Orivon Components',
-    summary: 'What every Orivon is made of: how it loads a site, its start pages, proxy, agent and scores, and the codes sites ask for things with.',
+    ...COMPONENTS_PACKAGE,
     mark: 'orivon',
-    rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:newtab', 'builtin:featured', 'builtin:socks5', 'builtin:attila', 'builtin:orivon-agent'],
+    rows: ['builtin:load-owner', 'builtin:load-https', 'builtin:load-http', 'builtin:newtab', 'builtin:featured', 'builtin:socks5', ...SCORE_PROVIDER_ROWS.map((each) => each.rowId), 'builtin:orivon-agent'],
     rowPrefix: STANDARD_ID_PREFIX
   }
 ]

@@ -8,6 +8,8 @@ export interface ScoreSource {
   readonly id: string
   readonly name: string
   readonly address: string
+  /** The browser's own provider: its row is served from the name the browser reserves for its own integrations, so no site chose its name. */
+  readonly own?: true
 }
 
 /** A warning a provider gave about a page, named by the provider that gave it. */

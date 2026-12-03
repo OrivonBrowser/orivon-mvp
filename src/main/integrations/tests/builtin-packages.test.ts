@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isPackageName, isReservedPackageName } from '../../../integrations/package-name.js'
+import { isReservedOrigin } from '../../../integrations/reserved-origin.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { BUILTIN_PACKAGES, isNoPackageRow, modelPackageOf, packageNameOfRow, packagesHolding } from '../builtins/packages.js'
@@ -49,6 +50,13 @@ describe('the packages this build ships', () => {
       expect(each.title.length, each.name).toBeGreaterThan(0)
       if (each.mark !== undefined) expect(MARK_IDS, each.name).toContain(each.mark)
     }
+  })
+
+  it('name an origin under the reserved name, and serve each row that is only a declaration from the origin of the package that holds it', () => {
+    for (const each of BUILTIN_PACKAGES) if (each.origin !== undefined) expect(isReservedOrigin(each.origin), each.name).toBe(true)
+    const declared = rows.filter((row) => row.hosted !== undefined && row.type === 'web3-score')
+    expect(declared.length).toBeGreaterThan(0)
+    for (const row of declared) expect(row.hosted?.origin, row.id).toBe(packagesHolding(row)[0]?.origin)
   })
 
   it('stand for each protocol of the build in exactly one package, and for no other', () => {
