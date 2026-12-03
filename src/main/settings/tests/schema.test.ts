@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { SEARCH_ENGINES, WEB3_SEARCH_ENGINES, useEngineSource } from '../../browsing/search-engines.js'
+import { useEngineSource } from '../../browsing/search-engines.js'
+import { SHIPPED_WEB2, SHIPPED_WEB3, rowOf } from '../../browsing/tests/shipped-engines.js'
 import { DEFAULT_LOAD_ORDER, ipfsSourceOf } from '../../../protocols/resolution/load-order.js'
 import { SETTINGS, describeSettings, isSettingKey, validateSetting } from '../schema.js'
 import type { SettingSpec } from '../schema.js'
@@ -38,32 +39,32 @@ describe('the search engine settings', () => {
   afterEach(() => { stop?.(); stop = undefined })
   const SITE = 'https://site.eth#search'
 
-  it('keep every value an earlier build wrote: a built-in engine\'s id, and custom', () => {
-    for (const value of ['duckduckgo', 'google', 'brave', 'custom']) expect(validateSetting(SETTINGS['search.engine'], value), value).toBe(value)
+  it('keep every value an earlier build wrote while the registry is not up: an engine\'s short id, and custom, for the start to rewrite as its row\'s id; and nothing as the choice of the first engine open', () => {
+    for (const value of ['duckduckgo', 'google', 'brave', 'custom', '']) expect(validateSetting(SETTINGS['search.engine'], value), value).toBe(value)
     expect(validateSetting(SETTINGS['search.web3Engine'], 'explore')).toBe('explore')
+    expect(validateSetting(SETTINGS['search.web3Engine'], '')).toBe('')
   })
 
-  it('take the id of an engine a site added once it is open, and refuse one that is not', () => {
-    stop = useEngineSource({ web2: () => [...SEARCH_ENGINES, { id: SITE, label: 'Site search', template: 'https://search.example/?q=%s', origin: 'https://site.eth' }], web3: () => WEB3_SEARCH_ENGINES })
+  it('take the id of an engine a site added, and refuse a short id once the registry is up', () => {
+    stop = useEngineSource({ web2: () => [...SHIPPED_WEB2, { id: SITE, label: 'Site search', template: 'https://search.example/?q=%s', origin: 'https://site.eth' }], web3: () => SHIPPED_WEB3 })
     expect(validateSetting(SETTINGS['search.engine'], SITE)).toBe(SITE)
-    expect(validateSetting(SETTINGS['search.engine'], 'https://other.eth#search')).toBeUndefined()
-    expect(validateSetting(SETTINGS['search.web3Engine'], SITE)).toBeUndefined()
+    expect(validateSetting(SETTINGS['search.engine'], 'duckduckgo')).toBeUndefined()
     expect(validateSetting(SETTINGS['search.engine'], 'x'.repeat(1101))).toBeUndefined()
   })
 
-  it('read the registry at each check, so an engine turned off cannot be chosen', () => {
-    let engines: typeof SEARCH_ENGINES = SEARCH_ENGINES
-    stop = useEngineSource({ web2: () => engines, web3: () => WEB3_SEARCH_ENGINES })
-    expect(validateSetting(SETTINGS['search.engine'], 'bing')).toBe('bing')
-    engines = SEARCH_ENGINES.filter((engine) => engine.id !== 'bing')
-    expect(validateSetting(SETTINGS['search.engine'], 'bing')).toBeUndefined()
+  it('keep an engine that is turned off as the choice, which is the default again when it is on', () => {
+    let engines = SHIPPED_WEB2
+    stop = useEngineSource({ web2: () => engines, web3: () => SHIPPED_WEB3 })
+    expect(validateSetting(SETTINGS['search.engine'], rowOf('bing'))).toBe(rowOf('bing'))
+    engines = SHIPPED_WEB2.filter((engine) => engine.id !== rowOf('bing'))
+    expect(validateSetting(SETTINGS['search.engine'], rowOf('bing'))).toBe(rowOf('bing'))
   })
 
   it('are described as text, so the page is told no list of engines that could go stale', () => {
     const described = describeSettings().filter((setting) => setting.key === 'search.engine' || setting.key === 'search.web3Engine')
     expect(described).toEqual([
-      { key: 'search.web3Engine', kind: 'text', default: 'explore', maxLength: 1100 },
-      { key: 'search.engine', kind: 'text', default: 'duckduckgo', maxLength: 1100 }
+      { key: 'search.web3Engine', kind: 'text', default: '', maxLength: 1100 },
+      { key: 'search.engine', kind: 'text', default: '', maxLength: 1100 }
     ])
   })
 })
@@ -93,10 +94,10 @@ describe('the settings schema', () => {
     expect(validateSetting(SETTINGS['search.customUrl'], 'http://search.example/?q=%s')).toBeUndefined()
   })
 
-  it('searches the Web3 with Explore by default, and keeps the Web2 engine apart under its own key', () => {
+  it('searches the Web3 by default with the first engine on, and keeps the Web2 engine apart under its own key', () => {
     expect(SETTINGS['search.mode']).toMatchObject({ kind: 'enum', default: 'web3', options: ['web3', 'web2'], labels: { web3: 'Web3', web2: 'Web2' } })
-    expect(SETTINGS['search.web3Engine']).toMatchObject({ kind: 'text', default: 'explore' })
-    expect(SETTINGS['search.engine']).toMatchObject({ kind: 'text', default: 'duckduckgo' })
+    expect(SETTINGS['search.web3Engine']).toMatchObject({ kind: 'text', default: '' })
+    expect(SETTINGS['search.engine']).toMatchObject({ kind: 'text', default: '' })
     expect(validateSetting(SETTINGS['search.mode'], 'web2')).toBe('web2')
     expect(validateSetting(SETTINGS['search.mode'], 'web4')).toBeUndefined()
   })

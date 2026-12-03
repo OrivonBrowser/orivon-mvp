@@ -61,7 +61,7 @@ export const feedNotContentAddressed = (): RunRefusal =>
   refusal('feed-not-content-addressed', 'This catalogue\'s feed is not at a content address. Orivon reads a feed only by the ipfs:// identifier of its file, so what it lists cannot change after you add it.')
 
 export const badSearch = (): RunRefusal =>
-  refusal('bad-search', 'This search engine\'s address cannot be searched with: it has to be an https address with %s where the search goes.')
+  refusal('bad-search', 'This search engine\'s address cannot be searched with: it has to be an https address, or one of a protocol Orivon opens, with %s where the search goes.')
 
 export const bundleUnavailable = (origin: string, reason: string): RunRefusal =>
   refusal('bundle-unavailable', `Orivon could not download the files ${origin} publishes: ${reason}`)

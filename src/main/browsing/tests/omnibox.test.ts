@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { parseOmniboxInput, sanitizeDirectUrl } from '../omnibox.js'
+import { NO_SEARCH_ENGINE, parseOmniboxInput, sanitizeDirectUrl } from '../omnibox.js'
+import { fillTemplate } from '../search-engines.js'
+
+/** The search the caller hands in: an address that carries the query as a search box submits it. */
+const searchAt = (query: string): string => fillTemplate('https://search.test/?q=%s', query)
 
 // Security-critical: the four rows under "dangerous schemes never navigate"
 // are what stop the address bar from being a script-injection or local-file
@@ -182,18 +186,23 @@ describe('parseOmniboxInput', () => {
   })
 
   describe('recognised as a search', () => {
-    it('a phrase with spaces becomes a DuckDuckGo query', () => {
-      expect(parseOmniboxInput('how do torrents work')).toEqual({
+    it('a phrase with spaces becomes a query to the search handed in', () => {
+      expect(parseOmniboxInput('how do torrents work', () => false, searchAt)).toEqual({
         kind: 'search',
-        url: 'https://duckduckgo.com/?q=how+do+torrents+work'
+        url: 'https://search.test/?q=how+do+torrents+work'
       })
     })
 
     it('a single word that is not a domain becomes a search', () => {
-      expect(parseOmniboxInput('torrents')).toEqual({
+      expect(parseOmniboxInput('torrents', () => false, searchAt)).toEqual({
         kind: 'search',
-        url: 'https://duckduckgo.com/?q=torrents'
+        url: 'https://search.test/?q=torrents'
       })
+    })
+
+    it('is rejected, not searched, while no engine is open to search with', () => {
+      expect(parseOmniboxInput('how do torrents work')).toEqual({ kind: 'reject', reason: NO_SEARCH_ENGINE })
+      expect(parseOmniboxInput('? cats', () => false, () => undefined)).toEqual({ kind: 'reject', reason: NO_SEARCH_ENGINE })
     })
 
     it('whitespace-only input is a search for nothing meaningful -> rejected, not searched', () => {
@@ -205,9 +214,9 @@ describe('parseOmniboxInput', () => {
     })
 
     it('special characters in a search phrase are query-encoded', () => {
-      expect(parseOmniboxInput('c++ vs rust?')).toEqual({
+      expect(parseOmniboxInput('c++ vs rust?', () => false, searchAt)).toEqual({
         kind: 'search',
-        url: 'https://duckduckgo.com/?q=c%2B%2B+vs+rust%3F'
+        url: 'https://search.test/?q=c%2B%2B+vs+rust%3F'
       })
     })
   })
@@ -302,8 +311,8 @@ describe('an address in a scheme an integration claims', () => {
 
   it('searches for the same text once nothing claims the scheme, and for a scheme nobody claims', () => {
     BUILTIN_ADDRESSES.claimSchemes([])
-    expect(parseOmniboxInput('mynet://hello/')).toMatchObject({ kind: 'search' })
-    expect(parseOmniboxInput('othernet://hello/')).toMatchObject({ kind: 'search' })
+    expect(parseOmniboxInput('mynet://hello/', () => false, searchAt)).toMatchObject({ kind: 'search' })
+    expect(parseOmniboxInput('othernet://hello/', () => false, searchAt)).toMatchObject({ kind: 'search' })
   })
 
   it('is a link a page or a menu hands over as the URL it is served at, and never a scheme Chromium would take', () => {

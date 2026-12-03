@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MARK_ID } from '../../../integrations/registry-identity.js'
 import { describeBuiltins } from '../builtins/index.js'
 import { MARKED_ROW_IDS, MARK_IDS, markOf, withMarks } from '../builtins/marks.js'
-import { SEARCH_ENGINES } from '../../browsing/search-engines.js'
+import { SEARCH_ROWS } from '../../../packages/search/main/index.js'
 import { builtinEnv } from '../seed-builtins.js'
 
 const rows = describeBuiltins({ ...builtinEnv(), linkSchemes: () => ['mailto', 'sms'] })
@@ -57,8 +57,9 @@ describe('the marks of the built-in rows', () => {
     expect(MARK_IDS).not.toContain('bittorrent')
   })
 
-  it('name each web engine\'s mark by the engine\'s id, which is how Settings draws the list of engines', () => {
-    for (const engine of SEARCH_ENGINES) expect(rows.find((row) => row.id === `builtin:search-${engine.id}`)?.icon, engine.id).toBe(engine.id)
+  it('name each search engine\'s mark beside its declaration in its package, which is how Settings draws the list of engines', () => {
+    for (const engine of SEARCH_ROWS) expect(rows.find((row) => row.id === engine.rowId)?.icon, engine.rowId).toBe(engine.icon)
+    expect(MARK_IDS).toEqual(expect.arrayContaining(SEARCH_ROWS.map((engine) => engine.icon)))
   })
 
   it('never put a third party service on a standard, which is Orivon\'s own', () => {

@@ -7,6 +7,7 @@ import { sharingModuleJson } from '../../../standards/tests/module-fixture.js'
 import { createLiveRegistry } from '../../standards/live-registry.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import { buildInstallPlan, checkDeclaration, privateRefusal } from '../install-plan.js'
+import { keywordDetail } from '../planned-grants.js'
 import type { InstallPlan } from '../install-plan.js'
 import { ROOT, SHA, manifestRead, planDeps, providerTable, standardsWith, withUses } from './plan-support.js'
 import { ORIGIN, nodeDeclaration, resolverDeclaration } from './support.js'
@@ -585,6 +586,29 @@ describe('an Account', () => {
     const item = (await planOf([account([keys('here')])])).items[0]
     expect(item?.grants).toEqual([{ id: 'account', ...integrationGrantRow('account'), optional: false, detail: 'Orivon cannot stop an Account from signing without asking.' }])
     expect(item?.grants[0]?.risk).toBe(10)
+  })
+})
+
+describe('a search engine', () => {
+  const engine = (extra: Record<string, unknown> = {}): Integration => ({ type: 'search', id: 'engine', name: 'Engine', url: 'https://s.example/?q=%s', ...extra }) as Integration
+
+  it('names the keyword it declares in its grant, and that another engine holding the word keeps it', async () => {
+    const [grant] = (await planOf([engine({ keyword: 'eng' })])).items[0]?.grants ?? []
+    expect(grant).toEqual({ id: 'search', ...integrationGrantRow('search'), optional: false, detail: keywordDetail('Engine', 'eng') })
+    expect(grant?.detail).toContain('"eng"')
+    expect(grant?.detail).toContain('while no other engine holds that word')
+  })
+
+  it('has no line under its grant when it declares no keyword', async () => {
+    const [grant] = (await planOf([engine()])).items[0]?.grants ?? []
+    expect(grant).not.toHaveProperty('detail')
+  })
+
+  it('is planned at an address of a scheme other than https: whether the scheme is served is asked when it is searched, and the address is judged at the install check', async () => {
+    for (const url of ['ipfs://engine.eth/#/search?q=%s', 'unclaimed://engine/?q=%s']) {
+      const plan = await planOf([engine({ url })])
+      expect(plan.items[0]?.refusals, url).toEqual([])
+    }
   })
 })
 

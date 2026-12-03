@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 
 // What the two tests ask is the tab's own answer, so the fakes stand where the browser's records would: one developer name, and the names under `.alt` outside DNS.
@@ -6,6 +6,7 @@ vi.mock('../../dev/eth-resolver.js', () => ({ isDevEthName: (host: string) => ho
 vi.mock('../../route/outside-dns.js', () => ({ isNameOutsideDns: (host: string) => host.endsWith('.alt') }))
 
 const { typedAddress } = await import('../typed-address.js')
+const { useEngineSource } = await import('../search-engines.js')
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const search = (query: string): string => `https://search.example/?q=${encodeURIComponent(query)}`
@@ -45,9 +46,19 @@ describe('typedAddress', () => {
     expect(typedAddress('? example.com', search)).toEqual({ kind: 'search', url: search('example.com') })
   })
 
-  it('searches the first Web2 engine when no search address is handed in', () => {
-    const result = typedAddress('two words', undefined)
-    expect(result.kind).toBe('search')
+  describe('when no search address is handed in', () => {
+    let stop: (() => void) | undefined
+    afterEach(() => { stop?.() })
+
+    it('searches the first Web2 engine open', () => {
+      stop = useEngineSource({ web2: () => [{ id: 'builtin:search-x', label: 'X', template: 'https://x.example/?q=%s' }], web3: () => [] })
+      expect(typedAddress('two words', undefined)).toEqual({ kind: 'search', url: 'https://x.example/?q=two+words' })
+    })
+
+    it('refuses the text while no engine is open to search with', () => {
+      stop = useEngineSource({ web2: () => [], web3: () => [] })
+      expect(typedAddress('two words', undefined)).toEqual({ kind: 'reject', reason: 'no-search-engine' })
+    })
   })
 
   it.each([['javascript:alert(1)', 'dangerous-scheme'], ['data:text/html,x', 'dangerous-scheme'], ['file:///etc/passwd', 'dangerous-scheme'], ['about:blank', 'dangerous-scheme'], ['   ', 'empty'], ['?', 'empty']])('rejects %j', (raw, reason) => {

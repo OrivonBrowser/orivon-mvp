@@ -9,7 +9,7 @@ import { MAX_ADDRESS_LENGTH } from '../../protocols/verifier-host/light-client/s
 import { isEmptyOrProxyAddress } from './proxy-checks.js'
 import { MAX_RELAY_ADDRESS, isEmptyOrRelayAddress } from '../../protocols/ipfs-node/relay.js'
 import { isEmptyOrAbsolutePath } from './path-checks.js'
-import { DEFAULT_SEARCH_ENGINE, DEFAULT_SEARCH_MODE, DEFAULT_WEB3_SEARCH_ENGINE, MAX_ENGINE_ID_LENGTH, SEARCH_MODES, isEngineChoice, isValidSearchTemplate } from '../browsing/search-engines.js'
+import { DEFAULT_SEARCH_MODE, MAX_ENGINE_ID_LENGTH, SEARCH_MODES, isEngineChoice, isValidSearchTemplate } from '../browsing/search-engines.js'
 
 export type SettingSpec =
   /** `labels` names options that are data, such as a search engine's own name; wording about an option is the page's. */
@@ -41,8 +41,8 @@ const SPECS = {
   // Which list an address-bar search goes to. The Web3 engine and the Web2 engine are kept apart, so switching modes loses neither choice.
   'search.mode': { kind: 'enum', options: SEARCH_MODES, default: DEFAULT_SEARCH_MODE, labels: { web3: 'Web3', web2: 'Web2' } },
   // The engine each mode searches with: the id of one of the engines open in the registry (the browser's own and the ones a site added), so the options are the registry's and not this table's. An id that is not open reads as the first engine open, and the Web2 setting also takes `custom`, for the address below.
-  'search.web3Engine': { kind: 'text', default: DEFAULT_WEB3_SEARCH_ENGINE, maxLength: MAX_ENGINE_ID_LENGTH, check: (value) => isEngineChoice('web3', value) },
-  'search.engine': { kind: 'text', default: DEFAULT_SEARCH_ENGINE, maxLength: MAX_ENGINE_ID_LENGTH, check: (value) => isEngineChoice('web2', value) },
+  'search.web3Engine': { kind: 'text', default: '', maxLength: MAX_ENGINE_ID_LENGTH, check: (value) => isEngineChoice('web3', value) },
+  'search.engine': { kind: 'text', default: '', maxLength: MAX_ENGINE_ID_LENGTH, check: (value) => isEngineChoice('web2', value) },
   'search.customUrl': { kind: 'text', default: '', maxLength: 2048, check: (value) => value === '' || isValidSearchTemplate(value) },
   // Whether the address bar finishes what is typed from pages already visited, and whether it keeps the whole address visible.
   'addressBar.autocomplete': { kind: 'bool', default: true },

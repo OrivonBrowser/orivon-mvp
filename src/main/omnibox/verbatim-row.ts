@@ -1,9 +1,14 @@
 // The first row of the dropdown: what Enter does with the text as it stands. It asks the same classifier the
 // address bar's submit asks, so the row never promises something else than Enter delivers.
+import { NO_SEARCH_ENGINE } from '../browsing/omnibox.js'
 import type { OmniboxResult } from '../browsing/omnibox.js'
 import type { SuggestionRow } from './suggest.js'
 
 export const GO_TO_ADDRESS = 'Go to address'
+/** What the row says while no search engine is open: Enter has nothing to search with. */
+export const NO_ENGINE_WORDS = 'No search engine is on. Choose one'
+/** Where that row leads: the page that turns the engines on. */
+export const SEARCH_ENGINES_PAGE = 'orivon://integrations/type/search'
 
 export interface VerbatimDeps {
   /** `parseOmniboxInput` with the window's search engine and development names. */
@@ -29,7 +34,9 @@ export function verbatimRow (text: string, deps: VerbatimDeps): SuggestionRow | 
     return { kind: 'verbatim', title: trimmed, address: '', url: trimmed, favicon: null, meta: GO_TO_ADDRESS, match: [] }
   }
   const result = deps.classify(trimmed)
-  if (result.kind === 'reject') return null
+  if (result.kind === 'reject') {
+    return result.reason === NO_SEARCH_ENGINE ? { kind: 'verbatim', title: forcedQuery(trimmed) ?? trimmed, address: '', url: SEARCH_ENGINES_PAGE, favicon: null, meta: NO_ENGINE_WORDS, match: [] } : null
+  }
   if (result.kind === 'url') {
     return { kind: 'verbatim', title: trimmed, address: '', url: result.url, favicon: null, meta: GO_TO_ADDRESS, match: [] }
   }

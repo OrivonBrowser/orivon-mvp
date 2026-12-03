@@ -1,6 +1,7 @@
 // Which address, and which session's partition, an `orivon.fetch` read goes to: decided by the functions a tab decides with and by nothing of its own, so a change in
 // how a tab loads an address reaches this read without an edit here (DESIGN.md says why that is the rule). Pure over the functions it is handed; the caller passes the real ones.
 import type { LoadTarget } from '../browsing/load-target.js'
+import { NO_SEARCH_ENGINE } from '../browsing/omnibox.js'
 import type { OmniboxResult } from '../browsing/omnibox.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { SCHEME } from '../../protocols/protocol.js'
@@ -10,7 +11,7 @@ import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 
 /** What a read is planned with: the three functions of a tab's load (`typedAddress`, `loadTarget`, `partitionForTab`), the address bar's gateway rule, and the calling tab's tunnel choice. */
 export interface PlanDeps {
-  readonly typedAddress: (raw: string, searchUrl: ((query: string) => string) | undefined, gatewayTarget?: (url: string) => string | undefined) => OmniboxResult
+  readonly typedAddress: (raw: string, searchUrl: ((query: string) => string | undefined) | undefined, gatewayTarget?: (url: string) => string | undefined) => OmniboxResult
   readonly loadTarget: (url: string, gateway?: (url: string) => string | undefined) => LoadTarget
   readonly partitionForTab: (target: string, choice: TabTunnelChoice | undefined) => string | undefined
   /** The `.eth` address a gateway address stands for (`gatewayRedirectFor` over the settings), or none when the setting is off. */
@@ -75,8 +76,9 @@ function settle (written: string, loaded: string, deps: PlanDeps, refused: Plann
 export function planFetch (input: unknown, deps: PlanDeps): Planned {
   if (typeof input !== 'string' || input.length > MAX_ADDRESS_LENGTH) return INVALID
   const typed = deps.typedAddress(input, undefined, deps.gateway)
-  if (typed.kind === 'reject') return INVALID
-  if (typed.kind === 'search') return isUnservedScheme(input) ? UNAVAILABLE : INVALID
+  // The refusal while no engine is open is text the bar would search for: whether an engine is open says nothing about the text.
+  if (typed.kind === 'reject' && typed.reason !== NO_SEARCH_ENGINE) return INVALID
+  if (typed.kind === 'search' || typed.kind === 'reject') return isUnservedScheme(input) ? UNAVAILABLE : INVALID
   // The gateway rule drops credentials with the rest of the gateway's address, so the address is judged as written too.
   const written = deps.gateway === undefined ? typed : deps.typedAddress(input, undefined)
   return written.kind === 'reject' || written.kind === 'search' ? INVALID : settle(written.url, typed.url, deps, INVALID)

@@ -785,8 +785,8 @@ describe('TabManager -- the search engine the person chose', () => {
     return view.webContents.loadURL.mock.calls.at(-1)?.[0] as string
   }
 
-  it('searches with the default engine when none was chosen', () => {
-    expect(urlLoadedBy('hello world')).toBe('https://duckduckgo.com/?q=hello+world')
+  it('searches with nothing when none was chosen and no engine is open: the tab stays blank', () => {
+    expect(urlLoadedBy('hello world')).toBe('about:blank')
   })
 
   it('searches with the chosen one', () => {

@@ -6,7 +6,7 @@ import { contentAddress, parseCatalogueFeed } from '../../integrations/catalogue
 import { servedFeedUrl } from './catalogue-feed-url.js'
 import { findEvaluation, parseDescriptor } from '../../trust/score-provider.js'
 import type { ScoreSubject } from '../../trust/score-provider.js'
-import { isValidSearchTemplate } from '../browsing/search-engines.js'
+import { searchUrlRejection } from '../../loader/manifest/integration-types.js'
 import { providerBase } from '../browsing/score-provider-client.js'
 import type { FetchedJson } from '../browsing/score-provider-client.js'
 import { badSearch, feedNotContentAddressed, feedUnreadable, providerMalformed, providerSilent } from './run-refusals.js'
@@ -90,7 +90,7 @@ export async function checkCatalogueFeed (declaration: CatalogueIntegration, dep
   return await within(deps.answerMs ?? ANSWER_MS, read(), feedUnreadable())
 }
 
-/** The engine's address is one a search can be made with. Its address for suggestions is read by the loader as an https address already. */
+/** The engine's address is one a search can be made with: https, or the scheme of an address Orivon opens, by the one rule the manifest reader holds it to. Whether its scheme is served when the engine is searched is asked then, not here. Its address for suggestions is read by the loader as an https address already. */
 export function checkSearchTemplate (declaration: SearchIntegration): CheckResult {
-  return isValidSearchTemplate(declaration.url) ? ok : refused(badSearch())
+  return searchUrlRejection(declaration.url) === null ? ok : refused(badSearch())
 }

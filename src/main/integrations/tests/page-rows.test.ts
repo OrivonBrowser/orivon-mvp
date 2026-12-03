@@ -268,8 +268,9 @@ describe('pageList', () => {
   })
 
   it('sends what a search row is to the address bar, on a row of the search type alone', () => {
-    const rows = pageList(seeded(builtIn('search-web3-explore', 'search', 'search'), builtIn('plain', 'network-node', 'IPFS_0_1')), MODULES).rows
-    expect(rows.find((row) => row.type === 'search')?.search).toMatchObject({ mode: 'web3', engine: 'explore' })
+    const web3 = builtIn('search-web3-x', 'search', 'search', { hosted: { origin: 'https://search.orivon.invalid', declaration: { type: 'search', id: 'x', name: 'X', url: 'ipfs://x.eth/?q=%s', mode: 'web3' }, declarationHash: 'a'.repeat(64) } })
+    const rows = pageList(seeded(web3, builtIn('plain', 'network-node', 'IPFS_0_1')), MODULES).rows
+    expect(rows.find((row) => row.type === 'search')?.search).toEqual({ mode: 'web3', engine: 'builtin:search-web3-x', address: 'ipfs://x.eth/?q=%s' })
     expect(rows.find((row) => row.type === 'network-node')).not.toHaveProperty('search')
   })
 

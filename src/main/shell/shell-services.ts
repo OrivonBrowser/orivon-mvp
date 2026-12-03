@@ -230,7 +230,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     passwords: openVault({ path: join(userDataPath, 'passwords.json'), isPrivate: runtime.isPrivate, storage: devPasswordStorage() ?? safeStorage }),
     passwordCode: createPasswordCode(() => ctx.standards?.router),
     profiles: new ProfilesService(runtime, undefined, kiosk),
-    searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate }),
+    searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate, seedsFile: join(currentDefaultProfileDir(), 'site-engines.json') }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
     settings,
     scoreSources,

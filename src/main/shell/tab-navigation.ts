@@ -21,7 +21,7 @@ export interface NavigationEnv {
   readonly viewSource: (url: string) => boolean
   /** An address in a new tab in front, right of tab `id`. */
   readonly openBeside?: (id: string, url: string) => void
-  readonly searchUrl: ((query: string) => string) | undefined
+  readonly searchUrl: ((query: string) => string | undefined) | undefined
   /** The `.eth` address a gateway address opens as, when it does (../eth-gateway/eth-gateway-redirect.ts). Absent in tests. */
   readonly gatewayTarget?: (url: string) => string | undefined
 }

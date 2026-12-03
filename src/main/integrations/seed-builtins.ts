@@ -7,7 +7,7 @@ import { isEngineRow } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { describeBuiltins } from './builtins/index.js'
 import type { BuiltinEnv } from './builtins/index.js'
-import { chosenInRegistry, defaultRowId, followSearch, settingsFor } from './builtins/search.js'
+import { chosenInRegistry, defaultRowId, followSearch, migratedEngineChoices, settingsFor } from './builtins/search.js'
 import { followTunnel } from './builtins/tunnels.js'
 import type { IntegrationsService } from './integrations-service.js'
 
@@ -82,11 +82,20 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
     }
     seenDefault = defaultRowId(service.entries())
   }
+  /** An engine chosen by its short id, as profiles kept it before an engine's choice was the id of its row, is chosen by the row's id from here. */
+  const migrateChoices = (): void => {
+    if (settings.set === undefined) return
+    const text = (key: SearchKey): string => { const value = settings.get(key); return typeof value === 'string' ? value : '' }
+    const changes = migratedEngineChoices(service.entries(), { web3Engine: text('search.web3Engine'), engine: text('search.engine') })
+    if (changes.web3Engine !== undefined) settings.set('search.web3Engine', changes.web3Engine)
+    if (changes.engine !== undefined) settings.set('search.engine', changes.engine)
+  }
   const sync = (): void => {
     if (writing) return
     follow(service, followTunnel(sources.settings.get('network.route.kind')), log)
     syncSearch()
   }
+  migrateChoices()
   sync()
   const stops = [
     sources.settings.onChange(({ key }) => { if (key === 'network.route.kind' || SEARCH_KEYS.has(key)) sync() }),

@@ -37,7 +37,7 @@ function outcome (result: StoreResult): { ok: true } | { ok: false, field?: stri
 }
 
 export function searchEnginesDomain (store: SearchEngineStore, settings: SettingsStore, host: EnginesHost): InternalDomain {
-  const current = (): string => defaultTemplate(settings.get('search.engine'), settings.get('search.customUrl'))
+  const current = (): string | undefined => defaultTemplate(settings.get('search.engine'), settings.get('search.customUrl'))
 
   const list = (): unknown => {
     const engines = store.all()
@@ -57,7 +57,7 @@ export function searchEnginesDomain (store: SearchEngineStore, settings: Setting
   const makeDefault = (id: string): unknown => {
     const engine = store.get(id)
     if (engine === undefined) return { ok: false, reason: 'not-found' }
-    if (engine.kind === 'builtin' || engine.kind === 'installed') {
+    if (engine.kind === 'integration') {
       settings.set('search.engine', engine.id)
     } else {
       settings.set('search.customUrl', engine.template)

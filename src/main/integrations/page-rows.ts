@@ -20,7 +20,7 @@ import { codeOfStandardId } from './builtins/standards.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import { linkChoiceOf, linkOpeners } from './link-scheme-rows.js'
 import type { LinkChoice } from './link-scheme-rows.js'
-import { searchFactsOf } from './builtins/search.js'
+import { searchFactsOf, servedBy } from './builtins/search.js'
 import type { SearchFacts } from './builtins/search.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
@@ -414,6 +414,7 @@ export function pageList (
   }
   const revoked = (entry: IntegrationEntry): boolean => turnedOffOf(entry) !== undefined
   const claimed = new Set(claimedSchemes(entries, turnedOffOf).map((claim) => claim.scheme))
+  const servesScheme = servedBy(claimed)
   const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed))
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     // A built-in tunnel is as much in use as the default tunnel says; an installed one is as its own switch left it, so it keeps its own health.
@@ -423,7 +424,7 @@ export function pageList (
     const switchedOff = usesSource.browser?.switchedOff?.(entry) === true
     const note = entry.note ?? accountKeyWords(entry.declaration)
     const code = standardCodeOf(entry)
-    const search = searchFactsOf(entry)
+    const search = searchFactsOf(entry, servesScheme)
     const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
       code: fact.code,
       optional: fact.optional,

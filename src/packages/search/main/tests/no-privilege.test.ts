@@ -1,0 +1,58 @@
+// test:changed reads src/main/browsing/ src/main/omnibox/ src/main/integrations/ src/integrations/ src/renderer/pages/settings/ src/renderer/pages/integrations/
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { ROOT, privilegedLines as privilegedLinesOf, sourcesUnder } from '../../../tests/privilege-scan.js'
+import type { PrivilegeRule } from '../../../tests/privilege-scan.js'
+
+/** What turns a typed search into an address and what lists the engines in a page: none of it may know which engine the browser ships, so a file that deals with search engines may not mention a row being built in at all. */
+const ADDRESS_BAR = ['src/main/browsing', 'src/main/omnibox', 'src/renderer/pages/settings']
+/** What lists, keeps and migrates the person's choices about every row, or draws every row's page: it tells built-in rows from installed ones for many types, so only a line that does it for a search engine is refused. */
+const EVERY_ROW = ['src/main/integrations', 'src/integrations', 'src/renderer/pages/integrations']
+/** Where the rows the browser ships are described and seeded: the one place that names them. */
+const DESCRIBES_ROWS = (path: string): boolean => path.startsWith('src/main/integrations/builtins/')
+
+const NAMES_THE_ROW = /duckduckgo|startpage|brave search|search\.brave|ecosia|qwant|mojeek|\bbing\b|google|explore\.orivonstack|packages\/search|\bSEARCH_(?:ORIGIN|ROWS)\b|search\.orivon\.invalid|builtin:search/i
+const SPEAKS_OF_ENGINES = /'search'|\bSearchIntegration\b|\bsearchModeOf\b|\bOpenEngine\b|\bEngineSource\b/
+const SEARCH: PrivilegeRule = { names: NAMES_THE_ROW, speaksOf: SPEAKS_OF_ENGINES, aboutType: /'search'/ }
+
+const privilegedLines = (text: string, wholeFile = true): readonly string[] => privilegedLinesOf(text, SEARCH, wholeFile)
+
+describe('the built-in search engines hold no privilege', () => {
+  it('are named by no file of the address bar, the engine list or the registry outside the folder that describes the shipped rows, and no file that deals with search engines branches on a row being built in', () => {
+    const addressBar = ADDRESS_BAR.flatMap(sourcesUnder)
+    const everyRow = EVERY_ROW.flatMap(sourcesUnder).filter((path) => !DESCRIBES_ROWS(path))
+    expect(addressBar.length).toBeGreaterThan(80)
+    expect(everyRow.length).toBeGreaterThan(80)
+    expect(addressBar).toEqual(expect.arrayContaining(['src/main/browsing/search-engines.ts', 'src/main/omnibox/omnibox-window.ts', 'src/renderer/pages/settings/engines.ts']))
+    expect(everyRow).toEqual(expect.arrayContaining(['src/main/integrations/seed-builtins.ts', 'src/renderer/pages/integrations/search-model.ts']))
+    const offending = [
+      ...addressBar.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8')).map((line) => `${path}: ${line.trim()}`)),
+      ...everyRow.flatMap((path) => privilegedLines(readFileSync(join(ROOT, path), 'utf8'), false).map((line) => `${path}: ${line.trim()}`))
+    ]
+    expect(offending).toEqual([])
+  })
+
+  it('finds a file that names an engine by its row, its address or its name, and one that branches on a row being built in beside search engines', () => {
+    expect(privilegedLines("const row = 'builtin:search-x'")).toHaveLength(1)
+    expect(privilegedLines("const mine = 'https://duckduckgo.com/?q=%s'")).toHaveLength(1)
+    expect(privilegedLines("const named = name === 'Brave Search'")).toHaveLength(1)
+    expect(privilegedLines("import { SEARCH_ROWS } from '../../packages/search/main/index.js'")).toHaveLength(1)
+    expect(privilegedLines("if (row.type === 'search' && row.builtIn) return true")).toHaveLength(1)
+    expect(privilegedLines("const engines: OpenEngine[] = pick()\nif (entry.builtIn) skip()")).toEqual(['if (entry.builtIn) skip()'])
+    expect(privilegedLines("const hide = entry.builtIn && entry.type === 'search'", false)).toHaveLength(1)
+  })
+
+  it('leaves the rows of the other types their own built-in rules, and a browser named beside the engines', () => {
+    expect(privilegedLines('const rows = entries.filter((entry) => !entry.builtIn)')).toEqual([])
+    expect(privilegedLines("if (entry.builtIn) hide()\nconst kind = 'search'", false)).toEqual([])
+    expect(privilegedLines("const browsers = ['chrome', 'firefox', 'brave']")).toEqual([])
+  })
+
+  it('is described, with the rest of the shipped rows, in the one folder that describes them', () => {
+    const described = readFileSync(join(ROOT, 'src/main/integrations/builtins/search.ts'), 'utf8')
+    expect(NAMES_THE_ROW.test(described)).toBe(true)
+    expect(DESCRIBES_ROWS('src/main/integrations/builtins/search.ts')).toBe(true)
+    expect(DESCRIBES_ROWS('src/main/integrations/seed-builtins.ts')).toBe(false)
+  })
+})

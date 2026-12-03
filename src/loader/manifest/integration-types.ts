@@ -51,7 +51,7 @@ const MAX_SEARCH_URL = 2048
  * query where `%s` stands exactly once and never in the authority, no credentials, nothing a person cannot see, and a scheme of
  * `https` or of the address grammar that the browser does not keep for itself.
  */
-function searchUrlRejection (value: string): string | null {
+export function searchUrlRejection (value: string): string | null {
   if (value.length === 0 || value.length > MAX_SEARCH_URL) return `must be 1 to ${String(MAX_SEARCH_URL)} characters`
   if (UNSAFE_TEXT_CHARS.test(value) || /\s/.test(value)) return 'must not contain whitespace or an unsafe character (a control code, bidi override or zero-width character)'
   const schemeEnd = value.indexOf('://')

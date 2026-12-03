@@ -85,7 +85,7 @@ it('Look for one in Explore opens a new tab in front that searches Explore for t
 
   const panel = await waitMissingProviderSheet(app)
   const before = await tabIds(chrome)
-  await panel.locator('.q-option[data-option="explore"]').click()
+  await panel.locator('.q-option[data-option="look"]').click()
   expect((await readQuestion(panel)).picked).toBe('Look for one in Explore')
   await answerQuestion(app, 'Continue')
 

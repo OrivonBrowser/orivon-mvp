@@ -192,7 +192,7 @@ export interface TabShell {
    * the one place that state lives. Absent in tests that never raise HTML fullscreen. */
   fullscreenTabId?: () => string | null
   /** The URL that searches for a query, under the chosen search engine. Absent in tests: the default engine. */
-  searchUrl?: (query: string) => string
+  searchUrl?: (query: string) => string | undefined
   /** Where a tab opened as one of the shell's own pages is recorded. Absent in tests. */
   internalPages?: InternalPageRegistry
   /** Developer tools for a tab. Absent in tests: no "Inspect". */

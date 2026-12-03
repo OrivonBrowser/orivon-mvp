@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useEngineSource } from '../../browsing/search-engines.js'
+import { SHIPPED_WEB3 } from '../../browsing/tests/shipped-engines.js'
 import type { CodeGrantCaller } from '../../../broker/use-contracts.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { normaliseSpec } from '../../shell/question/question-spec.js'
-import { createMissingProviderSheet, exploreSearchUrl, missingProviderQuestion } from '../missing-provider-sheet.js'
+import { createMissingProviderSheet, lookupUrl, missingProviderQuestion } from '../missing-provider-sheet.js'
 import type { MissingProviderDeps, SheetEntry, SheetRequest } from '../missing-provider-sheet.js'
 
 const ORIGIN = 'https://bisq.eth'
@@ -28,6 +30,9 @@ function build (extra: Partial<MissingProviderDeps> = {}, answers: QuestionResul
   })
   return { sheet, ask, openTab }
 }
+let stop: (() => void) | undefined
+beforeEach(() => { stop = useEngineSource({ web2: () => [], web3: () => SHIPPED_WEB3 }) })
+afterEach(() => { stop?.() })
 const specOf = (ask: { mock: { calls: unknown[][] } }, call = 0): QuestionSpec => ask.mock.calls[call]?.[1] as QuestionSpec
 
 describe('missingProviderQuestion', () => {
@@ -42,14 +47,14 @@ describe('missingProviderQuestion', () => {
       guarded: [1]
     })
     expect(spec.options).toEqual([
-      { id: 'explore', message: 'Look for one in Explore', detail: 'Opens Explore in a new tab, searching for BTC_NET_0_1.' },
+      { id: 'look', message: 'Look for one in Explore', detail: 'Opens Explore in a new tab, searching for BTC_NET_0_1.' },
       { id: 'not-now', message: 'Not now', selected: true }
     ])
   })
 
   it('survives the panel\'s cleaning with Not now the one selected', () => {
     const cleaned = normaliseSpec(missingProviderQuestion(request(), []))
-    expect(cleaned.options?.map((option) => [option.id, option.selected === true])).toEqual([['explore', false], ['not-now', true]])
+    expect(cleaned.options?.map((option) => [option.id, option.selected === true])).toEqual([['look', false], ['not-now', true]])
   })
 
   it('says integrations cannot be added in a private window, with nothing to look for', () => {
@@ -69,8 +74,8 @@ describe('missingProviderQuestion', () => {
     const own: SheetEntry = { option: { id: 'own', message: 'Use the site\'s own' }, preselected: true, choose: () => {} }
     const other: SheetEntry = { option: { id: 'other', message: 'Add another' }, preselected: true, choose: () => {} }
     const spec = missingProviderQuestion(request(), [own, other])
-    expect(spec.options?.map((option) => [option.id, option.selected === true])).toEqual([['own', true], ['other', false], ['explore', false], ['not-now', false]])
-    expect(normaliseSpec(spec).options?.map((option) => [option.id, option.selected === true])).toEqual([['own', true], ['other', false], ['explore', false], ['not-now', false]])
+    expect(spec.options?.map((option) => [option.id, option.selected === true])).toEqual([['own', true], ['other', false], ['look', false], ['not-now', false]])
+    expect(normaliseSpec(spec).options?.map((option) => [option.id, option.selected === true])).toEqual([['own', true], ['other', false], ['look', false], ['not-now', false]])
   })
 
   it('is about a code alone when no site is named', () => {
@@ -80,15 +85,19 @@ describe('missingProviderQuestion', () => {
   })
 })
 
-describe('exploreSearchUrl', () => {
-  it('searches Explore for the code, at the address a tab loads', () => {
-    expect(exploreSearchUrl(BTC)).toBe('https://explore.orivonstack.eth/#/search?q=BTC_NET_0_1')
+describe('lookupUrl', () => {
+  it('searches the first Web3 engine open for the code, at the address a tab loads, and nothing while none is open', () => {
+    expect(lookupUrl(BTC)).toBe('https://explore.orivonstack.eth/#/search?q=BTC_NET_0_1')
+    stop?.()
+    stop = useEngineSource({ web2: () => [], web3: () => [] })
+    expect(lookupUrl(BTC)).toBeUndefined()
+    expect(missingProviderQuestion(request(), [])).toMatchObject({ kind: 'notice', message: 'No Web3 search engine is on to look for one with.' })
   })
 })
 
 describe('afterAllow', () => {
-  it('opens Explore in a new tab for the code when Look for one in Explore is picked and Continue pressed', async () => {
-    const { sheet, ask, openTab } = build({}, [pressed(1, 'explore')])
+  it('opens the first Web3 engine in a new tab for the code when Look for one is picked and Continue pressed', async () => {
+    const { sheet, ask, openTab } = build({}, [pressed(1, 'look')])
     const asking = caller()
     await sheet.afterAllow(ORIGIN, [BTC], asking)
     expect(specOf(ask).title).toContain('Bitcoin network (BTC_NET_0_1)')
@@ -105,12 +114,12 @@ describe('afterAllow', () => {
   })
 
   it('stops at Cancel, and at a question closed with no answer', async () => {
-    const cancelled = build({}, [pressed(0, 'explore'), pressed(1, 'explore')])
+    const cancelled = build({}, [pressed(0, 'look'), pressed(1, 'look')])
     await cancelled.sheet.afterAllow(ORIGIN, [BTC, ETH], caller())
     expect(cancelled.ask).toHaveBeenCalledTimes(1)
     expect(cancelled.openTab).not.toHaveBeenCalled()
 
-    const dismissed = build({}, [closed, pressed(1, 'explore')])
+    const dismissed = build({}, [closed, pressed(1, 'look')])
     await dismissed.sheet.afterAllow(ORIGIN, [BTC, ETH], caller())
     expect(dismissed.ask).toHaveBeenCalledTimes(1)
     expect(dismissed.openTab).not.toHaveBeenCalled()
@@ -183,7 +192,7 @@ describe('sources of entries', () => {
     const own = candidate('own')
     const { sheet, ask, openTab } = build({ sources: [() => [own], async () => [monero]] }, [pressed(1, 'xmr')])
     await sheet.afterAllow(ORIGIN, [BTC], caller())
-    expect(specOf(ask).options?.map((option) => option.id)).toEqual(['own', 'xmr', 'explore', 'not-now'])
+    expect(specOf(ask).options?.map((option) => option.id)).toEqual(['own', 'xmr', 'look', 'not-now'])
     expect(monero.choose).toHaveBeenCalledOnce()
     expect(own.choose).not.toHaveBeenCalled()
     expect(openTab).not.toHaveBeenCalled()
@@ -199,9 +208,9 @@ describe('sources of entries', () => {
   it('leaves out a source that fails, and an entry that would stand in for Explore or Not now', async () => {
     const report = vi.fn()
     const impostor = candidate('not-now')
-    const { sheet, ask } = build({ report, sources: [() => { throw new Error('catalogue down') }, () => [impostor, candidate('explore'), candidate('xmr')]] })
+    const { sheet, ask } = build({ report, sources: [() => { throw new Error('catalogue down') }, () => [impostor, candidate('look'), candidate('xmr')]] })
     await sheet.afterAllow(ORIGIN, [BTC], caller())
-    expect(specOf(ask).options?.map((option) => option.id)).toEqual(['xmr', 'explore', 'not-now'])
+    expect(specOf(ask).options?.map((option) => option.id)).toEqual(['xmr', 'look', 'not-now'])
     expect(specOf(ask).options?.find((option) => option.id === 'not-now')?.message).toBe('Not now')
     expect(report).toHaveBeenCalledWith('a source of the missing-provider sheet failed', expect.any(Error))
   })
@@ -213,7 +222,7 @@ describe('sources of entries', () => {
       const done = sheet.afterAllow(ORIGIN, [BTC], caller())
       await vi.advanceTimersByTimeAsync(10_000)
       await done
-      expect(specOf(ask).options?.map((option) => option.id)).toEqual(['explore', 'not-now'])
+      expect(specOf(ask).options?.map((option) => option.id)).toEqual(['look', 'not-now'])
     } finally {
       vi.useRealTimers()
     }
@@ -225,13 +234,13 @@ describe('sources of entries', () => {
     await sheet.afterAllow(ORIGIN, [BTC], caller())
     const ids = normaliseSpec(specOf(ask)).options?.map((option) => option.id) ?? []
     expect(ids).toHaveLength(8)
-    expect(ids.slice(-2)).toEqual(['explore', 'not-now'])
+    expect(ids.slice(-2)).toEqual(['look', 'not-now'])
   })
 })
 
 describe('open, as a Health card opens it', () => {
   it('asks the tab in front when no tab is named, and names no site', async () => {
-    const { sheet, ask, openTab } = build({}, [pressed(1, 'explore')])
+    const { sheet, ask, openTab } = build({}, [pressed(1, 'look')])
     await sheet.open({ code: BTC })
     expect(ask.mock.calls[0]?.[0]).toBeUndefined()
     expect(specOf(ask).title).toBe('Your browser has no provider for Bitcoin network (BTC_NET_0_1) yet.')

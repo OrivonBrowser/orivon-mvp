@@ -3,6 +3,7 @@ import type { CodeGrantCaller } from '../../../broker/use-contracts.js'
 import type { CatalogueEntry } from '../../../integrations/catalogue-feed.js'
 import type { SheetRequest } from '../../consent/missing-provider-sheet.js'
 import { missingProviderQuestion } from '../../consent/missing-provider-sheet.js'
+import { useEngineSource } from '../../browsing/search-engines.js'
 import { normaliseSpec } from '../../shell/question/question-spec.js'
 import { catalogueEntries, catalogueSheetDepsFor, catalogueSheetSource } from '../catalogue-sheet-source.js'
 import type { CatalogueSheetDeps } from '../catalogue-sheet-source.js'
@@ -94,10 +95,13 @@ describe('the catalogue\'s rows in the missing-provider sheet', () => {
     expect(refused).not.toHaveBeenCalled()
   })
 
-  it('draws the sheet with the rows above Explore and a selected Not now, survives the panel\'s cleaning with the shield', async () => {
-    const { source } = build([candidate('a.eth', 'A', 4), candidate('b.eth', 'B', null)])
-    const spec = normaliseSpec(missingProviderQuestion(request, await source(request)))
-    expect(spec.options?.map((option) => [option.id, option.score, option.selected === true])).toEqual([['catalogue-0', 4, false], ['catalogue-1', null, false], ['explore', undefined, false], ['not-now', undefined, true]])
+  it('draws the sheet with the rows above the Web3 search and a selected Not now, survives the panel\'s cleaning with the shield', async () => {
+    const stop = useEngineSource({ web2: () => [], web3: () => [{ id: 'builtin:search-web3-x', label: 'Search', template: 'ipfs://x.eth/?q=%s' }] })
+    try {
+      const { source } = build([candidate('a.eth', 'A', 4), candidate('b.eth', 'B', null)])
+      const spec = normaliseSpec(missingProviderQuestion(request, await source(request)))
+      expect(spec.options?.map((option) => [option.id, option.score, option.selected === true])).toEqual([['catalogue-0', 4, false], ['catalogue-1', null, false], ['look', undefined, false], ['not-now', undefined, true]])
+    } finally { stop() }
   })
 })
 

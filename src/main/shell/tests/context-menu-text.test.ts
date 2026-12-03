@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { useEngineSource } from '../../browsing/search-engines.js'
+import { SHIPPED_WEB2, rowOf } from '../../browsing/tests/shipped-engines.js'
 import { engineLabelFor, menuSafe, queryFrom, searchLabel } from '../context-menu-text.js'
 
 describe('menuSafe', () => {
@@ -45,12 +47,22 @@ describe('searchLabel', () => {
 })
 
 describe('engineLabelFor', () => {
+  let stop: (() => void) | undefined
+  beforeAll(() => { stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => [] }) })
+  afterAll(() => { stop?.() })
+
   it('uses the engine\'s own name', () => {
-    expect(engineLabelFor('brave')).toBe('Brave Search')
+    expect(engineLabelFor(rowOf('brave'))).toBe('Brave Search')
   })
 
-  it('says "the Web" for a custom or unknown engine', () => {
+  it('names the first engine open for a choice that names none, and says "the Web" for a custom one', () => {
+    expect(engineLabelFor('')).toBe('DuckDuckGo')
+    expect(engineLabelFor('nonsense')).toBe('DuckDuckGo')
     expect(engineLabelFor('custom')).toBe('the Web')
-    expect(engineLabelFor('nonsense')).toBe('the Web')
+  })
+
+  it('says "the Web" while no engine is open', () => {
+    const none = useEngineSource({ web2: () => [], web3: () => [] })
+    try { expect(engineLabelFor('nonsense')).toBe('the Web') } finally { stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => [] }); none() }
   })
 })
