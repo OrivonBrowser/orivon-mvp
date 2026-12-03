@@ -10,8 +10,8 @@ come from, who it is, and what it was granted.
 | File | Job |
 |---|---|
 | `assemble.ts` | Names the agent's files (the pages, the host script, the panel script and the build worker's script) and hands them to the assembly every shipped integration goes through ([`../shipped-bundle/`](../shipped-bundle/)), which makes the manifest, the bundle hash and the pin; the build runs it once |
-| `embedded.ts` | The one place the build leaves the bundle, and the throw when it left none |
-| `host-spec.ts` | `AGENT_PRINCIPAL`, and `builtinAgentSpec`: the `HostSpec` of the agent's host, read from its registry row like an installed agent's |
+| `embedded.ts` | The one place the build leaves the bundle, read by the shipped-bundle reader: `embeddedBundle`, which throws when the build left none, and `embeddedBundleHash` |
+| `host-spec.ts` | `AGENT_PRINCIPAL`, `builtinHostSource` and `builtinAgentSpec`: the `HostSpec` of the agent's host, read from its registry row like an installed agent's, by the shipped-bundle host spec configured for this row |
 | `first-run.ts` | The question the person is asked the first time the panel opens, with only the rows that read switched on, and the record of the answer |
 | `grant-seam.ts` | Draws that question in the window whose panel is opening |
 | `shown-origin.ts` | How a question or a sheet names the agent: `Orivon AI agent (comes with Orivon)` in place of the reserved origin, which names no website; any other origin is shown as it is. The header of every question passes through it (`../shell/question/question-spec.ts`) |

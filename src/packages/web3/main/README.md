@@ -10,8 +10,8 @@ host is started from that row, and every page it serves is answered through the 
 |---|---|
 | `index.ts` | The door: the declaration, `embeddedWeb3BundleHash`, `seedWeb3Grant` and `builtinWeb3Spec`, which is all core imports of the package |
 | `assemble.ts` | Names the files (the page, its script and the EthStorage worker) and hands them to the shipped-bundle assembly; the build runs it once |
-| `embedded.ts` | The one place the build leaves the bundle: the throw when it left none, and `embeddedWeb3BundleHash`, the hash the row is judged under, which is absent when there is none |
-| `host-spec.ts` | `WEB3_PRINCIPAL`, and `builtinWeb3Spec`: the `HostSpec` of the host, read from its registry row like an installed protocol's |
+| `embedded.ts` | The one place the build leaves the bundle, read by the shipped-bundle reader: `embeddedWeb3Bundle`, which throws when the build left none, and `embeddedWeb3BundleHash`, the hash the row is judged under, which is absent when there is none |
+| `host-spec.ts` | `WEB3_PRINCIPAL`, `web3HostSource` and `builtinWeb3Spec`: the `HostSpec` of the host, read from its registry row like an installed protocol's, by the shipped-bundle host spec configured for this row |
 | `grants.ts` | `seedWeb3Grant`: the grant of the type and every group of the code it uses, brought up to the declaration this build ships at each start |
 
 **Tied to Electron?** `host-spec.ts` (through the host service types) is tied to Electron; the other files import nothing from `electron` and run under plain vitest.
