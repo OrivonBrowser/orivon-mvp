@@ -12,15 +12,15 @@ const REQUEST_PATH = ['src/main/integrations/install-runner.ts', 'src/main/integ
 /** The one file of the request path that knows a folder's origin at all: the plan refuses it unless its own deps carry the flag. */
 const PLAN = 'src/main/integrations/install-plan.ts'
 
-/** The files that build the install of a folder, read it and keep its record: the runner's own. */
-const RUNNER_MODULES = 'unpacked-install|unpacked-runner|folder-read|folder-files|folder-changes|unpacked-store'
+/** The files the page and the questions use: the commands, their deps, the words and the slot. They hold the runner's type and never build a runner. */
+const PAGE_SIDE = ['unpacked-commands.ts', 'unpacked-deps.ts', 'unpacked-words.ts', 'registry-unpacked.ts']
+
+/** Every other source file here builds the install of a folder, reads it or keeps its record: the runner's own. A file added here is guarded as the runner's until it is named above. */
+const RUNNER_MODULES = readdirSync(join(ROOT, 'src/main/unpacked')).filter((name) => name.endsWith('.ts') && !PAGE_SIDE.includes(name)).map((name) => name.slice(0, -3)).join('|')
 
 /** An import of a runner file from outside this folder, and one from a file beside it. */
 const RUNNER_FROM_OUTSIDE = new RegExp(`from '[^']*/unpacked/(${RUNNER_MODULES})\\.js'`)
 const RUNNER_FROM_BESIDE = new RegExp(`from '\\./(${RUNNER_MODULES})\\.js'`)
-
-/** The files the page and the questions use: the commands, their deps, the words and the slot. They hold the runner's type and never build a runner. */
-const PAGE_SIDE = ['unpacked-commands.ts', 'unpacked-deps.ts', 'unpacked-words.ts', 'registry-unpacked.ts']
 
 /** The one import of `../install/` in this folder: the deps build the caller of a question with the helper the install's watchers share, which is no entry into the install. */
 const QUESTION_CALLER_IMPORT = 'src/main/unpacked/unpacked-deps.ts: ../install/dialog-caller.js'
