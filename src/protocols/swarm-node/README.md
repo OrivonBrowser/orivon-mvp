@@ -17,7 +17,7 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 [`../../main/verifier/`](../../main/verifier/) (`swarm-node-subsystem.ts`).
 
 **What it depends on.** [`../local-node/`](../local-node/) (the kind interface and the protocol types) and
-[`../../shim/wasi-p2/`](../../shim/wasi-p2/) (`jco-output.ts`, which names the node's one import of the browser).
+[`wasi-p2/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi-p2/) of `@orivon/shim` (`jco-output.ts`, which names the node's one import of the browser).
 
 **What it must never import.** `electron`, and [`src/main/`](../../main/) beyond types.
 

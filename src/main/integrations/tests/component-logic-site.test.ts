@@ -7,7 +7,6 @@ import { componentLogicFiles, componentLogicIntegrations, componentLogicSiteFile
 import type { Integration } from '../../../contracts/index.js'
 import { readIntegrations } from '../../../loader/manifest/integrations.js'
 import { validateModule } from '../../../standards/validate-module.js'
-import { FILES } from '../../../shim/worker/tests/support/component-logic.js'
 import { checkComponent } from '../component-checks.js'
 import type { BundleFiles } from '../conformance-at-install.js'
 import { checkStandard } from '../conformance-at-install.js'
@@ -15,6 +14,8 @@ import { checkDeclaration } from '../install-plan.js'
 import { manifestRead, planDeps, standardsWith } from './plan-support.js'
 import { buildInstallPlan } from '../install-plan.js'
 import type { StandardModule } from '../../../standards/module-format.js'
+
+const FILES = join(import.meta.dirname, '..', '..', '..', '..', 'test', 'apps', 'integrations', 'component-logic', 'files')
 
 const ORIGIN = 'https://component-logic.eth'
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')

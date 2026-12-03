@@ -12,7 +12,7 @@ import esbuild from 'esbuild'
 import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { SQLITE_LIBRARY } from '../../src/main/libraries/builtin-sqlite.js'
-import { orivonShimPlugin, shimAssets } from '../../src/shim/bundler/esbuild-plugin.js'
+import { orivonShimPlugin, shimAssets, shimTsconfigRaw } from '@orivon/shim'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { SQLITE_CONSUMER_ENTRY, SQLITE_MODULE, loadedTitle, sqliteConsumerSite } from '../apps/integrations/sqlite-consumer/site.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
@@ -34,7 +34,7 @@ afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 async function bundlePageScript (): Promise<Uint8Array> {
   const built = await esbuild.build({
     entryPoints: [SQLITE_CONSUMER_ENTRY], bundle: true, platform: 'browser', format: 'esm', target: 'es2022', write: false,
-    absWorkingDir: REPO_ROOT, plugins: [orivonShimPlugin()], logLevel: 'silent'
+    absWorkingDir: REPO_ROOT, plugins: [orivonShimPlugin()], logLevel: 'silent', tsconfigRaw: shimTsconfigRaw
   })
   const [output] = built.outputFiles
   if (output === undefined) throw new Error('esbuild produced no output for the page script')

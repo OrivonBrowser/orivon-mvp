@@ -18,7 +18,7 @@ It leaves `makeFetch` at `target[Symbol.for('orivon.fetch')]` (non-enumerable, c
 getter, deletes it and calls it in the same synchronous preload turn, so no script gets a turn while the slot exists. `exposeOrivon()` runs the
 three builders before `installOrivon`. A slot that is missing, is not a function or throws leaves the install standing and makes `orivon.fetch`
 reject `unavailable` before it reaches the bridge, which is also what the child host gets, since it installs no builder. A Worker never reaches this file: its client
-(`../../shim/worker/orivon-client.ts`) rejects `unavailable` itself and sends nothing, as `orivon.pay` answers `unavailable` from a forked child. A page with no capability
+(`worker/orivon-client.ts` of `@orivon/shim`) rejects `unavailable` itself and sends nothing, as `orivon.pay` answers `unavailable` from a forked child. A page with no capability
 surface at all (`exposeFallback`) rejects `denied`. When a
 non-configurable property already sits at the slot's key, `installFetchBuilder` throws and `exposeOrivon` falls back to its fail-closed surface.
 The builder cannot import, so the stream it puts in a `Response` comes from `creditedReadable`, which `installOrivon` hands it from the stream builders.
