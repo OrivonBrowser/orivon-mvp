@@ -1,9 +1,8 @@
 // The Extensions type of the Integrations page: the type's name and one line, two tabs, and the view the address names below
 // the type (registry.ts). It lists what main's `extensions` domain sends, since only that carries the chips, the details and the
-// shortcuts; a built-in extension that was taken away is turned on by the Integrations registry's own switch.
+// shortcuts.
 import { h, replaceChildren } from '../../../shared/dom.js'
 import type { Place } from '../../router.js'
-import { command } from '../../views/command.js'
 import type { PageContext as IntegrationsContext, TypeInfo, TypeView } from '../../types.js'
 import { EXTENSION_VIEWS } from './registry.js'
 import { pathFor } from './router.js'
@@ -62,10 +61,6 @@ function extensionContext (): PageContext {
     refresh: () => { dirty = true; latest?.repaint() },
     developerMode: page.developerMode,
     isPrivate: page.isPrivate,
-    turnOnBuiltIn: (id, key) => {
-      dirty = true
-      if (latest !== undefined) command(latest, 'setState', { id, key, state: 'on' })
-    },
     turnedOff: (id, key) => latest?.snapshot.rows.find((row) => row.id === id && row.key === key)?.turnedOff,
     markOf: (id) => latest?.snapshot.rows.find((row) => row.type === 'extension' && row.id === id)?.mark
   }

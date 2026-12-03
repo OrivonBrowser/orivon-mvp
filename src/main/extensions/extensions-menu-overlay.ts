@@ -6,7 +6,6 @@
 import { sendChromeEvent } from '../shell/shell-events.js'
 import { CLOSE_LIKE_POPUP } from '../overlays/overlay-types.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
-import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
 import { isPinned } from './action-pins.js'
 import { extensionOpenedUrl } from './extension-url-policy.js'
 import { extensionsMenuDeps } from './extensions-menu-deps.js'
@@ -123,7 +122,7 @@ export function createExtensionsMenu (win: OverlayWindow, deps: ExtensionsMenuDe
         window.tabs.openInternal('settings', extensionsPath(`/details?id=${id}`))
         return undefined
       default:
-        if (services.isPrivate || isBuiltInExtension(id)) return undefined
+        if (services.isPrivate) return undefined
         await deps.uninstall(id)
         services.internalPages.publish('extensions.changed', undefined, ['settings'])
         return await payload()

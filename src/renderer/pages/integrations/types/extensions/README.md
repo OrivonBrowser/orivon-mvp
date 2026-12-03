@@ -42,14 +42,12 @@ judged it arrive in the row's `parts.chips` with a tone; `views/chips.ts` draws 
 chip is the colour of the install question.
 
 **The card's Web3 mark is the registry row's.** The mark the Web3 Score providers gave the extension belongs to its row in the
-Integrations registry, which the Integrations page holds and main names on each card (`parts.integration.rowId`: the built-in row
-for an extension the build ships, else the `chrome-extension://` row). `views/mark.ts` draws it after the name, from the page's
+Integrations registry, which the Integrations page holds and main names on each card (`parts.integration.rowId`: the `chrome-extension://` row). `views/mark.ts` draws it after the name, from the page's
 context (`markOf`), and `rows-key.ts` puts the mark into what the view compares between two draws, so a verdict that lands redraws
-the cards without a reload. The card of a built-in extension that was taken away wears the mark of its row too.
+the cards without a reload.
 
-**A built-in extension has a switch and no Remove, and one that is not installed stays in the list, off.** A row from main carries `builtIn`, which leaves Remove off its card and its details; the list reply carries the built-ins the build ships
-that are not installed (`absent`), and each is drawn as 'Off.' with a 'Turn on' press that is the row's own switch on the
-Integrations registry (`turnOnBuiltIn` in the context), so the person is never without a way to have it back. The details section 'Permissions and uses' links to the extension's own page in the registry (`parts.integration.rowId`). A private
+**Every extension has a switch and a Remove, an extension a package of this build carries included.** Its source chip names the package that carries it; once removed it is gone from the list, and the
+package's page, which the Integrations page opens, offers Add to bring it back after the install question. The details section 'Permissions and uses' links to the extension's own page in the registry (`parts.integration.rowId`). A private
 window lists none, since it installs nothing.
 
 **The view draws itself again when its own data changed.** An Integrations change that is not about an extension (the snapshot's extension rows are compared) leaves the view as it is, so an open select or a message stays. The page's state tells `view.ts` when the registry or Developer mode

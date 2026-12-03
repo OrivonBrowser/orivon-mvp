@@ -9,7 +9,6 @@ import { aiAgentSource } from './ai-agent.js'
 import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
 import { engineRowsSource } from './engine.js'
-import { extensionsSource } from './extensions.js'
 import { linkSchemesSource } from './link-schemes.js'
 import { loadingGapsSource, loadingSource } from './loading.js'
 import { withMarks } from './marks.js'
@@ -47,7 +46,6 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   loadingGapsSource,
   dashboardSource,
   catalogueSource,
-  extensionsSource,
   searchSource,
   standardsSource,
   scoresSource,

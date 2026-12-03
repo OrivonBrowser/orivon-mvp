@@ -94,9 +94,9 @@ describe('slotDirOf', () => {
   })
 
   it('is the folder of its id for an extension loaded from the application, and not for one that is merely spelled elsewhere', () => {
-    const app = join(tmpdir(), 'app', 'default-profile', 'extensions', 'ublock-origin')
+    const app = join(tmpdir(), 'app', 'default-profile', 'extensions', 'blocker')
     expect(slotDirOf(userData, 'an-id', app)).toBe(join(extensions, 'an-id'))
-    expect(slotDirOf(userData, 'an-id', app, { kind: 'bundled', folder: 'ublock-origin' })).toBe(join(extensions, 'an-id'))
+    expect(slotDirOf(userData, 'an-id', app, { kind: 'bundled', folder: 'blocker' })).toBe(join(extensions, 'an-id'))
     const spelledElsewhere = join(tmpdir(), 'link-to-profile', 'extensions', 'u-abc', '1.0.0')
     expect(slotDirOf(userData, 'an-id', spelledElsewhere, { kind: 'file', fileName: 'x.crx' })).toBe(join(tmpdir(), 'link-to-profile', 'extensions', 'u-abc'))
   })

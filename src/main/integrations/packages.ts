@@ -9,10 +9,10 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import type { ProtocolDescriptor } from '../../protocols/protocol.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
-import { BUILTIN_ORDER, BUILTIN_PACKAGES, packagesHolding } from './builtins/packages.js'
+import { BUILTIN_ORDER, BUILTIN_PACKAGES, builtinPackageAt, packagesHolding } from './builtins/packages.js'
 import type { BuiltinPackage } from './builtins/packages.js'
 import { packageMarkOf } from './package-mark.js'
-import { nameOfOrigin } from './package-names.js'
+import { nameOfOrigin, originOfRow } from './package-names.js'
 import type { PackageNames } from './package-names.js'
 import { siteOf } from './page-rows.js'
 import { unpackedSite } from '../unpacked/unpacked-words.js'
@@ -128,7 +128,7 @@ function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], i
     ...membersOf(ordered, (row) => row.icon, input),
     ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true }))
   ]
-  if (members.length === 0) return undefined
+  if (members.length === 0 && each.carries === undefined) return undefined
   const levelMark = markOfRows(ordered, input)
   return {
     name: each.name,
@@ -143,20 +143,22 @@ function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], i
   }
 }
 
-/** The built-in packages that hold at least one row the registry has, or a protocol the browser serves, in the shelf's order. */
+/** The built-in package a row belongs to: the one that lists a built-in row, or the one whose own files carried the extension a row stands for. */
+const builtInHolderOf = (row: IntegrationEntry): BuiltinPackage | undefined => row.builtIn ? packagesHolding(row)[0] : row.carrier === undefined ? undefined : builtinPackageAt(row.carrier.origin)
+
+/** The built-in packages that hold at least one row the registry has, or a protocol the browser serves, or carry an extension in their own files, in the shelf's order. */
 function builtInPackages (input: PackagesInput): PackageDetail[] {
   const held = new Map<string, { readonly package: BuiltinPackage, readonly rows: IntegrationEntry[] }>()
   for (const row of input.entries) {
-    if (!row.builtIn) continue
-    const [each] = packagesHolding(row)
+    const each = builtInHolderOf(row)
     if (each === undefined) continue
     const rows = held.get(each.name)?.rows ?? []
     rows.push(row)
     held.set(each.name, { package: each, rows })
   }
-  // A package of the table stands even when none of its rows is there, if the browser serves a protocol for it.
+  // A package of the table stands even when none of its rows is there, if the browser serves a protocol for it or it carries an extension.
   for (const each of BUILTIN_PACKAGES) {
-    if (!held.has(each.name) && input.protocols.some((descriptor) => each.protocols?.includes(descriptor.id) === true)) held.set(each.name, { package: each, rows: [] })
+    if (!held.has(each.name) && (each.carries !== undefined || input.protocols.some((descriptor) => each.protocols?.includes(descriptor.id) === true))) held.set(each.name, { package: each, rows: [] })
   }
   const position = (name: string): number => { const at = BUILTIN_ORDER.indexOf(name); return at < 0 ? BUILTIN_ORDER.length : at }
   return [...held.values()]
@@ -164,13 +166,10 @@ function builtInPackages (input: PackagesInput): PackageDetail[] {
     .flatMap(({ package: each, rows }) => builtInCard(each, rows, input) ?? [])
 }
 
-/** The row's origin when it is an installed integration's, or the origin of the site that carried an extension. A widget is a page of its site, not an integration. */
-const originOf = (row: IntegrationEntry): string | undefined => row.builtIn || row.widget !== undefined ? undefined : row.origin ?? row.carrier?.origin
-
 function installedPackages (input: PackagesInput): PackageDetail[] {
   const byOrigin = new Map<string, IntegrationEntry[]>()
   for (const row of input.entries) {
-    const origin = originOf(row)
+    const origin = originOfRow(row)
     if (origin !== undefined) byOrigin.set(origin, [...byOrigin.get(origin) ?? [], row])
   }
   const named = new Set<string>()

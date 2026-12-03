@@ -2,11 +2,9 @@
 // with the extension, and removed with it. The extension's own registry (`./registry-runner.ts`) stays the record of what is installed;
 // the row is how the rest of the browser lists it beside the other integrations, so a refused or failed change here is logged and
 // never undoes or blocks an install, a switch or a removal. The row is not written to the integrations files: it lives as long as the
-// process, and `restoreExtensionEntries` puts each back at the next start from the extension registry. An extension the build ships
-// (uBlock Origin) has its built-in row (`builtin:ublock`) instead of a second one: the row goes on with its install and switch, off with
-// its switch and removal, and stays.
+// process, and `restoreExtensionEntries` puts each back at the next start from the extension registry. A copy a package of this build carries
+// has the row any carried copy has, filed under that package by its carrier.
 import { addExtension, remove, setState } from '../../integrations/registry-edit.js'
-import { builtInRowOf } from '../integrations/builtins/extensions.js'
 import type { RegistryChange } from '../integrations/integrations-service.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { ExtensionFacts } from './extensions-view.js'
@@ -25,7 +23,7 @@ export interface ExtensionEntry {
   readonly installedAt: number
   /** The codes its manifest asks for. */
   readonly codes: readonly string[]
-  /** The site and the file's hash of a copy a Web3site carries: what the revocation list names the extension by. */
+  /** The origin and the file's hash of a copy a Web3site or a package of this build carries: what the revocation list names the extension by, and the package the row is filed under. */
   readonly carrier?: { readonly origin: string, readonly hash: string }
 }
 
@@ -51,19 +49,15 @@ export function createExtensionEntries (service: () => Pick<IntegrationsService,
       log(`[extensions] the row of ${what} was not kept in the registry of integrations: ${String(error)}`)
     }
   }
-  /** The edit of a switch: on the built-in row when the extension is one the build ships, else on the extension's own row. */
-  const switched = (id: string, enabled: boolean): RegistryChange => (rows) => setState(rows, builtInRowOf(id) ?? { id: principalOf(id), key: KEY }, enabled ? 'on' : 'off')
   /** Whether the list names the copy a site carries. Its row is then added off: the registry refuses any change that leaves a named row running. */
   const named = (entry: ExtensionEntry): boolean =>
     entry.carrier !== undefined && service()?.revocationFor({ origin: entry.carrier.origin, hashes: [entry.carrier.hash], codes: [] }) !== undefined
   return {
     record: (entry) => {
-      if (builtInRowOf(entry.id) !== undefined) apply(entry.id, switched(entry.id, true))
-      else apply(entry.id, (rows) => addExtension(rows, { id: entry.id, name: entry.name, uses: entry.codes.map((code) => ({ code })), installedAt: entry.installedAt, ...(entry.carrier === undefined ? {} : { carrier: entry.carrier }), ...(named(entry) ? { off: true } : {}) }))
+      apply(entry.id, (rows) => addExtension(rows, { id: entry.id, name: entry.name, uses: entry.codes.map((code) => ({ code })), installedAt: entry.installedAt, ...(entry.carrier === undefined ? {} : { carrier: entry.carrier }), ...(named(entry) ? { off: true } : {}) }))
     },
-    // A built-in row is never removed: the extension's going leaves it off.
-    forget: (id) => { apply(id, builtInRowOf(id) === undefined ? (rows) => remove(rows, { id: principalOf(id), key: KEY }) : switched(id, false)) },
-    setEnabled: (id, enabled) => { apply(id, switched(id, enabled)) }
+    forget: (id) => { apply(id, (rows) => remove(rows, { id: principalOf(id), key: KEY })) },
+    setEnabled: (id, enabled) => { apply(id, (rows) => setState(rows, { id: principalOf(id), key: KEY }, enabled ? 'on' : 'off')) }
   }
 }
 

@@ -7,7 +7,7 @@ import {
   describeHostAccess, describeStrippedPermissions, GRANTED_APPS_CLAUSE, GRANTS_STAY_WITH_APPS
 } from '../../broker/policy/extension-manifest.js'
 import type { ExtensionManifestFacts } from '../../broker/policy/extension-manifest.js'
-import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
+import { builtinPackageNamed } from '../integrations/builtins/packages.js'
 import { describeUpdater } from './registry.js'
 import type { ExtensionSource, InstalledExtension } from './registry.js'
 
@@ -21,8 +21,6 @@ export interface ExtensionRow {
   readonly version: string
   readonly description: string
   readonly enabled: boolean
-  /** The build ships this extension: it can be turned off and is never removed. */
-  readonly builtIn: boolean
   /** A `data:` URL, or undefined when the manifest names no icon `extensions-view-runner.ts` could read. */
   readonly iconDataUrl: string | undefined
   /** What each feature adds for its own card badge, keyed by the feature (extensions-detail-parts.ts's `ROW_PARTS`). */
@@ -71,8 +69,13 @@ export function describeSource (source: ExtensionSource): string {
     case 'file': return `File ${basename(source.fileName)}`
     case 'store': return 'Chrome Web Store'
     case 'site': return `${basename(source.crxPath)} carried by ${source.origin}`
-    case 'bundled': return 'Comes with Orivon'
+    case 'bundled': return source.package === undefined ? 'Comes with Orivon' : `Carried by ${packageTitleOf(source) ?? source.package} (${source.package})`
   }
+}
+
+/** The title of the built-in package whose own files carry a copy, or undefined for a copy no package of this build carries. */
+export function packageTitleOf (source: ExtensionSource): string | undefined {
+  return source.kind === 'bundled' && source.package !== undefined ? builtinPackageNamed(source.package)?.title ?? source.package : undefined
 }
 
 export interface IconChoice {
@@ -134,7 +137,6 @@ export function buildExtensionRow (entry: InstalledExtension, facts: ExtensionFa
     version: entry.version,
     description: facts.resolvedDescription ?? '',
     enabled: entry.enabled,
-    builtIn: isBuiltInExtension(entry.id),
     iconDataUrl: facts.iconDataUrl,
     parts: {}
   }

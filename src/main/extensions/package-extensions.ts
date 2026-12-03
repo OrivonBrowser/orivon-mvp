@@ -2,8 +2,9 @@
 // package's `.crx`, listed with the package and the declaration each is under (`bundled-extensions.json`), and added from there. A
 // new profile adds each one its default profile lists (`default-extensions.json`), as drawn: no question, since the person chose Orivon,
 // not the extension. Each is loaded in place from the folder, recorded in the registry as carried by that package and declaration,
-// followed to the folder of the Orivon that runs on every start after, and put back when the person asks for it. A profile that ran
-// before is never given the list again, so an extension the person removed stays removed until they ask.
+// followed to the folder of the Orivon that runs on every start after, and added again, with the install question, when the person presses
+// Add on the package's page. A profile that ran before is never given the list again, so an extension the person removed stays removed
+// until they ask.
 import { readFileSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -12,9 +13,10 @@ import type { DefaultExtension } from '../default-profile/default-profile.js'
 import { loadableManifest, readExtensionManifest } from '../../broker/policy/extension-manifest.js'
 import { isString, ownProperty } from '../../broker/policy/own-property.js'
 import { isPackageName } from '../../integrations/package-name.js'
+import { builtinPackageNamed, carriedDeclaration } from '../integrations/builtins/packages.js'
 import { generateId } from '../../../vendor/electron-chrome-web-store/src/browser/id.js'
 import { bundledRecordFile, readBundledRecord, type BundledRecord } from './bundled-folder.js'
-import { installBundled, type InstallContext, type InstallOutcome } from './install-runner.js'
+import { installBundled, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { canonicalizeManifestKey, readRegistry, writeRegistry } from './registry-runner.js'
 import { registerPendingInstalled } from './runtime-installed.js'
 import type { InstalledExtension } from './registry.js'
@@ -28,6 +30,8 @@ export interface ShippedExtension {
   /** The declaration it is under in that package. */
   readonly declaration: string
   readonly name: string
+  /** The SHA-256 of its `.crx`, which the package's declaration pins. */
+  readonly sha256: string
   /** The folder it is unpacked into, named after its `.crx` without the suffix. */
   readonly folder: string
   /** That folder's path: the extension is loaded from it, where it is. */
@@ -35,6 +39,7 @@ export interface ShippedExtension {
 }
 
 const DECLARATION_ID = /^[a-z][a-z0-9-]*$/
+const SHA256 = /^[0-9a-f]{64}$/
 
 /** The listed extensions that name a usable file, package and declaration, with the folder each is unpacked into. The list itself is read by the caller. */
 export function parseShippedExtensions (text: string, dir: string, report: (problem: string) => void): ShippedExtension[] {
@@ -52,18 +57,18 @@ export function parseShippedExtensions (text: string, dir: string, report: (prob
   const found: ShippedExtension[] = []
   for (const entry of listed as unknown[]) {
     const item = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>
-    const { file, name, declaration } = item
+    const { file, name, declaration, sha256 } = item
     const carrier = item['package']
     if (typeof file !== 'string' || !/^[\w-][\w.-]*\.crx$/.test(file) || file.includes('..') || typeof name !== 'string') {
       report('a bundled extensions entry has no usable file or name')
       continue
     }
-    if (typeof carrier !== 'string' || !isPackageName(carrier) || typeof declaration !== 'string' || !DECLARATION_ID.test(declaration)) {
-      report(`a bundled extensions entry for ${name} names no usable package and declaration`)
+    if (typeof carrier !== 'string' || !isPackageName(carrier) || typeof declaration !== 'string' || !DECLARATION_ID.test(declaration) || typeof sha256 !== 'string' || !SHA256.test(sha256)) {
+      report(`a bundled extensions entry for ${name} names no usable package, declaration and digest`)
       continue
     }
     const folder = file.slice(0, -'.crx'.length)
-    found.push({ package: carrier, declaration, name, folder, path: join(dir, 'extensions', folder) })
+    found.push({ package: carrier, declaration, name, sha256, folder, path: join(dir, 'extensions', folder) })
   }
   return found
 }
@@ -89,15 +94,28 @@ export async function shippedExtensions (dir: string, report: (problem: string) 
   return found
 }
 
+/** What says which declarations a package carries and the file each pins: the build's own, unless a test hands another. */
+export type DeclaredBy = (name: string, id: string) => { readonly hash: string } | undefined
+
 /** Whether `extension` is the declaration `listed` names. */
 const isListed = (extension: ShippedExtension, listed: DefaultExtension): boolean => extension.package === listed.package && extension.declaration === listed.declaration
 
-/** Adds `extension` from its folder as carried by its package, pinned or not. Never throws. */
-async function addCarried (install: InstallContext, extension: ShippedExtension, pinned: boolean): Promise<InstallOutcome> {
+/**
+ * Adds `extension` from its folder as carried by its package, pinned or not. The unpacked file must be the one the package's declaration pins, as a
+ * site's carried file must be the one its declaration does. With `ask` the install question is asked first, in the tab `ask.where` names, naming the
+ * package as the carrier. Never throws.
+ */
+async function addCarried (install: InstallContext, extension: ShippedExtension, pinned: boolean, declaredBy: DeclaredBy, ask?: { readonly where?: InstallWhere }): Promise<InstallOutcome> {
   const record = readBundledRecord(dirname(extension.path), extension.folder)
   if (record === undefined) return { installed: false, reason: `${bundledRecordFile(extension.folder)} is missing (node scripts/build/fetch-bundled-extensions.mjs unpacks it)` }
+  const declared = declaredBy(extension.package, extension.declaration)
+  if (declared === undefined) return { installed: false, reason: `no package of this build carries ${extension.declaration} under ${extension.package}` }
+  if (record.sha256 !== declared.hash) return { installed: false, reason: `${extension.name} is not the file ${extension.package} pins` }
+  const held = ask === undefined ? undefined : readRegistry(install.userDataPath).find((entry) => entry.id === idOfRecord(record))
+  if (held !== undefined) return { installed: false, reason: `install refused: ${held.name} is installed already. Remove it before adding the copy ${extension.package} carries.` }
   try {
-    return await installBundled(install, { folder: extension.folder, path: extension.path, record, carriedBy: { package: extension.package, declaration: extension.declaration } }, { pinned })
+    return await installBundled(install, { folder: extension.folder, path: extension.path, record, carriedBy: { package: extension.package, declaration: extension.declaration, hash: record.sha256 } },
+      { pinned, ...(ask === undefined ? {} : { ask: { carrier: builtinPackageNamed(extension.package)?.title ?? extension.package, ...(ask.where === undefined ? {} : { where: ask.where }) } }) })
   } catch (error) {
     return { installed: false, reason: String(error) }
   }
@@ -107,7 +125,7 @@ async function addCarried (install: InstallContext, extension: ShippedExtension,
  * Adds each extension the default profile lists (`default-extensions.json` in `dir`) that the packages of this build carry, as the
  * default profile gives it. One that fails to install is logged and the rest still go in: the browser starts either way.
  */
-export async function addDefaultExtensions (install: InstallContext, dir: string): Promise<void> {
+export async function addDefaultExtensions (install: InstallContext, dir: string, declaredBy: DeclaredBy = carriedDeclaration): Promise<void> {
   const carried = await shippedExtensions(dir, logger)
   for (const listed of await defaultExtensions(dir, logger)) {
     const extension = carried.find((each) => isListed(each, listed))
@@ -115,7 +133,7 @@ export async function addDefaultExtensions (install: InstallContext, dir: string
       logger(`${listed.declaration} of ${listed.package} was not installed: no package of this build carries it`)
       continue
     }
-    const outcome = await addCarried(install, extension, listed.pinned)
+    const outcome = await addCarried(install, extension, listed.pinned, declaredBy)
     if (!outcome.installed) logger(`${extension.name} was not installed: ${outcome.reason}`)
   }
 }
@@ -127,47 +145,35 @@ function idOfRecord (record: BundledRecord): string | undefined {
   return canonical === undefined ? undefined : generateId(canonical)
 }
 
+/** An extension a package of this build carries, as the package's page offers it. */
+export interface CarriedOffer {
+  /** The declaration's id under the package, which Add is asked with. */
+  readonly id: string
+  readonly name: string
+  /** Whether the browser holds the copy this declaration installed. */
+  readonly added: boolean
+}
+
+/** The extensions the package `name` of this build carries that this build has the files of, each with whether the browser holds its copy. Never throws. */
+export async function carriedOffers (userDataPath: string, dir: string, name: string, declaredBy: DeclaredBy = carriedDeclaration): Promise<readonly CarriedOffer[]> {
+  const held = readRegistry(userDataPath)
+  const offers: CarriedOffer[] = []
+  for (const extension of await shippedExtensions(dir, () => {})) {
+    if (extension.package !== name || declaredBy(name, extension.declaration) === undefined) continue
+    offers.push({ id: extension.declaration, name: extension.name, added: held.some((entry) => entry.source.kind === 'bundled' && entry.source.package === name && entry.source.declaration === extension.declaration) })
+  }
+  return offers
+}
+
 /**
- * Installs the extension a package of this build carries with the id `extensionId` from the same folder a new profile gets, with
- * no question: the person pressed to have it back, so there is nobody else to ask. It is pinned as the default profile pins it.
- * Never throws.
+ * Adds the extension the package `name` carries under the declaration `id`, from the folder a new profile gets, after the install question
+ * asked in the tab `where` names: the person pressed Add, so they decide. It is pinned as the default profile pins it. Never throws.
  */
-export async function restoreBundledExtension (install: InstallContext, dir: string, extensionId: string): Promise<InstallOutcome> {
+export async function addPackageExtension (install: InstallContext, dir: string, name: string, id: string, where?: InstallWhere, declaredBy: DeclaredBy = carriedDeclaration): Promise<InstallOutcome> {
   const list = await defaultExtensions(dir, logger)
-  for (const extension of await shippedExtensions(dir, logger)) {
-    const record = readBundledRecord(dirname(extension.path), extension.folder)
-    if (record === undefined || idOfRecord(record) !== extensionId) continue
-    return await addCarried(install, extension, list.some((listed) => isListed(extension, listed) && listed.pinned))
-  }
-  return { installed: false, reason: 'the build does not ship that extension' }
-}
-
-/** The part of the extensions subsystem `turnOnBundledExtension` works through. */
-export interface BundledExtensionControl {
-  readonly list: () => readonly { readonly id: string }[]
-  readonly setEnabled: (id: string, enabled: boolean) => Promise<void>
-  readonly restoreBundled: (id: string) => Promise<InstallOutcome>
-}
-
-const turningOn = new Map<string, Promise<boolean>>()
-
-/** Turns on a shipped extension: loads it when it is installed and off, installs it again when the person removed it. Answers whether it is on. A second call for the same extension joins the first. */
-export function turnOnBundledExtension (control: BundledExtensionControl, extensionId: string): Promise<boolean> {
-  const running = turningOn.get(extensionId)
-  if (running !== undefined) return running
-  const started = turnOn(control, extensionId).finally(() => { turningOn.delete(extensionId) })
-  turningOn.set(extensionId, started)
-  return started
-}
-
-async function turnOn (control: BundledExtensionControl, extensionId: string): Promise<boolean> {
-  if (control.list().some((extension) => extension.id === extensionId)) {
-    await control.setEnabled(extensionId, true)
-    return true
-  }
-  const outcome = await control.restoreBundled(extensionId)
-  if (!outcome.installed) console.error(`[extensions] bundled: ${extensionId} was not installed again: ${outcome.reason}`)
-  return outcome.installed
+  const extension = (await shippedExtensions(dir, logger)).find((each) => each.package === name && each.declaration === id)
+  if (extension === undefined) return { installed: false, reason: `the build does not ship ${id} for ${name}` }
+  return await addCarried(install, extension, list.some((listed) => isListed(extension, listed) && listed.pinned), declaredBy, { ...(where === undefined ? {} : { where }) })
 }
 
 /** `entry`, made to describe the folder its extension is loaded from now: undefined when the folder's record is not that extension's. */
@@ -182,10 +188,10 @@ function following (entry: InstalledExtension, path: string, record: BundledReco
   return { ...entry, path, name, version, updatedAt: entry.version === version ? entry.updatedAt : Date.now(), stripped: loadableManifest(record.manifest).stripped }
 }
 
-/** `entry`, recorded as carried by the package and declaration `item` names: the entry itself when it is recorded so already. A profile that kept the extension from before the package was recorded is re-recorded here, on and pinned as it was: only its source says more. */
+/** `entry`, recorded as carried by the package, declaration and file `item` names: the entry itself when it is recorded so already. A profile that kept the extension from before the package was recorded is re-recorded here, on and pinned as it was: only its source says more. */
 function recordedAs (entry: InstalledExtension, item: ShippedExtension): InstalledExtension {
-  if (entry.source.kind !== 'bundled' || (entry.source.package === item.package && entry.source.declaration === item.declaration)) return entry
-  return { ...entry, source: { kind: 'bundled', folder: entry.source.folder, package: item.package, declaration: item.declaration } }
+  if (entry.source.kind !== 'bundled' || (entry.source.package === item.package && entry.source.declaration === item.declaration && entry.source.hash === item.sha256)) return entry
+  return { ...entry, source: { kind: 'bundled', folder: entry.source.folder, package: item.package, declaration: item.declaration, hash: item.sha256 } }
 }
 
 /**

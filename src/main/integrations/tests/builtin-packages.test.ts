@@ -4,7 +4,7 @@ import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { BUILTIN_PACKAGES, isNoPackageRow, modelPackageOf, packageNameOfRow, packagesHolding } from '../builtins/packages.js'
 import { describeBuiltins } from '../builtins/index.js'
-import { MARK_IDS } from '../builtins/marks.js'
+import { BUILTIN_MARK_FILES } from '../builtins/mark-digests.js'
 import { builtinEnv } from '../seed-builtins.js'
 
 // Every shape of the build's rows: the link schemes the registry holds a row for besides the routed ones, and the namespaces it holds a resolver for.
@@ -13,6 +13,9 @@ const rows = [
   ...describeBuiltins(builtinEnv())
 ]
 const ids = new Set(rows.map((row) => row.id))
+
+/** The ids of the marks the build bundles, as the files of `src/renderer/assets/integrations/` name them. */
+const BUNDLED_MARKS = Object.keys(BUILTIN_MARK_FILES).map((file) => file.replace(/\.[a-z]+$/, ''))
 
 describe('the packages this build ships', () => {
   it('hold every built-in row in exactly one package, but the rows that are no integration of their own', () => {
@@ -47,7 +50,7 @@ describe('the packages this build ships', () => {
   it('show a mark the build bundles, and a title', () => {
     for (const each of BUILTIN_PACKAGES) {
       expect(each.title.length, each.name).toBeGreaterThan(0)
-      if (each.mark !== undefined) expect(MARK_IDS, each.name).toContain(each.mark)
+      if (each.mark !== undefined) expect(BUNDLED_MARKS, each.name).toContain(each.mark)
     }
   })
 
@@ -92,7 +95,6 @@ describe('the packages this build ships', () => {
     expect(of('builtin:boltz-swap')).toBe('orivon.boltz')
     expect(of('builtin:thornode')).toBe('orivon.thorchain')
     expect(of('builtin:search-duckduckgo')).toBe('orivon.search')
-    expect(of('builtin:ublock')).toBe('orivon.extensions')
     expect(of('builtin:std-IPFS_0_1')).toBe('orivon.components')
   })
 

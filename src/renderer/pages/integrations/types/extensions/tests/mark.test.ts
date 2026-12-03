@@ -17,7 +17,7 @@ beforeEach(() => {
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
-const card = (parts: Record<string, unknown>): ExtensionRow => ({ id: 'abc', name: 'Fixture', version: '1', description: '', enabled: true, builtIn: false, iconDataUrl: undefined, parts })
+const card = (parts: Record<string, unknown>): ExtensionRow => ({ id: 'abc', name: 'Fixture', version: '1', description: '', enabled: true, iconDataUrl: undefined, parts })
 const marks = (held: Record<string, IntegrationMark | undefined>): PageContext => ({ markOf: (id: string) => held[id] }) as unknown as PageContext
 const drawn = (node: unknown): FakeNode[] => (node as FakeNode | null)?.kids ?? []
 
@@ -38,8 +38,8 @@ describe('the Web3 mark on a card of the Extensions type', () => {
   })
 
   it('draws Web? for a card whose row no provider judged, and the red "!" of a warning', () => {
-    const held = marks({ 'builtin:ublock': { level: null, why: 'no-score', warning: 'Warning: malware (Attila)' } })
-    const [chip] = drawn(markBadge.render(card({ integration: { rowId: 'builtin:ublock' } }), held))
+    const held = marks({ 'chrome-extension://abc': { level: null, why: 'no-score', warning: 'Warning: malware (Attila)' } })
+    const [chip] = drawn(markBadge.render(card({ integration: { rowId: 'chrome-extension://abc' } }), held))
     expect(chip?.textContent).toBe('Web?')
     expect(chip?.dataset['warned']).toBe('true')
   })
@@ -49,7 +49,7 @@ describe('the Web3 mark on a card of the Extensions type', () => {
     expect(markBadge.render(card({ integration: { rowId: 'chrome-extension://abc' } }), marks({}))).toBeNull()
   })
 
-  it('draws the mark of the built-in extension that was taken away, in the same place as its card would', () => {
+  it('draws the mark cell the way the Integrations page does', () => {
     expect(drawn(markCell({ level: 4, by: 'Attila' })).map((chip) => chip.textContent)).toEqual(['Web3'])
     expect(markCell(undefined)).toBeNull()
   })

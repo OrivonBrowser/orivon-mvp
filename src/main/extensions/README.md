@@ -89,7 +89,7 @@ words `extensions-view.ts` reuses for the page),
 [`../integrations/integrations-service.ts`](../integrations/integrations-service.ts)'s `IntegrationsService` type
 (`extension-entries.ts` keeps the row of each installed extension through them),
 [`../../integrations/publisher.ts`](../../integrations/publisher.ts)'s `Publisher` type (the baseline `install-site-runner.ts` keeps with an extension a site carries),
-[`../integrations/builtins/extensions.ts`](../integrations/builtins/extensions.ts)'s `builtInRowOf` and `isBuiltInExtension` (`extension-entries.ts` and `extensions-summary.ts` find the extension the build ships through them, and `install-runner.ts` keeps its id for Orivon's own copy),
+[`../integrations/builtins/packages.ts`](../integrations/builtins/packages.ts)'s `builtinPackageNamed` and `carriedDeclaration` (`revoked-extensions.ts` finds a carrying package's origin, `package-extensions.ts` the file its declaration pins, `extensions-view.ts` its title),
 [`../../integrations/revocations.ts`](../../integrations/revocations.ts)'s `indexRevocations` and `RevocationSubject`, with [`../integrations/revocation-store.ts`](../integrations/revocation-store.ts)'s `revocationsInForce` and [`../integrations/bundled-revocations.ts`](../integrations/bundled-revocations.ts) (the list in force before the registry of integrations is published),
 [`../consent/grant-prompt-origin.ts`](../consent/grant-prompt-origin.ts)'s `formatOriginForDisplay` (`install-site-runner.ts` names the site that carries a copy as the question reads it),
 [`../shell/question/`](../shell/question/)'s `QuestionSpec` (the question `extension-install-question.ts` builds),
@@ -105,7 +105,7 @@ and chrome.tabs' own host-access checks, and `site-reach.ts` uses for a person's
 (durable; `permission-gate.ts`'s own `'media'` carve-out reads the same ledger),
 [`../shell/attach-view.ts`](../shell/attach-view.ts)'s `attachShown` (`extension-popup-host.ts` puts a popup's view in its window the way every other view is),
 [`../settings/`](../settings/) (Developer mode is a setting there),
-[`../default-profile/default-profile.ts`](../default-profile/default-profile.ts) (`package-extensions.ts` adds the extensions the default profile lists, loaded in place from the folder `bundled-folder.ts` unpacks at build and recorded as carried by their package; `refreshBundledExtensions` keeps each on it, and `restoreBundledExtension` installs one again on its row),
+[`../default-profile/default-profile.ts`](../default-profile/default-profile.ts) (`package-extensions.ts` adds the extensions the default profile lists, loaded in place from the folder `bundled-folder.ts` unpacks at build and recorded as carried by their package; `refreshBundledExtensions` keeps each on it, and `addPackageExtension` adds one again, after the install question, when the person presses Add on its package's page),
 [`../side-panel/`](../side-panel/) (the window's panel and its guest slot, which `side-panel-runner.ts` fills),
 [`../site-settings/tab-interaction.ts`](../site-settings/tab-interaction.ts)'s `DELIBERATE_INPUT` (what counts as the person's input on an extension's page), `TabInteraction` and `InputTab` (`side-panel-gesture.ts` keeps the person's last click or key in a tab with them),
 [`../window-state/placement.ts`](../window-state/placement.ts)'s `Rect`, `clamp` and `displayFor` (`extension-window-geometry.ts` places the window an extension opens or moves by the rules the shell's own windows follow),
@@ -158,14 +158,12 @@ update, which writes the entry again, replaces the judgement with the new one or
 `extension-entries.ts` adds it once an install has landed, switches it with the extension's own switch and removes it with the
 extension; `restoreExtensionEntries` puts every row back after a start from this directory's registry, which stays the record of what
 is installed. The row is the extension's own principal (`chrome-extension://<id>`) under the key `extension`, and is not written to
-the integrations files, so nothing can hold a row for an extension that is gone. uBlock Origin keeps its built-in row; the extension is never removed through the page, the Extensions menu or the right-click menu of its icon (the menu's row is marked `locked` by
-`extensions-menu-private.ts`, the icon's menu is built without Remove in `action-pins-runner.ts`, and main refuses the request whatever a page sends), and the row is off while it is not installed. A refused
+the integrations files, so nothing can hold a row for an extension that is gone. An extension a package of this build carries has the row of any other, and is removed as any other is; its row is grouped under that package by the `carrier` it keeps. A refused
 or failed change to the registry of integrations is logged and never undoes or blocks an install, a switch or a removal.
 
-**An id Orivon ships is held by Orivon's own copy alone.** A manifest `key` is public, so a `.zip` or a folder can carry the key of
-uBlock Origin and so its id. `finishInstall` refuses any install whose id is a built-in's unless `installBundled` made it
-(`PendingInstall.bundled`), which keeps `isBuiltInExtension` true only of the copy Orivon installed: what shows 'Built in', what
-has no Remove, and what the built-in row stands for.
+**A copy a package of this build carries is recorded by the package, the declaration and the file.** `installBundled` records `package`, `declaration` and `hash` in the `bundled` source: the label reads
+'Carried by <package title>', the row is filed under the package, and a revocation of that file finds it. The copy holds its id as any extension does (one slot for each id; a `.zip` or a folder with the same
+public `key` is refused). With `ask` the install question is asked, naming the package, when the person pressed Add; a default profile adds as drawn, with none.
 
 **The revocation list reaches an extension a Web3site carries by the site and the file it was added with.** The registry keeps
 both in `source`; the row in the registry of integrations keeps them as `carrier`, so a list that names the file's hash or the

@@ -5,10 +5,9 @@ import { hostReach } from '../../broker/policy/extension-manifest.js'
 import { friendlyHost } from '../../broker/policy/extension-permission-words.js'
 import { integrationGrantRisk } from '../../standards/risk-table.js'
 import { riskLevelOf } from '../consent/risk-scale.js'
-import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
 import type { ExtensionPart } from './extensions-detail-parts.js'
 import type { ExtensionPrefs } from './extension-prefs.js'
-import { buildExtensionRow } from './extensions-view.js'
+import { buildExtensionRow, packageTitleOf } from './extensions-view.js'
 import type { ExtensionFacts } from './extensions-view.js'
 import type { ExtensionJudgement, InstalledExtension } from './registry.js'
 import { limitPatterns, siteLimitOf } from './site-access-patterns.js'
@@ -35,13 +34,12 @@ export interface ExtensionSummary {
 const plain = (label: string): Chip => ({ label, tone: 'plain' })
 
 export function sourceChip (entry: InstalledExtension): Chip {
-  if (isBuiltInExtension(entry.id)) return plain('Built in')
   switch (entry.source.kind) {
     case 'store': return plain('Chrome Web Store')
     case 'file': return plain('From a file')
     case 'site': return plain('From a site')
     case 'unpacked': return plain('Unpacked')
-    case 'bundled': return plain('Built in')
+    case 'bundled': return plain(packageTitleOf(entry.source) ?? 'Built in')
   }
 }
 

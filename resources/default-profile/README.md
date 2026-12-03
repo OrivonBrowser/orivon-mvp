@@ -5,12 +5,12 @@ Read by [`src/main/default-profile/`](../../src/main/default-profile/), which sa
 **`bundled-extensions.json`.** The extensions the packages of this build carry in their own files, each under the package and declaration that carry it and pinned to a release asset and its
 sha256. `scripts/build/fetch-bundled-extensions.mjs` downloads each into `extensions/` (git ignores it), refuses
 a file whose digest differs, checks its signature and unpacks it into a folder beside it, named after it without `.crx`
-(`ublock-origin/`), with a record of the file it came from (`ublock-origin.bundled.json`). The package carries the
+(`ublock-origin/`, for the first entry), with a record of the file it came from (`ublock-origin.bundled.json`). The package carries the
 folder and the record, not the `.crx`, and the browser loads the extension from the folder where it is
 (`src/main/extensions/bundled-folder.ts`). uBlock Origin 1.75.0 is signed by its developer's release key, so it has the
 id that key gives, `fkgkibajhfbepljeaefdnfnegdcjomkh`, on every profile (the Chrome Web Store's copy has another id). A newer
 release is a change to the entry's version, url and sha256; a profile whose entry still says the extension came with
-Orivon takes the newer version at its next start, and one that has its own copy keeps it. Which of them a new profile adds, and whether each starts pinned to the toolbar, is the default profile's list (`default-extensions.json`, read by `src/main/default-profile/default-profile.ts`); an installed extension records the package and declaration that carry it.
+Orivon takes the newer version at its next start, and one that has its own copy keeps it. Which of them a new profile adds, and whether each starts pinned to the toolbar, is the default profile's list (`default-extensions.json`, read by `src/main/default-profile/default-profile.ts`); an installed extension records the package, declaration and file that carry it, and the package's declaration (`src/packages/extensions/`) pins the same sha256, which `declaration.test.ts` keeps level.
 
 **`bookmark-icons/`.** Each bookmark's icon, 96 by 96 pixels, shown only to name the site it belongs to; the
 marks belong to their owners.
