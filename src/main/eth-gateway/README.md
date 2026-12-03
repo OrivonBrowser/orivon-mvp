@@ -36,7 +36,7 @@ served); [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts) (developer-mode name
 Setting `web3.ethGatewayRedirect` is on by default and applies at once; each hook asks `gatewayRedirectFor`, which answers
 only while the setting is on and the verifier can load the name (`verifierServesName`), so with the light client off or unable
 to start every gateway address opens as it is, except a developer-mode name or a test-build fixture, which the verifier serves without it. The hooks map the address before the load, so the tab's session, the fragment and the address
-bar are those of the name from the start: `resolveTarget` in [`../shell/tab-navigation.ts`](../shell/tab-navigation.ts) (typed text, the dashboard box, paste-and-go, bookmarks,
+bar are those of the name from the start: `resolveTarget` in [`../shell/tab-navigation.ts`](../shell/tab-navigation.ts), which reads it by `typedAddress` (typed text, the dashboard box, paste-and-go, bookmarks,
 Home), `TabFactory.content()` and `trusted()` (every new tab: middle clicks, links from other programs, startup pages, an
 extension's `tabs.create`), `loadServedAddresses` in [`../shell/served-address.ts`](../shell/served-address.ts) (a link followed inside a tab in an app's own session, which has no web-request owner, or inside a tab that must move to the name's session or app-tab
 flag: `gatewayLinkTarget` in [`../shell/load-in-tab.ts`](../shell/load-in-tab.ts) answers only then,
