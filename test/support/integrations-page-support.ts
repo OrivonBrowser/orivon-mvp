@@ -69,7 +69,7 @@ export const entryPath = (id: string): string => `/entry/${encodeURIComponent(id
 export async function describeBuiltIns (app: ElectronApplication, builtIns: readonly NewBuiltIn[]): Promise<void> {
   await app.evaluate((_, list) => {
     const hook = (globalThis as unknown as { __orivonDevIntegrations?: { seedBuiltIns: (rows: unknown) => void } }).__orivonDevIntegrations
-    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
+    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build/build-e2e.mjs')
     hook.seedBuiltIns(list)
   }, builtIns)
 }
@@ -78,7 +78,7 @@ export async function describeBuiltIns (app: ElectronApplication, builtIns: read
 export async function installRow (app: ElectronApplication, row: NewInstalled): Promise<void> {
   const took = await app.evaluate((_, input) => {
     const hook = (globalThis as unknown as { __orivonDevIntegrations?: { install: (row: unknown) => boolean } }).__orivonDevIntegrations
-    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
+    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build/build-e2e.mjs')
     return hook.install(input)
   }, row)
   expect(took, 'the registry took the row').toBe(true)
@@ -88,7 +88,7 @@ export async function installRow (app: ElectronApplication, row: NewInstalled): 
 export async function turnOff (app: ElectronApplication, reasons: Readonly<Record<string, string>>): Promise<void> {
   await app.evaluate((_, marked) => {
     const hook = (globalThis as unknown as { __orivonDevIntegrations?: { turnOff: (reasons: unknown) => void } }).__orivonDevIntegrations
-    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build-e2e.mjs')
+    if (hook === undefined) throw new Error('the integrations hook is not in this build -- run node scripts/build/build-e2e.mjs')
     hook.turnOff(marked)
   }, reasons)
 }

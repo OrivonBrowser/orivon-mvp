@@ -7,7 +7,7 @@
 // are named on the panel and are in their files exactly as they were typed after a payment ends and after the swaps file is rewritten for real;
 // a payments file that starts with a byte order mark is read, and a swaps file or a payments file of a version this build does not read stays where it is, with a copy beside it, until the person sets it aside.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-in-progress.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-in-progress.test.ts
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'

@@ -8,7 +8,7 @@
 //   - A hash change and a history push are the same document: a body being read goes on and arrives whole, byte for byte, and the website sees it run to its end.
 //   - Another tab of the same site reloading is another document: it ends the reads that tab holds and nothing the first tab reads.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-orivon-fetch-page-leaves.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-orivon-fetch-page-leaves.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'

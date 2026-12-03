@@ -3,7 +3,7 @@
 // explorer and the second answers when the first is down, the question names the built-in node with Integration L1, and a broadcast
 // is sent to the first explorer once and to no other, whatever the first answers.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-btc-net.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-btc-net.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

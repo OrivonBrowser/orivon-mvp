@@ -1,8 +1,8 @@
 import { Worker } from 'node:worker_threads'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { REACHES, esbuildWasmPacked } from '../../../../scripts/agent-build-data.js'
-import { builtinAgentWorkerScript } from '../../../../scripts/builtin-agent-bundle.js'
+import { REACHES, esbuildWasmPacked } from '../../../../scripts/build/bundles/agent-build-data.js'
+import { builtinAgentWorkerScript } from '../../../../scripts/build/bundles/builtin-agent-bundle.js'
 import type { BuildReply, BuildRequest } from '../../../builtin-agent/build/protocol.js'
 import { parseBuildReply } from '../../../builtin-agent/build/protocol.js'
 

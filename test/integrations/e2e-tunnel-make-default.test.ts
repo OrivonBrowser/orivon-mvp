@@ -3,7 +3,7 @@
 // and reads what changed: the saved setting, the Default tunnel in Settings, the chip and the health words on each row, and the tunnels the tunnel button offers for the whole browser. An installed
 // tunnel asks first, in the words Settings asks; a cancelled question changes nothing. Then Settings chooses each tunnel and the rows follow. SOCKS5 is accepted with no proxy set on both pages.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-make-default.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-make-default.test.ts
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { readFileSync } from 'node:fs'

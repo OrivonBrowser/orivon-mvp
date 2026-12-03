@@ -3,7 +3,7 @@
 // from its page: it is offered one entry per model under the browser's own id, a call is answered by the connection first in the person's order, and neither the
 // list, an answer nor a refusal says which connection that was or how it is paid for. An integration the person installed keeps the ids its connection lists.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-models.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-models.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

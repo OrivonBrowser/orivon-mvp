@@ -8,7 +8,7 @@
 //   3. a private window lists the provider the person allowed there and none of the others, and writes nothing to the profile;
 //   4. removing the four leaves no row, grant, pinned file, host behind.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-journey.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-journey.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

@@ -7,7 +7,7 @@ import { X509Certificate } from 'node:crypto'
 import { createServer } from 'node:tls'
 import type { Server, TlsOptions, TLSSocket } from 'node:tls'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { dialTls } from '../tls-adapter.js'
+import { connectOptionsFor, dialTls } from '../tls-adapter.js'
 import type { DialedSecureSocket, SecureDialOptions } from '../../broker-contracts.js'
 import { generateClientCertFixture, generateSelfSignedFixture, generateTlsFixture } from './tls-adapter.test-helpers.js'
 import type { ClientCertFixture, SelfSignedFixture, TlsFixture } from './tls-adapter.test-helpers.js'
@@ -218,5 +218,19 @@ describe('client certificates reach the server', () => {
   it('a wrong passphrase rejects as invalid', async () => {
     await expect(dial(server.port, { rejectUnauthorized: false, pfx: client.pfx, passphrase: 'wrong' }))
       .rejects.toMatchObject({ code: 'invalid' })
+  })
+})
+
+describe('a bundle handed to the runtime', () => {
+  it('is a copy of its own, so a view onto a large buffer pins nothing of it', () => {
+    const backing = new Uint8Array(new ArrayBuffer(32 * 1024 * 1024))
+    backing.set([1, 2, 3, 4], 100)
+    const view = backing.subarray(100, 104)
+
+    const { pfx } = connectOptionsFor('127.0.0.1', { host: 'a.example', port: 443 }, { pfx: view }, {}) as { pfx: Buffer }
+
+    expect(Array.from(pfx)).toEqual([1, 2, 3, 4])
+    expect(pfx.buffer === backing.buffer).toBe(false)
+    expect(pfx.buffer.byteLength).toBeLessThan(1024 * 1024)
   })
 })

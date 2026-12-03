@@ -11,14 +11,14 @@ entries on `orivon-shell://renderer/...` (`routeShell`, `createShellHandler`, `s
 in-memory session that serves the scheme, and registers it before the app is ready; `dev-fs-roots.ts` names the directories the dev server may be read from through it. `internal-registry.ts`
 records which webContents the shell opened as which page, `internal-tab.ts` keeps such a tab on its page,
 and `internal-ipc.ts` is the single channel pages speak on, checked per call, `pages-domain.ts` lets one page take the person to another,
-`app-domain.ts` starts the browser again for a setting read at start, `build-domain.ts` answers the About section with the versions and platform of this build, and `telemetry-domain.ts` is the usage statistics choice. The other
+`app-domain.ts` starts the browser again for a setting read at start, `build-domain.ts` answers the About section with the versions and platform of this build, and `telemetry-domain.ts` is the usage statistics choice. `after-start-tail.ts` holds a domain's calls until the start's tail has ended: the Settings domains that read or change the installed apps (`apps`, `route`, `privacy`, `sites`) answer only once those apps are served, never before. `account-setup-deps.ts` is what the Integrations page's setup of an installed Account stands on: the confirmation sheet (`../shell/confirm-sheet/`) that draws the Account's panel and the wallet's installed Accounts (`../wallet/installed-accounts.ts`), the page told when they change. The other
 domains live beside what they serve (`../settings/`, `../history/`, `../browsing/` (bookmarks), `../import/`, `../downloads/`, `../info/`, `../launch/`, `../permissions/`, `../verifier/`, `../self-update/`, `../privacy/`, `../reader/`, `../shortcuts/`, `../extensions/`, `../wallet/`). `pages-subsystem.ts` and
 `start-internal-pages.ts` bring it up.
 
 **What it depends on.** `electron`; [`../settings/`](../settings/) (the settings domain);
 [`../local-files/`](../local-files/) (`refuse-file-scheme.ts` for the shell scheme's session, `partition.ts` to clear every local session with site data);
 [`../browsing/omnibox.ts`](../browsing/omnibox.ts) (`sanitizeDirectUrl`, for what a page may open in an
-ordinary tab); [`../shell/shell-services.ts`](../shell/shell-services.ts) (type only);
+ordinary tab); [`../startup/web-ready.ts`](../startup/web-ready.ts) (the gate `after-start-tail.ts` waits on); [`../shell/shell-services.ts`](../shell/shell-services.ts) (type only);
 [`../wallet/wallet-subsystem.ts`](../wallet/wallet-subsystem.ts) (`walletServices()`, `start-internal-pages.ts` only); [`../payments/payments-subsystem.ts`](../payments/payments-subsystem.ts) (`livePaymentRules`, `start-internal-pages.ts` only);
 [`../shell/renderer-entry.ts`](../shell/renderer-entry.ts)'s `validatedDevServerUrl` (the same
 packaged-build gate every renderer-loading view in `../shell/` applies to `ELECTRON_RENDERER_URL`,

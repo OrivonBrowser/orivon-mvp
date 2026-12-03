@@ -33,6 +33,7 @@ import { turnOnBundledExtension } from '../extensions/seed-bundled.js'
 import { searchEnginesDomain } from '../browsing/search-engines-domain.js'
 import { settingsDomain } from '../settings/settings-domain.js'
 import { startupDomain } from '../startup/startup-domain.js'
+import { afterStartTail } from './after-start-tail.js'
 import { shortcutsDomain } from '../shortcuts/shortcuts-domain.js'
 import { pagesDomain } from './pages-domain.js'
 import { appsDomain } from '../permissions/apps-domain.js'
@@ -124,20 +125,23 @@ import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
 import { packageGuiDomainFor } from '../integration-host/package-gui-runner.js'
 import { createConfirmPanelSource } from '../integration-host/confirm-panel.js'
 import { openAccountSetup, setupAccounts } from '../integration-host/account-setup.js'
-import type { AccountSetupDeps } from '../integration-host/account-setup.js'
-import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
-import { installedAccountsOf } from '../wallet/installed-accounts.js'
 import { setConfirmPanelSource } from '../shell/confirm-sheet/panel-seam.js'
 import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
 import type { InternalDomain } from './internal-ipc.js'
 import { registerInternalIpc } from './internal-ipc.js'
 import { cleanOrphanedAppPartitions } from './orphaned-app-partitions.js'
+import { accountSetupDepsFor } from './account-setup-deps.js'
 import { aboutDomain } from './build-domain.js'
 import { internalSession } from './internal-session.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 
+export interface InternalPagesStarted {
+  /** Clears the app partitions of origins that hold a grant and no app; never rejects. */
+  readonly cleanOrphanedAppPartitions: () => Promise<void>
+}
+
 /** Once per process. */
-export function startInternalPages (services: ShellServices, ctx: SubsystemContext): void {
+export function startInternalPages (services: ShellServices, ctx: SubsystemContext): InternalPagesStarted {
   const softeningFor = softeningFromContext(ctx, scoreLevelOverrideFor)
   const permissions = createPermissionsController(ctx, softeningFor)
   const siteSettings = siteSettingsControllerFor(services, ctx)
@@ -150,9 +154,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.extensions -- check extensionsSubsystem\'s position in subsystems.ts')
   }
   const extensions = ctx.extensions
-  if (ctx.integrations === undefined) {
-    throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
-  }
+  if (ctx.integrations === undefined) throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   const integrations = ctx.integrations
   // The default tunnel Make default sets is written through the settings store, the function the Settings page's own control calls.
   const replaceUses = replaceUsesFor(ctx, integrations, (kind) => services.settings.set('network.route.kind', kind))
@@ -174,29 +176,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     const host = ctx.integrationHost
     return host === undefined ? undefined : { integrations, start: host.start, tunnelOf: (target) => routes.controller.tunnelOf(target) }
   }))
-  // The setup of an installed Account is its panel in the confirmation sheet. The count of accounts is the one the wallet lists, read when asked; the page is told when that list
-  // changes and when a setup sheet ends (after the lists are read again, for the setup is where they change), so its button's words follow.
-  let watchingAccounts = false
-  const watchedAccounts = (): ReturnType<typeof installedAccountsOf> => {
-    const installed = installedAccountsOf(ctx)
-    if (!watchingAccounts) {
-      watchingAccounts = true
-      installed.onChange(integrationsChanged)
-    }
-    return installed
-  }
-  const accountSetup: AccountSetupDeps = {
-    integrations,
-    ask: (contents, spec) => openConfirmationForContents(contents, spec),
-    accountsOf: async (id) => {
-      const source = watchedAccounts().sources().find((each) => each.entryId === id)
-      return source === undefined ? 0 : (await source.provider.accountList()).length
-    },
-    ended: () => {
-      watchedAccounts().refresh()
-      integrationsChanged()
-    }
-  }
+  // The setup of an installed Account: the sheet that draws its panel, and the page's redraw when its accounts change.
+  const accountSetup = accountSetupDepsFor(ctx, integrations, integrationsChanged)
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {
@@ -343,7 +324,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       pickFile: async (page) => await pickExtensionFile(services.windows.findOwner(page)?.window),
       notify: () => { services.internalPages.publish('extensions.changed', undefined, ['settings']) }
     }),
-    privacy: privacyDomain(services.history, services.zoomStore, {
+    privacy: afterStartTail(privacyDomain(services.history, services.zoomStore, {
       history: services.history,
       zoom: services.zoomStore,
       siteSettings: { resetAll: () => { resetAllSiteSettings(siteSettings, deviceRows) } },
@@ -380,17 +361,17 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       forgetMirroredSites,
       now: Date.now
-    }),
-    sites: sitesDomain(siteSettings, { isPrivate: services.isPrivate, devices: deviceRows, declinedApps: { list: () => declinedApps()?.list() ?? [], remove: (origin) => declinedApps()?.remove(origin) === true } }),
+    })),
+    sites: afterStartTail(sitesDomain(siteSettings, { isPrivate: services.isPrivate, devices: deviceRows, declinedApps: { list: () => declinedApps()?.list() ?? [], remove: (origin) => declinedApps()?.remove(origin) === true } })),
     siteData: siteDataDomain(() => session.defaultSession, undefined, (origins) => { for (const origin of origins) { modelsSlot.get(ctx)?.forgetCallsOf(origin); webFetchSlot.get(ctx)?.forgetSite(origin) } }),
     localFileData: localFilesDomain({
       list: () => localFileApps()?.list() ?? [],
       deleteFile: async (key) => await deleteLocalFileData({ broker: ctx.broker, userDataPath: app.getPath('userData'), clearPartition: async (partition) => { await session.fromPartition(partition).clearData() } }, key),
       clearShared: async () => { await session.fromPartition(LOCAL_FILES_PARTITION).clearData() }
     }),
-    apps: appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), budgets: budgetSettings(() => ctx.broker, (code) => ctx.standards?.view.describe(code)?.title), throughBudgets: siteThroughSettings(ctx), changed: announceEntryChange }),
+    apps: afterStartTail(appsDomain({ permissions, switches: appSwitches, devices: deviceRows, links: services.schemeChoices, userDataPath: app.getPath('userData'), identity: identityKeyStorage, routes: appRoutes, keptOffline: async (origin) => { const pin = await ctx.loader?.pinFor(origin); return pin === null || pin === undefined ? null : { version: pin.version, pinnedAt: pin.pinnedAt } }, iconFor: (address) => services.history.remembering ? knownIcon(services.history, address) : null, keptName: async (origin) => displayableName((await ctx.loader?.manifestFor(origin))?.name) ?? null, pinnedOrigins: async () => await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins(), budgets: budgetSettings(() => ctx.broker, (code) => ctx.standards?.view.describe(code)?.title), throughBudgets: siteThroughSettings(ctx), changed: announceEntryChange })),
     web3siteData: web3siteDataDomainFor(services, ctx, appSwitches),
-    route: routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym', thirdParty: () => thirdPartyTunnelView(routes.activeTunnel()), thirdPartyFailing: () => activeTunnelFailing(() => integrations.entries(), health === undefined ? undefined : (entry) => health.healthOf(entry), routes.activeTunnel()), removed: () => routes.routeSwitch.fallback(), carrier: () => routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym' }),
+    route: afterStartTail(routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym', thirdParty: () => thirdPartyTunnelView(routes.activeTunnel()), thirdPartyFailing: () => activeTunnelFailing(() => integrations.entries(), health === undefined ? undefined : (entry) => health.healthOf(entry), routes.activeTunnel()), removed: () => routes.routeSwitch.fallback(), carrier: () => routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym' })),
     web3: web3Domain({
       loadOrder: () => loadOrderFacts(integrations.entries()),
       view: verifierView,
@@ -483,17 +464,15 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   if (!services.profiles.isPrivate) {
     onTelemetryChanged(() => { services.internalPages.publish('usage.changed', undefined, ['settings']) })
   }
-  // Fire-and-forget, like the update check below it in index.ts: a one-time
-  // cleanup, never the window's own critical path. orphaned-app-partitions.ts's
-  // own header has the full reasoning. A second, throwaway LoaderStorage
-  // (nodeLoaderStorage is a stateless closure over userDataPath, same as
-  // loader/subsystem.ts's own instance) so this cleanup can tell "a pin
-  // exists on disk" apart from "serving is live for this run" without
-  // threading the loader's own storage instance through SubsystemContext.
-  void permissions.list()
-    .then(async (apps) => {
-      const pinnedOrigins = new Set(await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins())
-      await cleanOrphanedAppPartitions(app.getPath('userData'), apps, isOriginServedFromCacheSync, pinnedOrigins)
-    })
-    .catch((error: unknown) => { console.error('[orivon] clearing an orphaned app partition failed:', error) })
+  return {
+    // A one-time cleanup that no window needs: `index.ts` runs it after the start (orphaned-app-partitions.ts's header has the reasoning).
+    // A second, throwaway LoaderStorage (a stateless closure over userDataPath, as loader/subsystem.ts's) tells "a pin exists on disk" from "serving is live".
+    cleanOrphanedAppPartitions: async () => {
+      try {
+        const apps = await permissions.list()
+        const pinnedOrigins = new Set(await nodeLoaderStorage(app.getPath('userData')).listPinnedOrigins())
+        await cleanOrphanedAppPartitions(app.getPath('userData'), apps, isOriginServedFromCacheSync, pinnedOrigins)
+      } catch (error) { console.error('[orivon] clearing an orphaned app partition failed:', error) }
+    }
+  }
 }

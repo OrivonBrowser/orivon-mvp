@@ -105,7 +105,7 @@ pay.
 - **A send is as on mainnet.** One request to one server, never repeated, by the route of the client that reads that
   network.
 - **A checkpoint is part of a release.** A shipped checkpoint older than the light client accepts, or a clock behind it,
-  leaves that network off with the reason, as on mainnet, and `node scripts/refresh-eth-checkpoint.mjs --network
+  leaves that network off with the reason, as on mainnet, and `node scripts/data/refresh-eth-checkpoint.mjs --network
   <sepolia|hoodi> --write` makes a new one at release. The script asks the same servers the browser does.
 - **Provisional: Sepolia's light client syncs only in the minute after its server publishes a finality update.** Helios 0.12.0
   syncs Hoodi in about a second, from the shipped checkpoint or a fresh one, and Sepolia in about a second from a checkpoint

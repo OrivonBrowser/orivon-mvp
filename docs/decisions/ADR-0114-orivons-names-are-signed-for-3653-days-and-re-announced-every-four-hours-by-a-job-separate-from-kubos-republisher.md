@@ -8,7 +8,7 @@
 ## Decision
 
 The IPNS record of each key behind an `<name>.orivonstack.eth` name is signed to last 3653 days (`87672h`: ten calendar
-years, whatever the leap days). `scripts/ipns-republish.sh`, run by a timer on the pinning node every four hours, puts each
+years, whatever the leap days). `scripts/hosting/ipns-republish.sh`, run by a timer on the pinning node every four hours, puts each
 key's record on the network again exactly as the node holds it, and signs it anew for the same value when fewer than 30 days
 of it are left. It is a job of Orivon's own, apart from Kubo's republisher: each key has a timeout, and several run at once.
 Each record goes out by two routes, over HTTP to a delegated routing endpoint (`delegated-ipfs.dev` by default), which puts it

@@ -16,7 +16,7 @@ user model id of an installed Windows program; a run from source uses `com.orivo
 at install time. The browser itself registers nothing at start-up: from an installed package it asks, and only
 a person's click (Settings, the welcome screen's box or the weekly question) makes the call. An AppImage and a
 private session never register, and say why. A run from source registers only on Linux, and only its own entry,
-`orivon-source.desktop` ("Orivon (source)"), which `scripts/launch-from-source.mjs install` writes for one checkout;
+`orivon-source.desktop` ("Orivon (source)"), which `scripts/run/launch-from-source.mjs install` writes for one checkout;
 elsewhere, or with no entry, it says why. A run from source never writes or names `orivon.desktop`.
 
 A run from source is a program of its own beside an installed package. Before it reads any data it names itself
@@ -59,7 +59,7 @@ move of the program keeps the person's choices.
 Renaming any of the names costs every person their pinned button and default-app choice, so a rename needs a
 migration; the name a person reads (the Linux entry's "Orivon Browser", the window's title) is not one of them. A run
 from source still stores its profile as a package does: an Electron fuse that changes what lands in the profile is set
-in both, by `electron-builder.yml` for a package and by `scripts/install-electron.mjs` for a checkout's binary, so a
+in both, by `electron-builder.yml` for a package and by `scripts/build/install-electron.mjs` for a checkout's binary, so a
 profile moved from one to the other reads back. Cookie encryption is one: a binary without it reads none of the
 cookies an encrypting binary wrote and deletes them, which signs the person out of every site. An entry
 `launch-from-source.mjs install` wrote is rewritten by `npm start` and by the launcher when the checkout moves on, so

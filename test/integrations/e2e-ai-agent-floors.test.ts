@@ -4,7 +4,7 @@
 // the agent gave. Not now and Reject reach the agent as `denied`, a call outside the accepted plan draws a new card first, a read of a content id the browser gave the agent is not asked
 // about and one it composed is, and a site that calls the same group keeps the rule it has. The bug report counts the questions by outcome and section.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-floors.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-floors.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
 import * as raw from 'multiformats/codecs/raw'

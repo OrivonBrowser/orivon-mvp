@@ -51,12 +51,15 @@ import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
 import { createPacFetch } from './proxy-mirror/pac-fetch.js'
 import { createProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
+import { startSystemRead } from './proxy-mirror/early-read.js'
+import type { SettingsReader } from './proxy-mirror/early-read.js'
 import { settingsReader } from './proxy-mirror/settings-reader.js'
 import { rememberStartProxy, startedWithProxy } from './start-proxy.js'
 import { createSystemSessions } from './system-sessions.js'
 import { guardOfSession, namesVerifierHost, setBridgeAnswer, setNameFrontAnswer, setOwnFrontAnswer, setRelayAnswer, VERIFIER_NAME_GUARD_ORDER, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
 import { holdResolver } from '../privacy/resolver-hold.js'
 import { createSiteSessions } from './site-sessions.js'
+import { holdSiteSession } from './site-session-hold.js'
 import { mergeOf } from './cookie-mirror/session-ready.js'
 import { kindOfProfile, profilePartition, profilePartitionFor } from './site-partition.js'
 import { tabChoiceOfContents, tabKindShowing } from './tab-tunnel.js'
@@ -67,7 +70,7 @@ import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { createNameFeed } from './proxy-mirror/name-feed.js'
 import { frontAnswerOf } from './proxy-mirror/name-test.js'
 import { announceWebsiteSession, forEachWebsiteSession } from '../sessions/website-sessions.js'
-import { webRequestOwnerFor, type WebRequestHandlerHandle } from '../sessions/web-request-owner.js'
+import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { createTemporaryRoutes, temporarySessionShowing } from './temporary-routes.js'
 import { createNym } from './nym-launch.js'
 import { createRouteService } from './route-service.js'
@@ -100,6 +103,10 @@ import type { DeadEnd } from './dead-end.js'
 /** Sessions created before the controller exists, and after: each is adopted by the shared identity (`route-controller.ts`). */
 const created: object[] = []
 let adopt: ((created: Session) => void) | undefined
+/** What `afterReady` leaves for `afterWindow`: the first read of the system's settings and the wait for the sessions to follow it. Set by `afterReady`, and undefined where that did not get this far. */
+let settleSessions: (() => Promise<void>) | undefined
+/** What `beforeReady` leaves for the mirror's first pass: the read of the computer's proxy settings, already started. Undefined where none was (a window held to a tunnel, or a source with nothing to read). */
+let systemRead: SettingsReader | undefined
 
 export const routeSubsystem: Subsystem = {
   name: 'route',
@@ -114,6 +121,8 @@ export const routeSubsystem: Subsystem = {
       if (adopt === undefined) created.push(made)
       else adopt(made)
     })
+    // The read waits on a program, not on a session: it runs beside Chromium's own start, and the first pass finds it done. A proxy the start names outranks the computer's, which is then not read.
+    systemRead = startedWithProxy() === undefined ? startSystemRead(process.platform, process.env, process.argv) : undefined
   },
   afterReady: async (ctx: SubsystemContext) => {
     await holdForFirstNameTable() // nothing the name router decides is applied before it has a table: the sessions stay held, and the requests with no session on the launch's dead end
@@ -247,8 +256,8 @@ export const routeSubsystem: Subsystem = {
     setSystemProxyProbe(async (url) => await systemProxySession().resolveProxy(url))
     // Made now, so that the first question finds its proxy set.
     systemProxySession()
-    proxyMirror = createProxyMirror({
-      ...settingsReader(process.platform, process.env, startProxy),
+    const mirror = createProxyMirror({
+      ...settingsReader(process.platform, process.env, startProxy, systemRead),
       ...(startProxy === undefined ? {} : { fallback: startProxy }),
       held: heldToNym,
       // The text of the script the system names is fetched direct by a session of its own; the system's session is made to read it again when the text changed.
@@ -261,6 +270,7 @@ export const routeSubsystem: Subsystem = {
       bridgePort: () => integrationFronts.bridge()?.port, developerHosts: () => devEthNames().names,
       launchMapped: () => launchMappedHosts(app.commandLine.getSwitchValue('host-resolver-rules'))
     })
+    proxyMirror = mirror
     setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds(), bridge: integrationFronts.bridgeReading() }))
     // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.
     setNameFrontAnswer(() => { const port = integrationFronts.nameFront()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
@@ -334,7 +344,7 @@ export const routeSubsystem: Subsystem = {
     // Listening from the start, though no session is pointed at it yet.
     await integrationFronts.start().catch((error: unknown) => { console.error('[route]', error instanceof Error ? error.message : 'a front did not start') })
     installFrontEndpointsSeam({ name: integrationFronts.nameFront, bridge: integrationFronts.bridge, tunnel: async (origin) => await routes.hub.front(origin) })
-    proxyMirror.onPass((pass) => { relay.onPass(pass) })
+    mirror.onPass((pass) => { relay.onPass(pass) })
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
     const onIntegrationPath = (url: string): boolean => {
@@ -372,32 +382,7 @@ export const routeSubsystem: Subsystem = {
       sessionFor: (partition) => session.fromPartition(partition) as SiteSession,
       prepare: (target, persistable, partition) => { prepareProfileSession(target as unknown as Session, partition, persistable) },
       wake: (target) => wakeProfileSession(target as unknown as Session),
-      hold: (held, current) => {
-        let handle: WebRequestHandlerHandle | undefined
-        const arm = (): void => {
-          handle ??= webRequestOwnerFor(held as Session).onBeforeRequest(-1, { urls: ['<all_urls>'] }, () => true, async (_details, soFar) => {
-            try {
-              await current()
-            } catch {
-              return { cancel: true }
-            }
-            return soFar
-          })
-        }
-        arm()
-        // Once the session is ready the handler is taken away; a session that could not be made ready keeps refusing everything until a later attempt works. A later attempt (the extensions waking) arms it again until its own end.
-        const watch = (): void => {
-          arm()
-          const waiting = current()
-          waiting.then(() => {
-            if (current() !== waiting) return
-            handle?.remove()
-            handle = undefined
-          }, () => {})
-        }
-        watch()
-        return watch
-      },
+      hold: holdSiteSession,
       fit: (target, profile, partition) => {
         announceWebsiteSession(target as Session, kindOfProfile(profile), partition)
         return mergeOf(target)
@@ -482,17 +467,22 @@ export const routeSubsystem: Subsystem = {
       defaultKind: routes.defaultKind
     })
     publishRoutes(ctx, routes)
-    // Registered before the first read is awaited: a quit during it must not leave a pass that goes on to set sessions.
+    // Registered before the first read is awaited (`afterWindow`): a quit during it must not leave a pass that goes on to set sessions.
     app.once('will-quit', () => { proxyMirror?.stop(); relay.dispose().catch((error: unknown) => { console.error('[route] the name relay did not stop cleanly:', error instanceof Error ? error.message : 'unexpected error') }) })
-    // The first read of the system's settings comes before the sessions are waited for, so the first window finds them copied.
-    await proxyMirror.start()
-    // Whatever loads next (the person's extensions, the first window) finds the sessions already following the setting.
-    await relay.settled()
-    await routes.controller.settled()
-    // Its first set waits for the stop its adoption gave it, so it is awaited here as well.
-    await systemSessions.mirrorSet()
     app.once('will-quit', () => {
       void Promise.all([routes.hub.dispose(), temporary.dispose(), deadEnd.close(), integrationFronts.dispose()]).catch((error: unknown) => { console.error('[route] stopping the fronts failed:', error) })
     })
+    settleSessions = async () => {
+      // The first read of the system's settings comes before the sessions are waited for, so the sessions the first page loads in find them copied.
+      await mirror.start()
+      // Whatever loads next (the person's extensions, the first page) finds the sessions already following the setting.
+      await relay.settled()
+      await routes.controller.settled()
+      // Its first set waits for the stop its adoption gave it, so it is awaited here as well.
+      await systemSessions.mirrorSet()
+    }
+  },
+  afterWindow: async () => {
+    await settleSessions?.()
   }
 }

@@ -12,7 +12,7 @@
 // an address's nonce until a proven block. Each case therefore starts a shell of its own. The form's words for a paid send are proven by the unit test of its words. A name paid in Bitcoin is
 // not run to its end: this suite has no Bitcoin chain fixture, so the unit tests of the send book and of the recheck cover it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-send-pays.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-send-pays.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { confirmGone, pressConfirm, readConfirm } from '../support/confirm-support.js'

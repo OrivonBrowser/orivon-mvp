@@ -6,7 +6,7 @@
 // test/apps/integrations/node-pages/bad-eth/. A node of Ethereum offered from a `.eth` name is turned away before anyone is asked: its
 // page could not load before a node had read its name.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-node.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-node.test.ts
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

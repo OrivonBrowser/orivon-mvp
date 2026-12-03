@@ -7,7 +7,7 @@
 // GNOME's settings; Windows' are written as Internet Options writes them, and the macOS case changes the runner's own network settings, so it runs only on
 // GitHub's runner (`node scripts/ci/cross-os.mjs --systems windows,macos --specs test/integrations/e2e-web-fetch-pinned.test.ts`).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web-fetch-pinned.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web-fetch-pinned.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

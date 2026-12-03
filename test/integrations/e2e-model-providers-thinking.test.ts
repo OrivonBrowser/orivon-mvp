@@ -8,7 +8,7 @@
 // runs and the effort it is asked at (`output_config.effort` of the request, and nothing else of the thinking changes), for a model that thinks adaptively and no other. (A second caller that writes the
 // same id is proven apart in the unit specs: every site this spec opens reaches the model through the one asker integration, which is the caller the router names.)
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-thinking.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-thinking.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

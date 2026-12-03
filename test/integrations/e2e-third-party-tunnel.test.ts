@@ -9,7 +9,7 @@
 // With the whole browser on the installed tunnel, a site with no pick and the gateway a `.eth` name is read from leave through it
 // alone, and a site it cannot reach fails with no fallback to the built-in tunnel or a direct one.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-tunnel.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-tunnel.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

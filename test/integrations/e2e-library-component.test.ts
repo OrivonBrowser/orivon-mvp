@@ -6,7 +6,7 @@
 // hash taken of a hash; and a site whose library glue was edited by hand to name a socket is refused at install and leaves nothing
 // behind. The functions are exercised by the test build's seam in the host document's own world.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-library-component.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-library-component.test.ts
 import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'

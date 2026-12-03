@@ -1,0 +1,276 @@
+{
+  "format": 2,
+  "block": 26541624,
+  "blockHash": "0x4fe3a66ad4dbfb0c480c3445f042efa05ad9028aaebad76298c8239244dbd388",
+  "implementation": "0xdb50876f0924F67916C9891c9f369c8103dA1506",
+  "upgrades": [
+    {
+      "block": 15829140,
+      "logIndex": 73,
+      "implementation": "0xb2683af58e92c63199f22b5788cfe52c26868620"
+    },
+    {
+      "block": 15847254,
+      "logIndex": 130,
+      "implementation": "0x2f2ee062e0386ba9f5e0b5ee0a3a1de6a1d63279"
+    },
+    {
+      "block": 16006600,
+      "logIndex": 144,
+      "implementation": "0xeab077ee281e4c2b6f9c94e7497eacaf804dd472"
+    },
+    {
+      "block": 17161959,
+      "logIndex": 223,
+      "implementation": "0xdb50876f0924f67916c9891c9f369c8103da1506"
+    }
+  ],
+  "names": {
+    "aiagent": {
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 26401733,
+        "logIndex": 601
+      },
+      "newController": null,
+      "registry": {
+        "value": "0xa9371ce170978fc44da89c13c76cadbd9d37c1fa550015a0c4a7e0bfd1326c0d",
+        "set": {
+          "block": 26409171,
+          "logIndex": 776
+        },
+        "counts": true,
+        "reason": "passes"
+      },
+      "keys": {}
+    },
+    "ambire123": {
+      "holder": "0x6067C4Cc2cCb17bAA515B1B54903744b03d16c58",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 26508828,
+        "logIndex": 409
+      },
+      "newController": null,
+      "registry": {
+        "value": "0xc452c1d588b1e9f01a272fee57ff9d29b22d163fbbb4fd8733f6e25a7dcbef34",
+        "set": {
+          "block": 26508858,
+          "logIndex": 199
+        },
+        "counts": true,
+        "reason": "passes"
+      },
+      "keys": {}
+    },
+    "chaosroadsmint": {
+      "holder": "0xbA8E220834c32Fac376BBfb33820C001f022d72E",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 17172307,
+        "logIndex": 309
+      },
+      "newController": null,
+      "registry": null,
+      "keys": {
+        "contentcontract": {
+          "valueHash": "0x76ba0644f6f0a16e5d91f84e29b7f7e11a9e821ba5c1548b58f1d9615695f7b8",
+          "log": {
+            "block": 17172883,
+            "logIndex": 240,
+            "valueHash": "0x76ba0644f6f0a16e5d91f84e29b7f7e11a9e821ba5c1548b58f1d9615695f7b8"
+          },
+          "counts": true,
+          "reason": "passes"
+        }
+      }
+    },
+    "ecdn": {
+      "holder": "0x000000000000000000000000000000000000dEaD",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 17245486,
+        "logIndex": 1125
+      },
+      "newController": null,
+      "registry": null,
+      "keys": {
+        "contentcontract": {
+          "valueHash": "0x76ba0644f6f0a16e5d91f84e29b7f7e11a9e821ba5c1548b58f1d9615695f7b8",
+          "log": {
+            "block": 17170235,
+            "logIndex": 144,
+            "valueHash": "0x76ba0644f6f0a16e5d91f84e29b7f7e11a9e821ba5c1548b58f1d9615695f7b8"
+          },
+          "counts": false,
+          "reason": "set-before-the-last-holder-change"
+        }
+      }
+    },
+    "ipfswebsites": {
+      "holder": "0xeb9cAC66a9334f26B7bA4488A3e725B9F7d394c9",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 26531859,
+        "logIndex": 429
+      },
+      "newController": null,
+      "registry": {
+        "value": "0xf344ad1db78c8e5dc8eaed035728bc3d09e1b6f56710a102787ca876718b3529",
+        "set": {
+          "block": 26531865,
+          "logIndex": 1221
+        },
+        "counts": true,
+        "reason": "passes"
+      },
+      "keys": {}
+    },
+    "jsunblaze": {
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 26402612,
+        "logIndex": 50
+      },
+      "newController": null,
+      "registry": {
+        "value": "0xc452c1d588b1e9f01a272fee57ff9d29b22d163fbbb4fd8733f6e25a7dcbef34",
+        "set": {
+          "block": 26420824,
+          "logIndex": 471
+        },
+        "counts": true,
+        "reason": "passes"
+      },
+      "keys": {}
+    },
+    "noeyes": {
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 26402664,
+        "logIndex": 309
+      },
+      "newController": null,
+      "registry": {
+        "value": "0x178447f85e77d5e97260cc1729e78a5672032e42f36778e57dd48c38c5d77d7c",
+        "set": {
+          "block": 26515946,
+          "logIndex": 1424
+        },
+        "counts": true,
+        "reason": "passes"
+      },
+      "keys": {}
+    },
+    "petfinder": {
+      "holder": "0x553846592F14f403627e2780DEF41B3D1DeC73AC",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 26524534,
+        "logIndex": 946
+      },
+      "newController": null,
+      "registry": {
+        "value": "0x46c4cc2be1eba99cfc49bffbfb4dcd8a47bf0ea17bb21a2b361b84e26e662436",
+        "set": {
+          "block": 26531748,
+          "logIndex": 123
+        },
+        "counts": true,
+        "reason": "passes"
+      },
+      "keys": {}
+    },
+    "portugalland": {
+      "holder": "0xeb9cAC66a9334f26B7bA4488A3e725B9F7d394c9",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 26532015,
+        "logIndex": 1395
+      },
+      "newController": null,
+      "registry": {
+        "value": "0xc2e38d9f78278f2962bffaac391717733f2517ebf946e05634cda45d82a96d05",
+        "set": {
+          "block": 26532018,
+          "logIndex": 451
+        },
+        "counts": true,
+        "reason": "passes"
+      },
+      "keys": {}
+    },
+    "tomgreen": {
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 26516059,
+        "logIndex": 338
+      },
+      "newController": null,
+      "registry": {
+        "value": "0xd5f09a17e6170fda788d02091d7a975652b511c4bf8d1a1171293debfef3d2a8",
+        "set": {
+          "block": 26525714,
+          "logIndex": 1676
+        },
+        "counts": true,
+        "reason": "passes"
+      },
+      "keys": {}
+    },
+    "unblockedprofile": {
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 26406069,
+        "logIndex": 239
+      },
+      "newController": null,
+      "registry": {
+        "value": "0xdd2295f403e32a183b7ee5e8ab929e301a77983a587479a13267ffdace5d7e73",
+        "set": {
+          "block": 26515336,
+          "logIndex": 792
+        },
+        "counts": true,
+        "reason": "passes"
+      },
+      "keys": {}
+    },
+    "visioned": {
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
+      "wrapped": false,
+      "id": null,
+      "holderChange": {
+        "block": 26409613,
+        "logIndex": 1703
+      },
+      "newController": null,
+      "registry": {
+        "value": "0x8e0685652ded331888047e0e6135fdb672f445173a829177643b6740277284d9",
+        "set": {
+          "block": 26409829,
+          "logIndex": 186
+        },
+        "counts": true,
+        "reason": "passes"
+      },
+      "keys": {}
+    }
+  }
+}

@@ -17,7 +17,7 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 [`../../main/verifier/`](../../main/verifier/) (`swarm-node-subsystem.ts`).
 
 **What it depends on.** [`../local-node/`](../local-node/) (the kind interface and the protocol types) and
-[`../../shim/wasi-p2/`](../../shim/wasi-p2/) (`jco-output.ts`, which names the node's one import of the browser).
+[`wasi-p2/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi-p2/) of `@orivon/shim` (`jco-output.ts`, which names the node's one import of the browser).
 
 **What it must never import.** `electron`, and [`src/main/`](../../main/) beyond types.
 
@@ -211,16 +211,12 @@ update ask the network where the feed ends, by taking the node's own idea of the
 /feeds/{owner}/{topic}`) only when update `hint - 1` is there and update `hint` is not, and otherwise by doubling and halving over
 `GET /chunks`, so a feed with a gap is never written past its end and an answer the node cannot give is no reason to guess.
 
-**Ready means eight peers.** The node reports `listening` once its API answers and `ready` once `/peers`
-(or `/topology`, or the `peer_set_size` its log prints when the API has no count) shows `READY_PEERS`
-connected peers.
-
 **It keeps 250 peers.** A Bee peer serves a light node a few chunks a second on credit, so the number of peers
 bounds how fast a file arrives, and `config.ts` asks for 250 where the node keeps 100 by itself. A start from a
 saved peer list reaches them in about two seconds; the mount that starts meanwhile waits two or three seconds longer for
 its first chunks, which the faster file more than repays. A first start finds its bootnodes over UDP DNS, which
 the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 servers at once
-([`../../shim/wasi-p2/README.md`](../../shim/wasi-p2/README.md)) and its first peer arrives three to eight seconds
+([`src/shim/wasi-p2/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/README.md) of `@orivon/shim`) and its first peer arrives three to eight seconds
 after the start.
 
 **What a report says of the node.** `orivon://report` carries `swarmNode` ([`../../main/diagnostics/swarm-node-hook.ts`](../../main/diagnostics/swarm-node-hook.ts)):

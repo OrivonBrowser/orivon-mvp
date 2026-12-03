@@ -2,7 +2,7 @@
 // package with no page of its own with Info alone), "See all packages", the integration types as tiles that preview the packages providing each type,
 // and the search box that lists integrations as the person types and opens one with Enter. Keyboard order: the search, the shelf's cards, the tiles.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-play-index.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-play-index.test.ts
 import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { CODE, describeBuiltIns, entryPath, indexRow, installedRow, MINE, NODES, openIntegrations, seedInstalled } from '../support/integrations-page-support.js'

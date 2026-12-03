@@ -11,7 +11,7 @@
 //   - a name typed with no scheme under a domain not found yet opens over http on the first visit, as no public certificate can cover a name outside the root zone, and
 //     the domain is then found.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-found-domain-through-own-proxy.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-found-domain-through-own-proxy.test.ts
 import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

@@ -4,7 +4,7 @@
 //   - once the person makes another row the scheme's, a reload and the address typed again show that row's page, though it gives the same identity: a tag
 //     one row gave validates nothing another row serves.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-revalidation.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-revalidation.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'

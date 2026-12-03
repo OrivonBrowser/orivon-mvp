@@ -2,7 +2,7 @@
 // own part of the address, query and hash included, through a redraw Settings makes on its own, and back and forward bring the place
 // it was at back. A grant made from outside moves the Settings state, which redraws the page; the body must not be drawn again.
 // RUN THIS WITH:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-settings-integrations-body.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-settings-integrations-body.test.ts
 import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'

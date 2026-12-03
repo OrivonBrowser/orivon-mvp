@@ -1,6 +1,6 @@
 // Lets an end-to-end spec read how the changes of where a name points ended, as `orivon://report` reads it, from Node code already in the process
 // (Playwright's `evaluate()`). Never wired to a page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and
-// reasoning as ./dev-grant.ts. scripts/check-dev-grant-absent.mjs looks for `__orivonDevNameChanges`.
+// reasoning as ./dev-grant.ts. scripts/guards/dev-grant-absent.mjs looks for `__orivonDevNameChanges`.
 import { nameChangeReading, nameJudgementReading } from '../diagnostics/name-change-hook.js'
 import type { NameChanges, NameJudgements } from '../diagnostics/name-change-hook.js'
 

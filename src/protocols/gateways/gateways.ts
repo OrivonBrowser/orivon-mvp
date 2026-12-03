@@ -4,6 +4,7 @@
 // checked by the caller before use.
 
 import { PartitionSlots } from './partition-slots.js'
+import type { SlotClaim } from '../resolution/slots.js'
 import { Outrun } from './race.js'
 import { GatewayHealth, retryAfterMs } from './gateway-health.js'
 import type { GatewayOutcome } from './gateway-health.js'
@@ -159,16 +160,22 @@ export class GatewayPool {
     this.health.get(gateway)?.note(outcome)
   }
 
+  /** Whether a request made of `gateway` now would wait for one of its slots. */
+  wouldQueue (gateway: string): boolean {
+    return this.slots.get(gateway)?.free === false
+  }
+
   /** Runs `task` in `gateway`'s own slot, once fewer than its own
    * concurrency limit are already running against it -- never a global
    * limit shared with every other gateway, which is exactly what would let
    * one hung gateway starve the rest. When the pool has a `partitionShare`,
    * a task made for `partition` also waits until that partition holds fewer
-   * than its share, so one partition's hung tasks leave slots for the others. */
-  async withSlot<T> (gateway: string, task: () => Promise<T>, signal?: AbortSignal, partition?: string): Promise<T> {
+   * than its share, so one partition's hung tasks leave slots for the others.
+   * `claim` is what the task waits as: one behind gives way to one in front. */
+  async withSlot<T> (gateway: string, task: () => Promise<T>, signal?: AbortSignal, partition?: string, claim?: SlotClaim): Promise<T> {
     const slots = this.slots.get(gateway)
     if (slots === undefined) throw new Error(`${gateway} is not a configured gateway`)
-    return await slots.run(task, signal, partition)
+    return await slots.run(task, signal, partition, claim)
   }
 }
 
@@ -253,6 +260,8 @@ export interface GatewayRequest {
   readonly partition?: string
   /** An extra request whose outcome says nothing about the gateway: it is not noted, so its failure cools nothing and its time sets no hedge or route pace. */
   readonly unnoted?: boolean
+  /** What the request waits for its gateway's slot as; in front when absent. */
+  readonly claim?: SlotClaim | undefined
 }
 
 /**
@@ -266,7 +275,9 @@ export interface GatewayRequest {
  * hedge already won) is `{ kind: 'cancelled' }` and is NOT recorded against
  * the gateway -- it says nothing about how the gateway is doing -- except
  * when the reason is `Outrun` and no headers had arrived: a gateway that
- * had the head start and sent nothing is noted as a timeout.
+ * had the head start and sent nothing is noted as a timeout. A request that
+ * waited for its slot had a head start only once it has been out for
+ * `MIN_HEDGE_DELAY_MS`.
  */
 export async function askGateway<T> (
   pool: GatewayPool,
@@ -276,6 +287,7 @@ export async function askGateway<T> (
   read: (response: Response, progress: () => void) => Promise<T>,
   signal: AbortSignal
 ): Promise<T> {
+  const queued = pool.wouldQueue(gateway)
   return await pool.withSlot(gateway, async () => {
     const startedAt = pool.now()
     const note = (outcome: GatewayOutcome): void => { if (req.unnoted !== true) pool.note(gateway, outcome) }
@@ -289,7 +301,8 @@ export async function askGateway<T> (
         response = await fetch(req.url, { headers: { accept: req.accept }, signal: AbortSignal.any([signal, clock.signal]) })
       } catch (error) {
         if (signal.aborted) {
-          if (signal.reason instanceof Outrun) note({ kind: 'timeout' })
+          // A request let out of a slot's queue a moment ago had no head start on the one that beat it.
+          if (signal.reason instanceof Outrun && (!queued || pool.now() - startedAt >= MIN_HEDGE_DELAY_MS)) note({ kind: 'timeout' })
           throw new GatewayFailure({ kind: 'cancelled' }, CANCELLED)
         }
         // A redirect is how some gateways refuse a single item (a content filter): it says nothing about
@@ -330,5 +343,5 @@ export async function askGateway<T> (
     } finally {
       clock.finish()
     }
-  }, signal, req.partition)
+  }, signal, req.partition, req.claim)
 }

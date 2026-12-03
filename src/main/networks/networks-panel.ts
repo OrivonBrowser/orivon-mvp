@@ -3,8 +3,8 @@
 // ../permissions/popover-view.js, shared with the site-info popover; this file owns only the cards on top of it.
 
 import type { BaseWindow, View, WebContents } from 'electron'
-import { registerNetworksIpc } from '../ipc/networks-ipc.js'
-import type { IntegrationAction } from '../ipc/networks-ipc.js'
+import { registerNetworksIpc } from './networks-ipc.js'
+import type { IntegrationAction } from './networks-ipc.js'
 import { createPopoverView } from '../permissions/popover-view.js'
 import type { PopoverAnchor } from '../permissions/popover-view.js'
 import { PANEL_POPOVER_BACKGROUND } from '../shell/theme-colors.js'

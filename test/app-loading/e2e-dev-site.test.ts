@@ -24,7 +24,7 @@
 // The loopback origin must ask as in an ordinary run, so the launch sets `ORIVON_DEV_ORIGINS=0`. A tab "runs under the policy of a registered site" when an inline script
 // written into its document is refused, which the spec tries in the page: a dev server may replace `window.fetch` itself, so the routed fetch does not tell the two apart.
 //
-//   node scripts/build-e2e.mjs && ORIVON_DEV_SITE_URL=<address> ORIVON_DEV_SITE_EXPECT=<file> node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-dev-site.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_DEV_SITE_URL=<address> ORIVON_DEV_SITE_EXPECT=<file> node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-dev-site.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'

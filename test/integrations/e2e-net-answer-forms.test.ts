@@ -8,7 +8,7 @@
 // where nothing else answers and never the value, and the node answers again as soon as an account is right. Each refusal is counted in the
 // report by the code and the function, and the report holds none of the values.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-net-answer-forms.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-net-answer-forms.test.ts
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'

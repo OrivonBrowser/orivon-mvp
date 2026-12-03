@@ -4,7 +4,7 @@
 // shapes the module declares, a request that is not well formed never leaves this computer, and a node that is down, or one operator
 // of the two that is, is `unavailable`. A site cannot ask for the code: it is the browser's own.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-thornode-net.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-thornode-net.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'

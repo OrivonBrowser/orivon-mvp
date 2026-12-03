@@ -4,7 +4,7 @@
 // lists (the path of each, the default, a switch). A choice of default is kept across a relaunch, Manage in Wallet opens the
 // account in orivon://wallet, and a private window that was not told to run the built-in Account says so in its place.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-wallet-types.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-wallet-types.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'

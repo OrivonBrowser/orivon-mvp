@@ -1,6 +1,6 @@
 // Test builds only: holds the name router's first table back for a time a suite names, and makes requests for a host from the moment the router would have been
 // fed until it is, so that a suite can see what a request made in that window does. Gated on the same compiled-in flag as ../dev/dev-grant.ts, so an ordinary build
-// carries none of it (scripts/check-dev-grant-absent.mjs looks for the names below in the output). Tied to Electron through the requests it makes.
+// carries none of it (scripts/guards/dev-grant-absent.mjs looks for the names below in the output). Tied to Electron through the requests it makes.
 
 import { net, session } from 'electron'
 import { hostForker } from '../diagnostics/host-fork.js'

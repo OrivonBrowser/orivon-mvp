@@ -4,7 +4,7 @@
 // the Account holds the published BIP-39 test phrase, so the address that signs is one a wallet vector knows. The real FileStore bytecode on a
 // real node is e2e-ethfs-anvil.test.ts, which is opt-in.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ethfs.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ethfs.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'

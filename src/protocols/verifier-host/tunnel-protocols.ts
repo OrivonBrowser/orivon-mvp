@@ -23,12 +23,11 @@ import type { Web3Reads } from './web3-row.js'
 import { dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
 import type { CcipDeps } from './egress.js'
-import { createFixtureResolver } from './fixture-resolver.js'
 import { lazyLightClient } from './lazy-light-client.js'
 import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
 import type { HostConfig, TunnelRoute } from './protocol.js'
-import { ipfsNodeSource, nodeRouteOf, offResolver, withGatherSources } from './protocols.js'
+import { LIGHT_CLIENT_NOT_RUNNING, fixturesOf, ipfsNodeSource, nodeRouteOf, offResolver, ogProtocol, withGatherSources } from './protocols.js'
 import { INTEGRATION_NOT_TUNNELLED, gatherRows } from './integration-source.js'
 import type { HostControls, SharedStores } from './protocols.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
@@ -81,27 +80,28 @@ export function tunnelCcipDeps (fetch: HostDeps['fetch']): CcipDeps {
   }
 }
 
-function startEns (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], route: RoutePace, tunnel: TunnelRoute): { readonly protocol: Protocol, readonly eth: EthSource } {
-  const resolvers = []
-  if (config.fixtures !== undefined && deps.fixturesAllowed) resolvers.push(createFixtureResolver(config.fixtures, deps.post))
+/** `.eth` and `.og` for a website of this tunnel, proved by the tunnel's own light client, and that client as the source of the website's reads. */
+function startNames (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], route: RoutePace, tunnel: TunnelRoute): { readonly ens: Protocol, readonly og: Protocol, readonly eth: EthSource } {
+  const resolvers = fixturesOf(config, deps, ENS)
   const { lightClient } = config
   if (lightClient === undefined) {
-    resolvers.push(offResolver(config.lightClientOff ?? 'Helios, the Ethereum light client, is not running, so no .eth name can be verified'))
-    return { protocol: defineProtocol(ENS, { resolvers }), eth: offEthSource(config.lightClientOff ?? 'Helios, the Ethereum light client, is not running') }
+    const why = config.lightClientOff ?? LIGHT_CLIENT_NOT_RUNNING
+    resolvers.push(offResolver(why))
+    return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(config, deps, { off: why }), eth: offEthSource(config.lightClientOff ?? 'Helios, the Ethereum light client, is not running') }
   }
   const reach = lightClientFetch(lightClient, fetch, deps.localFetch, 'the light client')
   if ('off' in reach) {
     // The refusal depends on the config alone, so the shared client has already reported it to the shell (protocols.ts).
     const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
     resolvers.push(offResolver(why))
-    return { protocol: defineProtocol(ENS, { resolvers }), eth: offEthSource(why) }
+    return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(config, deps, { off: why }), eth: offEthSource(why) }
   }
-  const { provider, status } = lazyLightClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { ...lightClientPace(paceOn(route)), startAfterMs: 0 }))
+  const { provider, servers, status } = lazyLightClient(() => deps.startLightClient(lightClient, reach.send, () => {}, tunnel, { ...lightClientPace(paceOn(route)), startAfterMs: 0 }))
   const ccip = tunnelCcipDeps(fetch)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
   // Only the tunnel's own light client, whatever nodes the person ordered: a node that main reaches leaves the browser by its own route, and a tunnelled visit's name sent that way would be tied to this computer's address.
   resolvers.push(reportingEthWait(createEnsResolver({ ethNet: lightClientOnly(provider, ccipRequest) }), deps.post))
-  return { protocol: defineProtocol(ENS, { resolvers }), eth: { provider, status, ccipRequest, by: 'helios' } }
+  return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(config, deps, { provider, servers }), eth: { provider, status, ccipRequest, by: 'helios' } }
 }
 
 function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], stores: SharedStores, node: NodeLink | undefined, controls: HostControls, route: RoutePace, readsNodes: boolean): Protocol {
@@ -151,21 +151,21 @@ function startSwarm (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'
   }, installed)
 }
 
-/** `shared` is the `.eth` protocol and the Ethereum source every other website uses. A website in a tunnel's profile has its name proved by that client when the light client runs outside the tunnel, as every other website's is; its reads are answered by the tunnel's own client whatever the setting says, since a read names addresses the person's own address must not be linked to. `tunnel` is the tunnel these protocols are for. */
-export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores: SharedStores, nodes: NodeLinks, controls: HostControls, shared: { readonly protocol: Protocol, readonly eth: EthSource }, tunnel: TunnelRoute, web3: () => Web3Reads = () => NO_WEB3_READS): TunnelProtocols {
+/** `shared` is the `.eth` and `.og` protocols and the Ethereum source every other website uses. A website in a tunnel's profile has its name proved by that client when the light client runs outside the tunnel, as every other website's is; its reads are answered by the tunnel's own client whatever the setting says, since a read names addresses the person's own address must not be linked to. `tunnel` is the tunnel these protocols are for. */
+export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores: SharedStores, nodes: NodeLinks, controls: HostControls, shared: { readonly ens: Protocol, readonly og: Protocol, readonly eth: EthSource }, tunnel: TunnelRoute, web3: () => Web3Reads = () => NO_WEB3_READS): TunnelProtocols {
   const latch = new TunnelLatch()
   const fetch = latch.watching(deps.routedFetch(tunnel))
   const route = routeFor(true)
   const ipfsNode = nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const readsNodes = config.tunnelSitesReadNodes?.[tunnel] === true
-  const own = startEns(config, deps, fetch, route, tunnel)
-  const ens = config.ethereumOutside === true ? shared : own
+  const own = startNames(config, deps, fetch, route, tunnel)
+  const proving = config.ethereumOutside === true ? shared : own
   // A website in a tunnel's profile reads its records through that tunnel alone.
-  const named = withRecordSources(ens.protocol, tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
+  const named = withRecordSources(proving.ens, tunnelCcipDeps(fetch), loopbackAllowed(config, deps), stores.recordBytes)
   // A source that runs as a page leaves by the whole browser's route, not by this tunnel: it serves this set's websites only when that is the same route.
   const names = withGatherSources(named, [...gatherRows(config, stores.gather, stores.recordBytes, config.tunnelSitesReadIntegrations?.[tunnel] === true ? undefined : INTEGRATION_NOT_TUNNELLED, tunnel), web3Row(web3)])
   // The file a visit reads names itself to the node that is asked, so only the tunnel's own light client answers, as it does a page's read.
   const ethfs = ethfsProtocol({ ethNet: heliosOnly(own.eth.provider), budgetMs: () => paceOn(route).mountTimeoutMs, log: (line) => { console.error(`[verifier] ${line}`) } })
-  return { protocols: [names, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel), ethfs], route, latch, eth: own.eth }
+  return { protocols: [names, proving.og, startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, fetch, swarmNode, stores, route, readsNodes, tunnel), ethfs], route, latch, eth: own.eth }
 }

@@ -17,7 +17,7 @@
 // and must not gate CI on its network-dependent checks.
 //
 // RUN THIS WITH:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/ported-apps/e2e-freetube-app.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/ported-apps/e2e-freetube-app.test.ts
 import { afterAll, expect, it } from 'vitest'
 
 
@@ -104,8 +104,8 @@ it(
 
         const wired = await grantAndServe(app.evaluate.bind(app), manifest)
 
-        check('the dev-only grant and serve hooks are installed (built via scripts/build-e2e.mjs)', wired.hooksPresent)
-        if (!wired.hooksPresent) throw new Error('dev hooks missing -- build with node scripts/build-e2e.mjs')
+        check('the dev-only grant and serve hooks are installed (built via scripts/build/build-e2e.mjs)', wired.hooksPresent)
+        if (!wired.hooksPresent) throw new Error('dev hooks missing -- build with node scripts/build/build-e2e.mjs')
 
         const windowsReady = await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
         check('the shell reaches its launch-time window count', windowsReady)

@@ -1,8 +1,8 @@
 # `src/loader/serve/`: answering a request against the pinned bundle
 
 **What lives here.** `serve.ts` (`createAppRequestHandler`, `fetchThirdParty`,
-`verifiedManifestFor`), `page-loads.ts` (the main-frame loads a tab started, kept for the one request each makes, which is how `live-serve.ts` marks a page load for the verifier), `asset.ts` (streams one asset, Range support), `path.ts` (maps a request
-path to a pinned asset), `verify.ts` (re-verifies the whole tree), `range.ts` (Range header
+`resolveVerifiedBundle`, `resolveBundleAtStart`, `verifiedManifestFor`), `page-loads.ts` (the main-frame loads a tab started, kept for the one request each makes, which is how `live-serve.ts` marks a page load for the verifier), `asset.ts` (streams one asset, Range support), `path.ts` (maps a request
+path to a pinned asset), `verify.ts` (checks the pin and the manifest at a start, verifies the whole tree), `range.ts` (Range header
 parsing), `content-type.ts` (Content-Type from the file extension), `csp.ts` (builds the CSP
 header), `pin-coverage.ts` (per-session pin coverage counters), `live-serve.ts` (answers an app not yet
 pinned, from its own host or a verifier), `byte-reserve.ts` (how many bytes of files `live-serve.ts` holds whole at once)
@@ -14,14 +14,14 @@ from the site's own file when none is).
 [`../reach/`](../reach/) for `fetchThirdParty`'s dial; `reach/` imports only `serve.ts`'s types
 back (`ReachDial`), so the value dependency runs one way, from `serve/` into `reach/`.
 
-**What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
+**What it must never import.** `@orivon/shim`, as the parent README says.
 
 `library-route.ts` also reads the reference that names a library from [`../../integrations/library-ref.ts`](../../integrations/library-ref.ts), and takes the shared
 copies through the `LibrarySource` it is handed; the store behind it is [`../../main/libraries/`](../../main/libraries/).
 
 ## Design notes
 
-`readAsset`'s single failure value, `verifiedManifestFor`'s second verification, and which
+`readAsset`'s single failure value, `verifiedManifestFor`'s verification of its own, and which
 pinned asset a path answers to (the root, a subdirectory entry, a folder's own `index.html`, the history fallback for a
 navigation) are documented on `../cache/storage.ts`'s `readAsset`, `serve.ts` and `path.ts`; the folder rule's reasons are in
 [`DESIGN.md`](DESIGN.md).
@@ -43,15 +43,6 @@ else limits how long an ordinary host may stay silent, so a later reader with no
 while the bytes it holds stay pinned. The verifier's budget differs here: every source under it has a read deadline, so only its
 oldest read can be refused. A reader leaves the line once its file is gathered, not when its response is sent, because the ceiling
 already bounds what a page that never reads can hold.
-
-**Re-verification cost: whole-tree, once, at handler creation, not one leaf hash per request.**
-[`ADR-0007`](../../../docs/decisions/ADR-0007-cached-bundles-served-at-their-own-origin.md)
-requires the tree be re-verified "between runs". A `protocol.handle` registration does not
-survive a restart (`protocol_registry.cc`: a session's handler map is process-local), so one
-whole-tree check per app per launch is unavoidable anyway, and it meets that phrase exactly. A
-file rewritten on disk mid-session is not caught: hashing per request would re-hash an app's
-whole JS bundle on every navigation, against a threat (write access to a running browser's
-profile) with larger consequences than a stale file. Provisional.
 
 **What the served bundle's CSP admits, and why** ([`csp.ts`](csp.ts)). Set on every served
 response (`onHeadersReceived` never fires for one, A110) and rebuilt from the live grants per

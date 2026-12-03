@@ -9,7 +9,7 @@
 // each of them. The proxy carries an ordinary site all the while, so a proxy that never saw the name is a proxy that was in use. A last case runs a
 // name no one answers above Orivon, with Orivon on and off.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-live.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-live.test.ts
 import { createServer as createHttpServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'

@@ -6,6 +6,7 @@ import type { CID } from 'multiformats/cid'
 import { ResolutionError } from '../resolution/records.js'
 import type { Refusal } from '../resolution/providers.js'
 import { askGateway, readCapped } from '../gateways/gateways.js'
+import type { SlotClaim } from '../resolution/slots.js'
 import type { Fetch, GatewayPool } from '../gateways/gateways.js'
 import type { IpfsLimits } from './limits.js'
 import { BlockRefused, checkCidAccepted, inlineBlock, verifyBlock } from './verify-block.js'
@@ -22,6 +23,8 @@ export interface FetchDeps {
   readonly partition?: string
   /** Told the gateway whose bytes just hashed to their CID, for a load that says where its blocks come from. */
   readonly served?: (gateway: string) => void
+  /** What the fetch waits for a slot as; in front when absent. */
+  readonly claim?: SlotClaim | undefined
 }
 
 /** A block that hashed correctly but breaks a limit or a format: no other
@@ -38,7 +41,7 @@ async function attemptGateway (gateway: string, cid: CID, key: string, deps: Fet
   try {
     bytes = await askGateway(
       deps.pool, deps.fetch, gateway,
-      { url: `${gateway}/ipfs/${key}?format=raw`, accept: 'application/vnd.ipld.raw', timeoutMs: deps.limits.blockTimeoutMs, maxBytes: deps.limits.maxBlockBytes, ...(deps.partition !== undefined && { partition: deps.partition }) },
+      { url: `${gateway}/ipfs/${key}?format=raw`, accept: 'application/vnd.ipld.raw', timeoutMs: deps.limits.blockTimeoutMs, maxBytes: deps.limits.maxBlockBytes, claim: deps.claim, ...(deps.partition !== undefined && { partition: deps.partition }) },
       async (response, progress) => await readCapped(response, deps.limits.maxBlockBytes, progress),
       signal
     )
@@ -87,7 +90,7 @@ export async function fetchVerifiedBlock (cid: CID, deps: FetchDeps, signal: Abo
   }
 
   const key = cid.toString()
-  const once = async (): Promise<Uint8Array> => await fetchAcrossGateways(`block ${key}`, { pool: deps.pool, hedgeDelayMs: deps.limits.hedgeDelayMs, resource: key }, (gateway, attemptSignal, unwell) => attemptGateway(gateway, cid, key, deps, attemptSignal, onRefusal, unwell), signal)
+  const once = async (): Promise<Uint8Array> => await fetchAcrossGateways(`block ${key}`, { pool: deps.pool, hedgeDelayMs: deps.limits.hedgeDelayMs, resource: key, claim: deps.claim }, (gateway, attemptSignal, unwell) => attemptGateway(gateway, cid, key, deps, attemptSignal, onRefusal, unwell), signal)
   const { blockRetry } = deps.limits
   return blockRetry === undefined ? await once() : await retryWhileWanted(once, retryOn(blockRetry, deps.pool.route), () => deps.pool.now(), signal)
 }

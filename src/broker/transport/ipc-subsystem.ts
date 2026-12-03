@@ -11,6 +11,7 @@ import { createBroker } from '../index.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
 import { dialTcp, listenTcp, nodeFs } from '../adapters/node-adapters.js'
 import { dialTls } from '../adapters/tls-adapter.js'
+import { listenSecureTcp } from '../adapters/tls-listen-adapter.js'
 import { bindUdp } from '../adapters/udp-adapter.js'
 import { codeGrantStorageFor } from '../grants/node-code-grant-storage.js'
 import { meterStorageFor } from '../grants/node-meter-storage.js'
@@ -106,6 +107,7 @@ export const brokerIpcSubsystem: Subsystem = {
       dialSecure: dialTls,
       bind: bindUdp,
       listen: listenTcp,
+      listenSecure: listenSecureTcp,
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.

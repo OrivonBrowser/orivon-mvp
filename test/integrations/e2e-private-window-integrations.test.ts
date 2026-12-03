@@ -3,7 +3,7 @@
 // what a site brings but offers no Add to browser, and answers the same words when a document presses it anyway. Nothing is
 // asked, read from the site, or written. The process is launched as the command launches a private window (`--orivon-private`).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-private-window-integrations.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-private-window-integrations.test.ts
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'

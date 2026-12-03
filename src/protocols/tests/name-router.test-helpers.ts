@@ -17,3 +17,5 @@ export function routeFound (...domains: readonly string[]): void {
 
 /** The `namePaths` of a verifier host's config for a run where `.eth` is on the integration path, as main sends them. */
 export const ETH_PATHS = { integration: ['eth'], engine: [], other: 'engine', found: [] } as const
+/** `.eth` and `.og` on the integration path, as the rows Orivon ships put them. */
+export const ETH_OG_PATHS = { integration: ['eth', 'og'], engine: [], other: 'engine', found: [] } as const

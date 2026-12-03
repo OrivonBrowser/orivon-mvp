@@ -5,7 +5,7 @@
 // bought. An upload that outlasts the call is joined by the next call; a feed is made and updated with a key the browser holds, and the chunk the node
 // is handed verifies as the reader checks it. The second test is on an ordinary build: a page cannot reach the node's upload routes.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-publish.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-publish.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'

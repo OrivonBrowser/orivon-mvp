@@ -6,7 +6,7 @@
 //   - the file the profile keeps says what the table holds, at each change;
 //   - clearing the proxy's address, from the Settings page as a person does, forgets its domains: the table loses the group, and so does the file.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-found-domains-record.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-found-domains-record.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -147,11 +147,12 @@ facts as plain data, captured once when the handshake completed (the general rul
 
 ```ts
 /**
- * The server's certificate as a secure connection's handshake received it:
- * plain data, captured once when the handshake completed. The field names
- * and formats are Node's own `tlsSocket.getPeerCertificate()` ones, so a
- * ported app's pinning or identity-checking code reads them unchanged.
- * Public data the server sent; no key material is ever here.
+ * The peer's certificate as a secure connection's handshake received it (the
+ * server's, or the client's on a connection a listener accepted): plain data,
+ * captured once when the handshake completed. The field names and formats are
+ * Node's own `tlsSocket.getPeerCertificate()` ones, so a ported app's pinning
+ * or identity-checking code reads them unchanged. Public data the peer sent;
+ * no key material is ever here.
  */
 interface PeerCertificate {
   /** Distinguished-name fields (`CN`, `O`, `OU`, ...). A field the certificate repeats is an array. */
@@ -359,6 +360,52 @@ interface TcpServer extends Handle {
   requesting `port: 0` (ask the OS to pick one) still yields a real, populated `localPort`,
   the same synchronous-property rule as `TcpSocket`.
 
+### SecureTcpServer
+
+`orivon.net.listenSecure` returns a `SecureTcpServer`: a `TcpServer` that serves TLS, with the
+handshake in the broker ([`ADR-0120`](../decisions/ADR-0120-an-app-serves-tls-on-its-own-listener-terminated-in-the-broker-with-its-own-certificate.md)).
+`capability-api.md`'s `SecureListenOptions` is what the app may ask it for.
+
+```ts
+/**
+ * What an accepted secure connection's handshake established, captured when
+ * it completed and never updated afterwards.
+ */
+interface AcceptedHandshake {
+  /** True only when the listener asked for a client certificate and the client's chained to a trusted root (its `ca`, or the built-in roots without one); false otherwise. */
+  readonly authorized: boolean
+  /** The runtime's code for why the client's certificate failed; present only when `requestCert` with `rejectUnauthorized: false` let such a connection through. */
+  readonly authorizationError?: string
+  /** The protocol ALPN settled on, or false when none was offered or none agreed. */
+  readonly alpnProtocol: string | false
+  /** The CLIENT's certificate, or null when none was asked for or none presented. */
+  readonly peerCertificate: PeerCertificate | null
+  /** The name the client sent through SNI, or false when it sent none: Node's `tlsSocket.servername`. */
+  readonly servername: string | false
+}
+
+/** Plaintext on `readable`/`writable`, exactly as an accepted `TcpSocket`'s, plus what its handshake established. */
+interface AcceptedSecureSocket extends TcpSocket, AcceptedHandshake {}
+
+interface SecureTcpServer extends TcpServer {
+  readonly connections: ReadableStream<AcceptedSecureSocket>
+}
+```
+
+- **A connection arrives only once its handshake has completed.** `connections` has
+  `highWaterMark: 0` and each read delivers one established connection, as `TcpServer`'s does.
+- **The broker runs the handshakes of waiting connections ahead of the app's reads**, a bounded
+  number at a time per listener (16, *provisional*), each within `LIMITS.secureHandshakeMs`. The
+  connections waiting for a handshake, and the established ones waiting for a read, sit in the
+  listener's one bounded accept queue.
+- **A connection whose handshake fails or runs out of time is reset and never reaches the app.**
+  `orivon://report` counts it and keeps the last error code; no event or stream of them is
+  delivered to the app.
+- **The handshake's facts are plain data**, captured once (the general rule above). They cross to
+  the renderer on `AcceptedMessage.handshake`, which a plain listener's connections do not carry.
+- **Derived handles**, as `TcpServer`'s: they inherit the server's grant, and closing the server
+  closes the sockets it produced that are still open.
+
 ## UdpSocket
 
 > **Implemented, correcting the "not implemented" banner this replaced.** That version described
@@ -392,7 +439,7 @@ interface UdpSocket extends Handle {
   `Duplex`. One `Datagram` chunk is exactly one UDP packet, on both `readable` and `writable`;
   the broker never splits or coalesces a datagram.
 - `localPort` is resolved and populated at acquisition. **This is what removes the
-  synchronous-`address()` problem** that `spike/gate1b/shim/dgram.js` had to work around with
+  synchronous-`address()` problem** that the week-0 spike's `dgram` shim had to work around with
   a cache filled in by the `'listening'` event. Under this contract there is no cache to
   fill, because the value is already there when the handle is returned.
 - **Datagram loss is expected, and unsignalled as an error.** If the app is not reading fast
@@ -621,6 +668,7 @@ sockets exercised cleanly) with headroom:
 | per-socket read window (section TcpSocket backpressure `WINDOW`) | 1 MiB |
 | per-socket write window (`LIMITS.writeWindowBytes`, section Backpressure: write direction) | 256 KiB |
 | `orivon.secrets.encrypt` plaintext (`LIMITS.secretBytes`, `ADR-0033`) | 64 KiB. **Provisional**, AI-chosen |
+| handshake of a `listenSecure` connection (`LIMITS.secureHandshakeMs`, `ADR-0120`) | 10 s, then the broker resets the connection. **Provisional**, AI-chosen |
 
 Exceeding any of these yields `limit`.
 
@@ -729,8 +777,172 @@ Testable assertions build steps 2 (broker) and 3 (shim) should drive as TDD targ
 13. One origin holding the in-flight cap does not stop a different origin from operating.
 14. Session teardown closes handles gracefully (FIN, writes flushed), unlike a revocation.
 
+## Examples
+
+One short example per handle type: what calling `src/contracts/handles.ts` from an app looks like.
+Each assumes an app's ordinary environment, the `orivon` global the preload injects (`Orivon`,
+`src/contracts/capability-api.ts`) with no import needed. The block below exists only so the snippets
+typecheck standalone against `src/contracts/`; the rest assume it is prepended.
+
+```ts
+import type {
+  Orivon, TcpSocket, TcpServer, UdpSocket, Datagram, FileHandle, IdentityHandle
+} from '../../src/contracts/index.js'
+
+declare const orivon: Orivon // the preload injects this; not written by app code
+```
+
+### Calling a TcpSocket
+
+Connect, write with real backpressure, half-close, then keep reading: the peer-wire shape section
+Close and half-close calls out.
+
+```ts
+async function talkToPeer(host: string, port: number, handshake: Uint8Array): Promise<void> {
+  const socket = await orivon.net.connect({ host, port })
+
+  // write() resolves only once the broker has accepted the bytes into the OS
+  // send buffer. Awaiting it is what makes this write-side backpressure
+  // instead of a fire-and-forget that could race ahead of the peer.
+  const writer = socket.writable.getWriter()
+  await writer.write(handshake)
+
+  // Half-close, not socket.close(): FIN goes out, writable becomes closed,
+  // but readable stays open. socket.close() would sever both directions and
+  // drop whatever the peer still has to say.
+  await writer.close()
+
+  const reader = socket.readable.getReader()
+  for (;;) {
+    const result = await reader.read()
+    if (result.done) break // peer sent its own FIN -- both sides now terminal
+
+    // Draining one read at a time is what keeps the credit window moving:
+    // each read that empties the queue is what lets the broker extend more
+    // credit and keep pulling from the OS socket. Stop reading here and the
+    // broker stops reading the socket too -- backpressure that reaches the
+    // peer, not a buffer silently growing in the broker.
+    handlePeerMessage(result.value)
+  }
+
+  await socket.closed // resolves once both directions have reached a terminal state
+}
+
+declare function handlePeerMessage(chunk: Uint8Array): void
+```
+
+### Calling a TcpServer
+
+Accept by reading `connections`, not by listening for an event (section TcpServer).
+
+```ts
+async function acceptLoop(port: number): Promise<void> {
+  const server = await orivon.net.listen({ port })
+  const reader = server.connections.getReader()
+
+  for (;;) {
+    const result = await reader.read()
+    if (result.done) break // server closed -- e.g. its grant was revoked
+
+    // Deliberately not awaited: handle this peer concurrently and go
+    // straight back to read(). read() is what keeps the broker accepting; a
+    // slow handler should stall only its own connection, never new accepts.
+    void handlePeer(result.value).catch(reportPeerError)
+  }
+}
+
+declare function handlePeer(peer: TcpSocket): Promise<void>
+declare function reportPeerError(err: unknown): void
+```
+
+### Calling a UdpSocket
+
+Send a `Datagram`, read whatever comes back, and check `droppedInbound` (section UdpSocket).
+
+```ts
+async function queryDht(
+  localPort: number,
+  peerAddress: string,
+  peerPort: number,
+  query: Uint8Array
+): Promise<void> {
+  const socket = await orivon.net.udpBind({ port: localPort })
+
+  const writer = socket.writable.getWriter()
+  await writer.write({ data: query, address: peerAddress, port: peerPort, family: 'IPv4' })
+
+  const reader = socket.readable.getReader()
+  const result = await reader.read()
+  if (!result.done) handleDhtReply(result.value)
+
+  // Not a bug and nothing to retry -- there is no "which datagram" here,
+  // only a count. Logged for visibility into how lossy this socket's been.
+  if (socket.droppedInbound > 0) reportDroppedDatagrams(socket.droppedInbound)
+
+  await socket.close()
+}
+
+declare function handleDhtReply(datagram: Datagram): void
+declare function reportDroppedDatagrams(count: number): void
+```
+
+### Calling a FileHandle
+
+Every call names its `position` (section FileHandle).
+
+```ts
+async function storePiece(pieceIndex: number, pieceLength: number, data: Uint8Array): Promise<void> {
+  const file = await orivon.fs.open('downloads/example.torrent.part', 'r+')
+  const position = pieceIndex * pieceLength
+
+  const written = await file.write({ position, data })
+  if (written < data.length) throw new Error(`short write at piece ${pieceIndex}`)
+
+  // Read back from the SAME explicit offset to verify. There is no cursor
+  // this could accidentally inherit from -- piece 41 may be mid-write
+  // further down the file while this runs.
+  const check = await file.read({ position, length: data.length })
+  verifyPieceHash(pieceIndex, check)
+
+  await file.close()
+}
+
+declare function verifyPieceHash(pieceIndex: number, data: Uint8Array): void
+```
+
+### Calling an IdentityHandle
+
+`signEvent` takes and returns a structured event object (section IdentityHandle). `object` is loose
+enough that a raw `Uint8Array` would still satisfy the signature: the rule against signing raw bytes
+is enforced by what the broker does with the value, never by what TypeScript accepts.
+
+```ts
+async function publishNote(content: string): Promise<void> {
+  const identity = await orivon.id.requestIdentity({ kind: 'nostr' })
+  if (identity === null) return // no Account answers here; a person who declines is a rejection with code 'denied'
+
+  const unsigned = {
+    created_at: Math.floor(Date.now() / 1000),
+    kind: 1, // text note -- asks the person, in the lowest tone; kind 0/3/5/22242 ask in the highest
+    tags: [],
+    content
+  }
+
+  // Structured object in, structured object out: the event is signed under the key `identity.publicKey()` names, which the
+  // page may not write on the event.
+  const signed = await identity.signEvent(unsigned)
+  await publishToRelay(signed)
+
+  await identity.close() // releases this app's reference; does not disconnect the identity
+}
+
+declare function publishToRelay(event: object): Promise<void>
+```
+
 ## Reference
 
+- `src/contracts/handles.ts`: these interfaces as TypeScript; `src/contracts/capability-api.ts`: the
+  `orivon.net.*`, `orivon.fs.*` and `orivon.id.*` calls that acquire them.
 - `docs/architecture/capability-api.md`: the parent specification; section v0 surface names these
   five handle types, section Throughput records the backpressure question this document answers.
 - `docs/decisions/ADR-0008-handles-are-whatwg-streams.md`: why streams, not `EventEmitter`
@@ -738,8 +950,6 @@ Testable assertions build steps 2 (broker) and 3 (shim) should drive as TDD targ
 - `docs/architecture/security-model.md`: T1, T10 (path confinement), T11/T11b (resource
   exhaustion, broker freeze), T11c (cross-origin handle forgery), T12 (resolved-address
   policy), T17 (port isolation).
-- `spike/gate1b/shim/net.js`, `spike/gate1b/shim/dgram.js`: the spike's working shims;
-  verified against this document's shape (see the design session's verification notes) rather
-  than copied from, since they predate the streams decision and target `EventEmitter`/
-  `streamx` shapes that the *shim* still presents, one layer up from what this document
-  defines.
+- `docs/planning/spike-verdict.md`: what the week-0 spike measured with its `net` and `dgram`
+  shims. The live shims, in `@orivon/shim`, present Node's `EventEmitter` and stream shapes,
+  one layer up from what this document defines.

@@ -7,7 +7,7 @@
 // not sent as a `system` item, and the output limit a request names kept on the stream; the id a caller gives its conversation reaches the route only as a key of that caller; a spent plan is paused, before the first item and after it, and the call walks on without spending a per-request balance; a spent
 // refresh token is "needs sign-in" until the person signs in again as the same client; removing the connection revokes the refresh token before it is deleted.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-plan.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-plan.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

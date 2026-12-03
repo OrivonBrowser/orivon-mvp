@@ -4,7 +4,7 @@
 // NAMES_0_1 or NAMES_0_2 and asks for a name of the namespace is answered by the same resolver. The resolver writes every answer as
 // Orivon's own ENS resolver, proven, and the site info and the site are told the row's name and that nothing proves it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-names.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-names.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'

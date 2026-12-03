@@ -3,7 +3,7 @@
 // only that the code failed; the words a code refused with are quoted as for any tunnel. Next to them, the tunnel that is only switched on is not the default tunnel and says so, and
 // the Tunnel list's path draws what happens to a site with no tunnel of its own: no tunnel while nothing is sent through one, and a failing tunnel is not drawn as carrying.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-folder-words.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-folder-words.test.ts
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'node:net'

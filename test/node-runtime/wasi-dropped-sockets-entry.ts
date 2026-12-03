@@ -4,10 +4,10 @@
 // in-flight slot while it was still connecting. (A peer-to-peer node in WebAssembly drops most of the sockets it opens.)
 
 import * as fs from 'fs'
-import { socketInterfaces } from '../../src/shim/wasi-p2/sockets.js'
-import type { IpSocketAddress, SocketNet } from '../../src/shim/wasi-p2/addresses.js'
-import type { OutputStream } from '../../src/shim/wasi-p2/io.js'
-import type { TcpSocket } from '../../src/shim/wasi-p2/tcp.js'
+import { socketInterfaces } from '@orivon/shim/wasi-p2/sockets.js'
+import type { IpSocketAddress, SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
+import type { OutputStream } from '@orivon/shim/wasi-p2/io.js'
+import type { TcpSocket } from '@orivon/shim/wasi-p2/tcp.js'
 
 export interface DroppedSocketsResults {
   /** Rounds of sockets that connected, were written to and dropped, against a peer that never ends its side. */

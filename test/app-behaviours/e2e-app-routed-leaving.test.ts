@@ -4,7 +4,7 @@
 // answers (the browser resolves that name to loopback, as this machine would answer an unknown one): a page that went
 // through the tunnel shows the real server's title and the decoy sees nothing, a page that went direct shows the decoy's.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-routed-leaving.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-routed-leaving.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'

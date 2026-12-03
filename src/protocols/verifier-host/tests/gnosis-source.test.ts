@@ -41,7 +41,7 @@ function world (answer: (method: string) => Promise<unknown> = async () => '0x64
     startLightClient: (config: LightClientConfig, _fetch: unknown, report: (message: FromHost) => void, _route: unknown, pace?: LightClientPace, renewal?: CheckpointRenewal) => {
       const stop = vi.fn<() => Promise<void>>(async () => {})
       const request = vi.fn<(args: { method: string }) => Promise<unknown>>(async ({ method }) => await answer(method))
-      const client: LightClient = { provider: { request } as never, status: () => SYNCED, stop }
+      const client: LightClient = { provider: { request } as never, serverReads: { request } as never, status: () => SYNCED, stop }
       started.push({ config, report, pace, renewal, client, stop, request })
       return client
     }

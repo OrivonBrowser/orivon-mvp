@@ -6,13 +6,13 @@ the reason a look failed. `update-notice.ts` is the rules: the release found is 
 catches up, the person is asked once per version, and a version counts as told only once its question was on screen and
 answered or dismissed.
 `update-ask.ts` is the question's words and buttons. `update-pill.ts` is what the new-tab page's update button shows (the
-rule, and the source `ipc/newtab-ipc.ts` reads). `update-window.ts` picks the window to ask in and acts on the
+rule, and the source `newtab/newtab-ipc.ts` reads). `update-window.ts` picks the window to ask in and acts on the
 answer; `update-check-runner.ts` is the real I/O (the state file, the GitHub fetch, `createBrowserUpdate`, which
 `shell/shell-services.ts` builds once per process); `install-update-notice.ts` is the shell installer that schedules
 the look and retries while a release waits for a window. `updates-domain.ts` is what Settings may ask: to look now,
 what is on offer, to open the release page, and to open the report form about a look that failed. `update-schedule.ts` runs the look at start, hourly, and when the
-setting is switched on. `newest-release.ts` picks the newest release from the list GitHub answers, pre-releases
-included (every release here is one), skipping drafts and tags that are not versions. `github-release-version.ts`
+setting is switched on. `newest-release.ts` picks the newest full release from the list GitHub answers,
+skipping pre-releases, drafts and tags that are not versions. `github-release-version.ts`
 parses release tags, and must not merge with the broker's version comparator (its header says why). `release-url.ts`
 builds the release page address from fixed constants and a tag that looks like a version, and holds the address of the
 newest-release name. `update-test-seam.ts` is the test-build seam.
@@ -27,7 +27,7 @@ services). The rest, `update-test-seam.ts` included, imports nothing from Electr
 domain type `updates-domain.ts` fills), `../os/install-default-browser-ask.ts` (`askPlace`, `RETRY_MS`),
 `../os/windows-store.ts`, `../route/own-requests.ts`, `../diagnostics/` (`problem-hook.ts`, and the type of a problem to note) and `../../broker/adapters/atomic-write.ts`. The shell depends on
 this directory in turn (`shell-services.ts` builds the notice, `shell-installers.ts` runs the installer, `index.ts` hands
-`update-pill.ts` to `ipc/newtab-ipc.ts`), as `os/` and the shell do on each other.
+`update-pill.ts` to `newtab/newtab-ipc.ts`), as `os/` and the shell do on each other.
 
 **What it must never import.** [`../consent/`](../consent/) or [`../install/`](../install/): a browser update and an
 app grant are different questions, asked in different dialogs, under different rules.
@@ -81,7 +81,7 @@ why it asked nothing.
 
 **Tests.** `ORIVON_TEST_UPDATE_RELEASE=<tag>` stands a release in for GitHub's answer and
 `__orivonDevUpdateCheckNow()` runs one scheduled look, in a test build only (`update-test-seam.ts`;
-`scripts/check-dev-grant-absent.mjs` keeps both out of an ordinary build).
+`scripts/guards/dev-grant-absent.mjs` keeps both out of an ordinary build).
 
 ## Design notes
 

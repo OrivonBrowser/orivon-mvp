@@ -7,7 +7,7 @@ import { installStreamBuilders } from './main-world-streams.js'
 import type { MainWorldDirectoryBridge, MainWorldFileBridge } from './main-world-bridges.js'
 import { call, TIMEOUT_MS } from './control-call.js'
 import { fetchOpen } from './fetch.js'
-import { netConnectBridge, netConnectSecureBridge, netListenBridge, netLookupBridge, netUdpBindBridge } from './net.js'
+import { netConnectBridge, netConnectSecureBridge, netListenBridge, netListenSecureBridge, netLookupBridge, netUdpBindBridge } from './net.js'
 import { appIsSchemeHandler, appOnOpenUrl, appRequestSchemeHandler } from './open-url.js'
 import { payRequestBridge } from './pay.js'
 import { useCallBridge, useRequestBridge, useStreamBridge } from './use.js'
@@ -34,7 +34,7 @@ import { toOrivonError } from '../orivon-error.js'
 // touches `ipcRenderer.invoke` (the raw MessagePortMain/ipcRenderer never
 // crossing into the main world is this whole directory's rule, not just
 // this file's); each method's own timeout budget lives there too.
-// net.listen's own bridge closure (netListenBridge) lives in ./net.ts
+// net.listen's and net.listenSecure's own bridge closures (netListenBridge, netListenSecureBridge) live in ./net.ts
 // alongside net.connect/net.udpBind/net.lookup's, for the same reason.
 //
 // `exposeFallback()` below is fail-closed -- why: README.md's Design notes.
@@ -59,7 +59,7 @@ async function fsWriteFile (path: string, data: Uint8Array): Promise<void> {
   await call('fs.writeFile', { path, data }, TIMEOUT_MS.fs)
 }
 
-// The extended fs surface (queue item 2.1). No main-world stream wrapping
+// The extended fs surface. No main-world stream wrapping
 // needed -- exactly fs.readFile/writeFile's own reasoning above -- so these
 // four are wired the same way, reaching `call()` directly rather than
 // through the executeInMainWorld dance net.connect needs.
@@ -377,6 +377,7 @@ export function buildOrivonBridge (): MainWorldBridge {
     netConnectSecure: netConnectSecureBridge,
     netUdpBind: netUdpBindBridge,
     netListen: netListenBridge,
+    netListenSecure: netListenSecureBridge,
     netLookup: netLookupBridge,
     useRequest: useRequestBridge,
     useCall: useCallBridge,

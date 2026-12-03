@@ -54,6 +54,6 @@ the same bundle has; a build that ships new files is unjudged until a provider j
 names no integration. The build writes the identifier beside the browser's code (`shipped-integrations/builtin-web3.json`, see
 [`../../../main/shipped-bundle/`](../../../main/shipped-bundle/)). The revocation list names the row as it names any row: by its declaration or its origin.
 
-**The build runs the page against the scheme file before it pins it.** `scripts/builtin-web3-bundle.ts` runs the bundled script's
+**The build runs the page against the scheme file before it pins it.** `scripts/build/bundles/builtin-web3-bundle.ts` runs the bundled script's
 `PROTOCOL_0_1` through the offline vectors of `src/standards/schemes/web3.json`, the same vectors an installed row for `web3` is held to at
 install, and fails the build when one differs.

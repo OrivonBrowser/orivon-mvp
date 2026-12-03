@@ -3,7 +3,7 @@
 // and a call that passes it an argument changes nothing. A plan that the person accepts with Go ahead, edit automatically in Plan moves the agent in the
 // same press, and the page reads the new mode after it. The profile holds exactly what the browser's own seam set, so nothing the page did added to it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-mode-member.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-mode-member.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

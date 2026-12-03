@@ -30,7 +30,7 @@ import type {
 // `npm run typecheck`, not a silent gap. That manifest is then run through
 // the real parser -- the same one fetch/bundle.ts and serve.ts call -- so a
 // rejection here is the actual failure mode, not a description of it.
-// scripts/check-manifest-parity.mjs is the complementary, always-on CI
+// scripts/guards/manifest-parity.mjs is the complementary, always-on CI
 // guard; this file is the belt to that check's suspenders (or the reverse).
 
 type Full<T> = Required<T>
@@ -73,6 +73,7 @@ const KITCHEN_SINK: FullManifest = {
   consentGranularity: 'per-capability',
   crossOriginIsolated: true,
   domain: 'kitchen-sink.example.com',
+  otherDomains: ['kitchen-sink.example.org', 'kitchen-sink.example.net'],
   integrations: [{ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html', hosting: 'page', onTheFly: true, background: true, panel: 'panel.html', uses: [{ code: 'BTC_0_1', optional: true, why: 'Show a balance.' }] }],
   package: { summary: 'Every field', description: 'Every member of the block.\nTwo lines.', picture: 'banner.png', gui: 'gui.html', homepage: 'https://kitchen-sink.example/' },
   standards: ['BTC_NET_0_1'],

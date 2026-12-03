@@ -6,7 +6,7 @@
 // spec asserts it, so a build that closes it fails here and the row changes with it. The same page under `disable_non_proxied_udp`, the policy
 // pages of a routed website have, looks nothing up and sends no UDP.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-path-webrtc.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-path-webrtc.test.ts
 import { createSocket } from 'node:dgram'
 import type { Socket } from 'node:dgram'
 import { mkdtempSync, rmSync } from 'node:fs'

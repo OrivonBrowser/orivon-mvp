@@ -3,7 +3,7 @@
 // tile, since its integrations name no mark), and the search finding its integrations by the package's title. The site is the fixture of
 // test/apps/integrations/fixture-protocol/, with a search engine, a `package` block and a picture laid over its manifest.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-play-index-package.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-play-index-package.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { pngOf } from '../apps/integrations/icon-site/site.mjs'

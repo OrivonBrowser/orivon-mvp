@@ -1,10 +1,10 @@
-// Shared plumbing for scripts/smoke.mjs: launch config, waiting/polling,
+// Shared plumbing for scripts/qa/smoke.mjs: launch config, waiting/polling,
 // and reading the chrome view's own rendered state. Split out 2026-08-28
 // (code-guidelines.md Rule 2) when the chrome restyle's bookmark
 // scenarios would have pushed smoke.mjs past its 800-line test-file
 // ceiling -- this is helpers, smoke.mjs is scenarios.
 //
-// Read scripts/smoke.mjs's header before changing anything here: the
+// Read scripts/qa/smoke.mjs's header before changing anything here: the
 // three rules it states (report, don't just exit; never wait for a
 // condition already true; absence cannot be polled for) are why several
 // of these functions are shaped the way they are.
@@ -160,7 +160,7 @@ export const delay = (ms) => new Promise((r) => setTimeout(r, ms))
  * counts: a predicate that answers a page or an object never ends the wait,
  * and the call answers `false`, so poll for a value with a loop of your own.
  *
- * Read scripts/smoke.mjs's header rule 2 before using this. It is the right
+ * Read scripts/qa/smoke.mjs's header rule 2 before using this. It is the right
  * tool for "the app should reach state X", and the wrong tool for "the app
  * should stay in state X" or "X should not happen".
  */
@@ -190,7 +190,7 @@ export async function waitFor (predicate, timeoutMs = WAIT_TIMEOUT_MS) {
  * consulted inside the `catch` block, so a call that never settles at all
  * (an execution-context race that doesn't resolve either way, rather than
  * throwing) was never bounded by it -- silently contradicting this file's
- * own "it reports, it does not just exit" rule (scripts/smoke.mjs's
+ * own "it reports, it does not just exit" rule (scripts/qa/smoke.mjs's
  * header). Racing the evaluate itself against the deadline is what
  * actually enforces it.
  *
@@ -204,7 +204,7 @@ export async function waitFor (predicate, timeoutMs = WAIT_TIMEOUT_MS) {
  * call as unattributable, correctly. Only a literal `<script>` PRESENT IN
  * THE SERVED HTML -- parser-inserted, the same as the page's own -- is
  * attributed to the document's URL (`extension-stack-probe.json`'s own
- * `mainWorld` entries; scripts/smoke.mjs's `/orivon-probe` fixture route is
+ * `mainWorld` entries; scripts/qa/smoke.mjs's `/orivon-probe` fixture route is
  * the worked example): the calling code has to be literal HTML a real
  * server serves, which only the caller's own fixture can supply.
  */

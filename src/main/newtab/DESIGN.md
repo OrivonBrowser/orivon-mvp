@@ -74,7 +74,7 @@ and `place`, `move` and `remove` refuse a call whose page has left the origin th
 when the tab's main frame commits a new document, when the tab is destroyed, and when no window holds it.
 
 **Orivon's own new tab places widgets through the same host, as the tab that asked.** It is no integration and holds no grant, so it
-asks over its own channel ([`../ipc/newtab-ipc.ts`](../ipc/newtab-ipc.ts), which checks the sender is the new tab's own top frame on every
+asks over its own channel ([`newtab-ipc.ts`](newtab-ipc.ts), which checks the sender is the new tab's own top frame on every
 call) and `newtab-widgets.ts` answers with the same checks `WIDGETS_0_1` makes: a widget the list shows, a rectangle that is one, room for
 what the widget needs. The owner of a placement is the web contents the call came from and never a value the page sends. The page can
 move a widget past the one beside it in the list and remove one, and cannot name any other row of the registry. The list is cut at

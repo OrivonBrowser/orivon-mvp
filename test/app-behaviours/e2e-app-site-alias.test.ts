@@ -2,7 +2,7 @@
 // the real shell: the loopback origin is registered as an app through the developer-only grant, and the page's own
 // script compares the two objects and calls the same members through each.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-site-alias.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-site-alias.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { appManifest, grantApp, pageCall, startAppServer } from './app-behaviour-support.js'

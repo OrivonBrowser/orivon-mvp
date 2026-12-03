@@ -153,7 +153,7 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
    * of a request is the one its connection arrived on. A tunnel with no port here has no listener. 0 is a port the system chooses, which a test asks the running host for.
    */
   readonly routePorts?: Readonly<Partial<Record<TunnelRoute, number>>>
-  /** Undefined when the light client does not run: every `.eth` name then fails closed. */
+  /** Undefined when the light client does not run: every `.eth` and `.og` name then fails closed. */
   readonly lightClient: LightClientConfig | undefined
   /** Why it does not run, in words for the error page. */
   readonly lightClientOff?: string
@@ -249,7 +249,7 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
    * a client that leaves by the front. Absent: they follow the tunnel.
    */
   readonly ethereumOutside?: boolean
-  /** Test builds only: `.eth` names mapped to content with no light client: a contenthash, or an object of the name's records. */
+  /** Test builds only: `.eth` and `.og` names mapped to content with no light client: a contenthash, or an object of the name's records. */
   readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
   /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: a record that names a web server may name one on this computer. */
   readonly recordUrlsOnLoopback?: true

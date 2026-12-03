@@ -4,7 +4,7 @@
 // closes. Unknown routes show the accounts, an address never fills a phrase in, and a private window shows the wallet
 // only when the person allowed it there. No word of a phrase reaches the log or the report.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-page.test.ts
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -52,7 +52,7 @@ async function openWallet (app: ElectronApplication, chrome: Page, path = '/'): 
 interface Held { id: string, label: string, backedUp: boolean, persisted: boolean }
 const accountsOf = async (app: ElectronApplication): Promise<Held[]> => await app.evaluate(() => {
   const hook = (globalThis as unknown as { __orivonDevWallet?: { accounts: () => unknown[] } }).__orivonDevWallet
-  if (hook === undefined) throw new Error('the wallet hook is not in this build -- run node scripts/build-e2e.mjs')
+  if (hook === undefined) throw new Error('the wallet hook is not in this build -- run node scripts/build/build-e2e.mjs')
   return hook.accounts()
 }) as Held[]
 const outcomeOf = async (app: ElectronApplication): Promise<{ kind: string } | undefined> =>

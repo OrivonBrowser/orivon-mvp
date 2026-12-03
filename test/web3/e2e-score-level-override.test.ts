@@ -13,7 +13,7 @@
 // Hermetic: everything it touches is loopback.
 //
 // RUN THIS WITH: npm run test:e2e, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-score-level-override.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-score-level-override.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { AddressInfo, Server } from 'node:net'

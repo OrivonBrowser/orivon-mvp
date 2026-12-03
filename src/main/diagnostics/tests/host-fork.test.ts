@@ -137,7 +137,7 @@ describe('the forks in src/main', () => {
 
   it('are few enough that every host at its allowance, and what it says of the rest, fill under a third of the ring in a minute', () => {
     const read = (path: string): string => readFileSync(join(root, path), 'utf8')
-    // A probe of a test build forks one host that prints nothing and is compiled out of every other build (`scripts/check-dev-grant-absent.mjs`), so it takes no share of the ring a person's report carries.
+    // A probe of a test build forks one host that prints nothing and is compiled out of every other build (`scripts/guards/dev-grant-absent.mjs`), so it takes no share of the ring a person's report carries.
     const testBuildOnly = ['verifier/name-router-test-seam.ts']
     const own = sources.filter((path) => path !== 'verifier/local-node-launch.ts' && path !== 'diagnostics/host-fork.ts' && !testBuildOnly.includes(path) && /\bhostForker\(\{/.test(read(path)))
     // One fork call serves every kind of local node: each kind is a subsystem of its own.

@@ -75,10 +75,6 @@ wallet could compute differently.
 typed-data signature leaves as r, s and 27 or 28, the form every wallet library reads; a transaction leaves serialised and
 signed. `finish` checks that the signature recovers to the address the request was prepared for.
 
-**viem serialises; nothing that signs imports it.** The signer process holds a seed, so its import graph is kept small:
-`sign-payloads/eth*.ts` use `@noble/*` and each other. `eth-crypto.ts` runs in the main process and uses viem's
-`serializeTransaction` for the unsigned and the signed form, which the vectors cross-check against a second implementation.
-
 **An unlimited approval is one at or above 2^128.** No ordinary token's supply reaches that many units, and an allowance that large
 is the same as none for the person, so a site cannot dodge the flag by asking for `2^256 - 1` less one: `type(int256).max` and
 `2^200` read as "no limit". A false positive errs toward the warning. Permit2's amounts are 160 bits and use the same threshold.
@@ -130,6 +126,6 @@ slippage a swap allows is not in the calldata and is not claimed: it is the inpu
 
 **The vectors are frozen and say where each came from.** A row that names a specification, documentation page or test file
 holds the value published there. A row that names viem was computed once by viem and is recomputed by
-[`scripts/vectors/eth-vectors.mjs`](../../../scripts/vectors/eth-vectors.mjs), which imports nothing but `node:*` and the
+[`scripts/guards/vectors/eth-vectors.mjs`](../../../scripts/guards/vectors/eth-vectors.mjs), which imports nothing but `node:*` and the
 Keccak of its folder. `conformance.ts` signs the module's vectors with the key of the Keccak-256 of the text "cow", which the
 libraries publish for this purpose, and answers the chain and nothing else; a Crypto that needs more fails its vector.

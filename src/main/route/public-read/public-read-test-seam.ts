@@ -5,7 +5,7 @@
 // is told this computer's address, as a name that leads there would be, for a run whose resolver rules cannot say so (a rule that rewrites the port has no address to give
 // the lookup). A spec may also open the road through a proxy on this computer, which is refused otherwise. A loopback or private address written out is refused as ever.
 // The state is set through `../../dev/dev-web-fetch.ts`, the one hook a spec reaches. Gated on the same compiled-in flag as ../../dev/dev-grant.ts, so an ordinary build
-// carries none of it (scripts/check-dev-grant-absent.mjs looks for `__orivonDevWebFetch`).
+// carries none of it (scripts/guards/dev-grant-absent.mjs looks for `__orivonDevWebFetch`).
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true

@@ -3,7 +3,7 @@
 // the page adds and pins in that site's own space only, and holds the handle to the groups the person allowed. The fixture
 // advertises add and pin, serves blocks by content id, and a public gateway fixture beside it must never be asked.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
 import * as raw from 'multiformats/codecs/raw'

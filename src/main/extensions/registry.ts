@@ -16,6 +16,8 @@ export type ExtensionSource =
   | { readonly kind: 'store', readonly storeId: string }
   /** A `.crx` a Web3site carries: `hash` is the SHA-256 its declaration pins, which the file was checked against. */
   | { readonly kind: 'site', readonly origin: string, readonly declarationId: string, readonly crxPath: string, readonly hash: string }
+  /** Shipped unpacked with Orivon and loaded from there: `folder` names it under the default profile's `extensions/`. */
+  | { readonly kind: 'bundled', readonly folder: string }
 
 /**
  * Who updates this extension, tracked separately from `source` (a `file`
@@ -113,6 +115,9 @@ export function describeUpdater (entry: InstalledExtension): string {
   if (entry.source.kind === 'unpacked') {
     return `No automatic updates. Reload it from ${entry.source.from} to pick up changes.`
   }
+  if (entry.source.kind === 'bundled') {
+    return 'Comes with Orivon and is updated with it.'
+  }
   if (entry.source.kind === 'file' && entry.source.fileName.toLowerCase().endsWith('.zip')) {
     return 'No automatic updates. A newer .zip with the same key updates it in place; ' +
       'a .zip with no key, or a different key, installs as a separate extension.'
@@ -121,6 +126,9 @@ export function describeUpdater (entry: InstalledExtension): string {
 }
 
 // --- serialisation, strict on the way back in ---
+
+/** A bundled extension's folder name as the default profile's list gives it: one plain path segment. The entry's `path` is what loads. */
+export const BUNDLED_FOLDER = /^[\w-][\w.-]*$/
 
 function parseSource (raw: unknown): ExtensionSource | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined
@@ -143,6 +151,10 @@ function parseSource (raw: unknown): ExtensionSource | undefined {
     const crxPath = ownProperty(raw, 'crxPath', isString)
     const hash = ownProperty(raw, 'hash', isString)
     return origin === undefined || declarationId === undefined || crxPath === undefined || hash === undefined ? undefined : { kind, origin, declarationId, crxPath, hash }
+  }
+  if (kind === 'bundled') {
+    const folder = ownProperty(raw, 'folder', isString)
+    return folder === undefined || !BUNDLED_FOLDER.test(folder) ? undefined : { kind, folder }
   }
   return undefined
 }

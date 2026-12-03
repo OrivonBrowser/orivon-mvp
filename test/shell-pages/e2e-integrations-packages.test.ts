@@ -2,7 +2,7 @@
 // grid with a chip for each type, a chip keeps the packages that hold that type, Info of IPFS lists its integrations by type each linking to its own page and
 // offers Open GUI, a valid name nothing holds says it is not installed and a bad one lands on the index, and the section's search finds the list and a package.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-packages.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-packages.test.ts
 import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { backLink, openIntegrations } from '../support/integrations-page-support.js'
@@ -75,7 +75,7 @@ it('groups what the browser ships by the job it does: the search engines, the Bi
     const page = await openIntegrations(app, chrome, '/packages')
     await card(page, 'orivon.ipfs').waitFor()
     const shipped = await page.locator('.pwo-grid .pwo-cap').evaluateAll((cards) => cards.flatMap((each) => each.getAttribute('data-package') ?? []).filter((name) => name.startsWith('orivon.') && !name.startsWith('orivon.model-')))
-    expect(shipped).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
+    expect(shipped).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.og', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
     expect(await card(page, 'orivon.components').locator('.pwo-cname').textContent()).toBe('Orivon Components')
     expect(await card(page, 'orivon.components').getByRole('link', { name: /^Open GUI/ }).count()).toBe(0)
     expect(await card(page, 'orivon.extensions').getByRole('link', { name: 'Open GUI of Default Extensions' }).getAttribute('href')).toBe('orivon://integrations/GUI/orivon.extensions')

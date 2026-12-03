@@ -5,7 +5,7 @@
 // to it, with a dotless control in each run to show the log sees the requests and the resolver answers. Every session's answer for the root-dot
 // spelling is the listener that carries the others, never `DIRECT`, whatever carries the traffic.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-live-namespace-root-dot-names.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-live-namespace-root-dot-names.test.ts
 import { createServer as createHttpServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

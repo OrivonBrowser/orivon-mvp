@@ -7,7 +7,7 @@
 // switched off in the first question leaves its tools out, so a model that asks for one anyway reaches nothing. After every refusal nothing was announced,
 // uploaded or signed.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-refusals.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-refusals.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { confirmGone } from '../support/confirm-support.js'

@@ -33,6 +33,7 @@
 //      enforce this than a code review that has to remember it.
 
 import type { OrivonErrorCode } from './errors.js'
+import type { AcceptedHandshake } from './secure-listen.js'
 
 /**
  * Every request that expects a reply. `timeoutMs` is REQUIRED -- see rule 2
@@ -343,18 +344,13 @@ export interface SendFailedMessage {
 }
 
 // THE TCPSERVER ACCEPT DIRECTION (A114, d-0028). TcpServer.connections
-// needs to hand the renderer a FRESH port per accepted socket, nested
-// inside the SERVER's own port -- no existing delivery mechanism covered
-// that (A114's own survey: CONTROL_CHANNEL's reply carries no
-// transferable, PORT_CHANNEL's deliverPort only answers a request it did
-// not receive here, and this file's own closed BrokerToRendererMessage
-// union had no "here is a new handle and its port" member before this
-// one). This is that member -- the owner's chosen shape over the
-// alternative named alongside it in A114, a second PORT_CHANNEL round trip
-// per accepted connection, because that alternative leaves an accepted
-// peer sitting in the broker with no renderer end for a full round trip,
-// which under seeding load reads as peers that connect and immediately
-// drop.
+// hands the renderer a FRESH port per accepted socket, nested inside the
+// SERVER's own port, and no existing delivery mechanism covered that:
+// CONTROL_CHANNEL's reply carries no transferable, PORT_CHANNEL's
+// deliverPort only answers a request. This member is that shape, chosen over
+// a second round trip per accepted connection, which would leave a peer in
+// the broker with no renderer end and read, under seeding load, as peers
+// that connect and immediately drop.
 
 /**
  * A new inbound connection was accepted on a `TcpServer`, flowing broker ->
@@ -394,6 +390,12 @@ export interface AcceptedMessage {
   readonly localAddress: string
   readonly localPort: number
   readonly port: MessagePort
+  /**
+   * Present only on a connection a `listenSecure` listener accepted: what its
+   * handshake established, captured when it completed. The bytes on `port`
+   * are already plaintext, as for every accepted socket.
+   */
+  readonly handshake?: AcceptedHandshake
 }
 
 /** Every message the broker ever sends on a socket's dedicated port. */

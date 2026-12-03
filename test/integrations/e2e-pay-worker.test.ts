@@ -4,7 +4,7 @@
 // An app's forked child runs in a hidden page that is no tab: its payment is answered `unavailable` at once, with no question, no sheet and
 // no click borrowed from the app's tab.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-worker.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-worker.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Page } from 'playwright'

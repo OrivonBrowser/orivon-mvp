@@ -1,5 +1,5 @@
 // What a build leaves in the browser's own code, read back where it is needed. The main build replaces one name in a carrying file with JSON text
-// (`scripts/embed-bundle-plugin.ts`) and only that file can spell the name, so each carrying file hands over a function that reads it. A run that never went
+// (`scripts/build/bundles/embed-bundle-plugin.ts`) and only that file can spell the name, so each carrying file hands over a function that reads it. A run that never went
 // through that build has no such name: the read fails, and the payload is absent in the way the caller says.
 import type { EmbeddedBundle } from './assemble.js'
 

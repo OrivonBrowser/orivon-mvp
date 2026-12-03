@@ -637,12 +637,12 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
     vi.doUnmock('electron')
   })
 
-  it('A BUNDLE THAT FAILS VERIFICATION AT STARTUP IS NOT SERVED AT ALL -- no deny-all handler, nothing hydrated or registered, so the next visit can reinstall it', async () => {
+  it('A BUNDLE WHOSE MANIFEST FAILS VERIFICATION AT STARTUP IS NOT SERVED AT ALL -- no deny-all handler, nothing hydrated or registered, so the next visit can reinstall it', async () => {
     const origin = 'https://never-served-before.example'
     const userData = await mkdtemp(join(tmpdir(), 'orivon-restart-tampered-'))
     const storage = nodeLoaderStorage(userData)
     await pinRealOrigin(storage, origin)
-    await storage.writeAsset(origin, '/index.html', utf8('tampered'))
+    await storage.writeAsset(origin, '/.well-known/orivon.json', utf8(manifestJson({ name: 'Another App' })))
     const broker = createBroker(baseDeps({ ledgerStorage: memoryLedgerStorage() }))
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
@@ -660,16 +660,16 @@ describe('restorePinnedServing across a restart -- A158, resolved for every dire
     vi.doUnmock('electron')
   })
 
-  it('DOES NOT WIDEN AN ORIGIN WHOSE PIN FAILS RE-VERIFICATION -- a tampered bundle gets nothing hydrated and stays denied', async () => {
+  it('DOES NOT WIDEN AN ORIGIN WHOSE MANIFEST FAILS VERIFICATION -- a tampered manifest gets nothing hydrated and stays denied', async () => {
     const userData = await mkdtemp(join(tmpdir(), 'orivon-restart-csp-'))
     const storage = nodeLoaderStorage(userData)
     const { broker } = await restartedWithAPersistedGrant(
       storage, { net: { tcp: { connect: GRANTED_PATTERNS } } }, 'tcp.connect', GRANTED_PATTERNS
     )
     // Tampered AFTER pinning, but BEFORE the restart's restorePinnedServing
-    // call -- verifyPinnedTree must refuse this bundle, and nothing may be
+    // call -- the manifest is no longer the pinned leaf, and nothing may be
     // hydrated from a manifest this codebase never proved unchanged.
-    await storage.writeAsset(ORIGIN, '/index.html', utf8('tampered'))
+    await storage.writeAsset(ORIGIN, '/.well-known/orivon.json', utf8(manifestJson({ capabilities: { net: { tcp: { connect: ['evil.example:443'] } } } })))
 
     const session = fakeSession()
     vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))

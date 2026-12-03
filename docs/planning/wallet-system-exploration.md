@@ -63,7 +63,7 @@ listed as TODO. Module identifiers are reverse-DNS-like (`mnemonic.crypto.orivon
 list as three of the eight kinds of App, alongside Network apps that give sites access to a
 network (Bitcoin, Tor, an IPFS node).
 
-**The owner's earlier private notes** (indexed in `docs/inventory.md`; `<early-notes>`) add the
+**The owner's earlier private notes** (`<early-notes>`; `docs/README.md` section Prior material) add the
 product position the public page does not state: a wallet with no setup and no password, ready
 at first launch, with extra setup offered only when real money is involved; a focus on holding
 stablecoins rather than on cryptocurrencies as such; one wallet per browser that a site connects
@@ -942,4 +942,4 @@ Each has a recommendation; the plan proceeds on it unless the owner says otherwi
 `package.json` and the installed `viem` and `@a16z/helios` packages. `orivon-ports`: every
 `apps/<id>/README.md` and `bridge/`, `docs/*-recon.md`, `docs/port-candidates.md`, and the
 pinned upstream sources with `node_modules` excluded. `<prior-mvp>`'s wallet UI, for look only.
-`<early-notes>`: the private planning documents `docs/inventory.md` indexes.
+`<early-notes>`: the owner's private planning documents (`docs/README.md` section Prior material).

@@ -4,7 +4,7 @@
 // behalf with `for await`, items in order and then the final value. The router falls back to the second model before the first item and never
 // after, and a Web3site that asks for the code is offered `respond` under a daily budget.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-llm-code.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-llm-code.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, answeringWith, waitQuestion } from '../support/question-support.js'

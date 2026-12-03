@@ -6,7 +6,7 @@
 // The surface that refuses every call when `contextBridge.executeInMainWorld` is missing (`src/preload/surface/orivon.ts`)
 // is not here: no switch makes a real launch lose that function, so `src/preload/surface/tests/orivon-fallback.test.ts`
 // is its proof.
-// Needs the e2e build: node scripts/build-e2e.mjs
+// Needs the e2e build: node scripts/build/build-e2e.mjs
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'

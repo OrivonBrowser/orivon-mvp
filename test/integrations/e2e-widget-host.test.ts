@@ -7,7 +7,7 @@
 // question that adds a widget from a site's popover is e2e-widget-add.test.ts. Compositing cannot be seen under xvfb, so the
 // spec reads the window's children in stacking order and their bounds. The site is the fixture of test/apps/integrations/widget-fixture/.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-widget-host.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-widget-host.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

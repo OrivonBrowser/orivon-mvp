@@ -7,7 +7,7 @@
 // Opt-in: the spec skips, with the reason on the console, where Docker or /dev/uhid is missing; ORIVON_REQUIRE_SPECULOS=1 turns that into a failure.
 // The seed's phrase is published with Speculos: nothing here is ever sent a coin.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ledger-account.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ledger-account.test.ts
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { recoverAddress, serializeTransaction } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'

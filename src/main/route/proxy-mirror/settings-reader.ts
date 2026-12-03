@@ -19,12 +19,12 @@ export interface SettingsReader {
   readonly discover: WpadSource
 }
 
-/** The reader for a computer running `platform` with `env`, or for the proxy the start names, which no setting of the computer's outranks. */
-export function settingsReader (platform: string, env: Readonly<Record<string, string | undefined>>, start: SystemProxyConfig | undefined): SettingsReader {
+/** The reader for a computer running `platform` with `env`, or for the proxy the start names, which no setting of the computer's outranks. `early` is the computer's read already started (`early-read.ts`), which the first pass then awaits. */
+export function settingsReader (platform: string, env: Readonly<Record<string, string | undefined>>, start: SystemProxyConfig | undefined, early?: () => Promise<SystemSettings>): SettingsReader {
   if (start !== undefined) {
     const settings = settingsOfStart(start)
     return { source: 'start', read: async () => settings, discover: wpadSource(platform) }
   }
   const source = sourceOf(platform, env)
-  return { source, discover: wpadSource(platform), read: source === 'gnome' ? readGnomeSettings : source === 'kde' ? readKdeSettings : source === 'windows' ? readWindowsSettings : source === 'macos' ? readMacosSettings : environmentReader(env) }
+  return { source, discover: wpadSource(platform), read: early ?? (source === 'gnome' ? readGnomeSettings : source === 'kde' ? readKdeSettings : source === 'windows' ? readWindowsSettings : source === 'macos' ? readMacosSettings : environmentReader(env)) }
 }

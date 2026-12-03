@@ -4,7 +4,7 @@
 // which is an answer; a name the resolver cannot read, a namespace nothing serves and a coin no account is checked for are refused as `resolve` refuses them. The report counts
 // how the lookups ended and says nothing of the name or the account.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-names-pay-to-eth.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-names-pay-to-eth.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

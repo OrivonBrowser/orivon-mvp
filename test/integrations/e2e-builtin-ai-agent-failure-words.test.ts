@@ -3,7 +3,7 @@
 // calls to the AI model the browser held back, because its page asked faster than the browser lets a page, says so and that trying again can work, never the budget.
 // The bug report counts the failed tasks by how each ended, the budget apart from every other limit, and says nothing of what was asked.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-failure-words.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-failure-words.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { describeFailure } from '../../src/builtin-agent/answer.js'

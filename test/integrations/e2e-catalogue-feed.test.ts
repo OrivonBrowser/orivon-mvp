@@ -5,7 +5,7 @@
 // the entry's site; and a Health card's 'Find one' lists the same entries. The offering site, the entries' sites and the feed
 // are served by the fixture gateway, and the scores by the rig's provider.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-catalogue-feed.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-catalogue-feed.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

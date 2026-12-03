@@ -1,6 +1,6 @@
 // Test builds only: reads and writes the browser storage of a site's origin through the hidden storage document, so
 // an end-to-end run can prove that document reaches what the site's own tab wrote. Gated on the compiled-in flag of
-// the developer grant, so an ordinary build carries none of it: scripts/check-dev-grant-absent.mjs looks for the
+// the developer grant, so an ordinary build carries none of it: scripts/guards/dev-grant-absent.mjs looks for the
 // global below in the output.
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'

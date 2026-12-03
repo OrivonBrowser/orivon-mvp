@@ -77,11 +77,6 @@ exemption holds only for a temporary folder that is neither a filesystem root no
 system folder (`TMPDIR=/var` opens nothing), and it never reaches a private session or the
 temporary folder itself, which the rules before it refuse.
 
-**`bind(0)` returns ranges, not a yes.** Port 0 asks the OS to pick, and a bare yes would let it
-pick outside what the person read ("ports 6881-6889"). Returning the granted ranges means the
-caller binds inside them by the shape of the result, as `ConnectAllowed.addresses` does for
-connect. Provisional: A88.
-
 **[`derive-p256.ts`](derive-p256.ts): why secp256k1 is not served here.** WebCrypto has no
 secp256k1, and hand-rolling variable-time scalar multiplication over the secret behind every
 identity is unacceptable. A pure-JS curve library breaks no rule, but it belongs in `src/wallet/nostr/`,
@@ -172,7 +167,7 @@ grant (`app.grants()`) and can replay it through `connect`.
 Why `https.connect` is not in that union: `OUTBOUND_CAPABILITIES`'s doc in
 [`../capabilities/net.ts`](../capabilities/net.ts). The refusal stays a uniform `'denied'`
 ([`handle-contracts.md`](../../../docs/architecture/handle-contracts.md) section How much failure detail
-an app receives); `src/shim/net/dns.ts`'s `describeLookupDenial` names it for a ported app from
+an app receives); `describeLookupDenial` in `@orivon/shim`'s [`src/shim/net/dns.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/net/dns.ts) names it for a ported app from
 the app's own grants.
 
 **[`paths.ts`](paths.ts)'s confinement verdict is platform-independent.** CI runs on Linux only,

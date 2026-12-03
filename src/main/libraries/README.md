@@ -18,7 +18,7 @@ it and its size) and the facts the page's `libraries` and `removeLibrary` comman
 
 `builtin-sqlite.ts` is the SQLite library Orivon ships: the pinned id, version and hash of the engine's `sqlite3.wasm`, and the
 registry row that says this build ships it. The hash is the one the shim's bundler plugin states in a port's declaration
-(`shimAssets()` in [`src/shim/bundler/`](../../shim/bundler/README.md)), and its test fails when the engine package changes, so a new
+(`shimAssets()` of `@orivon/shim`, in [`src/shim/bundler/`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/bundler/README.md)), and its test fails when the engine package changes, so a new
 engine release is a decision about every port's declaration and never a silent one.
 
 **What it depends on.** [`src/integrations/`](../../integrations/) (`library-ref.ts`, the reference that names a copy, and the type of a registry row),
@@ -134,7 +134,3 @@ place. A tool outside Orivon that edits one of these files in place would change
 only after its bytes hash to the hash the site declared; a copy found under a hash is served only after the site that
 asks for it has shown, from its own pin, that it ships the same bytes. At a load, a site cannot declare a hash it does not
 carry to find out what this computer holds, and the load takes no longer when the copy is absent.
-
-**A private session reads and writes none of it.** Without a store in the context the loader serves every declared
-module from the site's own file and the install runner keeps nothing, so a private window leaves no trace in the
-profile's libraries and learns nothing of them.

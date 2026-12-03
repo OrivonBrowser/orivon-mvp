@@ -111,11 +111,10 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
     // and must stay that way. describeCapabilitySet's own mergeInboundRows
     // is where the combined case lives, for the `.network` pair only.
     case 'fs':
-      // AR-04: `fs.userSelected` and a folder picker are unbuilt (queue item
-      // 4.3). What a grant actually gives today is an app-private directory
-      // the broker roots and confines -- say that, not a mechanism ("a
-      // folder you choose") that does not exist and creates a specific
-      // false expectation.
+      // AR-04: what an `fs` grant gives is an app-private directory the
+      // broker roots and confines -- say that, not a mechanism ("a folder
+      // you choose") it does not give, which creates a specific false
+      // expectation.
       return { warning: false, message: 'Store files in a private folder for this site on this device' }
     case 'id':
       return { warning: false, message: 'Create a digital identity for you to use with this site' }

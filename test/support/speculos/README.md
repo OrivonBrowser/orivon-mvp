@@ -40,8 +40,8 @@ reason in its name, never silently; `ORIVON_REQUIRE_SPECULOS=1` turns that skip 
 Run a spec through `heavy`, which runs Docker one run at a time:
 
 ```
-node scripts/build-e2e.mjs
-HEAVY_WAIT_S=3600 ~/.claude/orivon-fleet/bin/heavy node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ledger-account.test.ts test/support/speculos
+node scripts/build/build-e2e.mjs
+HEAVY_WAIT_S=3600 ~/.claude/orivon-fleet/bin/heavy node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ledger-account.test.ts test/support/speculos
 ```
 
 ## Settings

@@ -19,7 +19,7 @@
 // Linux only: its computer's setting is GNOME's keyfile (the other systems' settings are the system's own, which `web3/system-proxy-support.ts` changes for
 // specs of their own).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web2-replacement.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web2-replacement.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

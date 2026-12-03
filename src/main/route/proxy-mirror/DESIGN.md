@@ -1,6 +1,30 @@
-# Design notes: proxy-mirror
+# `src/main/route/proxy-mirror/`: why it has this shape
 
-Why the code here has its shape. Read it only when changing one of these decisions; [README.md](README.md) is the map.
+Read only when changing a decision here; [`README.md`](README.md) is the map.
+
+**The first read starts before the browser is ready, and the first pass takes it.** A read waits on a program (or a file) and needs no
+session, so the route subsystem starts it in its `beforeReady` hook (`early-read.ts`), while Chromium initialises, and the first pass
+awaits that read where it would have started one. A pass that comes while it is in flight waits for it (the 3 seconds of
+`READ_TIMEOUT_MS` run from its start), one that comes after it ended finds it done, and every later read, the second attempt of a pass
+included, starts its own. Which reader runs, its time limit and what a failed or slow read comes to are the same as for a read made after
+ready: the settings source is a function of the platform and the environment alone. A window held to a tunnel (read from the command line,
+since the launch context does not exist yet) starts none, as it reads none later. A first pass may therefore act on settings a few
+seconds old; a copy that disagrees with Chromium's own answer is read again at once, as in any pass.
+
+What the early read saves is the read itself (about 20 to 30 ms on Windows and macOS runners, where three `reg.exe` or one `scutil` run
+before the first check), not the first pass: on a first start the pass waits some 500 ms for Chromium's own first answer about a proxy
+(the question `sample` asks the session that follows the system), which arrives at about the same time since the process began whether
+it is asked at the end of `afterReady` or in `afterWindow`, and takes 25 to 35 ms at the next start. Starting the pass earlier did not
+shorten the hook (measured on a Windows runner).
+
+**Windows reads three keys, not one recursive query.** `reg query <key> /s` would cover the Internet Settings key and its `Connections`
+subkey in one process, but it printed 235 lines over 36 keys on a clean runner and took 150 to 165 ms where the three queries together
+take 21 to 32 ms, run side by side; the machine policy is another hive and needs its own query anyway; and the output is unbounded
+(the zone lists of a managed computer), where a read that prints over a megabyte is a read that failed.
+
+**An unchanged read does nothing.** The settings and Chromium's two base answers are compared with the last pass; only a difference, or a
+state that is not settled (`unreadable`, `disagrees`), runs the check again. The 2-second question is asked in process of the session
+that only follows the system: it costs no process and no network for fixed rules.
 
 **[`wpad-candidates.ts`](wpad-candidates.ts)'s devolution stops before a public suffix, and a search never asks for `wpad` under one.** Chromium resolves the one label `wpad` and lets the operating system add its search domains, deliberately without devolution of its own: a domain registry that is out of date would make `wpad.co.uk` a host that anyone can register. Windows does add parents, so a search that mirrors it walks a primary suffix down to two labels, and an Azure machine's suffix (`<id>.jx.internal.cloudapp.net`) would end at `wpad.cloudapp.net`. `cloudapp.net` is a private entry of the public suffix list, so any Azure customer can register a cloud service named `wpad` and serve a script the search would fetch. `devolved` therefore tests each parent with `tldts` (`getPublicSuffix` with private domains allowed) and stops at the first that is its own public suffix; `internal.cloudapp.net` and `example.com` are registrable names with an owner, and stay. The domain the computer names is never tested: it is what the system itself asks for, and it is what a search with no devolution uses. The list is the one the build ships, so a suffix added since is not known and the test can only narrow the search, never widen it past the two-label floor. Other defences hold regardless (the search runs only where Chromium already found a script or a proxy, and a fetched script is applied only when it answers as Chromium's own session does), so this keeps a name nobody should be able to register out of the addresses fetched, and is not the only barrier. *Provisional:* how far Windows' own DNS client devolves a primary suffix is not measured, so the two-label floor is the build's own choice; what settles it is a Windows computer with a `wpad` host registered under a parent, watched on the wire.
 

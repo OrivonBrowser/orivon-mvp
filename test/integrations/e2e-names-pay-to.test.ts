@@ -5,7 +5,7 @@
 // never by the name or the account. With two resolvers of one ending, the first decides where a name is paid even when it cannot answer: a first resolver the person turned off is skipped
 // and the second answers, but once Orivon turns it off from its revocation list a site's payTo ends unavailable and the second is never asked, while a name lookup still reaches the second.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-names-pay-to.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-names-pay-to.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'

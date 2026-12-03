@@ -10,7 +10,7 @@
 // refuses it: a tab ends in the tunnel's refusal. A session on a tunnel of its own sends it to that tunnel's front, which refuses it too. The
 // shell's own `resolveHost` is not probed: it is a host-resolution call that no proxy, script or front sees, and Orivon makes none for such a name.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-root-dot-names.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-root-dot-names.test.ts
 import { createServer as createHttpServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'

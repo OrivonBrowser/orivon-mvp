@@ -5,7 +5,7 @@
 // Only pinned files are answered: a folder with no pinned index.html and a file on disk that is not pinned stay 404.
 //
 // RUN THIS WITH: npm run test:e2e, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-served-folder-index.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-served-folder-index.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
@@ -83,7 +83,7 @@ it('[app:installed-site-folder-answers-with-its-index] [app:installed-single-pag
       for (const [origin, name, files] of [[MULTI, 'served-folder-index-e2e', MULTI_FILES], [SINGLE, 'served-folder-index-spa-e2e', SINGLE_FILES]] as const) {
         const served = await serveApp(app, origin, manifestOf(name), null, files)
         check(`the fixture at ${origin} is pinned and registered for serving (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)`, served.granted && served.registered, JSON.stringify(served))
-        if (!served.registered) throw new Error('dev hooks missing -- was this built via scripts/build-e2e.mjs?')
+        if (!served.registered) throw new Error('dev hooks missing -- was this built via scripts/build/build-e2e.mjs?')
       }
       // On disk under the site's own folder and not pinned: nothing may answer for it.
       const userDataDir = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))

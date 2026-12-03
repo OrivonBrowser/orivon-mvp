@@ -3,7 +3,7 @@
 // pins is the one the site served, block included, so the description of the package is there for the pages that show it. A site whose `id`
 // is no package name (a title) is added as before. The sites are the fixture of test/apps/integrations/fixture-protocol/ with the block laid over its manifest.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-package-manifest.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-package-manifest.test.ts
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

@@ -191,7 +191,14 @@ export const LIMITS = {
    * and the number a routed read already waits on an idle connection; a run of
    * real streams (a long download behind a slow tunnel) would settle it.
    */
-  fetchBodyIdleMs: 300_000
+  fetchBodyIdleMs: 300_000,
+  /**
+   * The longest a client may take to finish the handshake on a `listenSecure`
+   * listener before the broker resets the connection, so a client that never
+   * finishes cannot hold a place (ADR-0120). PROVISIONAL: AI-chosen, awaiting
+   * owner confirmation -- `docs/decisions/decision-log.md`.
+   */
+  secureHandshakeMs: 10_000
 } as const
 
 export type Limits = typeof LIMITS

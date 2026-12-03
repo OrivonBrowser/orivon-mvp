@@ -1,7 +1,7 @@
 // Lets an end-to-end spec read what announcing did and which answers the person gave, from Node code already in the process (Playwright's
 // `evaluate()`): the counts a report states live in the announcer, which is not reachable from a page. Never wired to a page, an IPC channel or a
 // preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
-// scripts/check-dev-grant-absent.mjs looks for `__orivonDevAnnouncer`.
+// scripts/guards/dev-grant-absent.mjs looks for `__orivonDevAnnouncer`.
 import type { Announcer } from '../announce/announcer.js'
 import type { AnnounceStats } from '../announce/stats.js'
 

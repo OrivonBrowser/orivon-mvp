@@ -6,7 +6,7 @@
 // socket ends the component, and the Worker that replaces it has no sockets. The same component declared as a logic integration is
 // refused at install and leaves nothing behind. Calls are made by the test build's seam, standing in for the browser's channel.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-egress.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-egress.test.ts
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import type { AddressInfo, Server } from 'node:net'

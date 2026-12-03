@@ -9,7 +9,7 @@
 // the app then asks its element to load as a document. Neither the document nor any of the three is looked up, the element's `loadURL()` rejects and the shown page stays where it
 // was, and the proxy is asked for nothing.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-embed-found-domain.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-embed-found-domain.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'

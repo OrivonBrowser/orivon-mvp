@@ -3,7 +3,7 @@
 // starts on the copy of the list the profile kept. The browser asks a list served on this computer (the test build's address for
 // it, asked every second), so the spec swaps the list between two of its fetches.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-revocation.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-revocation.test.ts
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

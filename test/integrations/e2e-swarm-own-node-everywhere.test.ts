@@ -4,7 +4,7 @@
 // connects, and the same page reaches another server on the same hosts, so the refusal is the gate's and not the system's. The browser's own requests
 // to the node, which leave from the main process and not from a page, still answer.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-own-node-everywhere.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-own-node-everywhere.test.ts
 import { createServer, request as httpRequest } from 'node:http'
 import type { Server } from 'node:http'
 import { afterAll, beforeAll, expect, it } from 'vitest'

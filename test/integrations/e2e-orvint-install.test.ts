@@ -2,7 +2,7 @@
 // may take it: a site that offers a protocol for it, or declares it as a link scheme, is turned away before anyone is asked, whatever else
 // it declares, and leaves nothing behind. The sites are the fixtures of test/apps/integrations/fixture-protocol/ and fixture-link-scheme/.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-orvint-install.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-orvint-install.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { fixtureLinkSchemeSiteFiles } from '../apps/integrations/fixture-link-scheme/site.mjs'

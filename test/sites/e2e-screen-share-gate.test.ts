@@ -181,7 +181,7 @@ it('shares a tab as a browser surface, ends when the tab is not captured any mor
 
     // A tab in the background of the window cannot be captured (Chromium answers AbortError), and the failed share
     // leaves nothing running. Chromium on macOS serves such a capture instead; the picker offers only showing tabs
-    // (src/main/display-capture/README.md), so this chooser picking one directly is not something a person can do,
+    // (src/main/display-capture/DESIGN.md), so this chooser picking one directly is not something a person can do,
     // and there the share is accepted live and stopped.
     await useChooser(app, { kind: 'tab', url: origins.b })
     await run(view, "window.share('background', { video: true })")

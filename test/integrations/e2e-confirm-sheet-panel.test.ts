@@ -2,7 +2,7 @@
 // panel's view lies over the sheet's, a click in it never reaches the sheet's page, a key typed in it never moves the sheet's focus to
 // Confirm, the keyboard stays with the sheet until the panel is clicked, and the panel follows the sheet when the window is resized.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-sheet-panel.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-sheet-panel.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { askConfirm, confirmResults, pressDisplayKey, waitConfirm } from '../support/confirm-support.js'

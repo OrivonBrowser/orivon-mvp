@@ -4,7 +4,7 @@
 // in the log without an address. The light client is on and a test build asks no beacon server, so the fail-closed rule is the one that is exercised: it starts
 // from a checkpoint it was just given and from no other.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-gnosis-net.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-gnosis-net.test.ts
 import { createServer } from 'node:net'
 import type { Server } from 'node:net'
 import { readFile } from 'node:fs/promises'
@@ -27,7 +27,7 @@ const ADDRESS = '0xe91d153e0b41518a2ce8dd3d7944fa863463a97d'
 const HASH = `0x${'ab'.repeat(32)}`
 const NO_CHECKPOINT = 'no recent Gnosis Chain checkpoint could be fetched'
 /**
- * The pinned files of the light client, when the run has them (fetched into `resources/gnosis-light-client` by `node scripts/fetch-local-nodes.mjs`, or the
+ * The pinned files of the light client, when the run has them (fetched into `resources/gnosis-light-client` by `node scripts/build/fetch-local-nodes.mjs`, or the
  * folder `ORIVON_GNOSIS_LIGHT_CLIENT_DIR` names): then the client starts, asks main for a checkpoint, is given none and fails closed. A run without them is told
  * so, in words that name the file, and starts nothing. Either way nothing is asked of a server.
  */

@@ -36,7 +36,7 @@ packaged build and in a Linux contributor's Electron binary.
   scheme and restore nothing when the shown entry is one, since a copy may sit in a session with no handler; a tab woken from memory saving gets the same, its blank view having no dashboard bridge.
 - **The shell session refuses `file:`.** `protocol.handle('file', ...)` on `persist:orivon-shell` answers 404.
 - **The fuse is off in a package and in a Linux checkout.** `electron-builder.yml` sets `grantFileProtocolExtraPrivileges: false`.
-  `scripts/install-electron.mjs` turns it off in `node_modules/electron/dist` at install on Linux, with no opt-out other
+  `scripts/build/install-electron.mjs` turns it off in `node_modules/electron/dist` at install on Linux, with no opt-out other
   than skipping the binary download, by writing a new file and renaming it over the binary, never writing in
   place. `src/main/local-files/file-fuse.ts` reads the running binary's fuse, memoised, so a feature that needs
   local files can ask whether it is off.

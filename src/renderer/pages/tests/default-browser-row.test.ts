@@ -3,7 +3,7 @@ import { linuxCommand, unavailableWords } from '../settings/sections/default-bro
 
 describe('the Default browser row\'s words', () => {
   it('tells a run from source on Linux how to become settable, and elsewhere to install Orivon', () => {
-    expect(unavailableWords('source', 'linux')).toContain('node scripts/launch-from-source.mjs install')
+    expect(unavailableWords('source', 'linux')).toContain('node scripts/run/launch-from-source.mjs install')
     expect(unavailableWords('source', 'darwin')).toBe('Not available while Orivon runs from its source folder. Install Orivon to set it.')
     expect(unavailableWords('appimage', 'linux')).toContain('Install the .deb package')
     expect(unavailableWords(undefined, 'linux')).toBe('Not available here.')

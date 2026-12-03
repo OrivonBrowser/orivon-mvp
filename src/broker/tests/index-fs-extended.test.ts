@@ -4,13 +4,12 @@ import { APP, baseDeps, manifestWith, stubFs } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
 import type { Broker } from '../broker-contracts.js'
 
-// orivon.fs's extended surface (queue item 2.1): mkdir, readdir, stat, rm,
+// orivon.fs's extended surface: mkdir, readdir, stat, rm,
 // rename. Its own file rather than more of index.test.ts, matching
 // index-listen.test.ts/index-udp.test.ts's own precedent for a capability
 // that outgrew the original suite.
 //
-// THE POINT OF THIS FILE, restated from the queue item's own exit
-// criterion: confinement is proven PER CALL, not assumed from readFile's
+// THE POINT OF THIS FILE: confinement is proven PER CALL, not assumed from readFile's
 // coverage. Every describe block below that exercises a NEW entry point
 // includes its own traversal-denial test, run against the exact
 // createFsCapability() code path (via createBroker), not a copy of
@@ -224,7 +223,7 @@ describe('fs.rename -- BOTH paths are confined, not only the source', () => {
     expect(error.platformCode).toBeUndefined()
   })
 
-  // THE test the queue item's own exit criterion names by requirement: a
+  // THE test this surface cannot ship without: a
   // confinement check on `from` alone, with `to` unchecked, is how
   // orivon.fs.rename becomes an arbitrary-write primitive -- a legitimate
   // file inside the app's own root, renamed to a path outside it entirely.

@@ -18,6 +18,7 @@ import type { Manifest } from '../../contracts/index.js'
 import type { DdocDeclaration } from '../ddoc-declaration.js'
 import { entryCanonicalPath } from '../fetch/bundle.js'
 import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_CHECKED, LOADED_UNDER_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, SERVICE_WORKER_HEADER } from '../fetch/content-root.js'
+import type { PageReads } from '../fetch/page-reads.js'
 import { leafOf } from '../leaf-hash.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import type { ReleaseReachSlot, ReserveReachSlot } from '../reach/guard.js'
@@ -85,6 +86,8 @@ export interface LiveServeDeps extends LiveVersion {
    * a page cannot set itself. Unset, no request is marked.
    */
   readonly takePageLoad?: ((url: string) => boolean) | undefined
+  /** Told of every `fetchVerified` read, so a download kept beside the app knows when its pages have gone quiet. */
+  readonly pageReads?: PageReads | undefined
   readonly grantedConnectPatterns?: GrantedConnectPatterns | undefined
   readonly grantedSecurePatterns?: GrantedSecurePatterns | undefined
   readonly grantedMediaSources?: GrantedMediaSources | undefined
@@ -96,7 +99,7 @@ export interface LiveServeDeps extends LiveVersion {
 }
 
 /** What a caller hands over to have an origin served live: the rest of `LiveServeDeps` is the shell's. */
-export type LiveBundle = Pick<LiveServeDeps, 'origin' | 'manifest' | 'declaration' | 'content' | 'fetchNetwork' | 'onBadData' | 'fresh' | 'adopt' | 'onServed'>
+export type LiveBundle = Pick<LiveServeDeps, 'origin' | 'manifest' | 'declaration' | 'content' | 'fetchNetwork' | 'onBadData' | 'fresh' | 'adopt' | 'onServed' | 'pageReads'>
 
 /** What a caller says it wants to hear of an app served live. */
 export type LiveHooks = Pick<LiveServeDeps, 'onBadData' | 'fresh' | 'adopt' | 'onServed'>
@@ -352,7 +355,9 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
         ? await passedOn(deps.fetchNetwork, request, path, {}, false, started, async () => await serve(request, true))
         : await checkedHere(deps.fetchNetwork, request, path, expected)
     }
-    if (deps.fetchVerified === undefined) return denyResponse('this app has nowhere to be served from')
+    const { fetchVerified, pageReads } = deps
+    if (fetchVerified === undefined) return denyResponse('this app has nowhere to be served from')
+    const readVerified: FetchUpstream = pageReads === undefined ? fetchVerified : async (url, init) => await pageReads.during(async () => await fetchVerified(url, init))
     const headers: Record<string, string> = {}
     if (started.content !== undefined) headers[CONTENT_ROOT_HEADER] = started.content
     if (expected !== undefined) headers[EXPECT_LEAF_HEADER] = expected
@@ -361,7 +366,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     if (asked) headers[NAVIGATION_HEADER] = NAVIGATION_SECRET
     // The verifier refuses a worker's script from a mount nothing checked, but sees this read and not the browser's request, so it is told what the browser asked for.
     if (request.headers.get(SERVICE_WORKER_HEADER) === 'script') headers[SERVICE_WORKER_HEADER] = 'script'
-    return await passedOn(deps.fetchVerified, request, path, headers, true, started, async () => again ? failedLoad() : await serve(request, true, asked))
+    return await passedOn(readVerified, request, path, headers, true, started, async () => again ? failedLoad() : await serve(request, true, asked))
   }
 
   return async (request) => {

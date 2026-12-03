@@ -7,7 +7,7 @@ import type { PackageInfo } from '../../contracts/index.js'
 import { bundlePath, compact, httpsUrl, optionalText, present } from './integration-values.js'
 import { describeValue, isRecord, reject } from './manifest.js'
 
-/** The parity guard (scripts/check-manifest-parity.mjs) reads this list against `PackageInfo`. */
+/** The parity guard (scripts/guards/manifest-parity.mjs) reads this list against `PackageInfo`. */
 const PACKAGE_INFO_KEYS = ['summary', 'description', 'picture', 'gui', 'homepage']
 
 export interface PackageRead {

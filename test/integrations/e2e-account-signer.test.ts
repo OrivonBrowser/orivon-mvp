@@ -1,8 +1,8 @@
 // The account signer as a real utility process: it answers over its parent port, is sealed, holds no socket of the network
-// kind, and a request it drops is bounded by the sender's own timer. Needs `node scripts/build-e2e.mjs` (the process is
+// kind, and a request it drops is bounded by the sender's own timer. Needs `node scripts/build/build-e2e.mjs` (the process is
 // out/main/account-signer-host.js).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-signer.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-signer.test.ts
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { mnemonicToEntropy } from '@scure/bip39'
@@ -69,7 +69,7 @@ async function ask (message: Record<string, unknown>, ms: number): Promise<{ rep
 describe('the account signer process', () => {
   it('answers get-key over its port, is sealed, holds no network socket, and refuses what it was not unlocked for', async () => {
     const host = resolve('out/main/account-signer-host.js')
-    expect(existsSync(host), 'run `node scripts/build-e2e.mjs` first').toBe(true)
+    expect(existsSync(host), 'run `node scripts/build/build-e2e.mjs` first').toBe(true)
     const pid = await fork(host)
     expect(pid).toBeGreaterThan(0)
 

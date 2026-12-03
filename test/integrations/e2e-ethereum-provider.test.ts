@@ -3,7 +3,7 @@
 // asks the ordinary code question, a signature draws the confirm sheet, and a transaction reaches the execution server once. The Account holds the
 // published BIP-39 test phrase, and the chain is a JSON-RPC fixture.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-provider.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-provider.test.ts
 import { recoverMessageAddress, recoverTransactionAddress } from 'viem'
 import type { Hex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'

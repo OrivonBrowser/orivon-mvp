@@ -2,6 +2,7 @@ import { connect as netConnect, createServer, type Server, type Socket } from 'n
 import { createBroker } from '../../index.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { dialTcp, listenTcp, nodeFs, resolveHost, resolveLookup } from '../node-adapters.js'
+import { listenSecureTcp } from '../tls-listen-adapter.js'
 
 // nodeFs's own suite (the BrokerFs real-filesystem adapter) moved to
 // ./node-fs-adapter.test.ts, paired with ../node-fs-adapter.ts's own split
@@ -311,9 +312,9 @@ describe('listenTcp against a real TCP client', () => {
   // program that listens twice on a single-port grant -- once ephemeral,
   // once naming that same port -- collides with itself. `platformCode`
   // pins the genuine EADDRINUSE `../socket-streams.ts`'s WASI-facing
-  // counterpart (`../../../shim/wasi-p2/addresses.ts`'s socketErrorCode)
+  // counterpart (`@orivon/shim/wasi-p2/addresses.ts`'s socketErrorCode)
   // maps to `address-in-use`, already proven by
-  // `shim/wasi-p2/tests/sockets.test.ts`'s own listen-failure case.
+  // `@orivon/shim`'s `wasi-p2/tests/sockets.test.ts`'s own listen-failure case.
   it('an ephemeral listen and an explicit one on a single-port grant collide with the real EADDRINUSE', async () => {
     const range = [{ lo: 30021, hi: 30021 }]
     const ephemeral = await listenTcp(range, neverAborts(), 'network')
@@ -325,8 +326,8 @@ describe('listenTcp against a real TCP client', () => {
 })
 
 describe('net.listen end to end: a real accepted connection, a real denial, a real revocation cascade', () => {
-  // The lane's own exit criterion (unattended-build-queue.md item 2.4), pinned
-  // against REAL sockets rather than stubs: an inbound connection is accepted
+  // What net.listen promises, pinned against REAL sockets rather than stubs:
+  // an inbound connection is accepted
   // under a grant, refused without one, and revoking the grant tears down
   // both the listening server and every socket it had already accepted.
 
@@ -338,6 +339,7 @@ describe('net.listen end to end: a real accepted connection, a real denial, a re
       dialSecure: async () => { throw new Error('not used by this test') },
       bind: async () => { throw new Error('not used by this test') },
       listen: listenTcp,
+      listenSecure: listenSecureTcp,
       resolve: async () => [],
       resolveLookup: async () => [],
       proxyConfigured: async () => false,

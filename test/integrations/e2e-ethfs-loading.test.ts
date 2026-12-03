@@ -9,7 +9,7 @@
 //     EthFS row as the source that sent data that failed its check;
 //   - an address no file is stored at is "Nothing here".
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethfs-loading.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethfs-loading.test.ts
 import { bytesToHex, toHex } from 'viem'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'

@@ -4,7 +4,7 @@
 // is the move's and not the rig's, the gateway is never asked for the content, and no earlier answer is kept: nothing needs a restart.
 // ("Nothing here" for a name no row answers belongs to a resolver above Orivon: e2e-name-resolver-live.)
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-engine-first-names.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-engine-first-names.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'

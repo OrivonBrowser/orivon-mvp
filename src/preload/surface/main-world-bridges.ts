@@ -20,7 +20,7 @@
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { StreamSource } from './main-world-code-stream.js'
 import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
-import type { BindScope, CapabilityRequest, SecureConnectOptions } from '../../contracts/index.js'
+import type { AcceptedHandshake, BindScope, CapabilityRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { MarkResult } from '../../contracts/mark.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
@@ -230,8 +230,8 @@ export interface MainWorldSocketBridge {
   readonly close: () => Promise<void>
   readonly setNoDelay: (on: boolean) => Promise<void>
   readonly setKeepAlive: (on: boolean, initialDelayMs?: number) => Promise<void>
-  /** A `net.connectSecure` socket's handshake facts, plain data from the broker's reply; absent on every other socket. */
-  readonly tls?: SecureHandshake
+  /** A `net.connectSecure` socket's handshake facts, or a `net.listenSecure` connection's (which also carry `servername`): plain data from the broker, absent on every other socket. */
+  readonly tls?: SecureHandshake | AcceptedHandshake
 }
 
 /**
@@ -266,7 +266,7 @@ export interface MainWorldBridge {
    * crossed intact instead.
    */
   fsSync: (op: string, args: unknown[]) => ResponseEnvelope<unknown>
-  // The extended fs surface (queue item 2.1) -- no main-world stream
+  // The extended fs surface -- no main-world stream
   // wrapping needed, exactly like fsReadFile/fsWriteFile above, so these
   // four are plain proxied closures too.
   fsMkdir: (path: string, opts?: { recursive?: boolean }) => Promise<void>
@@ -317,6 +317,8 @@ export interface MainWorldBridge {
   payRequest: (request: PaymentRequest) => Promise<MainWorldPayBridge>
   /** `orivon.fetch`: opens a read. `onAbandon` registers the page's withdrawal (its `AbortSignal` cannot cross), which sends `net.cancel` for the pending open. */
   fetchOpen: (payload: MainWorldFetchPayload, onAbandon?: (listener: () => void) => void) => Promise<MainWorldFetchBridge>
+  /** net.listenSecure's own closure -- resolves to netListen's bridge shape, each connection's bridge carrying its `tls`. The options, key material included, cross once, here, and the broker validates them. */
+  netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   /** `net.lookup` (d-0030) -- plain data, not a bridge: no per-socket state to wrap, unlike every other `net*` entry above. */
   netLookup: (opts: { hostname: string }) => Promise<readonly LookupAddress[]>
 }

@@ -4,7 +4,7 @@
 // reaches that endpoint once and mainnet's never; switched off again, the answers stop. A page names no network, so the reads are asked of the
 // verifier as the wallet will ask them: through the test build's `ethRpc` hook.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-net-testnets.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-net-testnets.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
@@ -45,7 +45,7 @@ afterAll(async () => {
 async function ask (network: EthNetwork, method: string, params: readonly unknown[]): Promise<EthRpcReply> {
   return await app.evaluate(async (_electron, request) => {
     const seam = (globalThis as { __orivonDevEthFixtures?: { ethRpc?: (network: string, method: string, params: readonly unknown[]) => Promise<unknown> } }).__orivonDevEthFixtures
-    if (seam?.ethRpc === undefined) throw new Error('globalThis.__orivonDevEthFixtures.ethRpc is missing: run this against the e2e build (node scripts/build-e2e.mjs)')
+    if (seam?.ethRpc === undefined) throw new Error('globalThis.__orivonDevEthFixtures.ethRpc is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)')
     return await seam.ethRpc(request.network, request.method, request.params)
   }, { network, method, params }) as EthRpcReply
 }

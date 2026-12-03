@@ -122,7 +122,7 @@ The rest is plain TypeScript over `node:fs` and runs under plain vitest; `integr
 [`src/protocols/resolution/load-order.ts`](../../protocols/resolution/load-order.ts) (the sources of the load order, under Loading in Integrations) with [`record-type-words.ts`](../../protocols/resolution/record-type-words.ts) beside it (the name of a record type), and [`src/protocols/builtin.ts`](../../protocols/builtin.ts) (the address a content identifier is served at), and [`src/protocols/ipfs/names.ts`](../../protocols/ipfs/names.ts) (`publisher-reader.ts` reads an `ipns://` host as a key or a DNS name, and a DNSLink value as the key it names). It reads the
 types of the nodes, the light client and Nym from [`../verifier/`](../verifier/), [`../route/`](../route/) and
 [`../../protocols/local-node/`](../../protocols/local-node/), and nothing else of them; the built-in Account's row and its health type from [`../wallet/`](../wallet/) (`builtins.ts`, `wallet-health.ts`). An install tests a Crypto and an Address list through the wallet's proxy, so `wallet-code-checks.ts` also reads `../wallet/integration-crypto.ts` and `integration-address-list.ts`, and `../wallet/account-key-pins.ts` for whether an Account changed a key, and, from [`src/wallet/`](../../wallet/), the `eth` and `nostr` conformance and Cryptos, `key-list.ts`, `compatibility.ts`, `address-list.ts` and `sign-payloads/by-code.ts`; nothing else of it. The install plan reads the types of
-[`src/loader/`](../../loader/) (the first-visit read of a manifest), [`src/shim/wasi-p2/`](../../shim/wasi-p2/) (`jco-output.ts` only: the glue's checks), the modules and the risk table of [`src/standards/`](../../standards/),
+[`src/loader/`](../../loader/) (the first-visit read of a manifest), [`wasi-p2/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi-p2/) of `@orivon/shim` (`jco-output.ts` only: the glue's checks), the modules and the risk table of [`src/standards/`](../../standards/),
 and the type of the score lookup in [`../consent/score-softening.ts`](../consent/score-softening.ts) and of the providers in
 [`../standards/standard-router.ts`](../standards/standard-router.ts). An install also runs the loader (`fetchForInstall`, `installFetched`, over a store of its own),
 the live registry in [`../standards/live-registry.ts`](../standards/live-registry.ts), the decoder runner in [`../standards/`](../standards/) and the two doors of
@@ -222,10 +222,6 @@ row' is `providerOverrides` in the integration's record (`grants.json`), the fie
 the page writes no new store and a removal takes it with the record. The choices offered are the rows that provide the code
 and are on, the integration's own left out; the first is always 'the browser's choice', which stores nothing, so a later change
 to the order of providers still reaches it. A change made in a private window lasts until that window closes and is never written.
-
-**The badge is read from one predicate.** The page says 'Verified implementation' only when `isVerifiedImplementation` accepts
-the record the install left (every vector that ran passed and at least one expected a value); a run that passed only refusals
-shows its count without the badge, and a record without a run says 'Not checked'.
 
 **A row that mirrors something else is read through, never written.** The tunnel is chosen in Settings
 (`network.route.kind`), and that stays its one writer. The row of uBlock Origin is the extension's: its switch on the Integrations page is made

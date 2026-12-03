@@ -4,7 +4,7 @@
 
 On Linux, `npm install` (the `postinstall` hook) and `npm run install:electron` turn `grantFileProtocolExtraPrivileges`
 off and `enableCookieEncryption` on in `node_modules/electron/dist/electron`, as `electron-builder.yml` sets them for a
-package (`CHECKOUT_FUSES` in `scripts/install-electron.mjs`; a unit test fails when the two disagree). Cookie encryption
+package (`CHECKOUT_FUSES` in `scripts/build/install-electron.mjs`; a unit test fails when the two disagree). Cookie encryption
 is one-way per profile: a binary without the fuse reads none of the cookies an encrypting binary wrote and deletes them,
 signing the person out of every site. A run from source has a profile of its own (`<appData>/orivon-source`, ADR-0057),
 which the fuse keeps readable when it moves between a checkout and a package.

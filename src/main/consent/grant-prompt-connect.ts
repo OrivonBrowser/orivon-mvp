@@ -23,7 +23,7 @@ import { classifyAddress, isPublicUnicast, type AddressClass } from '../../broke
 
 /**
  * One already-granted capability's plain-language summary -- exported for
- * the permissions list (queue item 4.4, `../permissions.ts`), which renders
+ * the permissions list (`../permissions/permissions.ts`), which renders
  * one row per live `Grant` and needs exactly this fact, not a whole request
  * dialog's title/detail. `describeGrantRequest` (grant-prompt-render.ts) is
  * this function plus the claim/explanation framing a REQUEST prompt needs,

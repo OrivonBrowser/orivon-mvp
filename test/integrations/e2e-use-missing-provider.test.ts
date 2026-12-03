@@ -3,7 +3,7 @@
 // the code, offers to look in Explore (a new tab searching for the code) or to leave it, and ends when Cancel is pressed or the
 // page leaves. BTC_NET_0_1 and BTC_PRICE_0_1 are modules this browser describes; the built-in nodes that answer them are switched off first, so nothing provides them.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-missing-provider.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-missing-provider.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

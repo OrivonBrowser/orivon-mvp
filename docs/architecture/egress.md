@@ -13,8 +13,7 @@ without `node:`; a type-only import does not count), the `socks` package or the 
 (`src/broker/adapters/`), calls Electron's `net.request` or `net.fetch`, a session's `fetch`, any `setProxy`, or
 `globalThis.fetch`; calls the global `fetch` without declaring one of its own, or falls back to it; or constructs a
 `WebSocket`, `EventSource` or `XMLHttpRequest`. Code that runs in a page or a worker (`src/renderer/`,
-`src/preload/`, `src/shim/`) is not scanned for `fetch`, since its `fetch` is the page's own and rides the page's
-session. A row may not name a file that is gone or that the scan no longer matches.
+`src/preload/`) is not scanned for `fetch`, since its `fetch` is the page's own and rides the page's session. A row may not name a file that is gone or that the scan no longer matches.
 
 **The last column** says one of these:
 
@@ -52,6 +51,8 @@ tab set to the proxy or to the tunnel integration offers no private window, whic
 | `src/broker/adapters/node-adapters.ts` | Any TCP host:port the broker's checks allow; the system resolver (`resolveHost` and `resolveLookup`, used by the local nodes and the broker's own tests) | An unrouted app's `orivon.net.connect` and `listen`; the local nodes | Not routed. A routed app never gets here: the broker uses the route's provider for it |
 | `src/main/privacy/chromium-resolver.ts` | Chromium's resolver (`net.resolveHost`), with the Secure DNS setting applied | The names an unrouted app's `orivon.net.connect`, `connectSecure`, `udp` and `lookup` resolve before the broker's checks and the dial | Not routed. A routed app resolves nothing here: the name goes to its route. A name under a domain found for a proxy is refused before Chromium is asked ([below](#domains-a-proxy-is-found-to-resolve)), so no resolver hears of it. |
 | `src/broker/adapters/tls-adapter.ts` | The same hosts, over TLS | An unrouted app's `orivon.net.connectSecure` | Not routed. A routed app reuses its handshake over the route's stream (`routed-secure.ts`) |
+| `src/broker/adapters/tls-listen-adapter.ts` | Nothing outbound: it serves TLS on the listener `node-adapters.ts` opens, on loopback or, for a `network` scope, every interface | An unrouted app's `orivon.net.listenSecure` | Not routed. A routed app listens on loopback only, and its clients are on this computer |
+| `src/broker/adapters/credential-probe.ts` | Nothing: it builds a TLS context from a bundle or an encrypted key on a worker thread to learn whether it opens in time, with no socket | An app's `orivon.net.connectSecure` or `orivon.net.listenSecure` that carries a PKCS#12 bundle or a passphrase-protected key | Never leaves this computer, so a route has nothing to carry |
 | `src/broker/adapters/udp-adapter.ts` | Any UDP host:port the checks allow | An unrouted app's `orivon.net.udp`; the local nodes' DNS datagrams | Not routed. A routed app's socket is loopback-only and its other datagrams go through the route |
 | `src/broker/capabilities/net-udp-route.ts` | Nothing: uses only `isIP` | A routed app's UDP socket decides which datagrams go through the route | Loopback |
 | `src/broker/route/deadline.ts` | Nothing: uses only a timeout constant | One deadline over opening a routed connection | Loopback |

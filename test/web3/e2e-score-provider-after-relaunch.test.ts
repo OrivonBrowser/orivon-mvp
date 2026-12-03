@@ -3,7 +3,7 @@
 // name, the shield of a page still names the provider as the name leads to now, never as the pinned copy has it. The provider's marks are a read about
 // no page, so the second test asks for them with the whole browser on a SOCKS5 tunnel, where Orivon's own requests leave by the tunnel's own fetch.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-score-provider-after-relaunch.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-score-provider-after-relaunch.test.ts
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Server } from 'node:http'

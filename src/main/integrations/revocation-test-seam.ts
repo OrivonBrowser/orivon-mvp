@@ -1,6 +1,6 @@
 // Test builds only: ORIVON_TEST_REVOCATIONS_URL names a revocation list served on this computer, so the e2e suite fetches the
 // list from a fixture and never from the real name. Gated on the compiled-in flag the developer grant uses, so an ordinary build
-// carries none of it: scripts/check-dev-grant-absent.mjs looks for the variable's name in the output.
+// carries none of it: scripts/guards/dev-grant-absent.mjs looks for the variable's name in the output.
 import { REVOCATION_ADDRESS } from './revocation-feed.js'
 import type { FeedSchedule } from './revocation-feed.js'
 

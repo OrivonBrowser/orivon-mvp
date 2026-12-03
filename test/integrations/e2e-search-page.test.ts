@@ -3,7 +3,7 @@
 // address is typed on the page, checked as it is typed, kept by Settings, and searched with by the address bar. A fixture on port 0
 // stands in for the engine; no real search engine is reached.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-search-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-search-page.test.ts
 import { writeFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'

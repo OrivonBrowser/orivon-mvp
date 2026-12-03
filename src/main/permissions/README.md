@@ -25,7 +25,9 @@ them; what it asks of the first visit (`AppEntry`) is injected by `../shell/wind
 browser chose for the site, today its tunnel (`SiteInfo.chosen`). A row of a metered group carries `CodeUseRow.budget`: the day's use against the daily budget in the words of the Settings rows (`../standards/budget-rows.ts`), read from the broker's holdings for the popup's own site by `site-use-budgets.ts`, which finds the holding by the module's code the row's code belongs to; a row switched off keeps none. The controller's `useBudget` changes it with the check Settings uses (`budgetChangeOf`) and the broker's `budgets.change`, for a group the site holds for good only: a group given only this time keeps nothing and has no box, and a budget of no limit is never set for a site (it is the built-in agent's alone). The request names no site; the popup's own is taken. The controller's `useSwitch` takes a group back with its switch,
 or gives it back for good (the switch is the answer to the question, so none is asked); a switch off a wallet code leaves the mark that keeps a Level 4 site from connecting again by itself, and `site-wallet-access.ts` is the controller's reach into the wallet: the address rows (`SiteInfo.wallet`), `chooseAddress` (a word and a list id, the origin and group taken here) and that mark. `site-uses.ts` also builds `SiteInfo.brings`: a `BringsRow` for each integration the site's manifest declares, `added` when the registry holds it (drawn Added, with an Open link to the card `integrationPathFor` names; one marked `onTheFly` carries its code and runs only on this site), read from the manifest the broker already has (never from the site); Add to browser goes to `ctx.integrationInstall` (`addIntegration`).
 
-The tunnels page also opens for a tab rather than a site (ADR-0104): for a new tab, and for every website in a tab, whether or not the tab carries a choice and the website an entry. `site-info-tab.ts` (pure) words the tunnel rows of "This tab" for the tab's own choice (and, while the tunnel settings cannot be read, for the one tunnel every website takes then), and for a website builds them from the website's facts with the tab's laid over them (`tabSiteTunnel`). `site-info-tab-controller.ts`, which the controller mounts, reads and moves that choice through the tab manager (`../shell/tab-tunnel-choice.ts`): `tabInfoFor`, `setTabTunnel` (a row sets the tab, and the website's entry too while "Always use for this site" is on) and `setSiteAlways` (saves what the rows show as the website's entry, or takes the entry away, with `../route/site-always.ts` deciding each step). The popup opened this way is bound to the tab, not to an origin: the website a command is about is read from the tab at the moment it arrives, and the popup's `shownOrigin` is only a check that it still shows that website, refused when it does not. It answers only the tunnel commands (`../ipc/site-info-tab-ipc.ts`). For a tab that shows a page of the shell (`TabTunnels.choiceOf`'s `internal`, read from the tab's record) `tabInfoFor` answers `SiteInfo.browserOnly`, the Browser-wide panel alone, and `setTabTunnel` and `setSiteAlways` refuse, so a popup page that sends one anyway changes nothing; `setTunnel` takes only a canonical web origin, so no entry is ever written for an `orivon://` one.
+The tunnels page also opens for a tab rather than a site (ADR-0104): for a new tab, and for every website in a tab, whether or not the tab carries a choice and the website an entry. `site-info-tab.ts` (pure) words the tunnel rows of "This tab" for the tab's own choice (and, while the tunnel settings cannot be read, for the one tunnel every website takes then), and for a website builds them from the website's facts with the tab's laid over them (`tabSiteTunnel`). `site-info-tab-controller.ts`, which the controller mounts, reads and moves that choice through the tab manager (`../shell/tab-tunnel-choice.ts`): `tabInfoFor`, `setTabTunnel` (a row sets the tab, and the website's entry too while "Always use for this site" is on) and `setSiteAlways` (saves what the rows show as the website's entry, or takes the entry away, with `../route/site-always.ts` deciding each step). The popup opened this way is bound to the tab, not to an origin: the website a command is about is read from the tab at the moment it arrives, and the popup's `shownOrigin` is only a check that it still shows that website, refused when it does not. It answers only the tunnel commands (`./site-info-tab-ipc.ts`), and the website of "Always use for this site" is read from the tab, never from a command field. For a tab that shows a page of the shell (`TabTunnels.choiceOf`'s `internal`, read from the tab's record) `tabInfoFor` answers `SiteInfo.browserOnly`, the Browser-wide panel alone, and `setTabTunnel` and `setSiteAlways` refuse, so a popup page that sends one anyway changes nothing; `setTunnel` takes only a canonical web origin, so no entry is ever written for an `orivon://` one.
+
+Each popup has its own command channel: `site-info-ipc.ts` serves the popup of a site, fixed to the one origin it was opened for, never a command field; `site-info-tab-ipc.ts` serves the same popup opened from the tunnel button of a new tab or of a website in a tab, fixed to that tab.
 
 Both popups have a second panel, Browser-wide. `site-info-browser.ts` (pure) builds `SiteInfo.browserTunnel` from the settings: the tunnel the whole browser is on (none, Nym, the person's proxy or the installed tunnel), the default one, whether the IPFS and Swarm nodes follow it, why a tunnel cannot be chosen, and the tabs that keep a choice of their own. Only the popups add it (`withBrowserTunnel`), not the toolbar's per-tab read. `site-info-browser-controller.ts`, which the controller mounts, reads the settings and adds it: its `setBrowserTunnel` saves the tunnel before it turns the browser-wide switch on, so the route never sees the old tunnel switched on, and `setNodesTunnel` saves whether the nodes follow it; both are refused while the settings cannot be read and in a window held to Nym, and the installed tunnel is refused while none is active. The settings are reached through the `BrowserTunnels` interface that `proxy-setup.ts` implements.
 
@@ -35,7 +37,7 @@ when the popup held it, and keys a toggle by the icon that asked, so the key and
 optional displayed Website level; at Level 4 their high-risk rows show softened
 ([`ADR-TBD`](../../../docs/decisions/ADR-TBD-four-risk-levels-and-softening-by-web3-score.md)).
 
-**Tied to Electron.** `site-info-panel.ts` and `popover-view.ts` import `electron` values;
+**Tied to Electron.** `site-info-panel.ts` and `popover-view.ts` import `electron` values, and the two `site-info*-ipc.ts` files its types;
 `site-info.ts` and `site-switches.ts` are pure. The loader's `electron/serve.ts` functions are
 injected by `../shell/window.ts`, never imported here.
 
@@ -55,23 +57,18 @@ types), [`../../loader/`](../../loader/) (`index.ts`, `manifest/manifest.ts`),
 (`site-uses.ts`, `site-info-controller.ts`: the registry and the provider table, read for the words and the provider of a row) and `budget-rows.ts` (`site-use-budgets.ts`: the budget rows and the check of a change, which Settings shares; `site-uses.ts`: the row type),
 `../consent/code-grant-facts.ts` (the title, icon and answering provider of a code, which the question and this page both draw),
 [`../wallet/connect-hook.ts`](../wallet/connect-hook.ts) and the types of `../wallet/site-wallet.ts` and `../wallet/site-choice.ts`, and `../../wallet/policy/connect-policy.ts`'s `isWalletConnectCode` (`site-wallet-access.ts` only: the address rows and their change),
-`../ipc/site-info-ipc.ts`, the top-level
+[`../install/`](../install/) (`dialog-caller.ts`; `app-updates.ts` types), [`../privacy/`](../privacy/) (`cookie-runner.ts`,
+`cookie-list.ts` types), [`../route/`](../route/) and [`../site-settings/`](../site-settings/), the top-level
 `channels.ts`/`registry.ts`, `node:fs/promises`, `node:path`.
 
 **What it must never import.** Nothing bypasses either controller. Every renderer surface that
 shows grants or switches reaches the broker only through `permissions.ts` or
-`site-info-controller.ts`.
+`site-info-controller.ts`. Of the broker, `site-info-ipc.ts` takes only `policy/origin.ts`'s origin functions: every
+capability decision it carries arrives already resolved through `SiteInfoController`.
 
 **Owner stream.** `shell`. Maintenance only.
 
 ## Design notes
-
-**A row switched off on the Uses page stays listed, off, until the popup closes, and that memory is the popup's.** A revoke removes the
-grant, so `broker.use.granted` no longer lists the row; `../ipc/site-info-ipc.ts` keeps the rows it switched off for this popup
-(`switchedOffUses` in `site-uses.ts`) and adds them back, off, to every `SiteInfo` it sends. The same memory is what lets the switch
-go back on: main accepts an on only for a row the person switched off in this popup, so a command cannot grant a code by name, and a
-new popup starts with none. A row the site was granted again meanwhile is the grant's, and the memory drops it. `siteInfoFor` reads
-the grants only for a site that holds some (`hasGrantsSync`), because `granted` would create state for every page the toolbar looks at.
 
 **An app's route switch lives on its card and its state in the popover.** `apps-domain.ts` lists each app's route state and
 what blocks turning it on (no proxy, no active tunnel integration, or the app's files are not held here), and `setRoute` turns it on only when

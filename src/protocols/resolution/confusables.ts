@@ -1,5 +1,5 @@
 // What a string draws as, by Unicode's own table of characters that look alike (UTS #39, the data of `confusables.json`,
-// written by scripts/gen-confusables.mjs), and the few lookalikes of a reserved word's characters that table does not name.
+// written by scripts/data/gen-confusables.mjs), and the few lookalikes of a reserved word's characters that table does not name.
 // Two strings with one skeleton can be told apart by no one at a glance. Pure.
 import table from './confusables.json'
 

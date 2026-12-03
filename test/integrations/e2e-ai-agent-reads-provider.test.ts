@@ -4,7 +4,7 @@
 // address and the node answers it; a reference the person wrote asks nothing, and so does one the node's own answer named; and the report counts the
 // questions and never says an address. A web address has no such stand-in: only the browser answers WEB_FETCH_0_1, and e2e-ai-agent-reads proves it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-reads-provider.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-reads-provider.test.ts
 import { createHash } from 'node:crypto'
 import { afterAll, expect, it } from 'vitest'
 import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'

@@ -5,7 +5,7 @@
 // their batch and the upload is read back, and a feed made and updated through it is signed by the key the browser holds. The browser's own node is not
 // asked for any of it, and a page cannot reach the person's node.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-own-node.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-own-node.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'

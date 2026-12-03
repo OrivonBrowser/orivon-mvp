@@ -5,7 +5,7 @@
 // server, as a static build of web3-score-manager is (docs/architecture/web3-score-provider.md); the pages are loopback origins
 // in developer mode, whose served DDOC tree gives them an identifier (src/main/dev/local-ddoc.ts).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-score-provider-marks.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-score-provider-marks.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'

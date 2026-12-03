@@ -42,7 +42,7 @@ export async function grantCode (app: ElectronApplication, origin: string, code:
     const hook = (globalThis as unknown as { __orivonDevGrantCode?: (origin: string, code: string, groups: readonly string[], budgets?: Readonly<Record<string, number>>) => readonly string[] }).__orivonDevGrantCode
     return typeof hook === 'function' ? hook(request.origin, request.code, request.groups, request.budgets) : null
   }, { origin, code, groups, budgets })
-  if (held === null) throw new Error('globalThis.__orivonDevGrantCode is missing: run this against the e2e build (node scripts/build-e2e.mjs)')
+  if (held === null) throw new Error('globalThis.__orivonDevGrantCode is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)')
   return held
 }
 

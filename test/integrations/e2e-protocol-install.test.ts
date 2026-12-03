@@ -4,7 +4,7 @@
 // scheme with it, and choosing it asks again. A site that declares a scheme no integration may serve (`https`) is turned away before anyone
 // is asked, and so is a page that answers where the tests have it refuse. The sites are the fixtures of test/apps/integrations/fixture-protocol/.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-install.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-install.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'

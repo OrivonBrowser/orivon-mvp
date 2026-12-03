@@ -6,7 +6,7 @@
 // link scheme the protocol serves is refused when a site offers it to apps. With the protocol removed the same text is a search,
 // and a tab on the scheme says that no integration serves it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-addresses.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-addresses.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'

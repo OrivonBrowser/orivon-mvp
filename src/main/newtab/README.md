@@ -1,11 +1,12 @@
-# `src/main/newtab/`: what a new tab opens, and what a profile chose about it
+# `src/main/newtab/`: what a new tab opens, what a profile chose about it, and the dashboard's channel to main
 
 **What lives here.** Orivon's own new tab and the dashboard a person may choose in its place.
 
 The new tab's own choices: `featured-state.ts` holds a profile's Featured choices as a plain value and the functions that change it: the app a
 profile was given first (the newcomer pin), the entries the person unpinned and the ones they hid. `featured-store.ts`
 keeps that value in `<userData>/new-tab.json` (memory only in a private session). The new tab reads and changes it
-through [`../ipc/newtab-ipc.ts`](../ipc/newtab-ipc.ts); the entries themselves and their order are data shipped with the
+through [`newtab-ipc.ts`](newtab-ipc.ts), its one command channel: the bookmarks that are web addresses, the Featured
+choices, the background picture, the update button, navigating the tab that asks, and its Widgets row (the list, placing, moving and removing a widget, answered by `newtab-widgets.ts`, and told to the dashboards that asked by `newtab-widget-watch.ts` when the person's widgets change); the entries themselves and their order are data shipped with the
 page, in [`../../renderer/newtab/featured/featured.json`](../../renderer/newtab/featured/featured.json).
 `background-image.ts` says what file may become the background picture (five formats, told by their leading bytes by the reader's `sniffImageType`, up to 20 MB);
 `background-store.ts` copies a chosen file into `<userData>/new-tab-background` and answers what the page draws given the
@@ -18,6 +19,12 @@ widgets: the pages of other Web3sites the person added, `WIDGETS_0_1`, through w
 asks to show them in its Widgets row.
 Orivon's new tab is the built-in dashboard and is always the answer when the person's own cannot be shown: its integration
 is failing, its page did not load, its session could not be made, it is not allowed in a private window, or it was removed.
+
+**The sender of a command is checked on every call.** `newtab-ipc.ts` serves every dashboard tab in every window, so it
+registers on `ipcMain` once per process and has no single webContents to compare against. It verifies
+`event.senderFrame` before doing anything, because a webContents' handlers hear every frame in it: the sender's own top
+frame, and a committed URL that is the dashboard's, since a `WebFrameMain` reference kept past a navigation Electron
+re-points elsewhere would otherwise still pass identity alone, and a dashboard tab is an ordinary tab that can leave.
 
 | File | What it is |
 |---|---|
@@ -35,10 +42,10 @@ is failing, its page did not load, its session could not be made, it is not allo
 | `newtab-widgets.ts` | `createNewTabWidgets`: what Orivon's own new tab asks about the widgets (`ctx.newTabWidgets`): the list in the person's order, `place`, `move` and `unplace` for the tab that asked, and moving or removing a widget; the list says (`orderHeld`) when a move would be refused because a file of the integrations cannot be used, so the page shows the move buttons off with the reason. Checks every field the page sends. No Electron |
 | `install-widgets.ts` | The shell installer that makes the host, adds the provider and publishes `ctx.newTabWidgets` once the window registry exists |
 | `dashboard-subsystem.ts` | Publishes `ctx.dashboard`: the service over this process's registry, and the sealed session of the chosen dashboard made ready before a tab asks. In a private window it gives the dashboard in use its list grant in memory; in every window it takes the grant from an origin when its dashboard stops being the one in use |
-| `newtab-widget-watch.ts` | `createWidgetWatch`: tells the new-tab pages that asked for the widgets when the person's widgets change (registered by `../ipc/newtab-ipc.ts`), and drops a page that has left the dashboard |
+| `newtab-widget-watch.ts` | `createWidgetWatch`: tells the new-tab pages that asked for the widgets when the person's widgets change (registered by `newtab-ipc.ts`), and drops a page that has left the dashboard |
 
 **Tied to Electron?** The featured and background files: no. They are plain JSON and one file under the profile folder, and would outlive a change of the engine; the file picker is opened by `../pages/start-internal-pages.ts`.
-The dashboard's files run under plain vitest but `dashboard-subsystem.ts`, `dashboard-sessions.ts`, `widget-host.ts`, `install-widgets.ts` and `newtab-widget-watch.ts`, which are tied to Electron. The session is
+The dashboard's files run under plain vitest but `dashboard-subsystem.ts`, `dashboard-sessions.ts`, `widget-host.ts`, `install-widgets.ts`, `newtab-widget-watch.ts` and `newtab-ipc.ts`, which are tied to Electron. The session is
 the sealed one an integration host runs in ([`../integration-host/`](../integration-host/)): it serves the files the person accepted
 for the site and nothing else, and reaches no network.
 
@@ -46,9 +53,9 @@ for the site and nothing else, and reaches no network.
 for the dashboard [`../../integrations/`](../../integrations/) (the registry model and its edits), [`../integrations/`](../integrations/)
 (the service, health, the bundle folder), [`../integration-host/`](../integration-host/) (`openSealedSession`, the partition key),
 [`../../broker/`](../../broker/) (the use plan and grant), [`../../standards/`](../../standards/) (the provider book) and
-[`../shell/question/`](../shell/question/) (the question's type), and, for `widget-host.ts` alone, [`../shell/`](../shell/) (the tab view factory, the one way a view is attached, the window registry, `tab-tunnel-facts.ts`'s `noteTabVisit`) and [`../route/tab-tunnel.ts`](../route/tab-tunnel.ts) (a type).
+[`../shell/question/`](../shell/question/) (the question's type), and, for `widget-host.ts` alone, [`../shell/`](../shell/) (the tab view factory, the one way a view is attached, the window registry, `tab-tunnel-facts.ts`'s `noteTabVisit`) and [`../route/tab-tunnel.ts`](../route/tab-tunnel.ts) (a type). `newtab-ipc.ts` also takes `electron` (`ipcMain`), [`../browsing/bookmarks.ts`](../browsing/bookmarks.ts), [`../shell/window-registry.ts`](../shell/window-registry.ts), [`../self-update/update-pill.ts`](../self-update/update-pill.ts) (types: the update button's source), `newtab-widgets.ts` (types only), `newtab-widget-watch.ts` and the top-level `channels.ts`.
 
-**What it must never import.** [`../shell/`](../shell/) as a value outside `widget-host.ts` (the tab factory reads this directory, never the other way), `electron` as a value outside `dashboard-subsystem.ts` and `dashboard-sessions.ts` (the other files name its types only), [`../../renderer/`](../../renderer/).
+**What it must never import.** [`../shell/`](../shell/) as a value outside `widget-host.ts` (the tab factory reads this directory, never the other way), `electron` as a value outside `dashboard-subsystem.ts`, `dashboard-sessions.ts` and `newtab-ipc.ts` (the other files name its types only), [`../../renderer/`](../../renderer/). `newtab-ipc.ts` imports nothing of [`../../broker/`](../../broker/): it grants nothing.
 
 **Owner stream.** `shell` for the featured and background files, `integrations` for the dashboard's.
 

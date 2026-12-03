@@ -4,7 +4,7 @@
 // last blocks says, since the node's suggestion alone is below what a full pool takes. A refusal no word of the list says keeps the server's own words in the log, with the address and the
 // amount taken out, and the page is told only that the server refused it. The chain is a JSON-RPC fixture.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-send-refused.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-send-refused.test.ts
 import { parseTransaction } from 'viem'
 import type { Hex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'

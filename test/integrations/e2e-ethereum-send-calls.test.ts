@@ -4,7 +4,7 @@
 // that asked and no other, and what EIP-5792 lists as refused (an atomic batch, another chain, a capability it lacks, more than eight calls, an address the site was not given) refused
 // with the EIP's own codes before anything is asked. The Account holds the published BIP-39 test phrase.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-send-calls.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-send-calls.test.ts
 import { createWalletClient, custom } from 'viem'
 import type { Address, BaseError, WalletClient } from 'viem'
 import { mainnet } from 'viem/chains'

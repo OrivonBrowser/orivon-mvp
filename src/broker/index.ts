@@ -146,7 +146,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, standardSwitch: deps.standardSwitch, now: deps.now, canonical, meter })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
-  // (ADR-0016) plus queue item 2.1's mkdir/readdir/stat/rm/rename. Lifted to
+  // (ADR-0016) plus mkdir/readdir/stat/rm/rename. Lifted to
   // ./capabilities/fs.ts for the same Rule 2 reason net/id were: see that
   // file's own header for the confinement guarantee every one of them shares.
   //
@@ -373,7 +373,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) } })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps) },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin) },
     net,
     id,
     web,

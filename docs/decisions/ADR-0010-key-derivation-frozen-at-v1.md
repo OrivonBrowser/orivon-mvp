@@ -33,7 +33,7 @@ with `label` one of `'app'` or `'identity'`, and:
 This construction is **frozen**. It is pinned by
 [`src/broker/policy/derive-vectors.json`](../../src/broker/policy/derive-vectors.json), checked
 two ways in CI: the unit tests prove the WebCrypto implementation reproduces the table, and
-`scripts/check-vectors.mjs` proves an independent `node:crypto` implementation reproduces it too.
+`scripts/guards/vectors.mjs` proves an independent `node:crypto` implementation reproduces it too.
 
 A change to any line above is a **v2**: bump `KDF_SALT`, *add* rows beside the existing ones,
 and write the migration. Never edit a frozen row.
@@ -106,7 +106,7 @@ one.
 computed by something other than the code under test. That was previously a claim in a comment,
 referring to a reference implementation that was never checked in: unfalsifiable, and because
 the table is frozen forever, its provenance could never have been re-established later.
-`scripts/check-vectors.mjs` makes it checkable. It is a **verifier with no write mode**, which
+`scripts/guards/vectors.mjs` makes it checkable. It is a **verifier with no write mode**, which
 matters: a generator can be pointed at a failing row and re-run, and that is precisely the move
 the freeze forbids.
 

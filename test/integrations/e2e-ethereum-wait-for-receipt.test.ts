@@ -4,7 +4,7 @@
 // error while the transaction was mined. The transaction reverts, so the wait ends with a receipt whose status is `reverted`, and a reload of the page finds the same receipt. The chain
 // is a JSON-RPC fixture whose errors are Helios's own words (`light-client/helios-errors.ts`, checked against the real servers by `tests/live-receipt.test.ts`).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-wait-for-receipt.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-wait-for-receipt.test.ts
 import { createPublicClient, custom } from 'viem'
 import type { Hex, PublicClient } from 'viem'
 import { mainnet } from 'viem/chains'

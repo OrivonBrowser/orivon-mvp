@@ -6,7 +6,7 @@ the per-origin rate limiter, and the page's synchronous `fs` channel (`readFileS
 [`ADR-0016`](../../../docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)).
 [`dispatch/`](dispatch/) holds `dispatch()`'s per-capability switch cases; [`relay/`](relay/)
 holds the byte path: the credit-window pumps, the sinks, the port registry and the per-kind
-relays that wire a pump and a sink to a delivered port.
+relays that wire a pump and a sink to a delivered port. [`pending-dials.ts`](pending-dials.ts) is the table of dials still being made, which `net.cancel` withdraws from (`ADR-0071`).
 
 **What it depends on.** `electron`, [`../index.ts`](../index.ts), [`../handles/`](../handles/),
 [`../adapters/`](../adapters/), [`../grants/`](../grants/),
@@ -18,7 +18,7 @@ registry definitions. `dispatch/` and `relay/` do not import each other, and `re
 A `PortTransport` may bring its own `deliver`, which `dispatch/net.ts` uses in place of `deliverPort`: `deliverPort` names the frame's site, which is right for a page and wrong for an integration's host (its frame belongs to the site that offered it, and the host is not that site), so the host's own transport
 ([`src/main/integration-host/net-bridge.ts`](../../main/integration-host/net-bridge.ts)) checks that the frame is the host's main frame instead.
 
-**What it must never import.** [`src/shim/`](../../shim/), [`src/loader/`](../../loader/),
+**What it must never import.** `@orivon/shim`, [`src/loader/`](../../loader/),
 [`src/preload/`](../../preload/) or any renderer code. This directory is the trust boundary;
 importing something on the far side of it inverts the trust direction.
 
@@ -55,11 +55,6 @@ grant check comes first, so an app without `trust.score` learns nothing, not eve
 **`ControlEvent` lives in [`relay/port-transport.ts`](relay/port-transport.ts).** `dispatch/net.ts`
 needs it and must not import `ipc.ts`, which imports `dispatchNet`: that is a cycle. `ipc.ts`
 re-exports it.
-
-**`net.cancel` withdraws a pending dial** ([`pending-dials.ts`](pending-dials.ts), `ADR-0071`). A `net.connect` or
-`net.connectSecure` request is findable by its id from the moment it arrives, even while the limiter holds it, under the
-sending frame and the origin derived for it; a frame cancels only what it began. The dial's `AbortSignal` goes to the
-broker, which answers the request `'closed'`. A `signal` in the payload of either call is never read.
 
 ### `compat.*` ([`dispatch/compat.ts`](dispatch/compat.ts), [`compat-validation.ts`](compat-validation.ts))
 
@@ -264,7 +259,7 @@ and the debt are bounded. Still open under A38: a burst of path calls can starve
 
 **An unknown `net.connectSecure` option is refused, not dropped**
 ([`secure-connect-params.ts`](secure-connect-params.ts)): an option an app believes it set must
-never be silently ignored.
+never be silently ignored, and `net.listenSecure`'s are checked beside them (`secure-listen-params.ts`, the same caps but a listener's `ca`, 64 KiB). Both calls draw one control token plus one per 4 KiB of credentials beyond the first (`control-limiter.ts`'s `controlCost`).
 
 ### The unlink hook: why teardown does not wait for `closed`
 

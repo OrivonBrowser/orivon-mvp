@@ -5,7 +5,7 @@
 // integration, and ends the host: it stays gone past the supervisor's first restart, and a host of the same integration installed again reads nothing
 // its predecessor stored.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-delete-with-host.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-delete-with-host.test.ts
 import AdmZip from 'adm-zip'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

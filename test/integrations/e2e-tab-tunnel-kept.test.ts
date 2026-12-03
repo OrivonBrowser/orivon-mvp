@@ -4,7 +4,7 @@
 // person comes back to the website's tab, and the tunnel's folder is changed and reloaded from its card: after each, the website's tab still has its choice, is still in the tunnel's
 // session, the next website typed into it still goes through the tunnel and the tunnel button still shows it lit.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tab-tunnel-kept.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tab-tunnel-kept.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'

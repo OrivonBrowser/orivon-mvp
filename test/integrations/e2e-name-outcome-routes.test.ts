@@ -9,7 +9,7 @@
 // the engine, and the very same name is answered by the resolver on the host's own road. A page-hosted resolver makes no request of its own, so what shows that its lookup leaves by Nym's
 // route is the route the host walked and the refusal of a resolver Nym cannot carry.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-outcome-routes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-outcome-routes.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import type { Socket } from 'node:net'

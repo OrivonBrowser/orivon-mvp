@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { WasiFs } from '../../../shim/wasi/context.js'
+import type { WasiFs } from '@orivon/shim/wasi/context.js'
 import { MAX_OPEN_FILES, createConfinedFs } from '../node-fs.js'
 
 let base: string

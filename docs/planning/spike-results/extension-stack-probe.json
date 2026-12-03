@@ -3822,5 +3822,5 @@
    "ts": 1790619302122
   }
  ],
- "note": "calls deduplicated to one entry per (variant, tag, page), frames reduced to file names; full output reproducible with the probe in extension-stack-probe/"
+ "note": "calls deduplicated to one entry per (variant, tag, page), frames reduced to file names; full output reproducible with the probe that wrote this file (extension-stack-probe/, in git history)"
 }

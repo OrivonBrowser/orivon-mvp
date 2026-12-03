@@ -7,7 +7,7 @@
 // a site the person let use names starts 16 lookups the resolver holds, the person then opens a name of the namespace, and the resolver has been
 // handed the page's call before the ninth lookup, because the browser hands it eight of the site's calls at once and keeps the rest in main.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-page-lane.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-page-lane.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'

@@ -87,6 +87,8 @@ interface TunnelSet { readonly registry: ProtocolRegistry, readonly chains: Name
 export interface LightClient {
   /** Throws a ResolutionError `not-synced` while the client cannot yet prove anything. */
   readonly provider: Eip1193Provider
+  /** Logs and transactions of history older than `provider` proves, asked of the same servers through the same route and failover, unproven. */
+  readonly serverReads: Eip1193Provider
   status: () => LightClientState
   /** Gives the client back: its timers, its WebAssembly and its place among the process's clients. Absent for a client that lives as long as the host. */
   readonly stop?: () => Promise<void>
@@ -199,7 +201,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const browserTunnel = config.front === undefined ? undefined : new TunnelLatch()
   // What the Web3 row asks is made from the registry its own row is part of, so it is looked up when a contract is opened, not when the protocols start.
   const web3ReadsIn = (tunnel: TunnelRoute | undefined): (() => Web3Reads) => () => ({ claimOf: schemeRows.claimOf, ...schemesIn(tunnel) })
-  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, web3ReadsIn(undefined))
+  const { protocols, lightClient, stores, route, ens, og, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, web3ReadsIn(undefined))
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
@@ -256,7 +258,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
-      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel, web3ReadsIn(tunnel))
+      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { ens, og, eth }, tunnel, web3ReadsIn(tunnel))
       const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, true, tunnel))
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       schemeRows.follow(tunnelRegistry.addresses)

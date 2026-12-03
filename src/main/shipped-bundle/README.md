@@ -17,7 +17,7 @@ set of files held in memory as a site: a snapshot of a pre-installed site ([`../
 
 **Tied to Electron?** No: none of these files imports anything from `electron`, and they run under plain vitest.
 
-**What the build leaves beside the browser.** `scripts/embed-bundle-plugin.ts` also writes `shipped-integrations/<name>.json` into the main build's
+**What the build leaves beside the browser.** `scripts/build/bundles/embed-bundle-plugin.ts` also writes `shipped-integrations/<name>.json` into the main build's
 output: the integration's id as a provider is asked about it (`integration:<bundle hash>#<declaration id>`), the declaration id, the origin and the
 bundle hash. A release or a provider reads the id of what the browser ships there instead of working it out; it changes with the files.
 
@@ -31,4 +31,4 @@ bundle hash. A release or a provider reads the id of what the browser ships ther
 
 **One assembly, one storage, one reader of what the build embedded and one host spec serve every shipped bundle, so a second shipped integration cannot drift from the first.** A copy of
 either would be a second place where the pin is made or read, and the pin is what keeps the files the browser carries the ones its build
-made. The build embeds each bundle with `scripts/embed-bundle-plugin.ts`, which is also shared.
+made. The build embeds each bundle with `scripts/build/bundles/embed-bundle-plugin.ts`, which is also shared.

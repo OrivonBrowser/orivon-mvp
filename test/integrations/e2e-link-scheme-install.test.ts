@@ -7,7 +7,7 @@
 // test/apps/integrations/fixture-link-scheme/ and fixture-protocol/, and the links come from an ordinary loopback page.
 // NOTHING LAUNCHES: the system's openers are stubs on PATH that record their argument.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-install.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-install.test.ts
 import { rmSync } from 'node:fs'
 import { delimiter } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'

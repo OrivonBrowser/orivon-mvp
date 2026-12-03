@@ -5,7 +5,7 @@
 // The sites are served from a fixture gateway at one `.eth` name, the providers are one installed integration served over TLS from loopback and
 // the chain is a JSON-RPC fixture whose code and storage the test build treats as proven.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-contracts-update.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-contracts-update.test.ts
 import { mkdtempSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

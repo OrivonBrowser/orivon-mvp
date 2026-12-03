@@ -10,7 +10,7 @@
 //   - Aborting before the head and in the middle of the body ends the read `closed` and the server sees it go; the slots such reads held are free again.
 //   - A read carries no cookie, no origin, no referrer and no credential, stores no cookie the server sets, and needs no CORS header of the site it reads.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-orivon-fetch-transport.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-orivon-fetch-transport.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'

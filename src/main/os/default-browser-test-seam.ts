@@ -1,7 +1,7 @@
 // Test builds only: ORIVON_TEST_DEFAULT_BROWSER=can-set|default|declined stands a recording host in for the
 // operating system, so an e2e can prove what the browser asked of it without ever changing the machine's default.
 // Gated on the compiled-in flag the developer grant uses (../dev/dev-grant.ts), so an ordinary build carries none
-// of it: scripts/check-dev-grant-absent.mjs looks for the globals below in the output.
+// of it: scripts/guards/dev-grant-absent.mjs looks for the globals below in the output.
 import type { DefaultBrowserHost } from './default-browser.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined

@@ -3,16 +3,16 @@
 // bring it back, and turning the row on installs the extension again from the copy a new profile gets, with no question. An extension a profile held before the registry of
 // integrations existed has a row after the first start, and uBlock Origin there has no second one.
 //
-// Needs the fetched package (`node scripts/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
+// Needs the fetched package (`node scripts/build/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-builtin-ublock.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-builtin-ublock.test.ts
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { readRegistry, writeRegistry } from '../../src/main/extensions/registry-runner.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { BUNDLED_UBLOCK_ORIGIN, seedExtensions, seedPackedExtension } from '../support/extensions-fixtures.js'
+import { BUNDLED_UBLOCK_ORIGIN, seedFixture, seedPackedExtension } from '../support/extensions-fixtures.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { openExtensionsPage } from './extensions-e2e-helpers.js'
@@ -81,7 +81,7 @@ async function offCardOf (app: ElectronApplication): Promise<{ description: stri
 }
 
 it('has a switch and no Remove, refuses every removal, is listed off in a profile that lacks it, and comes back when the row is turned on', async () => {
-  expect(existsSync(BUNDLED_UBLOCK_ORIGIN), 'run node scripts/fetch-bundled-extensions.mjs').toBe(true)
+  expect(existsSync(BUNDLED_UBLOCK_ORIGIN), 'run node scripts/build/fetch-bundled-extensions.mjs').toBe(true)
 
   // A new profile starts with the extension, and its row is on.
   const first = await launched({ defaultProfile: true })
@@ -155,7 +155,7 @@ it('gives each extension a profile held before the registry of integrations a ro
   const seeded: string[] = []
   const app = await launched({
     seed: (dir) => {
-      seeded.push(...seedExtensions(dir).map((entry) => entry.id))
+      seeded.push(seedFixture(dir, 'content-marker'), seedFixture(dir, 'network-perms'))
       seedPackedExtension(dir, BUNDLED_UBLOCK_ORIGIN, 'ublock')
     }
   })

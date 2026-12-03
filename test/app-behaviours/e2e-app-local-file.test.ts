@@ -3,7 +3,7 @@
 // capabilities, its `id` key, its saved files and its inline script work; after a restart on the same profile they are
 // all back with no question; a sibling file is asked again. Real presses on the real panel, a real address bar.
 // Runs on a binary whose file-protocol fuse is off (`npm run install:electron`) and on the e2e build:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-local-file.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-local-file.test.ts
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'

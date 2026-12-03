@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
+import { shimEsbuild, shimTypeScript } from '../scripts/build/shim-package.js'
 
 // The e2e suites launch a real Electron binary, so vitest.config.ts's
 // `include` keeps them out of the unit suite. `vitest run <path>` does not
@@ -9,10 +10,12 @@ import { defineConfig } from 'vitest/config'
 // Run with: npx vitest run --config test/vitest.e2e.config.ts
 export default defineConfig({
   root: fileURLToPath(new URL('..', import.meta.url)),
+  plugins: [shimTypeScript()],
+  esbuild: shimEsbuild,
   test: {
     environment: 'node',
     include: ['test/**/*.test.ts'],
-    exclude: ['node_modules', 'out', 'dist', 'spike/**', 'test/apps/**'],
+    exclude: ['node_modules', 'out', 'dist', 'test/apps/**'],
     // The default reporter swallows a passing test's console.log, and a run
     // must report what it observed without anyone passing a flag.
     reporters: ['verbose'],
@@ -26,6 +29,8 @@ export default defineConfig({
     hookTimeout: 60_000,
     // Failure evidence for every spec; see test/support/qa-evidence.mjs.
     globalSetup: ['test/support/qa-global-setup.ts'],
-    setupFiles: ['test/support/qa-setup.ts']
+    setupFiles: ['test/support/qa-setup.ts'],
+    // The specs import the shim package's test support, TypeScript that Node loads from no file under node_modules.
+    server: { deps: { inline: ['@orivon/shim'] } }
   }
 })

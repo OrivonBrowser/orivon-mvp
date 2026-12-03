@@ -47,13 +47,6 @@ jobs:
       # test/support/launch-electron.mjs, whose import('electron') would fetch it anyway.
       - run: npm ci
 
-      # webtorrent's tree (spike/app, gitignored) for the real-peer DHT tests,
-      # which skip without it. `npm install`, since npm disagrees per platform
-      # on whether ws's optional natives belong in the lock and `npm ci` fails
-      # on that. --omit=optional keeps those natives out (Rule 8).
-      - name: Install the real-peer UDP test fixture
-        run: npm install --prefix spike/app --omit=optional --no-audit --no-fund
-
       - name: Typecheck
         run: npm run typecheck
 
@@ -258,14 +251,14 @@ jobs:
           fi
 
       - name: Build with the developer-only hooks the specs need
-        run: node scripts/build-e2e.mjs
+        run: node scripts/build/build-e2e.mjs
 
       - name: Specs of this shard
         env:
           FILES: ${{ matrix.files }}
           # A missing device fails the spec here instead of skipping it, unless the runner could not load uhid.
           ORIVON_REQUIRE_VIRTUAL_HID: ${{ steps.uhid.outputs.require }}
-        run: xvfb-run -a node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts $FILES
+        run: xvfb-run -a node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts $FILES
 
       # Screenshots, console logs and the main-process log of every failed
       # spec (test/support/qa-evidence.mjs); absent when the shard passes.
@@ -298,7 +291,7 @@ jobs:
       - run: npm ci
 
       - name: Fetch the pinned uBlock Origin package, failing if it cannot be had
-        run: node scripts/fetch-bundled-extensions.mjs --required
+        run: node scripts/build/fetch-bundled-extensions.mjs --required
 
       - name: Install a virtual display
         run: sudo apt-get update && sudo apt-get install -y xvfb
@@ -309,11 +302,11 @@ jobs:
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 
       - name: Build with the developer-only hooks the spec needs
-        run: node scripts/build-e2e.mjs
+        run: node scripts/build/build-e2e.mjs
 
       - name: uBlock Origin loads and blocks on this Electron
         run: >-
-          xvfb-run -a node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts
+          xvfb-run -a node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts
           test/extensions/e2e-extensions-profiles-ublock.test.ts
 
       - name: Upload failure evidence
@@ -373,13 +366,13 @@ jobs:
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 
       - name: Build without the developer-only hooks
-        run: node scripts/build-ordinary.mjs
+        run: node scripts/build/build-ordinary.mjs
 
       - name: Specs that need that build
         env:
           ORIVON_ORDINARY_BUILD: '1'
         run: >-
-          xvfb-run -a node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts
+          xvfb-run -a node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts
           test/app-loading/e2e-loopback-grant.test.ts
 
       - name: Upload failure evidence

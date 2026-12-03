@@ -9,14 +9,10 @@
 // that look like unrelated bugs, and the whole point of a smoke/e2e run is to
 // produce a trustworthy result.
 //
-// It cost roughly an hour during the week-0 spike (2026-08-25), and the
-// misleading symptom was a module-format error that had nothing to do with
+// The symptom misleads: a module-format error that has nothing to do with
 // module formats. So the variable is stripped here and the launch asserts it
-// really is Electron.
-//
-// Ported verbatim from spike/launch.mjs (build step 1, 2026-08-26) -- this is
-// the load-bearing bit that must survive spike/ being deleted. See
-// .claude/skills/orivon-electron/SKILL.md for the full incident writeup.
+// really is Electron. See
+// .claude/skills/orivon-electron/references/headless-launch.md.
 import { _electron as electron } from 'playwright'
 import { realpathSync, rmSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -55,7 +51,7 @@ const POISON = ['ELECTRON_RUN_AS_NODE']
  * window and lands in milliseconds; nothing legitimately waits seconds. But an
  * action whose selector cannot match does not fail — it blocks. A smoke run
  * that blocks produces no JSON result and no failure list, which is precisely
- * the outcome `scripts/smoke.mjs` exists to rule out (its header, and
+ * the outcome `scripts/qa/smoke.mjs` exists to rule out (its header, and
  * `scripts/README.md`: read the result, not the exit code). Ten seconds is far
  * above any real action here and far below "a human gave up and hit Ctrl-C".
  *
@@ -182,6 +178,9 @@ export function registerLaunchForTeardown (app, { userDataDir } = {}) {
  *   CHROME_FRAMES_WAIT_MS but never fail the launch. The dev server's root counts as the chrome when
  *   ELECTRON_RENDERER_URL is set. A launch whose entry is not the shell (a bare Electron entry
  *   that opens no chrome) passes `chrome: false`.
+ * @param {boolean} [options.webReady] Default true: before returning, wait until the app says web pages may load
+ *   (src/main/startup/web-ready.ts), so an address opened right after the launch is not held by the gate. A spec of
+ *   the gap itself, the browser shown while the gate is shut, passes `false` and waits on `webReady` when it wants it.
  * @param {'light' | 'dark'} [options.scheme] Run the shell in this colour scheme,
  *   the way a real run follows its theme setting. Playwright pins every page it
  *   attaches to `prefers-color-scheme: light` unless the launch passes
@@ -219,6 +218,7 @@ export async function launchElectron ({
   scheme,
   reuseProfile,
   chrome = true,
+  webReady = true,
   freshDefaultBrowserAsk = false,
   resumeWorkers = false,
   onLaunch
@@ -273,6 +273,9 @@ export async function launchElectron ({
   if (env['ORIVON_UPDATE_CHECK'] === undefined) env['ORIVON_UPDATE_CHECK'] = 'off'
   // And secure DNS, which is on by default: off here unless a spec names a choice, so no run asks a DNS provider.
   if (env['ORIVON_SECURE_DNS'] === undefined) env['ORIVON_SECURE_DNS'] = 'off'
+  // And the first-paint hold: off, because Playwright already makes each page visible with the same focus emulation and
+  // a hold that ended would switch it off (src/main/shell/DESIGN.md). Read only by a test build (hidden-paint.ts).
+  if (env['ORIVON_TEST_NO_PAINT_HOLD'] === undefined) env['ORIVON_TEST_NO_PAINT_HOLD'] = '1'
   // A spec that turns it on sends to a loopback address of its own, or to this closed port: never the real server.
   if (env['ORIVON_TELEMETRY_URL'] === undefined) env['ORIVON_TELEMETRY_URL'] = 'http://127.0.0.1:9/'
   // And the built-in Account: a run has no OS keyring, so the first start would find none and show its card on every
@@ -283,7 +286,7 @@ export async function launchElectron ({
   // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
   // defaults to this machine's actual `orivon` profile directory
   // (app.getPath('userData'), ~/.config/orivon on Linux) -- the SAME one a
-  // real `npm run dev` writes to. HERMETIC_RESOLVER (scripts/smoke.mjs)
+  // real `npm run dev` writes to. HERMETIC_RESOLVER (scripts/qa/smoke.mjs)
   // blackholes the network, but nothing blackholed disk state: a leftover
   // bookmarks.json from an earlier manual run silently added a second tile
   // to the dashboard's bookmarks grid, which `page.click('#bookmarks-grid
@@ -309,7 +312,7 @@ export async function launchElectron ({
     if (reuseProfile === undefined && env['ORIVON_TEST_DEFAULT_BROWSER'] !== undefined && !freshDefaultBrowserAsk) await seedDefaultBrowserAskNotDue(userDataDir)
     if (scheme !== undefined) await seedTheme(userDataDir, scheme)
     app = await electron.launch({
-      // The binary encrypts cookies (scripts/install-electron.mjs), so Chromium reads its key at every start; on
+      // The binary encrypts cookies (scripts/build/install-electron.mjs), so Chromium reads its key at every start; on
       // a desktop's session bus that key is in the person's own keyring, and a locked one asks for it on screen.
       args: [appPath, `--user-data-dir=${userDataDir}`, '--password-store=basic', ...args],
       env,
@@ -392,8 +395,8 @@ export async function launchElectron ({
     )
   }
 
-  // src/main/index.ts opens the shell window only after every afterReady
-  // subsystem has run, so hooks such as __orivonDevGrant exist once it does.
+  // Hooks such as __orivonDevGrant exist once a window does: every afterReady subsystem has run by then. Whether web
+  // pages may load yet is another question, answered by the wait at the end of this function.
   await waitForShellWindow(app)
 
   // waitForShellWindow never throws (its own header) -- a plain sandboxed
@@ -435,7 +438,27 @@ export async function launchElectron ({
     await waitForChromeReady(view, CHROME_FRAMES_WAIT_MS)
   }
 
+  // A spec drives the page right after the launch returns, and an address opened while the gate is shut waits for it
+  // (src/main/startup/web-ready.ts), so the launch does not return before web pages may load.
+  if (webReady) await waitForWebReady(app)
+
   return app
+}
+
+/** How long launchElectron() waits for web pages to be allowed to load before returning anyway. */
+export const WEB_READY_WAIT_MS = 30_000
+
+/**
+ * Resolves once the app says web pages may load, when its main process is gone, or after `timeoutMs`, and never
+ * throws: a build with no test seam (an entry that is not the shell) has nothing to wait for and answers at once, and a
+ * launch that fails to start has nothing to wait on.
+ */
+async function waitForWebReady (app, timeoutMs = WEB_READY_WAIT_MS) {
+  const answer = app.evaluate(() => globalThis.__orivonDevStartup?.webReady).catch(() => undefined)
+  let timer
+  const expired = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs) })
+  await Promise.race([answer, expired])
+  clearTimeout(timer)
 }
 
 /** How long launchElectron() waits for the chrome view's frames to settle before returning anyway. */
@@ -557,8 +580,7 @@ export async function waitForPidExit (pid, timeoutMs = 5_000) {
  * cannot be read at all).
  *
  * Resolving this, rather than trusting a command-line string, is the whole
- * point (.claude/unattended-run-protocol.md, the survivor-check
- * section): `pgrep -f node_modules/electron/dist/electron` also matches
+ * point: `pgrep -f node_modules/electron/dist/electron` also matches
  * whatever process is doing the matching, because that exact string sits in
  * ITS OWN argv too -- a false positive that costs a session hunting for a
  * leak that was never there.
@@ -747,8 +769,7 @@ export async function closeElectron (app, { raceMs = APP_CLOSE_RACE_MS, beforeCl
 }
 
 /**
- * The suite-level self-check (.claude/unattended-run-protocol.md's
- * survivor-check section): fails loudly if any pid this file has EVER
+ * The suite-level self-check: fails loudly if any pid this file has EVER
  * closeElectron()'d is still a live Electron process. Deliberately scoped
  * to the pids THIS FILE spawned, not "is Electron running anywhere on this
  * machine" -- a developer's own desktop can legitimately have unrelated

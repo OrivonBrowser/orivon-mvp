@@ -4,7 +4,7 @@
 // model that reads pictures is sent the picture too. The model edits the file, builds again and calls check_site again: the second report is clean, shows what the
 // script wrote, and the task ends. Through all of it nothing is kept in the IPFS node or announced, no tab opens, and the person is asked nothing.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-fix.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-fix.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
