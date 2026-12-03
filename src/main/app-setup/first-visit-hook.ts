@@ -27,11 +27,23 @@ function callerFor (contents: WebContents, screens: TabScreens, windowForSender:
   }
 }
 
-/** Where the tab is as the app is entered, while that is still the visit's origin: a page may write its own address while it is asked about. Else `begun`. */
-function addressNow (contents: WebContents, origin: string, begun: string): string {
-  if (contents.isDestroyed()) return begun
-  const url = contents.getURL()
-  return originFromUrl(url) === origin ? url : begun
+/**
+ * Where the tab is as the app is entered, while that is still the visit's origin: a page may write its own address while
+ * it is asked about. Else `begun`, which is also the answer until a document has committed since this was called: before
+ * the one the visit asked for does, the tab's address is still that of the page before it.
+ */
+function followAddress (contents: WebContents, origin: string, begun: string): { now: () => string, stop: () => void } {
+  let committed = false
+  const onCommit = (): void => { committed = true }
+  contents.once('did-navigate', onCommit)
+  return {
+    now: () => {
+      if (!committed || contents.isDestroyed()) return begun
+      const url = contents.getURL()
+      return originFromUrl(url) === origin ? url : begun
+    },
+    stop: () => { contents.removeListener('did-navigate', onCommit) }
+  }
 }
 
 export function firstVisitBeforeRequest (deps: HookDeps): (details: OnBeforeRequestListenerDetails, current: CallbackResponse) => Promise<CallbackResponse> {
@@ -42,12 +54,14 @@ export function firstVisitBeforeRequest (deps: HookDeps): (details: OnBeforeRequ
     const contents = details.webContentsId === undefined ? undefined : deps.contentsById(details.webContentsId)
     const origin = originFromUrl(details.url)
     if (visit === undefined || setup === undefined || contents === undefined || origin === null) return current
+    // Called before the request goes on, so that the commit of its document cannot be missed.
+    const address = followAddress(contents, origin, details.url)
     // The request is never held: the page loads as an ordinary website while the visit reads the manifest beside it.
     void visit.kindOf(origin).then(async (kind) => {
       if (kind !== 'first') return
       const screens = setup(contents, details.url)
       if (screens === undefined) return
-      const host = tabHost(screens, () => addressNow(contents, origin, details.url))
+      const host = tabHost(screens, address.now)
       const result = await visit.run(origin, details.url, callerFor(contents, screens, deps.windowForSender), host, screens.signal)
       // A reload or a link inside the origin is the visit already running; the person's dismissal stands for the run.
       if (result.outcome === 'duplicate' || result.outcome === 'later') { host.end(); return }
@@ -55,7 +69,7 @@ export function firstVisitBeforeRequest (deps: HookDeps): (details: OnBeforeRequ
       if (result.outcome === 'known' || result.outcome === 'settling') host.enter()
     }).catch((error: unknown) => {
       console.error('[first-visit] the visit failed; the page stays an ordinary website', origin, error)
-    })
+    }).finally(address.stop)
     return current
   }
 }

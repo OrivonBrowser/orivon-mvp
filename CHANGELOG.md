@@ -29,7 +29,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 ### Fixed
 
-- **Allowing a new app no longer drops what you did on its page while it asked.** The tab now reloads at the address the page is at by then, such as one holding the words of a search, not at the address you first opened.
+- **Allowing a new app reopens it at the address its page is at by then.** A search typed before you answered is kept when the page holds it in its address; the tab used to reload at the address you first opened.
 - **A `.eth` name no longer fails because one Ethereum server never answers.** When one execution server held a request and every other had failed, the light client waited on it until the load gave up. It now gives up on that server after the attempt time (10 s on a direct connection) and asks once more.
 
 ## [0.1.1] - 2026-12-02
