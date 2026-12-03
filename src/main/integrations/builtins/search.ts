@@ -37,10 +37,10 @@ export const searchSource = (): readonly NewBuiltIn[] => SEARCH_ROWS.map((row): 
 /** Whether an address of a scheme is one Orivon opens now: `https`, a protocol the browser has built in, or a scheme an integration serves. */
 export type ServedScheme = (scheme: string) => boolean
 
-const BUILT_IN_SCHEMES: ReadonlySet<string> = new Set(BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes))
+const isBuiltInScheme = (scheme: string): boolean => BUILTIN_PROTOCOLS.some((protocol) => protocol.schemes.includes(scheme))
 
 /** The test of a scheme over the schemes the registry's protocol rows claim now (`claimedSchemes`). */
-export const servedBy = (claimed: ReadonlySet<string>): ServedScheme => (scheme) => scheme === 'https' || BUILT_IN_SCHEMES.has(scheme) || claimed.has(scheme)
+export const servedBy = (claimed: ReadonlySet<string>): ServedScheme => (scheme) => scheme === 'https' || isBuiltInScheme(scheme) || claimed.has(scheme)
 
 /** The test of a scheme over the rows as they are: what the address bar can open. */
 export const servedOver = (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): ServedScheme => servedBy(new Set(claimedSchemes(entries, revocationOf).map((claim) => claim.scheme)))
