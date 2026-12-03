@@ -3,7 +3,7 @@
 //   follows the cursor (tear-drag.ts) and the drop is read from screen coordinates (tab-move.ts's `dropTab`);
 // - not known (a native Wayland session, local-pointer.ts): the browser's own drag and drop carries the tab, and
 //   native-tab-drag.ts holds the drag while this file says what each outcome does to the window.
-import type { ShellActions } from '../ipc/ipc.js'
+import type { ShellActions } from './chrome-ipc.js'
 import { splitZoneFor } from './split-drop.js'
 import { refreshStripLayouts, stripCentresFor } from './strip-centres.js'
 import type { NativeDragOps } from './native-tab-drag.js'

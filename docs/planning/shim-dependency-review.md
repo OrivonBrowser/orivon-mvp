@@ -2,7 +2,7 @@
 
 **What this is.** This repository has zero runtime dependencies today (`package.json`'s
 `dependencies` is `null`). Every package below would be the first, which is stop condition 4 in
-[`unattended-build-queue.md`](../../.claude/unattended-build-queue.md): an owner gate, not something a build
+`.claude/unattended-build-queue.md`: an owner gate, not something a build
 lane can decide on its own. This document is the review that gate asks for, and the batched
 question it produces is parked in lane P3-1's log rather than asked eight separate times.
 
@@ -81,7 +81,7 @@ caller turned up while tracing webtorrent's real tree in this pass. It stays on 
 because [`compatibility-matrix.md`](compatibility-matrix.md) Table 3 names it and this review is
 not the authority to remove a row that document owns. But approving a dependency against zero
 confirmed callers is the exact anticipated-surface mistake
-[`src/shim/README.md`](../../src/shim/README.md) requirement 1 warns about (the `net.isIP`
+[`src/shim/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/README.md) requirement 1 warns about (the `net.isIP`
 incident). Recommend revisiting when Phase 3.2/3.3 or Phase 5.1's real run surfaces an actual
 caller, at which point the package is also the cheapest answer (0 transitive deps, trivial
 surface). This is a sequencing recommendation, not a rejection.

@@ -4,7 +4,7 @@
 // engine's WebAssembly fetched by the child's own bundle under the served CSP.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-sqlite.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-sqlite.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'

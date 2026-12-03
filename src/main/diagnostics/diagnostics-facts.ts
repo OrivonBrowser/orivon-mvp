@@ -31,7 +31,7 @@ import { sendsStated } from './send-lookup-hook.js'
 import type { SendCounts } from './send-lookup-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
-import type { AppSocketReading, BudgetChangeReading, MeteredReading } from './metered-readings.js'
+import type { AppSocketReading, BudgetChangeReading, MeteredReading, TlsListenerReading } from './metered-readings.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
 import type { KeepingReading, PinningReading, ReachReading, SwarmPublishingReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
@@ -301,6 +301,8 @@ export interface DiagnosticsFacts {
     /** What became of the question a site's spent daily limit puts to the person: counts for each fixed ending, never a site, a code or a number. */
     readonly siteLimits: SiteLimitCounts
     readonly aiAgent: AgentReading
+    /** The TLS listeners apps hold: port, scope, the certificate's subject and expiry, and the failed handshakes (`tlsListenerReadings`). */
+    readonly tlsListeners: readonly TlsListenerReading[]
     readonly settings: Readonly<Record<string, string | boolean | number>>
     /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
     readonly ownServers: OwnServers

@@ -4,9 +4,9 @@
 // before they leave (nothing arrives at the tunnel or at the server) while the other loads, whichever session the page runs in.
 // uBlock Origin blocks only through blocking webRequest listeners, so this is the bridge of ADR-0053 working on each session.
 // CI requires it when the Electron version changes, and a release runs it first (docs/development/testing.md section Electron upgrades);
-// it needs the fetched and unpacked package (`node scripts/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
+// it needs the fetched and unpacked package (`node scripts/build/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-profiles-ublock.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-profiles-ublock.test.ts
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:https'
 import type { Server } from 'node:https'
@@ -35,7 +35,7 @@ const UBLOCK_ORIGIN_FOLDER = fileURLToPath(new URL('../../resources/default-prof
 /** Registers the unpacked uBlock Origin in a profile's registry as a new profile's first start leaves it: the folder the build made, no copy of it in the profile. */
 function seedBundledUblockOrigin (userDataDir: string): InstalledExtension {
   const record = readBundledRecord(join(UBLOCK_ORIGIN_FOLDER, '..'), 'ublock-origin')
-  if (record === undefined) throw new Error('uBlock Origin is not unpacked: run node scripts/fetch-bundled-extensions.mjs')
+  if (record === undefined) throw new Error('uBlock Origin is not unpacked: run node scripts/build/fetch-bundled-extensions.mjs')
   const parsed = readExtensionManifest(record.manifest)
   if (!parsed.ok) throw new Error(`uBlock Origin's manifest was refused: ${parsed.reason}`)
   const now = Date.now()

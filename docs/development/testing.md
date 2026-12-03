@@ -47,11 +47,11 @@ what it reads, so `test:changed` cannot follow one to it. It declares the paths 
 the start of the line, as a folder ending in `/` or a file, repo-relative and separated by spaces:
 
 ```ts
-// test:changed reads src/shim/ src/contracts/
+// test:changed reads src/broker/ src/contracts/
 ```
 
 A code file under one of those paths brings that test. Name every folder the test reads, and a file it reaches
-by following imports out of its own folder; `scripts/tests/test-changed.test.ts` fails a declaration that names
+by following imports out of its own folder; `scripts/qa/tests/test-changed.test.ts` fails a declaration that names
 a path that does not exist.
 
 ### A unit test on a loaded machine
@@ -214,7 +214,7 @@ broker regression that skipped the check entirely would pass every test while th
 appeared to work perfectly. Do not drop it.
 
 **It lives in [`test/app-loading/e2e-app-loader-journey.test.ts`](../../test/app-loading/e2e-app-loader-journey.test.ts)**,
-and the refusal goes through the real shim (`src/shim/net/net.ts`), not only the raw capability
+and the refusal goes through the real shim ([`src/shim/net/net.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/net/net.ts) of `@orivon/shim`), not only the raw capability
 API. One link is substituted, and the file's header says exactly where: the fixture is served
 from loopback, and [`install-origin.ts`](../../src/loader/fetch/install-origin.ts) refuses a loopback
 origin outright (A46), so no install can succeed. The real `<link rel="orivon-manifest">` hint is
@@ -262,8 +262,8 @@ declaring `crossOriginIsolated` and one without, and measures `SharedArrayBuffer
 [`e2e-wasi-host.test.ts`](../../test/node-runtime/e2e-wasi-host.test.ts) pins an app whose page runs a WASI
 program through Node's `wasi` module: its file calls reach the real broker through JSPI, the bytes
 it wrote are read back through `orivon.fs`, and its attempt to leave its preopen comes back
-`NOTCAPABLE`. The WASI host also has an opt-in conformance run against the official preview1
-suite, [`src/shim/wasi/tests/conformance.test.ts`](../../src/shim/wasi/tests/conformance.test.ts),
+`NOTCAPABLE`. The WASI host, in `@orivon/shim`, also has an opt-in conformance run against the official preview1
+suite, [`src/shim/wasi/tests/conformance.test.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi/tests/conformance.test.ts),
 which skips unless `ORIVON_WASI_TESTSUITE` names a checkout of the suite's prebuilt branch; the
 suite's binaries are not in this repository.
 [`e2e-child-process.test.ts`](../../test/node-runtime/e2e-child-process.test.ts) runs `child_process` in a pinned
@@ -324,7 +324,7 @@ pull request (see section How to run above).
 The end-to-end tests drive the shell through Playwright's `_electron` library. It attaches
 cleanly to a `BaseWindow` holding several `WebContentsView`s, which is this shell's composition,
 and the e2e shards are green on GitHub-hosted `ubuntu-latest` runners. Match windows by URL through `app.windows()`, never
-`app.firstWindow()`: view-add order is not a contract (`scripts/smoke.mjs` has the pattern).
+`app.firstWindow()`: view-add order is not a contract (`scripts/qa/smoke.mjs` has the pattern).
 
 The driver does fail to attach to one window, spike gate 3's, for a cause never identified
 (closed as not worth pursuing: [`resolved-questions.md`](../decisions/resolved-questions.md) C6). The app itself works there, confirmed by a
@@ -373,8 +373,8 @@ popup). It is skipped entirely with no directory set, so `npm run test:e2e` neve
 directly:
 
 ```
-ORIVON_REAL_EXTENSIONS_DIR=/path/to/extracted node scripts/build-e2e.mjs && \
-  node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-real.test.ts
+ORIVON_REAL_EXTENSIONS_DIR=/path/to/extracted node scripts/build/build-e2e.mjs && \
+  node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-real.test.ts
 ```
 
 Re-download each extension's latest release from its own GitHub releases page when the directory
@@ -448,7 +448,7 @@ with no bookmarks and no extension, as most specs assume; the welcome screen (`O
 Ethereum light client are off the same way. A spec that proves what a new profile starts with passes
 `env: { ORIVON_DEFAULT_PROFILE: 'on' }` ([`e2e-default-profile`](../../test/window/e2e-default-profile.test.ts)); it also relaunches the profile to prove nothing is added back, including to
 one that has history but no bookmarks or extensions; it needs the
-fetched and unpacked uBlock Origin (`node scripts/fetch-bundled-extensions.mjs`, which `npm install` runs).
+fetched and unpacked uBlock Origin (`node scripts/build/fetch-bundled-extensions.mjs`, which `npm install` runs).
 
 **Failure evidence, for every e2e spec.** [`launch-electron.mjs`](../../test/support/launch-electron.mjs)
 starts recording each launched app ([`qa-evidence.mjs`](../../test/support/qa-evidence.mjs)) and, at close,
@@ -553,12 +553,12 @@ that never fires. A spec pins the cause it can see (the structure of the window'
 shell with nothing driving the pages and reads them through the main process's own inspector, as
 `test/window/e2e-chrome-shown.test.ts` does for the chrome left hidden by a full-width overlay over a resized window, or by a question, a bar or a popup over a loading screen, in a window resized or not.
 
-`scripts/probe-view-visibility.mjs` is that recipe for every view put into a window, with no Playwright: it launches
+`scripts/qa/probe-view-visibility.mjs` is that recipe for every view put into a window, with no Playwright: it launches
 the built shell (build it first) on a throwaway profile with `--inspect` on the main process alone, which does
 not touch any page, drives tab switches, splits (the shortcut and the tab menu), navigations in a split pane, sleep and
 wake, a tab moved to a new window, the side panel and an extension's popup (the `popup` scenario seeds the fixture extension) through the chrome page's own `orivonShell` calls, and after each
 step reads every view's `getVisible()`, its page's `visibilityState` and a `requestAnimationFrame` round trip. Run it
-under `scripts/run-headless.mjs`, with `PROBE_ARGS=--ozone-platform=wayland` under a private compositor, and read its
+under `scripts/run/run-headless.mjs`, with `PROBE_ARGS=--ozone-platform=wayland` under a private compositor, and read its
 step list: a failure names the page that was on screen and hidden. It is not part of the unit suite or CI (it needs a
 built shell and a display); run it after a change to `pane-host.ts`, `attach-view.ts`, a tab swap or any place that
 puts a view into a window. `src/main/shell/tests/attach-sites.test.ts` is the part CI runs: no `addChildView`
@@ -574,7 +574,7 @@ check whenever the `electron` range in `package.json` or the version `package-lo
 
 - **On a pull request.** The `scope` job runs [`scripts/ci/electron-version-changed.mjs`](../../scripts/ci/electron-version-changed.mjs)
   against the base; when it prints `changed=true`, the `ublock-gate` job fetches the pinned uBlock Origin package
-  with `node scripts/fetch-bundled-extensions.mjs --required` (a failed download fails the job, where an ordinary
+  with `node scripts/build/fetch-bundled-extensions.mjs --required` (a failed download fails the job, where an ordinary
   install carries on without the extension), builds with the developer-only hooks and runs that one spec. The
   `e2e` status fails if the gate does.
 - **What the spec asserts.** A page in the default session, in the tunnel profile and in the direct profile loads
@@ -583,7 +583,7 @@ check whenever the `electron` range in `package.json` or the version `package-lo
   An extension that did not load, or loaded and did not block, fails it. No real ad network is contacted.
 - **On a release.** The Release workflow runs the same spec in its `ublock` job before any package is built: it
   costs one Linux runner for a few minutes once per release.
-- **By hand.** `node scripts/fetch-bundled-extensions.mjs --required && node scripts/build-e2e.mjs`, then the
+- **By hand.** `node scripts/build/fetch-bundled-extensions.mjs --required && node scripts/build/build-e2e.mjs`, then the
   command in the spec's header.
 
 ## Guards
@@ -605,9 +605,9 @@ what each one enforces.
 it is given (`--base <ref>`, or `CHECK_SIZE_BASE`; CI gives a pull request's base, and with none it warns): rationale goes in `DESIGN.md`.
 
 Every one is an exported pure function over a root directory, unit tested against temp fixtures
-(`scripts/tests/`, or `tests/` beside a guard that has its own folder under `scripts/`), with a CLI block
+(`scripts/guards/tests/`), with a CLI block
 guarded by `isInvokedDirectly` so the test can import it without running it. Follow that shape if you add
-another, and add the CI step in the same change: `scripts/tests/check-scripts-in-ci.test.ts` fails the unit
+another, and add the CI step in the same change: `scripts/guards/tests/scripts-in-ci.test.ts` fails the unit
 suite if a `check:*` script exists with no step to run it.
 
 One health gate is a unit test rather than a guard, so it needs no CI step of its own: `src/renderer/newtab/tests/featured-model.test.ts`
@@ -692,7 +692,7 @@ terminal (the same README, section Live sessions).
 
 **The scheduled checkpoint refresh.** [`refresh-eth-checkpoint.yml`](../../.github/workflows/refresh-eth-checkpoint.yml)
 runs every Monday and Thursday (and on demand): it reads a finalized checkpoint with
-`scripts/refresh-eth-checkpoint.mjs`, pushes `automation/eth-checkpoint`, opens or updates one pull request, and
+`scripts/data/refresh-eth-checkpoint.mjs`, pushes `automation/eth-checkpoint`, opens or updates one pull request, and
 merges it once its `check` and `e2e` pass. GitHub holds the `pull_request` runs of a pull request opened with the
 workflow's `GITHUB_TOKEN` until they are approved, and only they satisfy `main`'s required `check`, so the workflow
 approves them; when `main` moved past the branch meanwhile, it rebuilds the branch on `main` and goes again, three

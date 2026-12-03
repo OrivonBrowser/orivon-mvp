@@ -9,7 +9,7 @@
 
 Orivon registers the link scheme `orivon` with the system: `electron-builder.yml` `protocols` (the macOS
 `CFBundleURLTypes`, the .deb's desktop entry `x-scheme-handler/orivon`, and the Microsoft Store manifest's protocol
-extension), `scripts/install-linux.sh` for the entry the one-line Linux install writes in the person's home, and
+extension), `scripts/release/install-linux.sh` for the entry the one-line Linux install writes in the person's home, and
 `build/installer.nsh` for the Windows installer (`Software\Classes\orivon`, whose command is
 `"<install>\Orivon.exe" -- "%1"`, removed on uninstall). The only form it reads is
 `orivon:open?u=<target>[&flavour=<id>]`, also written `orivon://open?u=...` because some programs rewrite it.
@@ -88,7 +88,7 @@ the verification of `.eth` and IPFS content, and the loading screen are all the 
   and so does the one-line Linux install, which unpacks the AppImage and writes its own entry listing the scheme (running
   the command again repairs an install made before it did).
 - **The release workflow reads each registration back** from the package it built and hands the installed program a link
-  through the system, on Windows, macOS and Linux (the .deb and the one-line install): `scripts/smoke-orivon-link.mjs`.
+  through the system, on Windows, macOS and Linux (the .deb and the one-line install): `scripts/release/smoke-orivon-link.mjs`.
 - **The scheme is Orivon's from the install on Windows**, not a choice under "Default apps": no other program
   claims it, so there is nothing to choose between.
 - **A different program registered for `orivon` by a later install wins on Linux and macOS**, as for any scheme.

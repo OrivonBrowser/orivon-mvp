@@ -4,7 +4,7 @@ import { APP, type BrokerCall, envelope, frameFor, stubBroker } from './ipc.test
 
 // `orivon.fs`'s eight dispatch cases (readFile, writeFile, confineSync has
 // no control-channel method of its own -- ADR-0016's own sync-fs.ts channel
-// -- plus queue item 2.1's mkdir/readdir/stat/rm/rename), split out of
+// -- plus mkdir/readdir/stat/rm/rename), split out of
 // ipc.test.ts under code-guidelines.md's 800-line test limit, matching
 // ./ipc-udp.test.ts's own precedent for a whole control method outgrowing
 // that file. A pure move for fs.readFile/fs.writeFile: no behaviour

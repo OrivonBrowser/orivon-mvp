@@ -7,7 +7,8 @@ Eight rules:
 
 1. **Comments earn their place**, and rationale goes in a `DESIGN.md` beside the directory's README, not the file header.
 2. **No source file over 500 lines**, or 800 for tests.
-3. **One implementation per idea**: search before writing a helper.
+3. **One implementation per idea**: everything that does a task calls the same code, and
+   everything that shows a thing loads the same asset. Search before writing a helper.
 4. **One home per fact**: a fact lives in one page and is linked from the others.
 5. **Cost follows change and use**: work per event is in proportion to what changed, and a
    feature costs nothing before it is used.
@@ -68,9 +69,7 @@ The README stays the map (what is here, what it may depend on, what it must neve
 `DESIGN.md` is read only when changing a decision there. `npm run check:size` fails a `src/**/README.md`
 a change makes larger than 12 KB, or grows while already over it.
 
-Worked example: [`connection-log.ts`](../../src/trust/connection-log.ts), header 29 lines before
-this rule and 7 after. Its rationale lives in
-[`src/trust/README.md`](../../src/trust/README.md) section Design notes.
+Worked example: how the comments of one 29-line file header sort (7 lines stayed in the file):
 
 | Comment | Verdict |
 |---|---|
@@ -114,7 +113,7 @@ Keep the durable half: write the **constraint**, not the episode.
 ### The budget
 
 **A source file may open with at most 25 lines of comment**, enforced in CI by
-`npm run check:comments` ([`scripts/check-comments.mjs`](../../scripts/check-comments.mjs)).
+`npm run check:comments` ([`scripts/guards/comments.mjs`](../../scripts/guards/comments.mjs)).
 Only the *leading* block is measured; comment density is not. CI workflows
 (`.github/workflows/*.yml`) and root `*.config.ts` files also hold **every** comment block to 10
 lines: each states the constraint its step or option enforces, and its history stays in git.
@@ -150,8 +149,8 @@ the set stays small enough to review. Long comments are allowed when they are ge
 necessary and not shortenable, but never silently.
 
 **Not checked:** `src/contracts/` (the carve-out above), test files (Rule 2 already gives them a
-higher budget for the same reason), `spike/` (documented throwaway), and `vendor/` (third-party
-source kept in its upstream shape, patched as its `UPSTREAM.md` lists).
+higher budget for the same reason), and `vendor/` (third-party source kept in its upstream shape,
+patched as its `UPSTREAM.md` lists).
 
 ---
 
@@ -162,7 +161,7 @@ source kept in its upstream shape, patched as its `UPSTREAM.md` lists).
 | | Limit |
 |---|---|
 | Source | **500** |
-| Test files (`*.test.ts`, anything under [`test/`](../../test/) except [`test/apps/`](../../test/apps/), and [`scripts/smoke.mjs`](../../scripts/smoke.mjs)) | **800** |
+| Test files (`*.test.ts`, anything under [`test/`](../../test/) except [`test/apps/`](../../test/apps/), and [`scripts/qa/smoke.mjs`](../../scripts/qa/smoke.mjs)) | **800** |
 | A `README.md` under [`src/`](../../src/), in bytes: one over it may not grow | **12 KB** |
 
 Everything else in `scripts/` is source and gets 500
@@ -191,7 +190,7 @@ legitimate: a golden vector is data, not logic, and splitting a vector table acr
 it harder to review, not easier. If a test file approaches 800, move the vector table into a
 sibling data module before splitting the tests themselves. That keeps the assertions short and
 makes the vectors reviewable on their own, which
-[`scripts/check-vectors.mjs`](../../scripts/check-vectors.mjs) already wants.
+[`scripts/guards/vectors.mjs`](../../scripts/guards/vectors.mjs) already wants.
 
 
 ### Where a test file lives
@@ -212,7 +211,7 @@ This applies to test helpers and test-only fixtures too (`*.test-helpers.ts`, a 
 imported only by a test). It does **not** apply to an artefact that a guard verifies
 independently: [`src/broker/policy/derive-vectors.json`](../../src/broker/policy/derive-vectors.json)
 stays beside the code it freezes, because
-[`check-vectors.mjs`](../../scripts/check-vectors.mjs) and `ADR-0010` treat it as a
+[`guards/vectors.mjs`](../../scripts/guards/vectors.mjs) and `ADR-0010` treat it as a
 specification rather than a fixture.
 
 **Nothing enforces this.** The line-limit and comment guards classify by filename suffix, not by
@@ -222,6 +221,21 @@ passes CI. Filed with the other unenforced layout rules as `A85`.
 ---
 
 ## Rule 3: One implementation per idea
+
+**Everything that does a task calls the same code, and everything that shows a thing loads the
+same asset.** A task done two ways has two sets of bugs: a fix reaches one and the other stays
+broken, and the two behave a little differently for the person using them.
+
+- **A task has one code path.** Where the tree already checks a path, resolves a name, reads a
+  setting or formats a size, the new place calls that code. If that code sits inline in its
+  first caller, move it out and have both call it.
+- **A thing has one asset, loaded one way.** An icon, a logo, a font or a label that stands for
+  one thing is one file or one definition, loaded by the same code wherever it appears: never a
+  second copy of the file, and never a second loader for it.
+- **It holds for everything written here**: constants, types, styles, UI components, test
+  helpers, scripts and build steps, as for functions.
+- **A second way found in the tree is a defect.** Move its callers to the first one, in the same
+  change when that is small and in its own PR when it is not.
 
 **Do not rewrite a function that already exists. Find it and reuse it.**
 
@@ -246,9 +260,10 @@ Most duplicates are fixable inside their own directory, which is the ordinary ca
 no special home.
 
 **`src/shared/` exists only for helpers needed across a trust boundary**, where Rule 3 otherwise
-has no legal answer: [`src/broker/`](../../src/broker/README.md) must never import `src/shim/`,
-and [`src/shim/`](../../src/shim/README.md) must never import `src/broker/`, so a helper both
-need has nowhere else to go. `src/contracts/` cannot be the answer either, because
+has no legal answer: [`src/broker/`](../../src/broker/README.md) and [`src/preload/`](../../src/preload/README.md)
+must never import each other, so a helper both need has nowhere else to go. The Node shim is the package
+[`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built in its own repository: it cannot import this directory, and a helper it
+shares with the broker is a copy in each. `src/contracts/` cannot be the answer either, because
 `npm run check:contracts` fails the build if anything there references code outside itself, and
 runtime helpers are not contracts.
 
@@ -383,7 +398,7 @@ has the cases.
 ## Status
 
 **Enforcement.** Rules 1 and 2 are enforced in CI, by `npm run check:comments` and
-`npm run check:size` (`scripts/check-size.mjs`) respectively. **Rule 3 remains unenforced**:
+`npm run check:size` (`scripts/guards/size.mjs`) respectively. **Rule 3 remains unenforced**:
 nothing mechanically detects a second implementation of an idea. Comment **quality** is not
 checkable either; a comment **budget** is, and the guard never judges quality.
 

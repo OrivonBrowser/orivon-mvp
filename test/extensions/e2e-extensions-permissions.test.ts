@@ -5,8 +5,8 @@
 // refused with no sheet at all. Set ORIVON_SHOTS_DIR to also write screenshots
 // of each surface in both colour schemes.
 //
-// Run with `npm run test:e2e`, or through scripts/run-headless.mjs with
-// test/vitest.e2e.config.ts after scripts/build-e2e.mjs.
+// Run with `npm run test:e2e`, or through scripts/run/run-headless.mjs with
+// test/vitest.e2e.config.ts after scripts/build/build-e2e.mjs.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'

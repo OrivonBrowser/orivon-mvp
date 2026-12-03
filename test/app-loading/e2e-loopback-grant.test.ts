@@ -1,5 +1,5 @@
 // The loopback discovery path, on an ORDINARY build with developer mode
-// OFF -- no `scripts/build-e2e.mjs`, no `__orivonDevGrant`, no test-injected
+// OFF -- no `scripts/build/build-e2e.mjs`, no `__orivonDevGrant`, no test-injected
 // grant, no `ORIVON_DEV_ORIGINS`. Exactly what `npm start` runs.
 //
 // Navigating to a loopback origin whose page carries a
@@ -23,7 +23,7 @@
 // instead of silently passing against the wrong one.
 //
 // RUN THIS WITH:
-//   node scripts/build-ordinary.mjs
+//   node scripts/build/build-ordinary.mjs
 //   ORIVON_ORDINARY_BUILD=1 npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-loopback-grant.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ChildProcess } from 'node:child_process'

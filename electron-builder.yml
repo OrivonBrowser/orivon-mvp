@@ -33,12 +33,10 @@ directories:
   # sizes from it (the Windows .ico, the macOS .icns, the Linux sizes).
 
 # --- Contents of app.asar ----------------------------------------------------------
-# An allowlist, not a blocklist subtracted from `**/*`. This repo also contains spike/,
-# test/, scripts/, devlog/, .claude/, docs/, and root-level markdown alongside the
-# actual app -- a blocklist has to name every one of those, today and whenever a new
-# one is added later; an allowlist just never sees them. That is what this task asked
-# for ("does not accidentally ship spike/, docs/, orchestration remnants or test
-# files") and it is the stronger guarantee of the two approaches.
+# An allowlist, not a blocklist subtracted from `**/*`. This repo also contains test/,
+# scripts/, devlog/, .claude/, docs/, and root-level markdown alongside the actual
+# app -- a blocklist has to name every one of those, today and whenever a new one is
+# added later; an allowlist just never sees them.
 files:
   - out/**/*
   - '!out/THIRD-PARTY-NOTICES.txt'

@@ -7,7 +7,7 @@
 // does it), so it carries the granted-origin policy: no inline script, so every script here is a file.
 //
 // Run with:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-on-granted-pages.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-on-granted-pages.test.ts
 import { afterAll, describe, expect, it } from 'vitest'
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'

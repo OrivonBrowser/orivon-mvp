@@ -57,7 +57,7 @@
    renders rather than merely running a few milliseconds slower. On the page the mechanism is
    the runtime's synchronous renderer-to-main channel; in a forked child's Worker of a
    cross-origin isolated app it is the Worker waiting in `Atomics.wait` on the page
-   (`src/shim/worker/sync-channel.ts`). An app calling `readFileSync` cannot tell which one
+   ([`src/shim/worker/sync-channel.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/worker/sync-channel.ts)). An app calling `readFileSync` cannot tell which one
    answered it, and never will be able to.
 
    This is not a general licence to add more synchronous calls where they would be
@@ -173,6 +173,7 @@ field is ignored, and the loader logs a warning naming it. An unknown field anyw
                                             // since an isolated page loses window.opener from its
                                             // popups and sends no credentials with cross-origin loads
   "domain": "app.orivonstack.eth",         // the one ENS name or DNS host the app calls home; see below
+  "otherDomains": ["app.orivon.eth"],      // other names that serve this same content; see below
   "support": { "issues": "https://example.com/app/issues" },  // where a person reports a problem; see below
   "integrations": [{ "type": "dashboard", "id": "home", "name": "Home", "entry": "home.html" }],  // pieces the site
                                            // carries for the browser to use; see below. Absent in older Orivon: ignored
@@ -253,6 +254,20 @@ a panel holds at most 30 rows, capabilities first, so a row that does not fit is
 does not know an integration's `type` skips that entry. The types, their members and their bounds are
 written in [`integrations.md`](integrations.md) and declared in `src/contracts/integrations.ts`. A code in
 `standards`, in an integration's `uses` or `codes` is a well-formed standard code (section `orivon.use`).
+
+### `otherDomains`: other names that serve the same content
+
+`Manifest.otherDomains` lists the other ENS names or DNS hosts that serve this same content, such
+as `share.orivon.eth` beside the `domain` `share.orivonstack.eth` when both point at one IPNS name.
+Each entry has the spelling `domain` has, so a malformed one rejects the manifest. At most 15; the
+list is allowed only with `domain`; no entry repeats `domain` or another entry. Absence is allowed,
+and like `domain` it is **self-asserted**.
+
+It is not a second home. Installs, updates, grants and storage stay with `domain` and with each
+origin (ADR-0056), and Orivon counts a judged level only at `domain`: the same files at a listed
+name show as unverified, as at any other name. The list is for a Web3 Score provider, which reads it
+to know which names to check and judge; where a judgement applies is the provider's decision, and
+the manifest cannot place one (ADR-0118).
 
 ### `support`: where a problem is reported
 
@@ -368,6 +383,9 @@ orivon.net.connectSecure({ host, port, ...tls }) // => Promise<SecureTcpSocket> 
                                           //   handshake; a SEPARATE grant (https.connect)
 orivon.net.listen({ port, scope })   // => Promise<TcpServer>   // .connections: ReadableStream<TcpSocket>
                                       //   scope: 'local' | 'network' (ADR-0034), default 'local'
+orivon.net.listenSecure({ port, scope, ...tls }) // => Promise<SecureTcpServer>  TLS terminated in
+                                      //   the broker (ADR-0120) under the app's own certificate and
+                                      //   key; listen()'s grant, no capability of its own
 orivon.net.udpBind({ port, scope })  // => Promise<UdpSocket>   // same scope, same default
 
 // --- fs, rooted at the app's files directory ---
@@ -1003,21 +1021,73 @@ interface SecureConnectOptions {
 }
 ```
 
+### `listenSecure`'s TLS options
+
+`listenSecure` opens a listener as `listen` does and takes the options of Node's `tls.createServer`
+that the broker honours, under Node's names except `alpnProtocols` (Node's `ALPNProtocols`).
+[`ADR-0120`](../decisions/ADR-0120-an-app-serves-tls-on-its-own-listener-terminated-in-the-broker-with-its-own-certificate.md)
+holds the decision. The app supplies its own certificate and key (`cert` and `key`, or `pfx`);
+without one the call rejects `'invalid'`, as it does for an oversized, malformed or unknown option,
+naming the option and never its value. The key crosses to the broker once, is held only in the
+listener's TLS context for the listener's life, and is never written to disk, logged or reported.
+The grant is `listen`'s own, `tcp.listen.local` or `tcp.listen.network` by `scope`: TLS on top
+changes nothing about who can reach the port. `handle-contracts.md` section SecureTcpServer
+defines what the call returns.
+
+```ts
+/**
+ * `orivon.net.listenSecure`'s argument: `listen`'s `port` and `scope`, and
+ * the TLS options of Node's `tls.createServer` that the broker honours...
+ */
+interface SecureListenOptions {
+  readonly port: number
+  /** `listen`'s `scope`, with its default (`'local'`) and its grant. */
+  readonly scope?: BindScope
+  /** The server's certificate chain in PEM. Paired with `key`; `pfx` is the alternative. */
+  readonly cert?: string
+  /** The private key for `cert`, in PEM. */
+  readonly key?: string
+  /** A PKCS#12 bundle holding the server's certificate chain and its key. */
+  readonly pfx?: Uint8Array
+  /** Decrypts `key` or `pfx`. */
+  readonly passphrase?: string
+  /** Trust anchors in PEM for the certificates CLIENTS present; they REPLACE the built-in roots, as Node's `ca` does. */
+  readonly ca?: string | readonly string[]
+  /** Default false. `true` asks each client for a certificate. */
+  readonly requestCert?: boolean
+  /**
+   * Default true, meaningful only with `requestCert`: a client whose certificate fails
+   * verification is refused at the handshake and never reaches the app. `false` lets it
+   * through with `authorized: false` and `authorizationError` set.
+   */
+  readonly rejectUnauthorized?: boolean
+  /** Protocols the server accepts through ALPN, most preferred first. */
+  readonly alpnProtocols?: readonly string[]
+}
+```
+
+Not offered in this version: several certificates chosen by SNI, replacing the certificate of a
+running listener, and session-ticket and resumption options.
+
 ### Secure connect, routed `fetch`, and `orivon.fetch`
 
 `net.connectSecure` above is the whole of ADR-0017's capability surface. The other two parts of
 that decision, the page's own `fetch()` reaching a granted host and an app setting headers a page
 normally cannot, are **compatibility-layer work, not a new capability**:
 
-- An app that makes ordinary `fetch(` calls to a host it holds an `https.connect` grant for needs
-  something trusted to rewrite the headers a page may not set (`Origin`, `Referer`). That needs no
-  grantable capability of its own, because the trust boundary it needs already exists at
-  `net.connectSecure`: an HTTP/1.1 client built over that byte-oriented socket can set any header
-  on the request it constructs, as `orivon-node-shim`'s `http` and `https` modules do.
-- Routing the page's global `fetch` to that client for granted hosts, and rebuilding a `Response`
-  from what comes back, is the compatibility layer's job, the same "bytes and streams underneath,
-  familiar shapes one layer up" split ADR-0008 draws for `net` and `fs`. The broker needs no
-  knowledge of HTTP: it hands back a plaintext duplex for a hostname it has already verified.
+- The FreeTube reconnaissance (`orivon-ports`'s `docs/freetube-recon.md`) found that app's entire
+  network layer is 32 ordinary `fetch(` call sites, made to work only because its Electron
+  main process rewrites outgoing headers (`Origin`, `Referer`) before they leave the process.
+  That rewriting has to happen somewhere trusted; it does not need a new grantable capability
+  to do it, because the trust boundary it needs already exists at `net.connectSecure`, where an
+  HTTP/1.1 client built over that byte-oriented socket can set any header on the request it
+  constructs, the same way the shim's `http`/`https` modules do.
+- Routing the page's global `fetch` to that HTTP client for granted hosts, and reconstructing
+  a `Response` from what comes back, is the compatibility layer's job (the routed `fetch`),
+  the same "bytes and streams underneath, familiar shapes one layer up" split
+  ADR-0008 already draws for `net` and `fs`. Nothing about *routing* `fetch` or *choosing a
+  header* needs the broker to know what HTTP is; it only needs to hand back a plaintext
+  duplex for a hostname it has already verified, which `connectSecure` already does.
 
 So an app's own `fetch()` to a granted host has no `orivon.*` entry point and needs no capability
 beyond `https.connect`, and neither do HTTP headers. **Reading an address the way a tab loads it**
@@ -1266,8 +1336,9 @@ capability set (`ADR-0012`).
 **A `.eth` name delivers an app the same way.** `https://<name>.eth` is an origin like any other
 (`ADR-0030`): a light client proves what the name's contenthash points to, the verifier fetches
 that content from IPFS and hashes every block against its CID, and only then is anything served.
-The hint, the manifest, the one dialog and the pin are unchanged; the pin also records the CID,
-which anchors the site's DDOC off its host (`ADR-0029`).
+The manifest, the one question and the pin are unchanged, except that the manifest is read on the
+first request, through the verifier, with no hint (`ADR-0074`); the pin also records the CID, which
+anchors the site's DDOC off its host (`ADR-0029`).
 
 > **Never probe automatically.** Three independent audits flagged this: an unsolicited request
 > to every origin the user visits is an active, attributable *"this visitor runs Orivon"*
@@ -1278,13 +1349,17 @@ which anchors the site's DDOC off its host (`ADR-0029`).
 > **Discovery is therefore:** a `<link rel="orivon-manifest">` hint in HTML already
 > delivered, with zero extra requests. The well-known path is fetched *only after* seeing that hint
 > in a page the browser is already loading, never speculatively.
+>
+> **An address the verifier serves is read without a hint** (`ADR-0074`): its manifest is a file
+> of the content its name proves, read through the verifier on the first visit, not a request to a
+> site's server.
 
-> **There is no "open as app" action.** The hint above is the only discovery trigger. A Web3site
-> is not a separate category of thing a user "converts" a normal website into; it is the same
-> URL, the whole time. Once a manifest is found this way, the browser fetches and caches its
-> declared files automatically and silently, with no popup and nothing visible to the user, the
-> same way an ordinary browser already caches an ordinary page's own assets with no permission
-> dialog, because caching inert files is not itself a capability. `ADR-0012` carries the
+> **There is no "open as app" action.** The two discovery paths above are the only triggers. A
+> Web3site is not a separate category of thing a user "converts" a normal website into; it is the
+> same URL, the whole time. Once a manifest is found, the browser downloads its declared files
+> beside the one question it asks, with no dialog of their own, the same way an ordinary browser
+> caches an ordinary page's own assets, because caching inert files is not itself a capability;
+> nothing is pinned until the person grants (`ADR-0076`). `ADR-0012` carries the
 > reasoning, including a known, currently-unmitigated gap (no cross-app disk quota, no cleanup
 > of superseded versions, `docs/open-questions.md` A57/A58).
 >

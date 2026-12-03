@@ -1,5 +1,5 @@
-// When a page of the web may first load: every session must be routed and every enabled extension loaded before a
-// website's first request. Every path from an address to a web page calls `deferUntilWebReady` first; Orivon's own
+// When a page of the web may first load: every session must be routed, every enabled extension loaded and every installed
+// app served before a website's first request. Every path from an address to a web page calls `deferUntilWebReady` first; Orivon's own
 // pages (the new tab, `orivon://`) never wait. DESIGN.md says why the gate is on tabs and not on requests.
 import { exposeWebReady, webReadyDelayMs } from './web-ready-test-seam.js'
 

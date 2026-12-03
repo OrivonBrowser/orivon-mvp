@@ -22,7 +22,7 @@ export interface NavigationEnv {
   /** An address in a new tab in front, right of tab `id`. */
   readonly openBeside?: (id: string, url: string) => void
   readonly searchUrl: ((query: string) => string) | undefined
-  /** The `.eth` address a gateway address opens as, when it does (./eth-gateway-redirect.ts). Absent in tests. */
+  /** The `.eth` address a gateway address opens as, when it does (../eth-gateway/eth-gateway-redirect.ts). Absent in tests. */
   readonly gatewayTarget?: (url: string) => string | undefined
 }
 
@@ -36,7 +36,7 @@ export function exitHtmlFullscreen (env: NavigationEnv, id: string): void {
     .catch(() => {})
 }
 
-/** Where the omnibox and the dashboard's navigate command both land (ipc.ts, newtab-ipc.ts). Repartitions
+/** Where the omnibox and the dashboard's navigate command both land (chrome-ipc.ts, newtab-ipc.ts). Repartitions
  * via repartitionView() when the target's session, or its app-tab flag, differs (appTabFlagChanged).
  * BLANK_URL has no origin, so a rejected navigation never swaps: the tab keeps its preload. Before web pages
  * may load, an address that is not one of the shell's own pages navigates when they may. */

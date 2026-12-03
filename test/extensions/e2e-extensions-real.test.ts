@@ -32,8 +32,8 @@
 // content rendered. content() needs no script execution in the page.
 //
 // Run with:
-//   ORIVON_REAL_EXTENSIONS_DIR=/path/to/extracted node scripts/build-e2e.mjs && \
-//     node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-real.test.ts
+//   ORIVON_REAL_EXTENSIONS_DIR=/path/to/extracted node scripts/build/build-e2e.mjs && \
+//     node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-real.test.ts
 import { describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

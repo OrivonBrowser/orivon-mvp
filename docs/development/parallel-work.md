@@ -34,11 +34,11 @@ change belongs in their stream.
 
 | Stream | Owns | Build step | State |
 |---|---|---|---|
-| `shell` | `src/main/index.ts`, `src/main/shell/window.ts`, `src/main/shell/tabs.ts`, `src/main/browsing/omnibox.ts`, `src/main/ipc/ipc.ts`, `src/renderer/`, `src/preload/shell.ts`, **`scripts/smoke.mjs`**, **`test/` except `test/apps/`** | 1 | **done**, maintenance only |
+| `shell` | `src/main/index.ts`, `src/main/shell/window.ts`, `src/main/shell/tabs.ts`, `src/main/browsing/omnibox.ts`, `src/main/shell/chrome-ipc.ts`, `src/renderer/`, `src/preload/shell.ts`, **`scripts/qa/smoke.mjs`**, **`test/` except `test/apps/`** | 1 | **done**, maintenance only |
 | `contracts` | `src/contracts/` | n/a | **change-controlled**, see below |
 | `shared` | `src/shared/` | n/a | **change-controlled**, same rules as `contracts`. Empty by design; see its `README.md` |
 | `broker` | `src/broker/` and its seven directories (`policy/`, `grants/`, `handles/`, `capabilities/`, `transport/`, `adapters/`, `route/`), `src/preload/app.ts`, `src/preload/surface/orivon.ts`, `src/preload/ports/socket-bridge.ts`, `src/preload/ports/socket.ts`, `src/preload/surface/main-world-socket.ts` | 2 | critical path |
-| `shim` | `src/shim/`, the `renderer.resolve.alias` map in `electron.vite.config.ts` | 3 | |
+| `shim` | the `@orivon/shim` pin in `package.json`, the `renderer.resolve.alias` map in `electron.vite.config.ts`; the shim's source is its own repository, [`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim) | 3 | |
 | `loader` | `src/loader/` | 4 | **done** |
 | `ports` | nothing here: the ports and their harness live in `orivon-ports` (`ADR-0020`). A gap a port finds is fixed by the stream that owns the path | 5 | under way |
 | `ens-ipfs` | `src/protocols/` (the registry, `resolution/`, `ens/`, `ipfs/`, `verifier-host/`), `src/main/verifier/` | 6 | **done**, maintenance only |
@@ -103,15 +103,15 @@ cp -al <repo>/node_modules node_modules   # hard links: instant, no extra disk
 
 A new worktree starts without `node_modules`. A hard-linked copy of the main checkout's is the one to use. A symlink to
 it, or a `node_modules/node_modules` link left inside a copy (what `ln -s` makes when `node_modules` already exists),
-makes a bundle resolve some packages in the other checkout, so it differs from CI's;
-`src/shim/worker/tests/runtime-bundle.test.ts` refuses such a bundle. Never `npm install` into a copy: npm rewrites its
+makes a bundle resolve some packages in the other checkout, so it differs from CI's (in the
+shim's own repository, [`runtime-bundle.test.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/worker/tests/runtime-bundle.test.ts) refuses such a bundle). Never `npm install` into a copy: npm rewrites its
 files in place, in every checkout that shares them. Install in the main checkout, then copy again.
 
 **Run `npm run install:electron` in a checkout after syncing `main` once.** It sets the fuses a package
 sets in that checkout's Electron binary, so a run from source stores and loads as a package does: the
 file-protocol fuse off (ADR-0059) and cookie encryption on (ADR-0057). A checkout's binary keeps Electron's own fuses until the
 script runs there; `npm install` runs it too, `npm start` runs it (`--fuses`) before every launch and
-on Linux launches nothing unless they are set, and `scripts/launch-from-source.mjs` runs it when nothing runs
+on Linux launches nothing unless they are set, and `scripts/run/launch-from-source.mjs` runs it when nothing runs
 the binary. A worktree whose
 `node_modules` is a hard-linked copy (`cp -al`) shares the binary's inode with the checkout it came from:
 the script writes a new file and renames it over its own path, so the other checkout's binary is never
@@ -130,7 +130,7 @@ When the stream is merged and done:
 git worktree remove ../orivon-broker
 ```
 
-Or let the script find every finished one: `node scripts/worktree-gc.mjs` lists the worktrees whose branch is merged
+Or let the script find every finished one: `node scripts/ai/worktree-gc.mjs` lists the worktrees whose branch is merged
 into `origin/main`, and `--remove` removes the clean ones. Work stacked on a long-lived branch counts as merged once
 that branch has it: name each such branch with `--base <ref>` (repeatable, alongside `--base origin/main`).
 `--branches` also lists the merged local branches that no worktree holds, and with `--remove` deletes them. Run
@@ -258,7 +258,7 @@ class of conflict git cannot see, and CI is what catches it:
 With no dedicated code reviewer, **CI is the reviewer**, so a PR whose `check` or selected e2e shards are red does not
 merge, ever. The e2e shards are the specs the changed files can reach (`test/impact-map.json`; `node
 scripts/ci/select-e2e.mjs --base origin/main` prints them). A change at a boundary (broker, contracts, preload,
-loader, shim) takes the `ci:e2e-full` label, so the whole suite runs before it merges.
+loader, a new pin of `@orivon/shim`) takes the `ci:e2e-full` label, so the whole suite runs before it merges.
 
 ---
 

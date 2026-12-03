@@ -8,7 +8,7 @@
 // Fixtures: test/apps/extensions/webrequest-mv2/ (blocks /wr-ads/) and test/apps/extensions/profile-beacon/ (asks a server of the
 // test for /beacon every 250 ms, naming its own copy).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-profiles-run.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-profiles-run.test.ts
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttp } from 'node:http'
 import type { Server as HttpServer } from 'node:http'

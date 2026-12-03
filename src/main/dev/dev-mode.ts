@@ -1,5 +1,5 @@
 /**
- * Developer mode is an explicit opt-in that only `scripts/dev.mjs` (`npm run
+ * Developer mode is an explicit opt-in that only `scripts/run/dev.mjs` (`npm run
  * dev`) sets. It turns on the fake-name path (eth-resolver.ts), granting those
  * names without installing (../install/grant-without-install.ts; a loopback
  * origin needs no developer mode for that) and developer affordances such as

@@ -96,10 +96,9 @@ export interface SubsystemContext extends IntegrationsContext, CompatContext, Pa
    */
   readonly loader: Loader | undefined
   /**
-   * OrivonApp.requestGrant's mechanism (`../request-grant.js`'s `requestGrant`,
-   * closed over this process's one `Broker` and its consent surface) --
-   * queue item 4.1's "whatever eventually issues a real grant" that
-   * `broker`'s own doc comment above already anticipated. Published here
+   * OrivonApp.requestGrant's mechanism (`./consent/request-grant.js`'s
+   * `requestGrant`, closed over this process's one `Broker` and its consent
+   * surface) -- what issues a real grant. Published here
    * rather than constructed ad hoc by whichever caller eventually needs it
    * (a future control-channel case in `../broker/transport/ipc.ts`), for the
    * same one-instance reason `broker`/`loader` are: it must close over THIS

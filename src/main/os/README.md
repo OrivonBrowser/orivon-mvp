@@ -19,7 +19,7 @@ never touches the machine. `createDefaultBrowserCheck` and `askPlace` are the pa
 **What it depends on.** [`../shell/`](../shell/) (`ShellWindow`, `ShellServices`, `TabState`, the installer and
 window-hook types, the question panel in [`../shell/question/`](../shell/question/), and `intro-view.ts`'s `isIntroShowing`, since the ask
 waits for the welcome screen), [`../overlays/`](../overlays/)
-(`OverlayDef`, and `tab-slots.ts`'s `hasAsk`), [`../shell/tab-partition.ts`](../shell/tab-partition.ts) (`appTabViews`, which tabs hold a registered app), [`../startup/restore-overlay.ts`](../startup/restore-overlay.ts) (the ask waits for the restore bar to
+(`OverlayDef`, and `tab-slots.ts`'s `hasAsk`), [`../shell/tab-partition.ts`](../shell/tab-partition.ts) (`appTabViews`, which tabs hold a registered app), [`../session-restore/restore-overlay.ts`](../session-restore/restore-overlay.ts) (the ask waits for the restore bar to
 go), [`../page-tools/toast.ts`](../page-tools/toast.ts), [`../launch/launch-context.ts`](../launch/launch-context.ts)
 [`../launch/local-operand.ts`](../launch/local-operand.ts) (which operand of an open-file event is a local file)
 [`../launch/peer-spawn.ts`](../launch/peer-spawn.ts) (the command that starts Orivon again, one home for it)

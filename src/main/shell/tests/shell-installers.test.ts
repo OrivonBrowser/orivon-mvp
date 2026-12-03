@@ -8,7 +8,7 @@ describe('SHELL_INSTALLERS', () => {
     const names = SHELL_INSTALLERS.map((installer) => installer.name)
     expect(new Set(names).size).toBe(names.length)
     expect(names).toEqual([
-      'agent-asks', 'agent-panel', 'app-setup', 'auth', 'autofill', 'choosers', 'confirmations', 'content-settings', 'default-browser-ask', 'display-capture', 'display-capture-ui', 'eth-gateway-redirect',
+      'agent-asks', 'agent-panel', 'app-setup', 'auth', 'choosers', 'confirmations', 'content-settings', 'default-browser-ask', 'display-capture', 'display-capture-ui', 'eth-gateway-redirect',
       'focus', 'form-watch', 'gui-links', 'integration-host-seal-seam', 'launcher-menu', 'load-errors', 'loading-screen', 'marks', 'media-grants', 'memory-saver', 'navigation-notes', 'page-tabs', 'privacy-net', 'questions', 'reader', 'referrer-policy-watch', 'score-filter-gate', 'score-marks', 'side-panel',
       'site-permissions', 'site-sessions', 'site-storage-seam', 'tab-groups', 'tab-slots', 'tab-tunnel', 'tab-visibility', 'telemetry-sites', 'update-notice', 'widgets'
     ])

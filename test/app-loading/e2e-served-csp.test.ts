@@ -16,7 +16,7 @@
 // outer values.
 //
 // RUN THIS WITH: npm run test:e2e, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-served-csp.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-served-csp.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:net'
 import type { Server } from 'node:net'
@@ -124,7 +124,7 @@ it('[app:wasm-streaming-under-served-csp] [app:blob-worker-runs] a pinned bundle
         return true
       }, { origin: ORIGIN, manifest: MANIFEST, capability: 'https.connect', patterns: ['*:*'] } satisfies DevGrantRequest)
       check('the developer-only grant hook is installed (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)', granted)
-      if (!granted) throw new Error('dev-grant hook missing -- was this built via scripts/build-e2e.mjs?')
+      if (!granted) throw new Error('dev-grant hook missing -- was this built via scripts/build/build-e2e.mjs?')
 
       const registered = await app.evaluate(async (_electron, origin: string) => {
         const hook = (globalThis as unknown as { __orivonDevRegisterServing?: (origin: string) => Promise<void> }).__orivonDevRegisterServing

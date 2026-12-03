@@ -12,7 +12,7 @@ openWebContent()
 // per-topic siblings (tab-move.test.ts, tab-split.test.ts, ...).
 //
 // THE PRIMARY USER PATH: a fresh tab (dashboard or otherwise) navigated via
-// the omnibox -- ipc.ts's 'navigate' command and newtab-ipc.ts's dashboard
+// the omnibox -- chrome-ipc.ts's 'navigate' command and newtab-ipc.ts's dashboard
 // navigate both funnel here. Attempt 1 only wired partitioning into
 // createTab()'s own construction arguments, which a real launch proved is
 // NOT the path an actual person takes: nobody's very first act in a fresh

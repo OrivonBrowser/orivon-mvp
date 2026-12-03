@@ -1,4 +1,5 @@
 import type { OrivonError, OrivonErrorCode } from '../../contracts/errors.js'
+import type { AcceptedHandshake } from '../../contracts/index.js'
 import type { BrokerToRendererMessage } from '../../contracts/ipc.js'
 import type { PortLike } from './socket.js'
 import { wrapPort } from './socket.js'
@@ -27,6 +28,8 @@ export interface AcceptedConnection {
   readonly localAddress: string
   readonly localPort: number
   readonly port: PortLike
+  /** Present only on a connection a `listenSecure` listener accepted: what its handshake established, as the broker sent it. */
+  readonly handshake?: AcceptedHandshake
 }
 
 export interface ServerPortOptions {
@@ -82,7 +85,8 @@ export function createServerPort (options: ServerPortOptions): ServerPort {
           remotePort: message.remotePort,
           localAddress: message.localAddress,
           localPort: message.localPort,
-          port: wrapPort(message.port)
+          port: wrapPort(message.port),
+          ...(message.handshake === undefined ? {} : { handshake: message.handshake })
         })
         break
       case 'end':

@@ -9,7 +9,6 @@ import { installAgentAsks } from '../agent-floor/install-agent-asks.js'
 import { installAgentPanel } from '../agent-panel/install-agent-panel.js'
 import { installAppSetup } from '../app-setup/install-app-setup.js'
 import { installAuth } from '../auth/install-auth.js'
-import { installAutofill } from '../autofill/install-autofill.js'
 import { installChoosers } from '../devices/install-choosers.js'
 import { installConfirmations } from './confirm-sheet/install-confirmations.js'
 import { installDefaultBrowserAsk } from '../os/install-default-browser-ask.js'
@@ -21,14 +20,14 @@ import { installGuiLinks } from './install-gui-links.js'
 import { installIntegrationHostSealSeam } from '../integration-host/install-seal-seam.js'
 import { installLauncherMenu } from '../os/install-launcher-menu.js'
 import { installMarks } from '../marks/install-marks.js'
-import { installMediaGrants } from '../media-grants/install-media-grants.js'
+import { installMediaGrants } from '../display-capture/install-media-grants.js'
 import { installMemorySaver } from '../memory-saver/install-memory-saver.js'
 import { installTabSlots } from '../overlays/install-tab-slots.js'
 import { installPageTabs } from './install-page-tabs.js'
 import { installTabVisibility } from './install-tab-visibility.js'
 import { installTelemetrySites } from './install-telemetry-sites.js'
 import { installFormWatch } from '../passwords/install-form-watch.js'
-import { installEthGatewayRedirect } from './eth-gateway-redirect.js'
+import { installEthGatewayRedirect } from '../eth-gateway/eth-gateway-redirect.js'
 import { installPrivacyNet } from '../privacy/install-privacy-net.js'
 import { installReader } from '../reader/install-reader.js'
 import { installNavigationNotes } from './initiator-referrer.js'
@@ -62,7 +61,6 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installAgentPanel,
   installAppSetup,
   installAuth,
-  installAutofill,
   installChoosers,
   installConfirmations,
   installContentSettings,

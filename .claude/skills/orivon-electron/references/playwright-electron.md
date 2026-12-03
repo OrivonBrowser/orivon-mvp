@@ -3,7 +3,7 @@
 ## Match windows by URL through `app.windows()`
 
 The shell is one `BaseWindow` holding several `WebContentsView`s, and view-add order is an implementation detail, so
-`app.firstWindow()` may return any of them. `scripts/smoke.mjs` has the pattern in use:
+`app.firstWindow()` may return any of them. `scripts/qa/smoke.mjs` has the pattern in use:
 
 ```js
 const win = app.windows().find((w) => w.url().endsWith('index.html'))

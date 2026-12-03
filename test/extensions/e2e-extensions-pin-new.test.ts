@@ -4,7 +4,7 @@
 // its icon on the toolbar; with "Pin new extensions to the toolbar" on, the next fresh install is pinned at once.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-pin-new.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-pin-new.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { mkdirSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
@@ -50,7 +50,7 @@ async function launched (seed: (dir: string) => void | Promise<void>): Promise<{
 async function installFolder (app: ElectronApplication, name: string): Promise<string> {
   const outcome = await answeringWith(app, 'Add extension', app.evaluate(async (_electron, dir: string) => {
     const hook = (globalThis as unknown as { __orivonDevExtensionsInstall?: { installFromFolder: (dir: string) => Promise<{ installed: boolean, entry?: { id: string } }> } }).__orivonDevExtensionsInstall
-    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build-e2e.mjs')
+    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build/build-e2e.mjs')
     return await hook.installFromFolder(dir)
   }, join(FIXTURES_DIR, name)))
   expect(outcome.installed).toBe(true)

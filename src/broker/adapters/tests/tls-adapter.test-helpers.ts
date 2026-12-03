@@ -101,3 +101,35 @@ export function generateClientCertFixture (): ClientCertFixture {
     }
   })
 }
+
+/** A PKCS#12 bundle whose key derivation takes `iterations` rounds: the cost of opening it follows that count, not the file's size. */
+export interface CostlyPfxFixture {
+  readonly pfx: Uint8Array
+  readonly passphrase: string
+}
+
+/** About 0.37 s of key derivation per million iterations on one core of an ordinary machine, with the bundle's own bags encrypted at that count (measured); the file stays near 2.5 KB. */
+export function generateCostlyPfxFixture (iterations: number): CostlyPfxFixture {
+  const passphrase = 'orivon-test-costly'
+  return inOpensslDir((run, _read, dir) => {
+    run(['req', '-x509', '-newkey', 'rsa:2048', '-keyout', 'key.pem', '-out', 'cert.pem', '-days', '2', '-nodes', '-subj', '/CN=localhost'])
+    run(['pkcs12', '-export', '-in', 'cert.pem', '-inkey', 'key.pem', '-out', 'costly.p12', '-passout', `pass:${passphrase}`, '-iter', String(iterations)])
+    return { pfx: new Uint8Array(readFileSync(join(dir, 'costly.p12'))), passphrase }
+  })
+}
+
+/** A certificate with its key encrypted under `passphrase` with `iterations` rounds, which is what `key` and `passphrase` ask the runtime to undo. */
+export interface CostlyKeyFixture {
+  readonly cert: string
+  readonly key: string
+  readonly passphrase: string
+}
+
+export function generateCostlyKeyFixture (iterations: number): CostlyKeyFixture {
+  const passphrase = 'orivon-test-costly'
+  return inOpensslDir((run, read) => {
+    run(['req', '-x509', '-newkey', 'rsa:2048', '-keyout', 'key.pem', '-out', 'cert.pem', '-days', '2', '-nodes', '-subj', '/CN=localhost'])
+    run(['pkcs8', '-topk8', '-in', 'key.pem', '-out', 'costly-key.pem', '-v2', 'aes-256-cbc', '-iter', String(iterations), '-passout', `pass:${passphrase}`])
+    return { cert: read('cert.pem'), key: read('costly-key.pem'), passphrase }
+  })
+}

@@ -3,7 +3,7 @@
 // proxy: it maps the name to a page on loopback and records what it was asked for. A name typed with no scheme opens over http, on port 80, even with "Always use
 // secure connections" on: no public certificate can cover a name outside the root zone, and the https upgrade skips a name under a found domain.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-found-domain-over-http.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-found-domain-over-http.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

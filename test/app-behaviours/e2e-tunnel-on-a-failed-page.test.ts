@@ -5,7 +5,7 @@
 // page on loopback; the domain is in the profile's record when the browser starts, so its launch rules refuse the name's
 // lookup as well, and the tab on the proxy still loads it, which is what makes them a second line and no part of the way in.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-on-a-failed-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-on-a-failed-page.test.ts
 import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

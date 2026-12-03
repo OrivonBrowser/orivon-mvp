@@ -2,8 +2,8 @@
 // chrome.contextMenus for the page context is in the menu of an ordinary tab. Native menus cannot
 // be seen, so Menu.prototype.popup keeps the last menu built.
 //
-// Run with `npm run test:e2e`, or through scripts/run-headless.mjs with test/vitest.e2e.config.ts
-// after scripts/build-e2e.mjs.
+// Run with `npm run test:e2e`, or through scripts/run/run-headless.mjs with test/vitest.e2e.config.ts
+// after scripts/build/build-e2e.mjs.
 import { afterAll, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'

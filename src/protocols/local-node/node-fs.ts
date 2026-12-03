@@ -7,7 +7,7 @@ import type { FileHandle as NodeFileHandle } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import type { FileHandle, FileStat } from '../../contracts/index.js'
-import type { WasiFs } from '../../shim/wasi/context.js'
+import type { WasiFs } from '@orivon/shim/wasi/context.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
 import { fail } from '../../broker/errors.js'
 

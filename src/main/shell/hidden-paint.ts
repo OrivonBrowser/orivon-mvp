@@ -13,7 +13,7 @@ const FOCUS_EMULATION = 'Emulation.setFocusEmulationEnabled'
 
 /** Test builds only: an end-to-end run's driver already makes every page visible with the same emulation, and the
  * emulation is one flag with no owner, so ending a hold would switch the driver's off. Set by the test launcher
- * (test/support/launch-electron.mjs); an ordinary build carries none of this (scripts/check-dev-grant-absent.mjs). */
+ * (test/support/launch-electron.mjs); an ordinary build carries none of this (scripts/guards/dev-grant-absent.mjs). */
 function heldOffByTest (env: Readonly<Record<string, string | undefined>>): boolean {
   return SEAM_ENABLED && env['ORIVON_TEST_NO_PAINT_HOLD'] === '1'
 }

@@ -109,7 +109,7 @@ the rule ENS names have.
 
 ## Consequences
 
-- A release carries a census cut just before it, and `scripts/og-census/` is how it is cut. A build with an old census
+- A release carries a census cut just before it, and `scripts/data/og-census/` is how it is cut. A build with an old census
   is not wrong: the stretch between the census and the newest blocks is the servers' word, longer the older the
   census, so a stale census is a release defect and a test (`src/protocols/og/tests/`) holds the shipped census to the
   pinned upgrade list.

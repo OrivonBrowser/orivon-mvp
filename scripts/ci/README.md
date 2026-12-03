@@ -28,8 +28,11 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 `test/impact-map.json` holds the rules. The most specific prefix wins; `*` at the end of a prefix is a name
 prefix. A rule runs `@core` (the app core: every spec the catalogue names as proof, plus `capabilities`,
 `app-loading`, `node-runtime` and the adversarial QA spec), `@full`, or area folders of `test/`. The broker,
-contracts, preload, loader and shim map to the app core, so a change there always runs every proof of what an
-app relies on. A new `src/` directory fails `check:impact-map` until it has a rule.
+contracts, preload and loader map to the app core, so a change there always runs every proof of what an
+app relies on. So does a new version of the Node shim (`@orivon/shim`) when it is the only change to
+`package.json` and the lockfile moves only the shim's own entries (the package, those nested in it, and its
+value in the root entry); any other change to either, a hoisted dependency of the shim included, runs every
+spec. A new `src/` directory fails `check:impact-map` until it has a rule.
 
 ## Shards
 
@@ -86,7 +89,7 @@ runs the ordinary build, which has no such seam and keeps the real cap.
 ### Timing a start
 
 `--packaged` also times how long each package takes to show the browser. After its smoke, each leg runs
-[`scripts/first-start-probe.mjs`](../first-start-probe.mjs) with three launches per series on the package it
+[`scripts/qa/first-start-probe.mjs`](../qa/first-start-probe.mjs) with three launches per series on the package it
 installed: the deb on Linux, the installed program on Windows and the copy the one-line installer made on macOS
 (Apple silicon). The Linux leg also times what the one-line installer makes, through its launcher
 (`linux-oneline.json`: the AppImage unpacked once at install time and started from disk with no FUSE, which is what a person
@@ -107,7 +110,7 @@ branch's package, so its step runs last; macOS copies the app out of the dmg) an
 release" on all three systems. The same program times any package by hand, an installed one or an unpacked build:
 
 ```bash
-node scripts/run-headless.mjs node scripts/first-start-probe.mjs /opt/Orivon/orivon --runs 5 --json start.json
+node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs /opt/Orivon/orivon --runs 5 --json start.json
 ```
 
 A run on a developer's own machine is not representative: time packages on the runners, or on a machine nothing else uses.
@@ -117,7 +120,7 @@ start and one next start, each asked for a CPU profile of the main process's sta
 its own because a profiled start is slower, so the timed series stay clean. The profiles go up with the timing JSON
 (`start-probe/profiles/first-1.cpuprofile`, `next-1.cpuprofile`), `cross-os.mjs --packaged` brings them back and says where, and
 `<system>-profiled.json` holds the start-up lines of the same two launches: read a window of a profile with
-`node scripts/startup-profile-summary.mjs <file> --from-ms <mark> --to-ms <mark>`, taking the marks from that file's
+`node scripts/qa/startup-profile-summary.mjs <file> --from-ms <mark> --to-ms <mark>`, taking the marks from that file's
 `first.runs[0].record.marks` or `next.runs[0].record.marks`. The from-source smoke of `cross-os.yml` writes one more, of its
 single launch, as `cross-os/startup.cpuprofile` in each system's artifact.
 

@@ -1,7 +1,7 @@
 // Where an address goes when a tab is told to open it: in the view the tab has, or in a view of
 // the session the address needs. Shared by the address bar and a link followed inside a tab.
 import { repartitionView } from './tab-parking.js'
-import { gatewayRedirectFor } from './eth-gateway-rule.js'
+import { gatewayRedirectFor } from '../eth-gateway/eth-gateway-rule.js'
 import { startNavigation } from './leave-page-prompt.js'
 import { listOf } from './tab-history.js'
 import { EMPTY_OUTER, stepBack, stepForward } from './tab-outer-history.js'
@@ -72,7 +72,7 @@ export function loadInTab (id: string, record: TabRecord, target: string): void 
   if (!repartitionForTarget(id, record, target)) void record.view.webContents.loadURL(target)
 }
 
-/** The `.eth` address a link to a gateway address is replaced by before the tab loads it, or undefined to leave the link to the web-request redirect (./eth-gateway-redirect.ts), which keeps a `location.replace`, a form's POST body and the referrer. Only a tab in an app's own session, or one that must move to the mapped address's session or app-tab flag, needs the replacement: an app's own session has no web-request handler, so the gateway request would reach the network. */
+/** The `.eth` address a link to a gateway address is replaced by before the tab loads it, or undefined to leave the link to the web-request redirect (../eth-gateway/eth-gateway-redirect.ts), which keeps a `location.replace`, a form's POST body and the referrer. Only a tab in an app's own session, or one that must move to the mapped address's session or app-tab flag, needs the replacement: an app's own session has no web-request handler, so the gateway request would reach the network. */
 export function gatewayLinkTarget (record: TabRecord, url: string): string | undefined {
   const mapped = gatewayRedirectFor(record.host.services?.settings, url)
   if (mapped === undefined) return undefined

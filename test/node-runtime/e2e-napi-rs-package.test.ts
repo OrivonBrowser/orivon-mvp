@@ -8,7 +8,7 @@
 // ORIVON_NAPI_RS_PACKAGE_DIR names a directory it was installed in:
 //
 //   npm install --prefix <dir> @node-rs/argon2-wasm32-wasi@2.2.1
-//   node scripts/build-e2e.mjs
+//   node scripts/build/build-e2e.mjs
 //   ORIVON_NAPI_RS_PACKAGE_DIR=<dir> npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-napi-rs-package.test.ts
 //
 // Last run with @node-rs/argon2-wasm32-wasi 2.2.1: passes.

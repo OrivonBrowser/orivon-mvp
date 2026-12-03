@@ -38,6 +38,7 @@ async function realBroker (): Promise<{ broker: Broker, userData: string }> {
     dialSecure: notUsed,
     bind: notUsed,
     listen: notUsed,
+    listenSecure: notUsed,
     resolve: notUsed,
     resolveLookup: notUsed,
     proxyConfigured: async () => false,

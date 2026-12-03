@@ -14,7 +14,7 @@
 // that listens, and its page connects to it, as an app reaches its daemon.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-child-process.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-child-process.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ConsoleMessage, Worker } from 'playwright'
 import { fileURLToPath } from 'node:url'
@@ -26,8 +26,8 @@ import { bundleForApp, serveApp } from './pinned-app.js'
 import type { ChildProcessResults } from './child-process-entry.js'
 import type { ComponentSocketResults } from './child-process-socket-entry.js'
 import type { ComponentListenerResults } from './child-process-listener-entry.js'
-import { echoProgram } from '../../src/shim/wasi/tests/support/programs.js'
-import { LISTENER_TARGET, SOCKET_TARGET, listenerFixture, socketFixture, tourFixture } from '../../src/shim/wasi-p2/tests/support/component-fixture.js'
+import { echoProgram } from '@orivon/shim/wasi/tests/support/programs.js'
+import { LISTENER_TARGET, SOCKET_TARGET, listenerFixture, socketFixture, tourFixture } from '@orivon/shim/wasi-p2/tests/support/component-fixture.js'
 import type { Manifest } from '../../src/contracts/index.js'
 
 const ORIGIN = 'https://child-process-e2e.orivon.test'

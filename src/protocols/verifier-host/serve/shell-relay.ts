@@ -81,7 +81,8 @@ export class ShellRelay {
     this.served = hostsOf(origins)
   }
 
-  private isOwnRead (headers: IncomingHttpHeaders): boolean {
+  /** Whether the shell itself made this request: it carries the run's secret, which no page is told. */
+  isOwnRead (headers: IncomingHttpHeaders): boolean {
     const mark = headers[OWN_READ_HEADER]
     const token = this.deps.ownReadToken
     if (typeof mark !== 'string' || token === undefined) return false

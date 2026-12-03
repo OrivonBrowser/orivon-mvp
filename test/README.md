@@ -2,7 +2,8 @@
 
 **What lives here.** The end-to-end specs, one folder per area (the Layout table below), the shared harness
 in [`support/`](support/), and [`apps/`](apps/), the apps those specs serve. Unit tests are colocated
-(`src/**/*.test.ts`, `scripts/**/*.test.ts`) and do not belong here.
+(`src/**/*.test.ts`, `scripts/**/*.test.ts`) and do not belong here; the Node shim's own unit tests are in its
+repository ([`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim)), and `node-runtime/` proves the pinned version in a tab.
 
 **What it depends on.** `@playwright/test`, `electron`, and `pngjs` and `pixelmatch` for the visual helpers.
 
@@ -75,7 +76,7 @@ against nothing.
 directly.** See [`.claude/skills/orivon-electron/SKILL.md`](../.claude/skills/orivon-electron/SKILL.md).
 
 On Linux, `launchElectron()` also refuses to start unless the command runs under
-`node scripts/run-headless.mjs` (every npm script that launches Electron does), because a launch
+`node scripts/run/run-headless.mjs` (every npm script that launches Electron does), because a launch
 outside it opens a real window on the desktop. Set `ORIVON_ALLOW_VISIBLE_WINDOW=1` for a run you
 mean to watch.
 

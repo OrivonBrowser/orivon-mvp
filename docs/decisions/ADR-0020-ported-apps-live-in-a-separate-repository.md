@@ -2,7 +2,8 @@
 
 - **Status:** accepted; **amended 2026-09-22: the apps this repository's own tests serve moved
   to `test/apps/`, and there is no top-level `apps/` directory**, chosen by the owner;
-  **amended 2026-09-24: the torrent app is an idea, and its design lives in a planning page**
+  **amended 2026-09-24: the torrent app is an idea, and its design lives in a planning page**;
+  **amended 2026-11-30: the `src/contracts/` files are also offered under MIT, as the copy inside the Node shim's repository**
 - **Date:** 2026-09-21
 - **Type:** process
 - **Decided by:** owner
@@ -99,6 +100,13 @@ require touching the browser.
 `ADR-0001` is withdrawn, and build step 5 is porting Node.js desktop apps, the work this
 decision gave a home to. The torrent app still has no directory here. What is known about
 building it is held by `../planning/torrent-app.md`, not by `build-plan.md`.
+
+## Amendment, 2026-11-30: the contracts are also offered under MIT
+
+The separate decision about `src/contracts/` that the third alternative above names is taken for one copy. The Node shim
+lives in its own repository, `orivon-shim`, under MIT, and holds a hash-checked copy of `src/contracts/`; the author of
+those files also licenses that copy under MIT ([ADR-0119](ADR-0119-the-node-shim-is-its-own-repository-under-mit-and-orivon-pins-a-version-of-it.md)).
+`src/contracts/` here keeps this repository's licence, and `orivon-ports` stays AGPL-3.0-only.
 
 ## Reversibility
 
