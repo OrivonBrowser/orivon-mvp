@@ -814,7 +814,7 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 ### A269: The toolbar popups' commands are checked by sender identity, not URL **[OWNER]**
 
 - **Question:** Should `settings-ipc.ts` and `site-info-ipc.ts` also compare the sender frame's
-  URL, as `ipc.ts`'s `isFromChrome` does for the chrome?
+  URL, as `chrome-ipc.ts`'s `isFromChrome` does for the chrome?
 - **Why it matters:** the settings channel revokes grants. A popup has two layers today: its view
   is locked to its document, and its preload exposes nothing at another URL. The chrome has a
   third, the URL check in main.

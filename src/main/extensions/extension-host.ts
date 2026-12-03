@@ -252,7 +252,7 @@ export function createProfileExtensionHost (target: Session, preloadPath: string
 
 /** Only a chrome view's own top frame may address another session's tabs
  * and windows APIs over crx-msg-remote (the `<browser-action-list>` channel)
- * -- the same identity+URL shape `isFromChrome` checks (ipc.ts's own doc).
+ * -- the same identity+URL shape `isFromChrome` checks (chrome-ipc.ts's own doc).
  * `chromeUrls` is rebuilt on every check rather than cached once: a second
  * window's chrome view is a different webContents at the same
  * `--orivon-shell-url`, and there is no single "the" chrome view. */

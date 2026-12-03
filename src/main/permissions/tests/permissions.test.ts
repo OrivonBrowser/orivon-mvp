@@ -13,7 +13,7 @@ import type { SubsystemContext } from '../../registry.js'
 // broker (createBroker, the same one every capability check runs through),
 // opens a REAL socket handle, and revokes it through
 // `createPermissionsController(ctx).revoke` -- the exact function both
-// renderer surfaces call over IPC (../ipc.ts) -- not `broker.revoke`
+// renderer surfaces call over IPC (../../shell/chrome-ipc.ts) -- not `broker.revoke`
 // directly. A test that only asserted the row disappeared from a list
 // would prove nothing about authority; this asserts the handle itself dies.
 

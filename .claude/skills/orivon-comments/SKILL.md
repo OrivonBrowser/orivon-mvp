@@ -25,7 +25,7 @@ A comment is the second-best fix. In order, cheapest first:
 
 **Skip all four in a file with zero unit-test coverage.** A rename or extraction is a behavior-
 preserving refactor only if something actually re-runs the behavior afterward; in an untested
-file it is an unverified guess. `src/main/{index,ipc,newtab-ipc,subsystems,tabs,
+file it is an unverified guess. `src/main/{index,subsystems,tabs,
 update-check-runner,window}.ts`, `src/preload/{app,newtab,shell}.ts` and
 `src/renderer/{bookmarks-view,icons,main,newtab/main}.ts` are the current zero-coverage set —
 comment-only edits there, verified by `npm run smoke` / `npm run test:e2e`, not a refactor.
