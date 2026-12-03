@@ -125,14 +125,12 @@ import { hasRunner, openRunnerSheet } from '../integration-host/runner-sheet.js'
 import { packageGuiDomainFor } from '../integration-host/package-gui-runner.js'
 import { createConfirmPanelSource } from '../integration-host/confirm-panel.js'
 import { openAccountSetup, setupAccounts } from '../integration-host/account-setup.js'
-import type { AccountSetupDeps } from '../integration-host/account-setup.js'
-import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
-import { installedAccountsOf } from '../wallet/installed-accounts.js'
 import { setConfirmPanelSource } from '../shell/confirm-sheet/panel-seam.js'
 import type { RunnerSheetDeps } from '../integration-host/runner-sheet.js'
 import type { InternalDomain } from './internal-ipc.js'
 import { registerInternalIpc } from './internal-ipc.js'
 import { cleanOrphanedAppPartitions } from './orphaned-app-partitions.js'
+import { accountSetupDepsFor } from './account-setup-deps.js'
 import { aboutDomain } from './build-domain.js'
 import { internalSession } from './internal-session.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
@@ -178,29 +176,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     const host = ctx.integrationHost
     return host === undefined ? undefined : { integrations, start: host.start, tunnelOf: (target) => routes.controller.tunnelOf(target) }
   }))
-  // The setup of an installed Account is its panel in the confirmation sheet. The count of accounts is the one the wallet lists, read when asked; the page is told when that list
-  // changes and when a setup sheet ends (after the lists are read again, for the setup is where they change), so its button's words follow.
-  let watchingAccounts = false
-  const watchedAccounts = (): ReturnType<typeof installedAccountsOf> => {
-    const installed = installedAccountsOf(ctx)
-    if (!watchingAccounts) {
-      watchingAccounts = true
-      installed.onChange(integrationsChanged)
-    }
-    return installed
-  }
-  const accountSetup: AccountSetupDeps = {
-    integrations,
-    ask: (contents, spec) => openConfirmationForContents(contents, spec),
-    accountsOf: async (id) => {
-      const source = watchedAccounts().sources().find((each) => each.entryId === id)
-      return source === undefined ? 0 : (await source.provider.accountList()).length
-    },
-    ended: () => {
-      watchedAccounts().refresh()
-      integrationsChanged()
-    }
-  }
+  // The setup of an installed Account: the sheet that draws its panel, and the page's redraw when its accounts change.
+  const accountSetup = accountSetupDepsFor(ctx, integrations, integrationsChanged)
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
   const routeSwitch = routes.routeSwitch
   const appRoutes: AppRoutes = {

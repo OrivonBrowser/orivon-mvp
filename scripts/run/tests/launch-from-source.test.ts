@@ -89,7 +89,7 @@ describe('refreshEntry', () => {
 
   it('rewrites an entry that names this checkout\'s script at its former path, which would start nothing', () => {
     const path = join(dir, 'orivon-source.desktop')
-    const former = '/src/orivon/scripts/run/launch-from-source.mjs'
+    const former = '/src/orivon/scripts/launch-from-source.mjs'
     writeFileSync(path, entry.replaceAll(script, former))
     expect(refreshEntry(path, entry, [script, former])).toBe('refreshed')
     expect(readFileSync(path, 'utf8')).toBe(entry)

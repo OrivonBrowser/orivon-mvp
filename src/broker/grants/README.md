@@ -41,11 +41,6 @@ all three. A document opened from this computer is keyed on its `file:` URL like
 `localFileKey`): its `fs` root is `app-data/<hash>`, its grants persist, and `id` and `secrets` derive from
 the same seed with no salt, so its grants, data and keys outlive a restart and belong to the exact path.
 
-**`LedgerStorage` is synchronous, unlike `LoaderStorage`, on purpose.** Callers invoke
-`Broker.registerApp` without awaiting it, which is safe only because nothing inside it yields;
-an async write would let the next line run before the write landed.
-`loader/cache/node-storage.ts` uses sync `fs` for tiny files for the same reason.
-
 ### `grant-persistence.ts`: what a persisted grant may trust (A23)
 
 Grants read back from disk are untrusted. `hydrateGrants` keeps only the entries that still pass

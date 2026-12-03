@@ -4,8 +4,7 @@
 // bridge as they are, a connection arrives with its handshake frozen onto it, and a plain listener's does not.
 
 import { describe, expect, it, vi } from 'vitest'
-import { installOrivon } from '../main-world-socket.js'
-import { LIMITS, asPage, fakeBridge, fakeServerBridgeResult, fakeSocketBridgeResult, tick } from './main-world-socket.test-helpers.js'
+import { LIMITS, asPage, fakeBridge, fakeServerBridgeResult, fakeSocketBridgeResult, installWithStreams, tick } from './main-world-socket.test-helpers.js'
 
 type Page = { net: { listenSecure: (opts: unknown) => Promise<Record<string, unknown>>, listen: (opts: unknown) => Promise<Record<string, unknown>> } }
 
@@ -19,7 +18,7 @@ function target (): { page: Page, server: ReturnType<typeof fakeServerBridgeResu
   const server = fakeServerBridgeResult()
   const netListenSecure = vi.fn(async () => server)
   const placed: Record<string, unknown> = {}
-  installOrivon({ ...fakeBridge(fakeSocketBridgeResult(), undefined, undefined, undefined, server), netListenSecure }, LIMITS, placed)
+  installWithStreams({ ...fakeBridge(fakeSocketBridgeResult(), undefined, undefined, undefined, server), netListenSecure }, LIMITS, placed)
   return { page: asPage(placed.orivon) as unknown as Page, server, netListenSecure }
 }
 
@@ -96,7 +95,7 @@ describe('installOrivon -- net.listenSecure', () => {
   it('rejects with a real OrivonError carrying the broker\'s code', async () => {
     const placed: Record<string, unknown> = {}
     const rejection = { name: 'OrivonError', code: 'invalid', message: 'net.listenSecure: cert and key, or pfx, are required' }
-    installOrivon({ ...fakeBridge(fakeSocketBridgeResult()), netListenSecure: async () => { throw rejection } }, LIMITS, placed)
+    installWithStreams({ ...fakeBridge(fakeSocketBridgeResult()), netListenSecure: async () => { throw rejection } }, LIMITS, placed)
     const page = asPage(placed.orivon) as unknown as Page
 
     const error = await page.net.listenSecure({ port: 8443 }).then(() => undefined, (caught: unknown) => caught)

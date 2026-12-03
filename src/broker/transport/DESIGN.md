@@ -42,3 +42,8 @@ so it is held to the page's document and a frame that navigates or is removed en
 **`pay.request` answers with the payment's id and the sheet opens after.** A call whose budget ends while the person reads the sheet
 cannot be asked again unaware of it, and `pay.status` is a long poll on the id that the shell ends before the preload's budget does. A
 missing host (`ControlCtx.payHost`) is `unavailable`.
+
+**`net.cancel` withdraws a pending dial** ([`pending-dials.ts`](pending-dials.ts), `ADR-0071`). A `net.connect` or
+`net.connectSecure` request is findable by its id from the moment it arrives, even while the limiter holds it, under the
+sending frame and the origin derived for it; a frame cancels only what it began. The dial's `AbortSignal` goes to the
+broker, which answers the request `'closed'`. A `signal` in the payload of either call is never read.
