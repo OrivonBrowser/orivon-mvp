@@ -56,7 +56,7 @@ function searchUrlRejection (value: string): string | null {
   if (UNSAFE_TEXT_CHARS.test(value) || /\s/.test(value)) return 'must not contain whitespace or an unsafe character (a control code, bidi override or zero-width character)'
   const schemeEnd = value.indexOf('://')
   const scheme = schemeEnd === -1 ? '' : value.slice(0, schemeEnd)
-  if (scheme !== 'https' && (!SCHEME.test(scheme) || isFixedReservedScheme(scheme))) return 'must start with https:// or with the scheme of an address Orivon opens, such as ipfs://, written in lower case'
+  if (scheme !== 'https' && (!SCHEME.test(scheme) || isFixedReservedScheme(scheme))) return 'must start with https:// or with the lower-case scheme of an address Orivon opens, which is not one the browser keeps for itself'
   if (value.split('%s').length !== 2) return 'must carry the query exactly once, as %s'
   const authority = value.slice(schemeEnd + 3).split(/[/?#]/, 1)[0] ?? ''
   if (authority.includes('%s')) return 'must not carry the query in the host: a typed search must never choose which server is contacted'

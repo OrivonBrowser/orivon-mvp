@@ -339,13 +339,12 @@ export type {
   StandardIntegration,
   CatalogueIntegration,
   DashboardIntegration,
-  SearchIntegration,
   LinkSchemeIntegration,
   AiAgentIntegration,
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, SEARCH_KEYWORD_PATTERN } from './integrations.js'
+export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS } from './integrations.js'
 export type {
   AccountAlgorithm,
   AccountKey,
@@ -353,6 +352,8 @@ export type {
   AccountDescriptor
 } from './account-descriptors.js'
 export type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
+export type { SearchIntegration } from './integration-search.js'
+export { SEARCH_KEYWORD_PATTERN } from './integration-search.js'
 export type {
   Orivon,
   OrivonNet,
@@ -509,10 +510,21 @@ export interface ProtocolIntegration extends IntegrationBase {
   readonly followsNames?: true
   readonly loadingScreen?: { readonly title: string, readonly detail?: string }
 }
+== integration-search.ts
+import type { IntegrationBase } from './integrations.js'
+export const SEARCH_KEYWORD_PATTERN = /^[A-Za-z0-9._-]+$/
+export interface SearchIntegration extends IntegrationBase {
+  readonly type: 'search'
+  readonly url: string
+  readonly suggest?: string
+  readonly keyword?: string
+  readonly mode?: 'web2' | 'web3'
+}
 == integrations.ts
 import type { AccountDescriptor } from './account-descriptors.js'
 import type { HidDeviceFilter } from './devices.js'
 import type { ProtocolIntegration } from './integration-protocols.js'
+import type { SearchIntegration } from './integration-search.js'
 import type { StandardCode } from './standards.js'
 export const INTEGRATION_TYPES = [
   'account',
@@ -677,14 +689,6 @@ export interface CatalogueIntegration extends IntegrationBase {
 }
 export interface DashboardIntegration extends IntegrationBase {
   readonly type: 'dashboard'
-}
-export const SEARCH_KEYWORD_PATTERN = /^[A-Za-z0-9._-]+$/
-export interface SearchIntegration extends IntegrationBase {
-  readonly type: 'search'
-  readonly url: string
-  readonly suggest?: string
-  readonly keyword?: string
-  readonly mode?: 'web2' | 'web3'
 }
 export interface LinkSchemeIntegration extends IntegrationBase {
   readonly type: 'link-scheme'
