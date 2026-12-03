@@ -8,7 +8,6 @@ import { providerNameShown } from '../../trust/provider-name.js'
 import { integrationKnownOf, integrationWarningsOf, mixedVerdict } from '../../trust/score-mix.js'
 import type { IntegrationKnown, MixedVerdict, MixWarning, ScoreSource } from '../../trust/score-mix.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
-import { ATTILA_ADDRESS, ATTILA_ID } from '../integrations/builtins/scores.js'
 import { createScoreProviderClient } from './score-provider-client.js'
 import type { ScoreProviderClient, ScoreProviderDeps } from './score-provider-client.js'
 
@@ -46,10 +45,10 @@ export interface MixedScoreClient {
 }
 
 /**
- * Whether `source` is the provider Orivon ships, told by its row's id and the address it is read from together and never by
+ * Whether `source` is a provider Orivon ships, told by the row it is (`ScoreSource.own`: served from the name the browser reserves) and never by
  * the name it gives itself: the official provider's name holds the browser's own, and a row's name is whatever its site chose.
  */
-const isBrowsersOwn = (source: ScoreSource | undefined): boolean => source?.id === ATTILA_ID && source.address === ATTILA_ADDRESS
+const isBrowsersOwn = (source: ScoreSource | undefined): boolean => source?.own === true
 
 /**
  * `verdict` with the name its provider gave itself written as `providerNameShown` says, given the names of the other providers

@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { ATTILA_ADDRESS, ATTILA_ID, scoreSourcesOf } from '../builtins/scores.js'
+import type { Integration } from '../../../contracts/index.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { ATTILA_DECLARATION, ATTILA_ROW_ID, COMPONENTS_ORIGIN } from '../../../packages/components/integration/declaration.js'
+import { scoreSourcesOf, scoresSource } from '../builtins/scores.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { migrateScoreProvider } from '../migrate-score-provider.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { profile } from './support.js'
+
+const ATTILA_ID = ATTILA_ROW_ID
+const ATTILA_ADDRESS = ATTILA_DECLARATION.address
 
 /** The key the settings file still holds, and what `SettingsStore` does with it. */
 function settingsHolding (value?: unknown): { retiredValue: () => unknown, dropRetired: () => void, dropped: () => boolean } {
@@ -140,6 +146,46 @@ describe('the Web3 Score provider the settings file held', () => {
     expect(migrateFully(service, settingsHolding(ATTILA_ADDRESS)).override).toBeUndefined()
     expect(migrateFully(service, settingsHolding()).override).toBeUndefined()
     expect(providers(service)).toEqual([ATTILA_ADDRESS])
+  })
+
+  describe('with a second provider the browser\'s own files serve', () => {
+    const SECOND_ADDRESS = 'ipfs://second.example/score'
+    const SECOND: Integration = { type: 'web3-score', id: 'second', name: 'Second', address: SECOND_ADDRESS }
+
+    /** The rows the browser ships for providers, and one more of its own under another id and address. */
+    function startWithTwo (privateSession = false): IntegrationsService {
+      const service = createIntegrationsService({ userData: profile(), privateSession, log: () => {} })
+      const [first] = scoresSource()
+      if (first === undefined) throw new Error('the browser ships no provider')
+      service.seedBuiltIns([...scoresSource(), { ...first, id: 'builtin:second', name: SECOND.name, hosted: { origin: COMPONENTS_ORIGIN, declaration: SECOND, declarationHash: declarationHashOf(SECOND) } }])
+      return service
+    }
+
+    it('takes the address of any of them for the official provider, by where it is served and not by its id or name', () => {
+      const service = startWithTwo()
+      const settings = settingsHolding(SECOND_ADDRESS)
+      expect(migrate(service, settings)).toBe('default')
+      expect(providers(service)).toEqual([ATTILA_ADDRESS, SECOND_ADDRESS])
+      expect(settings.dropped()).toBe(true)
+    })
+
+    it('turns every one of them off for a person who asked nobody', () => {
+      const service = startWithTwo()
+      expect(migrate(service, settingsHolding(''))).toBe('off')
+      expect(providers(service)).toEqual([])
+    })
+
+    it('leaves the registry\'s list to a private session whose value is the address of one of them', () => {
+      expect(migrateFully(startWithTwo(true), settingsHolding(SECOND_ADDRESS)).override).toBeUndefined()
+    })
+  })
+
+  it('leaves a private session without the official provider when the person kept it out of private windows, though the value names its address', () => {
+    const dir = profile()
+    start(dir).setPrivateWindows(ATTILA_ID, false)
+    const service = start(dir, true)
+    expect(providers(service)).toEqual([])
+    expect(migrateFully(service, settingsHolding(ATTILA_ADDRESS)).override).toBeUndefined()
   })
 
   it('does not drop the key in a private session', () => {

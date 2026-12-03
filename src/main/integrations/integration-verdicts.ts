@@ -73,11 +73,14 @@ export function identityOfEntry (entry: IntegrationEntry, grantOf: (principal: P
   if (entry.builtIn && entry.principal === undefined) return { kind: 'builtin', rowId: entry.id }
   if (entry.carrier !== undefined) return { kind: 'file', hash: entry.carrier.hash }
   const grant = entry.principal === undefined ? undefined : grantOf(entry.principal)
+  const codeless = entry.declaration !== undefined && effectiveHosting(entry.declaration) === 'data' && entry.declaration.hash === undefined
+  // A row that is its declaration alone has no files to pin and no grant to hold (a shipped Web3 Score provider): it is filed under its declaration, as an installed copy is.
+  const declared = codeless && entry.declaration !== undefined && entry.declarationHash !== undefined ? { type: entry.type, declarationId: entry.declaration.id, declarationHash: entry.declarationHash, bundleHash: undefined } : undefined
   const pinned = entry.bundleHash !== undefined && entry.declaration !== undefined
     ? { type: entry.type, declarationId: entry.declaration.id, declarationHash: entry.declarationHash, bundleHash: entry.bundleHash }
-    : grant
+    : grant ?? declared
   if (pinned === undefined) return undefined
-  return identityOfInstalled({ type: pinned.type, declarationId: pinned.declarationId, declarationHash: pinned.declarationHash, bundleHash: pinned.bundleHash, fileHash: entry.declaration?.hash, codeless: entry.declaration !== undefined && effectiveHosting(entry.declaration) === 'data' && entry.declaration.hash === undefined })
+  return identityOfInstalled({ type: pinned.type, declarationId: pinned.declarationId, declarationHash: pinned.declarationHash, bundleHash: pinned.bundleHash, fileHash: entry.declaration?.hash, codeless })
 }
 
 interface Outcome {

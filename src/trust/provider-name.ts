@@ -1,7 +1,8 @@
 // The name a Web3 Score provider is shown by. A provider names itself in the description it publishes, which is text it
 // chose, and that name credits its verdicts and its marks on every surface; so a name that would pass for the browser's, or
-// for another provider the person has on, is shown with who said it. Pure. The provider Orivon ships is the caller's to tell
-// by its row's id and address (../main/browsing/mixed-score-client.ts) and never passes through here: its own name holds the browser's.
+// for another provider the person has on, is shown with who said it. Pure. A provider the browser ships is the caller's to tell
+// by its source being marked `own` (`ScoreSource` in ./score-mix.ts, as ../main/browsing/mixed-score-client.ts reads it) and never passes
+// through here: its own name holds the browser's.
 
 import { drawnLine, MARK_RUN } from '../standards/decoders/hidden-characters.js'
 import { drawnAs } from './reserved-words.js'
@@ -17,7 +18,7 @@ export const QUALIFIER_SHORT = ' (self-named)'
 /** What the browser's own name draws as; no provider but the browser is called by it, or by a name that holds it. */
 const BROWSER = drawnAs('Orivon').filter((form) => form !== '')
 
-/** Symbols, modifier symbols, mathematical symbols and the other numbers (a trademark sign, a superscript digit): `drawnAs` folds each into letters, so "Attila(TM)" reads "attilatm". */
+/** Symbols, modifier symbols, mathematical symbols and the other numbers (a trademark sign, a superscript digit): `drawnAs` folds each into letters, so "Kann(TM)" reads "kanntm". */
 const SYMBOLS = /[\p{So}\p{Sk}\p{Sm}\p{No}]/gu
 /** The fewest letters of another provider's drawn name that a name must hold to claim it: a short name would otherwise be held by every name that has its letters in a row. */
 const MIN_HELD_LETTERS = 4
@@ -28,7 +29,7 @@ const claimReadings = (name: string): string[] => [...new Set([...drawnAs(name),
 /**
  * `given`, the name a provider gave itself, or that name with "(as it names itself)" after it when it holds the browser's name, draws as the
  * name of another provider the person has on (`others`: the names their rows give), or holds the whole drawn name of one of four letters or
- * more ("Attila Official"). Drawing as is read as `reservedWordsIn` reads a label, so a lookalike letter, a case, a space or a trademark sign
+ * more ("Kann Official"). Drawing as is read as `reservedWordsIn` reads a label, so a lookalike letter, a case, a space or a trademark sign
  * makes no second name. The qualified name is written as it is drawn and holds the qualifier whole within `MAX_QUALIFIED_NAME` characters,
  * whatever the name is made of.
  */

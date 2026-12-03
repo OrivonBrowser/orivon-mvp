@@ -172,8 +172,11 @@ leave a row for the next start with no record. A restart sets the file aside aga
 `settlePins` skips every site while the file is not read whole, so the keys pinned for an Account in it are not forgotten.
 
 **The list of Web3 Score providers has one writer, the registry.** `builtins/scores.ts` ships the official provider as a
-row of the `web3-score` key, and `scoreSourcesOf` reads the rows that are on, in the person's order, as the providers
-`../browsing/mixed-score-client.ts` asks; no setting names one. A profile whose settings file still holds the retired
+row of the `web3-score` key that is its declaration alone, which the components package states (`../../packages/components/`),
+and `scoreSourcesOf` reads the rows that are on, in the person's order, as the providers
+`../browsing/mixed-score-client.ts` asks, from each row's declaration; no setting names one. A row served from the name the
+browser reserves for its own integrations is the browser's own: its source is marked `own`, which is the one thing that tells it
+from an installed copy of the same declaration, and `migrate-score-provider.ts` takes such a row's address for the official one. A profile whose settings file still holds the retired
 `web3.scoreProvider` is read by `migrate-score-provider.ts` at each start: a custom address becomes the installed "Your
 provider", the only one on and allowed in private windows, with the official provider installed and off (a custom
 provider replaces the official one, never joins it), and an empty value turns the official one off. The key leaves the file
