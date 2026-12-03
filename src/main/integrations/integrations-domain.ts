@@ -47,8 +47,8 @@ import { defaultHealth, listSettings, pageList, withBlockLists, withVerified } f
 import type { BlockListFacts, BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
-import { unpackedCommands } from './unpacked-commands.js'
-import type { UnpackedCommandDeps } from './unpacked-commands.js'
+import { unpackedCommands } from '../unpacked/unpacked-commands.js'
+import type { UnpackedCommandDeps } from '../unpacked/unpacked-commands.js'
 import type { UsesBrowser, UsesSource } from './uses-facts.js'
 
 /**

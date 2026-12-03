@@ -44,7 +44,7 @@ vi.mock('../../integrations/integration-install.js', () => ({
 const { integrationInstallSubsystem } = await import('../integration-install-subsystem.js')
 const { createSubsystemContext, publishBroker, publishIntegrations, publishLoader, publishStandards } = await import('../../registry.js')
 const { RELEASES_OWED_FILE } = await import('../../integrations/releases-owed.js')
-const { unpackedSlot } = await import('../../registry-unpacked.js')
+const { unpackedSlot } = await import('../../unpacked/registry-unpacked.js')
 const { startUpdateWatch } = await import('../update-watch.js')
 const { slugOf, unpackedOrigin } = await import('../../../integrations/unpacked-origin.js')
 

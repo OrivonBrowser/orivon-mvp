@@ -16,7 +16,7 @@ import type { IntegrationsDomainDeps } from './integrations-domain.js'
 import { needsKeptFiles } from './kept-files.js'
 import { defaultHealth } from './page-rows.js'
 import { holdersFactsOf } from './standard-holders.js'
-import { unpackedFolderName } from './unpacked-deps.js'
+import { unpackedFolderName } from '../unpacked/unpacked-deps.js'
 
 /** What the packages read of the running browser: the names the sites hold, the protocols it serves and the pictures, each read when the page asks, as the install is published once the pages start. */
 export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDomainDeps['packages']> {

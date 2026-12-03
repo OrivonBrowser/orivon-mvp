@@ -2,7 +2,7 @@
 // asked, and the question's tab. The folders themselves are the slot the install's subsystem fills once the install starts, so they are read at each ask.
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import type { SubsystemContext } from '../registry.js'
-import { unpackedSlot } from '../registry-unpacked.js'
+import { unpackedSlot } from './registry-unpacked.js'
 import { pickFolder } from '../shell/file-dialogs.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { folderNameFor } from './unpacked-commands.js'
