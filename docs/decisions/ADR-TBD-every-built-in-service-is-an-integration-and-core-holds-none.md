@@ -19,8 +19,10 @@ integration of that type runs.
 - **Core** is the registry, packages and the person's order; standards, the code router, the broker, grants and risk;
   the integration host; the name router and the load walk; the generic layers of the Wallet System and of the payment
   route planner; trust and the Web3 Score machinery; the pages that draw what integrations declare; and the browser
-  itself. No core file knows a protocol, a chain, a node, a server, a provider, a facilitator, a tunnel, a model
-  service, a link grammar or an engine list.
+  itself. No core code knows a protocol, a chain, a node, a server, a provider, a facilitator, a tunnel, a model
+  service or an engine list, and none knows a link grammar: what a link of a scheme must look like before a program
+  may be handed it is Orivon's standards data (`src/standards/link-schemes/`, one file per scheme, as
+  `official/btc-0-1.json` names a chain), read by one matcher that names no scheme, no chain and no network.
 - **A built-in package** is the code in `src/packages/<name>/` of this repository, built with a manifest into a bundle
   when the browser is built, pinned by its hash, carried by the browser, served from an origin no site can hold, and
   registered as the built-in rows of its package. It holds no privilege an installed integration of its type lacks, and
@@ -87,8 +89,8 @@ its own host reaches only what its grants allow, so a fault in it stays there.
   need listeners, UDP or port mapping; binary files in a shipped bundle; and grants for the local network, storage
   sealed by the OS keyring, a sign-in page and native messaging.
 - Contracts change: an answer of a network code carries whether it is proven; a protocol or data-gathering declaration
-  brings its own row in "Load sites from"; `net` is declared by every type that reaches the network; a scheme's link
-  grammar is data of its module; a search declaration carries a keyword and a mode; a code may be kept to the
+  brings its own row in "Load sites from"; `net` is declared by every type that reaches the network; a search
+  declaration carries a keyword and a mode; a code may be kept to the
   integrations of one package; a Crypto declares the payload types it decodes and checks.
 - An integration that says its answers are proven is believed, an installed one as much as the browser's own. What it
   serves shows its level beside it, and the person chooses which integrations answer.

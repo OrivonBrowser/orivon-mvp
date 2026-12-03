@@ -1,0 +1,84 @@
+{
+  "format": "orivon-link-scheme/1",
+  "scheme": "magnet",
+  "about": "Links that start a file download from a peer-to-peer network.",
+  "path": "none",
+  "query": {
+    "decode": "form",
+    "names": "exact",
+    "other": "refuse",
+    "params": {
+      "xt": {
+        "min": 1,
+        "max": null,
+        "values": [
+          {
+            "pattern": "urn:btih:(?:[0-9a-f]{40}|[a-z2-7]{32})",
+            "flags": "i",
+            "max": 1
+          },
+          {
+            "pattern": "urn:btmh:1220[0-9a-f]{64}",
+            "flags": "i",
+            "max": 1
+          }
+        ]
+      },
+      "dn": {
+        "max": null
+      },
+      "tr": {
+        "max": null
+      },
+      "xl": {
+        "max": null
+      },
+      "kt": {
+        "max": null
+      },
+      "ws": {
+        "max": null
+      },
+      "as": {
+        "max": null
+      },
+      "xs": {
+        "max": null
+      },
+      "x.pe": {
+        "max": null
+      },
+      "mt": {
+        "max": null
+      },
+      "so": {
+        "max": null
+      }
+    }
+  },
+  "vectors": {
+    "handed": [
+      "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+      "MAGNET:?xt=urn:btih:0123456789ABCDEF0123456789ABCDEF01234567",
+      "magnet:?xt=urn:btih:ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+      "magnet:?xt=urn:btih:abcdefghijklmnopqrstuvwxyz234567",
+      "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Movie&tr=https://tracker.example/announce&tr=udp://tracker2.example:80",
+      "magnet:?xt=urn:btmh:12200123456789abcdef0123456789abcdef012345670123456789abcdef01234567",
+      "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&xt=urn:btmh:12200123456789abcdef0123456789abcdef012345670123456789abcdef01234567&x.pe=192.0.2.1:6881"
+    ],
+    "kept": [],
+    "refused": [
+      "magnet:?xt=urn:btih:00",
+      "magnet:?xt=urn:btih:gggggggggggggggggggggggggggggggggggggggg",
+      "magnet:?dn=Movie",
+      "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+      "magnet:?xt=urn:btmh:12200123456789abcdef0123456789abcdef01234567",
+      "magnet:?xt=urn:sha1:0123456789abcdef0123456789abcdef01234567",
+      "magnet:foo?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+      "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&exec=rm+-rf+/",
+      "magnet:?XT=urn:btih:0123456789abcdef0123456789abcdef01234567",
+      "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef0123456K"
+    ],
+    "asks": []
+  }
+}
