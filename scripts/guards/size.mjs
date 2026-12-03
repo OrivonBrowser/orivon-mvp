@@ -337,7 +337,7 @@ export function readBaseArg (argv, env) {
  */
 export function defaultBase (root) {
   try {
-    execFileSync('git', ['rev-parse', '--verify', '--quiet', 'origin/main^{commit}'], { cwd: root, stdio: 'ignore' })
+    git(['rev-parse', '--verify', '--quiet', 'origin/main^{commit}'], { cwd: root })
     return 'origin/main'
   } catch {
     return undefined
