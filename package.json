@@ -35,6 +35,7 @@
     "check:page-globals": "node scripts/check-page-globals.mjs",
     "check:native-dialogs": "node scripts/check-native-dialogs.mjs",
     "check:no-domain-rules": "node scripts/check-no-domain-rules.mjs",
+    "check:integration-code": "node scripts/check-integration-code.mjs",
     "check:egress": "node scripts/check-egress.mjs",
     "check:floating-promises": "node scripts/check-floating-promises.mjs",
     "check:dev-grant-absent": "node scripts/check-dev-grant-absent.mjs",
