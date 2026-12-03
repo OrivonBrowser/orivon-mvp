@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PaymentAccept, PaymentRequest } from '../../../contracts/index.js'
-import { validInvoice } from '../../../payments/lightning/tests/invoice-builder.js'
+import { validInvoice } from '../../../payments/tests/invoice-builder.js'
 import { readOffer } from '../pay-offer.js'
 
 const ETH_TO = '0x52908400098527886E0F7030069857D2E4169EE7'
