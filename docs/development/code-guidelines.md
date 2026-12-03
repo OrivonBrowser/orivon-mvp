@@ -296,6 +296,10 @@ and the others go stale while still reading as true.
 - **A change is recorded once per audience**: the page it governs states the behaviour, the
   decision log says who decided it (owner decisions and reversals only), `CHANGELOG.md` gives it at most three lines, and the PR
   body carries the rest.
+- **A page states how things work now** ([`CLAUDE.md`](../../CLAUDE.md) Rule 2): no "what changed
+  since", no "the first version did", no PR numbers, no struck-through rows. The one status it
+  still carries is *provisional*, on a call nobody has confirmed: a recommendation presented as a
+  decision is how a project ends up defending a choice nobody actually made.
 
 ## Rule 5: Cost follows change and use
 
@@ -407,12 +411,11 @@ conventions have already split once (function declarations written both `functio
 and `function name (args)`). They were normalised, but nothing stops a second split. If it
 happens, that is the signal to add a formatter.
 
-**Open: two Rule-3 duplicates.** A lowercase-hex encoder
+**Open: a Rule-3 duplicate.** A lowercase-hex encoder
 ([`bundle-hash.ts`](../../src/broker/policy/bundle-hash.ts)'s `toLowercaseHex`, inlined again in
-[`handle-store.ts`](../../src/broker/handles/handle-store.ts)'s handle-id generation), and
-`MAX_HOST_LENGTH`, defined in both [`origin.ts`](../../src/broker/policy/origin.ts) and
-[`canonical-host.ts`](../../src/broker/policy/canonical-host.ts). Both are real violations and
-neither is fixed.
+[`handle-store.ts`](../../src/broker/handles/handle-store.ts)'s handle-id generation and in
+[`grant-ledger.ts`](../../src/broker/grants/grant-ledger.ts)'s grant ids). It is a real violation
+and is not fixed.
 
 **Open: whether every hookify rule fires** ([`open-questions.md`](../open-questions.md) A55). A
 rule whose `file_path` pattern is anchored at the repository root never matches the absolute

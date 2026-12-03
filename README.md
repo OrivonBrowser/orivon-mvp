@@ -285,9 +285,8 @@ npm start         # your real profile, as an installed build
 # npm run dev     # hot reload, on a throwaway profile each launch
 ```
 
-You need Node.js 22.13 or newer and nothing else: no compiler, on any system. A check fails the
-build if any dependency would need one. [`docs/development/setup.md`](docs/development/setup.md)
-has the details.
+You need Node.js 22.13 or newer and no compiler. [`docs/development/setup.md`](docs/development/setup.md)
+is the full account: prerequisites, the commands, the profiles and the traps.
 
 ## Roadmap
 
@@ -324,7 +323,7 @@ list and [`docs/features.md`](docs/features.md) says what works today.
 - 🐦 [X](https://x.com/OrivonBrowser): news
 - ✈️ [Telegram](https://t.me/OrivonBrowser): support and discussion
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) covers setup and how a change gets merged. Report a security
+[`CONTRIBUTING.md`](CONTRIBUTING.md) says how a change gets merged. Report a security
 issue privately, as [`SECURITY.md`](SECURITY.md) describes, never in a public issue.
 
 ## Licence

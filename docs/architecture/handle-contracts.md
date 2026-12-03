@@ -774,8 +774,173 @@ Testable assertions build steps 2 (broker) and 3 (shim) should drive as TDD targ
 13. One origin holding the in-flight cap does not stop a different origin from operating.
 14. Session teardown closes handles gracefully (FIN, writes flushed), unlike a revocation.
 
+## Examples
+
+One short example per handle type: what calling `src/contracts/handles.ts` from an app looks like.
+Each assumes an app's ordinary environment, the `orivon` global the preload injects (`Orivon`,
+`src/contracts/capability-api.ts`) with no import needed. The block below exists only so the snippets
+typecheck standalone against `src/contracts/`; the rest assume it is prepended.
+
+```ts
+import type {
+  Orivon, TcpSocket, TcpServer, UdpSocket, Datagram, FileHandle, IdentityHandle
+} from '../../src/contracts/index.js'
+
+declare const orivon: Orivon // the preload injects this; not written by app code
+```
+
+### Calling a TcpSocket
+
+Connect, write with real backpressure, half-close, then keep reading: the peer-wire shape section
+Close and half-close calls out.
+
+```ts
+async function talkToPeer(host: string, port: number, handshake: Uint8Array): Promise<void> {
+  const socket = await orivon.net.connect({ host, port })
+
+  // write() resolves only once the broker has accepted the bytes into the OS
+  // send buffer. Awaiting it is what makes this write-side backpressure
+  // instead of a fire-and-forget that could race ahead of the peer.
+  const writer = socket.writable.getWriter()
+  await writer.write(handshake)
+
+  // Half-close, not socket.close(): FIN goes out, writable becomes closed,
+  // but readable stays open. socket.close() would sever both directions and
+  // drop whatever the peer still has to say.
+  await writer.close()
+
+  const reader = socket.readable.getReader()
+  for (;;) {
+    const result = await reader.read()
+    if (result.done) break // peer sent its own FIN -- both sides now terminal
+
+    // Draining one read at a time is what keeps the credit window moving:
+    // each read that empties the queue is what lets the broker extend more
+    // credit and keep pulling from the OS socket. Stop reading here and the
+    // broker stops reading the socket too -- backpressure that reaches the
+    // peer, not a buffer silently growing in the broker.
+    handlePeerMessage(result.value)
+  }
+
+  await socket.closed // resolves once both directions have reached a terminal state
+}
+
+declare function handlePeerMessage(chunk: Uint8Array): void
+```
+
+### Calling a TcpServer
+
+Accept by reading `connections`, not by listening for an event (section TcpServer).
+
+```ts
+async function acceptLoop(port: number): Promise<void> {
+  const server = await orivon.net.listen({ port })
+  const reader = server.connections.getReader()
+
+  for (;;) {
+    const result = await reader.read()
+    if (result.done) break // server closed -- e.g. its grant was revoked
+
+    // Deliberately not awaited: handle this peer concurrently and go
+    // straight back to read(). read() is what keeps the broker accepting; a
+    // slow handler should stall only its own connection, never new accepts.
+    void handlePeer(result.value).catch(reportPeerError)
+  }
+}
+
+declare function handlePeer(peer: TcpSocket): Promise<void>
+declare function reportPeerError(err: unknown): void
+```
+
+### Calling a UdpSocket
+
+Send a `Datagram`, read whatever comes back, and check `droppedInbound` (section UdpSocket).
+
+```ts
+async function queryDht(
+  localPort: number,
+  peerAddress: string,
+  peerPort: number,
+  query: Uint8Array
+): Promise<void> {
+  const socket = await orivon.net.udpBind({ port: localPort })
+
+  const writer = socket.writable.getWriter()
+  await writer.write({ data: query, address: peerAddress, port: peerPort, family: 'IPv4' })
+
+  const reader = socket.readable.getReader()
+  const result = await reader.read()
+  if (!result.done) handleDhtReply(result.value)
+
+  // Not a bug and nothing to retry -- there is no "which datagram" here,
+  // only a count. Logged for visibility into how lossy this socket's been.
+  if (socket.droppedInbound > 0) reportDroppedDatagrams(socket.droppedInbound)
+
+  await socket.close()
+}
+
+declare function handleDhtReply(datagram: Datagram): void
+declare function reportDroppedDatagrams(count: number): void
+```
+
+### Calling a FileHandle
+
+Every call names its `position` (section FileHandle).
+
+```ts
+async function storePiece(pieceIndex: number, pieceLength: number, data: Uint8Array): Promise<void> {
+  const file = await orivon.fs.open('downloads/example.torrent.part', 'r+')
+  const position = pieceIndex * pieceLength
+
+  const written = await file.write({ position, data })
+  if (written < data.length) throw new Error(`short write at piece ${pieceIndex}`)
+
+  // Read back from the SAME explicit offset to verify. There is no cursor
+  // this could accidentally inherit from -- piece 41 may be mid-write
+  // further down the file while this runs.
+  const check = await file.read({ position, length: data.length })
+  verifyPieceHash(pieceIndex, check)
+
+  await file.close()
+}
+
+declare function verifyPieceHash(pieceIndex: number, data: Uint8Array): void
+```
+
+### Calling an IdentityHandle
+
+`signEvent` takes and returns a structured event object (section IdentityHandle). `object` is loose
+enough that a raw `Uint8Array` would still satisfy the signature: the rule against signing raw bytes
+is enforced by what the broker does with the value, never by what TypeScript accepts.
+
+```ts
+async function publishNote(content: string): Promise<void> {
+  const identity = await orivon.id.requestIdentity({ kind: 'nostr' })
+  if (identity === null) return // the person declined, or the connect was refused
+
+  const pubkey = await identity.publicKey()
+  const unsigned = {
+    pubkey: toHex(pubkey),
+    created_at: Math.floor(Date.now() / 1000),
+    kind: 1, // text note -- signs silently after the initial connect; kind 0/3/5/22242 would prompt
+    tags: [],
+    content
+  }
+
+  const signed = await identity.signEvent(unsigned) // structured object in, structured object out
+  await publishToRelay(signed)
+
+  await identity.close() // releases this app's reference; does not disconnect the identity
+}
+
+declare function toHex(bytes: Uint8Array): string
+declare function publishToRelay(event: object): Promise<void>
+```
+
 ## Reference
 
+- `src/contracts/handles.ts`: these interfaces as TypeScript; `src/contracts/capability-api.ts`: the
+  `orivon.net.*`, `orivon.fs.*` and `orivon.id.*` calls that acquire them.
 - `docs/architecture/capability-api.md`: the parent specification; section v0 surface names these
   five handle types, section Throughput records the backpressure question this document answers.
 - `docs/decisions/ADR-0008-handles-are-whatwg-streams.md`: why streams, not `EventEmitter`

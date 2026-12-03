@@ -416,6 +416,6 @@ rather than only a file GitHub injects.
 |---|---|
 | [`parallel-work.md`](parallel-work.md) | The ownership map, the merge protocol, and the open-question numbering rule |
 | [`code-guidelines.md`](code-guidelines.md) | How code is written here. Rule 1 is the same standard `## How it works` is held to |
-| [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | The eight rules, the pre-commit hook, and the gate to run before opening a PR |
+| [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | The gate to run before opening a PR, and what a contributor has to know first |
 | [`readability-log.md`](readability-log.md) | Why "state omissions as omissions" is a rule here |
 | [`review-coverage.md`](review-coverage.md) | Where an independent review pass (a hand-review, an adversarial pass, a security scan, a clean-checkout run) gets recorded once it happens |

@@ -37,7 +37,7 @@ explicitly in webtorrent's own docs as the intended use case. Without it, webtor
 its Node implementation in the renderer and attempt to open a real listening socket rather than
 using the Service-Worker path. Call it as `client.createServer({ controller }, 'browser')`.
 
-Separately confirmed by the spike (`week-0-spike-plan.md` section Gate 3): Electron treats a `file://`
+Separately confirmed by the spike ([`spike-verdict.md`](spike-verdict.md) section Gate 3): Electron treats a `file://`
 origin loaded via `loadFile()` as a secure context, so service worker registration for this path
 needs no fallback: `navigator.serviceWorker.register(...)` succeeds without any extra scheme
 registration. The `protocol.handle()` custom-scheme path remains the fallback if that changes.

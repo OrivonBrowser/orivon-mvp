@@ -39,8 +39,8 @@ no input ([`scripts/README.md`](../../scripts/README.md) lists what is). The bui
 To run named unit files by hand on a shared machine, add `--maxWorkers=2` (`npx vitest run --maxWorkers=2 <file>`):
 each worker past two costs memory and gains nothing, and `test:changed` already passes it.
 
-Unit tests are **colocated** with what they test: `src/main/tests/omnibox.test.ts` sits beside
-`src/main/browsing/omnibox.ts`.
+Where a unit test file lives is [`code-guidelines.md`](code-guidelines.md) Rule 2, section Where a test file lives; where
+an end-to-end spec lives is section Where a spec lives, below.
 
 A unit test that reads source files from disk (an import graph, a bundle, a walk over a folder) has no import to
 what it reads, so `test:changed` cannot follow one to it. It declares the paths it reads, on a line of its own at
@@ -282,7 +282,8 @@ and the e2e shards are green on GitHub-hosted `ubuntu-latest` runners. Match win
 The driver does fail to attach to one window, spike gate 3's, for a cause never identified
 (closed as not worth pursuing: [`resolved-questions.md`](../decisions/resolved-questions.md) C6). The app itself works there, confirmed by a
 direct launch without Playwright, and the failure is specific to that gate's video and
-service-worker setup, not to `BaseWindow` in general.
+service-worker setup, not to `BaseWindow` in general. What else the driver misses, on a macOS runner and after a
+relaunch, is [`../../test/README.md`](../../test/README.md) section Known risk.
 
 Under Playwright a page's visibility is forced: every page reads
 `document.visibilityState` and `WebFrameMain.visibilityState` as `'visible'`, a hidden
@@ -509,27 +510,18 @@ own API (`typescript/unstable/sync`).
 
 ## Where a spec lives
 
-`test/` is a list of areas, one folder each, and [`../../test/README.md`](../../test/README.md) says what each
-proves and where the shared harness (`test/support/`) is. A spec goes in the folder of the area it proves; a
-new area is a new folder and a new row in that table. `check:test-paths` fails a `*.test.ts` left at the top
-of `test/`, a folder with no row, and any mention of a `test/` path that does not exist.
+[`../../test/README.md`](../../test/README.md) section Layout: the areas under `test/`, what each proves, how a spec
+and an area are named, and what `check:test-paths` refuses.
 
 ---
 
 ## App behaviours
 
-What a working app relies on, behaviour by behaviour, is kept in [`../../test/app-behaviours/`](../../test/app-behaviours/README.md):
-a catalogue of rows, each proven by an end-to-end spec whose test is titled `[app:<id>]`, and a table that
-gives every capability kind a line. The suites above are grouped by what Orivon built; the catalogue is
-grouped by what an app needs, so a change that breaks an app turns a test red whose name says which behaviour
-went, whichever file the change was in.
-
-**You must add or change a row, and a spec, when you add a capability, port an app, fix a bug an app
-reported, or change what an app can count on.** Its README says exactly when, how to add one, and what a
-failing `[app:<id>]` test means. `check:app-behaviours` keeps the catalogue, the specs and the capability
-table in step; `check:contracts-surface` keeps a snapshot of `src/contracts/`. Like the first, on pull
-requests it demands a line under `### Changed for apps` in [`CHANGELOG.md`](../../CHANGELOG.md) for a change
-an app would feel.
+What a working app relies on is catalogued in [`../../test/app-behaviours/`](../../test/app-behaviours/README.md), whose
+README says when a row and a spec are required, how to add one and what a failing `[app:<id>]` test means.
+Two guards keep it honest: `check:app-behaviours` keeps the catalogue, the specs and the capability table in step,
+and `check:contracts-surface` keeps a snapshot of `src/contracts/`. On pull requests both demand a line under
+`### Changed for apps` in [`CHANGELOG.md`](../../CHANGELOG.md) for a change an app would feel.
 
 ---
 
