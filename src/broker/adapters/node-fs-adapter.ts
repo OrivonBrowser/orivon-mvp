@@ -1,6 +1,6 @@
 // The `BrokerFs` adapter -- the real filesystem half of ./node-adapters.ts,
-// split out under code-guidelines.md Rule 2 once queue item 2.1's five new
-// operations (mkdir, readdir, stat, rm, rename) pushed that file past 500
+// split out under code-guidelines.md Rule 2 because the five extended
+// operations (mkdir, readdir, stat, rm, rename) would push that file past 500
 // lines. Concern-based, not line-count-based: ./node-adapters.ts's own
 // header has always drawn this exact line ("dialTcp/dialOne/resolveHost
 // need only node:net/node:dns; nodeFs needs only node:fs") -- this file is

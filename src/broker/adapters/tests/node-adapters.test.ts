@@ -326,8 +326,8 @@ describe('listenTcp against a real TCP client', () => {
 })
 
 describe('net.listen end to end: a real accepted connection, a real denial, a real revocation cascade', () => {
-  // The lane's own exit criterion (unattended-build-queue.md item 2.4), pinned
-  // against REAL sockets rather than stubs: an inbound connection is accepted
+  // What net.listen promises, pinned against REAL sockets rather than stubs:
+  // an inbound connection is accepted
   // under a grant, refused without one, and revoking the grant tears down
   // both the listening server and every socket it had already accepted.
 

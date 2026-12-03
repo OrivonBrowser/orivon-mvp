@@ -36,8 +36,8 @@ can be offered, and the only place it can be enforced, is the broker.
 
 A throwaway Electron app in the shape of Orivon: a session preload exposing a stand-in `orivon`
 through `contextBridge`, a `webPreferences` preload, a service-worker preload, and three test
-extensions (MV3, MV2, and one with unknown manifest keys). Source and raw output:
-`docs/planning/spike-results/extension-probe/` and `extension-probe.json`. Electron 44.0.0,
+extensions (MV3, MV2, and one with unknown manifest keys). Raw output:
+`docs/planning/spike-results/extension-probe.json` (the probe app's source is in git history). Electron 44.0.0,
 Chromium 152.0.7977.54, Linux, run headless through `scripts/run-headless.mjs`.
 
 | Question | Result |
@@ -59,8 +59,7 @@ Chromium 152.0.7977.54, Linux, run headless through `scripts/run-headless.mjs`.
 | An unknown permission (`"orivon"`) and an unknown top-level key (`"orivon": {...}`)? | Both load. The permission logs "Permission 'orivon' is unknown"; the key is kept in `Extension.manifest`, so Orivon can read it |
 | `chrome.*` namespaces present in the MV3 service worker (permissions `scripting`, `storage`) | `dom, extension, i18n, management, runtime, scripting, storage, tabs` |
 
-A second probe tested network rules (`spike-results/extension-network-probe/` and
-`extension-network-probe.json`). Each case loads one page that carries a CSP (`connect-src 'none'`)
+A second probe tested network rules (`spike-results/extension-network-probe.json`). Each case loads one page that carries a CSP (`connect-src 'none'`)
 and a script `blocked.js`; the extension tries to strip the CSP and block the script. The
 embedder's hook was registered before the extension loaded; that order was not varied.
 
@@ -423,7 +422,7 @@ New rows for `security-model.md`, in its shape:
 ## Sources
 
 Measured here: `docs/planning/spike-results/extension-probe.json` and
-`extension-network-probe.json`, with the probe apps beside them. Run one with
+`extension-network-probe.json`. The probe apps that wrote them are in git history; run one with
 `env -u ELECTRON_RUN_AS_NODE node scripts/run-headless.mjs node_modules/electron/dist/electron <probe-dir> --user-data-dir=<scratch>`.
 
 Repository: `src/preload/app.ts`, `src/preload/README.md`, `src/preload/surface/orivon.ts`,

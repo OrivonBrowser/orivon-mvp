@@ -82,7 +82,7 @@ let serverB: Server | undefined
 
 afterAll(async () => {
   await Promise.all([serverA, serverB].map(async (server) => { if (server !== undefined) await stopServer(server) }))
-  // The suite's own self-check (unattended-run-protocol.md): after the
+  // The suite's own self-check: after the
   // test's own app has torn itself down, nothing this file launched may
   // still be a live Electron process.
   expect(await assertNoElectronSurvivors()).toEqual([])

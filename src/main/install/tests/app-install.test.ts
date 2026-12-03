@@ -196,8 +196,7 @@ describe('installFromHint', () => {
   // d-0025 (ADR-0012's 2026-09-13 amendment) / S4-4: consent is asked once,
   // after a successful install, before installFromHint's own promise
   // resolves -- see app-install.ts's header on exactly what guarantee that
-  // is and is not. Four behaviours, matching the queue item's own exit
-  // criterion verbatim.
+  // is and is not. Four behaviours.
   describe('install-time consent (S4-4)', () => {
     it('never invokes consent for a manifest declaring no capabilities', async () => {
       const consent = vi.fn(grantAll)

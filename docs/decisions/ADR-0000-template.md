@@ -9,7 +9,7 @@
 One paragraph. What we are doing, in the active voice.
 
 ## Context
-What forced the decision. Link to the material in `docs/inventory.md` or the
+What forced the decision. Link to the material it rests on, or the
 `docs/open-questions.md` entry this closes.
 
 ## Alternatives considered

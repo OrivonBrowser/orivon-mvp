@@ -8,8 +8,8 @@ import type { Grant } from '../../../contracts/index.js'
 import { buildAppPermissions, createPermissionsController, describePickedPath, PermissionsRegistry, buildPersistedAppPermissions } from '../permissions.js'
 import type { SubsystemContext } from '../../registry.js'
 
-// Item 4.4's exit criterion, checked directly: "revoking from the list
-// tears down live handles, proven by test." The suite below builds a REAL
+// Checked directly: revoking from the list tears down live handles. The
+// suite below builds a REAL
 // broker (createBroker, the same one every capability check runs through),
 // opens a REAL socket handle, and revokes it through
 // `createPermissionsController(ctx).revoke` -- the exact function both

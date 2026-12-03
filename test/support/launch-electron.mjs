@@ -560,8 +560,7 @@ export async function waitForPidExit (pid, timeoutMs = 5_000) {
  * cannot be read at all).
  *
  * Resolving this, rather than trusting a command-line string, is the whole
- * point (.claude/unattended-run-protocol.md, the survivor-check
- * section): `pgrep -f node_modules/electron/dist/electron` also matches
+ * point: `pgrep -f node_modules/electron/dist/electron` also matches
  * whatever process is doing the matching, because that exact string sits in
  * ITS OWN argv too -- a false positive that costs a session hunting for a
  * leak that was never there.
@@ -749,8 +748,7 @@ export async function closeElectron (app, { raceMs = APP_CLOSE_RACE_MS, beforeCl
 }
 
 /**
- * The suite-level self-check (.claude/unattended-run-protocol.md's
- * survivor-check section): fails loudly if any pid this file has EVER
+ * The suite-level self-check: fails loudly if any pid this file has EVER
  * closeElectron()'d is still a live Electron process. Deliberately scoped
  * to the pids THIS FILE spawned, not "is Electron running anywhere on this
  * machine" -- a developer's own desktop can legitimately have unrelated

@@ -11,9 +11,8 @@ import { createBroker } from '../../../broker/index.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import { baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers.js'
 
-// The mechanism behind OrivonApp.requestGrant: item 4.1's own exit
-// criterion ("an accepted decision becomes a real, persisted grant") and
-// its three security properties --
+// The mechanism behind OrivonApp.requestGrant: an accepted decision becomes
+// a real, persisted grant, and the request keeps three security properties --
 //   1. a grant can never exceed the manifest's declaration
 //   2. the origin is the caller's, never taken from the request payload
 //   3. declining, or asking for something undeclared, creates nothing
