@@ -13,7 +13,6 @@ import { expect } from 'vitest'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
-import { UBLOCK_ID } from '../../src/main/integrations/builtins/extensions.js'
 import { CODE, FEEDS_PATH, SITE, builtIn, installedRow, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { bucketOf, listen } from '../web3/score-provider-support.js'
 import { setState } from '../../src/integrations/registry-edit.js'
@@ -58,11 +57,6 @@ export const LOAD_VERDICTS: Readonly<Record<string, Verdict>> = {
   [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('ipfs-node') }) ?? '']: { level: 4 },
   [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('https') }) ?? '']: { level: 3 },
   [integrationIdOf({ kind: 'builtin', rowId: loadEntryId('http') }) ?? '']: { level: 1, warnings: [{ kind: 'malware' }] }
-}
-
-/** uBlock Origin, the built-in extension a new profile has no copy of in these specs, so that its card is the one that offers to turn it on. */
-export const EXTENSION_VERDICTS: Readonly<Record<string, Verdict>> = {
-  [integrationIdOf({ kind: 'builtin', rowId: UBLOCK_ID }) ?? '']: { level: 4 }
 }
 
 /** An installed node that calls a code nothing answers, so the Health view has a card for it; its site's bundle was pinned, and the provider judges it with a warning. */

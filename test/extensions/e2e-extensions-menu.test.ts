@@ -194,25 +194,25 @@ it('lists the extensions, pins and unpins them, runs one from the menu, and keep
   }
 }, TEST_TIMEOUT_MS)
 
-it('draws no Remove for the extension the build ships, in the menu or in the right-click menu of its icon, and keeps it for the others', async () => {
+it('draws Remove for uBlock Origin, the extension the build carries, as for any other extension, in the menu and in the right-click menu of its icon', async () => {
   let popupId = ''
   const { app, chrome } = await launched({ seed: (dir) => { popupId = seedFixture(dir, 'action-popup'); seedPackedExtension(dir, BUNDLED_UBLOCK_ORIGIN, 'ublock') } })
   try {
     expect(await waitFor(async () => (await app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().length)) === 2)).toBe(true)
     expect(await waitFor(async () => (await toolbarIds(chrome)).length === 2)).toBe(true)
 
-    // The menu lists both; More has a Remove for the fixture and none for uBlock Origin, which keeps Manage.
+    // The menu lists both; More has a Remove for each, and Manage.
     const menu = await openMenu(app, chrome)
     expect(await menu.locator('.em-row').count()).toBe(2)
     await menu.click(`[data-key="more:${popupId}"]`)
     expect(await menu.locator('.em-more-item .item-title').allTextContents()).toContain('Remove from Orivon')
     await menu.keyboard.press('Escape')
     await menu.click(`[data-key="more:${UBLOCK_ORIGIN_ID}"]`)
-    const kept = await menu.locator('.em-more-item .item-title').allTextContents()
-    expect(kept).toContain('Manage extension')
-    expect(kept).not.toContain('Remove from Orivon')
-    expect(await menu.locator('.em-more-item.danger').count()).toBe(0)
-    await shoot([menu], 'menu-more-built-in')
+    const carried = await menu.locator('.em-more-item .item-title').allTextContents()
+    expect(carried).toContain('Manage extension')
+    expect(carried).toContain('Remove from Orivon')
+    expect(await menu.locator('.em-more-item.danger').count()).toBe(1)
+    await shoot([menu], 'menu-more-carried')
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.menu') })
     expect(await waitFor(async () => !(await menuShown(app)))).toBe(true)
 
@@ -228,9 +228,9 @@ it('draws no Remove for the extension the build ships, in the menu or in the rig
       return await app.evaluate((_electron, index) => ((globalThis as { __menus?: Array<{ items: Array<{ label: string, type: string }> }> }).__menus ?? [])[index]?.items.map((item) => (item.type === 'separator' ? '-' : item.label)) ?? [], nth)
     }
     expect(await labelsOfIcon(popupId, 0)).toContain('Remove from Orivon…')
-    const builtIn = await labelsOfIcon(UBLOCK_ORIGIN_ID, 1)
-    expect(builtIn).toContain('Manage Extension')
-    expect(builtIn).not.toContain('Remove from Orivon…')
+    const carriedIcon = await labelsOfIcon(UBLOCK_ORIGIN_ID, 1)
+    expect(carriedIcon).toContain('Manage Extension')
+    expect(carriedIcon).toContain('Remove from Orivon…')
   } finally {
     await closeElectron(app)
   }

@@ -39,7 +39,6 @@ function settingsOf (values: Record<string, unknown>): MirrorSources['settings']
     writes
   }
 }
-const noExtensions: MirrorSources['extensions'] = { list: () => [], onChange: () => () => {} }
 const DEFAULTS = { 'search.mode': 'web3', 'search.web3Engine': 'explore', 'search.engine': 'duckduckgo', 'network.route.kind': 'nym' }
 
 describe('the search rows Orivon ships', () => {
@@ -169,7 +168,7 @@ describe('the default search row, mirrored with the settings', () => {
   it('follows the mode and the engine chosen in Settings', () => {
     const service = open()
     const settings = settingsOf({ ...DEFAULTS })
-    mirrorBuiltins(service, { settings, extensions: noExtensions })
+    mirrorBuiltins(service, { settings })
     expect(defaultOf(service)).toBe('builtin:search-web3-explore')
     settings.change('search.mode', 'web2')
     expect(defaultOf(service)).toBe('builtin:search-duckduckgo')
@@ -184,7 +183,7 @@ describe('the default search row, mirrored with the settings', () => {
     const service = open()
     service.install(installed(siteSearch(), 'search', SITE))
     const settings = settingsOf({ ...DEFAULTS })
-    mirrorBuiltins(service, { settings, extensions: noExtensions })
+    mirrorBuiltins(service, { settings })
     expect(service.change((rows) => makeDefault(rows, { id: SITE_ENGINE_ID, key: 'search' })).ok).toBe(true)
     expect(settings.writes).toEqual([['search.engine', SITE_ENGINE_ID], ['search.mode', 'web2']])
     expect(defaultOf(service)).toBe(SITE_ENGINE_ID)
@@ -197,7 +196,7 @@ describe('the default search row, mirrored with the settings', () => {
     const service = open()
     service.install(installed(siteSearch(), 'search', SITE))
     const settings = settingsOf({ ...DEFAULTS, 'search.mode': 'web2', 'search.engine': SITE_ENGINE_ID })
-    mirrorBuiltins(service, { settings, extensions: noExtensions })
+    mirrorBuiltins(service, { settings })
     expect(defaultOf(service)).toBe(SITE_ENGINE_ID)
     expect(service.uninstall(SITE_ENGINE_ID).ok).toBe(true)
     expect(settings.writes).toEqual([])
@@ -211,7 +210,7 @@ describe('the default search row, mirrored with the settings', () => {
   it('leaves Settings alone when it is not handed a way to write', () => {
     const service = open()
     const { set: _, ...readOnly } = settingsOf({ ...DEFAULTS })
-    mirrorBuiltins(service, { settings: readOnly, extensions: noExtensions })
+    mirrorBuiltins(service, { settings: readOnly })
     service.change((rows) => makeDefault(rows, { id: 'builtin:search-brave', key: 'search' }))
     expect(defaultOf(service)).toBe('builtin:search-web3-explore')
   })

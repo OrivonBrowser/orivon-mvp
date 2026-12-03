@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { ChangeResult, IntegrationsService, RegistryChange } from '../../integrations/integrations-service.js'
-import { UBLOCK_EXTENSION_ID, UBLOCK_ID, extensionsSource } from '../../integrations/builtins/extensions.js'
-import { add } from '../../../integrations/registry-edit.js'
+import { EXTENSIONS_NAME, EXTENSIONS_ORIGIN } from '../../../packages/extensions/main/index.js'
 import type { ExtensionFacts } from '../extensions-view.js'
 import type { InstalledExtension } from '../registry.js'
 import { createExtensionEntries, restoreExtensionEntries } from '../extension-entries.js'
 
 const ID = 'abcdefghijklmnopabcdefghijklmnop'
 const PRINCIPAL = `chrome-extension://${ID}`
+const OTHER = 'ponmlkjihgfedcbaponmlkjihgfedcba'
 
-function fakeService (options: { privateSession?: boolean, refuse?: boolean, builtIns?: boolean, revoked?: string } = {}): Pick<IntegrationsService, 'change' | 'privateSession' | 'revocationFor'> & { rows: () => readonly IntegrationEntry[] } {
-  let rows: readonly IntegrationEntry[] = options.builtIns === true ? extensionsSource().reduce<readonly IntegrationEntry[]>((entries, input) => { const edit = add(entries, input); return edit.ok ? edit.entries : entries }, []) : []
+function fakeService (options: { privateSession?: boolean, refuse?: boolean, revoked?: string } = {}): Pick<IntegrationsService, 'change' | 'privateSession' | 'revocationFor'> & { rows: () => readonly IntegrationEntry[] } {
+  let rows: readonly IntegrationEntry[] = []
   return {
     privateSession: options.privateSession === true,
     revocationFor: () => options.revoked,
@@ -108,34 +108,6 @@ describe('the row of an installed extension', () => {
     expect(logged).toHaveLength(3)
   })
 
-  it('gives uBlock Origin no row of its own: its built-in row stands for it and follows its install, switch and removal', () => {
-    const service = fakeService({ builtIns: true })
-    const entries = createExtensionEntries(() => service)
-    const state = (): string | undefined => service.rows().find((row) => row.id === UBLOCK_ID)?.state
-    entries.setEnabled(UBLOCK_EXTENSION_ID, false)
-    expect(state()).toBe('off')
-    entries.record({ ...ENTRY, id: UBLOCK_EXTENSION_ID })
-    expect(state()).toBe('on')
-    entries.setEnabled(UBLOCK_EXTENSION_ID, false)
-    expect(state()).toBe('off')
-    entries.setEnabled(UBLOCK_EXTENSION_ID, true)
-    expect(state()).toBe('on')
-    entries.forget(UBLOCK_EXTENSION_ID)
-    expect(state()).toBe('off')
-    expect(service.rows().map((row) => row.id)).toEqual([UBLOCK_ID])
-  })
-
-  it('leaves the row of uBlock Origin alone in a private window, and says nothing when the registry has none', () => {
-    const logged: string[] = []
-    const inPrivate = fakeService({ builtIns: true, privateSession: true })
-    createExtensionEntries(() => inPrivate, (line) => { logged.push(line) }).forget(UBLOCK_EXTENSION_ID)
-    expect(inPrivate.rows().find((row) => row.id === UBLOCK_ID)?.state).toBe('on')
-    const bare = fakeService()
-    createExtensionEntries(() => bare, (line) => { logged.push(line) }).record({ ...ENTRY, id: UBLOCK_EXTENSION_ID })
-    expect(bare.rows()).toEqual([])
-    expect(logged).toEqual([])
-  })
-
   it('refuses nothing it should have: an id that is not an extension\'s is logged and adds no row', () => {
     const logged: string[] = []
     const service = fakeService()
@@ -171,14 +143,24 @@ describe('the rows put back after a start', () => {
     expect(service.rows()).toMatchObject([{ id: PRINCIPAL, state: 'off', carrier: { origin: 'https://site.example', hash } }])
   })
 
-  it('puts the same rows back at every start, and gives uBlock Origin none of its own, since its built-in row stands for it', async () => {
+  it('files the row of a copy a package of this build carries under that package: its carrier is the package\'s own origin and the file it was unpacked from', async () => {
+    const service = fakeService()
+    const hash = 'cd'.repeat(32)
+    const carried: InstalledExtension = { ...installed(ID, true), source: { kind: 'bundled', folder: 'blocker', package: EXTENSIONS_NAME, declaration: 'blocker', hash } }
+    const older: InstalledExtension = { ...installed(OTHER, true), source: { kind: 'bundled', folder: 'older' } }
+    await restoreExtensionEntries(createExtensionEntries(() => service), [carried, older], async () => facts('Blocker', []))
+    expect(service.rows()).toMatchObject([{ id: PRINCIPAL, state: 'on', carrier: { origin: EXTENSIONS_ORIGIN, hash } }, { id: `chrome-extension://${OTHER}`, state: 'on' }])
+    expect(service.rows()[1]?.carrier).toBeUndefined()
+  })
+
+  it('puts the same rows back at every start', async () => {
     const service = fakeService()
     const entries = createExtensionEntries(() => service)
-    const present = [installed(ID, true), installed(UBLOCK_EXTENSION_ID, true)]
+    const present = [installed(ID, true), installed(OTHER, true)]
     const read = async (): Promise<ExtensionFacts> => facts('Blocker', [])
     await restoreExtensionEntries(entries, present, read)
     await restoreExtensionEntries(entries, present, read)
-    expect(service.rows().map((row) => row.id)).toEqual([PRINCIPAL])
+    expect(service.rows().map((row) => row.id)).toEqual([PRINCIPAL, `chrome-extension://${OTHER}`])
   })
 
   it('keeps its row, with no codes, for an extension whose manifest could not be read', async () => {

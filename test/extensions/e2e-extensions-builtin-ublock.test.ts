@@ -1,25 +1,32 @@
-// uBlock Origin is the built-in entry of the Extension type: its row follows the extension's switch, the person has a switch
-// and no Remove for it, every way to remove it is refused, a profile that lacks it lists it off and the next starts do not
-// bring it back, and turning the row on installs the extension again from the copy a new profile gets, with no question. An extension a profile held before the registry of
-// integrations existed has a row after the first start, and uBlock Origin there has no second one.
+// uBlock Origin is the extension the Default Extensions package (`orivon.extensions`) carries, not a row of its own: a new profile starts with it
+// installed, on and pinned, recorded as carried by that package and the file its declaration pins; a profile that kept it from before is re-recorded at
+// its next start, on and pinned as it was. It is removed on the Extensions page like any extension, the next starts do not bring it back, and the
+// package's page offers Add for it, which asks the extension install question naming the package: Cancel adds nothing, and Add installs it again, pinned.
+// An extension a profile held before the registry of integrations existed has the one row any extension has, uBlock Origin's included.
 //
 // Needs the fetched package (`node scripts/build/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-builtin-ublock.test.ts
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { readRegistry, writeRegistry } from '../../src/main/extensions/registry-runner.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { BUNDLED_UBLOCK_ORIGIN, seedFixture, seedPackedExtension } from '../support/extensions-fixtures.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { openExtensionsPage } from './extensions-e2e-helpers.js'
 
-const TEST_TIMEOUT_MS = 240_000
+const TEST_TIMEOUT_MS = 480_000
 const UBLOCK_ORIGIN_ID = 'fkgkibajhfbepljeaefdnfnegdcjomkh'
-const UBLOCK_ROW = { id: 'builtin:ublock', key: 'extension' }
+const UBLOCK_ORIGIN_ROW = `chrome-extension://${UBLOCK_ORIGIN_ID}`
+const PACKAGE = 'orivon.extensions'
+/** What the registry records of a copy the package carries: the package, the declaration and the SHA-256 of the file the declaration pins. */
+const HASH = (JSON.parse(readFileSync(join(import.meta.dirname, '../../resources/default-profile/bundled-extensions.json'), 'utf8')) as Array<{ declaration: string, sha256: string }>).find((entry) => entry.declaration === 'ublock-origin')?.sha256
+const CARRIED = { kind: 'bundled', folder: 'ublock-origin', package: PACKAGE, declaration: 'ublock-origin', hash: HASH }
 
 interface Row { readonly id: string, readonly type: string, readonly state: string, readonly builtIn: boolean }
 
@@ -41,29 +48,15 @@ async function launched (options: { reuseProfile?: string, seed?: (dir: string) 
 const rowsOf = async (app: ElectronApplication): Promise<readonly Row[]> =>
   await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations: { entries: () => readonly Row[] } }).__orivonDevIntegrations.entries().filter((row) => row.type === 'extension')) as readonly Row[]
 
-const ublockRow = async (app: ElectronApplication): Promise<Row | undefined> => (await rowsOf(app)).find((row) => row.id === UBLOCK_ROW.id)
+const ublockRow = async (app: ElectronApplication): Promise<Row | undefined> => (await rowsOf(app)).find((row) => row.id === UBLOCK_ORIGIN_ROW)
 
 const loadedIds = async (app: ElectronApplication): Promise<string[]> =>
   await app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().map((extension) => extension.id))
 
 const installedIds = (dir: string): string[] => readRegistry(dir).map((entry) => entry.id)
 
-/** Asks the Integrations page for `command`, as the switch of a row does. */
-async function askIntegrations (app: ElectronApplication, command: object): Promise<unknown> {
-  const page = await openIntegrations(app, findChrome(app))
-  return await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
-}
-
-/** What the Extensions view draws for uBlock Origin while it is installed: its switch, and every Remove on the list and on its details. */
-async function installedViewsOf (app: ElectronApplication): Promise<{ switches: number, listRemoves: number, detailsRemoves: number }> {
-  const list = await openExtensionsPage(app)
-  const card = list.locator('.ext-card', { has: list.locator('.ext-name', { hasText: 'uBlock Origin' }) })
-  await card.waitFor()
-  const switches = await card.locator('.switch').count()
-  const listRemoves = await card.locator('button', { hasText: 'Remove' }).count()
-  await card.locator('a', { hasText: 'Details' }).click()
-  await list.locator('.d-head').waitFor()
-  return { switches, listRemoves, detailsRemoves: await list.locator('.d-head button', { hasText: 'Remove' }).count() }
+const pinnedOnDisk = async (dir: string): Promise<unknown> => {
+  try { return (JSON.parse(await readFile(join(dir, 'extensions', 'prefs.json'), 'utf8')) as { extensions: Record<string, { pinned: boolean }> }).extensions[UBLOCK_ORIGIN_ID]?.pinned } catch { return undefined }
 }
 
 /** Asks the extensions domain, as the Extensions view does. */
@@ -72,86 +65,118 @@ async function askExtensions (app: ElectronApplication, command: object): Promis
   return await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('extensions', body), command)
 }
 
-/** The card the Extensions list keeps for the built-in extension that is not installed: its text and whether it offers to turn it on. */
-async function offCardOf (app: ElectronApplication): Promise<{ description: string, turnOn: number }> {
-  const page = await openExtensionsPage(app)
-  const card = page.locator('.ext-card.off', { has: page.locator('.ext-name', { hasText: 'uBlock Origin' }) })
+/** What the Extensions view draws for uBlock Origin while it is installed: its switch, the source it names, and every Remove on the list and on its details. */
+async function installedViewsOf (app: ElectronApplication): Promise<{ switches: number, source: string, listRemoves: number, detailsRemoves: number }> {
+  const list = await openExtensionsPage(app)
+  const card = list.locator('.ext-card', { has: list.locator('.ext-name', { hasText: 'uBlock Origin' }) })
   await card.waitFor()
-  return { description: (await card.locator('.ext-desc').textContent()) ?? '', turnOn: await card.locator('button', { hasText: 'Turn on' }).count() }
+  const switches = await card.locator('.switch').count()
+  const source = (await card.locator('.ext-chip').allTextContents()).join('|')
+  const listRemoves = await card.locator('button', { hasText: 'Remove' }).count()
+  await card.locator('a', { hasText: 'Details' }).click()
+  await list.locator('.d-head').waitFor()
+  return { switches, source, listRemoves, detailsRemoves: await list.locator('.d-head button', { hasText: 'Remove' }).count() }
 }
 
-it('has a switch and no Remove, refuses every removal, is listed off in a profile that lacks it, and comes back when the row is turned on', async () => {
-  expect(existsSync(BUNDLED_UBLOCK_ORIGIN), 'run node scripts/build/fetch-bundled-extensions.mjs').toBe(true)
+const cardCount = async (app: ElectronApplication): Promise<number> => {
+  const page = await openExtensionsPage(app)
+  return await page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: 'uBlock Origin' }) }).count()
+}
 
-  // A new profile starts with the extension, and its row is on.
+it('is carried by the Default Extensions package: removable, not brought back by a start, and added again by the package page after the install question', async () => {
+  expect(existsSync(BUNDLED_UBLOCK_ORIGIN), 'run node scripts/build/fetch-bundled-extensions.mjs').toBe(true)
+  expect(HASH, 'the build lists uBlock Origin').toMatch(/^[0-9a-f]{64}$/)
+
+  // A new profile starts with the extension: installed, on, pinned, recorded as the package's, with the one row every extension has.
   const first = await launched({ defaultProfile: true })
   const dir = profileDirOf(first) as string
   try {
     expect(await waitFor(() => installedIds(dir).includes(UBLOCK_ORIGIN_ID))).toBe(true)
+    expect(readRegistry(dir).find((entry) => entry.id === UBLOCK_ORIGIN_ID)).toMatchObject({ enabled: true, source: CARRIED })
     expect(await waitFor(async () => (await ublockRow(first))?.state === 'on')).toBe(true)
-    expect(await rowsOf(first)).toMatchObject([{ id: UBLOCK_ROW.id, builtIn: true, state: 'on' }])
+    expect(await rowsOf(first)).toMatchObject([{ id: UBLOCK_ORIGIN_ROW, builtIn: false, state: 'on' }])
+    expect(await waitFor(async () => await pinnedOnDisk(dir) === true)).toBe(true)
 
-    // The views give it a switch and no Remove, and the removals that remain are refused.
-    expect(await installedViewsOf(first)).toEqual({ switches: 1, listRemoves: 0, detailsRemoves: 0 })
-    expect(await askExtensions(first, { type: 'remove', id: UBLOCK_ORIGIN_ID })).toBeUndefined()
-    expect(await askIntegrations(first, { type: 'remove', id: UBLOCK_ROW.id })).toMatchObject({ ok: false, reason: 'built-in' })
-    expect(installedIds(dir)).toContain(UBLOCK_ORIGIN_ID)
-    expect(await ublockRow(first)).toMatchObject({ builtIn: true, state: 'on' })
+    // The views give it a switch and a Remove, and name the package that carries it.
+    expect(await installedViewsOf(first)).toEqual({ switches: 1, source: expect.stringContaining('Default Extensions'), listRemoves: 1, detailsRemoves: 1 })
   } finally {
     await closeElectron(first, { keepProfile: true })
   }
 
-  // A profile whose registry lacks the extension: the row stays, off, and the view offers the press that turns it on.
-  writeRegistry(dir, readRegistry(dir).filter((entry) => entry.id !== UBLOCK_ORIGIN_ID))
-  const lacking = await launched({ defaultProfile: true, reuseProfile: dir })
+  // A profile that kept it from before the package was recorded: the start records the package and the file, and leaves it on and pinned.
+  writeRegistry(dir, readRegistry(dir).map((entry) => entry.id === UBLOCK_ORIGIN_ID ? { ...entry, source: { kind: 'bundled' as const, folder: 'ublock-origin' } } : entry))
+  const recorded = await launched({ defaultProfile: true, reuseProfile: dir })
   try {
-    expect(await waitFor(async () => (await ublockRow(lacking))?.state === 'off')).toBe(true)
-    expect(await loadedIds(lacking)).not.toContain(UBLOCK_ORIGIN_ID)
-    expect(await offCardOf(lacking)).toEqual({ description: 'Off.', turnOn: 1 })
-    expect(await askIntegrations(lacking, { type: 'remove', id: UBLOCK_ROW.id })).toMatchObject({ ok: false, reason: 'built-in' })
-    expect(await ublockRow(lacking)).toMatchObject({ builtIn: true, state: 'off' })
+    expect(await waitFor(() => readRegistry(dir).some((entry) => entry.id === UBLOCK_ORIGIN_ID && entry.source.kind === 'bundled' && entry.source.package === PACKAGE))).toBe(true)
+    expect(readRegistry(dir).find((entry) => entry.id === UBLOCK_ORIGIN_ID)).toMatchObject({ enabled: true, source: CARRIED })
+    expect(await waitFor(async () => (await loadedIds(recorded)).includes(UBLOCK_ORIGIN_ID))).toBe(true)
+    expect(await waitFor(async () => (await ublockRow(recorded))?.state === 'on')).toBe(true)
+    expect(await pinnedOnDisk(dir)).toBe(true)
+
+    // Removed on the Extensions page as any extension is: the registry, the running extension and its row go.
+    expect(await askExtensions(recorded, { type: 'remove', id: UBLOCK_ORIGIN_ID })).toEqual({ ok: true })
+    expect(await waitFor(() => !installedIds(dir).includes(UBLOCK_ORIGIN_ID))).toBe(true)
+    expect(await waitFor(async () => !(await loadedIds(recorded)).includes(UBLOCK_ORIGIN_ID))).toBe(true)
+    expect(await waitFor(async () => (await ublockRow(recorded)) === undefined)).toBe(true)
+    expect(await cardCount(recorded)).toBe(0)
   } finally {
-    await closeElectron(lacking, { keepProfile: true })
+    await closeElectron(recorded, { keepProfile: true })
   }
 
-  // Two starts later it is still not back, and the row is still listed, off.
+  // Two starts later it is still not back, and nothing of it is listed.
   for (let start = 0; start < 2; start += 1) {
     const again = await launched({ defaultProfile: true, reuseProfile: dir })
     try {
-      expect(await waitFor(async () => (await ublockRow(again)) !== undefined)).toBe(true)
-      expect(await ublockRow(again)).toMatchObject({ builtIn: true, state: 'off' })
-      expect(await offCardOf(again)).toEqual({ description: 'Off.', turnOn: 1 })
+      expect(await waitFor(async () => (await rowsOf(again)).length === 0)).toBe(true)
       expect(installedIds(dir)).not.toContain(UBLOCK_ORIGIN_ID)
       expect(await loadedIds(again)).not.toContain(UBLOCK_ORIGIN_ID)
+      expect(await cardCount(again)).toBe(0)
     } finally {
       await closeElectron(again, { keepProfile: true })
     }
   }
 
-  // The row turned on installs it again without a question; off and on again switch the extension itself.
+  // The package's page offers it, and Add asks the extension install question, naming the package: Cancel adds nothing, Add installs it, pinned.
   const last = await launched({ defaultProfile: true, reuseProfile: dir })
   try {
-    const extensionsPage = await openExtensionsPage(last)
-    await extensionsPage.locator('.ext-card.off button', { hasText: 'Turn on' }).click()
-    expect(await waitFor(() => readRegistry(dir).some((entry) => entry.id === UBLOCK_ORIGIN_ID && entry.enabled))).toBe(true)
+    await stubNativeDialogs(last)
+    const page = await openIntegrations(last, findChrome(last), `/package/${PACKAGE}`)
+    const extensions = page.locator('.pwo-card', { hasText: 'Browser extensions' })
+    await extensions.waitFor({ timeout: 60_000 })
+    const rows = await extensions.locator('.pwo-irow').evaluateAll((list) => list.map((each) => each.textContent ?? ''))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatch(/^uBlock Origin/)
+
+    const add = extensions.getByRole('button', { name: 'Add', exact: true })
+    await add.click()
+    const declined = await readQuestion(await waitQuestion(last, 120_000))
+    expect(declined.title).toBe('Add \u201cuBlock Origin\u201d from Default Extensions?')
+    expect(declined.buttons[0]).toBe('Cancel')
+    await answerQuestion(last, 'Cancel')
+    await add.waitFor({ timeout: 60_000 })
+    expect(installedIds(dir)).not.toContain(UBLOCK_ORIGIN_ID)
+
+    await add.click()
+    const asked = await readQuestion(await waitQuestion(last, 120_000))
+    expect(asked.title).toBe(declined.title)
+    await answerQuestion(last, asked.buttons.find((label) => label !== 'Cancel') ?? '')
+    expect(await waitFor(() => readRegistry(dir).some((entry) => entry.id === UBLOCK_ORIGIN_ID && entry.enabled), 120_000)).toBe(true)
+    expect(readRegistry(dir).find((entry) => entry.id === UBLOCK_ORIGIN_ID)?.source).toEqual(CARRIED)
     expect(await waitFor(async () => (await loadedIds(last)).includes(UBLOCK_ORIGIN_ID))).toBe(true)
     expect(await waitFor(async () => (await ublockRow(last))?.state === 'on')).toBe(true)
+    expect(await waitFor(async () => await pinnedOnDisk(dir) === true)).toBe(true)
 
-    expect(await askIntegrations(last, { type: 'setState', ...UBLOCK_ROW, state: 'off' })).toEqual({ ok: true })
-    expect(await waitFor(() => readRegistry(dir).some((entry) => entry.id === UBLOCK_ORIGIN_ID && !entry.enabled))).toBe(true)
-    expect(await waitFor(async () => (await ublockRow(last))?.state === 'off')).toBe(true)
-    expect(await loadedIds(last)).not.toContain(UBLOCK_ORIGIN_ID)
-
-    expect(await askIntegrations(last, { type: 'setState', ...UBLOCK_ROW, state: 'on' })).toEqual({ ok: true })
-    expect(await waitFor(async () => (await loadedIds(last)).includes(UBLOCK_ORIGIN_ID))).toBe(true)
-    expect(await waitFor(async () => (await ublockRow(last))?.state === 'on')).toBe(true)
+    // The page reads Added, and the row is the one of any extension, listed under the package.
+    await page.waitForFunction(() => [...document.querySelectorAll('.pwo-card')].some((card) => card.textContent?.includes('Browser extensions') === true && card.textContent.includes('Added')), undefined, { timeout: 60_000 })
+    expect(await add.count()).toBe(0)
     expect(installedIds(dir).filter((id) => id === UBLOCK_ORIGIN_ID)).toHaveLength(1)
+    expect(await noNativeDialogs(last)).toEqual([])
   } finally {
     await closeElectron(last)
   }
 }, TEST_TIMEOUT_MS)
 
-it('gives each extension a profile held before the registry of integrations a row, and uBlock Origin there only its built-in one', async () => {
+it('gives each extension a profile held before the registry of integrations a row, uBlock Origin there as any other', async () => {
   const seeded: string[] = []
   const app = await launched({
     seed: (dir) => {
@@ -161,12 +186,10 @@ it('gives each extension a profile held before the registry of integrations a ro
   })
   try {
     expect(seeded).toHaveLength(2)
-    const wanted = [...seeded.map((id) => `chrome-extension://${id}`), UBLOCK_ROW.id].sort()
+    const wanted = [...seeded.map((id) => `chrome-extension://${id}`), UBLOCK_ORIGIN_ROW].sort()
     expect(await waitFor(async () => (await rowsOf(app)).map((row) => row.id).sort().join() === wanted.join())).toBe(true)
     const rows = await rowsOf(app)
-    expect(rows.filter((row) => !row.builtIn).every((row) => row.state === 'on')).toBe(true)
-    expect(rows.find((row) => row.id === UBLOCK_ROW.id)).toMatchObject({ builtIn: true, state: 'on' })
-    expect(rows.some((row) => row.id === `chrome-extension://${UBLOCK_ORIGIN_ID}`)).toBe(false)
+    expect(rows.every((row) => !row.builtIn && row.state === 'on')).toBe(true)
     expect(existsSync(join(profileDirOf(app) as string, 'extensions', 'registry.json'))).toBe(true)
   } finally {
     await closeElectron(app)

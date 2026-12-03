@@ -6,7 +6,6 @@
 import { setActionMenuBuilder, setActionVisibilityCheck } from 'orivon:crx-extensions-browser-action'
 import type { WebContents } from 'electron'
 import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
-import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import type { TabManager } from '../shell/tabs.js'
 import { actionMenuTemplate } from './action-context-menu.js'
@@ -91,7 +90,7 @@ function install (ctx: ExtensionApiContext): void {
     },
     togglePin: () => { ctx.prefs.update(id, { pinned: !pinned(id) }) },
     manage: () => { focusedTabs()?.openInternal('settings', extensionsPath(`/details?id=${id}`)) },
-    remove: isBuiltInExtension(id) ? undefined : () => { focusedTabs()?.openInternal('settings', extensionsPath(`/details?id=${id}`)) }
+    remove: () => { focusedTabs()?.openInternal('settings', extensionsPath(`/details?id=${id}`)) }
   }))
 
   setExtensionsMenuDeps({

@@ -287,7 +287,7 @@ describe('Allow in private windows', () => {
   })
 
   it('leaves the switch of a built-in extension to the extension, as for an installed one', () => {
-    const answer = detailOf(seeded(builtIn('ublock', 'extension', 'extension')), 'builtin:ublock').privateWindows
+    const answer = detailOf(seeded(builtIn('shield', 'extension', 'extension')), 'builtin:shield').privateWindows
     expect(answer.settable).toBe(false)
     expect(answer.words).toBe('Whether an extension runs in a private window is set on the extensions page, in its details.')
   })

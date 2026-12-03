@@ -35,11 +35,11 @@ export const SERVICE_MARKS: Readonly<Record<string, string>> = {
   openrouter: new URL('../../assets/integrations/openrouter.png', import.meta.url).href,
   orivon: new URL('../../assets/integrations/orivon.png', import.meta.url).href,
   qwant: new URL('../../assets/integrations/qwant.png', import.meta.url).href,
+  shield: new URL('../../assets/integrations/shield.png', import.meta.url).href,
   sqlite: new URL('../../assets/integrations/sqlite.png', import.meta.url).href,
   startpage: new URL('../../assets/integrations/startpage.svg', import.meta.url).href,
   swarm: new URL('../../assets/integrations/swarm.png', import.meta.url).href,
   thorchain: new URL('../../assets/integrations/thorchain.png', import.meta.url).href,
-  ublock: new URL('../../assets/integrations/ublock.png', import.meta.url).href,
   uniswap: new URL('../../assets/integrations/uniswap.svg', import.meta.url).href,
   xai: new URL('../../assets/integrations/xai.png', import.meta.url).href
 }

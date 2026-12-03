@@ -214,8 +214,8 @@ against the namespace grammar or the reserved list: a caller that composes them 
 
 **A built-in is registered by the browser at each start, and its choices are the person's.** `describeBuiltins` lists
 every row from `BUILTIN_SOURCES` and `seedBuiltIns` adds the ones that are not there, so a row keeps the order, state
-and answer to 'Allow in private windows' the person gave it. A source is a pure function of `BuiltinEnv`. The row of uBlock Origin is described
-whether or not the extension is installed, and is off while it is not. No row is ever removed: the service refuses an edit that drops a
+and answer to 'Allow in private windows' the person gave it. A source is a pure function of `BuiltinEnv`. A browser extension is no built-in row: the package of the extensions the build carries is a shelf card with no row, and a copy of one in the registry is the
+`chrome-extension://` row of any installed extension, grouped under the package its `carrier` names (`originOfRow` skips a reserved origin, `builtInHolderOf` finds the package). No row is ever removed: the service refuses an edit that drops a
 built-in, whichever path asks, and a row that is not described at a start keeps its remembered choices.
 
 **An integration's own provider for a code is a record, not a row.** The choice 'answer this code for this integration with that
@@ -225,12 +225,9 @@ and are on, the integration's own left out; the first is always 'the browser's c
 to the order of providers still reaches it. A change made in a private window lasts until that window closes and is never written.
 
 **A row that mirrors something else is read through, never written.** The tunnel is chosen in Settings
-(`network.route.kind`), and that stays its one writer. The row of uBlock Origin is the extension's: its switch on the Integrations page is made
-on the extension itself (`integrations-domain.ts`, through `builtInExtensionIdOf`), the row follows the extension's events, and turning it
-on after the person removed the extension installs the extension again from the build's copy, so there is no second state to disagree. The load order is not mirrored: its rows are the registry's, written by the Loading view, the
+(`network.route.kind`), and that stays its one writer. The load order is not mirrored: its rows are the registry's, written by the Loading view, the
 Available networks switch and the migration of an earlier `web3.loadOrder` (`migrate-load-order.ts`). `mirrorBuiltins` puts the rows where those say, at start and at each change, and applies an edit
-only when it would change a row. An installed tunnel the person made active is left alone. The extension's own switch,
-not the registry file, is what 'enabled' means for uBlock Origin, because an extension loads before the file is written.
+only when it would change a row. An installed tunnel the person made active is left alone.
 
 **Health is its own row's condition first, then what the row uses.** A node reads its switch in Settings before what the node
 says, so 'Turned off in Settings' wins over a stale state. A use is unmet when no row that is on and works provides it; when

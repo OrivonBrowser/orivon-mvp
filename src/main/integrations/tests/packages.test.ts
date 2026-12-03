@@ -92,7 +92,7 @@ describe('the built-in packages', () => {
     expect(list.filter((each) => each.name.startsWith('orivon.') && each.members.some((member) => member.type === 'search')).map((each) => each.name)).toEqual(['orivon.search'])
   })
 
-  it('make one package of the Bitcoin, Chainlink and Gnosis nodes, leave THORChain, Boltz and EthFS their own, and rename the one of uBlock Origin', () => {
+  it('make one package of the Bitcoin, Chainlink and Gnosis nodes, leave THORChain, Boltz and EthFS their own, and stand the package of the default extensions with no row of its own', () => {
     const nodes = named(list, 'orivon.nodes')
     expect(nodes?.title).toBe('Default nodes')
     expect(nodes?.members.map((member) => member.entry)).toEqual(['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client'])
@@ -101,7 +101,7 @@ describe('the built-in packages', () => {
     expect(named(list, 'orivon.ethfs')?.members.find((member) => member.alwaysOn === true)).toMatchObject({ type: 'protocol', mark: 'ethereum' })
     const extensions = named(list, 'orivon.extensions')
     expect(extensions).toMatchObject({ title: 'Default Extensions', hasGui: true })
-    expect(extensions?.members.map((member) => member.entry)).toEqual(['builtin:ublock'])
+    expect(extensions?.members).toEqual([])
   })
 
   it('leave out the stand-ins of the load order and the engine rows', () => {

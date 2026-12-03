@@ -16,7 +16,8 @@ import { publishExtensions } from '../registry.js'
 import { readRegistry } from './registry-runner.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
-import { addDefaultExtensions, refreshBundledExtensions, restoreBundledExtension } from './package-extensions.js'
+import { addDefaultExtensions, addPackageExtension, carriedOffers, refreshBundledExtensions } from './package-extensions.js'
+import type { CarriedOffer } from './package-extensions.js'
 import { markStartup } from '../startup/startup-marks-runner.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
@@ -88,8 +89,10 @@ export interface ExtensionsApi {
   readonly updateFromSite: (site: SiteCrx, where?: InstallWhere) => Promise<SiteUpdateOutcome>
   /** Notes on a site-carried extension that its site was looked at. */
   readonly recordSiteCheck: (id: string, result?: string, outcome?: SiteCheckOutcome) => Promise<void>
-  /** Installs again the extension the build ships with this id, which the person removed, from the copy a new profile gets and with no question. */
-  readonly restoreBundled: (id: string) => Promise<InstallOutcome>
+  /** The extensions the build's package `name` carries in its own files, each with whether the browser holds its copy: what the package's page offers. */
+  readonly carriedBy: (name: string) => Promise<readonly CarriedOffer[]>
+  /** Adds the extension the build's package `name` carries under the declaration `id`, from the copy a new profile gets, after the install question asked in the tab `where` names. */
+  readonly addCarried: (name: string, id: string, where?: InstallWhere) => Promise<InstallOutcome>
   /** What the person chose per extension (pins, grants, site access, shortcuts, overrides). */
   readonly prefs: ExtensionPrefsStore
   /** The keys of the commands extensions declare: what the shortcut dispatcher runs and the shortcuts page lists. */
@@ -289,7 +292,8 @@ export const extensionsSubsystem: Subsystem = {
       installFromSite: async (site, where) => await installFromSite(install, site, where),
       updateFromSite: async (site, where) => await updateFromSite(install, site, where),
       recordSiteCheck: async (id, result, outcome) => { await recordSiteCheck(install, id, result, outcome) },
-      restoreBundled: async (id) => await restoreBundledExtension(install, currentDefaultProfileDir(), id),
+      carriedBy: async (name) => ctx.privateSession ? [] : await carriedOffers(userDataPath, currentDefaultProfileDir(), name),
+      addCarried: async (name, id, where) => { await loaded; return await addPackageExtension(install, currentDefaultProfileDir(), name, id, where) },
       prefs,
       commandKeys,
       applyManifest: async (id, mode) => { await loaded; return await manifests.applyManifest(id, mode) },

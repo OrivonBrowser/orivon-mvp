@@ -1,6 +1,6 @@
 // The built-ins in the running shell, each drawn with the mark of the service it is and never the letter tile: every search
 // engine and network node of a new profile (Gnosis Chain's light client among them), the load order of Loading with the stand-ins
-// of its record types, the list of search engines of Settings, and the uBlock Origin card of the Extensions list.
+// of its record types, the list of search engines of Settings, and the card of the extension a new profile carries in the Extensions list.
 // RUN THIS WITH:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-built-in-marks.test.ts
 import type { Page } from 'playwright'
@@ -101,8 +101,8 @@ it('draws the service\'s mark in the list of search engines of Settings, and the
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('draws the uBlock Origin mark on its card in the Extensions list, installed or not', async () => {
-  const { app, chrome } = await launchShell()
+it('draws the extension\'s own icon on the card of uBlock Origin, which a new profile carries, in the Extensions list', async () => {
+  const { app, chrome } = await launchShell({ env: { ORIVON_DEFAULT_PROFILE: 'on' } })
   try {
     const page = await openIntegrations(app, chrome, '/type/extension')
     const card = page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: 'uBlock Origin' }) })

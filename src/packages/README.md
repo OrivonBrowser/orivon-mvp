@@ -6,6 +6,7 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 
 | Folder | What it is |
 |---|---|
+| `extensions/` | The Default Extensions package: the extensions a new profile starts with, declared as a site declares a carried one |
 | `ipfs/` | The IPFS package: the pinning service and its page |
 | `swarm/` | The Swarm package: the storage and the own node's page |
 | `web3/` | The web3:// package: the client, the integration's page and what carries and starts it |
