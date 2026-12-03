@@ -94,7 +94,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS } from './integrations.js'
+export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, SEARCH_KEYWORD_PATTERN } from './integrations.js'
 
 export type {
   AccountAlgorithm,

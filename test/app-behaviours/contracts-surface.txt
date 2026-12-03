@@ -345,7 +345,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS } from './integrations.js'
+export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, SEARCH_KEYWORD_PATTERN } from './integrations.js'
 export type {
   AccountAlgorithm,
   AccountKey,
@@ -539,6 +539,7 @@ export const INTEGRATION_LIMITS = {
   declarations: 16,
   iconBytes: 65536,
   idLength: 40,
+  keywordLength: 20,
   nameLength: 60,
   standards: 16,
   widgets: 8
@@ -677,10 +678,13 @@ export interface CatalogueIntegration extends IntegrationBase {
 export interface DashboardIntegration extends IntegrationBase {
   readonly type: 'dashboard'
 }
+export const SEARCH_KEYWORD_PATTERN = /^[A-Za-z0-9._-]+$/
 export interface SearchIntegration extends IntegrationBase {
   readonly type: 'search'
   readonly url: string
   readonly suggest?: string
+  readonly keyword?: string
+  readonly mode?: 'web2' | 'web3'
 }
 export interface LinkSchemeIntegration extends IntegrationBase {
   readonly type: 'link-scheme'

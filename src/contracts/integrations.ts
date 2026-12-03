@@ -58,6 +58,8 @@ export const INTEGRATION_LIMITS = {
   iconBytes: 65536,
   /** Characters of `IntegrationBase.id`. */
   idLength: 40,
+  /** Characters of `SearchIntegration.keyword`. */
+  keywordLength: 20,
   /** Characters of `IntegrationBase.name`. */
   nameLength: 60,
   /** Codes in `Manifest.standards`. */
@@ -423,13 +425,38 @@ export interface DashboardIntegration extends IntegrationBase {
   readonly type: 'dashboard'
 }
 
+/**
+ * The grammar of `SearchIntegration.keyword`: letters, digits, `.`, `_` and `-`, so a keyword has no space and no `:` and can
+ * never read as a scheme or as part of an address. Its length is bounded by `INTEGRATION_LIMITS.keywordLength`.
+ */
+export const SEARCH_KEYWORD_PATTERN = /^[A-Za-z0-9._-]+$/
+
 /** An engine for the address bar. */
 export interface SearchIntegration extends IntegrationBase {
   readonly type: 'search'
-  /** The address a search goes to, with the query where `%s` stands. */
+  /**
+   * The address a search goes to, with the query where `%s` stands. `%s` appears exactly once and never in the authority
+   * (the part between `://` and the first `/`, `?` or `#`), because a query typed into the address bar must never choose
+   * which server is contacted. The address carries no user name or password and is at most 2048 characters. Its scheme is
+   * `https`, or the scheme of an address Orivon opens like any other (lower-case letters and digits) that is not one the
+   * browser, Chromium or IANA's permanent list keeps for itself: an `ipfs://` address qualifies, `http://`,
+   * `chrome://` and `file://` do not. An entry that breaks the rule is refused with the manifest.
+   */
   readonly url: string
   /** The address that returns suggestions for a query typed so far. */
   readonly suggest?: string
+  /**
+   * What the person types before a query to search with this engine: 1 to `INTEGRATION_LIMITS.keywordLength` characters
+   * of `SEARCH_KEYWORD_PATTERN`. Omitted, the engine has none and is searched by being the default. A keyword the person
+   * gave an engine of their own is theirs: a declaration's yields to it. A keyword outside the grammar skips the entry and
+   * is listed, as an unknown member is.
+   */
+  readonly keyword?: string
+  /**
+   * Which address-bar mode the engine serves: `web2` searches the web's pages, `web3` searches sites on `ipfs://` and
+   * `.eth` names. Omitted, `web2`. Any other value skips the entry and is listed.
+   */
+  readonly mode?: 'web2' | 'web3'
 }
 
 /** Opens links of the schemes it lists (`magnet`, `nostr`). */

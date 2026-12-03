@@ -102,7 +102,8 @@ its own host reaches only what its grants allow, so a fault in it stays there.
   [ADR-TBD](ADR-TBD-a-facilitator-reaches-its-own-service-through-a-network-node-shipped-beside-it.md) (a facilitator's
   node code is kept to its package instead of to the browser),
   [ADR-TBD](ADR-TBD-a-bitcoin-link-opens-the-built-in-payment-sheet.md) (the payment sheet is the wallet package's row),
-  [ADR-TBD](ADR-TBD-search-providers-are-integrations.md) (the built-in engines are declarations),
+  [ADR-TBD](ADR-TBD-search-providers-are-integrations.md) (the built-in engines are declarations, and a declaration may carry a
+  keyword and a mode: the person's own keyword is still theirs),
   [ADR-TBD](ADR-TBD-a-language-model-is-a-standard-code-the-persons-providers-answer.md) (the model services are
   providers of a package) and
   [ADR-TBD](ADR-TBD-the-built-in-account-is-created-at-first-launch-and-sealed-by-the-os-keyring.md) (the seed is kept by
