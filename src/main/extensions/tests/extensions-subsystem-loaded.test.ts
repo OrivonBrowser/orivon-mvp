@@ -40,7 +40,7 @@ vi.mock('../side-panel-runner.js', () => ({ closeSidePanels: vi.fn(async () => {
 vi.mock('../install-extension-commands.js', () => ({ installExtensionCommands: () => ({ whenReady: async () => {}, getAll: () => [] }) }))
 vi.mock('../registry-runner.js', () => ({ readRegistry: () => [{ id: 'a'.repeat(32), name: 'x', enabled: true, path: '/slot/1', source: { kind: 'store', storeId: 'a'.repeat(32) } }] }))
 vi.mock('../../default-profile/profile-start.js', () => ({ startsFromDefaultProfile: () => false }))
-vi.mock('../seed-bundled.js', () => ({ seedBundledExtensions: vi.fn(async () => {}), refreshBundledExtensions: vi.fn() }))
+vi.mock('../package-extensions.js', () => ({ addDefaultExtensions: vi.fn(async () => {}), refreshBundledExtensions: vi.fn() }))
 vi.mock('../../default-profile/default-profile-dir.js', () => ({ currentDefaultProfileDir: () => '/default-profile' }))
 vi.mock('../install-runner.js', () => ({ installFromFolder, installFromFile }))
 vi.mock('../install-lifecycle.js', () => ({ uninstall, setEnabled }))

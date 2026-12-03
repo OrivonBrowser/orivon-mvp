@@ -43,10 +43,21 @@ export interface PackageCard {
   readonly hasGui: boolean
 }
 
+/** A browser extension a package carries, which the Info page offers to add. A copy of `CarriedMember` in `src/main/integrations/packages.ts`. */
+export interface CarriedMember {
+  /** The declaration's id, which `addCarried` is asked with. */
+  readonly id: string
+  readonly name: string
+  /** The browser holds the copy this declaration installed. */
+  readonly added: boolean
+}
+
 /** What the Info page draws: the card, and what a card leaves out. A copy of `PackageDetail` in `src/main/integrations/packages.ts`. */
 export interface PackageDetail extends PackageCard {
   readonly description?: string
   readonly homepage?: string
+  /** The extensions the package carries, when it carries any. */
+  readonly carries?: readonly CarriedMember[]
 }
 
 /** The answer to the `packages` request. A copy of `PackagesReply` in `src/main/integrations/package-commands.ts`. */

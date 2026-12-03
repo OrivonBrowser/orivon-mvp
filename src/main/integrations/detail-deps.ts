@@ -24,7 +24,8 @@ export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDo
     names: { of: (origin) => ctx.integrationInstall?.packageNames.of(origin), list: () => ctx.integrationInstall?.packageNames.list() ?? [] },
     protocols: BUILTIN_PROTOCOLS,
     picturesFor: async (pictures, entries) => await ctx.integrationInstall?.icons.picturesFor(pictures, entries) ?? new Map(),
-    candidatesFor: async (name) => await ctx.catalogue?.candidates({ package: name }) ?? []
+    candidatesFor: async (name) => await ctx.catalogue?.candidates({ package: name }) ?? [],
+    carriedFor: async (origin) => await ctx.integrationInstall?.carriedOffers?.(origin) ?? []
   }
 }
 

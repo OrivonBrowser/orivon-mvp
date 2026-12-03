@@ -147,7 +147,7 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
   const kept = keptCommands(service, deps)
-  const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }), ...(deps.detail?.folderName === undefined ? {} : { folderName: deps.detail.folderName }) })
+  const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }), ...(deps.detail?.folderName === undefined ? {} : { folderName: deps.detail.folderName }) }, deps.addCarried)
   const found = foundCommands(service, deps.found ?? (() => undefined))
   const linkChoices = linkChoiceCommands(service, (row) => deps.revocationOf?.(row) !== undefined, deps.linkChosen)
   const unpacked = unpackedCommands(service, deps)
@@ -492,7 +492,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return await packaged.handle(request) ?? found.handle(request) ?? linkChoices.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
+          return await packaged.handle(request, caller) ?? found.handle(request) ?? linkChoices.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
       }
     }
   }

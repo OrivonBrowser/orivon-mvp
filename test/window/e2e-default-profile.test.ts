@@ -62,7 +62,7 @@ it('starts a new profile with the bookmarks, uBlock Origin pinned, the Extension
     expect(await waitFor(() => readRegistry(dir).some((entry) => entry.id === UBLOCK_ORIGIN_ID && entry.enabled))).toBe(true)
     // It is loaded from the folder the build unpacked it into, where it is: the profile holds its registry entry and nothing of its files.
     const entry = readRegistry(dir).find((candidate) => candidate.id === UBLOCK_ORIGIN_ID)
-    expect(entry?.source).toEqual({ kind: 'bundled', folder: 'ublock-origin' })
+    expect(entry?.source).toEqual({ kind: 'bundled', folder: 'ublock-origin', package: 'orivon.extensions', declaration: 'ublock-origin' })
     expect(entry?.path).toBe(UBLOCK_ORIGIN_FOLDER)
     expect(existsSync(join(dir, 'extensions', UBLOCK_ORIGIN_ID))).toBe(false)
     const prefsFile = join(dir, 'extensions', 'prefs.json')

@@ -61,10 +61,21 @@ export interface PackageCard {
   readonly hasGui: boolean
 }
 
+/** A browser extension a package carries in its own files, which the Info page offers to add. */
+export interface CarriedMember {
+  /** The declaration's id in the package's manifest, which Add is asked with. */
+  readonly id: string
+  readonly name: string
+  /** Whether the browser holds the copy this declaration installed. */
+  readonly added: boolean
+}
+
 /** What the Info page shows: the card and what a card leaves out. */
 export interface PackageDetail extends PackageCard {
   readonly description?: string
   readonly homepage?: string
+  /** The extensions the package carries, when it carries any: read from the package's site when the Info page asks, never part of a card. */
+  readonly carries?: readonly CarriedMember[]
 }
 
 export interface PackagesInput {
@@ -202,6 +213,6 @@ export function packagesOf (input: PackagesInput): readonly PackageDetail[] {
 
 /** The card of a package: what the Info page adds is left out. */
 export function toCard (detail: PackageDetail): PackageCard {
-  const { description: _description, homepage: _homepage, ...card } = detail
+  const { description: _description, homepage: _homepage, carries: _carries, ...card } = detail
   return card
 }
