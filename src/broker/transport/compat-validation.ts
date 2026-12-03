@@ -11,7 +11,7 @@ export interface CompatRequest {
 
 /**
  * One request of `window.webln`: a payment to start, or a long poll on one this page started. The invoice is capped at the longest one
- * main reads (`MAX_INVOICE_CHARS` in src/payments/lightning/bolt11.ts; the transport must not import the planner), so a longer string is
+ * main reads (`MAX_INVOICE_CHARS` in src/payments/bolt11.ts; the transport must not import the planner), so a longer string is
  * refused here and never reaches a decoder.
  */
 export type WeblnRequest =

@@ -10,7 +10,7 @@ import { BITCOIN, BOLTZ_FACILITATOR_ID, LIGHTNING, LOCKUP_CONFIRMATION_SECONDS, 
 import type { AskFreshRefund, BoltzNetwork, FreshRefund, RefundAddress } from '../../../payments/facilitators/boltz.js'
 import { refundAddressFits, rebuildSwap } from '../../../payments/facilitators/boltz-record.js'
 import type { RebuiltSwap } from '../../../payments/facilitators/boltz-record.js'
-import { Bolt11Error, decodeBolt11 } from '../../../payments/lightning/bolt11.js'
+import { Bolt11Error, decodeBolt11 } from '../../../payments/bolt11.js'
 import { sameAsset } from '../../../payments/types.js'
 import { decodeAddress } from '../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../wallet/btc/btc-signed.js'

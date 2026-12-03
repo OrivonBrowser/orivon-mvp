@@ -13,7 +13,7 @@ import { wordlist } from '@scure/bip39/wordlists/english'
 import esbuild from 'esbuild'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-// test:changed reads src/protocols/account-signer/ src/wallet/ src/nostr/
+// test:changed reads src/protocols/account-signer/ src/wallet/
 
 const HARDHAT = 'test test test test test test test test test test test junk'
 const HARDHAT_KEY = '038318535b54105d4a7aae60c08fc45f9687181b4fdfc625bd1a753fa7397fed75'

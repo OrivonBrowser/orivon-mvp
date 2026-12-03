@@ -136,7 +136,7 @@ export const subsystems: Subsystem[] = [
   appFilesByUrlSubsystem, // ADR-0070: an app's page shows its own files at /orivon/app/<path> -> src/main/sessions/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   storageCarrySubsystem, // what an app stored in its own partition before it moved to the session websites run in, carried over once at its first page -> src/main/storage-carry/. Reads neither ctx.broker nor ctx.loader.
   // build step 7: trust     -> src/trust/
-  // nostr -> src/nostr/: NIP-07 mapping only; window.nostr is answered by src/main/wallet/compat-nostr.ts through the compat slot
+  // nostr -> src/wallet/nostr/: NIP-07 mapping only; window.nostr is answered by src/main/wallet/compat-nostr.ts through the compat slot
   telemetrySubsystem, // build step 8: telemetry -> src/telemetry/
   pagesSubsystem // the shell's own pages: their scheme and session -> src/main/pages/. Reads neither ctx.broker nor ctx.loader.
 ]

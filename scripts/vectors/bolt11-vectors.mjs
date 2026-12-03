@@ -1,7 +1,7 @@
-// Independently recomputes every row of src/payments/lightning/bolt11-vectors.json with node:crypto and BigInt only.
+// Independently recomputes every row of src/payments/bolt11-vectors.json with node:crypto and BigInt only.
 //
 // A VERIFIER, NOT A GENERATOR: nothing here writes the table, whose rows were copied from the invoices BOLT 11 publishes
-// (11-payment-encoding.md and bolt11/invoice-test.json). The reader in src/payments/lightning/bolt11.ts (scure, noble) is checked
+// (11-payment-encoding.md and bolt11/invoice-test.json). The reader in src/payments/bolt11.ts (scure, noble) is checked
 // against the same rows by its own tests; agreement of two stacks is the point. check-vectors.mjs refuses this file if it imports
 // anything but node:* and files of this folder.
 //
@@ -11,7 +11,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-const TABLE = new URL('../../src/payments/lightning/bolt11-vectors.json', import.meta.url)
+const TABLE = new URL('../../src/payments/bolt11-vectors.json', import.meta.url)
 
 /** Rows the table must keep. Raise when rows are added; never lower. */
 export const FLOORS = { valid: 16, invalid: 15, amounts: 11, badAmounts: 13 }

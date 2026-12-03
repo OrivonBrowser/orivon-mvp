@@ -2,7 +2,7 @@
 // the pages and the wallet ask of them. Every change is in registry-edit.ts and returns a new array.
 
 import type { Integration, IntegrationType, IntegrationWidget, StandardCode } from '../contracts/index.js'
-import type { LibraryRef } from '../libraries/library-ref.js'
+import type { LibraryRef } from './library-ref.js'
 import type { Principal } from '../broker/policy/principal.js'
 import { isUnpackedOrigin } from './unpacked-origin.js'
 

@@ -1,7 +1,7 @@
 // The SQLite library Orivon ships: the engine's `sqlite3.wasm` that the shim's bundler plugin hands every port. A site that
 // declares it by this hash is served the one copy this computer keeps. The port still ships the file: the copy is served only once the site's own pinned file hashes to the declared hash.
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
-import type { LibraryRef } from '../../libraries/library-ref.js'
+import type { LibraryRef } from '../../integrations/library-ref.js'
 
 /**
  * The copy of the pinned engine package (`@sqlite.org/sqlite-wasm`). A new engine release changes the hash, and

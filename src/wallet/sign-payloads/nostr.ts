@@ -1,7 +1,7 @@
 // The Nostr event payload: an unsigned event as canonical JSON. The Account reads exactly these bytes, takes the
 // public key from its own key, computes the NIP-01 id and signs it, so the event a person confirmed is the event
 // that is signed.
-import { computeEventId } from '../../nostr/nip01.js'
+import { computeEventId } from '../nostr/nip01.js'
 import { bytesOfHex, hexOf } from '../nostr/npub.js'
 
 export const NOSTR_EVENT = 'nostr-event'

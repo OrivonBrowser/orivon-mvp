@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { validInvoice } from '../../../payments/lightning/tests/invoice-builder.js'
+import { validInvoice } from '../../../payments/tests/invoice-builder.js'
 import { bech32Of } from '../../../protocols/links/tests/encode.js'
 import { parseBitcoinUri } from '../../../protocols/links/bip321.js'
 import { readOffer } from '../../payments/pay-offer.js'

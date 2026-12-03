@@ -12,7 +12,7 @@ share), `name-call-contracts.ts` (the `contracts` a name resolver declares), `st
 [`../ddoc-declaration.ts`](../ddoc-declaration.ts) (the DDOC path constant `manifest.ts` reads),
 [`../../standards/record-types/`](../../standards/record-types/) (the record types a `data-gathering` entry may list) and
 [`../../standards/canonical-json.ts`](../../standards/canonical-json.ts) (the text a declaration is hashed as) and
-[`../../libraries/library-ref.ts`](../../libraries/library-ref.ts) (the library id grammar) and
+[`../../integrations/library-ref.ts`](../../integrations/library-ref.ts) (the library id grammar) and
 [`../../protocols/protocol.ts`](../../protocols/protocol.ts) (the scheme grammar and the loading-screen limits a `protocol` entry is read by).
 
 **What it must never import.** [`../../shim/`](../../shim/), as the parent README says.

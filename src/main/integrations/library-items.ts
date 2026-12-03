@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 import type { Integration } from '../../contracts/index.js'
 import { gluePathOf } from '../../integrations/component-files.js'
-import { libraryRefOf } from '../../libraries/library-ref.js'
+import { libraryRefOf } from '../../integrations/library-ref.js'
 import { libraryGlueRefusal } from '../../shim/wasi-p2/glue-check.js'
 import { MAX_LIBRARY_BYTES } from '../libraries/library-store.js'
 import type { LibraryStore } from '../libraries/library-store.js'

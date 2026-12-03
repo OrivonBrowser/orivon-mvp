@@ -4,7 +4,7 @@
 import { readMarkCard } from '../../trust/mark-card.js'
 import { CLOSE_LIKE_POPUP } from '../overlays/overlay-types.js'
 import type { OverlayDef } from '../overlays/overlay-types.js'
-import { openWeb3ScoreHelp } from '../web3-score/web3-score-help.js'
+import { openWeb3ScoreHelp } from './web3-score-help.js'
 
 export const MARK_CARD_OVERLAY = 'mark-card'
 
