@@ -14,8 +14,10 @@
  * it (stale: a move removed code), or when a listed folder or file is gone.
  *   --init [--folder <dir>...]  write the baseline from the tree; refused when one exists
  *   --update                    lower counts, drop files at zero and folders that are gone; never raises a count
- *   --accept <path>...          set those files to their current count, for a change that must add a name to a file
- *                               still waiting for its move (a sync of public main does this): say why in the commit
+ *   --accept <path>... [--folder <dir>...]
+ *                               set those files to their current count, or list a folder as one service, for a change
+ *                               that must add a name to code still waiting for its move (a sync of public main does
+ *                               this): say why in the commit
  *
  * SCOPE: git-tracked .ts .mts .mjs .js .html .css files under src/, except src/packages/, test files (*.test.ts and
  * any `tests` folder) and the listed folders. Regex over lines, not an AST (scripts/README.md limits a guard to
@@ -218,16 +220,20 @@ export function updateBaseline (root, { terms = loadTerms(), baseline = loadBase
 }
 
 /**
- * The baseline with each of `paths` set to the count it has now (removed at zero). Throws for a file this guard does not scan.
+ * The baseline with each of `folders` added as one service (its files leave `files`), then each of `paths` set to the
+ * count it has now (removed at zero). Throws for a folder with no tracked file and for a file this guard does not scan.
  * @param {string} root
  * @param {string[]} paths
- * @param {{ terms?: string[], baseline?: { folders: string[], files: Record<string, number> } }} [options]
+ * @param {{ terms?: string[], baseline?: { folders: string[], files: Record<string, number> }, folders?: string[] }} [options]
  */
-export function acceptFiles (root, paths, { terms = loadTerms(), baseline = loadBaseline() } = {}) {
-  const scan = scanCore(root, { terms, folders: baseline.folders })
+export function acceptFiles (root, paths, { terms = loadTerms(), baseline = loadBaseline(), folders: added = [] } = {}) {
+  const folders = [...new Set([...baseline.folders, ...added.map((folder) => folder.replaceAll('\\', '/').replace(/\/+$/, ''))])]
+  const scan = scanCore(root, { terms, folders })
   if (scan.error !== undefined) throw new Error(scan.error)
   refuseUnreadable(scan)
-  const files = { ...baseline.files }
+  const empty = folders.filter((folder) => !scan.tracked.some((file) => file.startsWith(`${folder}/`)))
+  if (empty.length > 0) throw new Error(`no tracked file under ${empty.join(', ')}: a folder is listed only while it holds a service`)
+  const files = Object.fromEntries(Object.entries(baseline.files).filter(([file]) => !folders.some((folder) => file.startsWith(`${folder}/`))))
   for (const raw of paths) {
     const file = raw.replaceAll('\\', '/')
     if (!scan.scanned.has(file)) throw new Error(`${file} is not a file this guard scans (a tracked .ts, .mts, .mjs, .js, .html or .css file under src/, outside src/packages/, the tests and the listed folders)`)
@@ -235,7 +241,7 @@ export function acceptFiles (root, paths, { terms = loadTerms(), baseline = load
     if (count > 0) files[file] = count
     else delete files[file]
   }
-  return { folders: baseline.folders, files }
+  return { folders, files }
 }
 
 function refuseUnreadable (scan) {
@@ -259,8 +265,9 @@ export function formatFailure (result) {
     lines.push(
       '',
       'Service code lives in its package under src/packages/, never in core: move the code there.',
-      'Only a change that must add a name to a file still waiting for its move (a sync of public main does this) runs',
-      '`npm run check:integration-code -- --accept <path>`, and says why in the commit.'
+      'Only a change that must add a name to code still waiting for its move (a sync of public main does this) runs',
+      '`npm run check:integration-code -- --accept <path>`, or `--accept --folder <dir>` for a whole folder that is one',
+      'service, and says why in the commit.'
     )
   }
   if (stale.length > 0 || result.missingFolders.length > 0) {
@@ -297,7 +304,7 @@ export function runCli (argv, { root = process.cwd(), termsPath = TERMS_FILE, ba
     }
     const baseline = loadBaseline(baselinePath)
     if (parsed.mode === 'update' || parsed.mode === 'accept') {
-      const next = parsed.mode === 'update' ? updateBaseline(root, { terms, baseline }) : acceptFiles(root, parsed.paths, { terms, baseline })
+      const next = parsed.mode === 'update' ? updateBaseline(root, { terms, baseline }) : acceptFiles(root, parsed.paths, { terms, baseline, folders: parsed.folders })
       writeFileSync(baselinePath, formatBaseline(next))
       return { code: 0, out: `Baseline written: ${Object.keys(next.files).length} files, ${next.folders.length} folders.\n`, err: '' }
     }
@@ -325,8 +332,8 @@ function parseArgs (argv) {
       return `unexpected argument: ${arg}`
     }
   }
-  if (parsed.mode === 'accept' && parsed.paths.length === 0) return '--accept needs at least one path'
-  if (parsed.folders.length > 0 && parsed.mode !== 'init') return '--folder goes with --init only'
+  if (parsed.mode === 'accept' && parsed.paths.length === 0 && parsed.folders.length === 0) return '--accept needs at least one path or --folder'
+  if (parsed.folders.length > 0 && parsed.mode !== 'init' && parsed.mode !== 'accept') return '--folder goes with --init or --accept only'
   return parsed
 }
 

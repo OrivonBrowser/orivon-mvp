@@ -177,6 +177,13 @@ describe('--accept', () => {
     expect(next.files).toEqual({ 'src/b.ts': 3 })
   })
 
+  it('lists a folder as one service and drops the files under it', () => {
+    const root = repo({ ...files, 'src/svc/a.ts': 'zorblax\n' })
+    const next = acceptFiles(root, [], { terms: TERMS, baseline: { folders: [], files: { ...baseline.files, 'src/svc/a.ts': 1 } }, folders: ['src/svc/'] })
+    expect(next).toEqual({ folders: ['src/svc'], files: baseline.files })
+    expect(() => acceptFiles(root, [], { terms: TERMS, baseline, folders: ['src/none'] })).toThrow('no tracked file under src/none')
+  })
+
   it('refuses a path the guard does not scan', () => {
     const root = repo({ ...files, 'src/packages/p/a.ts': 'zorblax\n', 'src/svc/a.ts': 'zorblax\n' })
     for (const path of ['src/packages/p/a.ts', 'src/svc/a.ts', 'src/nope.ts', 'docs/a.md']) {
@@ -278,7 +285,7 @@ describe('the command line', () => {
     const options = setup({ 'src/a.ts': 'const a = 1\n' })
     expect(existsSync(options.baselinePath)).toBe(false)
     expect(runCli([], options).code).toBe(1)
-    expect(runCli(['--accept'], options)).toMatchObject({ code: 2, err: '--accept needs at least one path\n' })
+    expect(runCli(['--accept'], options)).toMatchObject({ code: 2, err: '--accept needs at least one path or --folder\n' })
     expect(runCli(['--nope'], options).code).toBe(2)
     expect(runCli(['--update', '--init'], options).code).toBe(2)
     expect(runCli(['--update', '--folder', 'src/a'], options).code).toBe(2)
