@@ -124,8 +124,9 @@ const readOr = (path: string): string => {
   try { return readFileSync(path, 'utf8') } catch { return '' }
 }
 const megabytes = (kb: number): number => Math.round(kb / 102.4) / 10
+/** A child process rewrites its own command line into one string of words, so the line is split on spaces as well as on the separator between arguments. */
 const commandOf = (pid: number): string => {
-  const words = readOr(`/proc/${String(pid)}/cmdline`).split('\0')
+  const words = readOr(`/proc/${String(pid)}/cmdline`).split(/[\0 ]/)
   return words.find((word) => word.startsWith('--type='))?.slice('--type='.length) ?? basename(words[0] ?? '')
 }
 const add = (into: Record<string, Counted>, key: string, pssMb: number): void => {
