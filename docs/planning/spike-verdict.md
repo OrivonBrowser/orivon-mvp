@@ -32,8 +32,12 @@ Full data for every gate: [`spike-results/gate-0.json`](spike-results/gate-0.jso
 
 The gate apps, their shims, the fixtures and the launcher were the `spike/` directory, which commit
 `ed571961d` removed. The code is in git history before that commit: `git ls-tree -r ed571961d~1 spike`
-lists it, and `git show ed571961d~1:spike/README.md` reads one file of it. A `spike/` path on this page,
-in the other spike pages or in `spike-results/` names a file of that tree.
+lists it, and `git show ed571961d~1:spike/README.md` reads one file of it. The plans and
+`spike-results/` also name `spike/` paths that listing lacks: files that were planned, or built there
+and never committed.
+
+One shim detail the API answers: in `spike/gate1b/shim/dgram.js` the synchronous `address()` reads a
+cache that is filled only by the `'listening'` event.
 
 ## The headline finding
 

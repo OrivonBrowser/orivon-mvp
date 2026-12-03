@@ -51,9 +51,9 @@ prebuild-install -r napi || (npm install --ignore-scripts --production=false && 
 It tries a prebuild and **falls back to compiling with CMake** when no prebuild matches the platform/ABI: exactly the
 Rule 8 threat (breaks `npm install` on a machine without a C++ toolchain, i.e. most contributors on Windows/macOS).
 Rule 8 bounds this repository's `npm install`, never the apps Orivon runs (ADR-0036). So webtorrent is never in this
-repository's `package.json`: an app installs it in its own dependency tree. The built renderer bundle
-contains zero `node-datachannel` references (grep `dist/assets/*.js`), because `@thaunknown/simple-peer` and
-`webrtc-polyfill` are deliberately left **unaliased**, so the renderer uses Chromium's native WebRTC instead.
+repository's `package.json`: an app installs it in its own dependency tree. With `@thaunknown/simple-peer` and
+`webrtc-polyfill` deliberately left **unaliased**, the renderer uses Chromium's native WebRTC instead, and the built
+renderer bundle contains zero `node-datachannel` references (grep the app's `dist/assets/*.js` to check).
 
 `npm install --omit=optional` is **not a safe install mode** for the shell tree: it skips Rollup's platform-specific
 native binary (itself an optional dependency the build genuinely needs) and the build crashes with
