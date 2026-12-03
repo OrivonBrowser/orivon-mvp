@@ -1,0 +1,65 @@
+# `test/apps/integrations/node-pages/`: network nodes that are pages
+
+**What lives here.** Five sites that each offer a network node (or two integrations) whose page is its script, served as the
+bundle an integration host runs. A folder holds one site's pages and `<folder>-site.mjs` returns them as a map and as the files of a
+site with its manifest; a spec imports the `*-site.mjs` of the node it needs. Each is described below by its folder.
+
+## `eth/`: a network node that is a page
+
+`eth/` is the bundle of a site whose page, `node.js`, provides `ETH_NET_0_1_READONLY` from a static map of one
+chain (chain id, head, two balances, one nonce) and refuses a range of logs wider than it scans, as the standard's tests ask of a node. A few addresses that are no account make it behave for a spec: hold a call open until
+the browser withdraws it, ask for the score of a site inside the call it is answering (once as the call, once on its own behalf, and once
+for a site that never answers), say what it was handed (`nodeState().handed` lists the keys of each context), and refuse with `invalid`. A balance is a hexadecimal quantity, so a word a spec reads from one (what came of a nested request) is sent as the quantity its letters make, and `toldBy` in `test/integrations/channel-support.ts` reads it back. `window.leaveOut(names)` keeps the named functions out of what the page provides from its next start on, as a node built before the standard gained them does. `window.nodeState()` tells what happened to the page:
+the calls it was handed (the calldata and whether it was told to follow lookups), the blocks it was asked for and the lookups it fetched.
+
+`table.js` is the table of calls the page answers with `call`, empty unless a spec fills it (`eth-site.mjs` takes it as `table`): the
+calldata of a call, and what the node answers to it. A call can revert with an offchain lookup. Told to follow nothing, the node answers the
+revert; told to follow, it fetches each address the lookup names, as a node fetches the lookups inside ENSIP-21's batch, and answers the
+result. A batch that names more than four addresses is refused with `limit`, which is the standard's limit of lookups in one call. The
+fixture gateway is the list of addresses in the table, so no lookup leaves the page: a spec reads the lookups the node fetched in
+`nodeState().gateway`. `getBlock` answers the table's head. A table that carries `codes` (lower-case address to hex) also answers `getCode` from it, an address it does not list having no code, and `nodeState().codes` tells which address was asked at which block.
+
+`eth-site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node using `WEB3_SCORE_0_1`.
+
+## `btc/`: a Bitcoin node that is a page, and a resolver beside it
+
+`btc/` is the bundle of a site that offers two integrations: a network node, whose page (`node.js`) provides
+`BTC_NET_0_1_READONLY` from a block explorer's Esplora routes fetched with the page's own `fetch`, and a resolver (`logic.html`) that
+holds no network and no names (`resolver.js`: every name answers as one that does not exist, which passes the tests an install
+runs). `probe.js`, loaded by both pages, tells what a page was handed and tries a socket, a lookup and a `fetch`, so a spec
+measures the node and its sibling with the same code. `btc-site.mjs` returns the files as a map, with the explorer's address written into
+`config.js`.
+
+## `gnosis/`: a Gnosis node that is a page
+
+`gnosis/` is the bundle of a site whose page, `node.js`, provides `GNOSIS_NET_0_1_READONLY` from a static map of
+one chain (chain id, head, one nonce, four balances) and refuses what the standard's tests ask of a node: an address that is none, and a
+range of logs wider than it scans. It holds no code, no contract and no receipt, and answers `unavailable` to a read of them.
+
+Three of its four balances are held in a form the standard does not allow: a decimal string, a leading zero, an empty `0x`. The node
+gives each as it holds it, so a spec watches what the browser does with a provider whose answer is in the wrong form.
+
+`gnosis-site.mjs` returns the files as a map, as the files of a site that offers the page as a network node, and the accounts and balances the
+page holds.
+
+## `swarm/`: a Swarm node that is a page
+
+`swarm/` is the bundle of a site whose page, `node.js`, provides `SWARM_0_2` from a table of files (`table.js`: a
+reference and a path to the text the node answers) and keeps nothing: a read of a file it holds answers its text, a text that is no reference is
+`invalid`, as the standard's tests ask of a node, and one it does not hold is `unavailable`. The group that publishes is the browser's alone, so
+the page does not answer it. `window.nodeState()` tells what it was asked, in order and whether or not it could answer, so a spec can say which provider answered a read and that
+none was asked while the browser was still asking the person.
+
+`swarm-site.mjs` returns the files as a map, and as the files of a site that offers the page as a network node, with the table a spec hands it.
+
+## `bad-eth/`: a network node that fails its tests
+
+`bad-eth/` is the bundle of a site whose page, `node.js`, claims `ETH_NET_0_1_READONLY` and answers where the standard has
+a node refuse: any string is an address to it, and any range of logs is one it will scan. The tests an install runs for the code expect a
+refusal of each, so the install turns it away. `bad-eth-site.mjs` returns the files as a map, and as the files of a site that offers the page as a
+network node.
+
+**What it depends on.** Nothing at runtime beyond the pages' own files; `btc/` is pointed at `test/support/esplora-fixture.ts`, the
+explorer it reads. [`../journey-site/`](../journey-site/) reads `eth/node.js`, `eth/table.js` and `btc/probe.js` as files.
+
+**What it must never import.** Anything under `src/`.

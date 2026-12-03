@@ -1,5 +1,5 @@
 // The question a page's first call of `ETH_NET_0_1_READONLY` opens names the provider that would answer it now. The browser's own Ethereum light client is turned off for this run
-// (`ORIVON_ETH_LIGHT_CLIENT=off`, which Integrations shows as "Turned off for this run") and a node loaded from a folder on this computer (test/apps/integrations/eth-node-page/)
+// (`ORIVON_ETH_LIGHT_CLIENT=off`, which Integrations shows as "Turned off for this run") and a node loaded from a folder on this computer (test/apps/integrations/node-pages/eth/)
 // answers the code, so the question and the path over the group's rows name the folder's node and never the light client that cannot answer.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-consent-names-answerer.test.ts

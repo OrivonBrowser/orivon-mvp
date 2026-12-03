@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
+const ROOT = fileURLToPath(new URL('./btc/', import.meta.url))
 
 function walk (directory) {
   return readdirSync(directory).flatMap((name) => {

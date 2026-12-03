@@ -1,5 +1,5 @@
 // A tab that went through an installed tunnel keeps it until the tab closes, as the tunnel button's page says. The tunnel is a folder loaded from this computer (the named relay of
-// test/apps/integrations/named-relay-tunnel/), the tab is given the choice `integration`, and a website under a name no resolver knows is opened in it: it arrives through the tunnel's
+// test/apps/integrations/relay-tunnel/), the tab is given the choice `integration`, and a website under a name no resolver knows is opened in it: it arrives through the tunnel's
 // own sockets and a decoy on the name's own address is never reached. Then the shell's own pages are opened (each in a tab of its own, never in the tab that shows the website), the
 // person comes back to the website's tab, and the tunnel's folder is changed and reloaded from its card: after each, the website's tab still has its choice, is still in the tunnel's
 // session, the next website typed into it still goes through the tunnel and the tunnel button still shows it lit.
@@ -12,7 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
-import { namedRelayTunnelSiteFiles } from '../apps/integrations/named-relay-tunnel/site.mjs'
+import { namedRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/named-site.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'

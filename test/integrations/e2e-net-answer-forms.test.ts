@@ -27,7 +27,7 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { openSite, runCode } from './code-support.js'
 import type { CodeStep } from './code-support.js'
 import { outcome, seam, startInstall } from './install-seam-support.js'
-import { GNOSIS_NODE_ACCOUNTS, gnosisNodePageSiteFiles } from '../apps/integrations/gnosis-node-page/site.mjs'
+import { GNOSIS_NODE_ACCOUNTS, gnosisNodePageSiteFiles } from '../apps/integrations/node-pages/gnosis-site.mjs'
 
 const ETH = 'ETH_NET_0_1'
 const GNOSIS = 'GNOSIS_NET_0_1'

@@ -1825,7 +1825,7 @@ PT-S4-03-1  The channel on Windows and macOS: a page function's error code, the 
   Added:     2026-10-28, S4-03, branch wip/int-S4-03
   Check:     On a Windows and a macOS build, a function of a hosted page that throws 'invalid' reaches the channel as 'invalid', its context.signal fires at the browser's deadline and when the asker leaves, and a request it made inside the call is withdrawn
   Why here:  The e2e spec runs on this machine's Electron only; contextBridge's copying of errors and AbortSignals and the silence of a MessagePortMain are platform behaviours that Electron's issues describe differently per system, and only a run on each shows them
-  Setup:     node scripts/ci/cross-os.mjs for the branch with the spec test/integrations/e2e-inbound-channel.test.ts added to its run (its evidence comes back to qa-artifacts); the page node of test/apps/integrations/eth-node-page/
+  Setup:     node scripts/ci/cross-os.mjs for the branch with the spec test/integrations/e2e-inbound-channel.test.ts added to its run (its evidence comes back to qa-artifacts); the page node of test/apps/integrations/node-pages/eth/
   Steps:     1. Run the spec on each system. 2. Read the checks named 'a function that throws invalid reaches the channel as invalid', 'the page's signal fires at that deadline' and 'withdraws the request the page made inside it'
   Expected:  Every check passes on each system, with the browser's timeout within two seconds of the deadline
   Failure:   A code read as 'unavailable' where the page threw 'invalid': the main world's wrapper does not run on that system, and a node fails conformance at install. A signal that never fires: the cancel message is not delivered and a slot is held until the host ends
@@ -1838,7 +1838,7 @@ PT-S4-03-2  A page that provides its code late: the first call waits only while 
   Added:     2026-10-28, S4-03, branch wip/int-S4-03
   Check:     A node whose page calls provide a few seconds after load is asked at once, and the browser answers 'unavailable' to the asker once the host is no longer young, then answers when the page has provided
   Why here:  The wait is bounded by the host's age and the call's deadline, which a unit test drives with a fake clock; the real cost of a heavy page load, and what the person sees while the wait runs, needs a real renderer with a slow script
-  Setup:     The e2e build; a copy of the eth-node-page fixture whose node.js waits four seconds before it calls provide; installed through __orivonDevIntegrationHosting.install
+  Setup:     The e2e build; a copy of the node-pages/eth fixture whose node.js waits four seconds before it calls provide; installed through __orivonDevIntegrationHosting.install
   Steps:     1. Start the host. 2. At once, route a chainId call with __orivonDevIntegrationHosting.routed and note how long it takes and what it answers. 3. After eight seconds, route it again
   Expected:  Step 2 answers 'unavailable' after about three seconds (the wait for a young host), not at the call's deadline. Step 3 answers 1
   Failure:   Step 2 waiting for the call's whole deadline: a slow page blocks every asker for fifteen seconds. Step 3 answering 'unavailable': the late provide was not read
@@ -1851,7 +1851,7 @@ PT-S4-03-3  The hop cost on a busy machine
   Added:     2026-10-28, S4-03, branch wip/int-S4-03
   Check:     With ten tabs loading and a download running, the 95th percentile of a request and reply between the browser and a hosted page stays under 50 ms, and the idle figures match the ones the ADR records
   Why here:  The e2e spec measures with nothing else running and bounds the result loosely; the cost that decides whether an integration can serve a page's burst of lookups is the one a person's busy machine pays
-  Setup:     The e2e build, launched by hand through node scripts/run-headless.mjs on a machine that is not shared with other work; the eth-node-page fixture installed; ten tabs of a heavy site; a large download
+  Setup:     The e2e build, launched by hand through node scripts/run-headless.mjs on a machine that is not shared with other work; the node-pages/eth fixture installed; ten tabs of a heavy site; a large download
   Steps:     1. Run __orivonDevIntegrationHosting.roundTrips for a thousand chainId calls through the channel. 2. Compute the median and the 95th percentile. 3. Repeat with the machine idle
   Expected:  The idle figures are within a factor of two of the ADR's; the busy 95th percentile is under 50 ms
   Failure:   A busy 95th percentile far above the idle one: the channel shares the main thread with work that starves it, and a resolver that asks several lookups per page load needs the work moved
@@ -1864,7 +1864,7 @@ PT-S4-03-4  A hostile page tries to speak as another declaration, forge a reply 
   Added:     2026-10-28, S4-03, branch wip/int-S4-03
   Check:     A page in a host document that patches Function.prototype, Promise.prototype.then, Error and the structured clone of its own objects cannot read or change what the main-world installer hands the browser, cannot call a code its entry does not declare in uses, and cannot answer a call it was not sent
   Why here:  The unit tests run the installer in a plain realm; only a real isolated world and main world, with a page that is out to break the bridge, show what a page can reach of the objects the bridge copies
-  Setup:     The e2e build; a copy of the eth-node-page fixture whose node.js, before it calls provide, replaces Function.prototype.call and apply, Promise.prototype.then, Object.prototype getters for 'code', 'serving' and 'ok', and Error.prepareStackTrace, then provides the code and keeps the objects it was handed; installed through __orivonDevIntegrationHosting.install, with a second declaration of the same site beside it
+  Setup:     The e2e build; a copy of the node-pages/eth fixture whose node.js, before it calls provide, replaces Function.prototype.call and apply, Promise.prototype.then, Object.prototype getters for 'code', 'serving' and 'ok', and Error.prepareStackTrace, then provides the code and keeps the objects it was handed; installed through __orivonDevIntegrationHosting.install, with a second declaration of the same site beside it
   Steps:     1. Start both hosts and call each through __orivonDevIntegrationHosting.routed. 2. In the hostile page, try use('ETH_NET_0_1') with the code not in its uses, a handle call with a made-up serving, and a second provide. 3. Read the browser's log of struck messages and the answers of the second declaration's calls
   Expected:  The patches change nothing in the answers; the undeclared code is denied; a made-up serving makes a call on the page's own behalf at depth 1; the second declaration's answers are unchanged
   Failure:   An answer changed by a patched prototype: the installer uses a primitive the page can replace, and it must keep its own reference to it. A call served as another declaration: the principal is read from something the page controls
@@ -1936,7 +1936,7 @@ PT-S4-05b-1  Nym on for the whole browser: an egress integration's connections u
   Added:     2026-10-28, S4-05b, branch wip/int-S4-05b
   Check:     With Send everything through the tunnel on and a real Nym tunnel, the connections of an installed Bitcoin node reach the tunnel's front under a user name of their own, not the user name of the tabs of the site that offered it
   Why here:  The e2e spec reads the user name at a SOCKS5 fixture that accepts any sign-in; only a real Nym front shows whether it gives the two names separate circuits, and whether a node that runs for hours keeps its circuit apart from the site's tabs
-  Setup:     A build with a Nym tunnel set up and Send everything through the tunnel on; a Web3site that offers a Bitcoin node (test/apps/integrations/btc-node-page/ published, with a real block explorer address in its config.js) and one open tab of that site
+  Setup:     A build with a Nym tunnel set up and Send everything through the tunnel on; a Web3site that offers a Bitcoin node (test/apps/integrations/node-pages/btc/ published, with a real block explorer address in its config.js) and one open tab of that site
   Steps:     1. Install the node and let it answer a balance request. 2. Open the front log of the tunnel and read the sign-in names of the connections to the explorer and of the connections the site's tab made. 3. Close the tab and ask the node for a balance again
   Expected:  The explorer is reached under one name that no connection of the tab uses, before and after the tab closes; the tab's connections use another name
   Failure:   One name for both: the integration shares the circuit of the site's tabs and the explorer can link the node's addresses to the person's browsing. A name that changes between requests of the node: its circuit is rebuilt for each connection and the node is slow
@@ -2044,7 +2044,7 @@ PT-S4-08a-1  A real third-party Ethereum node: it passes the offline tests, answ
   Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
   Check:     A page node that reads a real Ethereum endpoint is added from a site, passes the tests of ETH_NET_0_1_READONLY at install, is moved above the browser's own node, and answers a wallet's balance read
   Why here:  The fixture answers from a static map. Only a real endpoint shows the codes a real node reports for a wide range of logs and for text that is no address, and whether the page's own fetch is routed as the install expects
-  Setup:     A site at a name of its own that offers test/apps/integrations/eth-node-page/ reading a public Ethereum JSON-RPC endpoint in place of its static map; the person's Web3 Score providers off
+  Setup:     A site at a name of its own that offers test/apps/integrations/node-pages/eth/ reading a public Ethereum JSON-RPC endpoint in place of its static map; the person's Web3 Score providers off
   Steps:     1. Add the node from the site and read the question. 2. Add it. 3. In Settings > Integrations move it above the browser's own Ethereum node. 4. Open a site that reads a balance
   Expected:  The question says 'Checked: 2 tests passed' and 'Integration: Not rated'. The detail page shows no 'Verified implementation' chip. The balance the site reads is the endpoint's
   Failure:   A refusal with a count such as '1 of 2 failed': the endpoint reports another code for a range that is too wide, and the page must map it. A chip shown for refusals alone: the predicate lost its 'answered' count
@@ -2070,7 +2070,7 @@ PT-S4-08a-3  A node page that never provides its code, or hangs a call: the inst
   Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
   Check:     A node whose page never calls provide, and one whose getBalance never settles, are each refused at install with the count of tests that failed, and the person is never asked
   Why here:  The unit tests drive the host with a fake that answers at once. A page that is silent shows how long a person waits behind 'Adding...' and whether the host is stopped when the install gives up
-  Setup:     The e2e build; two copies of the eth-node-page fixture, one whose node.js never calls provide and one whose getBalance returns a promise that never settles; each offered by a site at a name of its own
+  Setup:     The e2e build; two copies of the node-pages/eth fixture, one whose node.js never calls provide and one whose getBalance returns a promise that never settles; each offered by a site at a name of its own
   Steps:     1. Start an install of the first site through __orivonDevIntegrationInstall and time it. 2. Do the same for the second. 3. List the hosts with __orivonDevIntegrationHosting.hosts
   Expected:  Each install ends as refused ('did not pass the tests for ETH_NET_0_1_READONLY') within the function's deadline plus the wait for a young host, no question opens, and the list of hosts is empty
   Failure:   An install that outlives the deadline: the channel waits for the page and the install holds its turn, so no other add or removal can run. A host left in the list: the end of the test host was skipped on the way out
@@ -2083,7 +2083,7 @@ PT-S4-08a-4  A node whose content a Web3 Score provider rated: the question show
   Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
   Check:     With a Web3 Score provider on that files an integration evaluation under the hash of the node's bundle, the question for the node says 'Integration: L<n> by <provider>', and the row of the added node shows the same level in the Integrations page
   Why here:  The unit tests hand the runner a rating. Only a real provider, asked over the network while the files are fetched, shows whether the three-second wait is enough and whether the level comes back for the hash the files are pinned under
-  Setup:     A score provider whose integration bucket holds an entry for the sha256 hash of test/apps/integrations/eth-node-page/ as published, switched on in Settings; the eth-node-page site
+  Setup:     A score provider whose integration bucket holds an entry for the sha256 hash of test/apps/integrations/node-pages/eth/ as published, switched on in Settings; the eth-node-page site
   Steps:     1. Add the node and read the question's facts. 2. Add it and open its row in the Integrations page
   Expected:  The fact reads the provider's level and name in the question, and the row reads the same level. With the provider off, both read 'Not rated'
   Failure:   'Not rated' with the provider on: the ask is made under another identifier than the one the provider files the content under, or the wait is shorter than the provider's answer

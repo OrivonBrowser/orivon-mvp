@@ -1,10 +1,10 @@
 // The files of a site that offers one page-hosted network node: a Swarm node answering the reads of SWARM_0_2 from a table of files, the text a
-// reference and path name. A spec hands the table (files/table.js says its shape) and reads what the node was asked from `nodeState()`.
+// reference and path name. A spec hands the table (swarm/table.js says its shape) and reads what the node was asked from `nodeState()`.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
+const ROOT = fileURLToPath(new URL('./swarm/', import.meta.url))
 
 function walk (directory) {
   return readdirSync(directory).flatMap((name) => {

@@ -1,13 +1,13 @@
 // The files of a site that offers one page-hosted network node: an Ethereum read node answering from a static chain map. The page
-// is the node, and the addresses that make it hold a call open, ask the browser for another code or refuse are named in files/node.js.
-// A spec that has the node answer `call` hands the table of calls it answers (files/table.js says its shape).
+// is the node, and the addresses that make it hold a call open, ask the browser for another code or refuse are named in eth/node.js.
+// A spec that has the node answer `call` hands the table of calls it answers (eth/table.js says its shape).
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
+const ROOT = fileURLToPath(new URL('./eth/', import.meta.url))
 
-/** The addresses files/node.js treats specially, for a spec to ask about. */
+/** The addresses eth/node.js treats specially, for a spec to ask about. */
 export const NODE_ADDRESSES = Object.freeze({
   known: '0x00000000000000000000000000000000000000a1',
   slow: '0x00000000000000000000000000000000000000f1',

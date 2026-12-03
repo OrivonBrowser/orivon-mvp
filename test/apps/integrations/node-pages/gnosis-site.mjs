@@ -1,12 +1,12 @@
 // The files of a site that offers one page-hosted network node: a Gnosis Chain read node answering from a static map of one chain,
-// three of whose accounts hold a balance in a form the standard does not allow. The accounts are named in files/node.js.
+// three of whose accounts hold a balance in a form the standard does not allow. The accounts are named in gnosis/node.js.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
+const ROOT = fileURLToPath(new URL('./gnosis/', import.meta.url))
 
-/** The accounts files/node.js holds a balance for, and the balance each one answers with. */
+/** The accounts gnosis/node.js holds a balance for, and the balance each one answers with. */
 export const GNOSIS_NODE_ACCOUNTS = Object.freeze({
   held: { address: '0x00000000000000000000000000000000000000a1', balance: '0xde0b6b3a7640000' },
   decimal: { address: '0x00000000000000000000000000000000000000d1', balance: '1000000000000000000' },

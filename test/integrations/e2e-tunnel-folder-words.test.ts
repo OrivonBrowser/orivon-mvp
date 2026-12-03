@@ -1,4 +1,4 @@
-// The words a tunnel's pages say. A tunnel loaded from a folder on this computer (test/apps/integrations/refusing-relay-tunnel/) fails its connections the way a developer's does, and
+// The words a tunnel's pages say. A tunnel loaded from a folder on this computer (test/apps/integrations/relay-tunnel/) fails its connections the way a developer's does, and
 // a developer who loaded it for testing reads on Integrations > Tunnel (the row and its details) and Settings > Tunnels the same words the log has for an error the code threw, not
 // only that the code failed; the words a code refused with are quoted as for any tunnel. Next to them, the tunnel that is only switched on is not the default tunnel and says so, and
 // the Tunnel list's path draws what happens to a site with no tunnel of its own: no tunnel while nothing is sent through one, and a failing tunnel is not drawn as carrying.
@@ -13,7 +13,7 @@ import { SocksClient } from 'socks'
 import type { Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
-import { refusingRelayTunnelSiteFiles } from '../apps/integrations/refusing-relay-tunnel/site.mjs'
+import { refusingRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/refusing-site.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { runPhase } from '../support/e2e-helpers.js'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'

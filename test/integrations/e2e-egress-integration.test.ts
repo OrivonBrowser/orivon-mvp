@@ -1,4 +1,4 @@
-// An integration that reaches the network, measured. The page node of a Bitcoin node site (test/apps/integrations/btc-node-page/)
+// An integration that reaches the network, measured. The page node of a Bitcoin node site (test/apps/integrations/node-pages/btc/)
 // answers BTC_NET_0_1 from a block explorer with its own `fetch`, which the browser carries over broker sockets filed under the
 // integration. The explorer is on loopback and is named only inside the SOCKS5 fixture, so a request that reached it was sent to the
 // tunnel, as the integration, and by nothing else. The site's resolver beside it is installed in the same prompt and holds no network.
@@ -19,7 +19,7 @@ import { KNOWN_ADDRESS, TIP_HEIGHT, startEsploraFixture } from '../support/esplo
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { btcNodeSiteFiles } from '../apps/integrations/btc-node-page/site.mjs'
+import { btcNodeSiteFiles } from '../apps/integrations/node-pages/btc-site.mjs'
 import { seam } from './channel-support.js'
 
 const SITE = 'btcnode.eth'

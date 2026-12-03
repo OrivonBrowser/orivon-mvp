@@ -1,8 +1,8 @@
 // The files of a site that offers one tunnel integration which answers for names the machine cannot resolve: it relays each stream
 // to the address a map gives for the host it was asked for, and to the target itself when the map has none. Built on
-// the relay tunnel (../relay-tunnel/), so a spec can serve a site under a name no resolver knows and read, in the tunnel's own record,
+// the relay tunnel (site.mjs), so a spec can serve a site under a name no resolver knows and read, in the tunnel's own record,
 // which name it was asked for.
-import { relayTunnelSiteFiles } from '../relay-tunnel/site.mjs'
+import { relayTunnelSiteFiles } from './site.mjs'
 
 const RELAY = `// Relays every stream through the page's own sockets, to the address names.js gives for the target's host when it gives one.
 window.__relayed = []

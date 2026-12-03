@@ -1,9 +1,9 @@
-// The files of a site that offers one tunnel integration that fails in the ways a developer's tunnel does (files/relay.js). Read from files/ as the bundle an integration host serves.
+// The files of a site that offers one tunnel integration that fails in the ways a developer's tunnel does (refusing/relay.js). Read from refusing/ as the bundle an integration host serves.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
+const ROOT = fileURLToPath(new URL('./refusing/', import.meta.url))
 
 function walk (directory) {
   return readdirSync(directory).flatMap((name) => {
