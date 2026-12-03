@@ -43,7 +43,7 @@ const FIXTURE_DIR = fileURLToPath(new URL('../apps/extensions/action-popup', imp
 const SLOT = 'action-popup'
 
 /** Seeds the registry the way install-runner.ts would, mirroring
- * e2e-extensions-load.test.ts's own seedExtensions -- see its header for why
+ * test/support/extensions-fixtures.ts's seedFixture -- see its doc for why
  * this is the real boot path, not a shortcut. Returns the extension id, so
  * the test can address the toolbar's own action button and its pages. */
 function seedActionPopup (userDataDir: string): string {

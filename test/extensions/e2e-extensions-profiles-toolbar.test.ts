@@ -19,7 +19,7 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { shoot } from '../support/auth-support.js'
-import { seedExtensions } from '../support/extensions-fixtures.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import { selfSigned } from '../support/self-signed.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { evaluateRetrying, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -69,7 +69,8 @@ beforeAll(async () => {
     args: [`--host-resolver-rules=${Object.values(NAMES).map((name) => `MAP ${name} 127.0.0.1`).join(', ')}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${tls.spki}`],
     seedProfile: async (userDataDir: string) => {
       mkdirSync(join(userDataDir, 'extensions'), { recursive: true })
-      extensionId = seedExtensions(userDataDir, ['action-popup', 'content-marker'])[0]?.id ?? ''
+      extensionId = seedFixture(userDataDir, 'action-popup')
+      seedFixture(userDataDir, 'content-marker')
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'extensions.pinNew': true } }))
       writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, origins: [origin('tunnelled')], off: [origin('direct')], apart: [origin('tunnelled')], apartDirect: [origin('direct')] }))
     }

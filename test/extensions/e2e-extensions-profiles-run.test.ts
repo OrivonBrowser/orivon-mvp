@@ -23,7 +23,7 @@ import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { seedExtensions } from '../support/extensions-fixtures.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import { selfSigned } from '../support/self-signed.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -111,7 +111,9 @@ beforeAll(async () => {
     args: [`--host-resolver-rules=${mapping}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${tls.spki}`],
     seedProfile: async (userDataDir: string) => {
       mkdirSync(join(userDataDir, 'extensions'), { recursive: true })
-      beaconId = seedExtensions(userDataDir, ['webrequest-mv2', 'profile-beacon', 'action-popup']).find((entry) => entry.name.includes('Beacon'))?.id ?? ''
+      seedFixture(userDataDir, 'webrequest-mv2')
+      beaconId = seedFixture(userDataDir, 'profile-beacon')
+      seedFixture(userDataDir, 'action-popup')
       writeFileSync(join(userDataDir, 'extensions', 'profile-beacon', '1.0.0', 'config.js'), `self.BEACON_URL = ${JSON.stringify(beaconUrl)}\n`)
       // The whole browser is on the tunnel; one website is set to on and one to off, already apart, as a profile that has used both holds them.
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true } }))

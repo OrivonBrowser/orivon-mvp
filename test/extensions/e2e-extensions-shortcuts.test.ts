@@ -18,7 +18,8 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { activeTabInfo, delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { keyCapsOf, navigateToFixture, pressBinding, pressCommand, pressKey } from '../support/e2e-helpers.js'
-import { openExtensionPage, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
+import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 180_000
 const SHOTS = process.env['ORIVON_SHOTS_DIR']

@@ -22,7 +22,7 @@ import type { Server } from 'node:http'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { seedExtensions, startFixtureServer } from '../support/extensions-fixtures.js'
+import { seedFixture, startFixtureServer } from '../support/extensions-fixtures.js'
 import { SHELL_PARTITION } from '../../src/main/shell/shell-session.js'
 
 let server: Server | undefined
@@ -46,7 +46,7 @@ it('loads every enabled registry entry at boot: a content script runs, network p
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        seedProfile: async (dir) => { seedExtensions(dir) },
+        seedProfile: async (dir) => { seedFixture(dir, 'content-marker'); seedFixture(dir, 'network-perms') },
         sandbox: true
       })
 

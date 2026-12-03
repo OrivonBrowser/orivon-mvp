@@ -16,7 +16,7 @@ import { assertNoElectronSurvivors, launchElectron } from '../support/launch-ele
 import { delay, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { seedFixture } from './extensions-e2e-helpers.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 
 const SITE = {
   'index.html': '<!doctype html><meta charset="utf-8"><title>served name fixture</title><body>served</body>',

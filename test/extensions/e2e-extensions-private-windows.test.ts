@@ -19,10 +19,10 @@ import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, waitFor } from 
 import { navigateToFixture } from '../support/e2e-helpers.js'
 import { privatePeer } from '../window/private-peer.js'
 import type { PrivatePeer } from '../window/private-peer.js'
-import { startFixtureServer } from '../support/extensions-fixtures.js'
+import { seedFixture, startFixtureServer } from '../support/extensions-fixtures.js'
 import { normalizePrefs, parsePrefsFile, serializePrefs } from '../../src/main/extensions/extension-prefs.js'
 import { parseRegistry } from '../../src/main/extensions/registry.js'
-import { openExtensionPage, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 let server: Server | undefined
 
