@@ -1,251 +1,202 @@
 # Architecture
 
-[`README.md`](README.md#the-idea-underneath) says what Orivon is and what an Electron app means
-here. This document covers what it does not: how a capability call actually travels, which parts
-of the codebase are meant to survive, and which decisions are already settled.
+[`README.md`](README.md#the-idea-underneath) says what Orivon is. This page says how it is built:
+the one part meant to last, how an app's call reaches the operating system, where the code lives,
+how an address becomes an app, and the decisions already settled.
 
-## What is tied to Electron, and what is not
+## The part meant to last
 
-Almost all of this is tied to Electron: the shell, the preload, the renderer chrome, the Node
-shim. Each is how Orivon works today, and each would be rewritten if the foundation
-underneath changed.
+Apps program against `orivon.*`, written as types in [`src/contracts/`](src/contracts/)
+([`ADR-0002`](docs/decisions/ADR-0002-capability-api-is-the-durable-asset.md)). An app calls
+`orivon.net.connect({ host, port })`; today a Node `net.Socket` in Electron's main process answers,
+and something else could, without the app changing. Everything else is how Orivon works on
+Electron today: the code that touches Electron would be rewritten if the engine beneath it changed,
+and the decisions around it, such as the broker's policy, would carry over (section Where things
+live says which is which). That is a property of the design, not a plan.
 
-One thing would not, and that is the interface apps program against, in
-[`src/contracts/`](src/contracts/). An app calls `orivon.net.connect({ host, port })`; today
-that is a Node `net.Socket` in an Electron main process, and the interface is shaped so it could
-be something else later without any app already written having to change.
+So a shortcut in `src/main/` costs a refactor of code tied to Electron, and a shortcut in
+`src/contracts/` costs every app ever written for Orivon. A change there merges first, in a pull
+request of its own.
 
-That is a property of the design, not a plan. Stronger sandboxing is expected later, and WASI and
-WebAssembly are explored inside the layer that runs apps today
-([`docs/roadmap.md`](docs/roadmap.md)).
-
-The practical rule that follows: a shortcut in `src/main/` costs a refactor of code tied to
-Electron. A shortcut in `src/contracts/` costs every app ever written for Orivon. Spend your care
-accordingly.
-
-## How a capability call reaches the OS
+## How an app's call reaches the OS
 
 ```
-  app page  (renderer process, sandboxed: no Node, no require)
-      |
-      |  window.orivon.*            the durable interface -> src/contracts/
-      v
-  preload  (isolated world)          contextBridge closures ONLY.
-      |                              The raw MessagePortMain never crosses
-      |  IPC  +  MessageChannelMain  into the page. Handing it over would be
-      |                              handing over a raw socket.  [T17]
-      v
-  broker  (main process)             AUTHORISATION: manifest, grants,
-      |                              per-origin enforcement, handle tables
-      v
-  OS  (sockets, filesystem, keychain)
+  app page   sandboxed renderer, no require. On an allowed app's tab the
+     |       shim adds Node's globals and modules, their I/O built on orivon.*
+     |  window.orivon.*
+     v
+  preload    isolated world: contextBridge closures only. The raw port never
+     |       reaches the page: handing it over would hand over a socket [T17]
+     |  IPC, plus one MessageChannelMain port pair per socket
+     v
+  broker     main process: manifest, grants, per-origin checks, handle tables.
+     |       Its real I/O sits in src/broker/adapters/
+     v
+  OS         sockets, files, keyring
 ```
 
-There are three transports on purpose, because per-message IPC is far too slow for torrent-rate
-data:
-
-| Transport | Carries |
+| Channel | Carries |
 |---|---|
-| `CONTROL_CHANNEL` (Electron IPC, `invoke`/`handle`) | every control method: open, close, read, sign, set options |
-| `SYNC_CONTROL_CHANNEL` (Electron IPC, `sendSync`) | `fs.readFileSync` and nothing else ([`ADR-0016`](docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)) |
-| `MessageChannelMain` (one port pair per handle) | bytes only |
+| `CONTROL_CHANNEL` (`invoke`/`handle`) | every asynchronous call: open, close, read, sign, set options |
+| `SYNC_CONTROL_CHANNEL` (`sendSync`) | the page's synchronous, path-based `fs` calls, such as `readFileSync`; never one that holds a handle ([`ADR-0016`](docs/decisions/ADR-0016-synchronous-file-reads-are-permitted.md)) |
+| `PORT_CHANNEL` | the broker handing a new socket's port to the preload |
+| `MessageChannelMain`, one port pair per socket | the socket's bytes and their flow control |
 
-Detail in [`src/broker/transport/README.md`](src/broker/transport/README.md) and
-[`src/preload/README.md`](src/preload/README.md).
+A socket's bytes get a port of their own because per-message IPC is too slow for torrent-rate
+data. Two rules hold from a page to main: never transfer an `ArrayBuffer` over a port, since it
+silently never arrives ([electron#34905](https://github.com/electron/electron/issues/34905)), and
+give every message that expects a reply a timeout, since this transport fails by silence, not by
+error. Copying instead is fast enough: 1134 MB/s was measured over a port, renderer to main.
 
-**Capability is checked once, at acquisition.** `connect()` either returns a handle or it does
-not; later operations just reference the handle. That avoids re-authorising every call, and it
-avoids the TOCTOU race where a check and its use disagree.
+**A handle is authorised once, when it is acquired**, so a check and its use cannot disagree.
+Path-based file calls are confined on each call, and withdrawing a grant revokes its handles
+([`handle-contracts.md`](docs/architecture/handle-contracts.md)).
+
+An app's children run in a hidden page of its own origin, whose own preload reaches the same
+broker: `spawn` runs a WebAssembly program, `fork` a Web Worker
+([`ADR-0046`](docs/decisions/ADR-0046-an-app-s-children-live-until-its-last-page-closes.md),
+[`ADR-0040`](docs/decisions/ADR-0040-native-shaped-node-features-run-as-webassembly.md)). Orivon's
+own services (the verifier host, the IPFS and Swarm nodes, the Nym tunnel) run in utility processes
+apart from this path, and a page never reaches a node's port.
 
 ## Where things live
 
-The question to ask of any code is: if the engine beneath Orivon changed, would it have to be
-rewritten? It is a measure of where care is worth spending.
+`node scripts/ai/code-map.mjs <words>` finds where a change belongs: every directory and what it is
+for, read from the tree. A directory's `README.md` is its map: what is here, what it may depend
+on, what it must never import.
 
-To find the directory a change belongs in, run `node scripts/ai/code-map.mjs <words>`
-(`--depth N` limits it): every directory under `src/`, `test/`, `scripts/` and `vendor/` with what
-it is for, read from the tree, so the list is never out of date. Every directory carries a
-`README.md` saying what it depends on, what it must never import and where it touches Electron.
-Those are the actual boundaries.
+| Directory | What it is | Tied to Electron? |
+|---|---|---|
+| [`src/contracts/`](src/contracts/) | the `orivon.*` surface, as types; imports nothing outside itself (`npm run check:contracts`) | **No: the asset** |
+| [`src/broker/`](src/broker/) | the capability broker: pure decisions in `policy/`, grants, handles, tunnel routes, real I/O in `adapters/` | only `transport/` |
+| [`src/loader/`](src/loader/) | how an address becomes an app: manifest, fetch, hash, cache, serve | only `electron/` |
+| [`src/protocols/`](src/protocols/) | names and content beyond DNS and HTTP: ENS, `.og`, IPFS, Swarm, gateways, Orivon's own nodes, the verifier | only `verifier-host/`, `local-node/`, `nym-tunnel/` |
+| [`src/trust/`](src/trust/) | the Website level | No |
+| [`src/telemetry/`](src/telemetry/) | opt-in statistics: consent, accounting, what is sent | mostly no |
+| [`src/nostr/`](src/nostr/) | `window.nostr` (NIP-07), parked: nothing wires it in | No |
+| [`src/main/`](src/main/) | the main process: windows, tabs and every browser feature | entirely |
+| [`src/preload/`](src/preload/) | the privilege boundary | entirely |
+| [`src/renderer/`](src/renderer/) | the browser's own UI | entirely |
 
-Two places anchor the rest. [`src/contracts/`](src/contracts/) is **not tied to Electron: it is the
-asset**, types only, and it imports nothing, by enforced rule. [`src/broker/policy/`](src/broker/policy/)
-is pure decision functions (capability matching, path confinement, origin derivation) with no
-Electron and no I/O, portable anywhere. [`src/main/`](src/main/), [`src/preload/`](src/preload/)
-("preload" is an Electron concept) and [`src/renderer/`](src/renderer/) are tied to Electron
-**entirely**. The rest sits between: the decisions in a directory are portable, and the files that
-import Electron are the plumbing around them.
+The Node shim is the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built
+in its own repository, pinned to an exact version
+([`ADR-0119`](docs/decisions/ADR-0119-the-node-shim-is-its-own-repository-under-mit-and-orivon-pins-a-version-of-it.md))
+and bundled into the page and the hidden child host; its tables of what works live there.
+[`vendor/`](vendor/) holds third-party libraries and Orivon's patches to them.
 
-The Node shim is not in this tree. It is the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built in its own repository and pinned in
-`package.json`; the page layer and the child host bundle it at build time. It is tied to Electron, as the first
-section says, and its tables of what works, module by module, are in that repository (`docs/compatibility/`).
+## How an address becomes an app
 
-## How a URL becomes an app
+A page is a website until it has a manifest at `<origin>/.well-known/orivon.json` and the person
+allows it. There is no "open as app" action.
 
-A normal page stays a normal page. An origin becomes an app when a manifest is found at
-`/.well-known/orivon.json`, automatically, as part of loading the page, never as a separate step
-the user takes. Its declared files are fetched, hashed and cached automatically and silently; no
-consent is asked at that point.
+**Finding the manifest.** A plain `https` site is asked for it only after its page carries
+`<link rel="orivon-manifest">`: probing every server would tell every site "this visitor runs
+Orivon". An address the verifier serves (next section) has it read on the first visit, as part of
+the content its name proves
+([`ADR-0074`](docs/decisions/ADR-0074-a-published-app-is-asked-about-and-checked-before-its-page-is-entered.md)).
 
-Consent is asked **once**, as soon as the manifest is read, for the app's whole declared
-capability set, in a single dialog. It is not deferred to first use: ported code that has never
-heard of Orivon cannot pause mid-request for a popup, and a denial answered while a person is
-still reading a dialog looks, to that code, identical to a capability that does not exist at
-all. So a first visit never runs the app with a half-answered question: the page loads at once
-as an ordinary website, with no grants and no Node globals, while the app is cached beside the
-dialog, and the tab reloads as the app, with its grants held from its first line, when the
-person allows it. Every later visit is unaffected, because the grant is already held by the
-time the app runs.
+**The first visit**
+([`ADR-0076`](docs/decisions/ADR-0076-a-first-visit-loads-as-a-website-while-the-app-is-asked-about-and-cached.md),
+[`ADR-0085`](docs/decisions/ADR-0085-the-first-visit-question-is-one-panel-of-switches.md)). The
+page loads at once as an ordinary website, with no grants and no Node globals, while Orivon
+downloads the app's files and asks one question in the tab: the origin first, since any manifest
+can claim any name, then a switch for each declared capability, all off. Granting reloads the tab
+as the app, its grants held from its first line, and pins the bundle hash, one SHA-256 root over
+the manifest and every file, once the download ends
+([`ADR-0009`](docs/decisions/ADR-0009-the-bundle-hash-is-an-app-s-content-identity.md)).
+The question comes before the app runs because ported code cannot pause mid-request for a popup;
+a few powers, such as the camera, screen sharing and a wallet moving value, are also asked at the
+moment of use.
 
-**The manifest is never probed automatically.** An unsolicited request to every origin you visit
-is an active, attributable *"this visitor runs Orivon"* signal, sent from a privacy-branded
-browser to an audience that reads its own traffic. Discovery is a
-`<link rel="orivon-manifest">` hint in HTML already delivered; nothing is fetched from a page
-that never included it.
+Later visits run from the pinned copy, and a moved name or a wider manifest is asked about, never
+taken
+([`ADR-0056`](docs/decisions/ADR-0056-an-installed-app-at-a-name-moves-only-when-the-person-accepts.md)).
 
-**A `.eth` name is an origin like any other**, `https://<name>.eth`
-([`ADR-0030`](docs/decisions/ADR-0030-a-eth-name-is-an-origin-served-by-a-verifier.md)). A light
-client proves what the name points to, the content comes from IPFS with every block hashed
-against its CID, and a verifier on loopback serves only bytes that passed. From there the page is
-an ordinary one: the same hint, the same one dialog, the same pin, which also records the CID. The
-address bar and every other surface that shows an origin show it as `ipfs://<name>`, since the
-content it loads is always IPFS content in this build
-([`ADR-0038`](docs/decisions/ADR-0038-an-address-scheme-is-shown-as-itself-and-served-over-https.md));
-typing or linking either `ipfs://<name>` or `ipns://<name>` opens the name's own
-`https://<name>.eth` origin, unchanged.
-
-**A `.og` name is the same kind of origin**, `https://<name>.og`. The same light client proves what the
-Linagee registry and its resolver hold for it (which write of a record came last is read from logs: the bundled census's
-word up to its block, the execution servers' up to the newest 8,000 blocks), and everything after that is the `.eth` path. Its resolver
-(`src/protocols/og/`) is **durable**: it reads the chain through an EIP-1193 provider it is handed and
-imports nothing of Electron's.
-
-**An `ipfs://` or `ipns://` address is shown as itself and served over HTTPS**
-([`ADR-0038`](docs/decisions/ADR-0038-an-address-scheme-is-shown-as-itself-and-served-over-https.md)).
-The address bar and every consent surface read `ipfs://<cid>/`; the page runs at
-`https://<cid>.ipfs.orivon/`, an ordinary https origin the same verifier serves. Every address
-scheme shares the `.orivon` suffix, routed once at launch. Registering a protocol while Orivon runs
-is not part of this build; the shared suffix is what would let one route with no restart. Each protocol is registered through one function over data the shell can read
-([`src/protocols/README.md`](src/protocols/README.md) says how to add one).
-
-**An allowed app runs where a website at its address runs**
+**Where an allowed app runs**
 ([`ADR-0108`](docs/decisions/ADR-0108-an-allowed-web3-site-runs-where-websites-run-and-its-kept-copy-is-served-there-through-the-verifier.md)).
-When the verifier's server answers its host, the shell serves the app's kept copy to the shared session
-through that server, so the session, the tunnel setting, the person's site data and the extensions treat the
-app as the website it is, with one copy of an extension and one set of its data. What the page may do beyond a
-website is decided by the grants held for its origin, never by the session. An app on a host the server does
-not answer (a plain https host, a loopback address) keeps a session of its own, as does one whose route is
-not the shared session's (*provisional*, until the shared session sends the app as its own route does).
+On an address the verifier serves, in the session a website at that origin runs in, with its
+tunnel, site data and extensions, served from the pinned copy; its grants, never its session,
+decide what more it may do. An app on any other host, such as a plain `https` one or a loopback
+address, keeps a session of its own, *provisionally*, until those hosts are served the same way.
 
-**The grant prompt is origin-first.** Any origin can serve a manifest, and the `name` in it is
-self-asserted, so the origin is the largest and primary element and the app's claimed name is
-visibly subordinate. There is no separate "open as app" action anywhere in the browser: a
-Web3site is not a category a user converts a website into, it is the URL.
+## Names and content addresses
 
-## The design choices
+**`.eth` and `.og` names are origins**, `https://<name>.eth` and `https://<name>.og`
+([`ADR-0030`](docs/decisions/ADR-0030-a-eth-name-is-an-origin-served-by-a-verifier.md),
+[`ADR-0116`](docs/decisions/ADR-0116-a-og-name-opens-from-the-linagee-registry-with-only-records-its-holder-wrote.md),
+proposed). The [Helios](https://github.com/a16z/helios) light client proves what a `.eth` name's
+record points to ([`ADR-0031`](docs/decisions/ADR-0031-helios-is-the-light-client.md)). A `.og`
+name is read from the Linagee registry through the same client, and only partly proven
+([`src/protocols/og/README.md`](src/protocols/og/README.md) says which parts). Without the light
+client, either name fails as unavailable.
 
-All nine below are settled. The line given here is the sharpest reason, not the whole case; if
-you disagree with one, the ADR is where the objections are already answered.
+**Content is checked, not trusted.** Every IPFS block and Swarm chunk is hashed against its
+address. IPFS is read from Orivon's own node, and from public gateways only when the person says yes
+([`ADR-0079`](docs/decisions/ADR-0079-ipfs-content-is-read-from-orivons-own-node-by-default.md),
+[`ADR-0087`](docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
+The verifier host, a utility process, runs every untrusted parser and serves tabs only bytes that
+passed, from a loopback TLS server.
 
-**What gets built, and what outlasts it**
+**A scheme is shown as itself and served over https**
+([`ADR-0038`](docs/decisions/ADR-0038-an-address-scheme-is-shown-as-itself-and-served-over-https.md)):
+`ipfs://<cid>/` runs at `https://<cid>.ipfs.orivon/`. A name is shown as `ipfs://<name>` or
+`bzz://<name>` once this install has learned where its content lives, and as `https://<name>.eth`
+before that.
 
-- **There is no flagship app; real desktop apps are the test.** Existing Node.js and Electron
-  apps are ported to run from a URL without being forked, in a repository of their own
-  ([`ADR-0020`](docs/decisions/ADR-0020-ported-apps-live-in-a-separate-repository.md)), and a
-  gap one of them finds is fixed here for every app. The torrent flagship of
-  [`ADR-0001`](docs/decisions/ADR-0001-flagship-app-bittorrent-streaming.md) is withdrawn and
-  kept as an idea.
-- **An app qualifies by the environment its code runs in, not its language.** WebAssembly runs
-  in an app as it runs in Node, so a component compiled to it qualifies like JavaScript; a native
-  addon does not carry over
-  ([`ADR-0036`](docs/decisions/ADR-0036-an-app-qualifies-by-running-in-the-node-environment.md)).
-- **The capability API is the durable asset.** The engine beneath it may change. Stronger
-  sandboxing of untrusted code is expected later, and a switch to a WebAssembly runtime is a
-  possible option, not a plan ([`ADR-0002`](docs/decisions/ADR-0002-capability-api-is-the-durable-asset.md)).
+**The protocols are data.** ENS, `.og`, IPFS (`ipfs://`, `ipns://`) and Swarm (`bzz://`) are
+descriptors registered through one function, and [`src/protocols/README.md`](src/protocols/README.md)
+says how to add one. Every scheme shares the `.orivon` suffix and each name's top-level domain is
+its own, all routed to the verifier once, at launch. Registering a protocol while Orivon runs is
+not part of this build.
 
-**How an app reaches you**
+## Settled decisions
 
-- **Apps are addressed by URL and cached, never bundled or installed.** No review and no
-  gatekeeper. It also forces the hard problem to be solved rather than avoided
-  ([`ADR-0005`](docs/decisions/ADR-0005-apps-are-url-addressed-not-bundled.md)).
-- **A cached bundle keeps its real origin.** Serving it from a synthetic origin would break the
-  web's own security model
-  ([`ADR-0007`](docs/decisions/ADR-0007-cached-bundles-served-at-their-own-origin.md)).
-- **A kept app behaves as a website does.** Keeping an app only stores it on this computer; its
-  tunnel switch, popup and permissions are a website's. A difference needs a reason in the copy
-  being local (its own session, update offers) or in a security boundary
+Each ADR holds the whole case and the objections already answered.
+
+- **Real desktop apps are the test.** Node.js and Electron apps are ported without being forked, in
+  a repository of their own
+  ([`ADR-0020`](docs/decisions/ADR-0020-ported-apps-live-in-a-separate-repository.md)), and a gap
+  one reaches is fixed here, for every app.
+- **An app qualifies by where its code runs, not its language.** WebAssembly runs as in Node; a
+  native addon runs only as its WebAssembly build
+  ([`ADR-0036`](docs/decisions/ADR-0036-an-app-qualifies-by-running-in-the-node-environment.md),
+  [`ADR-0040`](docs/decisions/ADR-0040-native-shaped-node-features-run-as-webassembly.md)).
+- **Apps are addressed by URL, never bundled into the browser**
+  ([`ADR-0005`](docs/decisions/ADR-0005-apps-are-url-addressed-not-bundled.md)). An allowed app's copy is kept on
+  this computer and served at its real origin
+  ([`ADR-0007`](docs/decisions/ADR-0007-cached-bundles-served-at-their-own-origin.md)), and its tunnel is
+  chosen as a website's is
   ([`ADR-0089`](docs/decisions/ADR-0089-each-website-and-app-picks-its-own-tunnel-and-an-installed-apps-tunnel-is-set-as-a-websites-is.md)).
-
-**What you are told, and what is kept**
-
-- **Local-first storage; no Orivon server holds user data.** Per-origin isolation, keys derived
-  on the machine. There is no account to breach because there is no account. The only servers of
-  ours are the endpoint for opt-in statistics and bug reports and static hosting of first-party
-  app bundles ([`ADR-0003`](docs/decisions/ADR-0003-local-first-storage.md)).
-- **Telemetry is an explicit choice on first run.** The metric requires measurement; the first
-  screen asks with two equal buttons, nothing preselected, nothing sent before you choose, and
-  Settings shows the literal messages ([`ADR-0004`](docs/decisions/ADR-0004-telemetry.md),
+- **Local-first.** Data stays on this computer, keys are derived on it, and there is no account
+  ([`ADR-0003`](docs/decisions/ADR-0003-local-first-storage.md)). The one Orivon server the browser
+  contacts takes opt-in statistics and the bug reports a person sends
+  ([`outbound-requests.md`](docs/privacy/outbound-requests.md)).
+- **Telemetry is a choice on first run**: two equal buttons, nothing sent before the choice, the
+  literal messages in Settings ([`ADR-0004`](docs/decisions/ADR-0004-telemetry.md),
   [`ADR-0063`](docs/decisions/ADR-0063-telemetry-v2.md)).
-- **Trust is shown as a level with its evidence, never as a bare grade.** The address bar's Web3
-  Score shield and the Web3 Score page it opens lead with the canonical Website level, coloured
-  red/orange/yellow/green, and a mark at the pill's right end names it: Web2 (Level 1), Web2.5
-  (Levels 2-3) or Web3 (Level 4), or a gray Web? for a Level 2 site no provider has judged yet. Level 1 or 2 is what the machine
-  observed: whether the site meets DDOC. A level a loaded site earned stays while Orivon cannot look
-  again (offline, a tunnel down, a provider unreachable); only evidence against it, a file that fails its
-  check, a moved name or a provider's lower answer, lowers it. Level 3 and above are the judgement of the provider the
-  person chose (any address Orivon opens, asked by hash bucket so a request never names the site),
-  named, shown grey `?` when it has not judged, and kept apart from what was observed; a
-  developer-only override can preview one, always named as an override. Only that override's
-  Level 4 makes a site's own grants read without warnings. The evidence sits under the level,
-  never behind it
+- **Trust is a level with its evidence**
   ([`ADR-0006`](docs/decisions/ADR-0006-trust-indicator-from-observed-behaviour.md),
-  [`ADR-0037`](docs/decisions/ADR-0037-a-level-4-site-s-grants-are-shown-without-warnings.md),
   [`ADR-0054`](docs/decisions/ADR-0054-a-web3-score-provider-is-any-address-asked-by-hash-bucket.md)).
-
-**How the API behaves**
-
-- **Handles are WHATWG streams; Node's shapes live in the shim.** Streams give real
-  backpressure. An `EventEmitter` has no way to say "not yet"
+  Levels 1 and 2 are observed on this computer: does the site meet DDOC
+  ([`ADR-0029`](docs/decisions/ADR-0029-sites-publish-their-bundle-hash-tree.md)). Levels 3 and 4
+  are the judgement of a Web3 Score provider, Orivon's own unless the person picks another or none,
+  asked only about a site observed at Level 2, and by hash bucket, which names a group of sites,
+  never the site. A level drops only on evidence against it. Only a developer-only override's
+  Level 4 shows a site's grants without warnings
+  ([`ADR-0037`](docs/decisions/ADR-0037-a-level-4-site-s-grants-are-shown-without-warnings.md)).
+- **Handles are WHATWG streams**, for real backpressure; the shim rebuilds Node's shapes
   ([`ADR-0008`](docs/decisions/ADR-0008-handles-are-whatwg-streams.md)).
 
-## Three things people keep re-proposing
+## Not built, on purpose
 
-Each was considered and decided against, and each gets suggested again by someone who assumes it
-was simply overlooked.
-
-- **App signing, not built.** With one publisher it is capability-identical to no signing,
-  nothing specified the mechanism, and it would have put a red UNSIGNED badge beside
-  *"connect to any computer on the internet"* in every first-party app's prompt. Integrity is hash-pinning,
-  and a site can publish its bundle hash tree, which the Web3 Score page compares with the pin
-  (DDOC, `ADR-0029`).
-- **Auto-install of unsigned updates, not built.** Unsigned `electron-updater` verifies a hash
-  fetched from the same host that serves the binary, which is a standing remote-code-execution
-  channel and weaker than what is demanded of third-party apps. Today Orivon checks and notifies;
-  installing a signed update is expected next ([`docs/roadmap.md`](docs/roadmap.md)).
-- **`activeSec` rather than uptime**, in the success metric. Not a cut, but the same kind of
-  call: some apps do their work in the background, a node syncing or a client seeding, so
-  measuring "app open" would let someone who started one and walked away hit the target on day
-  one. This makes the target harder, which is the point.
-
-## Two facts that are expensive to rediscover
-
-Both were found by measurement, and both contradict what you would
-reasonably assume.
-
-**1. Transferable `ArrayBuffer`s renderer → main silently never arrive.**
-[electron#34905](https://github.com/electron/electron/issues/34905) reproduces, and it is worse
-than reported: the message does not throw, does not corrupt, and never arrives at all, at every
-size tested. Two rules follow: *never transfer on this path*, and *every reply-carrying message
-needs a timeout, because this transport fails by silence rather than by error.* The first spike
-run hung on exactly this.
-
-Structured clone is the only mechanism available, and it is plenty: 1134 MB/s renderer → main
-measured, against the 1-5 MB/s that 1080p streaming needs.
-
-**2. A naive webtorrent renderer bundle is WebRTC-only.** Its `browser` field maps `net`,
-`bittorrent-dht`, `ut_pex` and `utp` to `false`. Left alone you get Brave parity, which is
-precisely what running a torrent client in Orivon would exist to beat. The fix is per-module
-resolution overrides in `electron.vite.config.ts`.
+- **App signing.** Integrity is the pinned bundle hash, plus the hash tree a site may publish
+  (DDOC). A publisher key served by the host it is meant to defend against is a field, not a
+  defence (`ADR-0005`).
+- **Installing unsigned updates.** Unsigned `electron-updater` trusts a hash from the host that
+  serves the binary: a standing remote-code-execution channel. Orivon finds a release and tells the
+  person; installing it is not part of this build.
+- **Uptime as the success metric.** The metric counts `activeSec`: an app working in the
+  background, a node syncing, would meet an "app open" target with nobody there (`ADR-0004`).
 
 ## What to read next
 
@@ -253,6 +204,6 @@ resolution overrides in `electron.vite.config.ts`.
 |---|---|
 | [`src/contracts/`](src/contracts/) | The product surface, as types |
 | [`docs/architecture/capability-api.md`](docs/architecture/capability-api.md) | The specification those files transcribe |
-| [`docs/architecture/handle-contracts.md`](docs/architecture/handle-contracts.md) | What each handle does: backpressure, close semantics, errors, revocation |
-| [`docs/architecture/security-model.md`](docs/architecture/security-model.md) | The threat model. Today's model is authorisation, not containment; stronger sandboxing is expected later; see [`SECURITY.md`](SECURITY.md) |
-| [`docs/development/parallel-work.md`](docs/development/parallel-work.md) | How several people work here at once |
+| [`docs/architecture/handle-contracts.md`](docs/architecture/handle-contracts.md) | What each handle does: backpressure, close, errors, revocation |
+| [`docs/architecture/security-model.md`](docs/architecture/security-model.md) | The threat model: today authorisation, not containment, with stronger sandboxing expected later ([`SECURITY.md`](SECURITY.md)) |
+| [`docs/decisions/`](docs/decisions/) | Every decision and its reasons |
