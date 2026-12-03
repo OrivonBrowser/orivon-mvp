@@ -5,7 +5,7 @@
 // many; Cancel leaves the old address, Confirm saves the new one and the tab's site then goes through that. Every name has a
 // decoy on the same port on loopback: a request that skipped the proxy would land on it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-menu-proxy.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-menu-proxy.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'

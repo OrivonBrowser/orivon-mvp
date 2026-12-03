@@ -7,7 +7,7 @@
 // store-page/ and action-popup/.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-store-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-store-page.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -138,7 +138,7 @@ it('keeps the browser up through store installs, loads beside an open store tab,
       const view = await navigateToFixture(liveApp, `${STORE_ORIGIN}/detail/fixture/${items[0]!.id}`, 'cws-fixture')
       const outcome = await answeringWith(liveApp, 'Add extension', liveApp.evaluate(async (_electron, dir: string) => {
         const hook = (globalThis as unknown as { __orivonDevExtensionsInstall?: { installFromFolder: (dir: string) => Promise<{ installed: boolean, entry?: { id: string } }> } }).__orivonDevExtensionsInstall
-        if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build-e2e.mjs')
+        if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build/build-e2e.mjs')
         return await hook.installFromFolder(dir)
       }, FIXTURE('action-popup')))
       check('a folder install beside the open store tab succeeds', outcome.installed, JSON.stringify(outcome))

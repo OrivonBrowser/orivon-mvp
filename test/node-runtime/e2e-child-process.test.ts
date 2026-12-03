@@ -14,7 +14,7 @@
 // that listens, and its page connects to it, as an app reaches its daemon.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-child-process.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-child-process.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ConsoleMessage, Worker } from 'playwright'
 import { fileURLToPath } from 'node:url'

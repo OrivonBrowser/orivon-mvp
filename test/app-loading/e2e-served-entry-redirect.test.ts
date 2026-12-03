@@ -4,7 +4,7 @@
 // directly and through `/`, and the document must raise the same CSP violation both ways.
 //
 // RUN THIS WITH: npm run test:e2e, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-served-entry-redirect.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-served-entry-redirect.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
@@ -55,7 +55,7 @@ it('[app:subdirectory-entry-opened-at-root-keeps-served-policy] an app whose ent
         return true
       }, { origin: ORIGIN, manifest: MANIFEST, capability: 'https.connect', patterns: ['allowed.orivon.test:*'] } satisfies DevGrantRequest)
       check('the developer-only grant and serve-registration hooks are installed (npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)', hooks)
-      if (!hooks) throw new Error('dev hooks missing -- was this built via scripts/build-e2e.mjs?')
+      if (!hooks) throw new Error('dev hooks missing -- was this built via scripts/build/build-e2e.mjs?')
 
       const view = await navigateToFixture(app, `${ORIGIN}/app/index.html`, 'entry redirect fixture')
       /** What this document's served policy refuses: an image from a host the grant does not name. */

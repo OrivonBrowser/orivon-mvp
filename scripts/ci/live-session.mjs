@@ -17,7 +17,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { join } from 'node:path'
-import { isInvokedDirectly } from '../cli.mjs'
+import { isInvokedDirectly } from '../lib/cli.mjs'
 import { dispatch, parseSystems } from './cross-os.mjs'
 import { MAX_EVAL_MS, tokenHash } from './live-host.mjs'
 

@@ -3,7 +3,7 @@
 // from the loader's cache, and the page asks for the same thing: the person's location. What the app's own
 // `permissions.query` reads for those permissions is checked with it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-site-permissions.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-site-permissions.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { Manifest } from '../../src/contracts/index.js'

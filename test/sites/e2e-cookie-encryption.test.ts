@@ -1,5 +1,5 @@
 // A run from source keeps its cookies as an installed package does: its binary has cookie encryption on
-// (scripts/install-electron.mjs sets it, as electron-builder.yml does for a package; ADR-0057). A binary without the
+// (scripts/build/install-electron.mjs sets it, as electron-builder.yml does for a package; ADR-0057). A binary without the
 // fuse reads none of the cookies an encrypting one wrote, and every site the profile was signed in to is signed out. Two launches on one profile: the first stores a persistent cookie, the
 // second reads it back; between them the row is on disk and its value is not. Run `npm run install:electron` when
 // this fails on a checkout whose binary was never flipped.

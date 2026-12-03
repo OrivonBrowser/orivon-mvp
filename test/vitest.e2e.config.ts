@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
-import { shimEsbuild, shimTypeScript } from '../scripts/shim-package.js'
+import { shimEsbuild, shimTypeScript } from '../scripts/build/shim-package.js'
 
 // The e2e suites launch a real Electron binary, so vitest.config.ts's
 // `include` keeps them out of the unit suite. `vitest run <path>` does not

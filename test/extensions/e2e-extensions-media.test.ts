@@ -4,8 +4,8 @@
 // block refuses without a sheet, and a page with no visible place (an offscreen document, a hidden window) is
 // never asked and gets only a stored answer. Set ORIVON_SHOTS_DIR to also write screenshots in both colour schemes.
 //
-// Run with `npm run test:e2e`, or through scripts/run-headless.mjs with
-// test/vitest.e2e.config.ts after scripts/build-e2e.mjs.
+// Run with `npm run test:e2e`, or through scripts/run/run-headless.mjs with
+// test/vitest.e2e.config.ts after scripts/build/build-e2e.mjs.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

@@ -89,7 +89,7 @@ note, a tcp.connect/tcp.listen scope paragraph, and an `import type` rationale.
 
 ## How the comment-budget guard actually measures a file
 
-`npm run check:comments` ([`scripts/check-comments.mjs`](../../../scripts/check-comments.mjs))
+`npm run check:comments` ([`scripts/guards/comments.mjs`](../../../scripts/guards/comments.mjs))
 finds the single largest contiguous run of comment lines before the first substantive line, and
 fails a source file whose run exceeds 25 lines. What to know before you fight the number instead
 of the shape:

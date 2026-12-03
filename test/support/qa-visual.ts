@@ -1,7 +1,7 @@
 // Visual QA for the real shell: a layout audit run inside each rendered view,
 // a pixel baseline per named state, and a per-state record (screenshot plus
 // JSON) written for a vision-capable reader. Specs call captureState() then
-// checkState(); scripts/qa-report.mjs turns the records into inspect.md.
+// checkState(); scripts/qa/qa-report.mjs turns the records into inspect.md.
 //
 // What each part can and cannot prove is in docs/development/testing.md
 // section Visual QA and failure evidence. Short version: the audit and the blank check

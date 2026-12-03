@@ -313,7 +313,7 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 
 ### A129: `check:natives` cannot see an install script that downloads a binary **[AI-REC]**
 
-- **Question:** Should `scripts/check-no-native-modules.mjs` also catch an install hook that
+- **Question:** Should `scripts/guards/no-native-modules.mjs` also catch an install hook that
   downloads a prebuilt binary, not only one naming a compiler?
 - **Why it matters:** A downloaded native artefact breaks run-from-source as a compiled one does
   (Rule 8). No runtime dependency had an install script when last checked.
@@ -928,7 +928,7 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Why it matters:** `vendor/`'s GPL-3.0, MIT and BSD-3-Clause code, and every npm dependency's
   own licence, reach a person's machine with their texts only in a file beside the bundle, if at all.
 - **Options:** a generated third-party notices file shipped in the package (rec.; built provisionally:
-  `resources/THIRD-PARTY-NOTICES.txt`, `scripts/licence-notices-plugin.ts`); the licence texts shipped beside
+  `resources/THIRD-PARTY-NOTICES.txt`, `scripts/build/bundles/licence-notices-plugin.ts`); the licence texts shipped beside
   each bundle instead.
 - **Who decides:** owner
 - **Blocks:** the first public release
@@ -1377,7 +1377,7 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 
 - **Question:** With two tabs split (the tab menu's "Split with"), does each pane stay painted when a new address is opened in either, and when the panes are swapped or stacked, on `npm run dev` under the owner's Wayland session with its GPU?
 - **Why it matters:** the defect was reproduced and fixed without a GPU, on X11 and Wayland. A GPU compositor may order native view changes differently, and only that session shows it.
-- **Options:** the owner repeats the split and the new addresses and reports a blank pane with the terminal lines around it (rec.); `node scripts/probe-view-visibility.mjs` is the check that reads it, for a session that can run it; close it if every pane paints.
+- **Options:** the owner repeats the split and the new addresses and reports a blank pane with the terminal lines around it (rec.); `node scripts/qa/probe-view-visibility.mjs` is the check that reads it, for a session that can run it; close it if every pane paints.
 - **Who decides:** owner
 - **Blocks:** nothing
 

@@ -17,5 +17,5 @@ refused.** A top-level field grants nothing (`$schema`, `icons`, a field a later
 and the pinned manifest is parsed again at every start, so refusing one would lock out an app
 another Orivon version installed; its name goes to `ignoredFields`, which `../fetch/bundle.ts`
 logs. Every `capabilities` field asks for authority, and silently dropping one would install an
-app that fails untraceably. `scripts/check-manifest-parity.mjs` fails when the contract's and
+app that fails untraceably. `scripts/guards/manifest-parity.mjs` fails when the contract's and
 the loader's key lists disagree.

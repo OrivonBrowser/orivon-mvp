@@ -9,7 +9,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isInvokedDirectly } from '../cli.mjs'
+import { isInvokedDirectly } from '../lib/cli.mjs'
 import { WEIGHTS } from './select-e2e.mjs'
 
 const ANSI = /\u001b\[[0-9;]*m/g

@@ -8,7 +8,7 @@ import { hidFilterToPattern } from '../../broker/policy/hid-pattern.js'
 import { ownProperty } from '../../broker/policy/own-property.js'
 import { describeValue, extraKey, isAny, isRecord, reject } from './manifest.js'
 
-/** The parity guard (scripts/check-manifest-parity.mjs) reads these lists against `contracts/devices.ts`. */
+/** The parity guard (scripts/guards/manifest-parity.mjs) reads these lists against `contracts/devices.ts`. */
 const DEVICES_CAPABILITY_KEYS = ['hid']
 const HID_DEVICE_FILTER_KEYS = ['vendorId', 'productId', 'usagePage', 'usage']
 

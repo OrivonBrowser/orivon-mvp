@@ -20,7 +20,7 @@ const SEED = bytes(table.seed)
 /**
  * Published group orders, used only by the range property test below. Hardcoded
  * here rather than imported so the test does not inherit a wrong constant from
- * the code it is checking; scripts/check-vectors.mjs verifies both against the
+ * the code it is checking; scripts/guards/vectors.mjs verifies both against the
  * published decimal values.
  */
 const CURVE_ORDER: Record<DeriveCurve, bigint> = {
@@ -53,7 +53,7 @@ const CURVE_ORDER: Record<DeriveCurve, bigint> = {
 // for users already holding v1 keys (ADR-0010 SSVersioning). Never edit these
 // bytes.
 //
-// PROVENANCE IS CHECKABLE, not asserted. scripts/check-vectors.mjs recomputes
+// PROVENANCE IS CHECKABLE, not asserted. scripts/guards/vectors.mjs recomputes
 // every row from an independent node:crypto implementation transcribed from
 // ADR-0010, and CI runs it. So the table is cross-validated by two crypto
 // stacks: this file proves derive.ts (WebCrypto) matches it, and that script

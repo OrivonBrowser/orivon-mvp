@@ -10,7 +10,7 @@
 // of a real .eth fixture here: see src/main/sessions/tests/dnr-ordering.test.ts.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-dnr.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-dnr.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { cpSync, readFileSync, writeFileSync } from 'node:fs'
@@ -206,7 +206,7 @@ it('a fresh install through the real install path blocks with no restart (extens
           __orivonDevExtensionsInstall?: { installFromFolder: (dir: string) => Promise<{ installed: boolean }> }
         }).__orivonDevExtensionsInstall
         if (hook === undefined) {
-          throw new Error('extensions-install-test-hook.ts\'s seam is not installed -- build with ORIVON_ENABLE_DEV_GRANT=1 (scripts/build-e2e.mjs)')
+          throw new Error('extensions-install-test-hook.ts\'s seam is not installed -- build with ORIVON_ENABLE_DEV_GRANT=1 (scripts/build/build-e2e.mjs)')
         }
         return await hook.installFromFolder(dir)
       }, FIXTURE_DIR))

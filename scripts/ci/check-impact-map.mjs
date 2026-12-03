@@ -7,8 +7,8 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isInvokedDirectly } from '../cli.mjs'
-import { trackedFiles } from '../check-test-paths.mjs'
+import { isInvokedDirectly } from '../lib/cli.mjs'
+import { trackedFiles } from '../guards/test-paths.mjs'
 import { CORE, FULL, IMPACT_MAP, areasOf, listSpecs, ruleMatches } from './select-e2e.mjs'
 
 /**

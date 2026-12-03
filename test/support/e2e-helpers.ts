@@ -52,7 +52,7 @@ export function forwardOutput (label: string, child: ChildProcess): void {
 }
 
 /** Polls a real TCP connect until it succeeds, per testing.md's own rule
- * (also scripts/smoke.mjs's rule 2): wait for the condition, never a fixed
+ * (also scripts/qa/smoke.mjs's rule 2): wait for the condition, never a fixed
  * sleep -- a fixture server binding its port is exactly that kind of
  * condition, and a sleep long enough to be safe on a loaded CI box is a
  * needless tax on every fast local run. */
@@ -184,7 +184,7 @@ export async function clickAddressBarRetrying (page: ReturnType<typeof findChrom
 /**
  * Runs one phase's checks into its own `checks`/`failures` lists and its
  * own `expect`, so Phase 1 and Phase 2 below report as fully independent
- * `it()` results -- scripts/smoke.mjs's own rule 1 ("it reports, it does
+ * `it()` results -- scripts/qa/smoke.mjs's own rule 1 ("it reports, it does
  * not just exit"), applied per phase rather than once for the whole file.
  */
 export async function runPhase (

@@ -27,7 +27,7 @@ const MAP = {
     { prefix: 'src/main', run: ['@full'] },
     { prefix: 'src/main/history', run: ['library'] },
     { prefix: 'src/main/tab-groups', run: ['tabs'] },
-    { prefix: 'scripts/check-*', run: [] },
+    { prefix: 'scripts/guards', run: [] },
     { prefix: 'scripts', run: ['@full'] },
     { prefix: 'test/library', run: ['library'] },
     { prefix: 'test/spec-weights.json', run: [] }
@@ -50,8 +50,8 @@ describe('tokensFor', () => {
     expect(tokensFor(MAP, 'src/main/index.ts')).toEqual(['@full'])
     expect(tokensFor(MAP, 'docs/development/testing.md')).toEqual([])
     expect(tokensFor(MAP, 'src/broker/tests/x.test.ts')).toEqual([])
-    expect(tokensFor(MAP, 'scripts/check-size.mjs')).toEqual([])
-    expect(tokensFor(MAP, 'scripts/build-e2e.mjs')).toEqual(['@full'])
+    expect(tokensFor(MAP, 'scripts/guards/size.mjs')).toEqual([])
+    expect(tokensFor(MAP, 'scripts/build/build-e2e.mjs')).toEqual(['@full'])
     expect(tokensFor(MAP, 'package.json')).toEqual(['@full'])
   })
 })

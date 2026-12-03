@@ -11,7 +11,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
-import { isInvokedDirectly } from '../cli.mjs'
+import { isInvokedDirectly } from '../lib/cli.mjs'
 
 /**
  * The Electron a package.json asks for and a package-lock.json resolves; undefined for a file that does not

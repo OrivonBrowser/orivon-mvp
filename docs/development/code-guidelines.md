@@ -113,7 +113,7 @@ Keep the durable half: write the **constraint**, not the episode.
 ### The budget
 
 **A source file may open with at most 25 lines of comment**, enforced in CI by
-`npm run check:comments` ([`scripts/check-comments.mjs`](../../scripts/check-comments.mjs)).
+`npm run check:comments` ([`scripts/guards/comments.mjs`](../../scripts/guards/comments.mjs)).
 Only the *leading* block is measured; comment density is not. CI workflows
 (`.github/workflows/*.yml`) and root `*.config.ts` files also hold **every** comment block to 10
 lines: each states the constraint its step or option enforces, and its history stays in git.
@@ -161,7 +161,7 @@ patched as its `UPSTREAM.md` lists).
 | | Limit |
 |---|---|
 | Source | **500** |
-| Test files (`*.test.ts`, anything under [`test/`](../../test/) except [`test/apps/`](../../test/apps/), and [`scripts/smoke.mjs`](../../scripts/smoke.mjs)) | **800** |
+| Test files (`*.test.ts`, anything under [`test/`](../../test/) except [`test/apps/`](../../test/apps/), and [`scripts/qa/smoke.mjs`](../../scripts/qa/smoke.mjs)) | **800** |
 | A `README.md` under [`src/`](../../src/), in bytes: one over it may not grow | **12 KB** |
 
 Everything else in `scripts/` is source and gets 500
@@ -190,7 +190,7 @@ legitimate: a golden vector is data, not logic, and splitting a vector table acr
 it harder to review, not easier. If a test file approaches 800, move the vector table into a
 sibling data module before splitting the tests themselves. That keeps the assertions short and
 makes the vectors reviewable on their own, which
-[`scripts/check-vectors.mjs`](../../scripts/check-vectors.mjs) already wants.
+[`scripts/guards/vectors.mjs`](../../scripts/guards/vectors.mjs) already wants.
 
 
 ### Where a test file lives
@@ -211,7 +211,7 @@ This applies to test helpers and test-only fixtures too (`*.test-helpers.ts`, a 
 imported only by a test). It does **not** apply to an artefact that a guard verifies
 independently: [`src/broker/policy/derive-vectors.json`](../../src/broker/policy/derive-vectors.json)
 stays beside the code it freezes, because
-[`check-vectors.mjs`](../../scripts/check-vectors.mjs) and `ADR-0010` treat it as a
+[`guards/vectors.mjs`](../../scripts/guards/vectors.mjs) and `ADR-0010` treat it as a
 specification rather than a fixture.
 
 **Nothing enforces this.** The line-limit and comment guards classify by filename suffix, not by
@@ -398,7 +398,7 @@ has the cases.
 ## Status
 
 **Enforcement.** Rules 1 and 2 are enforced in CI, by `npm run check:comments` and
-`npm run check:size` (`scripts/check-size.mjs`) respectively. **Rule 3 remains unenforced**:
+`npm run check:size` (`scripts/guards/size.mjs`) respectively. **Rule 3 remains unenforced**:
 nothing mechanically detects a second implementation of an idea. Comment **quality** is not
 checkable either; a comment **budget** is, and the guard never judges quality.
 

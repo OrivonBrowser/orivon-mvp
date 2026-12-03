@@ -34,7 +34,7 @@ change belongs in their stream.
 
 | Stream | Owns | Build step | State |
 |---|---|---|---|
-| `shell` | `src/main/index.ts`, `src/main/shell/window.ts`, `src/main/shell/tabs.ts`, `src/main/browsing/omnibox.ts`, `src/main/shell/chrome-ipc.ts`, `src/renderer/`, `src/preload/shell.ts`, **`scripts/smoke.mjs`**, **`test/` except `test/apps/`** | 1 | **done**, maintenance only |
+| `shell` | `src/main/index.ts`, `src/main/shell/window.ts`, `src/main/shell/tabs.ts`, `src/main/browsing/omnibox.ts`, `src/main/shell/chrome-ipc.ts`, `src/renderer/`, `src/preload/shell.ts`, **`scripts/qa/smoke.mjs`**, **`test/` except `test/apps/`** | 1 | **done**, maintenance only |
 | `contracts` | `src/contracts/` | n/a | **change-controlled**, see below |
 | `shared` | `src/shared/` | n/a | **change-controlled**, same rules as `contracts`. Empty by design; see its `README.md` |
 | `broker` | `src/broker/` and its seven directories (`policy/`, `grants/`, `handles/`, `capabilities/`, `transport/`, `adapters/`, `route/`), `src/preload/app.ts`, `src/preload/surface/orivon.ts`, `src/preload/ports/socket-bridge.ts`, `src/preload/ports/socket.ts`, `src/preload/surface/main-world-socket.ts` | 2 | critical path |
@@ -110,7 +110,7 @@ files in place, in every checkout that shares them. Install in the main checkout
 sets in that checkout's Electron binary, so a run from source stores and loads as a package does: the
 file-protocol fuse off (ADR-0059) and cookie encryption on (ADR-0057). A checkout's binary keeps Electron's own fuses until the
 script runs there; `npm install` runs it too, `npm start` runs it (`--fuses`) before every launch and
-on Linux launches nothing unless they are set, and `scripts/launch-from-source.mjs` runs it when nothing runs
+on Linux launches nothing unless they are set, and `scripts/run/launch-from-source.mjs` runs it when nothing runs
 the binary. A worktree whose
 `node_modules` is a hard-linked copy (`cp -al`) shares the binary's inode with the checkout it came from:
 the script writes a new file and renames it over its own path, so the other checkout's binary is never
@@ -129,7 +129,7 @@ When the stream is merged and done:
 git worktree remove ../orivon-broker
 ```
 
-Or let the script find every finished one: `node scripts/worktree-gc.mjs` lists the worktrees whose branch is merged
+Or let the script find every finished one: `node scripts/ai/worktree-gc.mjs` lists the worktrees whose branch is merged
 into `origin/main`, and `--remove` removes the clean ones. Work stacked on a long-lived branch counts as merged once
 that branch has it: name each such branch with `--base <ref>` (repeatable, alongside `--base origin/main`).
 `--branches` also lists the merged local branches that no worktree holds, and with `--remove` deletes them. Run

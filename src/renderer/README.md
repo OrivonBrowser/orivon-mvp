@@ -41,7 +41,7 @@ command from a sender whose URL is not exactly the chrome's (`src/main/shell/chr
 ## Design notes
 
 **The chrome's height is kept in three places on purpose.** `CHROME_HEIGHT` in
-[`../main/shell/window.ts`](../main/shell/window.ts), `style.css`, and `scripts/smoke.mjs`'s own
+[`../main/shell/window.ts`](../main/shell/window.ts), `style.css`, and `scripts/qa/smoke.mjs`'s own
 copy to assert against. **Change one, change all three**, and re-run `npm run smoke`.
 
 ```

@@ -27,8 +27,8 @@ What a *failed* e2e run can leave behind on this machine: orphaned Electron proc
 
 Four rules, part of the test contract rather than cleanup hygiene:
 
-1. **`scripts/run-headless.mjs` on every launch, no exceptions.**
-   `env -u ELECTRON_RUN_AS_NODE node scripts/run-headless.mjs ...`. The `-u` is the trap above; the runner puts the
+1. **`scripts/run/run-headless.mjs` on every launch, no exceptions.**
+   `env -u ELECTRON_RUN_AS_NODE node scripts/run/run-headless.mjs ...`. The `-u` is the trap above; the runner puts the
    launch on a virtual display, which bare `xvfb-run` does not guarantee on a Wayland desktop (last section).
 2. **Teardown must run on the failure path.** A bounded `app.close()` race works when the test passes and silently
    does not when it throws: put the teardown in a `finally`/`afterAll` that always runs, SIGKILL the process tree
@@ -67,7 +67,7 @@ reassuring log line is printed by the wrapper before any of this happens.
 
 `wayland` means it is on the real desktop. `x11` under `xvfb-run` means it is genuinely virtual.
 
-**The fix, in `scripts/run-headless.mjs`:** remove `WAYLAND_DISPLAY` from the child environment (and downgrade
+**The fix, in `scripts/run/run-headless.mjs`:** remove `WAYLAND_DISPLAY` from the child environment (and downgrade
 `XDG_SESSION_TYPE`) whenever the virtual-display path is taken, so X11 is the only backend ozone can discover, the
 one `xvfb-run` just pointed at the virtual display.
 

@@ -3,7 +3,7 @@
 // address is the case that needs it most: nothing reaches one outside a tunnel, so the first try always fails. The SOCKS5
 // fixture stands in for the proxy and maps the onion name to a page on loopback.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-on-a-failed-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-on-a-failed-page.test.ts
 import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

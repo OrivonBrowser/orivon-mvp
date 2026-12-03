@@ -19,7 +19,7 @@ export async function seedBundledExtensions (install: InstallContext, dir: strin
   for (const extension of await bundledExtensions(dir, logger)) {
     const record = readBundledRecord(dirname(extension.path), extension.folder)
     if (record === undefined) {
-      logger(`${extension.name} was not installed: ${bundledRecordFile(extension.folder)} is missing (node scripts/fetch-bundled-extensions.mjs unpacks it)`)
+      logger(`${extension.name} was not installed: ${bundledRecordFile(extension.folder)} is missing (node scripts/build/fetch-bundled-extensions.mjs unpacks it)`)
       continue
     }
     try {

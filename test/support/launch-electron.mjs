@@ -50,7 +50,7 @@ const POISON = ['ELECTRON_RUN_AS_NODE']
  * window and lands in milliseconds; nothing legitimately waits seconds. But an
  * action whose selector cannot match does not fail — it blocks. A smoke run
  * that blocks produces no JSON result and no failure list, which is precisely
- * the outcome `scripts/smoke.mjs` exists to rule out (its header, and
+ * the outcome `scripts/qa/smoke.mjs` exists to rule out (its header, and
  * `scripts/README.md`: read the result, not the exit code). Ten seconds is far
  * above any real action here and far below "a human gave up and hit Ctrl-C".
  *
@@ -271,7 +271,7 @@ export async function launchElectron ({
   // BUG (found 2026-09-01, real regression): with no --user-data-dir, Electron
   // defaults to this machine's actual `orivon` profile directory
   // (app.getPath('userData'), ~/.config/orivon on Linux) -- the SAME one a
-  // real `npm run dev` writes to. HERMETIC_RESOLVER (scripts/smoke.mjs)
+  // real `npm run dev` writes to. HERMETIC_RESOLVER (scripts/qa/smoke.mjs)
   // blackholes the network, but nothing blackholed disk state: a leftover
   // bookmarks.json from an earlier manual run silently added a second tile
   // to the dashboard's bookmarks grid, which `page.click('#bookmarks-grid
@@ -297,7 +297,7 @@ export async function launchElectron ({
     if (reuseProfile === undefined && env['ORIVON_TEST_DEFAULT_BROWSER'] !== undefined && !freshDefaultBrowserAsk) await seedDefaultBrowserAskNotDue(userDataDir)
     if (scheme !== undefined) await seedTheme(userDataDir, scheme)
     app = await electron.launch({
-      // The binary encrypts cookies (scripts/install-electron.mjs), so Chromium reads its key at every start; on
+      // The binary encrypts cookies (scripts/build/install-electron.mjs), so Chromium reads its key at every start; on
       // a desktop's session bus that key is in the person's own keyring, and a locked one asks for it on screen.
       args: [appPath, `--user-data-dir=${userDataDir}`, '--password-store=basic', ...args],
       env,

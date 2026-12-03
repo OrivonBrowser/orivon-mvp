@@ -5,7 +5,7 @@
 // hanging dials go to an address that never answers (`hung-dial.ts`).
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-wasi-dropped-sockets.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-wasi-dropped-sockets.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:net'
 import type { AddressInfo, Socket } from 'node:net'

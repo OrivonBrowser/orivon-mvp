@@ -114,7 +114,7 @@ export async function bundledExtensions (dir: string, report: (problem: string) 
       await access(join(extension.path, 'manifest.json'))
       found.push(extension)
     } catch {
-      report(`${extension.name} is not installed: ${extension.path} is missing (node scripts/fetch-bundled-extensions.mjs fetches and unpacks it)`)
+      report(`${extension.name} is not installed: ${extension.path} is missing (node scripts/build/fetch-bundled-extensions.mjs fetches and unpacks it)`)
     }
   }
   return found
