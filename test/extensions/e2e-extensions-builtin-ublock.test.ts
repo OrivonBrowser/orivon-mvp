@@ -71,7 +71,7 @@ async function installedViewsOf (app: ElectronApplication): Promise<{ switches: 
   const card = list.locator('.ext-card', { has: list.locator('.ext-name', { hasText: 'uBlock Origin' }) })
   await card.waitFor()
   const switches = await card.locator('.switch').count()
-  const source = (await card.locator('.chip').allTextContents()).join('|')
+  const source = (await card.locator('.ext-chip').allTextContents()).join('|')
   const listRemoves = await card.locator('button', { hasText: 'Remove' }).count()
   await card.locator('a', { hasText: 'Details' }).click()
   await list.locator('.d-head').waitFor()
