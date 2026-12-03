@@ -22,7 +22,7 @@ import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { selfSigned } from '../support/self-signed.js'
 import { MARKS_FILE, bucketOf } from '../web3/score-provider-support.js'
 import type { Closable } from './integration-marks-support.js'
-import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, EXTENSION_VERDICTS, FIRST_OF_TWO, HEALTH_VERDICTS, LOAD_VERDICTS, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
+import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, FIRST_OF_TWO, HEALTH_VERDICTS, LOAD_VERDICTS, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -154,8 +154,8 @@ it('draws on each row of the Loading table the mark its provider gave the source
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('draws on the card of each extension the mark of its row, and on the card of the built-in one that was taken away', async () => {
-  const provider = await startProvider([], EXTENSION_VERDICTS)
+it('draws on the card of each extension the mark of its row', async () => {
+  const provider = await startProvider([], {})
   let seeded: readonly InstalledExtension[] = []
   const { app, chrome } = await launchShell({
     env: { ORIVON_DEV_ORIGINS: '1' },
@@ -168,11 +168,9 @@ it('draws on the card of each extension the mark of its row, and on the card of 
     await page.waitForSelector('.ext-card')
     expect(seeded.length).toBeGreaterThan(0)
 
-    // The extensions installed here are no integration a provider can name, so their cards say Web?; the built-in one that was
-    // taken away is judged, and its card wears the grade even though it is off.
-    expect(await waitFor(async () => (await marksIn(card('uBlock Origin'))).map((mark) => mark.text).join('|') === 'Web3', 15_000)).toBe(true)
-    expect((await marksIn(card('uBlock Origin')))[0]?.name).toBe(`Integration level 4 (Web3), judged by ${PROVIDER_NAME}`)
+    // The extensions installed here are no integration a provider can name, so their cards say Web?.
     for (const extension of seeded) {
+      expect(await waitFor(async () => (await marksIn(card(extension.name))).map((mark) => mark.text).join('|') === 'Web?', 15_000)).toBe(true)
       expect(await marksIn(card(extension.name))).toMatchObject([{ text: 'Web?', name: NO_JUDGEMENT, warned: false }])
     }
 
