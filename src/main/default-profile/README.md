@@ -2,7 +2,7 @@
 
 **What lives here.** `default-profile.ts` describes a new profile's starting content and reads its files:
 the five bookmarks of the bar (`DEFAULT_BOOKMARKS`, `defaultBookmarks`, their icons as `data:` URLs), the
-extensions to add (`DEFAULT_EXTENSIONS`: each a declaration of a package that carries it, and whether it starts pinned), the switch (`defaultProfileOn`),
+extensions to add (`defaultExtensions`, from `default-extensions.json`: each a declaration of a package that carries it, and whether it starts pinned), the switch (`defaultProfileOn`),
 whether a profile folder is new (`isNewProfile`) and where the files are (`defaultProfileDir`). `profile-start.ts`
 decides once, at boot, whether this start begins from the default profile, and answers the stores. `default-profile-dir.ts` is that location for this run. The
 files themselves are in [`../../../resources/default-profile/`](../../../resources/default-profile/).

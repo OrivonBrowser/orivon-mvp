@@ -437,10 +437,9 @@ export function scoreForFile (carried: CarriedScore | undefined, bytes: Uint8Arr
 
 /**
  * Installs an extension that ships unpacked with Orivon (bundled-folder.ts), with no question: the person chose Orivon,
- * not this extension. It is loaded from its folder in the application, where it is, so no file of it is written, and
- * what is checked is that the folder holds the manifest an install of its record would write. `carriedBy` is the package
- * of the build that carries it and the declaration it is under there, recorded as its source. `pinned` is whether its
- * icon is in the toolbar.
+ * not this extension. It is loaded from its folder in the application, where it is, so no file of it is written, and what
+ * is checked is that the folder holds the manifest an install of its record would write. `carriedBy` is the package of the
+ * build that carries it and its declaration there, recorded as its source. `pinned`: its icon is in the toolbar.
  */
 export async function installBundled (ctx: InstallContext, bundled: { readonly folder: string, readonly path: string, readonly record: BundledRecord, readonly carriedBy?: { readonly package: string, readonly declaration: string } }, options: { readonly pinned: boolean }): Promise<InstallOutcome> {
   const refused = refusePrivateInstall(ctx)

@@ -68,7 +68,39 @@ export interface DefaultExtension {
   readonly pinned: boolean
 }
 
-/** The extensions a new profile adds, in order, each as the person would have it after pressing Add. */
-export const DEFAULT_EXTENSIONS: readonly DefaultExtension[] = [
-  { package: 'orivon.extensions', declaration: 'ublock-origin', pinned: true }
-]
+/** The extensions a new profile adds, in order, from the text of `default-extensions.json`. An entry that names no package and declaration is passed to `report` and left out; so is text that is not a list. */
+export function parseDefaultExtensions (text: string, report: (problem: string) => void): DefaultExtension[] {
+  let listed: unknown
+  try {
+    listed = JSON.parse(text)
+  } catch (error) {
+    report(`the default extensions list cannot be read: ${error instanceof Error ? error.message : String(error)}`)
+    return []
+  }
+  if (!Array.isArray(listed)) {
+    report('the default extensions list is not an array')
+    return []
+  }
+  const found: DefaultExtension[] = []
+  for (const entry of listed as unknown[]) {
+    const item = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>
+    const carrier = item['package']
+    const { declaration, pinned } = item
+    if (typeof carrier !== 'string' || typeof declaration !== 'string') {
+      report('a default extensions entry names no package and declaration')
+      continue
+    }
+    found.push({ package: carrier, declaration, pinned: pinned === true })
+  }
+  return found
+}
+
+/** The extensions a new profile adds, read from `default-extensions.json` in the default profile's folder. A list that cannot be read is passed to `report` and gives none. Never throws. */
+export async function defaultExtensions (dir: string, report: (problem: string) => void): Promise<DefaultExtension[]> {
+  try {
+    return parseDefaultExtensions(await readFile(join(dir, 'default-extensions.json'), 'utf8'), report)
+  } catch (error) {
+    report(`the default extensions list cannot be read: ${error instanceof Error ? error.message : String(error)}`)
+    return []
+  }
+}

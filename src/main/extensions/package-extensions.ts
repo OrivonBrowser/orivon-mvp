@@ -1,13 +1,13 @@
 // The browser extensions the packages of this build carry in their own files: unpacked once at build into a folder beside the
 // package's `.crx`, listed with the package and the declaration each is under (`bundled-extensions.json`), and added from there. A
-// new profile adds each one its default profile lists (`DEFAULT_EXTENSIONS`), as drawn: no question, since the person chose Orivon,
+// new profile adds each one its default profile lists (`default-extensions.json`), as drawn: no question, since the person chose Orivon,
 // not the extension. Each is loaded in place from the folder, recorded in the registry as carried by that package and declaration,
 // followed to the folder of the Orivon that runs on every start after, and put back when the person asks for it. A profile that ran
 // before is never given the list again, so an extension the person removed stays removed until they ask.
 import { readFileSync } from 'node:fs'
 import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { DEFAULT_EXTENSIONS } from '../default-profile/default-profile.js'
+import { defaultExtensions } from '../default-profile/default-profile.js'
 import type { DefaultExtension } from '../default-profile/default-profile.js'
 import { loadableManifest, readExtensionManifest } from '../../broker/policy/extension-manifest.js'
 import { isString, ownProperty } from '../../broker/policy/own-property.js'
@@ -104,12 +104,12 @@ async function addCarried (install: InstallContext, extension: ShippedExtension,
 }
 
 /**
- * Adds each extension `list` names that the packages of this build carry, as the default profile gives it. One that fails to
- * install is logged and the rest still go in: the browser starts either way.
+ * Adds each extension the default profile lists (`default-extensions.json` in `dir`) that the packages of this build carry, as the
+ * default profile gives it. One that fails to install is logged and the rest still go in: the browser starts either way.
  */
-export async function addDefaultExtensions (install: InstallContext, dir: string, list: readonly DefaultExtension[] = DEFAULT_EXTENSIONS): Promise<void> {
+export async function addDefaultExtensions (install: InstallContext, dir: string): Promise<void> {
   const carried = await shippedExtensions(dir, logger)
-  for (const listed of list) {
+  for (const listed of await defaultExtensions(dir, logger)) {
     const extension = carried.find((each) => isListed(each, listed))
     if (extension === undefined) {
       logger(`${listed.declaration} of ${listed.package} was not installed: no package of this build carries it`)
@@ -132,7 +132,8 @@ function idOfRecord (record: BundledRecord): string | undefined {
  * no question: the person pressed to have it back, so there is nobody else to ask. It is pinned as the default profile pins it.
  * Never throws.
  */
-export async function restoreBundledExtension (install: InstallContext, dir: string, extensionId: string, list: readonly DefaultExtension[] = DEFAULT_EXTENSIONS): Promise<InstallOutcome> {
+export async function restoreBundledExtension (install: InstallContext, dir: string, extensionId: string): Promise<InstallOutcome> {
+  const list = await defaultExtensions(dir, logger)
   for (const extension of await shippedExtensions(dir, logger)) {
     const record = readBundledRecord(dirname(extension.path), extension.folder)
     if (record === undefined || idOfRecord(record) !== extensionId) continue

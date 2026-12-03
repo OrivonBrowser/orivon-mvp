@@ -1,8 +1,8 @@
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_BOOKMARKS, DEFAULT_EXTENSIONS, defaultBookmarks, defaultProfileDir, defaultProfileOn, isNewProfile } from '../default-profile.js'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_BOOKMARKS, defaultBookmarks, defaultExtensions, defaultProfileDir, defaultProfileOn, isNewProfile, parseDefaultExtensions } from '../default-profile.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from '../profile-start.js'
 import { sanitizeBrowserUrl } from '../../browsing/local-file-input.js'
 
@@ -56,16 +56,41 @@ describe('the default bookmarks', () => {
   })
 })
 
+describe('isNewProfile', () => {
 describe('the default extensions', () => {
-  it('list uBlock Origin pinned, as the declaration of the package that carries it, and that package ships a file for it', async () => {
-    expect(DEFAULT_EXTENSIONS).toEqual([{ package: 'orivon.extensions', declaration: 'ublock-origin', pinned: true }])
+  it('are the declarations the list names, in order, each pinned only when it says so', () => {
+    const report = vi.fn()
+    expect(parseDefaultExtensions(JSON.stringify([{ package: 'orivon.extensions', declaration: 'ublock-origin', pinned: true }, { package: 'orivon.search', declaration: 'x' }]), report))
+      .toEqual([{ package: 'orivon.extensions', declaration: 'ublock-origin', pinned: true }, { package: 'orivon.search', declaration: 'x', pinned: false }])
+    expect(report).not.toHaveBeenCalled()
+  })
+
+  it('leave out an entry that names no package and declaration, and give nothing for text that is not a list', () => {
+    const report = vi.fn()
+    expect(parseDefaultExtensions(JSON.stringify([{ package: 'orivon.extensions' }, { declaration: 'x' }, 5, { package: 5, declaration: 'x' }]), report)).toEqual([])
+    expect(report).toHaveBeenCalledTimes(4)
+    expect(parseDefaultExtensions('{not json', report)).toEqual([])
+    expect(parseDefaultExtensions('{}', report)).toEqual([])
+    expect(report).toHaveBeenCalledTimes(6)
+  })
+
+  it('are read from the folder, and none, with a report, when the folder holds no list', async () => {
+    const report = vi.fn()
+    expect(await defaultExtensions(dir, report)).toEqual([])
+    expect(report).toHaveBeenCalledTimes(1)
+    await writeFile(join(dir, 'default-extensions.json'), JSON.stringify([{ package: 'orivon.extensions', declaration: 'ublock-origin', pinned: true }]))
+    expect(await defaultExtensions(dir, report)).toEqual([{ package: 'orivon.extensions', declaration: 'ublock-origin', pinned: true }])
+  })
+
+  it('that the build lists name a package and declaration its bundled-extensions list carries', async () => {
+    const listed = await defaultExtensions(REAL_ICONS, (problem) => { throw new Error(problem) })
     const shipped = JSON.parse(await readFile(join(REAL_ICONS, 'bundled-extensions.json'), 'utf8')) as Array<{ package: string, declaration: string }>
-    for (const listed of DEFAULT_EXTENSIONS) expect(shipped.some((each) => each.package === listed.package && each.declaration === listed.declaration)).toBe(true)
+    expect(listed.map((each) => each.declaration)).toEqual(['ublock-origin'])
+    for (const each of listed) expect(shipped.some((carried) => carried.package === each.package && carried.declaration === each.declaration)).toBe(true)
   })
 })
 
-describe('isNewProfile', () => {
-  const put =async (file: string): Promise<void> => {
+  const put = async (file: string): Promise<void> => {
     await mkdir(join(dir, file, '..'), { recursive: true })
     await writeFile(join(dir, file), '')
   }
