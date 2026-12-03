@@ -31,8 +31,8 @@ build/
 # repo root 2026-09-02.
 coverage/
 
-# Electron / packaging
-release/
+# Electron / packaging (electron-builder's output; anchored so scripts/release/ stays visible)
+/release/
 # Fetched by scripts/build/fetch-bundled-extensions.mjs from pinned release assets, never committed.
 resources/default-profile/extensions/
 # Fetched by scripts/build/fetch-local-nodes.mjs from the files each node's and tunnel's manifest pins, never committed.

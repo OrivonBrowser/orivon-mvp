@@ -32,8 +32,8 @@ export function parseSignInTestHosts (raw: string | undefined): readonly string[
 
 /** `[]` outside a test build (SEAM_ENABLED is a literal `false` there, so
  * this whole branch is dead code a production minifier removes -- the
- * absence, not just the inertness, is what scripts/check-dev-grant-
- * absent.mjs proves). Reads the real environment inside one. */
+ * absence, not just the inertness, is what scripts/guards/dev-grant-absent.mjs
+ * proves). Reads the real environment inside one. */
 export function signInTestHosts (env: NodeJS.ProcessEnv = process.env): readonly string[] {
   if (!SEAM_ENABLED) return []
   const hosts = parseSignInTestHosts(env['ORIVON_TEST_SIGN_IN_HOSTS'])

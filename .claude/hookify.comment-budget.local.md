@@ -14,7 +14,7 @@ conditions:
   # and scripts/guards/size.mjs make.
   - field: file_path
     operator: regex_match
-    pattern: ^(?!.*(?:src/contracts/|(?:^|/)test/(?!apps/)|\.test\.ts$|\.d\.ts$|scripts/smoke\.mjs$))(?:.*/)?(?:src|scripts|test/apps)/.*\.(?:ts|tsx|mts|cts|js|mjs|cjs)$
+    pattern: ^(?!.*(?:src/contracts/|(?:^|/)test/(?!apps/)|\.test\.ts$|\.d\.ts$|scripts/qa/smoke\.mjs$))(?:.*/)?(?:src|scripts|test/apps)/.*\.(?:ts|tsx|mts|cts|js|mjs|cjs)$
   - field: content
     operator: regex_match
     pattern: ^(?:[ \t]*(?://|/\*|\*)[^\n]*\n|[ \t]*\n){26,}

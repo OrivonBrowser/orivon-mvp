@@ -3,7 +3,7 @@ name: block-electron-launch-outside-headless-runner
 enabled: true
 event: bash
 action: block
-pattern: (?!.*scripts/run-headless\.mjs)(?:^|[;&|]\s*)(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:npx\s+)?(?:[\w./-]*/)?(?:electron\b|electron-vite\s+(?:dev|preview)|npm\s+run\s+(?:dev|start)\b)|(?:^|[;&|]\s*)(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:npx\s+)?(?:\./)?(?:node_modules/\.bin/)?electron(?:\s|$)|electron/dist/electron|_electron\.launch|npm\s+run\s+(?:start|dev)(?:\s|$)
+pattern: (?!.*scripts/run/run-headless\.mjs)(?:^|[;&|]\s*)(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:npx\s+)?(?:[\w./-]*/)?(?:electron\b|electron-vite\s+(?:dev|preview)|npm\s+run\s+(?:dev|start)\b)|(?:^|[;&|]\s*)(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)*(?:npx\s+)?(?:\./)?(?:node_modules/\.bin/)?electron(?:\s|$)|electron/dist/electron|_electron\.launch|npm\s+run\s+(?:start|dev)(?:\s|$)
 ---
 
 **An Electron launch must go through `scripts/run/run-headless.mjs`; this one does not.**

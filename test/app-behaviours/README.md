@@ -11,7 +11,7 @@ test whose title names the behaviour.
 | `e2e-app-*.test.ts` | Generic specs for what no other area proves: stored data across a restart, the page platform on an app origin, the broker's TCP, quota, path and TLS rules, an app's camera, microphone and screen |
 | `app-behaviour-support.ts` | The helper they share: a loopback server on port 0, the developer-only grant, a page call that `window.orivon` answers |
 | `contracts-surface.txt` | `src/contracts/` without its comments: every export, capability kind, error code and `LIMITS` value an app can write against |
-| [`../../scripts/guards/`](../../scripts/guards/app-behaviours.README.md) | The two guards that keep all of this true, and their tests |
+| [`../../scripts/guards/`](../../scripts/guards/README.md) | The two guards that keep all of this true, and their tests |
 
 Specs that prove a row but belong to another area (`app-loading/`, `sites/`, `node-runtime/`, ...) stay in that
 area. The catalogue links them, and each carries `[app:<id>]` in the title of the test that proves the row.
