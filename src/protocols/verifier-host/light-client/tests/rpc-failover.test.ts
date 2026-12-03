@@ -438,6 +438,80 @@ describe('failoverRpc -- a second pass when the first got no usable answer', () 
     await tick()
     expect(s.asked).toEqual([A, B])
   })
+
+  describe('when one server says nothing and every other has ended', () => {
+    afterEach(() => { vi.useRealTimers() })
+
+    const SILENT = { hedgeAfterMs: 20, attemptTimeoutMs: 100, againAfterMs: 10 }
+    /** Long enough for the attempt time, several looks at whether to give up, and both passes. */
+    const LONG_AFTER_MS = 5_000
+
+    /** The request under fake timers: what it has ended in (`pending` until then) and what was heard of the first server. */
+    const underFakeTimers = (s: ReturnType<typeof servers>, order: readonly string[]): { ended: () => unknown, heardOfA: Array<string | undefined>, cancel: () => Promise<void> } => {
+      vi.useFakeTimers()
+      let ended: unknown = 'pending'
+      const heardOfA: Array<string | undefined> = []
+      const note = (endpoint: string, problem: string | undefined): void => { if (endpoint === A) heardOfA.push(problem) }
+      const caller = new AbortController()
+      const done = failoverRpc(order, s.fetch, note, SILENT)(A, { ...request, signal: caller.signal })
+        .then(async (response) => { ended = await response.json() }, (thrown: unknown) => { ended = thrown })
+      return {
+        ended: () => ended,
+        heardOfA,
+        cancel: async () => {
+          caller.abort(new Error('cancelled by the light client'))
+          await done
+        }
+      }
+    }
+
+    it('gives up on the silent server once the others have failed, asks once more, and returns the good answer', async () => {
+      const s = servers({ [A]: firstThen(hangs, okAnswer), [B]: firstThen(proofWindow4444, okAnswer), [C]: refused })
+      const call = underFakeTimers(s, [A, B, C])
+      await vi.advanceTimersByTimeAsync(LONG_AFTER_MS)
+      expect(call.ended()).toMatchObject({ result: '0x1' })
+      expect(s.asked).toEqual([A, B, C, A])
+      expect(call.heardOfA).toEqual([noAnswer, undefined])
+      await call.cancel()
+    })
+
+    it('does the same with two servers, one silent and the other answering an error', async () => {
+      const s = servers({ [A]: firstThen(hangs, okAnswer), [B]: proofWindow4444 })
+      const call = underFakeTimers(s, [A, B])
+      await vi.advanceTimersByTimeAsync(LONG_AFTER_MS)
+      expect(call.ended()).toMatchObject({ result: '0x1' })
+      expect(s.asked).toEqual([A, B, A])
+      expect(call.heardOfA).toEqual([noAnswer, undefined])
+      await call.cancel()
+    })
+
+    it('gives up on the silent server when the other fails only after its time has passed, and asks again for the silence alone', async () => {
+      const refusedLate = async (): Promise<Response> => {
+        await new Promise((resolve) => setTimeout(resolve, 3 * SILENT.attemptTimeoutMs))
+        return await refused()
+      }
+      const s = servers({ [A]: firstThen(hangs, okAnswer), [B]: refusedLate })
+      const call = underFakeTimers(s, [A, B])
+      await vi.advanceTimersByTimeAsync(2 * SILENT.attemptTimeoutMs)
+      expect(s.signals.get(A)?.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(LONG_AFTER_MS)
+      expect(call.ended()).toMatchObject({ result: '0x1' })
+      expect(s.asked).toEqual([A, B, A])
+      expect(call.heardOfA).toEqual([noAnswer, undefined])
+      await call.cancel()
+    })
+
+    it('ends after a second pass that is silent again, with the last answer, having asked twice and no more', async () => {
+      const s = servers({ [A]: hangs, [B]: proofWindow4444 })
+      const call = underFakeTimers(s, [A, B])
+      await vi.advanceTimersByTimeAsync(LONG_AFTER_MS)
+      expect(call.ended()).toMatchObject({ error: { code: 4444 } })
+      await vi.advanceTimersByTimeAsync(LONG_AFTER_MS)
+      expect(s.asked).toEqual([A, B, A, B])
+      expect(call.heardOfA).toEqual([noAnswer, noAnswer])
+      await call.cancel()
+    })
+  })
 })
 
 describe('problemOf', () => {

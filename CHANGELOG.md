@@ -26,6 +26,11 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **`https-server-serves-over-tls`**, **`tls-server-serves-over-tls`** and **`tls-server-refuses-sni-callback-by-name`**: new rows, with `@orivon/shim` at 0.1.4. A Node app's `https.createServer` and `tls.createServer` now serve TLS under its own certificate and key, with the listen grant it holds; they threw before. An app that picks its certificate by name (`SNICallback`, `addContext`) is refused by name. No app needs to change; recheck none.
 - **`@orivon/shim`**: the Node shim's source is now the repository [`OrivonBrowser/orivon-shim`](https://github.com/OrivonBrowser/orivon-shim), under MIT, and no longer `src/shim/` here. A port installs the package (`npm install --save-dev @orivon/shim`) and bundles with its esbuild plugin, and needs no Orivon checkout; `ORIVON_MVP_ROOT` is no longer how a port finds the shim. What each shimmed module does is unchanged. Recheck: any port that sets `ORIVON_MVP_ROOT` or imports the plugin by a path into an Orivon checkout.
 - **`contracts/manifest.ts`**: new optional manifest field `otherDomains`, up to 15 other ENS names or DNS hosts that serve the same content, allowed only with `domain`. Apps need not change; a port published at several names may list the others for a Web3 Score provider to check and judge. Orivon counts a judged level only at `domain`, as before.
+
+### Fixed
+
+- **A `.eth` name no longer fails because one Ethereum server never answers.** When one execution server held a request and every other had failed, the light client waited on it until the load gave up. It now gives up on that server after the attempt time (10 s on a direct connection) and asks once more.
+
 ## [0.1.1] - 2026-12-02
 
 Release, published 2026-12-02. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.1.1).

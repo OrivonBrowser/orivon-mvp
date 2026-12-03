@@ -15,7 +15,7 @@ export interface Pace {
   readonly lightClientStartAfterMs: number
   /** How long the light client waits on the first execution server before it asks the next too. */
   readonly rpcHedgeMs: number
-  /** How long the light client waits on one execution server before it gives up on it, while another is still to be asked; inside `mountTimeoutMs`, which waits on a proof of several of its requests. */
+  /** How long the light client waits on one execution server before it may give up on it (`light-client/rpc-failover.ts` says when); inside `mountTimeoutMs`, which waits on a proof of several of its requests. */
   readonly rpcAttemptTimeoutMs: number
 }
 
@@ -25,7 +25,7 @@ export interface LightClientPace {
   readonly startAfterMs: number
   /** How long the first execution server is waited on before the next is asked too. */
   readonly rpcHedgeMs: number
-  /** How long one execution server is waited on before it is given up on, while another is still to be asked. */
+  /** How long one execution server is waited on before it may be given up on. */
   readonly rpcAttemptTimeoutMs: number
 }
 
@@ -34,7 +34,7 @@ const SYNC_WAIT_MS = 8_000
 const MOUNT_TIMEOUT_MS = 45_000
 /** How long the first execution server is waited on before the next is asked too. */
 export const RPC_HEDGE_MS = 1_000
-/** How long one execution server is waited on, headers and body, before it is given up on in favour of one not yet asked. */
+/** How long one execution server is waited on, headers and body, before it may be given up on (`light-client/rpc-failover.ts` says when). */
 export const RPC_ATTEMPT_TIMEOUT_MS = 10_000
 /** How long the endpoints are left alone between a pass that found no usable answer and the one more pass that follows it: a load-balanced server may answer the same request from another backend, and a rate limit has a moment to ease. The same on every route, since it waits for no network. */
 export const RPC_AGAIN_MS = 300
