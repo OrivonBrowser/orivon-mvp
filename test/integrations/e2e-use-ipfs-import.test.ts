@@ -4,7 +4,7 @@
 // is told `unavailable` by a node that does not advertise the import. The fixture advertises add, pin and car; a public gateway fixture
 // beside it must never be asked.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs-import.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs-import.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
 import * as raw from 'multiformats/codecs/raw'

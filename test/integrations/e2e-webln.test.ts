@@ -6,7 +6,7 @@
 // page whose files an unprotected mount served (a `.eth` name loaded through its `content.http` record) the sheet wears the Unprotected mark and
 // takes two presses.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-webln.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-webln.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { PRIVATE_WORDS } from '../../src/main/wallet/bitcoin-link-plan.js'

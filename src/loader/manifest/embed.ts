@@ -8,7 +8,7 @@ import type { EmbedCapability } from '../../contracts/index.js'
 import { embedOriginRejection } from '../../broker/policy/embed-origin.js'
 import { describeValue, extraKey, isRecord, optionalStringArray, reject } from './manifest.js'
 
-/** The parity guard (scripts/check-manifest-parity.mjs) reads this list against the contract's `EmbedCapability`. */
+/** The parity guard (scripts/guards/manifest-parity.mjs) reads this list against the contract's `EmbedCapability`. */
 const EMBED_CAPABILITY_KEYS = ['origins']
 const MAX_PATTERNS = 256
 

@@ -4,7 +4,7 @@
 // to leave out, a clean folder passes with no sheet, and a caller that does not keep the content id is never scanned. The sheet is the browser's
 // own panel; the scan's counts reach the report and its log lines carry no path, content id or match.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-scan.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-scan.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { jpegOf, tiffOf, FAKE_SECRETS } from '../../src/main/publish-scan/tests/fixtures.test-helpers.js'

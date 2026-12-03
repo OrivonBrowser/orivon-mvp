@@ -5,7 +5,7 @@
 // one). Gated on the same compiled-in flag as the developer grant
 // (../dev/dev-grant.ts), so an ordinary build carries neither: an env var
 // alone does nothing there, since the code that reads it does not exist in
-// the bundle. scripts/check-dev-grant-absent.mjs proves that by looking for
+// the bundle. scripts/guards/dev-grant-absent.mjs proves that by looking for
 // __orivonDevStoreTestSeam in the output.
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined

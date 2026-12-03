@@ -2,15 +2,15 @@
 // with the folder's words and runs the standard's tests through the node, the card shows the bundle hash and provider id the SDK prints, the row wears `Unpacked` and the folder, Reload
 // moves a code-only change with no question and asks the update question when a declaration widens, a folder with nothing to load says why, Copy log puts what a developer needs on the
 // clipboard, Remove undoes the install and the switch off hides it all. A folder whose first add is refused has a card that says why, with Copy log and Remove, and a Report this problem
-// that opens the report page at the refusal. The folder is a copy of the page-hosted node's site of test/apps/integrations/eth-node-page/, made fresh in a temporary directory.
+// that opens the report page at the refusal. The folder is a copy of the page-hosted node's site of test/apps/integrations/node-pages/eth/, made fresh in a temporary directory.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-integration.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-integration.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Locator, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
-import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
+import { NODE_ADDRESSES } from '../apps/integrations/node-pages/eth-site.mjs'
 import { runPhase } from '../support/e2e-helpers.js'
 import { chooseCode, openPlace, pressArmed, rowNamed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'

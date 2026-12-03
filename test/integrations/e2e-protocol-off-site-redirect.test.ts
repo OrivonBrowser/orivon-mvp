@@ -2,7 +2,7 @@
 // the real shell. The request the browser follows to that address is any website's: it carries nothing the shell stamped on the request to the
 // served host (the top-level page's origin, the person's choices for the site, a scope), because the row's own server would read it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-off-site-redirect.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-off-site-redirect.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import type { IncomingHttpHeaders } from 'node:http'
 import { createServer } from 'node:https'

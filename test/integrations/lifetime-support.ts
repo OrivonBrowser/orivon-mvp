@@ -1,4 +1,4 @@
-// What the lifetime specs share: two sites that each offer one hosted integration (the page node of test/apps/integrations/eth-node-page/,
+// What the lifetime specs share: two sites that each offer one hosted integration (the page node of test/apps/integrations/node-pages/eth/,
 // with or without Background execution, and the seal probe), a launch that installs them through the test build's seam, and the reads
 // of what the lifetime manager says. A host is started by nothing at launch unless its integration runs in the background.
 import type { ElectronApplication, Page } from 'playwright'
@@ -11,7 +11,7 @@ import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-su
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
+import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 import { sealProbeSiteFiles } from '../apps/integrations/seal-probe/site.mjs'
 import { seam } from './channel-support.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'

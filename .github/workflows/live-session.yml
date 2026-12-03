@@ -26,8 +26,8 @@ on:
       - scripts/ci/live-host.mjs
       - scripts/ci/live-session.mjs
       - scripts/ci/cross-os.mjs
-      - scripts/cli.mjs
-      - scripts/run-headless.mjs
+      - scripts/lib/cli.mjs
+      - scripts/run/run-headless.mjs
       - test/support/launch-electron.mjs
       - test/support/smoke-helpers.mjs
 
@@ -94,7 +94,7 @@ jobs:
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
 
       - name: Build with the developer-only hooks Playwright drives
-        run: node scripts/build-e2e.mjs
+        run: node scripts/build/build-e2e.mjs
 
       - name: Fetch the pinned cloudflared
         run: |
@@ -116,7 +116,7 @@ jobs:
       - name: Start the session
         run: |
           mkdir -p live
-          nohup node scripts/run-headless.mjs node scripts/ci/live-host.mjs serve --hash "$TOKEN_SHA256" \
+          nohup node scripts/run/run-headless.mjs node scripts/ci/live-host.mjs serve --hash "$TOKEN_SHA256" \
             --cloudflared "$CLOUDFLARED" --out live --minutes "$MINUTES" < /dev/null > live/host.log 2>&1 &
           for _ in $(seq 1 150); do
             if [ -f live/url ]; then echo "tunnel up"; exit 0; fi

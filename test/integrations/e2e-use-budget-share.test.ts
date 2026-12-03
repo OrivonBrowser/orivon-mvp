@@ -6,7 +6,7 @@
 // the words of a spent day, another site is still answered, the relay's own ask answers until the total is spent, and the total refuses every site once it is.
 // With the limit taken off, the same sites are still held to their share, and neither the total nor the relay's own ask is ever refused.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-share.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-share.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { DEFAULT_DAILY_BUDGET } from '../../src/broker/grants/code-grant-storage.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

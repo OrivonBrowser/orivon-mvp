@@ -9,13 +9,13 @@
 //   - not here: the level a page shows, the note that caps it and the hold, which a Web3 Score provider's verdict on each integration
 //     decides the same way (e2e-web3-protocol-trust.test.ts runs them through each row).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol-parity.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol-parity.test.ts
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { builtinWeb3Bundle } from '../../scripts/builtin-web3-bundle.js'
+import { builtinWeb3Bundle } from '../../scripts/build/bundles/builtin-web3-bundle.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { WEB3_DECLARATION, web3Manifest } from '../../src/builtin-web3/declaration.js'
+import { WEB3_DECLARATION, web3Manifest } from '../../src/packages/web3/integration/declaration.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { EMPTY_ADDRESS, MANUAL_SITE, RESOURCE_SITE } from '../support/devnets/web3-sites.js'
 import { startEthStorageServer } from '../support/ethstorage-server.js'

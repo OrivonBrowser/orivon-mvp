@@ -166,9 +166,3 @@ per-tab state in `../shell/tabs.ts`).
 (`favicon-fetch.ts` holds the provisional numbers), because a page can name any number of icon URLs.
 It stores only an icon its capture kept, never one that landed after the tab moved to another
 origin or a newer icon set.
-
-**[`eth-gateway.ts`](eth-gateway.ts) leaves a gateway address alone when it is not a plain name.** The gateway's own `www` and `dns`
-hosts, a bare `eth.limo`, an address with an explicit port, a trailing-dot host, an `xn--` label (the verifier refuses
-internationalised names) and anything `dnsName` refuses have no `.eth` address to map to, so the address stays as it is, in a tab or inside a page. Only
-`eth.limo` and `eth.link` are known gateways; another is one more entry in `ETH_GATEWAY_SUFFIXES` when a need names it.
-The result's host ends in `.eth`, so it is never a gateway address again and a redirect cannot loop.

@@ -5,7 +5,7 @@
 //   - switching it off says the names open nowhere and takes the group off the engine path of the name router; switching it on gives it back;
 //   - Forget removes the group, the record and the file the profile keeps, and the group does not come back when the browser starts again.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-found-domains-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-found-domains-page.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

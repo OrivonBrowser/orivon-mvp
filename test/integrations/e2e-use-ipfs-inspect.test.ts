@@ -8,7 +8,7 @@
 // nothing kept: the node is asked for nothing, the site's pins are as they were, and a CAR with a block that is not what its content id says,
 // a block missing, a block nobody links to or two roots is refused before anything runs.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs-inspect.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs-inspect.test.ts
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, expect, it } from 'vitest'

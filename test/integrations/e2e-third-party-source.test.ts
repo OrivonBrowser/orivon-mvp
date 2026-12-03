@@ -9,7 +9,7 @@
 //   - every read of a site is filed under one key of its profile space, a key another site does not share and from which
 //     neither the site's name nor its origin can be read.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-source.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-source.test.ts
 import { createHash } from 'node:crypto'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'

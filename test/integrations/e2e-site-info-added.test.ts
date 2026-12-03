@@ -5,7 +5,7 @@
 // manifest wrote and, on a line of its own, the declaration the person accepted. A popover opened once more still reads Added, as the
 // row comes from what the browser holds and not from the press. The site is the fixture of test/apps/integrations/score-site/.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-info-added.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-info-added.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'

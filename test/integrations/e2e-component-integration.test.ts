@@ -6,7 +6,7 @@
 // edited by hand to name sockets is refused at install and leaves nothing behind. The functions are exercised by the test build's
 // seam in the host document's own world; a page of the site asks for CALC_0_1 with `orivon.use`, over the router and the host's channel, and a host that was stopped is started by the next ask. The component's own call of a code the integration declares lands on a real provider and the component fails an answer that is not a text; a component of a type that holds no keys is answered with a text by a page of its own site and returns that text.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-integration.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-integration.test.ts
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

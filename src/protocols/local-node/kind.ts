@@ -52,7 +52,7 @@ export interface NodeKind extends NodeIdentity {
   watchReadiness: (deps: ReadinessDeps) => Readiness
   /**
    * The imports of the component's world beyond WASI 0.2, by interface name (`orivon:node/chain`), given what the host can ask of the
-   * browser. A function of them that answers later is listed in `../../shim/wasi-p2/jco-output.ts`, so the output must lower it
+   * browser. A function of them that answers later is listed in `wasi-p2/jco-output.ts` of `@orivon/shim`, so the output must lower it
    * asynchronously. Absent: the component is given the WASI host alone.
    */
   imports?: (asks: BrowserAsks) => Record<string, Record<string, unknown>>

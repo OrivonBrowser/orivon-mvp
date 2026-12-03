@@ -7,7 +7,7 @@
 // how many sites and integrations the switch stopped. The score a site reads with `orivon.trust` is the same standard's function: while Web3 Score is off a site that holds
 // `trust.score` is refused with the same words, and a site that holds nothing is denied as it always is.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-standard-off-refused.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-standard-off-refused.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { nodeCodeGrantStorage } from '../../src/broker/grants/node-code-grant-storage.js'
@@ -78,7 +78,7 @@ async function switchStandardInPlace (state: 'on' | 'off', id = ROW): Promise<vo
     const hook = (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean, switchOn: (id: string, key: string) => boolean } }).__orivonDevIntegrations
     return request.state === 'off' ? hook?.switchOff(request.id, 'standard') : hook?.switchOn(request.id, 'standard')
   }, { id, state })
-  expect(done, 'run this against the e2e build (node scripts/build-e2e.mjs)').toBe(true)
+  expect(done, 'run this against the e2e build (node scripts/build/build-e2e.mjs)').toBe(true)
 }
 
 /** What a call of the handle the page took earlier came to: the code and the words of the error it rejected with, or `ok`. */

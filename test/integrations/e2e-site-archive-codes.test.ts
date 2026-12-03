@@ -3,7 +3,7 @@
 // prompt. A code this browser does not describe is named without a switch, Not now gives nothing back, and Give remembers
 // exactly the rows left on, so the site's page then gets its handle with no question.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-archive-codes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-archive-codes.test.ts
 import AdmZip from 'adm-zip'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

@@ -18,7 +18,7 @@ import { nodeCodeGrantStorage } from '../../broker/grants/node-code-grant-storag
 import { originHash } from '../../broker/grants/origin-hash.js'
 import { allowedInPrivateWindows, groupOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { holdsListGrant } from '../dashboard/list-grant.js'
+import { holdsListGrant } from '../newtab/list-grant.js'
 import { hostPartition } from '../integration-host/host-partition.js'
 import { bundleFolder } from '../integrations/bundle-folder.js'
 import { serializeInstalled } from '../integrations/entry-codec.js'

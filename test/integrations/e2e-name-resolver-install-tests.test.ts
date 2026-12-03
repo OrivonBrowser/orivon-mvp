@@ -3,7 +3,7 @@
 // says to refuse is added with the tests it passed in its record; one whose page answers a change the standard calls invalid is refused
 // with the count of the tests it failed, nothing asked, nothing kept.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-install-tests.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-install-tests.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'

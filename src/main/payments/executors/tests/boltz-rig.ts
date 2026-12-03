@@ -7,7 +7,7 @@ import { BITCOIN, createBoltzFacilitator, LIGHTNING } from '../../../../payments
 import type { BoltzSwapRecord, FreshRefund } from '../../../../payments/facilitators/boltz.js'
 import type { KeptSwap } from '../../swap-store.js'
 import { HASH, PREIMAGE, recordOf } from '../../../../payments/facilitators/tests/swap-builder.js'
-import { validInvoice } from '../../../../payments/lightning/tests/invoice-builder.js'
+import { validInvoice } from '../../../../payments/tests/invoice-builder.js'
 import { decodeAddress, encodeAddress } from '../../../../wallet/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../../wallet/btc/btc-signed.js'
 import { readPsbt, viewOutputs } from '../../../../wallet/btc/psbt-inspect.js'

@@ -108,7 +108,7 @@ clean answer that recovers it means nobody has to do anything.
 - A failing integration in an exclusive group can leave a code with no provider: the call ends `unavailable`, and the Health view
   lists the code as needing setup.
 - A test build can shorten the ten idle minutes (`ORIVON_TEST_INTEGRATION_IDLE_MS`); an ordinary build has no such switch, and
-  `scripts/check-dev-grant-absent.mjs` proves it.
+  `scripts/guards/dev-grant-absent.mjs` proves it.
 
 ## Reversibility
 

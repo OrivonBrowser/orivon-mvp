@@ -2,7 +2,7 @@
 // `__orivonDevUpdateCheckNow` runs one scheduled look even though every test launch forces the checks off
 // (`ORIVON_UPDATE_CHECK=off`), so an e2e can prove what the person is shown without reaching GitHub. Gated on the
 // compiled-in flag the developer grant uses (../dev/dev-grant.ts), so an ordinary build carries none of it:
-// scripts/check-dev-grant-absent.mjs looks for the names below in the output.
+// scripts/guards/dev-grant-absent.mjs looks for the names below in the output.
 import { releaseUrl } from './release-url.js'
 import type { FetchLatestRelease } from './update-check.js'
 

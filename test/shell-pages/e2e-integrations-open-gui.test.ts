@@ -3,7 +3,7 @@
 // is the guard of an internal page's own navigation, not the page's script. And the wheel over the shelf of packages: a vertical turn moves the shelf sideways and
 // the page not at all, while the same turn elsewhere on the page scrolls it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-open-gui.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-open-gui.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { openIntegrations } from '../support/integrations-page-support.js'

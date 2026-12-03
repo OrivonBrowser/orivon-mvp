@@ -5,7 +5,7 @@
 // page that answers, a call already open on a handle the scribe kept is refused too, and the group that reads still answers. Turning it on
 // again gives the scribe the function on its next call, with no restart.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-entry-use-groups.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-entry-use-groups.test.ts
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from 'playwright'

@@ -11,7 +11,7 @@
 //   ORIVON_SDK_ROOT         a checkout of the SDK: the spec runs its `hash` again after each edit, through `node <root>/packages/sdk/src/cli.ts hash` in the project folder
 // The spec refuses to run with the folder and the file but no SDK checkout, and it changes the folder: it edits `<site>/names.js` and the manifest in place.
 //
-//   node scripts/build-e2e.mjs && ORIVON_UNPACKED_FOLDER=<project> ORIVON_UNPACKED_EXPECT=<expect.json> ORIVON_SDK_ROOT=<sdk> node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-sdk-folder.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_UNPACKED_FOLDER=<project> ORIVON_UNPACKED_EXPECT=<expect.json> ORIVON_SDK_ROOT=<sdk> node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-sdk-folder.test.ts
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,7 +19,7 @@ import { pathToFileURL } from 'node:url'
 import { afterAll, expect, it } from 'vitest'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { UNPACKED_SOURCE_FACT } from '../../src/main/integrations/unpacked-words.js'
+import { UNPACKED_SOURCE_FACT } from '../../src/main/unpacked/unpacked-words.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { openPlace, pressArmed, rowNamed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'

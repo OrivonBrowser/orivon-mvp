@@ -1,6 +1,6 @@
 // The bundler's WebAssembly module, as the build worker carries it: gzipped and written as base64 inside the worker's own script, because a script that
 // names no `fetch` has no way to read a file beside it. It is unpacked and hashed before it is compiled, and a module whose bytes are not the pinned ones is never run.
-import type { LibraryRef } from '../../libraries/library-ref.js'
+import type { LibraryRef } from '../../integrations/library-ref.js'
 import { sha256Hex } from './verify.js'
 
 /**

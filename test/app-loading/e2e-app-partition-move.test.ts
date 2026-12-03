@@ -5,14 +5,14 @@
 // opens, and the app must read everything back from it.
 //
 // The page is served from the loader's cache, so the e2e build is required:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-app-partition-move.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-app-partition-move.test.ts
 import { readFile, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { originHash, partitionFor } from '../../src/broker/grants/origin-hash.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { launchShell, QA_TEST_TIMEOUT_MS, visit, visitAfterRelaunch } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { serveApp } from '../node-runtime/pinned-app.js'
 import { copyStateOf, offlineCopyFiles, offlineCopyManifest } from './offline-copy-app.js'
@@ -84,7 +84,7 @@ it('[app:app-storage-survives-an-update] an installed app finds its stored data 
       return worker.scope
     }, { partition: partitionFor(ORIGIN), origin: ORIGIN })
     expect(scope, 'the worker the first launch installed is found in the moved folder').toBe(`${ORIGIN}/`)
-    const again = await visit(second.app, second.chrome, `${ORIGIN}/`)
+    const again = await visitAfterRelaunch(second.app, second.chrome, `${ORIGIN}/`)
     const read = await again.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const open = indexedDB.open('kept', 1)

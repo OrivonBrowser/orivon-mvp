@@ -6,7 +6,7 @@
 //
 // Fixtures: test/apps/extensions/all-sites/ (all sites, one standard code) and site-list/ (three named sites, no code).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-install-colours.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-install-colours.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
@@ -49,7 +49,7 @@ async function launched (options: { env?: Record<string, string>, reuseProfile?:
 function installFolder (app: ElectronApplication, fixture: string): Promise<Outcome> {
   return app.evaluate(async (_electron, dir: string) => {
     const hook = (globalThis as unknown as { __orivonDevExtensionsInstall?: { installFromFolder: (dir: string) => Promise<Outcome> } }).__orivonDevExtensionsInstall
-    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build-e2e.mjs')
+    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build/build-e2e.mjs')
     return await hook.installFromFolder(dir)
   }, join(FIXTURES_DIR, fixture))
 }

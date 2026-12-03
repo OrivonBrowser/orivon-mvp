@@ -8,7 +8,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { ADDRESS_NAMES_CODE, NAMES_CODES } from '../../protocols/verifier-host/protocol.js'
 import type { NamesCode } from '../../protocols/verifier-host/protocol.js'
 import { BUILTIN_ROW_PROVIDERS } from '../standards/builtin-providers/builtin-connection.js'
-import { ENS_PROVIDER_ID } from '../standards/builtin-providers/names.js'
+import { HOST_NAME_PROVIDERS } from '../standards/builtin-providers/names.js'
 
 /** The highest names code the row provides, or undefined when it provides none. */
 export function codeOf (entry: IntegrationEntry): NamesCode | undefined {
@@ -22,6 +22,6 @@ export const providerOf = (entry: IntegrationEntry): string | undefined => entry
 /** Whether the row may answer a name with the address of a server: an installed resolver main can ask over the code that carries addresses. The host's own resolvers (Orivon's ENS) answer content only. */
 export function mayAnswerAddress (entry: IntegrationEntry): boolean {
   const provider = providerOf(entry)
-  if (provider === undefined || provider === ENS_PROVIDER_ID || parsePrincipal(provider)?.kind !== 'integration') return false
+  if (provider === undefined || HOST_NAME_PROVIDERS.has(provider) || parsePrincipal(provider)?.kind !== 'integration') return false
   return codeOf(entry) === ADDRESS_NAMES_CODE
 }

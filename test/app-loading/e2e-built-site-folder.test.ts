@@ -25,7 +25,7 @@
 //                             The spec first asks that address for the folder's manifest and entry page and fails unless both are the folder's own bytes.
 // The loopback origin must ask as in an ordinary run, so the launch sets `ORIVON_DEV_ORIGINS=0`. Nothing is written to either folder.
 //
-//   node scripts/build-e2e.mjs && ORIVON_BUILT_SITE=<dir> ORIVON_BUILT_SITE_RAW=<dir> ORIVON_BUILT_SITE_EXPECT=<file> node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-built-site-folder.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_BUILT_SITE=<dir> ORIVON_BUILT_SITE_RAW=<dir> ORIVON_BUILT_SITE_EXPECT=<file> node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-built-site-folder.test.ts
 import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
@@ -164,7 +164,7 @@ test(title, async () => {
     await phase('the same files installed', async (check) => {
       const installed = await installFolder(app, INSTALLED_ORIGIN, fitted)
       check(`(a) the folder's own bytes are pinned, ${INSTALLED_ORIGIN} is registered for serving and its capabilities are granted (${JSON.stringify(installed)}; npm run test:e2e builds with ORIVON_ENABLE_DEV_GRANT=1)`, installed.pinned && installed.registered && installed.granted)
-      if (!installed.registered) throw new Error('dev hooks missing: run this against the e2e build (node scripts/build-e2e.mjs)')
+      if (!installed.registered) throw new Error('dev hooks missing: run this against the e2e build (node scripts/build/build-e2e.mjs)')
       const recorded = await recordedBundleHash(app, INSTALLED_ORIGIN)
       check(`(b) the bundle hash the browser recorded for the site is the one the build printed (recorded ${String(recorded)}, build ${expected.bundleHash})`, recorded === expected.bundleHash)
       await setPhase(app, 'installed')

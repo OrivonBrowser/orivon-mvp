@@ -2,7 +2,7 @@
 // the wallet sends on, a switch to it changes nothing and a switch to any other is refused, a batch of calls and the capabilities are for that chain, and a
 // listener hears chainChanged when the wallet moves to another network. The Account holds the published BIP-39 test phrase.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-chain.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-chain.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'

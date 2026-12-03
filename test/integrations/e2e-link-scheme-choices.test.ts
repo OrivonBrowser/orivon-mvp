@@ -6,7 +6,7 @@
 // which no script on PATH can stand in for, so there a clicked link is never sent to the system. A page's own `window.open`
 // reaches `shell.openExternal` on every system, replaced by a recorder, so the system's app is observed everywhere.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-choices.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-choices.test.ts
 import { rmSync } from 'node:fs'
 import { delimiter } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'

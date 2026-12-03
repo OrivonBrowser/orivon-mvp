@@ -1,4 +1,4 @@
-// A `.eth` name read through the Ethereum node a person installed and put first. The node is a page (test/apps/integrations/eth-node-page/)
+// A `.eth` name read through the Ethereum node a person installed and put first. The node is a page (test/apps/integrations/node-pages/eth/)
 // that follows an offchain lookup itself, as the standard has a node do. Orivon asks it for the newest block and then for the name's
 // records in one call told to follow nothing, which the name's resolver answers with a lookup, and then for each record in a call of
 // its own told to follow, so that no call needs more lookups than a node follows. The records come back unproven, and so:
@@ -8,7 +8,7 @@
 //   - the node is never asked for all the records with the lookup followed: that call would need more lookups than it follows.
 // The node's gateway is a table in the page, so no lookup is carried over a socket; the site and its name are the rig's.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ens-through-node.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ens-through-node.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
@@ -23,7 +23,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { pageValue, savedGrants, withDeclaredTree } from '../web3/first-visit-support.js'
 import { pressHeld, reaskSite, tracing } from '../web3/reask-support.js'
-import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
+import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 import { callTableFor, nodeQuestion, readNameLines } from './ens-through-node-support.js'
 import { seam } from './channel-support.js'
 

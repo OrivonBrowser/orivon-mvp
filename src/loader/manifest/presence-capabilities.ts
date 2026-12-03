@@ -6,7 +6,7 @@ import type { Capabilities, FetchCapability, SecretsCapability, TrustCapability 
 import { ownProperty } from '../../broker/policy/own-property.js'
 import { describeValue, extraKey, isAny, isRecord, reject } from './manifest.js'
 
-/** The parity guard (scripts/check-manifest-parity.mjs) reads these lists against the contract's interfaces. */
+/** The parity guard (scripts/guards/manifest-parity.mjs) reads these lists against the contract's interfaces. */
 const SECRETS_CAPABILITY_KEYS: string[] = []
 const TRUST_CAPABILITY_KEYS = ['score']
 const FETCH_CAPABILITY_KEYS: string[] = []

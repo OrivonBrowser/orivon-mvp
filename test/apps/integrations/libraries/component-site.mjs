@@ -4,9 +4,8 @@
 // jco's output beside it. Read from files/component/ (see BUILD.md for how the binaries are made), with the hashes the declarations
 // state worked out from the bytes, so they cannot drift from the files.
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/component/', import.meta.url))
 
@@ -20,18 +19,11 @@ export const LIBRARY_COMPONENT_STANDARD = 'standards/libhash-0-1.json'
 export const LIBRARY_GLUE_PATH = 'libs/lib-hash.p2/lib-hash.js'
 export const CONSUMER_GLUE_PATH = 'logic/consumer.p2/consumer.js'
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /** @returns {Record<string, Uint8Array>} path (no leading slash) -> bytes */
 export function libraryComponentFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), new Uint8Array(readFileSync(path))]))
+  return siteFiles(ROOT, { bytes: true })
 }
 
 /**

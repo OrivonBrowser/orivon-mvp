@@ -23,7 +23,7 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CONTENT_ROOT_HEADER, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, LOADED_UNDER_HEADER, NAVIGATION_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, errorPageHeaders, renderErrorPage } from './error-pages.js'
@@ -368,8 +368,11 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // The gatherer that reads the document says what it is doing on the page's step, and the bytes this server has sent are only said while it has said nothing.
     let gathererSpoke = false
     const gathererReport: StepReport | undefined = page === undefined ? undefined : (detail, fraction) => { gathererSpoke = true; page?.report(detail, fraction) }
+    // A read the shell is only keeping for later gives way, at the sources, to the reads a page waits on. No page's
+    // request is taken for one, whatever headers it sets.
+    const behind = req.headers[PRIORITY_HEADER] === PRIORITY_BACKGROUND && shell?.isOwnRead(req.headers) === true
     // The document's own read is the load's request: it is what a tunnel that has answered nothing yet is waited on for, when the mount sent none.
-    const open = async (range: GatherRange | undefined): Promise<GatheredFile> => await inLoad(loading, async () => await site.open(url.pathname, range, left.signal, gathererReport, url.search.slice(1)))
+    const open = async (range: GatherRange | undefined): Promise<GatheredFile> => await inLoad(loading, async () => await site.open(url.pathname, range, left.signal, gathererReport, url.search.slice(1), behind))
     file = await readWithRetries(async () => await open(undefined), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {

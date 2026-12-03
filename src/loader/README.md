@@ -15,11 +15,11 @@ prompt / reject).
 | [`reach/`](reach/) | The third-party reach path |
 | [`electron/`](electron/) | The Electron-specific machinery: `protocol.handle`, `net`, DNS |
 
-**What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/`](../libraries/) and [`src/broker/`](../broker/)
+**What it depends on.** [`src/contracts/`](../contracts/), [`src/integrations/`](../integrations/) (`library-ref.ts`) and [`src/broker/`](../broker/)
 (for storage and the grant ledger); `electron/` also reaches [`src/main/route/verifier-name-guard.ts`](../main/route/verifier-name-guard.ts)
 (whether the session's proxy would carry a name the verifier serves, before it is fetched).
 
-**What it must never import.** [`src/shim/`](../shim/).
+**What it must never import.** The Node shim, the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim).
 
 **Tied to Electron?** Partly ([`ARCHITECTURE.md`](../../ARCHITECTURE.md) section Where things live):
 the update decision is pure policy, fetching and serving the cache are Electron-specific
@@ -28,9 +28,11 @@ machinery, and only `electron/` imports `electron`.
 **Owner stream.** `loader`, build step 4.
 
 **Never probe automatically.** An unsolicited request to every origin visited is an attributable
-*"this visitor runs Orivon"* signal. The one discovery trigger is a `<link
+*"this visitor runs Orivon"* signal. On a plain `https` site the one discovery trigger is a `<link
 rel="orivon-manifest">` hint in HTML already delivered, and the well-known path is fetched
-**only after** seeing it (`capability-api.md` section How a URL becomes an app).
+**only after** seeing it. An address the verifier serves has its manifest read on the first visit
+instead, through the verifier, as content its name proves (`ADR-0074`; `capability-api.md` section
+How a URL becomes an app).
 
 **The update decision is where a silent failure is a security failure.** Its failure mode is "no
 prompt appeared", which no manual checklist catches, and the capability at stake is
@@ -57,7 +59,7 @@ Topics cited elsewhere as this page's Design notes live with the folder that own
 |---|---|
 | A bundle streams to staging and is hashed from there, never whole in memory | [`ADR-0009`](../../docs/decisions/ADR-0009-the-bundle-hash-is-an-app-s-content-identity.md)'s streaming amendment, `fetch/asset.ts`, `leaf-hash.ts` |
 | Why each fetch stages into an area of its own, and which paths run at once | The paragraph below, `cache/node-staging.ts` |
-| Serving streams from disk; the whole-tree re-verification cost; what the served CSP admits | [`serve/`](serve/README.md) |
+| Serving streams from disk; when the pinned tree is verified; what the served CSP admits | [`serve/`](serve/README.md) |
 | The asset list read off the manifest, and `fetchBundle`'s checks unreachable on purpose | [`fetch/`](fetch/README.md) |
 | The third-party reach path, A199's cancellation, A200's allowance | [`reach/`](reach/README.md) |
 | Restoring at startup, a pin that fails verification, CSP read per request | [`electron/`](electron/README.md) |

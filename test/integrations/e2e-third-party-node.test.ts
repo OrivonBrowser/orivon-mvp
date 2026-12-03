@@ -2,11 +2,11 @@
 // own host over the files it pinned, runs the tests of its code through that host before it asks, tells the person what passed and
 // the integration level of the content, and adds nothing when the node fails a test. An added node is a row among the providers of its
 // code and answers a site's call once it is first in the person's order. The install is the real one, driven through the test hook,
-// and the question is answered in the panel. The sites are the fixtures of test/apps/integrations/eth-node-page/ and
-// test/apps/integrations/bad-eth-node-page/. A node of Ethereum offered from a `.eth` name is turned away before anyone is asked: its
+// and the question is answered in the panel. The sites are the fixtures of test/apps/integrations/node-pages/eth/ and
+// test/apps/integrations/node-pages/bad-eth/. A node of Ethereum offered from a `.eth` name is turned away before anyone is asked: its
 // page could not load before a node had read its name.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-node.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-node.test.ts
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
@@ -27,8 +27,8 @@ import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { openSite, runCode } from './code-support.js'
 import { bundleDirectory, outcome, rowIds, seam, siteGrants, startInstall } from './install-seam-support.js'
-import { NODE_ADDRESSES, ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
-import { badEthNodePageSiteFiles } from '../apps/integrations/bad-eth-node-page/site.mjs'
+import { NODE_ADDRESSES, ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
+import { badEthNodePageSiteFiles } from '../apps/integrations/node-pages/bad-eth-site.mjs'
 
 const CYCLE = 'cyclenode.eth'
 const CYCLE_ORIGIN = `https://${CYCLE}`

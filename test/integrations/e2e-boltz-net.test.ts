@@ -4,7 +4,7 @@
 // formed never leaves this computer, a refused swap is `invalid` and a service that is down is `unavailable` for a read and a
 // `timeout` for the making of a swap (it may have been made). A site cannot ask for the code: it is the browser's own.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-boltz-net.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-boltz-net.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'

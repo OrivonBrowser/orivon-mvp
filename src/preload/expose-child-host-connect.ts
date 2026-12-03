@@ -13,14 +13,14 @@
 // hands a page a socket without ever handing it a `MessagePortMain`
 // (surface/main-world-socket.ts, ports/README.md's rule). The page's own
 // half of this, and what it does with these closures, is
-// `../shim/child-process/host-client.ts`.
+// `@orivon/shim/child-process/host-client.ts`.
 //
 // Installed under a REGISTERED SYMBOL on the main world's `window`, never a
 // new STRING global: a string name would need `check:page-globals`'s
 // ORIVON_OWN_GLOBALS allowlist grown for a single internal channel, exactly
 // the guard `window.orivon` itself already carries a purpose-built exemption
 // for (ADR-0021). A symbol was never a platform global to begin with, so
-// check-page-globals.mjs's own `SYMBOL_ARGUMENTS` case reads it as
+// guards/page-globals.mjs's own `SYMBOL_ARGUMENTS` case reads it as
 // categorically outside that guard's concern, locked or not.
 
 import { contextBridge, ipcRenderer } from 'electron'
@@ -31,13 +31,13 @@ const APP_TAB_FLAG = '--orivon-app-tab'
 
 /**
  * The registered-symbol key: BOTH this file's own `installChildrenBridge`
- * below (main-world install) and `../shim/child-process/host-client.ts`
+ * below (main-world install) and `@orivon/shim/child-process/host-client.ts`
  * (main-world read) call `Symbol.for('orivon:children')` with this exact
  * string -- `Symbol.for` returns the SAME symbol for the same string in one
  * realm's global registry, so the two sides need no shared module binding
  * (impossible here anyway: `installChildrenBridge` is serialised and
  * re-evaluated fresh in the main world, so it cannot import one, and
- * `check-page-globals.mjs`'s own `SYMBOL_ARGUMENTS` case only reads a
+ * `guards/page-globals.mjs`'s own `SYMBOL_ARGUMENTS` case only reads a
  * literal `Symbol.for('...')` at the call site, never a constant). A test
  * importing this file checks its own literal against this one, so the two
  * can never drift silently.
@@ -47,7 +47,7 @@ export const CHILDREN_BRIDGE_KEY = 'orivon:children'
 /**
  * What the main world gets instead of a raw port. A message this carries is
  * always plain data (`unknown` here on purpose -- this file must never
- * import `src/shim/`, the one dependency direction `src/preload/README.md`
+ * import `@orivon/shim/`, the one dependency direction `src/preload/README.md`
  * forbids; the shim casts these back to its own `ToHostChild`/`FromHostChild`
  * wire types on its own side of the boundary).
  */
@@ -136,7 +136,7 @@ export function buildChildrenBridge (): ChildrenPageBridge {
       local.onmessage = (event: MessageEvent) => { onMessage(event.data) }
       // The host closes ITS end once the child is truly over (shim finding
       // 16); a host crash closes every per-child port it held the same way
-      // (measured, ../shim/worker/host.ts's own header) -- either way,
+      // (measured, @orivon/shim/worker/host.ts's own header) -- either way,
       // 'close' here is this child's own end of the story, always.
       local.addEventListener('close', () => { children.delete(childId) })
       local.start()
@@ -213,7 +213,7 @@ export function exposeChildHostConnect (): void {
   if (!process.argv.includes(APP_TAB_FLAG)) return
   // ADR-0046 simply does not apply on a page with no main-world execution
   // hook: every child this page's own code starts runs locally
-  // (`../shim/child-process/host-client.ts`'s own structural check --
+  // (`@orivon/shim/child-process/host-client.ts`'s own structural check --
   // `window[Symbol.for('orivon:children')]` never exists).
   if (typeof contextBridge.executeInMainWorld !== 'function') return
 

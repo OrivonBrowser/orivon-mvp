@@ -1,23 +1,15 @@
 // The files of a site that offers one Address list, `Test addresses`, that describes itself as the change addresses of the first Ethereum
 // account (`files/list.js`), and its declaration. `behaviour` is how the list starts (see `window.listDefaults`): the template it names.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
 export const TEST_LIST = Object.freeze({ id: 'addresses', name: 'Test addresses', codes: ['ETH_0_1'], template: "m/44'/60'/0'/1/{i}" })
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 /** @returns {Record<string, string>} path (no leading slash) -> content */
 export function testListFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  return siteFiles(ROOT)
 }
 
 /** The declaration of the list. @param {{ id?: string, name?: string, codes?: string[] }} [options] */

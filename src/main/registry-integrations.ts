@@ -1,8 +1,8 @@
 // The integrations' published services: the ten fields of `SubsystemContext` that the integrations, standards and catalogue subsystems fill. Split from registry.ts, which lists the rest. Tied to Electron through the context it extends; imports nothing from electron at runtime.
 import type { SubsystemContext } from './registry.js'
 import type { StandardsService } from './standards/standards-service.js'
-import type { DashboardService } from './dashboard/dashboard-service.js'
-import type { NewTabWidgets } from './dashboard/newtab-widgets.js'
+import type { DashboardService } from './newtab/dashboard-service.js'
+import type { NewTabWidgets } from './newtab/newtab-widgets.js'
 import type { BuiltinHealth } from './integrations/builtin-health.js'
 import type { IntegrationHost } from './integration-host/integration-host-subsystem.js'
 import type { CatalogueService } from './integrations/catalogue-service.js'
@@ -42,9 +42,9 @@ export interface IntegrationsContext {
    * as a row with nothing to report.
    */
   readonly integrationHealth: BuiltinHealth | undefined
-  /** What a fresh tab opens: Orivon's new tab or the dashboard the person chose (`./dashboard/`). Published by `dashboardSubsystem`; a reader treats `undefined` as Orivon's new tab. */
+  /** What a fresh tab opens: Orivon's new tab or the dashboard the person chose (`./newtab/`). Published by `dashboardSubsystem`; a reader treats `undefined` as Orivon's new tab. */
   readonly dashboard: DashboardService | undefined
-  /** What Orivon's own new tab asks about the widgets the person added (`./dashboard/newtab-widgets.ts`). Published by the shell installer for widgets once the window registry exists; a reader treats `undefined` as no widgets. */
+  /** What Orivon's own new tab asks about the widgets the person added (`./newtab/newtab-widgets.ts`). Published by the shell installer for widgets once the window registry exists; a reader treats `undefined` as no widgets. */
   readonly newTabWidgets: NewTabWidgets | undefined
   /**
    * The integrations a site runs for itself alone, with no install (`./integrations/on-the-fly.ts`): what the sheet offers, what the person chose,

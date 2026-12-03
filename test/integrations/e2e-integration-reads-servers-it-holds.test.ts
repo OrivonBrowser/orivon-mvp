@@ -6,7 +6,7 @@
 //   - with the second turned off again, the list is the first alone;
 //   - the list and the net object it sits on are frozen.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-reads-servers-it-holds.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-reads-servers-it-holds.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'

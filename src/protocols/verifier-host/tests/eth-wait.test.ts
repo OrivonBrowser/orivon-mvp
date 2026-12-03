@@ -79,7 +79,7 @@ describe('the wait on Ethereum a resolution reports', () => {
 describe('a fixture name that carries delayMs', () => {
   it('waits that long with the wait on Ethereum reported meanwhile, and answers after', async () => {
     const { sent, post } = posts()
-    const resolver = createFixtureResolver({ 'slow.eth': { contenthash: `ipfs://${CID}`, delayMs: '40' } }, post)
+    const resolver = createFixtureResolver({ 'slow.eth': { contenthash: `ipfs://${CID}`, delayMs: '40' } }, '.eth', post)
     const pending = resolver.resolve('slow.eth')
     expect(states(sent)).toEqual(['start ETH_NET_0_1_READONLY load of slow.eth'])
     const started = Date.now()
@@ -91,7 +91,7 @@ describe('a fixture name that carries delayMs', () => {
 
   it('ends the wait when the load is cancelled', async () => {
     const { sent, post } = posts()
-    const resolver = createFixtureResolver({ 'slow.eth': { contenthash: `ipfs://${CID}`, delayMs: '30000' } }, post)
+    const resolver = createFixtureResolver({ 'slow.eth': { contenthash: `ipfs://${CID}`, delayMs: '30000' } }, '.eth', post)
     const cancel = new AbortController()
     const pending = resolver.resolve('slow.eth', cancel.signal)
     cancel.abort(new Error('closed'))
@@ -101,7 +101,7 @@ describe('a fixture name that carries delayMs', () => {
 
   it('reports nothing for a fixture name without a delay', async () => {
     const { sent, post } = posts()
-    await createFixtureResolver({ 'fast.eth': `ipfs://${CID}` }, post).resolve('fast.eth')
+    await createFixtureResolver({ 'fast.eth': `ipfs://${CID}` }, '.eth', post).resolve('fast.eth')
     expect(sent).toEqual([])
   })
 

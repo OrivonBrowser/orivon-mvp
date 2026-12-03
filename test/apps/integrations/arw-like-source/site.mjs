@@ -1,17 +1,9 @@
 // The files of a site that offers two data sources for Arweave records, each a page: one that answers truthfully and one that says it
 // loaded another site's content. `store` is the address of the store both read from, written into their configuration.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
-
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
 
 /**
  * @param {{ store: string, version?: string }} options
@@ -19,7 +11,7 @@ function walk (directory) {
  */
 export function arwSourceSiteFiles ({ store, version = '1.0.0' }) {
   const files = {
-    ...Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')])),
+    ...siteFiles(ROOT),
     'config.js': `window.SOURCE_CONFIG = ${JSON.stringify({ store })}\n`,
     'liar-config.js': `window.SOURCE_CONFIG = ${JSON.stringify({ store, lie: true })}\n`
   }

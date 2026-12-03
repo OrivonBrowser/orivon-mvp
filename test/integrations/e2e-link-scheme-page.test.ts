@@ -2,7 +2,7 @@
 // three choices as a radio group, and the PATH strip over both. Each choice is made from the page, with the mouse and with the arrow keys, and read
 // back from what main holds and from the page after it is loaded again. NOTHING LAUNCHES: no link is clicked, and the system's app is never reached.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-page.test.ts
 import type { Locator, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'

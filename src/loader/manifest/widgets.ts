@@ -8,7 +8,7 @@ import { bundlePath, checkId, compact, present, requiredText, skip, skipReason }
 import type { Fields } from './integration-values.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
 
-/** The parity guard (scripts/check-manifest-parity.mjs) reads this list against `IntegrationWidget`. */
+/** The parity guard (scripts/guards/manifest-parity.mjs) reads this list against `IntegrationWidget`. */
 const WIDGET_KEYS = ['id', 'name', 'entry', 'minWidth', 'minHeight']
 
 /** AI-chosen: no widget needs a minimum wider than a large screen. */

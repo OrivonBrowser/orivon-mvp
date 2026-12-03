@@ -3,7 +3,7 @@
 // and goes to the background behind a second site; the child is told to ask; the second site's tab shows no question until the app's
 // tab is brought forward, where the question names the app and the child is handed its handle once it is answered.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-child.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-child.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { fileURLToPath } from 'node:url'

@@ -6,7 +6,7 @@
 // extension is the package of test/apps/integrations/extension-carrier/ declared by the same site. They are added by the real
 // install, driven through the test hook, and answered in the panel.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-delete-site-integrations.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-delete-site-integrations.test.ts
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'

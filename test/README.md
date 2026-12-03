@@ -2,7 +2,8 @@
 
 **What lives here.** The end-to-end specs, one folder per area (the Layout table below), the shared harness
 in [`support/`](support/), and [`apps/`](apps/), the apps those specs serve. Unit tests are colocated
-(`src/**/*.test.ts`, `scripts/**/*.test.ts`) and do not belong here.
+(`src/**/*.test.ts`, `scripts/**/*.test.ts`) and do not belong here; the Node shim's own unit tests are in its
+repository ([`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim)), and `node-runtime/` proves the pinned version in a tab.
 
 **What it depends on.** `@playwright/test`, `electron`, and `pngjs` and `pixelmatch` for the visual helpers.
 
@@ -27,7 +28,7 @@ runs a real upstream app.
 | `capabilities/` | `orivon.*` grants enforced from a real page: net, fs, id, request routing, `web.embed`, web contexts, the permission gate |
 | `node-runtime/` | The Node shim in an app tab: child processes, native addons, WASI, sqlite, threads, `Buffer` |
 | `ported-apps/` | Real upstream apps running unchanged (the ones that need a ports checkout skip without it) |
-| `web3/` | `.eth` names, IPFS, Website level and Web3 Score |
+| `web3/` | `.eth` and `.og` names, IPFS, Website level and Web3 Score |
 | `extensions/` | Chrome extensions: loading, permissions, popups, the store, `webRequest`, uninstall |
 | `integrations/` | `orivon.use` from a real page and from its Workers: the question a site's first ask draws, what each answer records, the sheet that offers an Explore search for a code nothing provides, what a site holding only a code grant is served, where the question of an app's forked child is drawn (the app's own tab, never the site in front), what a Worker an extension starts there is handed, what Clear browsing data takes from a site that was let use a standard, what the handles of the official codes (IPFS, Swarm, Ethereum, Web3 Score) answer a page, with the shape check every call passes first, the preview tab of a folder a site kept (it shows the folder's files, has no `orivon` object and reaches nothing), the seal of an integration's host (every way a page can try to leave, measured against a loopback probe), a site's Delete and Export while an integration of it runs in the background, and a logic component installed from a site and run in its host's Worker (one call at a time, a call that will not yield stopped, a glue that names a socket refused), and a website that picked an installed tunnel integration (it and a `.eth` name arrive through the tunnel's own sockets and nowhere else, and go through the built-in tunnel when the integration is removed), the daily budget of a metered group, counted and refused by the browser and seen and set by the person in the question and in Settings, and `orivon.pay` from a real page (the click it needs, the one question for the site's right to ask, how a payment the person did not confirm ends), and the name front and a tunnel profile's front each asking the verifier host for a name's outcome on their own route (a `CONNECT` sent to each, the route the host walked, a resolver a tunnel cannot carry ending in a stop there), and the verifier host's own reads of a gateway and a DNS-over-HTTPS server that are named by a host a name resolver answers (from below Chromium by the computer's proxy, from above it by the name front, the computer's proxy hearing nothing of the name); and an integration loaded from a folder (`e2e-unpacked-integration.test.ts`: the Developer switch, the picker, the real question, the card of each folder, Reload on the update path with and without a wider request, Copy log, Remove, a folder with no manifest refused, the switch off), and, opt-in, a folder the SDK wrote (`e2e-unpacked-sdk-folder.test.ts`: a project `orivon-sdk init` made from its name-resolution template is loaded through the Developer switch and the Unpacked view; the question's `Checked` count, the card's `Bundle` line and the resolver's answer to a NAMES_0_3 lookup are read against what the SDK's `test` and `hash` printed, a code-only edit reloads with no question and a wider `uses` asks the update question after the SDK hashes each; it runs only with `ORIVON_UNPACKED_FOLDER` (the project), `ORIVON_UNPACKED_EXPECT` (a JSON file `{ bundleHash, testsPassed, entryId, declarationId }`) and `ORIVON_SDK_ROOT` (an SDK checkout) set, and is reported as skipped with the reason in its name otherwise); and, opt-in, what each kind of integration host costs in memory (`e2e-host-memory.test.ts`: the proportional set size of every process of the running browser read from /proc on Linux, grouped by Electron process type, for none to one past the live-host cap of page-hosted and component network nodes, for background nodes past the cap, and for the utility processes core runs beside the hosts, the IPFS node started offline among them; a measurement and not a check, written to `qa-artifacts/host-memory.json`; it runs only with `ORIVON_HOST_MEMORY=1` set, and is reported as skipped with the reason in its name otherwise) |
 | `tabs/` | The tab strip, groups, moves and drags, sleeping, crashes, split view, opening links |
@@ -75,7 +76,7 @@ against nothing.
 directly.** See [`.claude/skills/orivon-electron/SKILL.md`](../.claude/skills/orivon-electron/SKILL.md).
 
 On Linux, `launchElectron()` also refuses to start unless the command runs under
-`node scripts/run-headless.mjs` (every npm script that launches Electron does), because a launch
+`node scripts/run/run-headless.mjs` (every npm script that launches Electron does), because a launch
 outside it opens a real window on the desktop. Set `ORIVON_ALLOW_VISIBLE_WINDOW=1` for a run you
 mean to watch.
 
@@ -117,7 +118,7 @@ a site registered, tells it to run until it has parsed its script, and lets go. 
 `workerWatchNotes(app)` says what it did, for a spec that prints what a start did. `web3/e2e-eth-installed-worker-start.test.ts` and
 `web3/e2e-eth-app-update-worker.test.ts` ask on every driven launch they make. `support/undriven-shell.ts` starts the shell with no
 driver at all (the address on the command line, the main process's own inspector for reads), for a spec that must know what the
-browser does by itself; like a driven launch it is refused on a Linux desktop outside `scripts/run-headless.mjs`.
+browser does by itself; like a driven launch it is refused on a Linux desktop outside `scripts/run/run-headless.mjs`.
 `web3/e2e-eth-installed-worker-start.test.ts` starts an installed site both ways and counts the starts that show it.
 
 ## Failure evidence and visual QA
@@ -137,10 +138,8 @@ launcher made is accepted, so a spec still cannot reach the real profile.
 
 ## Known risk
 
-Spike gate 3 is **BLOCKED, not failed**: the app works, confirmed by a direct non-Playwright
-launch, but Playwright's `_electron` driver could not attach to that window, for a cause still
-unidentified ([`open-questions.md`](../docs/open-questions.md) C6). Build step 2's end-to-end
-test uses the same driver. **Check this early**, not the day the test is due.
+Where Playwright's `_electron` driver misbehaves with this shell; how a spec drives the shell through it is
+[`testing.md`](../docs/development/testing.md) section Playwright's `_electron` driver and this shell.
 
 On a macOS runner, Playwright 1.62 sometimes never attaches a page opened in a later tab: Electron has it loaded
 and on screen, and `app.windows()` does not list it, with or without window focus (measured in a live session). A
@@ -148,6 +147,19 @@ spec that looks such a page up through `findViewShowing` or `app.windows()` can 
 Read the failure's `views.json` and window composite before treating it as a product failure. A spec that does not
 need the page itself drives it from the main process, through `app.evaluate` (`webContents.executeJavaScript`,
 `sendInputEvent`, `debugger`): `visitWithoutPage` and `hoverWithoutPage` in `support/qa-helpers.ts` do that.
+
+In a profile started again after the one that installed an app with a service worker, the first navigation to the app's
+address sometimes keeps loading and never commits (about one launch in twelve on Linux, and on the Windows runner too),
+and the same address typed again commits in a fraction of a second. The app is not the cause, the test driver is: Playwright
+has Chromium hold every service worker it learns of at its first instruction (`Target.setAutoAttach` with
+`waitForDebuggerOnStart`) and lets it go with `Runtime.runIfWaitingForDebugger`. When that release does not come, the worker
+stays `starting` and the navigation it answers waits for it; a `Runtime.runIfWaitingForDebugger` from any other session let
+every one of seven held workers go at once. Why the release is lost is *provisional*: playwright-core 1.62 detaches a worker
+target it meets on a page's session with no such call, and a worker whose start loses that race stays held. The same relaunch
+started with no DevTools client on any page (a debugger on the main process only) committed in each of a hundred tries, so a
+person's Orivon is not exposed to it. A spec that relaunches such a profile and opens the app's address goes through
+`visitAfterRelaunch` in `support/qa-helpers.ts`, which lets the held workers go (`resumePausedWorkers`) when the tab has not
+reached the address in 1.5 s and says so in the spec's output.
 
 Reading `webContents.mainFrame` from the main process while a main-frame navigation is pending can crash Electron
 44 under load (a breakpoint in `electron.exe`, traced on a Windows runner). A spec that polls frames from

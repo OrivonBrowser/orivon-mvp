@@ -4,7 +4,7 @@
 // the page-hosted name resolver of test/apps/integrations/fixturens-resolver/, listed through the test build's own variable (ORIVON_TEST_PREINSTALLED_SITES).
 // The last case lists the sites the build itself carries (`list`), whatever they are.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-preinstalled-sites.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-preinstalled-sites.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'

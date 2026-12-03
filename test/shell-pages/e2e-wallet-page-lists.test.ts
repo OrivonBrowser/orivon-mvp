@@ -5,7 +5,7 @@
 // provider is a loopback server; the pages are loopback origins in developer mode; the Account holds the published BIP-39 test phrase,
 // so every address below is one a wallet vector knows.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-page-lists.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-page-lists.test.ts
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Server } from 'node:http'

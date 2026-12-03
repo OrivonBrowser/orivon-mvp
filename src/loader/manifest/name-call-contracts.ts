@@ -7,7 +7,7 @@ import { MAX_LIST, compact, present, skip } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
 
-/** The parity guard (scripts/check-manifest-parity.mjs) reads these lists against `contracts/integrations.ts`. */
+/** The parity guard (scripts/guards/manifest-parity.mjs) reads these lists against `contracts/integrations.ts`. */
 export const NAME_CALL_CONTRACT_KEYS = ['chainId', 'address', 'codeHash', 'implementation', 'namespace', 'functions']
 export const NAME_CALL_FUNCTION_KEYS = ['signature', 'shape', 'args', 'now', 'nameOf']
 export const NAME_CALL_READ_KEYS = ['signature', 'args', 'returns']

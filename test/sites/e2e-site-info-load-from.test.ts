@@ -9,7 +9,7 @@
 //   - a source that cannot load the site is named by the block as the one that failed first;
 //   - the footer link opens the load order in Integrations.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/sites/e2e-site-info-load-from.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/sites/e2e-site-info-load-from.test.ts
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'

@@ -32,8 +32,6 @@ apps/fixture/
   config.mjs                the two servers' host/ports, in one place with no side effects
   echo-server.mjs           starts the TCP echo server
   serve.mjs                 starts the static file server for this directory
-  manifest.test.ts          imports the real parseManifest() (src/loader/manifest/manifest.ts) and
-                             checks the manifest above against it -- see "Testing" below
 ```
 
 ## Running it standalone
@@ -50,7 +48,7 @@ are `apps/fixture/config.mjs`'s `HOST`/`ECHO_PORT`/`STATIC_PORT`; change them th
 hand-editing either script. **`.well-known/orivon.json`'s `capabilities.net.tcp.connect`
 pattern must keep matching `HOST:ECHO_PORT` exactly** if you do: it is a static JSON file and
 cannot import `config.mjs`, so the two can only be kept in sync by hand and by
-`manifest.test.ts`, which asserts they agree.
+`fixture-manifest.test.ts`, which asserts they agree.
 
 The manifest declares `127.0.0.1`, never `localhost`, as an **address literal**, deliberately.
 `src/broker/policy/connect-patterns.ts`'s `hostMatches` only authorises a *hostname* pattern
@@ -76,17 +74,9 @@ displays both strings side by side with a `match: true/false` line.
 
 ## Testing
 
-`manifest.test.ts` imports the real `parseManifest()` rather than re-implementing the manifest
-rules, and checks that the checked-in manifest is accepted, declares **exactly one**
+[`src/loader/manifest/tests/fixture-manifest.test.ts`](../../../src/loader/manifest/tests/fixture-manifest.test.ts),
+a unit test run by `npm test`, imports the real `parseManifest()` rather than re-implementing the
+manifest rules, and checks that the checked-in manifest is accepted, declares **exactly one**
 `net.connect` pattern equal to `config.mjs`'s `HOST:ECHO_PORT`, and nothing else (no `listen`,
 no `udp`, no `fs`, no `id`, no `protocols`), because the e2e out-of-manifest rejection test in
 `test/capabilities/e2e-capability-boundary.test.ts` depends on the manifest staying this narrow.
-
-**No runner picks it up.** `vitest.config.ts`'s `include` is `src/**/*.test.ts` and
-`scripts/**/*.test.ts`, and `test/vitest.e2e.config.ts` excludes `test/apps/**` so a pure
-validator check does not sit behind an Electron build. Selecting it needs a config whose
-`include` covers it: `vitest run <path>` does **not** bypass `include` (confirmed on vitest
-4.1.11 -- it reports "No test files found").
-
-**Provisional:** whether `test/apps/**/*.test.ts` should join `vitest.config.ts`'s `include`
-is undecided. Adding it there would settle it, and would run this file under `npm test`.

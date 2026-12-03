@@ -1,4 +1,4 @@
-// What the Unpacked view reads of main, with no DOM: the answers of `unpacked.list` and the commands, as `src/main/integrations/unpacked-commands.ts` makes them (a copy of the
+// What the Unpacked view reads of main, with no DOM: the answers of `unpacked.list` and the commands, as `src/main/unpacked/unpacked-commands.ts` makes them (a copy of the
 // shapes, so a change to one is made in both), and what a card shows of a folder. Pure.
 import { refusalWords } from './model.js'
 

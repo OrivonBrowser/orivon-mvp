@@ -17,7 +17,7 @@ import type { SettingsState } from './state.js'
 import type { ClearOutcome } from './privacy-state.js'
 
 /** What the Cached files option says it removes, and what it leaves: a site published from this computer goes offline, and the addresses made for it stay. */
-export const CACHED_FILES_HELP = 'Pages and images kept to load sites faster, the files of sites you kept on this computer (a site you published goes offline until you publish it again), and which network each .eth name was last found on. The addresses you made for published sites are not removed. Always for all time.'
+export const CACHED_FILES_HELP = 'Pages and images kept to load sites faster, the files of sites you kept on this computer (a site you published goes offline until you publish it again), and which network each .eth or .og name was last found on. The addresses you made for published sites are not removed. Always for all time.'
 
 const RANGES: ReadonlyArray<readonly [HistoryRange, string]> = [
   ['hour', 'The last hour'],
@@ -30,7 +30,7 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   history: 'history',
   siteData: 'cookies and site data',
   cache: 'cached files',
-  nameSchemes: 'which network each .eth name was found on',
+  nameSchemes: 'which network each .eth or .og name was found on',
   zoomLevels: 'saved zoom levels',
   siteSettings: 'site settings',
   loadChoices: 'where each site loads from',
@@ -98,7 +98,7 @@ function option (label: string, help: string | null, checked: boolean, onToggle:
 }
 
 export function renderClearData (state: SettingsState): HTMLElement {
-  const history = option('Browsing history', 'Clearing all time also forgets which network each .eth name was last found on.', selection.historyChecked, (checked) => { selection.historyChecked = checked })
+  const history = option('Browsing history', 'Clearing all time also forgets which network each .eth or .og name was last found on.', selection.historyChecked, (checked) => { selection.historyChecked = checked })
   const range = h('select', { className: 'select' })
   for (const [value, label] of RANGES) range.append(h('option', { value, textContent: label }))
   range.value = selection.range

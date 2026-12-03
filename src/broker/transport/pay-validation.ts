@@ -12,7 +12,7 @@ export interface PayStatusParams { readonly id: string, readonly since?: Payment
 
 const STATUSES: readonly string[] = ['asking', 'paying', 'paid', 'denied', 'failed']
 const MAX_ID = 128
-/** At least the longest invoice main reads (`MAX_INVOICE_CHARS` in src/payments/lightning/bolt11.ts); the transport must not import the planner, so main refuses a longer one itself. */
+/** At least the longest invoice main reads (`MAX_INVOICE_CHARS` in src/payments/bolt11.ts); the transport must not import the planner, so main refuses a longer one itself. */
 const MAX_INVOICE = 4096
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)

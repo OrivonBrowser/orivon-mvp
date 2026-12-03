@@ -2,9 +2,8 @@
 // (a page) answers it, and the facilitator (another page) uses it for its prices and orders: the three are installed in one step, and the facilitator
 // reaches its own service through the node and through nothing else. The hashes in the declarations are worked out from the files.
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
@@ -15,18 +14,11 @@ export const SWAP_STANDARD = 'standards/testswap-net-0-1.json'
 export const SWAP_PRINCIPAL = `integration:${SWAP_ORIGIN}#testswap`
 export const SWAP_NODE_PRINCIPAL = `integration:${SWAP_ORIGIN}#testswap-node`
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /** @returns {Record<string, string>} path (no leading slash) -> content */
 export function swapFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  return siteFiles(ROOT)
 }
 
 const DEFAULT_USES = [{ code: SWAP_CODE, why: 'To ask the Test Swap node for prices and to open its orders.' }]

@@ -9,7 +9,7 @@ import { slugOf, unpackedOrigin } from '../../src/integrations/unpacked-origin.j
 import { listedFiles } from '../../src/main/shipped-bundle/listed-files.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { calculatorPageFilesAt } from '../apps/integrations/component-node/site.mjs'
-import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
+import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { systemTempFolder } from './qa-helpers.js'
 import { backLink, indexRow, openIntegrations } from './integrations-page-support.js'
@@ -30,7 +30,7 @@ export interface NodeEdit {
 }
 
 /**
- * The files of the page-hosted Ethereum read node of test/apps/integrations/eth-node-page/: one network node, whose page is its script. The install runs the standard's tests through the node and
+ * The files of the page-hosted Ethereum read node of test/apps/integrations/node-pages/eth/: one network node, whose page is its script. The install runs the standard's tests through the node and
  * says how many passed. `widen` makes the node ask for the Web3 Score, which an update asks about.
  */
 export function nodeFiles (edit: NodeEdit = {}): Files {

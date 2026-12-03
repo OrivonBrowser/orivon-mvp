@@ -4,22 +4,14 @@
 // from the module's bytes, so it cannot drift. A spec may make the node's page call `provide` late and the function's deadline short, to
 // ask a node whose host is still starting.
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 const MODULE_PATH = 'standards/quote-0-1.json'
 
 /** The code the site at `host` defines. */
 export const ownCodeOf = (host) => `QUOTE_0_1@${host}`
-
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
@@ -49,7 +41,7 @@ function moduleOf (host, deadlineMs) {
 
 /** The path (no leading slash) to bytes of every file of the site served at `host`. */
 function filesOf (host, { provideDelayMs = 0, deadlineMs = 5000 } = {}) {
-  const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  const files = siteFiles(ROOT)
   return { ...files, 'node.js': files['node.js'].replace('__CODE__', ownCodeOf(host)).replace('__DELAY__', String(provideDelayMs)), [MODULE_PATH]: moduleOf(host, deadlineMs) }
 }
 

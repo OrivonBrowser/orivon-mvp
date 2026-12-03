@@ -7,7 +7,7 @@
 // site's own node waits for the node's page to call `provide`; one whose deadline comes before that is a timeout for the page and in the log.
 // Continue on the sheet starts that node at once, so the page's first call finds it already starting or ready.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-site-defined-code.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-site-defined-code.test.ts
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'

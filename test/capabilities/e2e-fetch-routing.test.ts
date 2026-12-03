@@ -1,7 +1,6 @@
-// Queue item 3.4 (.claude/unattended-build-queue.md), ADR-0017: the
-// page's own `fetch()` is routed through orivon.net for a granted host,
-// carrying app-chosen headers a page cannot normally set, and refusing an
-// ungranted host without a prompt.
+// ADR-0017: the page's own `fetch()` is routed through orivon.net for a
+// granted host, carrying app-chosen headers a page cannot normally set, and
+// refusing an ungranted host without a prompt.
 //
 // SAME SHAPE AS ./e2e-connect-secure-capability.test.ts's Phase 2: grants
 // through src/main/dev-grant.ts's hook, BEFORE navigating rather than after

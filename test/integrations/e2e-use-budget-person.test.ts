@@ -4,7 +4,7 @@
 // against the budget and the calls refused, and a number set there is the budget from the next call on. The report counts the budgets
 // set for each kind of holder and names neither the holder nor a number.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-person.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-person.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

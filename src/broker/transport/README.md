@@ -18,7 +18,7 @@ registry definitions. `dispatch/` and `relay/` do not import each other, and `re
 A `PortTransport` may bring its own `deliver`, which `dispatch/net.ts` uses in place of `deliverPort`: `deliverPort` names the frame's site, which is right for a page and wrong for an integration's host (its frame belongs to the site that offered it, and the host is not that site), so the host's own transport
 ([`src/main/integration-host/net-bridge.ts`](../../main/integration-host/net-bridge.ts)) checks that the frame is the host's main frame instead.
 
-**What it must never import.** [`src/shim/`](../../shim/), [`src/loader/`](../../loader/),
+**What it must never import.** `@orivon/shim`, [`src/loader/`](../../loader/),
 [`src/preload/`](../../preload/) or any renderer code. This directory is the trust boundary;
 importing something on the far side of it inverts the trust direction.
 
@@ -264,7 +264,7 @@ and the debt are bounded. Still open under A38: a burst of path calls can starve
 
 **An unknown `net.connectSecure` option is refused, not dropped**
 ([`secure-connect-params.ts`](secure-connect-params.ts)): an option an app believes it set must
-never be silently ignored.
+never be silently ignored, and `net.listenSecure`'s are checked beside them (`secure-listen-params.ts`, the same caps but a listener's `ca`, 64 KiB). Both calls draw one control token plus one per 4 KiB of credentials beyond the first (`control-limiter.ts`'s `controlCost`).
 
 ### The unlink hook: why teardown does not wait for `closed`
 

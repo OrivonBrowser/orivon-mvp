@@ -11,6 +11,7 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 | `electron-version-changed.mjs` | Prints `changed=true` when the branch moves the Electron range in `package.json` or the version `package-lock.json` resolves, against `--base <ref>`; the `scope` job's output decides whether `ublock-gate` runs ([`testing.md`](../../docs/development/testing.md) section Electron upgrades). A base it cannot read counts as changed |
 | `refresh-weights.mjs` | Rewrites `test/spec-weights.json` (seconds per spec file) from the log of a CI e2e job: `gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs \| node scripts/ci/refresh-weights.mjs`. The weights only balance the shards |
 | `cross-os.mjs` | Starts `.github/workflows/cross-os.yml` (or `release.yml` with `--packaged`) on the pushed branch, waits, downloads what each system saw and prints a summary (section Other systems). Its `--matrix` mode is the workflow's own list of systems |
+| `fetch-release-package.mjs` | Downloads a published release's package for the system it runs on (the deb, the Windows installer, the dmg of the Mac's architecture), checks its SHA-256 against the digest GitHub reports and prints the path. `release.yml` runs it to time a baseline release (section Other systems) |
 | `live-session.mjs` | Starts `.github/workflows/live-session.yml` and drives Orivon on one runner step by step from a terminal (section Live sessions) |
 | `live-host.mjs` | The runner's side of a live session: launches Orivon, runs the caller's Playwright code, opens the tunnel |
 
@@ -27,8 +28,11 @@ with a CLI block, unit tested in `tests/`; they import `node:*` and sibling guar
 `test/impact-map.json` holds the rules. The most specific prefix wins; `*` at the end of a prefix is a name
 prefix. A rule runs `@core` (the app core: every spec the catalogue names as proof, plus `capabilities`,
 `app-loading`, `node-runtime` and the adversarial QA spec), `@full`, or area folders of `test/`. The broker,
-contracts, preload, loader and shim map to the app core, so a change there always runs every proof of what an
-app relies on. A new `src/` directory fails `check:impact-map` until it has a rule.
+contracts, preload and loader map to the app core, so a change there always runs every proof of what an
+app relies on. So does a new version of the Node shim (`@orivon/shim`) when it is the only change to
+`package.json` and the lockfile moves only the shim's own entries (the package, those nested in it, and its
+value in the root entry); any other change to either, a hoisted dependency of the shim included, runs every
+spec. A new `src/` directory fails `check:impact-map` until it has a rule.
 
 ## Shards
 
@@ -52,7 +56,8 @@ node scripts/ci/cross-os.mjs                     # Windows and macOS, smoke and 
 node scripts/ci/cross-os.mjs --systems windows --specs "test/window/e2e-launch.test.ts"
 node scripts/ci/cross-os.mjs --systems macos --specs "test/tabs test/window" --shards 6   # folders, six runners
 node scripts/ci/cross-os.mjs --specs none        # install, build and smoke only
-node scripts/ci/cross-os.mjs --packaged          # release.yml: build, install and launch each package
+node scripts/ci/cross-os.mjs --packaged          # release.yml: build, install and launch each package, and time its start
+node scripts/ci/cross-os.mjs --packaged --baseline v0.1.0   # ... and time that release's package beside it
 node scripts/ci/cross-os.mjs --run latest        # read main's last nightly run, start nothing
 ```
 
@@ -80,6 +85,44 @@ The screen's visible frame is in `cross-os/screen.txt` of the evidence.
 A launch of the test build, the one the specs make, also lets the window pass the screen (`ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN`,
 which `launchElectron` sets on macOS), so the 1280 by 800 window `prepareWindow` asks for is held there as on Windows and Linux; `smoke`
 runs the ordinary build, which has no such seam and keeps the real cap.
+
+### Timing a start
+
+`--packaged` also times how long each package takes to show the browser. After its smoke, each leg runs
+[`scripts/qa/first-start-probe.mjs`](../qa/first-start-probe.mjs) with three launches per series on the package it
+installed: the deb on Linux, the installed program on Windows and the copy the one-line installer made on macOS
+(Apple silicon). The Linux leg also times what the one-line installer makes, through its launcher
+(`linux-oneline.json`: the AppImage unpacked once at install time and started from disk with no FUSE, which is what a person
+who pastes the install command runs), and for comparison the plain AppImage as it is without the install: unpacked at every
+start (`APPIMAGE_EXTRACT_AND_RUN`, which is what the runner does without libfuse2 and what Ubuntu since 22.10 does:
+`linux-appimage-extract-and-run.json`), then with libfuse2 installed, mounted (`linux-appimage-mounted.json`). Read the three
+beside the deb's `linux-current.json` from the same run: the install should cost what the deb does. A first start
+is a new profile, as a first click gets; a next start is three launches on one profile after one that is not counted.
+The leg uploads `start-probe/<system>-current.json` as the artifact
+`start-probe-<linux|win|mac>`, and `cross-os.mjs --packaged` downloads them to
+`qa-artifacts/cross-os/<run id>/start-probe/` and prints a table (median, minimum and maximum, in ms) per file. The
+steps cannot fail the job: a launch that fails is named in the table.
+
+With `--baseline <release tag>` the run also gets the input `baseline_release`: each leg downloads that release's package
+for its system with `fetch-release-package.mjs` (SHA-256 checked), puts it where it cannot touch the branch's
+(Linux installs its deb over the one just timed; Windows installs into a folder of its own, which still uninstalls the
+branch's package, so its step runs last; macOS copies the app out of the dmg) and times it the same way into `<system>-baseline.json`, so one run answers "faster or slower than that
+release" on all three systems. The same program times any package by hand, an installed one or an unpacked build:
+
+```bash
+node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs /opt/Orivon/orivon --runs 5 --json start.json
+```
+
+A run on a developer's own machine is not representative: time packages on the runners, or on a machine nothing else uses.
+
+Each leg also runs the probe once more with `--runs 1 --profile start-probe/profiles` (`<system>-profiled.json`): one first
+start and one next start, each asked for a CPU profile of the main process's start (`ORIVON_STARTUP_PROFILE`). It is a run of
+its own because a profiled start is slower, so the timed series stay clean. The profiles go up with the timing JSON
+(`start-probe/profiles/first-1.cpuprofile`, `next-1.cpuprofile`), `cross-os.mjs --packaged` brings them back and says where, and
+`<system>-profiled.json` holds the start-up lines of the same two launches: read a window of a profile with
+`node scripts/qa/startup-profile-summary.mjs <file> --from-ms <mark> --to-ms <mark>`, taking the marks from that file's
+`first.runs[0].record.marks` or `next.runs[0].record.marks`. The from-source smoke of `cross-os.yml` writes one more, of its
+single launch, as `cross-os/startup.cpuprofile` in each system's artifact.
 
 ### Live sessions
 

@@ -4,7 +4,7 @@
 // where an account is added with a Ledger in software and then listed through the standards router; each says Open once it is. The device itself is proved without a
 // browser (ledger-account-protocol.test.ts, ledger-account-signing.test.ts); a real Nano X is the practice test.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ledger-account-panel.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ledger-account-panel.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { confirmGone, finishConfirm, waitConfirm } from '../support/confirm-support.js'

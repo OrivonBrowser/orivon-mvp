@@ -4,7 +4,7 @@
 // dashboard choice takes: a new tab still opens Orivon's own, the dashboard choice is not offered it, the popover then reads Added on its row,
 // the Integrations page draws it under a heading of its own, and its Remove takes it away. The site is the fixture of test/apps/integrations/widget-fixture/.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-widget-add.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-widget-add.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'

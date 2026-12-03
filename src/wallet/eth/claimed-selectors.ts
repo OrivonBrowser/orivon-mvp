@@ -78,7 +78,7 @@ export interface PinnedContract {
   readonly what: string
 }
 
-/** The Chainlink feeds, Multicall3, ENS's contracts and Swarm's are pinned in files that import viem or sit outside the wallet, so their addresses are written here and a test holds them to the source. */
+/** The Chainlink feeds, Multicall3, ENS's contracts, Linagee's and Swarm's are pinned in files that import viem or sit outside the wallet, so their addresses are written here and a test holds them to the source. */
 const ELSEWHERE: readonly PinnedContract[] = [
   { address: '0x5f4ec3df9cbd43714fe2740f5e3616155c5b8419', what: 'Chainlink ETH / USD price feed' },
   { address: '0xf4030086522a5beea4988f8ca5b36dbc97bee88c', what: 'Chainlink BTC / USD price feed' },
@@ -88,6 +88,13 @@ const ELSEWHERE: readonly PinnedContract[] = [
   { address: '0x2553c09be6447beffdb86fa622ad41fb8f77a91e', what: "ENS's root registry of ENSv2" },
   { address: '0xda021a2c1c2f99574d861ef8c6fa745851beb7f6', what: "ENS's graveyard of ENSv1 names" },
   { address: '0xeeeeeeee14d718c2b47d9923deab1335e144eeee', what: "ENS's Universal Resolver" },
+  { address: '0x5564886ca2c518d1964e5fcea4f423b41db9f561', what: "Linagee's .og registry" },
+  { address: '0x2cc8342d7c8bff5a213eb2cde39de9a59b3461a7', what: "Linagee's .og wrapper" },
+  { address: '0x6023e55814dc00f094386d4eb7e17ce49ab1a190', what: "Linagee's .og records proxy" },
+  { address: '0xdb50876f0924f67916c9891c9f369c8103da1506', what: "Linagee's .og records implementation" },
+  { address: '0xb2683af58e92c63199f22b5788cfe52c26868620', what: "Linagee's past .og records implementation" },
+  { address: '0x2f2ee062e0386ba9f5e0b5ee0a3a1de6a1d63279', what: "Linagee's past .og records implementation" },
+  { address: '0xeab077ee281e4c2b6f9c94e7497eacaf804dd472', what: "Linagee's past .og records implementation" },
   { address: '0x45a1502382541cd610cc9068e88727426b696293', what: "Swarm's postage stamp contract" },
   { address: '0xdbf3ea6f5bee45c02255b2c26a16f300502f68da', what: 'the xBZZ token' },
   { address: '0x0000000000000000000000000000000000000000', what: 'the zero address' }

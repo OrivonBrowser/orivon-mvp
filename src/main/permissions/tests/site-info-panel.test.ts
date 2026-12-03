@@ -13,7 +13,7 @@ vi.mock('../popover-view.js', async (importOriginal) => ({
     return { toggle: vi.fn(), close: vi.fn(), isOpen: vi.fn(), prewarm: vi.fn(), restack: vi.fn() }
   })
 }))
-vi.mock('../../ipc/site-info-ipc.js', () => ({ registerSiteInfoIpc: vi.fn() }))
+vi.mock('../site-info-ipc.js', () => ({ registerSiteInfoIpc: vi.fn() }))
 
 const { createSiteInfoPanel } = await import('../site-info-panel.js')
 const { popoverBounds } = await import('../popover-view.js')

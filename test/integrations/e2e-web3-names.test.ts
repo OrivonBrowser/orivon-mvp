@@ -5,7 +5,7 @@
 //   - a name its resolver holds no web3 record for, and a name of a namespace nobody serves, are pages that say so in words.
 // A name typed in the bar, which is the load order's, is not walked here.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-names.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-names.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { MANUAL_SITE } from '../support/devnets/web3-sites.js'

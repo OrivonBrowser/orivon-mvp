@@ -1,24 +1,16 @@
 // The files of a site that offers one Crypto, `Test Nostr`, that answers CRYPTO_RULES_0_1 for NOSTR_0_1 (`files/crypto.js`), and its declaration.
 // `behaviour` is how the Crypto starts (see `window.cryptoDefaults`): a spec that wants an install to refuse it, or the browser to refuse
 // what it answers, names the lie here; `window.cryptoBehaviour` changes it later.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
 export const TEST_CRYPTO = Object.freeze({ id: 'nostr', name: 'Test Nostr', codes: ['NOSTR_0_1'] })
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 /** @returns {Record<string, string>} path (no leading slash) -> content */
 export function testCryptoFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  return siteFiles(ROOT)
 }
 
 /** The declaration of the Crypto. @param {{ id?: string, name?: string, codes?: string[], uses?: Array<{ code: string, why: string }> }} [options] */

@@ -7,7 +7,7 @@
 // what the record holds and a button that sets it aside after two presses, keeping a copy of grants.json or installed.json, whichever held it. The rows are described through the dev hook, under a code the browser ships no
 // provider of, so the specs' rows stand alone in their group.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-health.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-health.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

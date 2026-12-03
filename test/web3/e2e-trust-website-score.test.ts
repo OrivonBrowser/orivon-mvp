@@ -7,7 +7,7 @@
 // gateway for no block, so no log here could show which partition warmed.
 //
 // The pages are loopback origins made apps by the developer-only registration, so the e2e build is required:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-trust-website-score.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-trust-website-score.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'

@@ -3,9 +3,8 @@
 // started. The declaration asks for Background execution. Read from files/ (see BUILD.md for how the binaries are made), with the hashes
 // the declarations state worked out from the bytes, so they cannot drift from the files.
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
@@ -14,18 +13,11 @@ export const COMPONENT_BACKGROUND_CODE = 'TICK_0_1@component-background.eth'
 export const COMPONENT_BACKGROUND_MODULE = 'logic/component-background.wasm'
 export const COMPONENT_BACKGROUND_STANDARD = 'standards/tick-0-1.json'
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /** @returns {Record<string, Uint8Array>} path (no leading slash) -> bytes */
 export function componentBackgroundFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), new Uint8Array(readFileSync(path))]))
+  return siteFiles(ROOT, { bytes: true })
 }
 
 /** The declarations of the site: the standard, and a crypto integration that provides it from the component and asks for Background execution. @returns {object[]} */

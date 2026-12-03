@@ -4,7 +4,7 @@
 // Prompt API's `NotAllowedError` in words that say the site's daily limit is spent), and the refused call reaches no model. Settings shows the day's use
 // against the budget and the calls refused, whichever door they came through, and the page is told none of the connections that answered.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-models-both-doors.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-models-both-doors.test.ts
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'

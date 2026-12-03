@@ -6,7 +6,7 @@
 // sheet and sign nothing; Not now answers declined with nothing sent. A name on ENSv2 is judged by the resolver resolution reads, takes the change in
 // the form that resolver takes (the name written out), and says on the sheet when the change would end its other records. The IPNS name is made for the site by the fixture IPFS node, as publishing does, and the manifest of a Swarm feed by a stand-in for the Swarm node.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-records.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-records.test.ts
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { bytesToHex } from 'viem'

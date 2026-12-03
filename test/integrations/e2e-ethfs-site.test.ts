@@ -5,7 +5,7 @@
 // of a name spelled out. The chain is a small one on loopback that runs the factory's and the FileStore's calls, and holds the bytes
 // of three real mainnet files (test/support/ethfs-chain-fixture.ts); the Account holds the published BIP-39 test phrase.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethfs-site.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethfs-site.test.ts
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'

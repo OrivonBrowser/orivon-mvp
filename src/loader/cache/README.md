@@ -1,8 +1,8 @@
 # `src/loader/cache/`: writing and pruning what's on disk
 
 **What lives here.** `storage.ts` (the `LoaderStorage` interface), `node-storage.ts` (the
-`node:fs` implementation) and `install.ts` (commits staged files, pin and DDOC), and `library-link.ts`
-(makes a pinned library module the shared copy, by a hard link).
+`node:fs` implementation), `rename-over.ts` (the rename both of its writes use), `install.ts` (commits staged files, pin and
+DDOC) and `library-link.ts` (makes a pinned library module the shared copy, by a hard link).
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
 [`../ddoc-declaration.ts`](../ddoc-declaration.ts) and [`../leaf-hash.ts`](../leaf-hash.ts).
@@ -11,7 +11,7 @@
 `../fetch/` imports only this folder's types back, so the value dependency between the two runs
 one way, through `install.ts`.
 
-**What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
+**What it must never import.** `@orivon/shim`, as the parent README says.
 
 ## Design notes
 

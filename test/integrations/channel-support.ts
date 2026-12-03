@@ -1,4 +1,4 @@
-// What the specs of the host's channel share: a site that offers the page node of test/apps/integrations/eth-node-page/, a launch
+// What the specs of the host's channel share: a site that offers the page node of test/apps/integrations/node-pages/eth/, a launch
 // that installs it through the test build's seam and starts its host, and the seam's calls typed.
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
@@ -9,14 +9,14 @@ import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-su
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
+import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 
 /** The sites whose chains the specs serve. */
 export const CONSUMER = 'https://consumer.eth'
 export const OTHER_CONSUMER = 'https://other-consumer.eth'
 export const ETH = 'ETH_NET_0_1'
 export const SCORE = 'WEB3_SCORE_0_1'
-/** The word the page node of test/apps/integrations/eth-node-page/ sent as the hexadecimal quantity of its letters, which is the only form a balance may take. */
+/** The word the page node of test/apps/integrations/node-pages/eth/ sent as the hexadecimal quantity of its letters, which is the only form a balance may take. */
 export function toldBy (value: unknown): string | undefined {
   return typeof value === 'string' && /^0x(?:[0-9a-f]{2})+$/.test(value) ? Buffer.from(value.slice(2), 'hex').toString('utf8') : undefined
 }

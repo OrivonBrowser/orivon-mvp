@@ -5,7 +5,7 @@
 // call as a Reject does and tells the Account's page the call is over; a signature it gives after that is never passed on. A hash change of the site's page ends nothing,
 // and the page's reload ends the Account's question and closes the sheet.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-door-installed.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-account-door-installed.test.ts
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { hex } from '@scure/base'
 import type { ElectronApplication, Page } from 'playwright'

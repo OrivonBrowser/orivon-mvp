@@ -5,7 +5,7 @@
 // `timeout`, one whose item is too big ends `unavailable`, one whose grant is taken back in the site info ends `denied`; the router falls back to
 // the second copy before the first item and never after; and a stream or a `result` nobody reads leaves no unhandled rejection in the page.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-stream.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-stream.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

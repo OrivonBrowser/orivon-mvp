@@ -2,9 +2,8 @@
 // answers the first (`a` and `b`, which a spec orders to see the router fall back from one to the other) and a page, `pipe`, that answers the
 // second from the first. Read from files/, with the hashes the declarations state worked out from the bytes, so they cannot drift.
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
@@ -12,18 +11,11 @@ export const STREAM_SITE = 'streams.eth'
 export const STREAM_CODE = 'STREAM_0_1@streams.eth'
 export const PIPE_CODE = 'PIPE_0_1@streams.eth'
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /** @returns {Record<string, Uint8Array>} path (no leading slash) -> bytes */
 export function streamSiteFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), new Uint8Array(readFileSync(path))]))
+  return siteFiles(ROOT, { bytes: true })
 }
 
 /**

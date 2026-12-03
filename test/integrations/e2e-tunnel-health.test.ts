@@ -1,9 +1,9 @@
-// A tunnel whose connections fail says why. The refusing relay (test/apps/integrations/refusing-relay-tunnel/) fails each connection the way a developer's tunnel does, by the host it
+// A tunnel whose connections fail says why. The refusing relay (test/apps/integrations/relay-tunnel/) fails each connection the way a developer's tunnel does, by the host it
 // is asked to open: it reaches for a local network address or this computer (which no integration may connect to), refuses with words, refuses with words that are not one clean line,
 // throws an error with no code, or connects to a port nothing listens on. Three such connections in a row make the tunnel failing, and one that is carried makes it work again; each
 // time Integrations > Tunnel (the row and its details), Settings > Tunnels and the log say the same reason, and the log has one line for each refused connection.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-health.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-health.test.ts
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'node:net'
@@ -20,7 +20,7 @@ import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { devGrant, grantRequest, manifestOf, openSettings } from '../support/web3sites-kept-support.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { refusingRelayTunnelSiteFiles } from '../apps/integrations/refusing-relay-tunnel/site.mjs'
+import { refusingRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/refusing-site.mjs'
 import { seam } from './channel-support.js'
 
 const SITE = 'refusingrelay.eth'

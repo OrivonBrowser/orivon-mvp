@@ -4,7 +4,7 @@
 // at each step: the list is empty or says the folder is held here and announced nowhere, never `unavailable`; a keep raises no question; the
 // announce raises the question, and goes through once the node publishes. When the browser cannot do what the page asked, the page reads why.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-announce-first-yes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-announce-first-yes.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { AnnouncingReading } from '../../src/main/announce/stats.js'

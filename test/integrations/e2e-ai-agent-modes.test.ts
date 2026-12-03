@@ -5,7 +5,7 @@
 // mode is kept in the profile, a site's own calls keep the rule they have in every mode, and the report states each agent's mode and what each mode answered.
 // The Account's and the payment's own sheets, which no mode removes, are proven where a wallet is (the picker's spec).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-modes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-modes.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

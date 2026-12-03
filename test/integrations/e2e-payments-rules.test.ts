@@ -4,7 +4,7 @@
 // read back. A private window runs no payment: it lists no facilitator, says payments are not available there, and shows no rules. The sheet that ranks
 // routes by these rules and this order is covered below the page, in src/main/payments/tests/payment-rules-services.test.ts.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-rules.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-payments-rules.test.ts
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'

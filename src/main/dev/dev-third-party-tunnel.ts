@@ -1,7 +1,7 @@
 // Test builds only: makes an installed tunnel integration the active one, or removes it, as the registry's rows do, and reads what the
 // routes then say, so an end-to-end run can prove which way a website leaves. Both go through the registry service, so the
 // routes hear of them as they hear of the person's own change. Gated on the compiled-in flag of the developer grant, so an ordinary
-// build carries none of it: scripts/check-dev-grant-absent.mjs looks for the global below in the output. Reachable only from Node
+// build carries none of it: scripts/guards/dev-grant-absent.mjs looks for the global below in the output. Reachable only from Node
 // code already running in this process (Playwright's evaluate()), never from a renderer.
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { RouteService } from '../route/route-service.js'

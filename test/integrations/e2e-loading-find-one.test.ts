@@ -7,7 +7,7 @@
 // last; Continue on an entry opens the install question of its site; a type no catalogue lists says so and adds nothing. A
 // type a source gathers has no such row. The catalogue, its feed and the entry's site are served by the fixture gateway.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-loading-find-one.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-loading-find-one.test.ts
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'

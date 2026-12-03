@@ -1,15 +1,15 @@
 // Helios takes one execution RPC; this gives it several. A JSON-RPC request
 // that fails, or answers with an error, is sent to the next endpoint; one that
 // is slow is hedged by the next, and one that hangs is given up on when
-// another is left to ask. When every endpoint has failed, and one of them with
-// an answer it may give differently a moment later, the endpoints are asked
-// once more; when one of them rate limited, the request waits until it is
-// ready and asks again, for as long as the caller's time allows. An endpoint
-// that failed is asked after the others until its cooldown ends, and one that
-// rate limited is asked by fewer requests at once. Which endpoint answers
-// changes nothing about trust: the light client checks every answer against
-// its proofs, and never sends eth_call, so an error is never an execution
-// revert worth keeping.
+// another is left to ask or every other has ended. When every endpoint has
+// failed, and one of them in a way it may not repeat a moment later, the
+// endpoints are asked once more; when one of them rate limited, the request
+// waits until it is ready and asks again, for as long as the caller's time
+// allows. An endpoint that failed is asked after the others until its cooldown
+// ends, and one that rate limited is asked by fewer requests at once. Which
+// endpoint answers changes nothing about trust: the light client checks every
+// answer against its proofs, and never sends eth_call, so an error is never an
+// execution revert worth keeping.
 
 import { GatewayHealth, retryAfterMs } from '../../gateways/gateway-health.js'
 import type { GatewayOutcome } from '../../gateways/gateway-health.js'
@@ -46,6 +46,9 @@ const COOLING_WHY: Partial<Record<GatewayOutcome['kind'], string>> = {
 
 /** The JSON-RPC method that puts a signed transaction on the network; `single-send.ts` is the only way it is sent on purpose. */
 const BROADCAST_METHOD = 'eth_sendRawTransaction'
+
+/** How long an attempt that is past its time and still waited on goes before it looks again at whether to give up. */
+const GIVE_UP_AGAIN_MS = 500
 
 /** The body is re-sent decoded, so the headers that described how it travelled no longer apply. */
 const TRANSPORT_HEADERS = new Set(['content-encoding', 'content-length', 'transfer-encoding'])
@@ -106,24 +109,26 @@ export function problemOf (error: unknown): string {
  * tries the endpoints through `racePass`: the next is asked at once when one
  * fails, and also when one has not answered within `hedgeAfterMs` (never more
  * than two at a time); the first good answer wins and the others are
- * cancelled. An endpoint is given up on `attemptTimeoutMs` after it was
- * asked only when another is still to be asked in its place; the last ones
- * asked are waited on, bounded by the caller's signal. When every one fails,
- * the last answer to arrive is returned, so the light client reports that
- * error rather than a made-up one. A pass that ends so, with at least one
- * endpoint failing in a way it may not repeat (a JSON-RPC error answer, a
- * server error), is followed by one more pass over the endpoints, in the
- * order then current, after `RPC_AGAIN_MS`; a pass in which every endpoint was
- * unreachable or silent is not, since asking again would only wait twice. A
+ * cancelled. An endpoint that has not answered `attemptTimeoutMs` after it
+ * was asked is given up on when another is still to be asked in its place, or,
+ * in a pass of several, once no other attempt is still running (one waiting for
+ * its turn is), since the pass cannot end while it is waited on. A lone
+ * endpoint is waited on, and so are two that are both still running, bounded by
+ * the caller's signal. When every one fails, the last answer to arrive is
+ * returned, so the light client reports that error rather than a made-up one.
+ * A pass that ends so, with at least one endpoint failing in a way it may not
+ * repeat (a JSON-RPC error answer, a server error, a silence it was given up on
+ * for here), is followed by one more pass over the endpoints, in the order then
+ * current, after `RPC_AGAIN_MS`. An endpoint that could not be reached, that
+ * refused by its status, or whose silence `fetch` itself reports earns none. A
  * pass that ends so with an endpoint having rate limited is back-pressure and
- * no failure: the request waits until the earliest of those endpoints is
- * ready and asks again, for as long as the caller's signal and
- * `rateLimitPatienceMs` allow, while a refusal that would be the same each
- * time (a status such as 403, a JSON-RPC error) is never waited on. The
- * caller's signal bounds every pause and pass as it bounds the first. A request
- * that carries a broadcast is tried at the first endpoint alone, in one pass,
- * and its outcome is final: a second send of a signed transaction is never
- * made here.
+ * no failure: the request waits until the earliest of those endpoints is ready
+ * and asks again, for as long as the caller's signal and `rateLimitPatienceMs`
+ * allow, while a refusal that would be the same each time (a status such as
+ * 403, a JSON-RPC error) is never waited on. The caller's signal bounds every
+ * pause and pass as it bounds the first. A request that carries a broadcast is
+ * tried at the first endpoint alone, in one pass, and its outcome is final: a
+ * second send of a signed transaction is never made here.
  *
  * Each endpoint keeps a `GatewayHealth` and a `ServerPacing` for as long as
  * this fetch lives, and a request asks the endpoints that are not cooling
@@ -153,6 +158,7 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
     const callerSignal = init?.signal ?? new AbortController().signal
     let order: string[] = []
     let started = 0
+    let running = 0
     let mayDiffer = false
     /** The endpoints that rate limited the pass that ran last. */
     const rateLimited = new Set<string>()
@@ -164,8 +170,13 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
       const askedAt = now()
       let headersArrived = false
       const timeout = new AbortController()
-      // Giving up pays only when another endpoint can take its place; the last ones asked are waited on, and the caller's signal bounds them.
-      const timer = setTimeout(() => { if (started < order.length) timeout.abort(new DOMException('no answer in time', 'TimeoutError')) }, timing.attemptTimeoutMs)
+      let timer: ReturnType<typeof setTimeout>
+      // Giving up pays when another endpoint can take its place, and when this is the one attempt still running of a pass of several, which cannot end while it waits. The others may end after its time is up, so it looks again until it ends itself.
+      const giveUpIfItPays = (): void => {
+        if (started < order.length || (order.length > 1 && running === 1)) timeout.abort(new DOMException('no answer in time', 'TimeoutError'))
+        else timer = setTimeout(giveUpIfItPays, GIVE_UP_AGAIN_MS)
+      }
+      timer = setTimeout(giveUpIfItPays, timing.attemptTimeoutMs)
       const attemptSignal = AbortSignal.any([signal, timeout.signal])
       const noAnswer = (): AttemptOutcome<Response> => {
         record(endpoint, { kind: 'timeout' })
@@ -207,7 +218,11 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
         return problem === undefined ? { kind: 'verified', value: answer } : failed(problem)
       } catch (error) {
         if (callerSignal.aborted) return failed('the request was cancelled')
-        if (timeout.signal.aborted) return noAnswer()
+        if (timeout.signal.aborted) {
+          // A server that said nothing may answer when asked again.
+          mayDiffer = true
+          return noAnswer()
+        }
         // Cancelled because another endpoint answered while this one, asked first, had said nothing: slow, and worth saying. One that had begun to answer, or that an earlier one outran, is no problem.
         if (signal.reason instanceof Outrun && !headersArrived) return noAnswer()
         if (signal.aborted) return failed('another endpoint answered first')
@@ -225,11 +240,14 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
     /** Asks one endpoint once it has room for the request: a turn waited for in vain, because the request ended meanwhile, is no answer. */
     const attempt = async (endpoint: string, signal: AbortSignal): Promise<AttemptOutcome<Response>> => {
       started++
+      running++
       try {
         return await pacing.get(endpoint)!.run(async (turn) => await ask(endpoint, signal, turn), signal)
       } catch (error) {
         if (!signal.aborted) throw error
         return failed(callerSignal.aborted ? 'the request was cancelled' : 'another endpoint answered first')
+      } finally {
+        running--
       }
     }
 
@@ -245,7 +263,7 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
     /** When the earliest of the endpoints that rate limited the last pass is ready, or now when none cools any longer. */
     const readyAt = (): number => Math.min(...[...rateLimited].map((endpoint) => health.get(endpoint)!.cooling() ? health.get(endpoint)!.readyAt() : now()))
     let result = await pass()
-    // The one condition under which a request is sent again: a request that must never be sent twice is ruled out here.
+    // The one place an endpoint is sent the same request again: a broadcast, which must never be sent twice, is ruled out here, and from the hedge by its order of one.
     for (let passes = 1; result.kind === 'exhausted' && !callerSignal.aborted && !carriesBroadcast(init); passes++) {
       // A rate limit is back-pressure and is waited out until the servers say they are ready; any other failure that may not repeat earns one more pass.
       const waitMs = rateLimited.size > 0 ? Math.max(againAfterMs, readyAt() - now()) : passes === 1 && mayDiffer ? againAfterMs : undefined

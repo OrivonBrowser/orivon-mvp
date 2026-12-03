@@ -2,17 +2,21 @@
 // name read as a load of it reads them, with the node that answered and whether it proved the answer. `payTo` goes through it too: the account the name is
 // paid to on one coin, with the same two facts. The host takes the name (and the coin) and nothing else of the call, so a site that may look up names gets
 // records and accounts and no way to make an Ethereum read of its own choosing. `setRecord` is `../../names/`: the person's wallet signs the change and the
-// person's Ethereum code broadcasts it.
+// person's Ethereum code broadcasts it. The `.og` row's provider answers no code: the host resolves `.og` names for a load only.
 
 import { fail } from '../../../broker/errors.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
 import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/ens/pay-to-words.js'
-import { ENS_NAME } from '../../integrations/builtins/name-resolution.js'
+import { ENS_NAME, OG_NAME } from '../../integrations/builtins/name-resolution.js'
 import type { NameRecords } from '../../names/name-records.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
 import { agentServed, codeFailureCode, failedWith, msLeft, protocolServed, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const ENS_PROVIDER_ID = 'builtin-ens'
+/** The provider behind the `.og` row: it answers no code, since the verifier host resolves `.og` names by itself and sites get no lookup of them. */
+export const OG_PROVIDER_ID = 'builtin-og'
+/** The providers whose rows the verifier host answers with resolvers of its own, never through main. */
+export const HOST_NAME_PROVIDERS: ReadonlySet<string> = new Set([ENS_PROVIDER_ID, OG_PROVIDER_ID])
 
 /** The principal whose request the whole chain serves: the party the call is for, else its caller. */
 const rootOf = (parties: { readonly caller: string, readonly onBehalfOf?: string }): string => parties.onBehalfOf ?? parties.caller
@@ -39,6 +43,18 @@ async function payTo (verifier: BuiltinVerifier, env: BuiltinEnvironment, args: 
   env.noteNameLookup?.('answered')
   const { recipient, provenance } = reply
   return { recipient, provenance: { by: provenance.by, proven: provenance.proven, ...(provenance.block !== undefined && { block: provenance.block }) } }
+}
+
+/** The provider of the `.og` row: the verifier host resolves those names by itself, for a load, so it answers no code and a site gets no lookup of them. */
+export function createOgNamesProvider (): CodeProvider {
+  return {
+    id: OG_PROVIDER_ID,
+    name: OG_NAME,
+    where: 'this computer',
+    codes: [],
+    keys: ['.og'],
+    async call () { throw fail('unavailable', 'no provider can answer this call now') }
+  }
 }
 
 /** `changes` makes `setRecord` work; without it `setRecord` is unavailable. */

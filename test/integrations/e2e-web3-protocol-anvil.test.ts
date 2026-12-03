@@ -2,7 +2,7 @@
 // contracts put at their addresses by `anvil_setCode` (test/support/devnets/web3-sites.ts). Opt-in and skipped, with the reason printed, unless
 // ORIVON_DEVNETS=1 is set and Docker answers (test/support/devnets/README.md).
 //
-//   node scripts/build-e2e.mjs && ORIVON_DEVNETS=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol-anvil.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_DEVNETS=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol-anvil.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { skipReason, startAnvil } from '../support/devnets/anvil.js'
 import type { RunningAnvil } from '../support/devnets/anvil.js'

@@ -15,7 +15,7 @@ import { packageMarkOf } from './package-mark.js'
 import { nameOfOrigin } from './package-names.js'
 import type { PackageNames } from './package-names.js'
 import { siteOf } from './page-rows.js'
-import { unpackedSite } from './unpacked-words.js'
+import { unpackedSite } from '../unpacked/unpacked-words.js'
 
 /** One integration of a package, or a protocol the browser always serves that is no row. */
 export interface PackageMember {

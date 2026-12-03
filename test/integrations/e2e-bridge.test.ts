@@ -5,7 +5,7 @@
 // shows the page that says why it cannot open. The report says each state in fixed words and the bridge's counts, and no address. The harness's fake
 // proxy logs every request and tunnel. Linux only: the environment's variables are what carries the setting here.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-bridge.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-bridge.test.ts
 import { afterAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, mainOutput } from '../support/launch-electron.mjs'

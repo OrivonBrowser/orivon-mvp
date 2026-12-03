@@ -1,7 +1,7 @@
 // Lets an end-to-end spec read what publishing to Swarm did and move the publisher's clock, from Node code already in the process (Playwright's
 // `evaluate()`): the counts a report states live in the publisher, which is not reachable from a page, and an upload that stalls is a matter of
 // minutes. Never wired to a page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
-// scripts/check-dev-grant-absent.mjs looks for `__orivonDevSwarmPublisher`.
+// scripts/guards/dev-grant-absent.mjs looks for `__orivonDevSwarmPublisher`.
 import type { FeedKeys } from '../swarm-publish/feed-keys.js'
 import type { SwarmPublishStats } from '../swarm-publish/stats.js'
 import type { UploadJobs } from '../swarm-publish/uploads.js'

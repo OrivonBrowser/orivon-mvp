@@ -84,7 +84,7 @@ connect. Provisional: A88.
 
 **[`derive-p256.ts`](derive-p256.ts): why secp256k1 is not served here.** WebCrypto has no
 secp256k1, and hand-rolling variable-time scalar multiplication over the secret behind every
-identity is unacceptable. A pure-JS curve library breaks no rule, but it belongs in `src/nostr/`,
+identity is unacceptable. A pure-JS curve library breaks no rule, but it belongs in `src/wallet/nostr/`,
 which needs one anyway
 ([`ADR-0010`](../../../docs/decisions/ADR-0010-key-derivation-frozen-at-v1.md) section Reversibility).
 The scalar, frozen by golden vectors, pins the identity either way.
@@ -172,7 +172,7 @@ grant (`app.grants()`) and can replay it through `connect`.
 Why `https.connect` is not in that union: `OUTBOUND_CAPABILITIES`'s doc in
 [`../capabilities/net.ts`](../capabilities/net.ts). The refusal stays a uniform `'denied'`
 ([`handle-contracts.md`](../../../docs/architecture/handle-contracts.md) section How much failure detail
-an app receives); `src/shim/net/dns.ts`'s `describeLookupDenial` names it for a ported app from
+an app receives); `describeLookupDenial` in `@orivon/shim`'s [`src/shim/net/dns.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/net/dns.ts) names it for a ported app from
 the app's own grants.
 
 **[`paths.ts`](paths.ts)'s confinement verdict is platform-independent.** CI runs on Linux only,

@@ -2,9 +2,7 @@
 
 **What lives here.** The Website level this browser can observe (Level 1 or 2 of the Web3 Score
 scale in the root `README.md`; `website-level.ts`), the Delivery level on the Connection-to-network scale
-(`delivery-ladder.ts`), the connection ladder built from the broker's per-app connection log (a
-different axis, still unwired: nothing observes per-app connections yet), operation scoring, and
-the same-host hash tree check (`ddoc.ts`), whether a judged level counts at the name a page is shown at, given the names
+(`delivery-ladder.ts`), the same-host hash tree check (`ddoc.ts`), whether a judged level counts at the name a page is shown at, given the names
 an evaluation lists (`name-binding.ts`), and for an evaluation that lists none, at the address its manifest names
 (`domain-binding.ts`, `ADR-0056`), the words about the home a Web3site names (`home-line.ts`), the mark a level is shown as (`web3-mark.ts`: the five ids, their labels and the rule that picks one, on the site class of `site-class.ts`; painted by `../renderer/web3-shield.ts`), whether an update offered to an installed app at a name is verified
 (`app-update-trust.ts`), and what a Web3 Score provider answers, read as
@@ -15,10 +13,14 @@ actual evidence it rests on**
 developer-only override (`../main/dev/score-levels.ts`) can preview levels no automatic path
 reaches, always named as an override, never as observed or judged.
 
-**What it depends on.** [`src/contracts/`](../contracts/), the broker's connection log
-*through a contract*, never by reaching into broker internals, and the one definition of the
+Nothing here observes what an app connects to or which operations it runs: the broker keeps no
+per-app connection log, so the site-info view shows those rows as a provider's judgement or as
+"Not observed yet".
+
+**What it depends on.** [`src/contracts/`](../contracts/), the one definition of the
 characters that draw as blank ([`src/standards/decoders/hidden-characters.ts`](../standards/decoders/hidden-characters.ts)),
-which `provider-name.ts` cuts a name by, and the table of look-alikes in [`../protocols/resolution/`](../protocols/resolution/) (`confusables.ts`, the skeleton of a label).
+which `provider-name.ts` cuts a name by, and the table of look-alikes in [`../protocols/resolution/`](../protocols/resolution/) (`confusables.ts`, the skeleton of a label);
+otherwise each module is a pure function of what its caller passes in.
 
 **What it must never import.** [`src/broker/`](../broker/) internals.
 
@@ -41,33 +43,6 @@ The DDOC verdict, the Website level and the Delivery level are explained in thei
 (`ddoc.ts`, `website-level.ts`, `delivery-ladder.ts`) and in
 [`ADR-0029`](../../docs/decisions/ADR-0029-sites-publish-their-bundle-hash-tree.md) section Reasoning.
 
-**One entry shape for all three capability surfaces**
-([`connection-log.ts`](connection-log.ts)). A network connect, an `orivon.fs` operation and an
-`orivon.id` operation are alike in the one respect this component cares about: each is a broker
-decision the app cannot see around. One shape with a `surface` discriminant spares every
-consumer merging three arrays back together to answer "what did this app do, in order".
-
-**Byte counts are part of that shape, and the connection ladder never exports a bare pattern
-label.** Without bytes the ladder was cheaper to fake than to earn: exfiltrating files over many
-short connections to many hosts earned the best grade (ADR-0006's amendment to section The insight this
-rests on, finding 2). Real swarm traffic is roughly symmetric and exfiltration is not, so
-[`connection-ladder.ts`](connection-ladder.ts) always returns `evidence` (the raw counts) and
-`patternHeuristic` (the label) together, on every path. There must never be a function that
-returns the label alone.
-
-**Omitted connect patterns are carried alongside entries, not folded into them.** An omission is
-a standing fact about the grant for the whole observation window, not an event at a timestamp
-([`open-questions.md`](../../docs/open-questions.md) A43).
-
-**`allAllowedWereGranted` checks granted patterns, not declared ones**, following A18's precedent
-in [`connect-src.ts`](../broker/policy/connect-src.ts): the manifest may claim far more than was
-approved. This module never sees a `Manifest`, so there is no declared set to compare against by
-mistake.
-
-**`OmittedConnectReason` is deliberately smaller than the broker's `ConnectSrcOmissionReason`.**
-A malformed pattern is the app author's bug to fix; a user has no use for that distinction, so
-whoever wires the real derivation maps the broker's reasons down to these.
-
 **Pin coverage is counted in bytes, not requests. Provisional, and deliberately easy to
 change.** One enormous remote script and forty tiny pinned icons read 40:1 pinned by request
 count while the app's weight runs almost entirely unpinned; bytes read that correctly.
@@ -79,7 +54,7 @@ and why a missing one is a floor rather than a zero:
 `delivery-ladder.ts`'s copy and `src/loader/serve/pin-coverage.ts`'s `PinCoverageSnapshot` are
 structurally identical on purpose: this directory never reaches into another stream's
 internals, and `src/loader/README.md` does not list this directory as something it may import
-either. `scripts/tests/pin-coverage-parity.test.ts` keeps the two copies in step (A179).
+either. `scripts/guards/tests/pin-coverage-parity.test.ts` keeps the two copies in step (A179).
 
 **`canonicalScoreName` accepts exactly the forms
 [`web3-score-provider.md`](../../docs/architecture/web3-score-provider.md) section Names lists, and
@@ -156,7 +131,7 @@ own graded inks are held to the same rule by a test. An icon path's bound is on 
 what every later read sees; a bound on the form sent would accept a path once and refuse it when it is read back.
 
 **The skeleton of a label is Unicode's own** ([`confusables.ts`](../protocols/resolution/confusables.ts), kept beside the name resolvers, which read it too, whose table is `confusables.json`, written
-by `scripts/gen-confusables.mjs` from UTS #39's `confusables.txt`; the file carries its version and licence, whose full notice is [`confusables.LICENSE.txt`](../protocols/resolution/confusables.LICENSE.txt)). The reserved
+by `scripts/data/gen-confusables.mjs` from UTS #39's `confusables.txt`; the file carries its version and licence, whose full notice is [`confusables.LICENSE.txt`](../protocols/resolution/confusables.LICENSE.txt)). The reserved
 words a label may not contain live in [`reserved-words.ts`](reserved-words.ts), apart from `mark-values.ts` so the renderer,
 which imports `mark-values.ts`, does not bundle the table. The strings a provider sends for a person to read (its
 name, an evaluation's name, summary and notes) are plain text by the same check as a label, in Unicode form C.

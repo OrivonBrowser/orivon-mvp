@@ -4,7 +4,7 @@
 // was found; Exclude publishes nothing and tells it which files to leave out; Publish anyway announces those exact files, and the Swarm upload of
 // the same folder is not asked about again. Each answer is remembered for that content id, and the secret itself is never on the sheet.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-scan.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-scan.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { FAKE_SECRETS } from '../../src/main/publish-scan/tests/fixtures.test-helpers.js'
 import type { PublishScanReading } from '../../src/main/diagnostics/diagnostics-facts.js'

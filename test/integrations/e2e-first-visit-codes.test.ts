@@ -4,7 +4,7 @@
 // switched on, the code groups remembered; a group left off is not refused, so the site's own `orivon.use` still asks for
 // it. Driven through the test seam's gateway, as test/web3/e2e-first-visit-switches.test.ts is.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-first-visit-codes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-first-visit-codes.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

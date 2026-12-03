@@ -5,13 +5,13 @@
 // absent slot cannot be an install that never ran.
 //
 // RUN THIS WITH: npm run test:e2e, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-stream-builders-slot.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-stream-builders-slot.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, evaluateRetrying, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { seedExtensions } from '../support/extensions-fixtures.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 
 let server: Server | undefined
 
@@ -36,7 +36,7 @@ it('leaves no stream-builders slot for a document_start MAIN-world extension scr
       app = await launchElectron({
         appPath: '.',
         args: [HERMETIC_RESOLVER],
-        seedProfile: async (dir) => { seedExtensions(dir, ['orivon-caller']) },
+        seedProfile: async (dir) => { seedFixture(dir, 'orivon-caller') },
         sandbox: true
       })
       const loaded = await waitFor(async () => (await (app as NonNullable<typeof app>).evaluate(

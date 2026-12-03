@@ -6,7 +6,7 @@
 // asks nothing and leaves every site's key where it was. An Address list is offered among the lists of a site's address, for the site
 // that picks it only.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-crypto.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-crypto.test.ts
 import { mnemonicToAccount } from 'viem/accounts'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'

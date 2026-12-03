@@ -11,7 +11,7 @@
 // application's `login` event is raised for web contents only). Every one must show up in the SOCKS log and answer. What the route cannot carry is refused, and with the proxy stopped nothing
 // answers and nothing arrives anywhere else.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-routed-network.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-routed-network.test.ts
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createSocket } from 'node:dgram'

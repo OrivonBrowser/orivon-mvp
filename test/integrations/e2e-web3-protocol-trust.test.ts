@@ -10,15 +10,15 @@
 // the build recorded (out/main/shipped-integrations), the copy under the bundle its site pinned. The provider rates the built-in row Level 4
 // before the site's row is added and never the copy until its own run says so: its files are not the built-in row's, so it starts unrated.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol-trust.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol-trust.test.ts
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { builtinWeb3Bundle } from '../../scripts/builtin-web3-bundle.js'
+import { builtinWeb3Bundle } from '../../scripts/build/bundles/builtin-web3-bundle.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { WEB3_DECLARATION, web3Manifest } from '../../src/builtin-web3/declaration.js'
+import { WEB3_DECLARATION, web3Manifest } from '../../src/packages/web3/integration/declaration.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { MANUAL_SITE, RESOURCE_SITE } from '../support/devnets/web3-sites.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'

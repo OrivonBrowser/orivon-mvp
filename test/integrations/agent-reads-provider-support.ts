@@ -2,7 +2,7 @@
 // ahead of the browser's own for the reads of SWARM_0_2, the files it holds, and what it was asked, in the order it was asked.
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { swarmNodePageSiteFiles } from '../apps/integrations/swarm-node-page/site.mjs'
+import { swarmNodePageSiteFiles } from '../apps/integrations/node-pages/swarm-site.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'

@@ -1,15 +1,15 @@
 // A page of the browser opened from a tab that has a tunnel chosen asks that tunnel for nothing, and the tab keeps its choice. The tunnel is a folder loaded from this computer that refuses
-// every connection (test/apps/integrations/refusing-relay-tunnel/). A tab is given the choice `integration` and a website is opened in it: the tunnel is asked for the website's name and
+// every connection (test/apps/integrations/relay-tunnel/). A tab is given the choice `integration` and a website is opened in it: the tunnel is asked for the website's name and
 // refuses. Then orivon://settings, orivon://settings/tunnels and the Tunnel page are opened from that tab. Each opens in a tab of its own, in the browser's own session, never in the tab that
 // shows the website. Every stream the tunnel is asked to open is listed with the isolation token of the identity that asked, and the log holds one line for each refusal: none is new while
 // the pages open and settle, no page of the browser is in the tunnel's session, and the website's tab keeps its choice, which a later load of the website uses again. What does reach the
 // tunnel is the website's own requests and the one fetch Chromium makes in the tab's session when it is made (`redirector.gvt1.com`, under the same isolation token as the website).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-shell-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-shell-page.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
-import { refusingRelayTunnelSiteFiles } from '../apps/integrations/refusing-relay-tunnel/site.mjs'
+import { refusingRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/refusing-site.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'

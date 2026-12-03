@@ -3,7 +3,7 @@
 // does to the rest of the browser. The install is the real one, over the real registry, grant records and pinned bundle, with
 // the person's question answered Add to browser and every switch left on; only the hosting check is skipped, so conformance
 // and the other refusals run as they do in production. Gated on the compiled-in flag of the developer grant, so an ordinary
-// build carries none of it: scripts/check-dev-grant-absent.mjs looks for the global below in the output. Reachable only from
+// build carries none of it: scripts/guards/dev-grant-absent.mjs looks for the global below in the output. Reachable only from
 // Node code already running in this process (Playwright's evaluate()), never from a renderer.
 import { app, webContents } from 'electron'
 import type { WebContents } from 'electron'

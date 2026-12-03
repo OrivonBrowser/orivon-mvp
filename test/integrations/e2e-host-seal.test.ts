@@ -5,7 +5,7 @@
 // A preconnect is also made by the session's own call, because the page's hint is not acted on by this build: the control shows where one goes.
 // This launch has no hermetic resolver: one would fail every name whether or not the seal holds.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-host-seal.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-host-seal.test.ts
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

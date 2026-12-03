@@ -3,9 +3,10 @@
 // answer on its own behalf. The site defines one standard, ASK_0_1@scripted-model.eth, which the asker answers. Read from files/, with the hashes
 // the declarations state worked out from the bytes, so they cannot drift.
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
@@ -17,18 +18,11 @@ export const SCRIPTED_MODELS = Object.freeze(['scripted-small', 'scripted-large'
 /** The scripts a request names by ending on `script:<name>`. */
 export const SCRIPT_NAMES = Object.freeze(['plain', 'tool', 'length', 'refused', 'usage', 'slow', 'hang', 'fail-before', 'fail-after'])
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /** @returns {Record<string, Uint8Array>} path (no leading slash) -> bytes */
 export function scriptedModelFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), new Uint8Array(readFileSync(path))]))
+  return siteFiles(ROOT, { bytes: true })
 }
 
 /** The source of the page that holds the script engine, for a test that runs it with no browser. */

@@ -11,8 +11,8 @@
 // A second test opens DevTools on a tab: the extension's devtools_page runs in
 // the frontend's subframe and chrome.devtools.panels.create must call back.
 //
-// Run with `npm run test:e2e`, or through scripts/run-headless.mjs with
-// test/vitest.e2e.config.ts after scripts/build-e2e.mjs.
+// Run with `npm run test:e2e`, or through scripts/run/run-headless.mjs with
+// test/vitest.e2e.config.ts after scripts/build/build-e2e.mjs.
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -20,8 +20,8 @@ import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { FIXTURES_DIR } from '../support/extensions-fixtures.js'
-import { openExtensionPage, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { FIXTURES_DIR, seedFixture } from '../support/extensions-fixtures.js'
+import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 const FIXTURE_DIR = join(FIXTURES_DIR, 'api-sweep')
 const EXPECTED_DIR = join(FIXTURE_DIR, 'expected')

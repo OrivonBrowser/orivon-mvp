@@ -6,7 +6,7 @@
 //   - the bug report counts the lookups by how they ended and never says which name;
 //   - a site's lookup of the same name, in the same browser, still follows the gateway.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-name-lookup.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-name-lookup.test.ts
 import { CID } from 'multiformats/cid'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'

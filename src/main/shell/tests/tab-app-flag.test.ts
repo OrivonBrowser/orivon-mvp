@@ -2,13 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import { originFromUrl } from '../../../broker/policy/origin.js'
 import type { SubsystemContext } from '../../registry.js'
+import { openWebContent } from '../../startup/web-ready.js'
+
+// Web pages may load: tab-open-web-ready.test.ts is the one that holds the gate shut.
+openWebContent()
 
 // ADR-0017's synchronous fetch()-routing flag (appTabArgsFor), split out of
 // tabs.test.ts as its own concern (Rule 2), alongside that file's other
 // per-topic siblings (tab-move.test.ts, tab-split.test.ts, ...).
 //
 // THE PRIMARY USER PATH: a fresh tab (dashboard or otherwise) navigated via
-// the omnibox -- ipc.ts's 'navigate' command and newtab-ipc.ts's dashboard
+// the omnibox -- chrome-ipc.ts's 'navigate' command and newtab-ipc.ts's dashboard
 // navigate both funnel here. Attempt 1 only wired partitioning into
 // createTab()'s own construction arguments, which a real launch proved is
 // NOT the path an actual person takes: nobody's very first act in a fresh

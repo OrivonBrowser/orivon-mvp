@@ -1,18 +1,10 @@
 // The files of a site that offers one page-hosted name resolver that answers NAMES_0_3 with the address of a server, for a namespace a spec
 // names (`*`, or a top-level domain the internet's DNS answers such as `.com`): a static table of names, each with the address of the server
 // that should answer for it. A spec installs it from a fixture .eth name and places it above or below the engine row Chromium.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
-
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
 
 /**
  * @param {{ version?: string, addresses?: Record<string, string>, namespaces?: string[], title?: string }} [options]
@@ -22,7 +14,7 @@ function walk (directory) {
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
 export function web2ResolverFiles ({ version = '1.0.0', addresses = {}, namespaces = ['*'], title = 'Web2 names' } = {}) {
-  const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  const files = siteFiles(ROOT)
   const assets = [...Object.keys(files), 'records.js'].filter((path) => path !== 'index.html')
   return {
     ...files,

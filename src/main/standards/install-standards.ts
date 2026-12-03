@@ -6,8 +6,8 @@ import type { WebsiteScore } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { topLevel } from '../../standards/call-context.js'
 import { answeredByMode } from '../agent-floor/answered-by-mode.js'
-import { createIntegrationListProvider } from '../dashboard/integration-list-provider.js'
-import { isDashboardSessionFor } from '../dashboard/dashboard-sessions.js'
+import { createIntegrationListProvider } from '../newtab/integration-list-provider.js'
+import { isDashboardSessionFor } from '../newtab/dashboard-sessions.js'
 import { setLogReadReader } from '../diagnostics/log-read-hook.js'
 import { setNameLookupReader } from '../diagnostics/name-lookup-hook.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
@@ -45,7 +45,7 @@ import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
 import { createIpfsProvider } from './builtin-providers/ipfs.js'
 import { createIpfsAnnounceProvider } from './builtin-providers/ipfs-announce.js'
 import { createIpfsPreviewProvider } from './builtin-providers/ipfs-preview.js'
-import { createEnsNamesProvider } from './builtin-providers/names.js'
+import { createEnsNamesProvider, createOgNamesProvider } from './builtin-providers/names.js'
 import { createSwarmProvider } from './builtin-providers/swarm.js'
 import { createSwarmPublishProvider } from './builtin-providers/swarm-publish.js'
 import { createWeb3ScoreProvider } from './builtin-providers/web3-score.js'
@@ -142,7 +142,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // A name's record is changed with the person's wallet and Ethereum network code, which the router reaches at each call.
   const nameRecords = installNameRecords({ callInternal: async (...call) => await standards.router.callInternal(...call), verifier, announcer, swarmFeeds: swarmPublishing?.feeds, now })
-  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
+  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords), createOgNamesProvider(), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
   const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: servedByRoutes(ctx).siteTunnel, callInternal: async (...call) => await standards.router.callInternal(...call) })

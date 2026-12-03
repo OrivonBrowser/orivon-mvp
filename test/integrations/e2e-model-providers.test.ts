@@ -6,7 +6,7 @@
 // with the reason `usage-limit` and the call walks on to the second provider only before the first item; the call record and the files of the profile hold no
 // key and no content; Clear browsing data forgets the calls of the span it clears; removing the connection takes the key, the row and the provider away.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

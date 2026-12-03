@@ -4,7 +4,7 @@
 // app keeps its warning, and with `consent.softenForLevel4` off the Level 4 app warns again. A Level 4 app the provider
 // also warns of (a drainer) is not softened: its question leads with the provider's warning and keeps every row's warning.
 //
-// RUN THIS WITH: node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-score-softening.test.ts
+// RUN THIS WITH: node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-score-softening.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'

@@ -6,7 +6,7 @@
 //   - once the provider rates the integration, named by the bundle its site's files were pinned as, the page shows Level 4 with no cap;
 //   - the person adds the protocol: the row it makes is filed under the same identifier, and the same page keeps the Level 4 with no second verdict.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-on-the-fly-trust.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-on-the-fly-trust.test.ts
 import { readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

@@ -32,14 +32,21 @@ export class BlockSource implements BlockReader {
     /** The partition the blocks are kept in and fetched for, which holds its share of the pool's slots; none when empty. */
     private readonly partition = '',
     /** Counts each block this source takes from a gateway, for a load whose steps are listed; absent for one nobody watches. */
-    private readonly tally?: PieceTally
+    private readonly tally?: PieceTally,
+    /** True for a read only being kept for later (`behind`). */
+    private readonly isBehind = false
   ) {
     this.served = tally === undefined ? undefined : (gateway) => { tally.answeredBy(gateway) }
   }
 
   /** The same source counting into `tally`, or counting nowhere: a document's read is counted apart from the files its page reads after it. */
   counting (tally?: PieceTally): BlockSource {
-    return new BlockSource(this.fetch, this.pool, this.limits, this.cache, this.partition, tally)
+    return new BlockSource(this.fetch, this.pool, this.limits, this.cache, this.partition, tally, this.isBehind)
+  }
+
+  /** This source for a read only being kept for later: the same blocks and memory, giving way at the gateways to a read something waits on. */
+  behind (): BlockSource {
+    return new BlockSource(this.fetch, this.pool, this.limits, this.cache, this.partition, this.tally, true)
   }
 
   /** Throws a ResolutionError: `unsupported` for a CID this build cannot
@@ -51,12 +58,12 @@ export class BlockSource implements BlockReader {
     if (cached !== undefined) return cached
 
     const deps: FetchDeps = { fetch: this.fetch, pool: this.pool, limits: this.limits, ...(this.partition !== '' && { partition: this.partition }), ...(this.served !== undefined && { served: this.served }) }
-    const shared = this.cache.share(this.partition, key, async (sharedSignal, sharedOnRefusal) => {
-      const bytes = await fetchVerifiedBlock(cid, deps, sharedSignal, sharedOnRefusal)
+    const shared = this.cache.share(this.partition, key, async (sharedSignal, sharedOnRefusal, claim) => {
+      const bytes = await fetchVerifiedBlock(cid, { ...deps, claim }, sharedSignal, sharedOnRefusal)
       this.cache.remember(this.partition, key, bytes)
       return bytes
     })
-    const bytes = await shared.join(signal, onRefusal)
+    const bytes = await shared.join(signal, onRefusal, this.isBehind)
     this.tally?.add(bytes.length)
     return bytes
   }

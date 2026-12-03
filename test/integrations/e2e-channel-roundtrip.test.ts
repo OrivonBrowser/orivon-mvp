@@ -1,10 +1,10 @@
 // What one request and its reply cost between the browser and the page of a hosted integration, measured where the channel is built:
 // the sealed host's isolated world, a MessageChannelMain, the main world beneath a contextBridge. The page node of
-// test/apps/integrations/eth-node-page/ answers chainId, a thousand times one after another, straight to the host's channel and
+// test/apps/integrations/node-pages/eth/ answers chainId, a thousand times one after another, straight to the host's channel and
 // again through the router; none is dropped, none is answered wrongly, and the median and the 95th percentile are printed for the
 // record. The bound is a sanity bound for a busy machine, not a budget.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-channel-roundtrip.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-channel-roundtrip.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'

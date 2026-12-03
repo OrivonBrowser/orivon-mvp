@@ -1,4 +1,4 @@
-# `src/wallet/nostr/`: the Crypto of NOSTR_0_1, and NIP-44
+# `src/wallet/nostr/`: the Crypto of NOSTR_0_1, NIP-44, and `window.nostr` (NIP-07)
 
 **What lives here.** Everything the wallet knows about Nostr and nothing that holds a key. `nostr-crypto.ts` is the
 `CryptoProvider` of `NOSTR_0_1` (`createNostrCrypto`: the npub of a key, the signing request of `signEvent`, the signed
@@ -7,13 +7,21 @@ into a request for an Account's cipher operation and its answer back into a resu
 `finishNostrCipher`). `nip44.ts` is NIP-44 version 2 as pure functions over bytes, which the signer calls with a private
 key it holds (`cipher`). `nostr-decoder.ts` is the decoder `nostr-0-1` and the tone of a signature (`nostrTone`).
 `npub.ts` is the npub of NIP-19 and hexadecimal. `conformance.ts` runs the behaviour vectors of the module against a
-Crypto through an Account that holds a published test key. The event payload an Account signs is
+Crypto through an Account that holds a published test key. `nip07.ts` is the NIP-07 mapping behind `window.nostr`, backed by
+the Account's Nostr keys (an npub must be the same on every client site, which a per-origin app key cannot give:
+[`capability-api.md`](../../../docs/architecture/capability-api.md) section Two kinds of identity): it is pure, turns a request of the
+page into a plan, and checks that what the Account signed is the event that was asked about, under the key the origin was given.
+`nip01.ts` holds the event rules (the NIP-01 id), `bech32.ts` and `hex.ts` their encodings, `errors.ts` the error constructor they
+share, and `kind-screening.ts` the tone of a signature's question. The page-side installer is
+[`src/preload/surface/nostr.ts`](../../preload/surface/nostr.ts) and the handler that carries a plan out as the origin's own
+`NOSTR_0_1` calls is [`src/main/wallet/compat-nostr.ts`](../../main/wallet/compat-nostr.ts); `orivon.id.requestIdentity` asks for the same
+code, so the two share their rows. The event payload an Account signs is
 [`../sign-payloads/nostr.ts`](../sign-payloads/nostr.ts); the module is
 [`nostr-0-1.json`](../../standards/official/nostr-0-1.json), registered with its decoder in
 [`builtin-decoders.ts`](../../main/standards/builtin-decoders.ts).
 
 **What it depends on.** [`../`](../README.md) (the Account, Crypto and address list types, the key layer in
-[`../keys/`](../keys/README.md)), [`../../nostr/`](../../nostr/README.md) for the NIP-01 id, the types of
+[`../keys/`](../keys/README.md)), [`../../contracts/`](../../contracts/) for the error codes, the types of
 [`../../standards/`](../../standards/README.md) (`BuiltinDecoder`, `ConformanceInvoke`), and the pinned noble and
 scure packages. `nostr-decoder.ts` and the files it imports are read by `src/main/standards/builtin-decoders.ts`.
 
@@ -33,8 +41,12 @@ only sets how the confirmation reads: `nostrTone` is high for a delegation and f
 (who a key is, who it follows, what it deletes, where it publishes, a login to a relay, a login to a web address), medium for
 4 and 14 and for a kind it does not know, and low for 1, 6 and 7. A login names where it works: the facts of a kind 22242
 carry its relay and those of a kind 27235 its method and address, each as the host first and the whole address after it, quoted, and a login that does not name exactly one place,
-names a place that is no `ws:`/`wss:` (relay) or `http:`/`https:` (address) URL, or hides a host behind a user name, reads as unreadable, so the person is never asked to sign a login without being told what it logs into. A test keeps the low kinds equal to the ones `src/nostr/kind-screening.ts` lets through.
+names a place that is no `ws:`/`wss:` (relay) or `http:`/`https:` (address) URL, or hides a host behind a user name, reads as unreadable, so the person is never asked to sign a login without being told what it logs into. A test keeps the low kinds equal to the ones `kind-screening.ts` lets through.
 `getPublicKey` is in the `addresses` section and is `local`, so reading the key asks nothing once the site holds the grant.
+
+**No raw signing oracle.** `signEvent` takes a structured object; the Account serialises it, computes the NIP-01 id and signs, and
+every signature asks the person (the first note above says how loud). Check the injection against real clients before relying on it
+([`open-questions.md`](../../../docs/open-questions.md) C4).
 
 **The module says `createdAt`.** A name in a module's type language is camelCase, so `created_at` cannot be a field of
 the event. `signEvent` takes and returns `createdAt`, and `prepare` writes the event with NIP-01's `created_at` into the
@@ -72,5 +84,5 @@ adds is refused as bad padding. NIP-04 is not offered at all.
 for byte, pinned by the checksum the standard prints; [`nostr-vectors.json`](nostr-vectors.json) holds the NIP-06 and
 NIP-19 rows copied from their standards and signed events written once with the BIP-340 reference algorithm. Each is run
 over the wallet code by [`tests/`](tests/) and recomputed from the specifications with `node:crypto` and BigInt by
-[`scripts/vectors/nostr-vectors.mjs`](../../../scripts/vectors/nostr-vectors.mjs), through `npm run check:vectors`, whose
+[`scripts/guards/vectors/nostr-vectors.mjs`](../../../scripts/guards/vectors/nostr-vectors.mjs), through `npm run check:vectors`, whose
 floor of rows is never lowered. Never replace a value with what the code printed: a failing row means the code is wrong.

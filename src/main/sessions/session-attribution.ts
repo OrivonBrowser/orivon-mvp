@@ -23,7 +23,7 @@ import type { MainFrameAnswer } from './shell-answered.js'
 import { forgetWorkerControl, installWorkerControlReports, isControlledByWorker, onWorkerControl } from './worker-control.js'
 import { tabChoiceOfContents } from '../route/tab-tunnel.js'
 import { isChildHostFor } from '../children/child-host.js'
-import { isDashboardSessionFor } from '../dashboard/dashboard-sessions.js'
+import { isDashboardSessionFor } from '../newtab/dashboard-sessions.js'
 import { isLocalFileKey, isolationKeyFromUrl } from '../../broker/policy/origin.js'
 import { localPartitionFor } from '../local-files/partition.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
@@ -154,7 +154,7 @@ export const sessionAttributionSubsystem: Subsystem = {
       }
       // An app's own child host (ADR-0046) runs in a session of its own by design.
       if (isChildHostFor(wc, origin)) return true
-      // A dashboard the person chose (src/main/dashboard/) runs in a session made to serve that one origin's installed files.
+      // A dashboard the person chose (src/main/newtab/) runs in a session made to serve that one origin's installed files.
       if (isDashboardSessionFor(wc.session, origin)) return true
       // Cache-served origins are checked LIVE and STRICTLY, never through a
       // record: the session they run in is the one `partitionForTab` names at

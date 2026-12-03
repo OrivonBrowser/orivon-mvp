@@ -16,7 +16,7 @@ import { MAX_TABS } from './tab-limits.js'
 import { closeParkedViews } from './tab-parking.js'
 import { buildTabState, type TabStateEnv } from './tab-state.js'
 import { openTypedViewSource } from '../page-tools/view-source.js'
-import { gatewayRedirectFor } from './eth-gateway-rule.js'
+import { gatewayRedirectFor } from '../eth-gateway/eth-gateway-rule.js'
 import { exitHtmlFullscreen, goBack, goForward, navigateTab, reloadTab, type NavigationEnv } from './tab-navigation.js'
 import { openBeside } from './tab-commands.js'
 import { TabOpener } from './tab-open.js'
@@ -25,6 +25,7 @@ import { TabPanes } from './tab-panes.js'
 import { setTabTunnelChoice } from './tab-tunnel-choice.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { PreviewMark } from '../preview/preview-tab.js'
+import { deferUntilWebReady } from '../startup/web-ready.js'
 
 export type { TabState, TabsSnapshot, ShellState, Bounds } from './tab-types.js'
 import type { TabsSnapshot, Bounds, TabRecord, TabShell, TabViewHost } from './tab-types.js'
@@ -92,7 +93,12 @@ export class TabManager {
       attachView: (id, view) => { this.panes.swap(id, view) },
       paneCommitted: (id) => { this.panes.recheck(id) },
       paneClicked: (id) => { this.panes.clicked(id) },
-      openInSplit: (id, url) => { if (!this.atCapacity()) this.splits.split(id, this.createTab(url, true, undefined, this.tabs.get(id)?.tunnelChoice), 'right') },
+      openInSplit: (id, url) => {
+        if (this.atCapacity()) return
+        // Before web pages may load `createTab` answers the tab in front, which would split a tab with itself: the split waits.
+        if (deferUntilWebReady(() => { if (this.tabs.has(id)) this.viewHost.openInSplit(id, url) })) return
+        this.splits.split(id, this.createTab(url, true, undefined, this.tabs.get(id)?.tunnelChoice), 'right')
+      },
       reload: (id) => { this.reload(id) },
       back: (id) => { this.back(id) },
       forward: (id) => { this.forward(id) },

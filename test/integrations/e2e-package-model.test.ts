@@ -3,7 +3,7 @@
 // the same name is refused with words that name the first, and nothing of it is written. The sites are the fixture of test/apps/integrations/fixture-protocol/,
 // the first with a second integration and a `package` block laid over its manifest.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-package-model.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-package-model.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { INTEGRATION_TYPES } from '../../src/contracts/index.js'

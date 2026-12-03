@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { parseOmniboxInput } from '../../browsing/omnibox.js'
-import { gatewayRedirectFor } from '../eth-gateway-rule.js'
+import { gatewayRedirectFor } from '../../eth-gateway/eth-gateway-rule.js'
 
 // The address bar and `typedAddress` must read every typed text alike. The oracle is the rule as `resolveTarget` wrote it before it was shared:
 // parseOmniboxInput with the browser's two records, then the gateway.
@@ -14,7 +14,10 @@ vi.mock('../tab-view.js', () => ({ EXIT_FULLSCREEN_WORLD_ID: 1001 }))
 const { isDevEthName } = await import('../../dev/eth-resolver.js')
 const { isNameOutsideDns } = await import('../../route/outside-dns.js')
 const { typedAddress } = await import('../../browsing/typed-address.js')
+const { openWebContent } = await import('../../startup/web-ready.js')
 const { navigateTab } = await import('../tab-navigation.js')
+// Web pages may load: tab-navigation-web-ready.test.ts is the one that holds the gate shut.
+openWebContent()
 type Env = Parameters<typeof navigateTab>[0]
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'

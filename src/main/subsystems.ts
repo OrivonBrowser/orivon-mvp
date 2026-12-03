@@ -5,8 +5,9 @@
 // entry goes in the array, if your subsystem reads ctx.broker.
 //
 // ctx.broker AND ctx.loader ARE ORDER-DEPENDENT, the same way. runAfterReady
-// (subsystem-run.ts) runs this array in order; brokerIpcSubsystem is the only
-// entry that writes ctx.broker, loaderSubsystem the only one that writes
+// (subsystem-run.ts) runs this array in order, then, once that has ended, runAfterWindow starts the
+// afterWindow hooks of the same array in the same order; brokerIpcSubsystem is
+// the only entry that writes ctx.broker, loaderSubsystem the only one that writes
 // ctx.loader. List your entry AFTER whichever one you need to read -- before
 // it, you get `undefined`, silently, with no merge conflict and no compile
 // error. Read the published value; never build your own Broker or Loader
@@ -45,7 +46,7 @@ import { librariesSubsystem } from './libraries/libraries-subsystem.js'
 import { integrationsSubsystem } from './integrations/integrations-subsystem.js'
 import { integrationHostSubsystem } from './integration-host/integration-host-subsystem.js'
 import { thirdPartyTunnelSubsystem } from './integrations/third-party-tunnel-subsystem.js'
-import { dashboardSubsystem } from './dashboard/dashboard-subsystem.js'
+import { dashboardSubsystem } from './newtab/dashboard-subsystem.js'
 import { integrationInstallSubsystem } from './install/integration-install-subsystem.js'
 import { revocationSubsystem } from './integrations/revocation-subsystem.js'
 import { catalogueSubsystem } from './integrations/catalogue-subsystem.js'
@@ -107,19 +108,19 @@ export const subsystems: Subsystem[] = [
   // Reads neither ctx.broker nor ctx.loader.
   extensionsSubsystem,
   brokerIpcSubsystem, // build step 2: broker -> src/broker/. Writes ctx.broker -- anything reading it must be listed below this line. Reads ctx.senderAttributed -- must stay below sessionAttributionSubsystem.
-  devGrantSubsystem, // queue item 0.3: dev-only grant hook -> src/main/dev-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
-  requestGrantSubsystem, // queue item 4.1: app.requestGrant's mechanism -> src/main/request-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
+  devGrantSubsystem, // dev-only grant hook, e2e builds only -> src/main/dev/dev-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
+  requestGrantSubsystem, // app.requestGrant's mechanism -> src/main/consent/request-grant.ts. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   codeGrantSubsystem, // orivon.use's question -> src/main/consent/. Publishes ctx.askCodeGrant. Reads ctx.broker AND ctx.standards -- must stay below brokerIpcSubsystem and standardsSubsystem.
   embedSubsystem, // ADR-0039: pages an app shows inside itself -> src/main/embed/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   childrenSubsystem, // ADR-0046: the hidden child host each app's spawn/fork/thread runs in -> src/main/children/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   // The workers a website left are removed, and the worker scripts the shell did not serve are refused, before an app runs where websites run -> src/main/sessions/website-workers-subsystem.ts. Must stay above loaderSubsystem: it restores the pinned apps at start-up, and each is prepared by this subsystem's preparer. Reads ctx.routes -- must stay below routeSubsystem. Reads neither ctx.broker nor ctx.loader.
   websiteWorkersSubsystem,
-  // build step 3: shim      -> src/shim/
+  // build step 3: shim      -> @orivon/shim, a package
   librariesSubsystem, // the shared copies of libraries a pinned site's declared modules are served from -> src/main/libraries/. Publishes ctx.libraries, which loaderSubsystem reads -- must stay above it. Starts none in a private session.
   loaderSubsystem, // build step 4: loader -> src/loader/
   integrationHostSubsystem, // the sealed hosts the installed integrations run in, started on demand and ended before an integration is removed -> src/main/integration-host/. Publishes ctx.integrationHost. Reads ctx.integrations, ctx.routes AND ctx.standards (the functions of the codes a component provides) -- must stay below all three, and above integrationInstallSubsystem.
   thirdPartyTunnelSubsystem, // the active tunnel integration, handed to the routes, and the check on `network.route.kind` = `integration` -> src/main/integrations/. Reads ctx.routes, ctx.integrations AND ctx.integrationHost -- must stay below all three.
-  dashboardSubsystem, // what a fresh tab opens: Orivon's new tab or the dashboard the person chose -> src/main/dashboard/. Publishes ctx.dashboard. Reads ctx.integrations, ctx.routes AND ctx.broker -- must stay below all three and below integrationHostSubsystem.
+  dashboardSubsystem, // what a fresh tab opens: Orivon's new tab or the dashboard the person chose -> src/main/newtab/. Publishes ctx.dashboard. Reads ctx.integrations, ctx.routes AND ctx.broker -- must stay below all three and below integrationHostSubsystem.
   integrationInstallSubsystem, // adding and removing the integrations a site offers -> src/main/install/. Publishes ctx.integrationInstall. Reads ctx.broker, ctx.loader, ctx.standards AND ctx.integrations -- must stay below all four.
   onTheFlySubsystem, // the integrations a site runs for itself alone, ended with its last page -> src/main/integrations/. Publishes ctx.onTheFly. Reads ctx.integrations, ctx.loader, ctx.broker, ctx.standards AND ctx.integrationHost, and the page tracker childrenSubsystem feeds -- must stay below all of them.
   revocationSubsystem, // the daily fetch of the list that switches integrations off -> src/main/integrations/. Reads ctx.integrations AND ctx.standards -- must stay below both. Fetches nothing in a private session.
@@ -136,7 +137,7 @@ export const subsystems: Subsystem[] = [
   appFilesByUrlSubsystem, // ADR-0070: an app's page shows its own files at /orivon/app/<path> -> src/main/sessions/. Reads ctx.broker -- must stay below brokerIpcSubsystem.
   storageCarrySubsystem, // what an app stored in its own partition before it moved to the session websites run in, carried over once at its first page -> src/main/storage-carry/. Reads neither ctx.broker nor ctx.loader.
   // build step 7: trust     -> src/trust/
-  // nostr -> src/nostr/: NIP-07 mapping only; window.nostr is answered by src/main/wallet/compat-nostr.ts through the compat slot
+  // nostr -> src/wallet/nostr/: NIP-07 mapping only; window.nostr is answered by src/main/wallet/compat-nostr.ts through the compat slot
   telemetrySubsystem, // build step 8: telemetry -> src/telemetry/
   pagesSubsystem // the shell's own pages: their scheme and session -> src/main/pages/. Reads neither ctx.broker nor ctx.loader.
 ]

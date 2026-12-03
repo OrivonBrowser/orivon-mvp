@@ -31,8 +31,11 @@ export interface TokenBucketOptions {
 }
 
 export interface RateLimiter {
-  /** Spends one token for `origin` if one is available. Returns false, spending nothing, once the bucket is empty. */
-  tryConsume: (origin: string) => boolean
+  /**
+   * Spends `cost` tokens (one by default, never more than the bucket holds) for `origin` if that many are available.
+   * Returns false, spending nothing, when they are not.
+   */
+  tryConsume: (origin: string, cost?: number) => boolean
 }
 
 type Bucket = { tokens: number, lastRefillMs: number }
@@ -76,17 +79,19 @@ export function createTokenBucketLimiter (options: TokenBucketOptions): RateLimi
   const buckets = new Map<string, Bucket>()
 
   return {
-    tryConsume (origin) {
+    tryConsume (origin, cost = 1) {
       const nowMs = now()
       reapIdle(buckets, capacity, refillPerSecond, nowMs)
 
+      // A cost that is not a count of at least one is one, and none exceeds what the bucket holds, or it could never be met.
+      const spend = Number.isFinite(cost) && cost > 1 ? Math.min(cost, capacity) : 1
       const tokens = refilled(buckets, origin, capacity, refillPerSecond, nowMs)
-      if (tokens < 1) {
+      if (tokens < spend) {
         buckets.set(origin, { tokens, lastRefillMs: nowMs })
         return false
       }
 
-      buckets.set(origin, { tokens: tokens - 1, lastRefillMs: nowMs })
+      buckets.set(origin, { tokens: tokens - spend, lastRefillMs: nowMs })
       return true
     },
     size: () => buckets.size

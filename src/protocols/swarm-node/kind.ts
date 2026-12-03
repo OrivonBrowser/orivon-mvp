@@ -3,7 +3,7 @@
 // shared host needs from it.
 
 import type { NodeKind } from '../local-node/kind.js'
-import { NODE_CHAIN_IMPORT } from '../../shim/wasi-p2/jco-output.js'
+import { NODE_CHAIN_IMPORT } from '@orivon/shim/wasi-p2/jco-output.js'
 import { createChainImport } from './chain-import.js'
 import { nodeArguments, prepareDataDir } from './config.js'
 import { peerCountOfLog, watchReadiness } from './readiness.js'

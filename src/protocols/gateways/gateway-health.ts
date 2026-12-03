@@ -102,8 +102,8 @@ export class GatewayHealth {
       case 'rate-limited': {
         this.rateLimitStrikes += 1
         const backoff = Math.min(RATE_LIMIT_BASE_MS * 2 ** (this.rateLimitStrikes - 1), RATE_LIMIT_CAP_MS)
-        // A `Retry-After` of 0 (or a date already past) is a server that will not say, not one that is ready: a rate limit always cools.
-        const delay = Math.min(outcome.retryAfterMs !== undefined && outcome.retryAfterMs > 0 ? outcome.retryAfterMs : backoff, RATE_LIMIT_CAP_MS)
+        // A `Retry-After` of 0 (or a date already past) is a server that will not say, not one that is ready, and asked again at once it answers 429 again: a rate limit always cools, for the base wait at least.
+        const delay = Math.min(Math.max(outcome.retryAfterMs !== undefined && outcome.retryAfterMs > 0 ? outcome.retryAfterMs : backoff, RATE_LIMIT_BASE_MS), RATE_LIMIT_CAP_MS)
         this.cooldownUntil = Math.max(this.cooldownUntil, this.now() + delay)
         return
       }

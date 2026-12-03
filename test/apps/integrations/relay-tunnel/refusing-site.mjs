@@ -1,0 +1,26 @@
+// The files of a site that offers one tunnel integration that fails in the ways a developer's tunnel does (refusing/relay.js). Read from refusing/ as the bundle an integration host serves.
+import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
+
+const ROOT = fileURLToPath(new URL('./refusing/', import.meta.url))
+
+/**
+ * @param {{ version?: string }} [options]
+ * @returns {Record<string, string>} path (no leading slash) -> content
+ */
+export function refusingRelayTunnelSiteFiles ({ version = '1.0.0' } = {}) {
+  const files = siteFiles(ROOT)
+  return {
+    ...files,
+    '.well-known/orivon.json': JSON.stringify({
+      orivonApiVersion: 0,
+      id: 'refusing.relay.tunnel.example',
+      name: 'Refusing relay tunnel site',
+      version,
+      entry: 'index.html',
+      assets: Object.keys(files).filter((path) => path !== 'index.html'),
+      capabilities: {},
+      integrations: [{ type: 'tunnel', id: 'relay', name: 'Refusing relay', kinds: ['tcp'], entry: 'index.html' }]
+    })
+  }
+}

@@ -15,6 +15,7 @@ import type { RestartCounts } from '../sessions/network-service-restart.js'
 import type { CookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
 import type { MirrorStatus } from '../route/proxy-mirror/mirror-status.js'
 import type { NameRelayStatus } from '../route/name-relay/relay-status.js'
+import type { StartupRecord } from '../startup/startup-marks.js'
 import { newest } from './crash-records.js'
 import type { CrashKind, CrashRecord } from './crash-records.js'
 import { logReadsStated } from './light-client-facts.js'
@@ -30,10 +31,11 @@ import { sendsStated } from './send-lookup-hook.js'
 import type { SendCounts } from './send-lookup-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
-import type { AppSocketReading, BudgetChangeReading, MeteredReading } from './metered-readings.js'
+import type { AppSocketReading, BudgetChangeReading, MeteredReading, TlsListenerReading } from './metered-readings.js'
 import { publishingStated, publishScanStated, swarmPublishingStated } from './publishing-stated.js'
 import type { KeepingReading, PinningReading, ReachReading, SwarmPublishingReading } from './publishing-stated.js'
 import type { PromptApiReading } from './prompt-api-hook.js'
+import type { StallCounts } from './main-stalls.js'
 import { webGpuState, x11VulkanReadingOf } from './webgpu-state.js'
 import type { AdapterReading, WebGpuReason, WebGpuStateName } from './webgpu-state.js'
 
@@ -282,6 +284,8 @@ export interface DiagnosticsFacts {
     readonly tunnels: { readonly tabs: { readonly nym: number, readonly socks5: number, readonly direct: number, readonly integration: number } }
     /** How often Chromium's network service ended in this run, and how the latest hold ended: counts and one fixed word. The log ring forgets the lines of an early restart in a long run; this does not. */
     readonly networkService: RestartCounts
+    /** How often the main process stopped answering for 1 s or more in this run, and the longest time: counts and milliseconds, so a report shows whether it stalled before a window ended. */
+    readonly mainStalls: StallCounts
     /** Whether the system's proxy settings are copied into the sessions, and if not why: four fixed words, never an address, a URL or an exception. */
     readonly systemProxy: MirrorStatus
     /** Whether Orivon looks site addresses up itself behind the system's proxy: one of five states, the provider, whether Chromium's resolver is held, and how many connections each refusal word stopped; never a name, an address or a proxy. */
@@ -297,6 +301,8 @@ export interface DiagnosticsFacts {
     /** What became of the question a site's spent daily limit puts to the person: counts for each fixed ending, never a site, a code or a number. */
     readonly siteLimits: SiteLimitCounts
     readonly aiAgent: AgentReading
+    /** The TLS listeners apps hold: port, scope, the certificate's subject and expiry, and the failed handshakes (`tlsListenerReadings`). */
+    readonly tlsListeners: readonly TlsListenerReading[]
     readonly settings: Readonly<Record<string, string | boolean | number>>
     /** How many of the servers each light client asks the person named in Settings: counts only, never an address. */
     readonly ownServers: OwnServers
@@ -327,6 +333,8 @@ export interface DiagnosticsFacts {
   readonly crashes: readonly CrashRecord[]
   /** The failures noted in this run, newest first. */
   readonly problems: readonly ProblemNote[]
+  /** How long this run's start took, step by step (`startup/startup-marks.ts`). */
+  readonly startup: StartupRecord
 }
 
 export interface Diagnostics {
@@ -365,6 +373,8 @@ export interface Diagnostics {
   readonly swarmNode: SwarmNodeReading
   /** The last loads of a name that ended, newest first: the kind of name, the outcome and how long each step took, with no name, page or line a step said. */
   readonly loads: readonly LoadReading[]
+  /** The marks of this run's start, in milliseconds since the process was created, and how long each subsystem's start-up hook took: names and numbers only. */
+  readonly startup: StartupRecord
   readonly recentCrashes: ReadonlyArray<{ readonly kind: CrashKind, readonly at: string, readonly process: string, readonly reason: string, readonly exitCode: number | null }>
   /** What Orivon noticed go wrong in this run and showed the person, in the words it showed, with a short reason code. */
   readonly problems: readonly ProblemNote[]
@@ -436,6 +446,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     swarmPublishing: swarmPublishingStated(facts.swarmPublishing),
     swarmNode: { chainConfigured: facts.swarmNode.chainConfigured, key: facts.swarmNode.key, plainLeft: facts.swarmNode.plainLeft, chainCalls: Object.fromEntries(Object.entries(facts.swarmNode.chainCalls).map(([fn, outcomes]) => [fn, { ...outcomes }])), broadcasts: { allowed: facts.swarmNode.broadcasts.allowed, refused: seen(facts.swarmNode.broadcasts.refused) }, storage: { purchases: seen(facts.swarmNode.storage.purchases), batch: facts.swarmNode.storage.batch } },
     loads: facts.loads.map(({ namespace, outcome, ms, steps, files, shownMs }) => ({ namespace, outcome, ms, steps: steps.map(({ stage, by, state, ms: took }) => ({ stage, by, state, ms: took })), ...(files === undefined ? {} : { files: { asked: files.asked, served: files.served, failed: files.failed, ...(files.cancelled === undefined ? {} : { cancelled: files.cancelled }), bytes: files.bytes, ...(files.lastMs === undefined ? {} : { lastMs: files.lastMs }) } }), ...(shownMs === undefined ? {} : { shownMs }) })),
+    startup: facts.startup,
     recentCrashes: newest(facts.crashes, RECENT_CRASHES).map(({ kind, at, process, reason, exitCode }) => ({ kind, at, process, reason, exitCode })),
     problems: facts.problems
   }

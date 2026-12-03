@@ -2,9 +2,9 @@
 // that open web3:// addresses without a container: what `eth-rpc-fixture.ts` answers for every other call, and the code and calls of the
 // contracts here. The contracts answer what the Solidity beside them does; `devnets/web3-sites.ts` puts that Solidity on a real node.
 
-import { fromHex, toHex } from '../../src/protocols/web3/bytes.js'
-import type { Contract } from '../../src/protocols/web3/tests/chain.test-helpers.js'
-import { bytesAnswer, reasonRevert, resourceContract, withMode } from '../../src/protocols/web3/tests/synthetic.test-helpers.js'
+import { fromHex, toHex } from '../../src/packages/web3/client/bytes.js'
+import type { Contract } from '../../src/packages/web3/client/tests/chain.test-helpers.js'
+import { bytesAnswer, reasonRevert, resourceContract, withMode } from '../../src/packages/web3/client/tests/synthetic.test-helpers.js'
 import { MANUAL_SITE, RESOURCE_SITE } from './devnets/web3-sites.js'
 import { startEthRpcFixture } from './eth-rpc-fixture.js'
 import type { Reply, RunningEthRpcFixture } from './eth-rpc-fixture.js'

@@ -4,7 +4,7 @@ import type { OverlayHandler, OverlayWindow } from '../../../overlays/overlay-ty
 import { MAX_WAITING, slotClosed, tabSlotEvents } from '../../../overlays/tab-slots.js'
 import { promptAnchorReport } from '../../actions/prompt-anchor.js'
 import type { ShellWindow } from '../../window-registry.js'
-import { markWidgetPage } from '../../../dashboard/widget-pages.js'
+import { markWidgetPage } from '../../../newtab/widget-pages.js'
 import { createAskQuestion } from '../ask-question.js'
 import { createQuestionPanel, QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY } from '../question-overlay.js'
 import { GUARD_MS, type QuestionChange, type QuestionResult, type QuestionSpec } from '../question-spec.js'

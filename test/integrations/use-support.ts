@@ -35,7 +35,7 @@ export async function registerBareSite (app: ElectronApplication, origin: string
     await hooks.__orivonDevRevoke(request.origin, grant.id)
     return true
   }, { origin, manifest: { ...appManifest(id, {}), ...(integrations === undefined ? {} : { integrations }) } })
-  if (!registered) throw new Error('globalThis.__orivonDevGrant is missing: run this against the e2e build (node scripts/build-e2e.mjs)')
+  if (!registered) throw new Error('globalThis.__orivonDevGrant is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)')
 }
 
 /**
@@ -44,7 +44,7 @@ export async function registerBareSite (app: ElectronApplication, origin: string
  */
 export async function leaveBitcoinUnprovided (app: ElectronApplication): Promise<void> {
   const done = await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean } }).__orivonDevIntegrations?.switchOff('builtin:esplora', 'BTC_NET_0_1') ?? null)
-  if (done !== true) throw new Error('the Bitcoin node could not be switched off: run this against the e2e build (node scripts/build-e2e.mjs)')
+  if (done !== true) throw new Error('the Bitcoin node could not be switched off: run this against the e2e build (node scripts/build/build-e2e.mjs)')
 }
 
 /**
@@ -53,7 +53,7 @@ export async function leaveBitcoinUnprovided (app: ElectronApplication): Promise
  */
 export async function leavePricesUnprovided (app: ElectronApplication): Promise<void> {
   const done = await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean } }).__orivonDevIntegrations?.switchOff('builtin:chainlink-prices', 'ETH_PRICE_0_1') ?? null)
-  if (done !== true) throw new Error('the Chainlink prices could not be switched off: run this against the e2e build (node scripts/build-e2e.mjs)')
+  if (done !== true) throw new Error('the Chainlink prices could not be switched off: run this against the e2e build (node scripts/build/build-e2e.mjs)')
 }
 
 /** The page's own `orivon.use(codes)`, started now and settled when the person has answered. */

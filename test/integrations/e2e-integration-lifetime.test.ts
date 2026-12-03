@@ -4,13 +4,13 @@
 // supervisor's backoff; and a node that does not answer three times is failing, skipped by the router and shown on the Available
 // networks card.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-lifetime.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-lifetime.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, mainOutput, waitForPidExit } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import type { ElectronApplication, Page } from 'playwright'
 import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
+import { NODE_ADDRESSES } from '../apps/integrations/node-pages/eth-site.mjs'
 import { seam } from './channel-support.js'
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
 import { ETH, PROBE, PROBE_ORIGIN, hostPids, integrationCardsOf, launchSites, lifetimeOf, liveHostPid, liveHosts, openNetworks, reaches, startHost } from './lifetime-support.js'

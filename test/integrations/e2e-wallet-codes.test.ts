@@ -4,7 +4,7 @@
 // The operation score on a sheet comes from a Web3 Score provider on loopback; the chain is a JSON-RPC fixture; the Account holds the
 // published BIP-39 test phrase, so every address and signature below is one a wallet vector knows.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-codes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-codes.test.ts
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Server } from 'node:http'

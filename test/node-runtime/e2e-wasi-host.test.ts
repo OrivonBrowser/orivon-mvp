@@ -12,20 +12,20 @@
 // the app's files.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-wasi-host.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-wasi-host.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import esbuild from 'esbuild'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { evaluateRetrying, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, runPhase, waitForPageGlobal } from '../support/e2e-helpers.js'
-import { shimEsbuildPlugin } from '../../src/shim/tests/support/shim-esbuild-plugin.js'
+import { shimEsbuildPlugin } from '@orivon/shim/tests/support/shim-esbuild-plugin.js'
 import type { WasiRunResult } from './wasi-host-entry.js'
 import { bundleTree } from '../../src/broker/policy/bundle-hash.js'
 import type { BundleEntry } from '../../src/broker/policy/bundle-hash.js'
 import { fromBundleTree } from '../../src/broker/policy/pin.js'
 import { nodeLoaderStorage } from '../../src/loader/cache/node-storage.js'
-import { op, wasiModule } from '../../src/shim/wasi/tests/support/wasm-module.js'
+import { op, wasiModule } from '@orivon/shim/wasi/tests/support/wasm-module.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 

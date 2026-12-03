@@ -27,7 +27,7 @@ is missing, ask the owner where it is. Nothing in this repository depends on it.
   then names the row, and the row's Ports column names the port.
 - **A change here that alters what an app counts on** carries a line under `### Changed for apps` in
   [`CHANGELOG.md`](../../../CHANGELOG.md) naming the ports to recheck. A change to the Node shim
-  reaches a port only when that port is rebuilt, so the ports that bundle it are rebuilt and, when
+  (`@orivon/shim`, which this repository pins) reaches a port only when that port is rebuilt, so the ports that bundle it are rebuilt and, when
   published, republished; the porting skill's `maintain.md` says how.
 - **A port is driven from a scratch worktree of this repository**, never from the owner's checkout:
   their `npm run dev` watches its `out/`.

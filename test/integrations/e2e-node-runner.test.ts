@@ -3,7 +3,7 @@
 // document speak on a BroadcastChannel and nothing else, so the status they draw proves the two share one session; the panel is one of
 // the integration's views and no page of the site, it cannot be navigated away, and it ends with the sheet.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-node-runner.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-node-runner.test.ts
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'

@@ -3,15 +3,13 @@
 // are served from a fixture IPFS gateway as `https://<cid>.ipfs.orivon`, installed through the first-visit question, and
 // visited a second time once pinned, because only a pinned site is served from its pin (where the library route lives).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-library-shared.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-library-shared.test.ts
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { LIBRARY_MODULE, libraryWasm, librarySha256, loadedTitle } from '../apps/integrations/libraries/site.mjs'
-import { librarySiteAFiles } from '../apps/integrations/library-a/site.mjs'
-import { librarySiteBFiles } from '../apps/integrations/library-b/site.mjs'
+import { LIBRARY_MODULE, libraryWasm, librarySha256, librarySiteAFiles, librarySiteBFiles, loadedTitle } from '../apps/integrations/libraries/site.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, closeElectronApp, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { answerAccepting, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'

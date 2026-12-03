@@ -51,7 +51,7 @@ process has; every other file takes what it needs as arguments and runs under pl
 process's side is [`../../main/verifier/`](../../main/verifier/) (`local-node-launch.ts` is the one file that
 imports `electron`).
 
-**What it depends on.** [`../../shim/wasi-p2/`](../../shim/wasi-p2/) (the WASI 0.2 host, which is
+**What it depends on.** `@orivon/shim/wasi-p2/` (the WASI 0.2 host, which is
 durable), [`../../broker/adapters/`](../../broker/adapters/) (the Node socket adapters, which make no
 decision), [`../../broker/route/`](../../broker/route/) (the SOCKS5 provider a routed node dials through) and [`../../broker/policy/address.ts`](../../broker/policy/address.ts) (the address
 classifier) and [`../gateways/`](../gateways/) (the DNS-over-HTTPS query and the allowlisted fetch, which the verifier host uses too). `node-net.ts` is where the decisions are made. `kinds.ts` imports each kind's `kind.ts`, and is
@@ -68,7 +68,7 @@ kind's folder, so a kind's code cannot leak into the shared host.
 **A node that cannot be set up says why at once.** `startNode` ([`service.ts`](service.ts)) posts `failed` for any throw before the component
 runs: the data directory, the files and network handed to the component, the load. Main then marks the node failed, a Swarm page names the
 reason, and IPFS reads from its gateways without waiting for a node that will never answer. Guest paths in the WASI host are POSIX on every
-platform (`../../shim/README.md`), whatever the host process's own `path` is.
+platform (`@orivon/shim`'s README), whatever the host process's own `path` is.
 
 **A node holds no grant, so the seam is the whole defence.** An app's sockets pass the broker's
 grants; a component's pass `node-net.ts` alone. A hostile peer, or a hostile DNS answer, can ask the
@@ -89,7 +89,7 @@ node to connect anywhere it can name. The rules, each proved by a test in `tests
 session ([`../../main/verifier/punch-port.ts`](../../main/verifier/punch-port.ts): random, free by a trial bind, held until publishing stops) and hands it to the start
 as the `punchPort` option, under the same conditions as the port the node listens on. The point is to leave from a port the router keeps, so that a peer who dials this
 computer at the same moment meets it (hole punching). The rule bites at the bind, where a refusal is an error a transport already handles: the WASI host asks the net about a
-TCP socket's bind to a port (`bindSource`, [`../../shim/wasi-p2/tcp.ts`](../../shim/wasi-p2/tcp.ts)), the net accepts the chosen port on the IPv4 wildcard address and refuses the
+TCP socket's bind to a port (`bindSource`, [`wasi-p2/tcp.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/tcp.ts) of `@orivon/shim`), the net accepts the chosen port on the IPv4 wildcard address and refuses the
 same port on IPv6 or to a single address, and a socket the net accepted names the port on its connect, where `dialTcp` ([`../../broker/adapters/`](../../broker/adapters/)) binds the
 attempt to it. A bind the net refuses leaves the socket unbound, so the transport dials from a port the system picks; a bind to any other port is not refused, since a listener's
 own bind, and a bind that no rule here concerns, must go on as they were. The connect asks again, for the port and for the destination, because this net is the whole defence.
@@ -147,7 +147,7 @@ beyond WASI 0.2, by interface name, from what the host can ask of the browser (`
 code at a time). The Swarm node's is `orivon:node/chain` ([`../swarm-node/`](../swarm-node/), [`../../../resources/wit/orivon-node.wit`](../../../resources/wit/orivon-node.wit));
 the IPFS node's kind has none, so its glue is given WASI alone. An import the browser answers later is lowered asynchronously, so
 [`component.ts`](component.ts) refuses to start a node whose output has the Swarm import marked as anything else, as it refuses a missing
-JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`../../shim/wasi-p2/jco-output.ts`](../../shim/wasi-p2/jco-output.ts)). The
+JSPI marker on a WASI import (`unmarkedNodeAsyncImports` in [`wasi-p2/jco-output.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/jco-output.ts) of `@orivon/shim`). The
 process posts `chain-call` on its parent port and main answers with a `chain-reply` carrying the same `id` ([`chain-source.ts`](chain-source.ts));
 main's side, which names the functions it will serve, caps the calls open at once, times each one and stops them all when the process goes, is
 [`../../main/verifier/node-chain-answerer.ts`](../../main/verifier/node-chain-answerer.ts). A node's thread waits on an import that has not
@@ -195,5 +195,5 @@ definition of that log, matched exactly and only when it occurs once, is replace
 nothing (`withoutDebugLog`, `component.ts`); a glue that does not match loads unchanged.
 
 **Test seams.** `LoaderSeams` lets a test run a fixture component in a process with no JSPI by
-default, as `src/shim/wasi-p2/tests/support/` does; a kind is a plain object, so a test supplies its
+default, as `@orivon/shim/wasi-p2/tests/support/` does; a kind is a plain object, so a test supplies its
 own (`tests/service.test.ts` runs a second kind that is nothing like the Swarm node).

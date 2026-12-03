@@ -5,7 +5,7 @@
 // Remove, and a node Orivon runs has Restart. The providers are the standards' own, with a second one added through the dev
 // hook so an override changes who answers the integration's calls and nobody else's.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-detail.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-detail.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'

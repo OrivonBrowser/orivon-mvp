@@ -1,15 +1,15 @@
 // A call the browser asks of a hosted integration, and the calls the integration makes while it answers, over the one channel of its
-// host. The page node of test/apps/integrations/eth-node-page/ is installed through the test build's seam and its host started; a
+// host. The page node of test/apps/integrations/node-pages/eth/ is installed through the test build's seam and its host started; a
 // call is put to it through the router, and to the channel of the host itself where the code the page reported matters. A recording
 // provider of WEB3_SCORE_0_1 stands where a nested call lands and tells what the browser handed it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-inbound-channel.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-inbound-channel.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { reportedLog } from '../support/report-log-support.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
-import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
+import { NODE_ADDRESSES } from '../apps/integrations/node-pages/eth-site.mjs'
 import { CONSUMER, ETH, HOP_MS, SCORE, launchNode, seam, toldBy, until } from './channel-support.js'
 import type { NodeRun } from './channel-support.js'
 

@@ -3,7 +3,7 @@
 **What lives here.** What the toolbar's Available networks button shows and does: a card for each node Orivon runs
 on this computer (Helios, the Ethereum light client, the IPFS node, the Swarm node, the Nym tunnel), with a status word, a switch,
 one sentence on what the node does for the person, and the figures known of it. Under them, a card for each installed integration, and for the built-in Account, that is failing or waits for the person, with a button into the Integrations page. A node's card that failed, and the card of an integration that failed or that Orivon could not start, also offer a report about it.
-Seven files, from the facts to the window:
+Nine files, from the facts to the window:
 
 | File | What it is |
 |---|---|
@@ -13,16 +13,23 @@ Seven files, from the facts to the window:
 | `nym-watch.ts` | Nym as the popup reads it: joins the routes' Nym on the first read or subscription that finds the routes published, so a subscription made earlier is not lost; also the default tunnel and the active tunnel integration as the routes read them, which the cards name; Electron-free |
 | `networks-runner.ts` | the one file that touches live things: the verifier, the two nodes, Nym, the registry's health and `app.getAppMetrics()`; it also tells diagnostics where to read the nodes' state for a report |
 | `builtins-runner.ts` | the same live things for the built-in integrations: the rows that mirror a setting or an extension, and the health every row reports (`ctx.integrationHealth`) |
-| `networks-panel.ts` | the popup, on `../permissions/popover-view.ts`, with its IPC (`../ipc/networks-ipc.ts`) |
+| `networks-panel.ts` | the popup, on `../permissions/popover-view.ts`; it registers `networks-ipc.ts` on the popup it builds |
+| `networks-ipc.ts` | the popup's command channel: the cards, a card's switch, and the pushes while it is open |
 | `integration-actions.ts` | what Review and Remove do on the card of an integration that waits for the person to accept its publisher: Review is the update service's, Remove asks first and then removes |
 
-**Tied to Electron.** `networks-runner.ts`, `builtins-runner.ts`, `networks-panel.ts` and `integration-actions.ts` (through `../consent/ask-caller.ts`) import `electron`; the other three are pure and run under
-plain vitest.
+**Tied to Electron.** `networks-runner.ts`, `builtins-runner.ts`, `networks-panel.ts` and `integration-actions.ts` (through `../consent/ask-caller.ts`) import `electron`, and `networks-ipc.ts` names its types;
+the other three are pure and run under plain vitest.
+
+**The sender of a command is checked twice.** `networks-ipc.ts` registers on the `ipc` of the popup's own view, so the
+handler goes with the view and each window has its own, and it verifies `event.senderFrame` before doing anything,
+because a webContents' handlers hear every frame in it: the popup's top frame by identity, and a committed URL that is
+the one address the view was built to show, since a `WebFrameMain` reference kept past a navigation Electron re-points
+elsewhere would otherwise still pass identity alone.
 
 **What it depends on.** [`../diagnostics/`](../diagnostics/) (`problem-hook.ts` and the `NewProblem` type, to note a card that failed and find the report about it; `network-hook.ts`, which the runner fills), [`../integrations/integration-problems.ts`](../integrations/integration-problems.ts) (the note of an integration that failed, which the Integrations page shares), [`../integrations/builtins/marks.ts`](../integrations/builtins/marks.ts) (the mark each node card shows), [`../verifier/`](../verifier/) (the light client view, the node subsystems, the traffic the
 verifier host counted, process info), [`../route/`](../route/) (Nym's state, tunnels and process, as types and through
 `ctx.routes`), [`../settings/`](../settings/) (the store and the keys), [`../permissions/popover-view.ts`](../permissions/popover-view.ts),
-`../ipc/networks-ipc.ts`, `../shell/theme-colors.ts`, [`../../protocols/local-node/`](../../protocols/local-node/) (types), and, for `builtins-runner.ts`,
+the top-level `channels.ts`, `../shell/theme-colors.ts`, [`../../protocols/local-node/`](../../protocols/local-node/) (types), and, for `builtins-runner.ts`,
 [`../integrations/`](../integrations/) (the registry, the health and the mirrors it starts), [`../wallet/wallet-health.ts`](../wallet/wallet-health.ts) (how the built-in Account is doing), [`../integrations/builtins/network-nodes.ts`](../integrations/builtins/network-nodes.ts) (`HELIOS_NAME`, the name Helios's card shares with its row), and, for `integration-actions.ts`, [`../consent/ask-caller.ts`](../consent/ask-caller.ts) and `ctx.integrationInstall`.
 
 **What it must never import.** The broker, the loader, or anything that opens a connection: it reads what the nodes

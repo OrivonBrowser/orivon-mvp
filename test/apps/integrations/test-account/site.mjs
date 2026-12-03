@@ -1,25 +1,17 @@
 // The files of a site that offers one Account that keeps its keys in its own page (`files/account.js`), and the declaration as a map.
 // `keyHeld` is where the declaration says the keys live: 'here' for keys the page holds, and 'elsewhere' for keys another service holds,
 // which the declaration must then name a transport for.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
 /** The scheme, the paths and the one payload type the Account answers for, and (when the site asks for it) the Ethereum key it hands out and the Bitcoin scheme and paths it answers for beside them. */
 export const TEST_ACCOUNT = Object.freeze({ id: 'keys', name: 'Fixture Keys', scheme: 'secp256k1-schnorr', keyList: ['m/44\'/1237\'/{*}'], ethereum: Object.freeze({ scheme: 'secp256k1-ecdsa', keyList: ['m/44\'/60\'/0\'/0/{*}'] }), bitcoinScheme: 'secp256k1-ecdsa', bitcoinKeyList: ['m/84\'/{*}'], siteCoinKeyList: ['m/44\'/9999\'/{*}'] })
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 /** @returns {Record<string, string>} path (no leading slash) -> content */
 export function testAccountFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  return siteFiles(ROOT)
 }
 
 /**

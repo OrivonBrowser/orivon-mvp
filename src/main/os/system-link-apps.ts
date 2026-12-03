@@ -4,7 +4,7 @@
 // Test builds only: ORIVON_TEST_SYSTEM_LINK_APPS=tg=Telegram Desktop,otpauth=Authenticator stands the system's table in with those
 // pairs (a name of ? stands in a system that cannot say), and with none given stands in no program at all, so an end-to-end run never
 // depends on which programs the machine has installed. Gated on the compiled-in flag the developer grant uses (../dev/dev-grant.ts):
-// scripts/check-dev-grant-absent.mjs looks for the variable's name in an ordinary build.
+// scripts/guards/dev-grant-absent.mjs looks for the variable's name in an ordinary build.
 import type { App } from 'electron'
 import type { SystemApp } from '../integrations/scheme-holder.js'
 import { linuxLinkApp, realLinuxLinkHost } from './linux-link-handler.js'

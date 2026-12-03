@@ -17,7 +17,7 @@ in ([`../local-node/`](../local-node/)) is the part tied to Electron. The main p
 [`../../main/verifier/`](../../main/verifier/) (`swarm-node-subsystem.ts`).
 
 **What it depends on.** [`../local-node/`](../local-node/) (the kind interface and the protocol types) and
-[`../../shim/wasi-p2/`](../../shim/wasi-p2/) (`jco-output.ts`, which names the node's one import of the browser).
+[`wasi-p2/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/wasi-p2/) of `@orivon/shim` (`jco-output.ts`, which names the node's one import of the browser).
 
 **What it must never import.** `electron`, and [`src/main/`](../../main/) beyond types.
 
@@ -220,7 +220,7 @@ bounds how fast a file arrives, and `config.ts` asks for 250 where the node keep
 saved peer list reaches them in about two seconds; the mount that starts meanwhile waits two or three seconds longer for
 its first chunks, which the faster file more than repays. A first start finds its bootnodes over UDP DNS, which
 the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 servers at once
-([`../../shim/wasi-p2/README.md`](../../shim/wasi-p2/README.md)) and its first peer arrives three to eight seconds
+([`src/shim/wasi-p2/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/README.md) of `@orivon/shim`) and its first peer arrives three to eight seconds
 after the start.
 
 **What a report says of the node.** `orivon://report` carries `swarmNode` ([`../../main/diagnostics/swarm-node-hook.ts`](../../main/diagnostics/swarm-node-hook.ts)):

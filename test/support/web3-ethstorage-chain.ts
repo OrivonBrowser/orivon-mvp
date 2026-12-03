@@ -2,9 +2,9 @@
 // Ethereum holds of a file (its mode, size, number of pieces and the hash of each, those of a piece recorded from mainnet) and reverts, as it
 // does on a node that is not EthStorage's, when the file itself is read. The piece itself is the stand-in server's (`ethstorage-server.ts`).
 
-import { pieceHash } from '../../src/protocols/web3/ethstorage/tests/recorded-pieces.js'
-import { flatDirectory } from '../../src/protocols/web3/ethstorage/tests/flat-directory.js'
-import type { Contract } from '../../src/protocols/web3/tests/chain.test-helpers.js'
+import { pieceHash } from '../../src/packages/web3/client/ethstorage/tests/recorded-pieces.js'
+import { flatDirectory } from '../../src/packages/web3/client/ethstorage/tests/flat-directory.js'
+import type { Contract } from '../../src/packages/web3/client/tests/chain.test-helpers.js'
 import type { RunningEthRpcFixture } from './eth-rpc-fixture.js'
 import { STORED_FILE } from './ethstorage-server.js'
 import { startChainOf } from './web3-chain-fixture.js'

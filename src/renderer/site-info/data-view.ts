@@ -1,4 +1,4 @@
-import type { SiteDataSnapshot } from '../../main/ipc/site-info-ipc.js'
+import type { SiteDataSnapshot } from '../../main/permissions/site-info-ipc.js'
 import type { PickedPathRow } from '../../main/permissions/permissions.js'
 import { backIcon, chevronIcon } from './icons.js'
 import { cookieRows } from '../pages/shared/cookie-row.js'

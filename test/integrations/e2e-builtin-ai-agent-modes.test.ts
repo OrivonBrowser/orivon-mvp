@@ -7,7 +7,7 @@
 // still Plan. The bug report's last task states how many requests ran in each mode and nothing of what was asked. The panel's empty conversation says what
 // the agent does in its mode: Manual's sentence as it always was, and in each other mode the mode's name and the browser's own line, never that it asks first.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-modes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-modes.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { MODE_INSTRUCTIONS } from '../../src/builtin-agent/modes.js'

@@ -1,7 +1,7 @@
 // Test builds only: a local fixture stands in for an engine's suggestion service, through
 // ORIVON_TEST_SUGGEST_URL (an http address on this computer, `%s` for the text), so the e2e suite never reaches
 // a real engine. Gated on the compiled-in flag the developer grant uses, so an ordinary build carries none of it:
-// scripts/check-dev-grant-absent.mjs looks for the variable's name in the output.
+// scripts/guards/dev-grant-absent.mjs looks for the variable's name in the output.
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true

@@ -6,7 +6,7 @@
 // A site open in a tab is first asked whether to raise the limit (test/integrations/e2e-site-model-limit-question.test.ts), so here every such question
 // is answered Keep the limit, which refuses the call as before.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget.test.ts
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'

@@ -30,7 +30,7 @@ import { compareVersions } from '../../broker/policy/update.js'
 import { DDOC_PATH } from '../ddoc-declaration.js'
 import { readConsentGranularity, readCrossOriginIsolated } from './app-flags.js'
 import { readCapabilities } from './capabilities.js'
-import { readDomain } from './domain.js'
+import { readDomain, readOtherDomains } from './domain.js'
 import { readIntegrations } from './integrations.js'
 import { readOrIgnore } from './integration-values.js'
 import { readPackage } from './package-info.js'
@@ -88,7 +88,7 @@ const MAX_NAME_LENGTH = 200
 const MAX_VERSION_LENGTH = 256
 const MAX_ENTRY_LENGTH = 1024
 
-const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'support', 'integrations', 'package', 'standards', 'widgets']
+const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'otherDomains', 'support', 'integrations', 'package', 'standards', 'widgets']
 
 /**
  * Two slots are reserved off MAX_BUNDLE_ENTRIES, not one. fetch/bundle.ts
@@ -425,6 +425,7 @@ function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> 
   const consentGranularity = readConsentGranularity(value)
   const crossOriginIsolated = readCrossOriginIsolated(value)
   const domain = readDomain(value)
+  const otherDomains = readOtherDomains(value, domain)
   const support = readSupport(value)
   const { integrations, ignored: ignoredIntegrations } = readOrIgnore(pinned, 'integrations', () => readIntegrations(value, pinned), { integrations: undefined })
   const { info: packageInfo, ignored: ignoredPackage } = readOrIgnore(pinned, 'package', () => readPackage(value), { info: undefined })
@@ -442,6 +443,7 @@ function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> 
     ...(consentGranularity !== undefined && { consentGranularity }),
     ...(crossOriginIsolated !== undefined && { crossOriginIsolated }),
     ...(domain !== undefined && { domain }),
+    ...(otherDomains !== undefined && { otherDomains }),
     ...(support !== undefined && { support }),
     ...(integrations !== undefined && { integrations }),
     ...(packageInfo !== undefined && { package: packageInfo }),

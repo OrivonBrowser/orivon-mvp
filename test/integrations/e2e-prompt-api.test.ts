@@ -3,7 +3,7 @@
 // and each site is a loopback origin registered as a Web3site (an ordinary website's is e2e-prompt-api-website.test.ts). A creation that needs the page's transient user activation is made in the handler of a
 // real click; everything else is a script the page loaded.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-prompt-api.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-prompt-api.test.ts
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'

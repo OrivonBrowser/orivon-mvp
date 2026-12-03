@@ -52,6 +52,7 @@ function chain (): { readonly dialled: Dialled, readonly lightClient: LightClien
   return {
     dialled,
     lightClient: {
+      serverReads: { request: async () => { throw new Error('no old history is read in this test') } },
       status: () => ({ state: 'off' }),
       provider: {
         request: async ({ method, params }) => {

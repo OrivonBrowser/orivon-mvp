@@ -8,6 +8,7 @@ import { devModeEnabled } from '../dev/dev-mode.js'
 import { currentOzonePlatform, x11VulkanReading } from '../graphics/x11-vulkan-runner.js'
 import { isFoundHost } from '../route/found-domains-subsystem.js'
 import { ownFetch } from '../route/own-requests.js'
+import { startupRecord } from '../startup/startup-marks-runner.js'
 import { networkServiceRestart } from '../sessions/network-service-hold.js'
 import { cookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
 import { currentNameRelayStatus } from '../route/name-relay/relay-status.js'
@@ -21,9 +22,9 @@ import { BUILD_COMMIT } from './build-commit.js'
 import { agentReading, agentTaskReading, refreshAgentReading } from './agent-hook.js'
 import { promptApiReading } from './prompt-api-hook.js'
 import { buildDiagnostics, reportedOwnServers, reportedSettings, siteAnswerCounts } from './diagnostics-facts.js'
-import { appSocketReadings, budgetChangeReadings, meteredReadings } from './metered-readings.js'
+import { appSocketReadings, budgetChangeReadings, meteredReadings, tlsListenerReadings } from './metered-readings.js'
 import type { DiagnosticsFacts } from './diagnostics-facts.js'
-import { currentChannel, diagnostics } from './diagnostics-runner.js'
+import { currentChannel, diagnostics, mainStalls } from './diagnostics-runner.js'
 import { readDumpBase64 } from './dump-files.js'
 import { integrationScoreReadings } from './integration-score-hook.js'
 import { logReadReading } from './log-read-hook.js'
@@ -46,6 +47,7 @@ import { reportDomain } from './report-domain.js'
 import type { TestKind } from './report-domain.js'
 import { SentStore } from './sent-reports.js'
 import { join } from 'node:path'
+import { deferUntilWebReady } from '../startup/web-ready.js'
 
 function id32 (): string {
   return randomBytes(16).toString('hex')
@@ -91,6 +93,16 @@ function readBudgetChanges (broker: SubsystemContext['broker']): ReturnType<type
   }
 }
 
+/** The TLS listeners every app holds, or none: read as `readAppSockets` is, from the broker's own report of them. */
+function readTlsListeners (broker: SubsystemContext['broker']): ReturnType<typeof tlsListenerReadings> {
+  if (broker === undefined) return []
+  try {
+    return tlsListenerReadings(broker.app.registeredOriginsSync().flatMap((origin) => broker.app.tlsListenersSync(origin)))
+  } catch {
+    return []
+  }
+}
+
 async function readFacts (services: ShellServices, ctx: SubsystemContext): Promise<DiagnosticsFacts> {
   await refreshAgentReading()
   const gpuInfo = await app.getGPUInfo('basic').catch(() => undefined)
@@ -128,6 +140,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       privateSession: services.isPrivate,
       tunnels: { tabs: tabChoiceCounts(services.windows) },
       networkService: networkServiceRestart.counts(),
+      mainStalls: mainStalls(),
       systemProxy: mirrorStatus(),
       nameRelay: currentNameRelayStatus(),
       nameRouter: nameRouterReading(),
@@ -138,6 +151,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       budgetChanges: readBudgetChanges(broker),
       siteLimits: siteLimitReading(),
       aiAgent: agentReading(),
+      tlsListeners: readTlsListeners(broker),
       settings: reportedSettings((key) => services.settings.get(key)),
       ownServers: reportedOwnServers((key) => services.settings.get(key)),
       logReads: logReadReading(),
@@ -158,7 +172,8 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
     swarmNode: swarmNodeReading(),
     loads: loadReadings(),
     crashes: diagnostics()?.crashes() ?? [],
-    problems: diagnostics()?.problems() ?? []
+    problems: diagnostics()?.problems() ?? [],
+    startup: startupRecord()
   }
 }
 
@@ -166,6 +181,8 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
 function crashATab (services: ShellServices, page: WebContents): void {
   const owner = services.windows.findOwner(page)
   if (owner === undefined) return
+  // Before web pages may load `createTab` answers the tab in front, which is this page: the crash waits for its own tab.
+  if (deferUntilWebReady(() => { crashATab(services, page) })) return
   const target = owner.tabs.liveWebContents(owner.tabs.createTab('about:blank'))
   if (target === undefined) return
   const crash = (): void => { setTimeout(() => { if (!target.isDestroyed()) target.forcefullyCrashRenderer() }, 0) }

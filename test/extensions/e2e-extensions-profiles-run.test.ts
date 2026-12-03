@@ -8,7 +8,7 @@
 // Fixtures: test/apps/extensions/webrequest-mv2/ (blocks /wr-ads/) and test/apps/extensions/profile-beacon/ (asks a server of the
 // test for /beacon every 250 ms, naming its own copy).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-profiles-run.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-profiles-run.test.ts
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer as createHttp } from 'node:http'
 import type { Server as HttpServer } from 'node:http'
@@ -23,7 +23,7 @@ import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { seedExtensions } from '../support/extensions-fixtures.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import { selfSigned } from '../support/self-signed.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -111,7 +111,9 @@ beforeAll(async () => {
     args: [`--host-resolver-rules=${mapping}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${tls.spki}`],
     seedProfile: async (userDataDir: string) => {
       mkdirSync(join(userDataDir, 'extensions'), { recursive: true })
-      beaconId = seedExtensions(userDataDir, ['webrequest-mv2', 'profile-beacon', 'action-popup']).find((entry) => entry.name.includes('Beacon'))?.id ?? ''
+      seedFixture(userDataDir, 'webrequest-mv2')
+      beaconId = seedFixture(userDataDir, 'profile-beacon')
+      seedFixture(userDataDir, 'action-popup')
       writeFileSync(join(userDataDir, 'extensions', 'profile-beacon', '1.0.0', 'config.js'), `self.BEACON_URL = ${JSON.stringify(beaconUrl)}\n`)
       // The whole browser is on the tunnel; one website is set to on and one to off, already apart, as a profile that has used both holds them.
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true } }))
@@ -140,8 +142,8 @@ async function visit (name: Name): Promise<Page> {
   return view
 }
 
-/** The name the beacon extension's copy in `partition` stored for itself, once its background page is up. */
-const copyIn = async (partition: string | undefined): Promise<string> => {
+/** The name the beacon extension's copy in `partition` stored for itself, once its background page is up (waited for up to `within` ms). */
+const copyIn = async (partition: string | undefined, within = 10_000): Promise<string> => {
   let found = ''
   await waitFor(async () => {
     found = await app.evaluate(async ({ session, webContents }, [name, id]) => {
@@ -150,7 +152,7 @@ const copyIn = async (partition: string | undefined): Promise<string> => {
       return page === undefined ? '' : await page.executeJavaScript('new Promise((resolve) => chrome.storage.local.get("copy", (stored) => resolve(stored.copy || "")))') as string
     }, [partition, beaconId] as const)
     return found !== ''
-  }, 10_000).catch(() => false)
+  }, within).catch(() => false)
   return found
 }
 
@@ -226,13 +228,20 @@ it('[app:extensions-run-in-the-profiles] with the whole browser on the tunnel, t
 /** Sends the tab in front to a page of the extension and returns at once: the page that asks is unloaded with its extension, so it can never answer. */
 const SHOW_EXTENSION_PAGE = `(() => { chrome.tabs.query({ active: true }).then(([tab]) => chrome.tabs.update(tab.id, { url: chrome.runtime.getURL('config.js') })); return true })()`
 
-/** Runs `code` in the page of the beacon extension that session `partition` holds. */
-const inBeacon = async (partition: string, code: string): Promise<unknown> => await app.evaluate(async ({ session, webContents }, [name, id, run]) => {
-  const target = session.fromPartition(name as string)
-  const page = webContents.getAllWebContents().find((wc) => !wc.isDestroyed() && wc.session === target && wc.getType() === 'backgroundPage' && wc.getURL().startsWith(`chrome-extension://${id as string}/`))
-  if (page === undefined) throw new Error(`no beacon page in ${name as string}`)
-  return await page.executeJavaScript(run as string)
-}, [partition, beaconId, code] as const)
+/**
+ * Runs `code` in the page of the beacon extension that session `partition` holds, once that page's script has run. A profile's copies
+ * load when a website opens in it and the website opens as soon as they are loaded, so the background page of a copy can still be
+ * coming up (slowest on a macOS runner) when the website is on screen.
+ */
+const inBeacon = async (partition: string, code: string): Promise<unknown> => {
+  expect(await copyIn(partition, 20_000), `the beacon extension's background page is up in ${partition}`).not.toBe('')
+  return await app.evaluate(async ({ session, webContents }, [name, id, run]) => {
+    const target = session.fromPartition(name as string)
+    const page = webContents.getAllWebContents().find((wc) => !wc.isDestroyed() && wc.session === target && wc.getType() === 'backgroundPage' && wc.getURL().startsWith(`chrome-extension://${id as string}/`))
+    if (page === undefined) throw new Error(`no beacon page in ${name as string}`)
+    return await page.executeJavaScript(run as string)
+  }, [partition, beaconId, code] as const)
+}
 
 it('[app:extensions-run-in-the-profiles] the tunnel profile holds no extension, background page or worker while no website of it is open, and gets them back with the next', async () => {
   await visit('tunnelled')

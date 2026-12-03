@@ -10,19 +10,20 @@ right place and steps aside if that profile is already open; `profile-store.ts` 
 `private-extensions.ts` gives a new one the extensions its opener allows in private windows, with a copy of their data, and
 `private-integrations.ts` the installed integrations its opener allows there, with their records, code grants and the bundle each runs from, and with the first public key each Account answered (`wallet/account-keys.json`, copied when an Account is carried);
 `partition-folders.ts` renames, before any session is made, each `Partitions/<kind>-<64 hex>` folder to the 32-digit name its session opens (ADR-0110), never copying or deleting;
+`compile-cache.ts` turns on Node's compile cache before `start.ts` loads the bundle, in a `compiled-code-cache/` folder of the data directory every profile shares (made `0700`, and used only while it is a real folder of the running user that no one else can write), and trims it (`docs/development/packaging.md` section Compiled code cache);
 `pid-liveness.ts` is the one check both it and `profile-store.ts` use to tell a marker's process from one
 the OS has since reused its pid for;
 `private-picture.ts` gives a new private session the new tab's picture of the profile that opened it, copied asynchronously because it can be 20 MB;
 `public-seed.ts` is the one list of what a new profile or a private session is given from the default profile;
-`peer-spawn.ts` starts another Orivon process; `relaunch.ts` is the one command line a restart starts with (the switches of this start, and the one site a caller wants back, by its origin alone, since a command line is readable by every user of the computer and a path can hold a token) and the program it starts, which inside an AppImage is the AppImage file, as for a peer, never the executable in the mount that ends with this process; `profiles-service.ts` is what the rest of the shell asks:
+`unpacked-app-image.ts` finds the `AppRun` an AppImage unpacked by the one-line installer keeps beside its executable (such a copy has no `APPIMAGE`, and a desktop entry that outlives a run must start it through that file, which decides at each start whether the sandbox can be used); `peer-spawn.ts` starts another Orivon process; `relaunch.ts` is the one command line a restart starts with (the switches of this start, and the one site a caller wants back, by its origin alone, since a command line is readable by every user of the computer and a path can hold a token) and the program it starts, which inside an AppImage is the AppImage file, as for a peer, never the executable in the mount that ends with this process; `profiles-service.ts` is what the rest of the shell asks:
 this process's own profile, the list, changes to it, and "open"; `profiles-domain.ts` is what the Profiles,
 Private and Settings pages may ask of it.
 
-**What it depends on.** `node:fs`, `node:os`, `node:child_process`; [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (`partition-folders.ts` reads the kinds of session and the length of their names);
+**What it depends on.** `node:fs`, `node:module`, `node:os`, `node:child_process`; [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (`partition-folders.ts` reads the kinds of session and the length of their names);
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (`profile-store.ts`'s
 own writes); [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (`orivon-link.ts` serves an `ipfs://` address as the address bar does); [`../browsing/local-file-input.ts`](../browsing/local-file-input.ts) (which text names a local file:
 `launch-request.ts` and `local-operand.ts`); [`../settings/settings-file.ts`](../settings/settings-file.ts) (the settings a private session held to a tunnel is written with: `private-session.ts` and `start-launch.ts`); [`../newtab/background-image.ts`](../newtab/background-image.ts) (the file name of the new tab's picture, which `private-picture.ts` copies into a private session);
-[`../extensions/registry.ts`](../extensions/registry.ts), [`../extensions/extension-prefs.ts`](../extensions/extension-prefs.ts) and [`../route/site-partition.ts`](../route/site-partition.ts) (the pure parts `private-extensions.ts` reads the opener's extensions with); [`../integrations/`](../integrations/) (the readers of the installed rows and records, and the file names, which `private-integrations.ts` and `private-session.ts` use; none reads a folder until it is handed one); [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (the folder a principal's code grants are in); [`../../broker/grants/node-code-grant-storage.ts`](../../broker/grants/node-code-grant-storage.ts) and [`../dashboard/list-grant.ts`](../dashboard/list-grant.ts) (whether the profile's site still holds the integration list, which `private-integrations.ts` asks before it carries the dashboard in use); `electron` only as a type (`start-launch.ts` is handed the `app`).
+[`../extensions/registry.ts`](../extensions/registry.ts), [`../extensions/extension-prefs.ts`](../extensions/extension-prefs.ts) and [`../route/site-partition.ts`](../route/site-partition.ts) (the pure parts `private-extensions.ts` reads the opener's extensions with); [`../integrations/`](../integrations/) (the readers of the installed rows and records, and the file names, which `private-integrations.ts` and `private-session.ts` use; none reads a folder until it is handed one); [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (the folder a principal's code grants are in); [`../../broker/grants/node-code-grant-storage.ts`](../../broker/grants/node-code-grant-storage.ts) and [`../newtab/list-grant.ts`](../newtab/list-grant.ts) (whether the profile's site still holds the integration list, which `private-integrations.ts` asks before it carries the dashboard in use); `electron` only as a type (`start-launch.ts` is handed the `app`).
 [`../shell/`](../shell/) is never imported.
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or any store that reads the data
@@ -32,6 +33,9 @@ directory: the launch has to run before one exists.
 
 **Electron dependence.** Everything but `start-launch.ts` is plain Node and would outlive a change of the
 engine beneath it; `start-launch.ts` calls Electron's `app.setPath` and single-instance lock and is tied to it.
+`compile-cache.ts` imports no Electron: it uses the V8 compile cache Node offers, and goes with any Node engine.
+
+[`DESIGN.md`](DESIGN.md) holds why a private session carries an extension and an integration as a copy, and why no activation token crosses to a second start.
 
 ## Design notes
 
@@ -44,34 +48,6 @@ session or window, already holds the tunnel. A directory that cannot be set up i
 its settings store reads those three whatever a file says and refuses a change, its route store refuses an `off` entry, and a private window opened
 from it is held too. The launcher menus (`../os/`) offer only the ordinary private window.
 
-**A private session may carry an extension, as a copy.** `private-extensions.ts` runs after the directory is made: for each
-extension that is enabled and allowed in private windows in the opening profile, it copies the extension's folder, a
-registry and a prefs file of just those, and the extension's own storage (the stores behind `chrome.storage`, its
-IndexedDB, its service worker cache) from the default session and the tunnel profiles' sessions. The prefs are an allowlist
-of today's fields, so a choice added later (a camera answer) stays in the profile until it is named. Never copied: anything
-shared with websites (`Local Storage`, cookies, history, caches, service worker registrations), a `LOCK` file or a link. The copy
-is asynchronous, six files at a time, because an extension can hold tens of megabytes (and Windows scans each file): the window
-that asked for the private one stays responsive, and `ProfilesService` starts the process only when the copy is done. A
-session that made its own directory (a start with `--orivon-private`) copies its extensions in `index.ts` once Electron is ready, before
-any subsystem reads the folder. Every file is copied on its own, because Windows may hold one open in the opener: a store
-that cannot be copied whole is dropped, so the extension starts blank there, rather than corrupt; an extension whose own
-files fail is left out; nothing stops the window from opening. Opened from a private window, the copy is made from that
-window's directory in the same way.
-
-**A private session may carry an integration, as a copy.** `private-integrations.ts` runs where the extensions are copied (in
-`ProfilesService` before the process starts, in `start-launch.ts` right after a session makes its own directory, so the verifier's before-ready reader finds the copy),
-and does so synchronously, because it copies a few small files. For each installed integration that is not off and has its
-'Allow in private windows' switch on in the opening profile, it copies the integration's rows into a new `installed.json`,
-its record into a new `grants.json`, and the `codes.json` of its own principal (`grants/<principal hash>/`). Never a
-site's code grants, not even the offering site's, and never an integration whose switch is off, whose answer is not given,
-or all of whose rows are off. The new `installed.json` also names, in a `handBack` list, each exclusive group whose active
-installed row stayed behind, and is written for that alone when no integration is carried; the session hands only those
-groups to their idle built-in (`../integrations/README.md`). The order and state of the built-ins travel with the preferences (`integrations/builtins.json`,
-in `SNAPSHOT_FILES`), with each built-in's own answer to the same switch. Every integration is copied on its own: one whose
-code grants cannot be copied is left out and logged, and when the files that list the rest cannot be written none is carried over;
-nothing stops the window from opening. The session reads those copies once and keeps every change in memory
-(`../integrations/README.md`). Opened from a private window, the copy is made from that window's folder in the same way. The copies do not stay as they were taken: the folder they came from is recorded in `integrations/private-source.json` (for a window opened from a private one, the profile the first copy came from), and the session looks at that folder every two seconds (`../integrations/private-follow.ts`), ending a copy whose original was removed, switched off or no longer allowed in private windows, and a copy's USB grant when the original's ended. It never gives anything back.
-
 **It runs before the data directory is read.** A store that had read the default directory could not be moved,
 so `start-launch.ts` is called before the subsystems' `beforeReady`. No module reads the directory when it is
 loaded, and a check would fail the build that started to.
@@ -81,18 +57,13 @@ loaded, and a check would fail the build that started to.
 an address, a `file:` URI or a path that exists opens in the open window, and an operand that is none of those (a `mailto:`,
 a path that is not there) only brings it forward. The request travels as the single-instance lock's additional data, and the running profile checks it as it
 would any input from another process, reading anything malformed as a plain open of the addresses on the command
-line. A request that reaches a browser still starting waits for its first window; a new window with no address then
+line. A request that reaches a browser still starting waits until its first window is filled (its tabs open once web pages may load); a new window with no address then
 only brings that window forward, so one launch never shows two. The second exits with status 0. A first start of a profile with `--new-private-window` has nothing to hand
 over to: it releases the lock and runs as a private session, leaving the profile free for the next start. A
 private session that made its own directory has a small program of its own remove it once the process has ended (on
 Linux and macOS; Chromium writes as it quits, so a removal from inside would be undone), and the sweep at a later
 start removes what is left, which on Windows is everything. A private session started
 with `--orivon-private` has a directory of its own and takes no lock, so no second start reaches it.
-
-**The activation token does not cross.** The desktop gives a launched program a token so the window it raises may
-take the focus. In this Electron the token is consumed before the main script runs, and the running browser's
-`second-instance` argv holds none, so a private session started from a launcher action cannot be passed one
-(`docs/open-questions.md` A386).
 
 **An `orivon:` link names a `.eth` name, an IPFS address or an address of a scheme an integration claims, and the rest is refused** (`orivon-link.ts`,
 [ADR-0094](../../../docs/decisions/ADR-0094-an-orivon-link-from-another-program-opens-a-eth-name-or-an-ipfs-address.md)).

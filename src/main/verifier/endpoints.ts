@@ -12,7 +12,7 @@ export const DEFAULT_ENDPOINTS = {
   executionRpcs: ['https://eth.drpc.org', 'https://rpc.mevblocker.io', 'https://ethereum-rpc.publicnode.com'],
   consensusRpc: 'https://ethereum-beacon-api.publicnode.com',
   // Asked together, and only when the release's and the stored checkpoint have both aged past the limit: the checkpoint is used
-  // only if every one answers and they agree (checkpoint-fetch.ts). scripts/refresh-eth-checkpoint.mjs asks the same two.
+  // only if every one answers and they agree (checkpoint-fetch.ts). scripts/data/refresh-eth-checkpoint.mjs asks the same two.
   checkpointBeaconApis: ['https://ethereum-beacon-api.publicnode.com', 'https://lodestar-mainnet.chainsafe.io'],
   // Asked in this order while all are healthy. trustless-gateway.link is last because it hangs rather than
   // answers (provisional: it moves back up once it answers again).
@@ -29,7 +29,7 @@ export const DEFAULT_ENDPOINTS = {
  * not used here. The checkpoint is the newest of the one the release ships (`sepolia-checkpoint.json`, `hoodi-checkpoint.json`) and one agreed by
  * `checkpointBeaconApis` when the host starts (testnet-config.ts), the shipped one standing when they cannot be asked: a test network's consensus
  * server bootstraps only a checkpoint finalized minutes ago, so the shipped one is the fallback and the age bound. Sepolia's beacon server is
- * Lodestar's because publicnode serves no light-client data for it. `checkpointBeaconApis` are the two that scripts/refresh-eth-checkpoint.mjs
+ * Lodestar's because publicnode serves no light-client data for it. `checkpointBeaconApis` are the two that scripts/data/refresh-eth-checkpoint.mjs
  * asks for each, and `genesisSeconds` the time of the network's first slot (`chain-params.ts` holds it; a test keeps the script's values and these the same).
  */
 export const TESTNET_ENDPOINTS = {

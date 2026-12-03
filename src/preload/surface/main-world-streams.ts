@@ -81,6 +81,7 @@ export function installStreamBuilders (
         authorized: tls.authorized,
         ...(tls.authorizationError === undefined ? {} : { authorizationError: tls.authorizationError }),
         alpnProtocol: tls.alpnProtocol,
+        ...('servername' in tls ? { servername: tls.servername } : {}), // a listener's connection only: a connectSecure socket was told its own
         peerCertificate: cert === null ? null : Object.freeze({ ...cert, subject: Object.freeze({ ...cert.subject }), issuer: Object.freeze({ ...cert.issuer }) })
       }
     }

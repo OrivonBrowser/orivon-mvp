@@ -4,7 +4,7 @@
 // orivon:// address (the stores keep web and file addresses only), so those two have nothing to move.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-redirect.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-redirect.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -12,9 +12,10 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { activeTabInfo, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { seedExtensions } from '../support/extensions-fixtures.js'
+import { seedFixture } from '../support/extensions-fixtures.js'
 import { EXTENSIONS_PAGE_URL, waitForExtensionsPage } from './extensions-e2e-helpers.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
+import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -43,7 +44,7 @@ async function typed (chrome: Page, url: string): Promise<void> {
 
 it('answers a typed orivon://extensions, below it and with a query, and chrome://extensions in the Integrations page', async () => {
   let seeded: readonly InstalledExtension[] = []
-  const { app, chrome } = await launched(async (dir) => { seeded = seedExtensions(dir) })
+  const { app, chrome } = await launched(async (dir) => { seedFixture(dir, 'content-marker'); seedFixture(dir, 'network-perms'); seeded = readRegistry(dir) })
   try {
     await typed(chrome, 'orivon://extensions')
     const list = await landedOn(app, chrome, '')

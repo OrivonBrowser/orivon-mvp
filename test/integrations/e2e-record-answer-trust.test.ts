@@ -8,7 +8,7 @@
 //   - for a name of the built-in `.eth` resolver, Level 2 while that resolver is not rated, and Level 4 once it is: the rule holds a built-in row as it
 //     holds an installed one.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-record-answer-trust.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-record-answer-trust.test.ts
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

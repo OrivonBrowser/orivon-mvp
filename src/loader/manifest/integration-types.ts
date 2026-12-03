@@ -3,7 +3,7 @@
 // and the Account type; this file holds the other seventeen, each returning only its own members.
 
 import type { IntegrationType } from '../../contracts/index.js'
-import { LIBRARY_ID_PATTERN } from '../../libraries/library-ref.js'
+import { LIBRARY_ID_PATTERN } from '../../integrations/library-ref.js'
 import { LOADING_DETAIL_LIMIT, LOADING_TITLE_LIMIT, SCHEME } from '../../protocols/protocol.js'
 import { recordTypeDefinition } from '../../standards/record-types/index.js'
 import { validateSchemeName } from './capabilities.js'

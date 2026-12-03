@@ -40,6 +40,7 @@ function world (): { deps: HostDeps, started: Started[], asked: string[], posted
       started.push(entry)
       const status: LightClientState = { state: 'synced', block: 256, at: 1 }
       return {
+        serverReads: { request: async () => { throw new Error('no old history is read in this test') } },
         provider: { request: async () => { asked.push(network); return network } },
         status: () => status,
         stop: async () => { entry.stopped += 1 }

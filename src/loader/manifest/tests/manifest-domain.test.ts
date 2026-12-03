@@ -67,3 +67,88 @@ describe('domain', () => {
     expect(reason(parseManifest(minimal({ domain })))).toMatch(/^domain /)
   })
 })
+
+describe('otherDomains', () => {
+  const home = 'share.orivonstack.eth'
+  const other = 'share.orivon.eth'
+
+  it('accepts other names beside the domain and carries them through in order', () => {
+    const result = parseManifest(minimal({ domain: home, otherDomains: [other, 'share.example.com'] }))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.manifest.otherDomains).toEqual([other, 'share.example.com'])
+    expect(result.ignoredFields).toEqual([])
+  })
+
+  it('accepts an empty list', () => {
+    const result = parseManifest(minimal({ domain: home, otherDomains: [] }))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.manifest.otherDomains).toEqual([])
+  })
+
+  it('accepts 15 entries', () => {
+    const otherDomains = Array.from({ length: 15 }, (_, index) => `n${index}.example.com`)
+    const result = parseManifest(minimal({ domain: home, otherDomains }))
+    expect(result.ok).toBe(true)
+  })
+
+  it('accepts absence and carries no key for it', () => {
+    const result = parseManifest(minimal({ domain: home }))
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(Object.hasOwn(result.manifest, 'otherDomains')).toBe(false)
+  })
+
+  it('rejects 16 entries', () => {
+    const otherDomains = Array.from({ length: 16 }, (_, index) => `n${index}.example.com`)
+    expect(reason(parseManifest(minimal({ domain: home, otherDomains })))).toMatch(/^otherDomains .*15/)
+  })
+
+  it.each([['a string', 'share.orivon.eth'], ['a number', 42], ['null', null], ['an object', {}], ['true', true]])('rejects %s in place of an array', (_label, otherDomains) => {
+    expect(reason(parseManifest(minimal({ domain: home, otherDomains })))).toMatch(/^otherDomains must be an array/)
+  })
+
+  it.each([[42], [null], [true], [['x.eth']], [{}]])('rejects the non-string entry %j', (entry) => {
+    expect(reason(parseManifest(minimal({ domain: home, otherDomains: [entry] })))).toMatch(/^otherDomains\[0\] must be a string/)
+  })
+
+  it.each([
+    ['a scheme', 'https://x.eth'],
+    ['upper case', 'X.ETH'],
+    ['a trailing dot', 'x.eth.'],
+    ['a port', 'x.eth:443'],
+    ['an IPv4 address', '1.2.3.4'],
+    ['localhost', 'localhost'],
+    ['one label', 'eth'],
+    ['the orivon pseudo-TLD', 'x.orivon'],
+    ['the empty string', '']
+  ])('holds an entry to the same host rule as domain: rejects %s', (_label, entry) => {
+    expect(reason(parseManifest(minimal({ domain: home, otherDomains: ['ok.example.com', entry] })))).toMatch(/^otherDomains\[1\] /)
+  })
+
+  it('rejects an entry listed twice', () => {
+    expect(reason(parseManifest(minimal({ domain: home, otherDomains: [other, 'a.example.com', other] })))).toMatch(/^otherDomains\[2\] repeats otherDomains\[0\]/)
+  })
+
+  it('rejects an entry that repeats domain', () => {
+    expect(reason(parseManifest(minimal({ domain: home, otherDomains: [home] })))).toMatch(/^otherDomains\[0\] repeats domain/)
+  })
+
+  it('rejects otherDomains with no domain', () => {
+    expect(reason(parseManifest(minimal({ otherDomains: [other] })))).toMatch(/^otherDomains needs domain/)
+  })
+
+  it('rejects an empty otherDomains with no domain too, since the field is only allowed beside domain', () => {
+    expect(reason(parseManifest(minimal({ otherDomains: [] })))).toMatch(/^otherDomains needs domain/)
+  })
+
+  it('reads an inherited otherDomains as absent', () => {
+    const inherited = Object.create({ otherDomains: [other] }) as Record<string, unknown>
+    Object.assign(inherited, minimal({ domain: home }))
+    const result = parseManifest(inherited)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(Object.hasOwn(result.manifest, 'otherDomains')).toBe(false)
+  })
+})

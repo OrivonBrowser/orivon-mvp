@@ -23,7 +23,7 @@ import type { PlannedGrant } from './install-plan.js'
 import { integrationSays, onlyReads } from './planned-uses.js'
 import type { PlannedGroup, PlannedUse } from './planned-uses.js'
 import { CHANNEL_WORDS } from './reach-tables.js'
-import { UNPACKED_SOURCE_FACT, unpackedOriginLine, unpackedPlaceOf } from './unpacked-words.js'
+import { UNPACKED_SOURCE_FACT, unpackedOriginLine, unpackedPlaceOf } from '../unpacked/unpacked-words.js'
 
 /** The buttons, by index. */
 export const CANCEL = 0

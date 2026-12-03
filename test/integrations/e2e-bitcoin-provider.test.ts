@@ -4,7 +4,7 @@
 // message draws the confirm sheet, and only the inputs the page named, of the address the page was given, are signed. The Account holds
 // the published BIP-39 test phrase, and the chain is an Esplora fixture on loopback.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-bitcoin-provider.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-bitcoin-provider.test.ts
 import { base64, hex } from '@scure/base'
 import { SigHash, Transaction } from '@scure/btc-signer'
 import type { ElectronApplication, Page } from 'playwright'

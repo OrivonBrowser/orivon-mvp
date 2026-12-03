@@ -1,7 +1,7 @@
 // Test builds only: records a domain as found for a carrier, switches or forgets one, and reads what the record and the name router hold, so an end-to-end run can
 // prove what a found domain does without a proxy that has to be opened first. What a run needs at launch is a file: `found-domains.json` in the profile, written
 // as `seedProfile` writes the settings (`test/support/found-domains-support.ts`). Every call goes through the service, so what it refuses a person's proxy cannot make
-// found either. Gated on the compiled-in flag of the developer grant, so an ordinary build carries none of it: scripts/check-dev-grant-absent.mjs looks for the global
+// found either. Gated on the compiled-in flag of the developer grant, so an ordinary build carries none of it: scripts/guards/dev-grant-absent.mjs looks for the global
 // below in the output. Reachable only from Node code already running in this process (Playwright's evaluate()), never from a renderer.
 
 import { NAME_ROUTER } from '../../protocols/name-router.js'

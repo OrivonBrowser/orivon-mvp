@@ -5,7 +5,7 @@
 // does not load, the tab shows Orivon's new tab and says why, and Try again goes back to the page. A private window and a removed
 // dashboard open Orivon's new tab. The site is the fixture of test/apps/integrations/dashboard-fixture/.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-dashboard-replace.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-dashboard-replace.test.ts
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

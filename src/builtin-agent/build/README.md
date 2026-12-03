@@ -27,9 +27,9 @@ or not at all. Storing the result for preview, scanning it and publishing it are
 
 **Tied to Electron?** No. Plain TypeScript for a Chromium page and its worker; the resolver, the output plan and the client run
 under plain vitest, and the build runs there over the real bundler. The Vite plugin that gives the worker its data lives in
-[`../../../scripts/agent-build-data.ts`](../../../scripts/agent-build-data.ts). Durable.
+[`../../../scripts/build/bundles/agent-build-data.ts`](../../../scripts/build/bundles/agent-build-data.ts). Durable.
 
-**What it depends on.** [`../workspace/`](../workspace/) (the path rules, the store, the tool type), [`../../libraries/library-ref.ts`](../../libraries/library-ref.ts)
+**What it depends on.** [`../workspace/`](../workspace/) (the path rules, the store, the tool type), [`../../integrations/library-ref.ts`](../../integrations/library-ref.ts)
 for the reference that names the bundler's module, and two packages carried inside the worker's script: `esbuild-wasm` (MIT)
 and `preact` (MIT). Both are JavaScript and WebAssembly; neither is a native module.
 
@@ -47,7 +47,7 @@ the session, whoever made it, a worker included (`sealVerdict`; [`../../main/int
 (2) Every file the agent serves carries a policy that allows a connection only to itself and to `data:` and `blob:`, and a worker
 only from itself or `blob:`. (3) The worker's script names no way out: the bundle test searches its text for `fetch(`, `XMLHttpRequest`,
 `WebSocket`, `EventSource`, `sendBeacon`, `importScripts`, `new Worker`, `SharedWorker`, `RTCPeerConnection` and `WebTransport`, and
-`scripts/agent-build-data.ts` cuts the two spans of the bundler's own source that named them (a worker of its own and a download of
+`scripts/build/bundles/agent-build-data.ts` cuts the two spans of the bundler's own source that named them (a worker of its own and a download of
 its module) and stops the build when a new version of the bundler names another. (4) The worker reads nothing beside itself: the
 bundler's module and the packages of the set are text inside its script, and the bundler is run in the worker's own thread. (5) The
 resolver answers every import from the files the page handed over, so a path that leaves the folder, an address and a package outside

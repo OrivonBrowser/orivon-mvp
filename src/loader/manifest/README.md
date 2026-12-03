@@ -1,7 +1,7 @@
 # `src/loader/manifest/`: parsing and validating the manifest
 
 **What lives here.** `manifest.ts` (parses and validates `/.well-known/orivon.json`) and
-`capabilities.ts` (validates the `capabilities` sub-tree), `domain.ts` (the `domain` host grammar), `support.ts` (`support.issues`, one https URL),
+`capabilities.ts` (validates the `capabilities` sub-tree), `domain.ts` (the `domain` host grammar, and `otherDomains`, a list of hosts held to it), `support.ts` (`support.issues`, one https URL),
 `embed.ts` (`capabilities.web.embed`), `media.ts` (`capabilities.media`) and `presence-capabilities.ts`
 (`capabilities.secrets`, `trust` and `fetch`, each declared by presence), the last three split out of it under
 Rule 2, `app-flags.ts` (`consentGranularity` and `crossOriginIsolated`) and `package-info.ts` (`package`, the block that describes the origin's package). The three integration fields are `integrations.ts` (the common members, the Account type and
@@ -12,10 +12,10 @@ share), `name-call-contracts.ts` (the `contracts` a name resolver declares), `st
 [`../ddoc-declaration.ts`](../ddoc-declaration.ts) (the DDOC path constant `manifest.ts` reads),
 [`../../standards/record-types/`](../../standards/record-types/) (the record types a `data-gathering` entry may list) and
 [`../../standards/canonical-json.ts`](../../standards/canonical-json.ts) (the text a declaration is hashed as) and
-[`../../libraries/library-ref.ts`](../../libraries/library-ref.ts) (the library id grammar) and
+[`../../integrations/library-ref.ts`](../../integrations/library-ref.ts) (the library id grammar) and
 [`../../protocols/protocol.ts`](../../protocols/protocol.ts) (the scheme grammar and the loading-screen limits a `protocol` entry is read by).
 
-**What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
+**What it must never import.** `@orivon/shim`, as the parent README says.
 
 ## Design notes
 
@@ -24,7 +24,7 @@ refused.** A top-level field grants nothing (`$schema`, `icons`, a field a later
 and the pinned manifest is parsed again at every start, so refusing one would lock out an app
 another Orivon version installed; its name goes to `ignoredFields`, which `../fetch/bundle.ts`
 logs. Every `capabilities` field asks for authority, and silently dropping one would install an
-app that fails untraceably. `scripts/check-manifest-parity.mjs` fails when the contract's and
+app that fails untraceably. `scripts/guards/manifest-parity.mjs` fails when the contract's and
 the loader's key lists disagree.
 
 **What an integration field does with an entry it cannot use.** A malformed entry of a type this build knows

@@ -2,7 +2,7 @@
 // facts in exactly the height main gave them. A band under its cap shows no scrollbar although nothing is hidden, and a band whose content is longer than its cap is
 // the cap and scrolls. The specs are the ones an Account that signs through a panel is asked: a one-line message, a long one, a transaction, typed data and a series.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-sheet-panel-band.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-sheet-panel-band.test.ts
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { askConfirm, confirmGone, finishConfirm, waitConfirm } from '../support/confirm-support.js'

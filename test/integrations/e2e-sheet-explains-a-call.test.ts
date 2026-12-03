@@ -6,7 +6,7 @@
 // The providers are two installed integrations of the registry, served over TLS from loopback (Chromium is told to
 // trust their key); the chain is a JSON-RPC fixture; the Account holds the published BIP-39 test phrase.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-sheet-explains-a-call.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-sheet-explains-a-call.test.ts
 import { mkdir } from 'node:fs/promises'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'

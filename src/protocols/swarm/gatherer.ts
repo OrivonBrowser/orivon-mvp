@@ -279,7 +279,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         root: { kind: 'swarm', cid: referenceCid(root) },
         pointers,
         hasNewer: () => newerKept,
-        async open (path, range, openSignal = signal, openReport) {
+        async open (path, range, openSignal = signal, openReport, _query, behind = false) {
           let file: GatheredFile
           const fileDisk = newTally()
           // The read a page step lists is counted on its own, so what the page's other files check is never said as the document's.
@@ -288,7 +288,12 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
           // The node's answer to the mount's ask is not its answer now, and every read of this file waits on one ask.
           const waitingOn = node.again()
           try {
-            file = await openUnchecked(path, range, openSignal, sourceOf(fileDisk, waitingOn, own, say), sourceOf(fromDisk, waitingOn, own, say))
+            // A read only being kept for later gives way at the endpoints to one something waits on.
+            const read = (tally: Tally): ChunkSource => {
+              const source = sourceOf(tally, waitingOn, own, say)
+              return behind ? source.behind() : source
+            }
+            file = await openUnchecked(path, range, openSignal, read(fileDisk), read(fromDisk))
           } catch (error) {
             return noteFailure(error, path)
           } finally {

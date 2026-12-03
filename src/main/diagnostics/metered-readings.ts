@@ -1,5 +1,5 @@
-// What a report states about what is held and spent: sockets per app, calls per metered group, and the budgets the person set.
-// Numbers and kinds only, never an origin, an integration or what a call asked or answered.
+// What a report states about what is held and spent: sockets per app, calls per metered group, the budgets the person set, and the TLS listeners apps hold.
+// Numbers and kinds only, never an origin, an integration or what a call asked or answered; a listener's certificate says only what it calls itself.
 import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 
 /** What one installed app holds in the broker against what it may hold: numbers only, so a report names no app. */
@@ -62,4 +62,55 @@ export function appSocketReadings (usages: readonly AppSocketReading[]): AppSock
     .sort((a, b) => b.open - a.open || b.inFlight - a.inFlight)
     .slice(0, REPORTED_APPS)
     .map(({ open, inFlight, allowance }) => ({ open, inFlight, allowance }))
+}
+
+/** One TLS listener an app holds (`orivon.net.listenSecure`), as a report states it: what the app's own certificate calls itself, never the certificate, a key or a passphrase. */
+export interface TlsListenerReading {
+  readonly port: number
+  readonly scope: 'local' | 'network'
+  /** The served certificate's subject on one printable line, or `not read yet` for a `pfx` bundle until a handshake has read it. */
+  readonly subject: string
+  /** The certificate's expiry as Node prints it (`valid_to`), or `not read yet`. */
+  readonly validTo: string
+  /** Connections whose handshake failed or ran out of time. */
+  readonly handshakesFailed: number
+  /** The runtime's own code for the latest failure (`ERR_SSL_...`), or `none`. */
+  readonly lastErrorCode: string
+}
+
+/** The most TLS listeners a report lists: the ones with the most failed handshakes. */
+export const REPORTED_TLS_LISTENERS = 8
+
+const NOT_READ_YET = 'not read yet'
+const SUBJECT_CHARS = 120
+
+/** `text` as one short printable-ASCII line: what a certificate's own words may not be trusted to be. */
+function oneLine (text: string): string {
+  return text.replace(/[^\x20-\x7e]/g, '?').slice(0, SUBJECT_CHARS)
+}
+
+/**
+ * The TLS listeners the apps hold, the ones failing most first. Every field is picked by name and shaped: the
+ * input is the broker's own report of a listener, but nothing a listener was given (a key, a passphrase, a PEM) can
+ * ride an extra property into a report, and an error code that is not a code is not repeated.
+ */
+export function tlsListenerReadings (listeners: ReadonlyArray<{
+  readonly port: number
+  readonly scope: 'local' | 'network'
+  readonly subject?: string
+  readonly validTo?: string
+  readonly handshakesFailed: number
+  readonly lastErrorCode?: string
+}>): TlsListenerReading[] {
+  return [...listeners]
+    .sort((a, b) => b.handshakesFailed - a.handshakesFailed || a.port - b.port)
+    .slice(0, REPORTED_TLS_LISTENERS)
+    .map(({ port, scope, subject, validTo, handshakesFailed, lastErrorCode }) => ({
+      port,
+      scope,
+      subject: subject === undefined ? NOT_READ_YET : oneLine(subject),
+      validTo: validTo === undefined ? NOT_READ_YET : oneLine(validTo),
+      handshakesFailed,
+      lastErrorCode: lastErrorCode === undefined ? 'none' : /^[A-Za-z0-9_]{1,64}$/.test(lastErrorCode) ? lastErrorCode : 'other'
+    }))
 }

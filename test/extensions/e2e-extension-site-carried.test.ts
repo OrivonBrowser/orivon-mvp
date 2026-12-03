@@ -5,7 +5,7 @@
 // install question again, Cancel keeps the old one and the same file is not asked about again, and a later file asks afresh. A name
 // that changes owner stops the extension from following the site: the version it runs stays, whatever the site serves.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-site-carried.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-site-carried.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'

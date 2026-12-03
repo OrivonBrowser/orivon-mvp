@@ -4,7 +4,7 @@
 // payments in progress, sized to its content and scrollable past the window. The Ethereum chain is a JSON-RPC fixture, which a light client could never prove, so its answer is never marked verified; the
 // Bitcoin chain is an Esplora fixture on loopback. The Account holds the published BIP-39 test phrase.
 // RUN THIS WITH:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/toolbar/e2e-wallet-popover.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/toolbar/e2e-wallet-popover.test.ts
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'

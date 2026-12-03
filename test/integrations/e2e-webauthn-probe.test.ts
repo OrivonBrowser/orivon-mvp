@@ -3,7 +3,7 @@
 // relying party (test/apps/webauthn-rp/) checks every step of registration and sign-in with WebCrypto, and the spec reads which
 // checks ran. The measurements are written up in docs/planning/spike-results/webauthn-account-passkeys.md.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-webauthn-probe.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-webauthn-probe.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startWebauthnRp } from '../apps/webauthn-rp/server.mjs'

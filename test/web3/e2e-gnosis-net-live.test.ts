@@ -1,12 +1,12 @@
 // A page's read of Gnosis Chain, answered by Orivon's own light client over the real chain: live and opt-in (ORIVON_LIVE_ETH=1; CI never sets it), against the
 // default Gnosis servers, so it needs the network. The files of the light client are the ones the build pins, in the directory ORIVON_GNOSIS_LIGHT_CLIENT_DIR
-// names or in resources/gnosis-light-client once `node scripts/fetch-local-nodes.mjs` has put them there. WXDAI's `decimals()` answers 18, the
+// names or in resources/gnosis-light-client once `node scripts/build/fetch-local-nodes.mjs` has put them there. WXDAI's `decimals()` answers 18, the
 // chain id is 100, a read at a recent block is proven, and the time each function took is printed, which is what the router's rates and the Swarm node's bound on a
 // chain call are sized from. The logs of a recent range of WXDAI's `Transfer` are proven present, the receipt of a transaction taken from them is proven against its
 // block, and a send that cannot be valid (signed for another chain by a key that holds nothing) is refused by the chain and comes back as the module's refusal, never
 // as a failure that invites a second send. A valid transaction is never sent. Needs the e2e build first.
 //
-//   node scripts/build-e2e.mjs && ORIVON_LIVE_ETH=1 ORIVON_GNOSIS_LIGHT_CLIENT_DIR=<directory> node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_LIVE_ETH=1 ORIVON_GNOSIS_LIGHT_CLIENT_DIR=<directory> node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-gnosis-net-live.test.ts
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'

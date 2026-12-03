@@ -1,4 +1,4 @@
-// A website that picked the third-party tunnel, measured end to end. The tunnel is a page (test/apps/integrations/named-relay-tunnel/)
+// A website that picked the third-party tunnel, measured end to end. The tunnel is a page (test/apps/integrations/relay-tunnel/)
 // that the person installed and made the active one; the routes file names one website and one `.eth` name as `integration`. Each
 // arrives only through the tunnel's own sockets (the tunnel records the name it was asked for), a decoy on the name's own address is
 // never reached, a website with no pick keeps its own way, a tab set to direct keeps the tunnel such a website picked while it sends
@@ -9,7 +9,7 @@
 // With the whole browser on the installed tunnel, a site with no pick and the gateway a `.eth` name is read from leave through it
 // alone, and a site it cannot reach fails with no fallback to the built-in tunnel or a direct one.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-tunnel.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-tunnel.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
@@ -22,7 +22,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { namedRelayTunnelSiteFiles } from '../apps/integrations/named-relay-tunnel/site.mjs'
+import { namedRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/named-site.mjs'
 import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
 import { assertNoElectronSurvivors, profileDirOf } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpers.js'

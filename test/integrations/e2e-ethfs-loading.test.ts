@@ -1,5 +1,5 @@
 // A file stored on Ethereum in EthFS loads as a page, read through the Ethereum node the person put first, and every byte is held against
-// the address that names it. The node is a page (test/apps/integrations/eth-node-page/) that holds the code of a small chain, and the files
+// the address that names it. The node is a page (test/apps/integrations/node-pages/eth/) that holds the code of a small chain, and the files
 // on it are made by the library that stores them (src/protocols/ethfs/), so nothing here is written by hand:
 //   - with no Ethereum node on, an `eth://` address says it cannot be checked and shows nothing, and Health says the row needs an Ethereum node;
 //   - with the node first, `eth://0x<pointer>` loads the page, shown as itself, and a `.eth` name loads one from its `content.ethfs` record and
@@ -9,7 +9,7 @@
 //     EthFS row as the source that sent data that failed its check;
 //   - an address no file is stored at is "Nothing here".
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethfs-loading.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethfs-loading.test.ts
 import { bytesToHex, toHex } from 'viem'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
@@ -28,7 +28,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { tracing } from '../web3/reask-support.js'
-import { ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
+import { ethNodePageSiteFiles } from '../apps/integrations/node-pages/eth-site.mjs'
 import { seam } from './channel-support.js'
 
 const NODE_NAME = 'Chain node'

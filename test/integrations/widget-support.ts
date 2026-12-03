@@ -21,7 +21,7 @@ export function widgetSiteRoutes (): Record<string, Route> {
 export async function addWidget (app: ElectronApplication, origin: string, widget: IntegrationWidget): Promise<boolean> {
   return await app.evaluate((_electron, request) => {
     const hook = (globalThis as unknown as { __orivonDevIntegrations?: { addWidget: (origin: string, widget: unknown) => boolean } }).__orivonDevIntegrations
-    if (hook === undefined) throw new Error('globalThis.__orivonDevIntegrations is missing: run this against the e2e build (node scripts/build-e2e.mjs)')
+    if (hook === undefined) throw new Error('globalThis.__orivonDevIntegrations is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)')
     return hook.addWidget(request.origin, request.widget)
   }, { origin, widget })
 }

@@ -1,7 +1,7 @@
 // Test builds only: the end-to-end suite's `.eth` fixture names, gateways
 // and DNS-over-HTTPS endpoints, read from the environment. Gated on the
 // same compiled-in flag as the developer grant (../dev/dev-grant.ts), so an
-// ordinary build carries none of it; scripts/check-dev-grant-absent.mjs
+// ordinary build carries none of it; scripts/guards/dev-grant-absent.mjs
 // proves that by looking for __orivonDevEthFixtures in the output.
 
 import { ETH_NETWORKS } from '../../protocols/verifier-host/protocol.js'
@@ -102,7 +102,7 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   if (raw === undefined) return undefined
   const parsed: unknown = JSON.parse(raw)
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed) || !Object.values(parsed).every(isFixtureEntry)) {
-    throw new Error('ORIVON_TEST_ETH_FIXTURES must be a JSON object of "name.eth": "ipfs://..." or "bzz://...", or "name.eth": { "contenthash": "ipfs://...", "content.https": "https://..." }')
+    throw new Error('ORIVON_TEST_ETH_FIXTURES must be a JSON object of "name.eth" or "name.og": "ipfs://..." or "bzz://...", or "name.eth": { "contenthash": "ipfs://...", "content.https": "https://..." }')
   }
   const nodeEndpoint = env['ORIVON_TEST_IPFS_NODE']?.trim()
   const retryWait = Number(env['ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS'])
@@ -301,7 +301,7 @@ export function provenAt (method: string, reply: EthRpcReply, block: number): Et
 /**
  * Test builds only: lets a suite read a contract's code and storage through the fixture node as the light client would prove them, so the lookup
  * of a copy by its code can be driven end to end. An ordinary build returns every reply as it came, and carries neither the variable's name nor this
- * marking (scripts/check-dev-grant-absent.mjs looks for the name).
+ * marking (scripts/guards/dev-grant-absent.mjs looks for the name).
  */
 export function fixtureProvenReply (method: string, reply: EthRpcReply): EthRpcReply {
   if (!SEAM_ENABLED) return reply

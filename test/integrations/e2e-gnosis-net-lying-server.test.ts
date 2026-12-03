@@ -6,7 +6,7 @@
 // client refuses it in its own words, the page is told `unavailable` and never the changed value, and the unchanged recording passes again afterwards. The
 // client's clock stands at the instant of the recording (ORIVON_TEST_GNOSIS_CLOCK_MS), so the checks that compare against the time are made and not skipped.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-gnosis-net-lying-server.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-gnosis-net-lying-server.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer as createTlsServer } from 'node:https'
 import { tmpdir } from 'node:os'
@@ -98,7 +98,7 @@ async function sleepHost (): Promise<void> {
 async function hostReply (method: string, params: readonly unknown[]): Promise<EthRpcReply> {
   return await app.evaluate(async (_electron, request) => {
     const seam = (globalThis as unknown as { __orivonDevEthFixtures?: Seam }).__orivonDevEthFixtures
-    if (seam?.ethRpc === undefined) throw new Error('globalThis.__orivonDevEthFixtures.ethRpc is missing: run this against the e2e build (node scripts/build-e2e.mjs)')
+    if (seam?.ethRpc === undefined) throw new Error('globalThis.__orivonDevEthFixtures.ethRpc is missing: run this against the e2e build (node scripts/build/build-e2e.mjs)')
     return await seam.ethRpc('gnosis', request.method, request.params)
   }, { method, params }) as EthRpcReply
 }

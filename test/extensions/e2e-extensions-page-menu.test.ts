@@ -2,16 +2,16 @@
 // chrome.contextMenus for the page context is in the menu of an ordinary tab. Native menus cannot
 // be seen, so Menu.prototype.popup keeps the last menu built.
 //
-// Run with `npm run test:e2e`, or through scripts/run-headless.mjs with test/vitest.e2e.config.ts
-// after scripts/build-e2e.mjs.
+// Run with `npm run test:e2e`, or through scripts/run/run-headless.mjs with test/vitest.e2e.config.ts
+// after scripts/build/build-e2e.mjs.
 import { afterAll, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
-import { startFixtureServer } from '../support/extensions-fixtures.js'
-import { openExtensionPage, rpc, seedFixture, waitRecovered } from './extensions-e2e-helpers.js'
+import { seedFixture, startFixtureServer } from '../support/extensions-fixtures.js'
+import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 let server: Server | undefined
 

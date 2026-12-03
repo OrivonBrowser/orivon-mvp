@@ -3,7 +3,7 @@
 // server with a password made for this run, and asks the host for one stream per connection. The target is a loopback echo server,
 // which the relay reaches only through the test build's loopback seam; the local network is refused by the broker as ever.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-bridge.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-bridge.test.ts
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
 import type { Server, Socket } from 'node:net'

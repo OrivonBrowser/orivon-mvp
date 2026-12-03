@@ -2,10 +2,10 @@
 // re-evaluated fresh in the main world, so every helper it needs must be declared INSIDE its own body: no free
 // variables, no imports, no module-level consts (README.md's Design notes). `bridge` is a plain object of proxied
 // closures surface/orivon.ts built, one per CONTROL_CHANNEL method; `target` defaults to the real `window`
-// (overridable, matching src/shim/globals.ts) so a test never mutates the shared global.
+// (overridable, matching @orivon/shim/globals.ts) so a test never mutates the shared global.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
-import type { BindScope, CapabilityRequest, PaymentRequest, SecureConnectOptions } from '../../contracts/index.js'
+import type { BindScope, CapabilityRequest, PaymentRequest, SecureConnectOptions, SecureListenOptions } from '../../contracts/index.js'
 import type { MakeCodeStream } from './main-world-code-stream.js'
 import type { MakeFetch } from './main-world-fetch.js'
 import type { MakeStreamBuilders, StreamBuilders } from './main-world-streams.js'
@@ -231,8 +231,7 @@ export function installOrivon (
     return wrapped as unknown as F
   }
 
-  // UNWRAPPED net.connect/net.connectSecure for ../routed/dial.ts (internal-net slot below). ADR-0071: an AbortSignal cannot
-  // cross the bridge, so the isolated side gets a function registering its cancel instead.
+  // UNWRAPPED net.connect/net.connectSecure for ../routed/dial.ts (internal-net slot below). ADR-0071: an AbortSignal cannot cross the bridge, so the isolated side gets a function registering its cancel instead.
   async function dial (open: (rest: never, onAbandon?: (listener: () => void) => void) => Promise<Awaited<ReturnType<typeof bridge.netConnect>>>, opts: unknown): Promise<unknown> {
     const { signal, ...rest } = (typeof opts === 'object' && opts !== null ? opts : {}) as { signal?: unknown }
     if (signal !== undefined && !(signal instanceof AbortSignal)) throw toOrivonError('invalid', { message: 'orivon: signal must be an AbortSignal' })
@@ -251,8 +250,7 @@ export function installOrivon (
     throw toOrivonError(r.code, r.platformCode === undefined ? { message: r.message } : { message: r.message, platformCode: r.platformCode })
   }
   // The page's synchronous twin of `fs` (`Symbol.for('orivon.synchronous')`, like a Worker's): the path-based members only, no `open`, attributed like readFileSync.
-  const synchronousFs: Record<string, unknown> = {}
-  for (const op of ['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename']) synchronousFs[op] = guarded((...args: unknown[]) => syncCall(op, args), true)
+  const synchronousFs = Object.fromEntries(['stat', 'readFile', 'writeFile', 'mkdir', 'readdir', 'rm', 'rename'].map((op) => [op, guarded((...args: unknown[]) => syncCall(op, args), true)]))
 
   // `orivon.use`'s handles (README.md's Design notes: why the answer is read back field by field, and what a handle holds). Names and shapes
   // from the main process are checked here again; the name rule mirrors src/standards/type-spec.ts (tests/main-world-socket-use.test.ts compares the two).
@@ -475,6 +473,7 @@ export function installOrivon (
       connectSecure: guarded(netConnectSecureImpl),
       udpBind: guarded(async (opts: { port: number, scope?: BindScope }) => { const { buildUdpSocket } = streamsOrDenied(); return buildUdpSocket(await callRevived(bridge.netUdpBind(opts))) }),
       listen: guarded(async (opts: { port: number, scope?: BindScope }) => { const { buildServer } = streamsOrDenied(); return buildServer(await callRevived(bridge.netListen(opts))) }),
+      listenSecure: guarded(async (opts: SecureListenOptions) => { const { buildServer } = streamsOrDenied(); return buildServer(await callRevived(bridge.netListenSecure(opts))) }),
       lookup: guarded(async (opts: { hostname: string }) => await callRevived(bridge.netLookup(opts)))
     })
   }

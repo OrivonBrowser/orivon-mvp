@@ -1,4 +1,4 @@
-// Unit coverage for undriven-shell.ts's refusal: on a Linux desktop a shell that does not come through scripts/run-headless.mjs opens a
+// Unit coverage for undriven-shell.ts's refusal: on a Linux desktop a shell that does not come through scripts/run/run-headless.mjs opens a
 // window on the person's screen, so `startUndriven` throws what `visibleDesktopRefusal` says before it spawns anything, as
 // `launchElectron` does. No Electron: the working directory below does not exist, so a start that got past the refusal would fail to
 // spawn instead of opening a window.

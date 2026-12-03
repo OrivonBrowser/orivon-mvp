@@ -4,7 +4,7 @@
 // arw-like-source/), an IPFS record by the node Orivon runs, a mutable address and the web are refused, a source that says it loaded other
 // content is refused, and a record the person's own site loaded is read again in the page's space rather than found warm.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-data-fetch.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-data-fetch.test.ts
 import { createHash } from 'node:crypto'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'

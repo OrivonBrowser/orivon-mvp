@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NIP04_WORDS } from '../../../nostr/nip07.js'
+import { NIP04_WORDS } from '../../../wallet/nostr/nip07.js'
 import { installNostr } from '../nostr.js'
 import type { NostrBridge, NostrReply } from '../nostr.js'
 

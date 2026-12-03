@@ -4,7 +4,7 @@
 // site's next call answer, from a host that lives while one of the site's pages is open and ends with the last one. Another site is
 // told nothing of it, the choice survives a visit and not a Delete or Clear data, and a private window offers it too and writes nothing.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-on-the-fly.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-on-the-fly.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'

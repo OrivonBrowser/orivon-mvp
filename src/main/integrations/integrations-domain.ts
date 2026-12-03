@@ -3,7 +3,7 @@
 // are mixed and whether each one's block list is used, and the rules a person sets for each payment type. Every request is data from a
 // document, so each field is checked here; the registry's own refusals come back as a reason the page puts in words.
 // A private window changes order and state for itself only, and adds or removes nothing.
-import { SHA256_PATTERN } from '../../libraries/library-ref.js'
+import { SHA256_PATTERN } from '../../integrations/library-ref.js'
 import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { NoRoomToProtect } from '../libraries/library-store.js'
@@ -47,8 +47,8 @@ import { defaultHealth, listSettings, pageList, withBlockLists, withVerified } f
 import type { BlockListFacts, BrowserTunnelFacts, ModuleFacts } from './page-rows.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
 import type { Request } from './request-fields.js'
-import { unpackedCommands } from './unpacked-commands.js'
-import type { UnpackedCommandDeps } from './unpacked-commands.js'
+import { unpackedCommands } from '../unpacked/unpacked-commands.js'
+import type { UnpackedCommandDeps } from '../unpacked/unpacked-commands.js'
 import type { UsesBrowser, UsesSource } from './uses-facts.js'
 
 /**

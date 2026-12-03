@@ -7,7 +7,7 @@
 // A plain http page the proxy refuses is answered by Orivon's own page, which has a body to say it with: the same words under the same title, naming the site, and a reply that says
 // nothing of the site keeps the page that says the tunnel did not carry it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-refused-site-through-own-proxy.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-refused-site-through-own-proxy.test.ts
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
