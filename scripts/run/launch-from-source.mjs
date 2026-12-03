@@ -27,6 +27,9 @@ import { setCheckoutFuses } from '../build/install-electron.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const SCRIPT = fileURLToPath(import.meta.url)
+/** The paths an entry that starts this checkout can name: this script, and `scripts/launch-from-source.mjs`, where an
+ * older checkout kept it. `refresh` rewrites an entry naming the second, which would otherwise start nothing. */
+const OWN_SCRIPTS = [SCRIPT, join(ROOT, 'scripts', 'launch-from-source.mjs')]
 const ENTRY_FILE = 'orivon-source.desktop'
 /** The window class and Wayland app id a run from source takes: the entry claims its windows by it. */
 export const SOURCE_WINDOW_CLASS = 'orivon-source'
@@ -96,19 +99,22 @@ export function desktopEntry (node, script, root) {
 const entryPath = (env, home, name) => join(dataHome(env, home), 'applications', name)
 
 /**
- * Rewrites the installed entry at `path` when it starts this checkout and differs from `entry`, so an entry written by
- * an older checkout keeps claiming the windows this one makes. An entry that is absent or starts another checkout is
- * left alone: only `install` creates one.
+ * Rewrites the installed entry at `path` when it starts this checkout (names one of `scripts`) and differs from
+ * `entry`, so an entry written by an older checkout keeps claiming the windows this one makes. An entry that is absent
+ * or starts another checkout is left alone: only `install` creates one.
+ * @param {string} path
+ * @param {string} entry
+ * @param {readonly string[]} scripts
  * @returns {'absent' | 'other' | 'current' | 'refreshed'}
  */
-export function refreshEntry (path, entry, script) {
+export function refreshEntry (path, entry, scripts) {
   let text
   try {
     text = readFileSync(path, 'utf8')
   } catch {
     return 'absent'
   }
-  if (!text.includes(script)) return 'other'
+  if (!scripts.some((script) => text.includes(script))) return 'other'
   if (text === entry) return 'current'
   writeFileSync(path, entry)
   return 'refreshed'
@@ -117,7 +123,7 @@ export function refreshEntry (path, entry, script) {
 function refreshOwnEntry () {
   if (process.platform !== 'linux') return
   try {
-    if (refreshEntry(entryPath(process.env, homedir(), ENTRY_FILE), desktopEntry(process.execPath, SCRIPT, ROOT), SCRIPT) === 'refreshed') {
+    if (refreshEntry(entryPath(process.env, homedir(), ENTRY_FILE), desktopEntry(process.execPath, SCRIPT, ROOT), OWN_SCRIPTS) === 'refreshed') {
       console.log('[launch-from-source] updated the Orivon (source) desktop entry')
     }
   } catch (error) {
@@ -161,7 +167,7 @@ if (isInvokedDirectly(import.meta.url)) {
     if (existsSync(hiding)) console.warn(`[launch-from-source] ${hiding} hides the installed package's entry; remove it`)
   } else if (command === 'remove') {
     // An entry this script did not write is someone else's.
-    if (existsSync(path) && !readFileSync(path, 'utf8').includes(SCRIPT)) {
+    if (existsSync(path) && !OWN_SCRIPTS.some((script) => readFileSync(path, 'utf8').includes(script))) {
       console.error(`[launch-from-source] ${path} does not start this checkout; left in place`)
       process.exit(1)
     }

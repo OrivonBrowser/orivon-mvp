@@ -82,16 +82,24 @@ describe('refreshEntry', () => {
   it('rewrites an entry of this checkout that an older checkout wrote', () => {
     const path = join(dir, 'orivon-source.desktop')
     writeFileSync(path, entry.replace(`StartupWMClass=${SOURCE_PROGRAM}`, 'StartupWMClass=orivon'))
-    expect(refreshEntry(path, entry, script)).toBe('refreshed')
+    expect(refreshEntry(path, entry, [script])).toBe('refreshed')
     expect(readFileSync(path, 'utf8')).toBe(entry)
-    expect(refreshEntry(path, entry, script)).toBe('current')
+    expect(refreshEntry(path, entry, [script])).toBe('current')
+  })
+
+  it('rewrites an entry that names this checkout\'s script at its former path, which would start nothing', () => {
+    const path = join(dir, 'orivon-source.desktop')
+    const former = '/src/orivon/scripts/launch-from-source.mjs'
+    writeFileSync(path, entry.replaceAll(script, former))
+    expect(refreshEntry(path, entry, [script, former])).toBe('refreshed')
+    expect(readFileSync(path, 'utf8')).toBe(entry)
   })
 
   it('never creates an entry, nor touches one that starts another checkout', () => {
     const path = join(dir, 'orivon-source.desktop')
-    expect(refreshEntry(path, entry, script)).toBe('absent')
+    expect(refreshEntry(path, entry, [script])).toBe('absent')
     writeFileSync(path, entry.replaceAll('/src/orivon', '/elsewhere/orivon'))
-    expect(refreshEntry(path, entry, script)).toBe('other')
+    expect(refreshEntry(path, entry, [script])).toBe('other')
     expect(readFileSync(path, 'utf8')).toContain('/elsewhere/orivon')
   })
 })
