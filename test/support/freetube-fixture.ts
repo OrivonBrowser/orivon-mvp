@@ -157,7 +157,7 @@ export async function grantOriginOnly (
 
 /**
  * Issues the grants the manifest declares and registers serving, through the
- * dev-only hooks a `scripts/build-e2e.mjs` build installs. This stands in for
+ * dev-only hooks a `scripts/build/build-e2e.mjs` build installs. This stands in for
  * the install-time consent dialog, which a real install would show and which
  * no `.test` origin can ever reach: `install-origin.ts` refuses it, and it is
  * not a loopback literal, so the developer-mode path never applies either.

@@ -6,7 +6,7 @@
 // connect outside its granted pattern is rejected with a real 'denied'
 // error, not a timeout, a crash, or a silent success.
 //
-// WHY THIS IS A VITEST FILE, NOT A PLAIN .mjs SCRIPT LIKE scripts/smoke.mjs.
+// WHY THIS IS A VITEST FILE, NOT A PLAIN .mjs SCRIPT LIKE scripts/qa/smoke.mjs.
 // Phase 2 below imports real src/loader TypeScript directly (parseManifest)
 // rather than driving the app as a black box -- see the header on Phase 2
 // for why that is necessary. Plain `node` cannot resolve a `./index.js`
@@ -23,7 +23,7 @@
 // include at..."), scoped to test/**/*.test.ts. Run this file with
 // `npm run test:e2e`, or directly:
 //
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts
 //
 // NOT a bare `electron-vite build` -- that omits ORIVON_ENABLE_DEV_GRANT=1,
 // so Phase 2's dev-grant hook (below) would be absent and it would fail
@@ -39,7 +39,7 @@
 //   Nothing on `main` ever calls broker.registerApp()/broker.grant() for a
 //   real origin -- those are explicitly the app loader's and the
 //   permission-prompt UI's seams (src/broker/index.ts's own doc on
-//   `Broker.grant`), and neither exists yet. scripts/smoke.mjs's own
+//   `Broker.grant`), and neither exists yet. scripts/qa/smoke.mjs's own
 //   existing dashboard checks already show this indirectly: an ordinary
 //   tab's orivon.app.manifest() returns 'internal' ("no manifest
 //   registered"), and orivon.app.grants() is always `[]`.
@@ -66,7 +66,7 @@
 // It now grants through src/main/dev-grant.ts's developer-only hook instead
 // -- reachable only via Playwright's ElectronApplication.evaluate(), never
 // via window.orivon or any renderer-facing surface, and absent entirely
-// from an ordinary build (scripts/check-dev-grant-absent.mjs) -- against
+// from an ordinary build (scripts/guards/dev-grant-absent.mjs) -- against
 // the SAME broker instance the real shell's real IPC is wired to. What
 // Phase 2 now proves: a real page's window.orivon.net.connect, over the
 // real IPC pipe Phase 1 shows correctly denies without one, completes a
@@ -228,7 +228,7 @@ it('Phase 1: the real shell launches, and a real net.connect through the full IP
     try {
       const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
       try {
-        // scripts/smoke.mjs's own rule (and its header's own incident report):
+        // scripts/qa/smoke.mjs's own rule (and its header's own incident report):
         // app.windows() is empty for a brief window right after launch --
         // findChrome() throws immediately on an empty list, and this app's
         // OWN close() sequence, called on a still-initialising app in that
@@ -464,7 +464,7 @@ it('Phase 2: a real grant, issued through the dev-only path rather than test cod
         }, { origin: FIXTURE_ORIGIN, manifest: parsed.manifest, capability: 'tcp.connect', patterns } satisfies DevGrantRequest)
         check(
           'the developer-only grant hook is installed in this build (npm run test:e2e builds with ' +
-          'ORIVON_ENABLE_DEV_GRANT=1 -- scripts/build-e2e.mjs, electron.vite.config.ts, src/main/dev-grant.ts)',
+          'ORIVON_ENABLE_DEV_GRANT=1 -- scripts/build/build-e2e.mjs, electron.vite.config.ts, src/main/dev-grant.ts)',
           grantOutcome.installed,
           grantOutcome.installed ? undefined : 'globalThis.__orivonDevGrant was not a function in the main process'
         )

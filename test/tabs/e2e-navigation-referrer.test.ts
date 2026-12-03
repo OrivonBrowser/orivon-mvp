@@ -10,7 +10,7 @@
 // destination answers only through the SOCKS5 fixture; the same name and port on the direct side answers a page that
 // fails the case.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/tabs/e2e-navigation-referrer.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/tabs/e2e-navigation-referrer.test.ts
 import { existsSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'

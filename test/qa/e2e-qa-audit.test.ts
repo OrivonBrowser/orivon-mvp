@@ -3,7 +3,7 @@
 // one clean page, and asserts that every rule fires on the first and none on
 // the second, so a green visual run cannot come from an audit that sees nothing.
 //
-// Run: node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/qa/e2e-qa-audit.test.ts
+// Run: node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/qa/e2e-qa-audit.test.ts
 
 import pngjs from 'pngjs'
 import { afterAll, beforeAll, expect, it } from 'vitest'

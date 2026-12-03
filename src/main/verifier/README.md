@@ -47,9 +47,9 @@ servers' answers, whether a fresh checkpoint may be used (every server answers, 
 checkpoint is the block at the first slot of the head's epoch, or of one of the seven before it, that the consensus
 server serves a bootstrap for with a header at that slot (the others are asked for the root meanwhile and must name the
 same one), the whole attempt takes at most 20 s, and the time
-is within the clock's tolerance and the age limit); `scripts/refresh-eth-checkpoint.mjs`
+is within the clock's tolerance and the age limit); `scripts/data/refresh-eth-checkpoint.mjs`
 applies the same rule when a release's checkpoint is chosen. A script cannot import the TypeScript, so
-`scripts/tests/refresh-eth-checkpoint.test.ts` feeds both the same answers and compares the verdicts and the server
+`scripts/data/tests/refresh-eth-checkpoint.test.ts` feeds both the same answers and compares the verdicts and the server
 lists. A change to either rule is a change to both. The renewal starts as the host's configuration is built
 (`verifier-subsystem.ts`'s `hostConfig`), and requests held for the host count their time to start from its end
 (`listening-gate.ts`'s `hold`), so the servers' time limits are not taken out of the host's.

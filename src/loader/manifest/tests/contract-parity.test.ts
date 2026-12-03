@@ -28,7 +28,7 @@ import type {
 // `npm run typecheck`, not a silent gap. That manifest is then run through
 // the real parser -- the same one fetch/bundle.ts and serve.ts call -- so a
 // rejection here is the actual failure mode, not a description of it.
-// scripts/check-manifest-parity.mjs is the complementary, always-on CI
+// scripts/guards/manifest-parity.mjs is the complementary, always-on CI
 // guard; this file is the belt to that check's suspenders (or the reverse).
 
 type Full<T> = Required<T>

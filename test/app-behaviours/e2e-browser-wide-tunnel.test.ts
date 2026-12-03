@@ -5,7 +5,7 @@
 // keeps, and nothing changes until Proceed; turning it off asks nothing. The switch for the IPFS and Swarm nodes is on
 // Browser-wide only, and cannot be moved while no tunnel is on. The Nym module is the stand-in `e2e-tab-tunnel-button` uses.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-browser-wide-tunnel.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-browser-wide-tunnel.test.ts
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

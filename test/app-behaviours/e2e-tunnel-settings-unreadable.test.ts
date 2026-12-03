@@ -1,7 +1,7 @@
 // A settings file that is there and cannot be used (here, of a version this build does not read) does not send anything around the tunnel: the whole browser is on it, with
 // Nym as the tunnel, Settings says why in one sentence, and the person can turn it off.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-settings-unreadable.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-settings-unreadable.test.ts
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'

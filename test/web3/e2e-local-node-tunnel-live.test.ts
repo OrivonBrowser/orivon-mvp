@@ -7,7 +7,7 @@
 // launch opens a bzz:// site through the Swarm node. The module files are the ones the build pins, or the directories
 // ORIVON_NYM_TUNNEL_DIR and ORIVON_IPFS_NODE_DIR name. Needs the e2e build first and the network.
 //
-//   ORIVON_NYM_LIVE=1 node scripts/build-e2e.mjs && ORIVON_NYM_LIVE=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-tunnel-live.test.ts
+//   ORIVON_NYM_LIVE=1 node scripts/build/build-e2e.mjs && ORIVON_NYM_LIVE=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-tunnel-live.test.ts
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'

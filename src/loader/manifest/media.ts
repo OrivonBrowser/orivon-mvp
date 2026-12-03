@@ -6,7 +6,7 @@ import type { MediaCapability } from '../../contracts/index.js'
 import { ownProperty } from '../../broker/policy/own-property.js'
 import { describeValue, extraKey, isAny, isRecord, reject } from './manifest.js'
 
-/** The parity guard (scripts/check-manifest-parity.mjs) reads this list against the contract's `MediaCapability`. */
+/** The parity guard (scripts/guards/manifest-parity.mjs) reads this list against the contract's `MediaCapability`. */
 const MEDIA_CAPABILITY_KEYS = ['camera', 'microphone', 'screen'] as const
 
 /**

@@ -13,7 +13,7 @@
 // Hermetic: everything it touches is loopback; the native dialog methods are
 // replaced with recorders only to prove none was opened.
 //
-// RUN THIS WITH: node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-consent-navigation-hold.test.ts
+// RUN THIS WITH: node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-consent-navigation-hold.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'

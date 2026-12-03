@@ -250,21 +250,21 @@ against it changing a line. Read those files first if you want to know what Oriv
 and opens it, with no Gatekeeper warning. The `.dmg` stays for people who prefer it.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-macos.sh | bash
+curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-macos.sh | bash
 ```
 
 **Windows, one line.** Paste this into PowerShell. It installs Orivon for your user, with no administrator and no
 SmartScreen warning, and opens it. Run it again to update.
 
 ```powershell
-irm https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-windows.ps1 | iex
+irm https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-windows.ps1 | iex
 ```
 
 **Linux, one line.** Paste this into a terminal. It installs Orivon for your user, with no sudo (the newest
 release's AppImage unpacked once so that it starts as fast as the `.deb`, a menu entry and an icon), and opens it. Run it again to update.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/install-linux.sh | bash
+curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-linux.sh | bash
 ```
 
 **[Get the latest release →](https://github.com/OrivonBrowser/orivon-mvp/releases/latest)**

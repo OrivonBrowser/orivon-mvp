@@ -47,7 +47,7 @@ it('showOnce falls back to the ordinary show() when the switch is explicitly off
     env: { ORIVON_WINDOW_NO_FOCUS: '0' }
   })
   try {
-    // Absence cannot be polled for (scripts/smoke.mjs's own rule 3) -- wait
+    // Absence cannot be polled for (scripts/qa/smoke.mjs's own rule 3) -- wait
     // out the window the marker could have appeared in, then read once.
     await delay(SHOW_FALLBACK_MS + 500)
     expect(mainOutput(app)).not.toContain(NO_FOCUS_MARKER)

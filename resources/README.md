@@ -9,7 +9,7 @@
   from Nym's source with one patch (`vendor/nym-smolmix/`).
 
 A node's or the tunnel's folder holds only its manifest (`<name>.json`: the IPFS directory's CID and each file's size
-and sha256) in git. `scripts/fetch-local-nodes.mjs` fetches the files it pins into the same folder, which git ignores,
+and sha256) in git. `scripts/build/fetch-local-nodes.mjs` fetches the files it pins into the same folder, which git ignores,
 and the browser runs only files that match. `ORIVON_<NAME>_DIR` (`ORIVON_NYM_TUNNEL_DIR`) names a local directory to
 copy them from instead.
 

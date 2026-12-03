@@ -4,7 +4,7 @@
 // declared quota is refused on the same ledger, and a handle-based call still refuses by name.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-page-sync-fs.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-page-sync-fs.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'

@@ -37,7 +37,7 @@ file belongs in, never the reverse.
 ## Design notes
 
 **The fuse is off in a packaged build and in a contributor's binary.** `electron-builder.yml` turns it
-off for a package; `scripts/install-electron.mjs` turns it off in `node_modules/electron/dist` on Linux once the
+off for a package; `scripts/build/install-electron.mjs` turns it off in `node_modules/electron/dist` on Linux once the
 binary is present (writing a new file and renaming it over the old, since a worktree's `node_modules`
 shares its binary's inode with other checkouts). Both are why a page the shell loads never needs
 `file:` (`../pages/shell-scheme.ts`). A feature that opens a local file asks `fileProtocolFuse()` first and

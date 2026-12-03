@@ -107,7 +107,7 @@ enough on this machine: it is a **Wayland** session, `xvfb-run` only sets `DISPL
 ozone layer finds the inherited `WAYLAND_DISPLAY` and connects to the real compositor anyway --
 while the wrapper's log still says it is using a virtual display.
 
-**Every launch goes through `scripts/run-headless.mjs`**, which strips `WAYLAND_DISPLAY` from the
+**Every launch goes through `scripts/run/run-headless.mjs`**, which strips `WAYLAND_DISPLAY` from the
 child environment so X11 -- the virtual one -- is all ozone can find:
 
     env -u ELECTRON_RUN_AS_NODE npm run test:e2e

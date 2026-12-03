@@ -24,7 +24,7 @@ back, and an existing profile keeps what it has, even one with no bookmarks or n
 `ORIVON_DEFAULT_PROFILE=off` skips both seeds; the end-to-end harness sets it, `npm run dev` leaves it on.
 
 uBlock Origin is fetched, not committed: `resources/default-profile/bundled-extensions.json` pins a release asset
-and its sha256, `scripts/fetch-bundled-extensions.mjs` downloads it into a folder git ignores, and every
+and its sha256, `scripts/build/fetch-bundled-extensions.mjs` downloads it into a folder git ignores, and every
 `package:*` script runs it with `--required`. The same script checks the release signature and unpacks the file
 into a folder beside it, with a record of the file it came from. The package carries that folder and not the
 `.crx`, so the installer writes (and the system's antivirus scans) the extension's files, and the first start

@@ -3,7 +3,7 @@
 Read by [`src/main/default-profile/`](../../src/main/default-profile/), which says how it is used.
 
 **`bundled-extensions.json`.** The extensions a new profile installs, pinned to a release asset and its
-sha256. `scripts/fetch-bundled-extensions.mjs` downloads each into `extensions/` (git ignores it), refuses
+sha256. `scripts/build/fetch-bundled-extensions.mjs` downloads each into `extensions/` (git ignores it), refuses
 a file whose digest differs, checks its signature and unpacks it into a folder beside it, named after it without `.crx`
 (`ublock-origin/`), with a record of the file it came from (`ublock-origin.bundled.json`). The package carries the
 folder and the record, not the `.crx`, and the browser loads the extension from the folder where it is

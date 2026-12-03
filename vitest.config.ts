@@ -2,8 +2,8 @@ import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Alias } from 'vite'
 import { defineConfig } from 'vitest/config'
-import { aliasPattern, aliasTarget, buildAliasEntries, isShimSource, shimEsbuild, shimRoot, shimTypeScript } from './scripts/shim-package.js'
-import { privacyNotice } from './scripts/privacy-notice-plugin.js'
+import { aliasPattern, aliasTarget, buildAliasEntries, isShimSource, shimEsbuild, shimRoot, shimTypeScript } from './scripts/build/shim-package.js'
+import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
 
 const root = dirname(fileURLToPath(import.meta.url))
 const SHIM_PACKAGE = '@orivon/shim'

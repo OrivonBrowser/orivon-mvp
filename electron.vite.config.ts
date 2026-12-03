@@ -4,11 +4,11 @@ import { dirname, resolve } from 'node:path'
 import { createRequire, isBuiltin } from 'node:module'
 import { defineConfig } from 'electron-vite'
 import { build, normalizePath, type Plugin } from 'vite'
-import { aliasPattern, aliasTarget, buildAliasEntries, isShimSource, shimEsbuild, shimRoot, shimTypeScript } from './scripts/shim-package.js'
-import { privacyNotice } from './scripts/privacy-notice-plugin.js'
-import { licenceNotices } from './scripts/licence-notices-plugin.js'
-import { buildCommit } from './scripts/build-commit.js'
-import { CHUNK_CHECK_WORKER_SOURCE, chunkCheckWorkerCode } from './scripts/chunk-check-worker-bundle.js'
+import { aliasPattern, aliasTarget, buildAliasEntries, isShimSource, shimEsbuild, shimRoot, shimTypeScript } from './scripts/build/shim-package.js'
+import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
+import { licenceNotices } from './scripts/build/bundles/licence-notices-plugin.js'
+import { buildCommit } from './scripts/build/build-commit.js'
+import { CHUNK_CHECK_WORKER_SOURCE, chunkCheckWorkerCode } from './scripts/build/bundles/chunk-check-worker-bundle.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
 
 export const root = dirname(fileURLToPath(import.meta.url))
@@ -239,11 +239,11 @@ export default defineConfig({
       }
     },
     // Folds src/main/dev-grant.ts's compiled-in flag to a literal boolean --
-    // `false` unless ORIVON_ENABLE_DEV_GRANT=1 was set (scripts/build-e2e.mjs
+    // `false` unless ORIVON_ENABLE_DEV_GRANT=1 was set (scripts/build/build-e2e.mjs
     // is the only caller that sets it) -- so the production minifier can
     // remove that file's contents from an ordinary build entirely, rather
     // than merely leaving a runtime check unreachable. See dev-grant.ts's own
-    // header and scripts/check-dev-grant-absent.mjs, which proves this
+    // header and scripts/guards/dev-grant-absent.mjs, which proves this
     // against the actual compiled output.
     define: {
       __ORIVON_DEV_GRANT_ENABLED__: JSON.stringify(process.env.ORIVON_ENABLE_DEV_GRANT === '1'),
@@ -384,7 +384,7 @@ export default defineConfig({
     resolve: {
       // Generated from the shim package's src/shim/module-map.ts (SHIM_MODULE_MAP):
       // change it there. 'local' resolves against the package's src/shim/,
-      // 'package' is an npm package the shim depends on (scripts/shim-package.ts);
+      // 'package' is an npm package the shim depends on (scripts/build/shim-package.ts);
       // each matches bare or `node:`-prefixed, as in vitest.config.ts.
       // They must beat webtorrent's `browser` field, which maps `net`,
       // `bittorrent-dht`, `ut_pex`, conn-pool and utp to `false` and leaves

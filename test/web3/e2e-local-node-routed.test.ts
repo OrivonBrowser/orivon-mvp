@@ -4,7 +4,7 @@
 // fixture refuses all of it, so nothing real is reached, and the operating system shows the node's process holding no
 // socket that leaves this computer. Skipped when the node's files were not fetched into resources/.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-routed.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-routed.test.ts
 import { execFileSync } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'

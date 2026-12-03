@@ -122,7 +122,7 @@ asked for or goes five seconds without answering ends the pool for the run: ever
 loop, as is every later one, and one line says why (never a path or an address). Where the pool is not given (the unit tests,
 another caller of `ChunkSource`) each chunk is checked in the thread that asks. The log says where: a mount's line and a large
 file's carry `checked on N threads`, or `checked in the host`. The pool is **durable**: it takes the thread's starter as an argument and
-imports no Electron. [`chunk-check-worker.ts`](chunk-check-worker.ts) is the thread; `scripts/chunk-check-worker-bundle.ts` builds it
+imports no Electron. [`chunk-check-worker.ts`](chunk-check-worker.ts) is the thread; `scripts/build/bundles/chunk-check-worker-bundle.ts` builds it
 into one script that loads nothing but `node:worker_threads`, `electron.vite.config.ts` puts that script into [`entry.ts`](entry.ts) as a
 string, and `entry.ts` starts each thread from it with `new Worker(code, { eval: true })`. A string is what a package can always start: it names no file inside `app.asar`, needs no
 unpacked copy beside it, and holds no import of its own to resolve there, and it travels inside `verifier-host.js`, which the asar integrity

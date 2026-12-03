@@ -23,7 +23,7 @@ build/
 !build/icon.png
 *.tsbuildinfo
 # Per-checkout caches: the type-check state (.cache/tsc/) and the build of the kind out/ does not hold
-# (.cache/build/<kind>/, scripts/build-reuse.mjs).
+# (.cache/build/<kind>/, scripts/build/build-reuse.mjs).
 .cache/
 
 # Vitest coverage output (`vitest run --coverage`, not currently a wired
@@ -33,9 +33,9 @@ coverage/
 
 # Electron / packaging
 release/
-# Fetched by scripts/fetch-bundled-extensions.mjs from pinned release assets, never committed.
+# Fetched by scripts/build/fetch-bundled-extensions.mjs from pinned release assets, never committed.
 resources/default-profile/extensions/
-# Fetched by scripts/fetch-local-nodes.mjs from the files each node's and tunnel's manifest pins, never committed.
+# Fetched by scripts/build/fetch-local-nodes.mjs from the files each node's and tunnel's manifest pins, never committed.
 resources/*-node/*
 !resources/*-node/*-node.json
 resources/*-tunnel/*
@@ -71,7 +71,7 @@ Thumbs.db
 npm-debug.log*
 
 # Credentials never enter this repository -- it is public. The loop reads them
-# from ~/.config/orivon/notify.env (mode 600). scripts/check-no-secrets.mjs
+# from ~/.config/orivon/notify.env (mode 600). scripts/guards/no-secrets.mjs
 # enforces this. Example files are allowed and are meant to be committed.
 *.env
 !*.env.example

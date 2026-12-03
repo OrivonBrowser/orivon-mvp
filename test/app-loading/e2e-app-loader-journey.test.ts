@@ -49,7 +49,7 @@
 // the shim reported for every real denial; they now pin the fixed one.
 //
 // RUN THIS WITH: npm run test:e2e, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-app-loader-journey.test.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-app-loader-journey.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { createServer as createHttpServer } from 'node:http'
 import type { Server as HttpServer } from 'node:http'

@@ -22,7 +22,7 @@ const SEED = bytes(table.seed)
 // fail, THE CHANGE TO secret-seal.ts IS WRONG. Do not "fix" the vector by
 // re-running the code and pasting the new bytes -- see derive.test.ts's own
 // header for the full argument, which applies here unchanged.
-// scripts/check-vectors.mjs recomputes the same table with node:crypto's
+// scripts/guards/vectors.mjs recomputes the same table with node:crypto's
 // hkdfSync, independent of this WebCrypto implementation.
 // ===========================================================================
 describe('deriveSecretKeyBytes -- frozen golden vectors (ADR-0033)', () => {

@@ -10,7 +10,7 @@
 // ReadableStream, WritableStream and Uint8Array are ambient globals, available
 // via tsconfig.json's lib: ["ES2023", "DOM", "DOM.Iterable"]. The only import
 // below is OrivonErrorCode from ./errors.js -- a sibling, which
-// scripts/check-contracts-pure.mjs treats as fine and necessary.
+// scripts/guards/contracts-pure.mjs treats as fine and necessary.
 //
 // FOUR RULES THAT APPLY TO EVERYTHING BELOW. Each is a contract a future
 // implementer will otherwise violate:

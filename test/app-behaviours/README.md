@@ -11,7 +11,7 @@ test whose title names the behaviour.
 | `e2e-app-*.test.ts` | Generic specs for what no other area proves: stored data across a restart, the page platform on an app origin, the broker's TCP, quota, path and TLS rules, an app's camera, microphone and screen |
 | `app-behaviour-support.ts` | The helper they share: a loopback server on port 0, the developer-only grant, a page call that `window.orivon` answers |
 | `contracts-surface.txt` | `src/contracts/` without its comments: every export, capability kind, error code and `LIMITS` value an app can write against |
-| [`../../scripts/app-behaviours/`](../../scripts/app-behaviours/README.md) | The two guards that keep all of this true, and their tests |
+| [`../../scripts/guards/`](../../scripts/guards/app-behaviours.README.md) | The two guards that keep all of this true, and their tests |
 
 Specs that prove a row but belong to another area (`app-loading/`, `sites/`, `node-runtime/`, ...) stay in that
 area. The catalogue links them, and each carries `[app:<id>]` in the title of the test that proves the row.
@@ -25,7 +25,7 @@ area. The catalogue links them, and each carries `[app:<id>]` in the title of th
 | **Porting an app** (`../orivon-ports`, its porting guide Step 7) | List what the app relies on and look each up here. A gap the port finds is fixed generically in Orivon, never patched in the port. A behaviour with no proven row is a row and a spec in this folder, or `not covered: <reason>`; never a spec that names the app |
 | **Fixing a bug an app reported** | The fix comes with a row and a spec that fail without it |
 | **Changing or removing a row's sentence**, or downgrading a row to `not covered` | Edit the row and add a line under `### Changed for apps` in `CHANGELOG.md`: the id, what apps must now do, which ports to recheck. CI fails the pull request without it |
-| **Changing `src/contracts/`** | `node scripts/app-behaviours/check-contracts-surface.mjs --update`, and a *Changed for apps* line naming `` `contracts/<file>` `` |
+| **Changing `src/contracts/`** | `node scripts/guards/contracts-surface.mjs --update`, and a *Changed for apps* line naming `` `contracts/<file>` `` |
 
 ## Adding a row
 
@@ -58,7 +58,7 @@ never skip it.
 ```
 npm run check:app-behaviours       rows, specs, markers and capability coverage agree
 npm run check:contracts-surface    the snapshot matches src/contracts/
-node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/
+node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/
 ```
 
-The specs need the e2e build (`node scripts/build-e2e.mjs`). Launch Electron only through the headless runner.
+The specs need the e2e build (`node scripts/build/build-e2e.mjs`). Launch Electron only through the headless runner.

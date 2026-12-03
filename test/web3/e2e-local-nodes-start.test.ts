@@ -2,7 +2,7 @@
 // the files this checkout pins, and reports `listening` once its API answers. That needs no peer and no
 // network, so it holds on every operating system the app runs on (the guest paths and the host process's
 // platform `path` once disagreed on Windows, and the node sat idle without ever answering). Skipped when
-// the node's files were not fetched into resources/ (scripts/fetch-local-nodes.mjs). Needs `npm run build`.
+// the node's files were not fetched into resources/ (scripts/build/fetch-local-nodes.mjs). Needs `npm run build`.
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'

@@ -4,7 +4,7 @@ import type { BookmarkStore } from '../../browsing/bookmarks.js'
 import type { SiteInfoController } from '../../permissions/site-info-controller.js'
 
 // ipc.ts had no dedicated suite before queue item 4.4 (the tab/bookmark
-// commands are exercised end-to-end by scripts/smoke.mjs instead) -- this
+// commands are exercised end-to-end by scripts/qa/smoke.mjs instead) -- this
 // file covers only the commands this lane and the site-info lane added on
 // COMMAND_CHANNEL: the toolbar key's per-tab summary, and opening the
 // Available networks and site-info popups. The cards and their switches live on

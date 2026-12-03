@@ -11,8 +11,8 @@
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
-import { isInvokedDirectly } from '../cli.mjs'
-import { CATALOGUE, parseCatalogue } from '../app-behaviours/check-app-behaviours.mjs'
+import { isInvokedDirectly } from '../lib/cli.mjs'
+import { CATALOGUE, parseCatalogue } from '../guards/app-behaviours.mjs'
 
 export const IMPACT_MAP = 'test/impact-map.json'
 export const WEIGHTS = 'test/spec-weights.json'
@@ -274,7 +274,7 @@ if (isInvokedDirectly(import.meta.url)) {
   if (process.argv.includes('--explain')) for (const file of changed) console.log(`  ${file} -> ${tokensFor(map, file).join(' ') || 'ignored'}`)
   if (process.argv.includes('--json')) console.log(JSON.stringify({ ...plan, shards }, null, 2))
   else if (plan.mode === 'full' && !process.env['GITHUB_OUTPUT']) console.log('Run: every spec, which CI does; locally run only the specs of what you changed (--json lists them)')
-  else if (shards.length > 0 && !process.env['GITHUB_OUTPUT']) console.log(`Run: node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts ${plan.files.join(' ')}`)
+  else if (shards.length > 0 && !process.env['GITHUB_OUTPUT']) console.log(`Run: node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts ${plan.files.join(' ')}`)
   if (process.env['GITHUB_OUTPUT']) {
     appendFileSync(process.env['GITHUB_OUTPUT'], `mode=${plan.mode}\ncount=${String(shards.length)}\nmatrix=${JSON.stringify(matrix)}\n`)
     if (process.env['GITHUB_STEP_SUMMARY']) appendFileSync(process.env['GITHUB_STEP_SUMMARY'], `${summary}\n`)

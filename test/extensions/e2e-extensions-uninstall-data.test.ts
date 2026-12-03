@@ -3,7 +3,7 @@
 // same extension afterwards (the same id) starts empty.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-uninstall-data.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-uninstall-data.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -34,7 +34,7 @@ async function remembered (app: ElectronApplication, id: string): Promise<{ stor
 async function installFixture (app: ElectronApplication): Promise<string> {
   const outcome = await answeringWith(app, 'Add extension', app.evaluate(async (_electron, dir: string) => {
     const hook = (globalThis as unknown as { __orivonDevExtensionsInstall?: { installFromFolder: (dir: string) => Promise<{ installed: boolean, entry?: { id: string } }> } }).__orivonDevExtensionsInstall
-    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build-e2e.mjs')
+    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build/build-e2e.mjs')
     return await hook.installFromFolder(dir)
   }, join(FIXTURES_DIR, FIXTURE)))
   expect(outcome.installed).toBe(true)

@@ -7,7 +7,7 @@
 // `*://*.eth/*` on `main_frame`, that calls `chrome.tabs.update`, plus listeners that record every
 // main-frame and sub-frame event). The name is served from the fixture gateway through the dev resolver
 // seam (test/web3/e2e-eth-verified.test.ts). Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-webrequest-served-names.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-webrequest-served-names.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'

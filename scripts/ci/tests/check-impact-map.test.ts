@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { checkImpactMap } from '../check-impact-map.mjs'
 
 const SPECS = ['test/tabs/e2e-a.test.ts', 'test/sites/e2e-b.test.ts', 'test/qa/e2e-qa-adversarial.test.ts']
-const TRACKED = ['src/broker/x.ts', 'src/main/history/a.ts', 'src/main/tab-groups/a.ts', 'test/tabs/e2e-a.test.ts', 'test/sites/e2e-b.test.ts', 'test/qa/e2e-qa-adversarial.test.ts', 'scripts/check-size.mjs']
+const TRACKED = ['src/broker/x.ts', 'src/main/history/a.ts', 'src/main/tab-groups/a.ts', 'test/tabs/e2e-a.test.ts', 'test/sites/e2e-b.test.ts', 'test/qa/e2e-qa-adversarial.test.ts', 'scripts/guards/size.mjs']
 const GOOD = {
   core: { areas: ['sites'], specs: ['test/qa/e2e-qa-adversarial.test.ts'] },
   rules: [

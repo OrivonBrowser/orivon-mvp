@@ -76,4 +76,4 @@ and why a missing one is a floor rather than a zero:
 `delivery-ladder.ts`'s copy and `src/loader/serve/pin-coverage.ts`'s `PinCoverageSnapshot` are
 structurally identical on purpose: this directory never reaches into another stream's
 internals, and `src/loader/README.md` does not list this directory as something it may import
-either. `scripts/tests/pin-coverage-parity.test.ts` keeps the two copies in step (A179).
+either. `scripts/guards/tests/pin-coverage-parity.test.ts` keeps the two copies in step (A179).

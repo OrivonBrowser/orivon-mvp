@@ -6,7 +6,7 @@
 // name's seconds run from the moment the client followed the chain. A content name opened twice in one run must be faster
 // the second time: the log windows read for it are kept. Needs the e2e build first and the network.
 //
-//   ORIVON_OG_LIVE=1 node scripts/build-e2e.mjs && ORIVON_OG_LIVE=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-og-domains-live.test.ts
+//   ORIVON_OG_LIVE=1 node scripts/build/build-e2e.mjs && ORIVON_OG_LIVE=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-og-domains-live.test.ts
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'

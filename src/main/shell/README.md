@@ -309,7 +309,7 @@ hidden and shown again in a later turn, which `attachShown` does for the views i
 commits a document in a split can hide the pane beside it about ten milliseconds later; `pane-host.ts` therefore asks
 each pane's page whether it is `visible` shortly after a pane goes on screen or commits, and hides and shows the
 panes beside one that is not. A tab that is not in front is taken out of the window, which is wanted: Electron then
-reports its page `visible`, and `tab-visibility.ts` (below) tells the page it is hidden instead. Playwright keeps every page it drives visible, so no spec sees any of this: `scripts/probe-view-visibility.mjs`
+reports its page `visible`, and `tab-visibility.ts` (below) tells the page it is hidden instead. Playwright keeps every page it drives visible, so no spec sees any of this: `scripts/qa/probe-view-visibility.mjs`
 reads it with a debugger on the main process only, and `tests/attach-sites.test.ts` fails for an `addChildView` outside
 `attach-view.ts`.
 

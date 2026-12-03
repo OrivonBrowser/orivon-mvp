@@ -6,7 +6,7 @@
 // flag as the developer grant (./dev/dev-grant.ts -- imported here as
 // ../dev/dev-grant.ts), so an ordinary build carries none of it: an env var
 // alone does nothing there, since the code that reads it does not exist in
-// the bundle. scripts/check-dev-grant-absent.mjs proves that by looking for
+// the bundle. scripts/guards/dev-grant-absent.mjs proves that by looking for
 // __orivonDevSignInTestSeam in the output.
 
 import { SIGN_IN_HOSTS } from './sign-in-identity.js'

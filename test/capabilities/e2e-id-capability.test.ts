@@ -27,7 +27,7 @@
 // question for them to raise the way there was for the grant itself.
 //
 // Run with `npm run test:e2e`, or directly:
-//   node scripts/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts
+//   node scripts/build/build-e2e.mjs && npx vitest run --config test/vitest.e2e.config.ts
 //
 // NOT RUN AS PART OF THIS LANE'S OWN VERIFICATION -- see the PR body's
 // verification section. The conductor holds the Electron launch token.
