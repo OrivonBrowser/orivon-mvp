@@ -71,7 +71,7 @@ export type ShellCommand =
    * panelBounds(), never trusted as a bounds to set directly. */
   | { type: 'openNetworks'; anchor: PanelAnchor }
   /** Opens, or closes, the site-info popup under the address pill's shield
-   * or key -- see ./site-info-panel.ts. Same `anchor`/`url` shape as
+   * or key -- see ../permissions/site-info-panel.ts. Same `anchor`/`url` shape as
    * `openNetworks`; `page` is which icon was clicked (the shield opens
    * straight to the Web3 Score page, the key to the main page). */
   | { type: 'openSiteInfo'; url?: string; anchor: PanelAnchor; page: SiteInfoPage }
