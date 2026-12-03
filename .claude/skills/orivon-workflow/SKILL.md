@@ -112,7 +112,8 @@ Append one bullet to `devlog/journal.md` as `CLAUDE.md` section Devlog capture s
 
 ## Context that rarely changes what you do
 
-- `docs/inventory.md` indexes all prior material; do not re-crawl the filesystem for it.
+- `docs/README.md` section Prior material says where earlier material lives and how far to trust it; do not
+  re-crawl the filesystem for it.
 - `<prior-mvp>` is an earlier prototype that failed: a visual reference for its GUI, never a baseline.
 - The vision corpus at `<vision-corpus>` (the earlier vision docs, not public) is outdated. Verify anything derived from
   it with the owner before treating it as true, and never copy it here.

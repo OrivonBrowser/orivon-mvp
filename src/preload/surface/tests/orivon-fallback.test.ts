@@ -82,7 +82,7 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     // window.orivon is worse than one that is not there does not apply here:
     // this method is genuinely wired either way, unlike net.
     expect(typeof (surface.fs as Record<string, unknown>).readFileSync).toBe('function')
-    // The extended fs surface (queue item 2.1) is not net -- it needs no
+    // The extended fs surface is not net -- it needs no
     // main-world stream wrapping, so it is wired identically in both the
     // fallback and the executeInMainWorld path, exactly like readFile/
     // writeFile above it.

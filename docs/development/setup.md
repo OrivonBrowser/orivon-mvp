@@ -173,13 +173,10 @@ Related: `.claude/hookify.electron-launch-headless.local.md` blocks an agent fro
 Electron process that is not wrapped in `scripts/run-headless.mjs`. Starting a dev server is the
 owner's action.
 
-**Not a substitute for `xvfb-run` in the fleet/unattended-run protocol**
-([`unattended-run-protocol.md`](../../.claude/unattended-run-protocol.md)): that policy wraps every launch
-externally as a process-hygiene guarantee independent of what the code under test does, and still
-applies to any automated/unattended run. Doubling up, with an external `xvfb-run -a npm run test:e2e`
-around a command that now also wraps itself, is harmless (confirmed empirically: a nested
-`xvfb-run` just opens a second virtual display on top of the first), so no existing convention
-needed to change.
+**An external `xvfb-run` around these commands is still harmless.** An automated run may wrap
+every launch from outside, as a process-hygiene guarantee that does not depend on the code under
+test; `xvfb-run -a npm run test:e2e` around a command that also wraps itself just opens a second
+virtual display on top of the first.
 
 Debugging: `echo "${ORIVON_WINDOW_NO_FOCUS:-not set}"` inside whatever launched `electron-vite` or
 `test/support/launch-electron.mjs` tells you whether it is active for that run.
