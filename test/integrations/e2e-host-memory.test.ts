@@ -13,6 +13,7 @@
 // Opt-in, reported as skipped with the reason in its name otherwise. It reads /proc, so it runs on Linux only. The figures go to
 // qa-artifacts/host-memory.json.
 //   ORIVON_HOST_MEMORY=1   run it
+//   ORIVON_HOST_MEMORY_IDLE_MS   the idle wait of each scene, 60000 by default; the figures to report come from the default
 //
 //   node scripts/build-e2e.mjs && ORIVON_HOST_MEMORY=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-host-memory.test.ts
 import { execFileSync } from 'node:child_process'
@@ -20,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { availableParallelism, cpus, release, tmpdir, totalmem } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { pssKbFromRollup } from '../../scripts/perf-probe.mjs'
@@ -51,8 +52,8 @@ afterAll(async () => {
 
 /** A few seconds after the last call, so what the call started has finished starting. */
 const SETTLE_MS = 5_000
-/** Nothing asked for this long, so the cost of a host that stays up is read apart from the cost of starting it. */
-const IDLE_MS = 60_000
+/** Nothing asked for this long, so the cost of a host that stays up is read apart from the cost of starting it. `ORIVON_HOST_MEMORY_IDLE_MS` shortens it for a trial run of the spec itself. */
+const IDLE_MS = Number(process.env['ORIVON_HOST_MEMORY_IDLE_MS'] ?? '60000')
 /** One more host than the pool allows live at once. */
 const COUNT = MAX_LIVE_HOSTS + 1
 const INDEXES = Array.from({ length: COUNT }, (_, at) => at + 1)
@@ -66,6 +67,8 @@ interface Reading {
   type: string
   /** A utility process's service name. */
   name: string
+  /** What the process is started as: its `--type`, or the program's name for one with none (the main process, the helpers Electron reports no metric for). */
+  command: string
   pssMb: number
   /** The addresses of the web contents this process renders, the integration hosts among them named. */
   views: string[]
@@ -121,6 +124,10 @@ const readOr = (path: string): string => {
   try { return readFileSync(path, 'utf8') } catch { return '' }
 }
 const megabytes = (kb: number): number => Math.round(kb / 102.4) / 10
+const commandOf = (pid: number): string => {
+  const words = readOr(`/proc/${String(pid)}/cmdline`).split('\0')
+  return words.find((word) => word.startsWith('--type='))?.slice('--type='.length) ?? basename(words[0] ?? '')
+}
 const add = (into: Record<string, Counted>, key: string, pssMb: number): void => {
   const held = into[key] ?? { count: 0, pssMb: 0 }
   into[key] = { count: held.count + 1, pssMb: Math.round((held.pssMb + pssMb) * 10) / 10 }
@@ -148,6 +155,7 @@ async function snapshot (app: ElectronApplication, names: Names): Promise<Snapsh
       pid,
       type: pid === root ? 'Browser' : metric?.type ?? 'other',
       name: metric?.name ?? '',
+      command: commandOf(pid),
       pssMb: megabytes(pssKbFromRollup(readOr(`/proc/${String(pid)}/smaps_rollup`))),
       views: [...carried.map(hostLabel), ...views]
     }
@@ -194,7 +202,9 @@ async function scene (app: ElectronApplication, group: string, label: string, ho
 async function recordMachine (app: ElectronApplication): Promise<void> {
   const versions = await app.evaluate(() => ({ electron: process.versions.electron, chrome: process.versions.chrome }))
   results.machine = {
-    nproc: availableParallelism(),
+    cores: cpus().length,
+    /** What the run was allowed to use, which a CPU limit on the process lowers below `cores`. */
+    availableParallelism: availableParallelism(),
     cpu: cpus()[0]?.model ?? '',
     totalRamMb: Math.round(totalmem() / 1048576),
     kernel: release(),
