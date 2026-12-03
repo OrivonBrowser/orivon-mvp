@@ -941,7 +941,7 @@ the reference set, and whether this build has it.
 
 | Feature | Orivon | Note |
 |---|---|---|
-| Address autofill | ❌ | Not built in this build; `src/main/autofill/` holds an installer that does nothing |
+| Address autofill | ❌ | Not built in this build |
 | Payment card autofill | ❌ | Not found |
 | Generic form-field autofill/memory | ❌ | Not found |
 | Form validation bubbles, native `<select>`/date/color pickers | ➖ | Chromium's own default applies |

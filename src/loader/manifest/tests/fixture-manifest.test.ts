@@ -1,24 +1,18 @@
 // Verifies test/apps/fixture/.well-known/orivon.json against the real validator
-// (src/loader/manifest/manifest.ts's parseManifest) rather than hand-rolling a second
-// check of the same rules (code-guidelines.md Rule 3). Also checks that the
-// manifest's one declared net.connect pattern matches config.mjs's
-// ECHO_PORT/HOST exactly, since a static JSON file cannot import the
-// constants it must stay in sync with.
-//
-// No runner picks this file up. vitest.config.ts's include is `src/**/*.test.ts`
-// and `scripts/**/*.test.ts`; test/vitest.e2e.config.ts excludes `test/apps/**`,
-// deliberately, so a pure validator check with no Electron and no servers does
-// not sit behind an e2e build. **Provisional:** adding `test/apps/**/*.test.ts`
-// to vitest.config.ts's include would run it under `npm test`, which is what
-// would settle this.
+// (../manifest.ts's parseManifest) rather than hand-rolling a second check of
+// the same rules (code-guidelines.md Rule 3). Also checks that the manifest's
+// one declared net.connect pattern matches the fixture's config.mjs HOST and
+// ECHO_PORT exactly, since a static JSON file cannot import the constants it
+// must stay in sync with.
+// test:changed reads test/apps/fixture/
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { parseManifest } from '../../../src/loader/manifest/manifest.js'
-import { ECHO_PORT, HOST } from './config.mjs'
+import { parseManifest } from '../manifest.js'
+import { ECHO_PORT, HOST } from '../../../../test/apps/fixture/config.mjs'
 
-const MANIFEST_PATH = fileURLToPath(new URL('./.well-known/orivon.json', import.meta.url))
+const MANIFEST_PATH = fileURLToPath(new URL('../../../../test/apps/fixture/.well-known/orivon.json', import.meta.url))
 
 function readManifestText (): string {
   return readFileSync(MANIFEST_PATH, 'utf8')
