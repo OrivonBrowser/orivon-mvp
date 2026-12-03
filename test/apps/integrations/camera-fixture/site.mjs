@@ -1,21 +1,13 @@
 // The files of a site that offers one Account whose declaration holds its keys on this computer, declares the camera and names a panel page,
 // `panel.html`, and the declaration as a map.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 /** @returns {Record<string, string>} path (no leading slash) -> content */
 export function cameraFixtureFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  return siteFiles(ROOT)
 }
 
 /** The Account of the fixture; `camera` says whether it declares the camera. */

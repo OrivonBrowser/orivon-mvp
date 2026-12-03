@@ -2,9 +2,10 @@
 // defines the coin. The support uses the person's account, so the first use asks "Account (specific)". The standard is installed by a spec
 // through the real install (a site's own standard has no other way into the browser); the support is never installed.
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
@@ -12,13 +13,6 @@ export const ONTHEFLY_CRYPTO_SITE = 'tokensite.eth'
 export const ONTHEFLY_CRYPTO_CODE = 'TOKEN_0_1@tokensite.eth'
 /** The path the support signs and derives keys at; no coin of Orivon's own derives anything under it. */
 export const ONTHEFLY_CRYPTO_PATH = "m/44'/9999'/0'/0/0"
-
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
 
 const sha256 = (text) => createHash('sha256').update(text).digest('hex')
 
@@ -44,7 +38,7 @@ export function onTheFlyCryptoDeclarations () {
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
 export function onTheFlyCryptoSiteFiles ({ id = 'tokensite.example', version = '1.0.0', net = false, declare = ['standard', 'support'] } = {}) {
-  const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  const files = siteFiles(ROOT)
   const all = onTheFlyCryptoDeclarations()
   const integrations = declare.map((each) => all[each])
   return {

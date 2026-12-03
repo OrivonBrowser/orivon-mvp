@@ -1,9 +1,8 @@
 // The files of the EthFS Web3site, and the manifest that goes with them: a page that uploads files and folders to EthFS, shows the tree
 // of what was uploaded, and browses files already on Ethereum, through ETHFS_0_1 alone. The manifest declares the code it uses and a copy of
 // the integration that answers it, which runs for this site alone when the browser has none.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
@@ -22,16 +21,9 @@ export const DECLARATION = Object.freeze({
   uses: [{ code: 'ETH_NET_0_1', why: 'Reads files from the EthFS FileStore through your own Ethereum node, and checks every byte against the address that names it.' }]
 })
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 /** @returns {Record<string, string>} path (no leading slash) -> content, the bundle of the site without its manifest */
 export function ethfsBundle () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  return siteFiles(ROOT)
 }
 
 /**

@@ -4,9 +4,8 @@
 // component that asks for sockets must never be. Read from files/ (BUILD.md says how the binaries are made), with the hashes the
 // declarations state worked out from the bytes, so they cannot drift from the files.
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
@@ -18,18 +17,11 @@ export const ECHO_NET_MODULE = 'node/echo-net-component.wasm'
 export const ECHO_NET_STANDARD = 'standards/echo-net-0-1.json'
 export const ECHO_LOGIC_STANDARD = 'standards/echo-logic-0-1.json'
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /** @returns {Record<string, Uint8Array>} path (no leading slash) -> bytes */
 export function echoNetFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), new Uint8Array(readFileSync(path))]))
+  return siteFiles(ROOT, { bytes: true })
 }
 
 /**

@@ -1,21 +1,14 @@
 // The files of a site that offers one page-hosted name resolver for the namespace .fixturens: a static table of names, each with
 // records that point at a content identifier the spec chooses. A spec installs it from a fixture .eth name
 // and opens a name under .fixturens.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
 /** The namespace the resolver claims. */
 export const FIXTURE_NAMESPACE = '.fixturens'
-
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
 
 /**
  * @param {{ appId?: string, contracts?: unknown[], version?: string, uses?: Array<{ code: string, why: string, optional?: boolean }>, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], accounts?: Record<string, Record<string, string>>, title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean, acceptsAnyChange?: boolean }} [options]
@@ -34,7 +27,7 @@ function walk (directory) {
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
 export function fixturensResolverFiles ({ appId = 'fixturens.resolver.example', version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], accounts, title = 'Fixture names', codes, claim, delayMs, hold, serial, acceptsAnyChange, contracts, uses = undefined } = {}) {
-  const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  const files = siteFiles(ROOT)
   const assets = [...Object.keys(files), 'records.js'].filter((path) => path !== 'index.html')
   return {
     ...files,

@@ -3,10 +3,11 @@
 // address, and a name resolver (the .fixturens resolver of fixturens-resolver). The pages are those fixtures' scripts under entries of this
 // site; probe.js, the node-pages/btc script that tells what a page was handed and what it stored, is loaded by the node, the source and the
 // resolver, so a spec measures the three hosts with the same code.
-import { readFileSync, readdirSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ethNodePageFiles } from '../node-pages/eth-site.mjs'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 const SIBLINGS = fileURLToPath(new URL('../', import.meta.url))
@@ -16,13 +17,6 @@ export const JOURNEY_NAMESPACE = '.fixturens'
 
 /** The code the node answers. */
 export const JOURNEY_NODE_CODE = 'ETH_NET_0_1_READONLY'
-
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
 
 const sibling = (path) => readFileSync(join(SIBLINGS, path), 'utf8')
 
@@ -34,7 +28,7 @@ const sibling = (path) => readFileSync(join(SIBLINGS, path), 'utf8')
 export function journeySiteFiles ({ store, scoreAddress, names = {}, version = '1.0.0' }) {
   const { 'node.js': node, 'table.js': table } = ethNodePageFiles()
   const files = {
-    ...Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')])),
+    ...siteFiles(ROOT),
     'node.js': node,
     'table.js': table,
     'source.js': sibling('arw-like-source/files/source.js'),

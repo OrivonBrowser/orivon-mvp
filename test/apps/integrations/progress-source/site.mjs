@@ -1,17 +1,9 @@
 // The files of a site that offers one data source for Arweave records, a page that reports its progress while it mounts. `store` is the
 // address of the store it reads from and `gate` the address whose answer it waits for, both written into its configuration.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
-
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
 
 /**
  * @param {{ store: string, gate: string, version?: string }} options
@@ -19,7 +11,7 @@ function walk (directory) {
  */
 export function progressSourceSiteFiles ({ store, gate, version = '1.0.0' }) {
   const files = {
-    ...Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')])),
+    ...siteFiles(ROOT),
     'config.js': `window.SOURCE_CONFIG = ${JSON.stringify({ store, gate })}\n`
   }
   return {

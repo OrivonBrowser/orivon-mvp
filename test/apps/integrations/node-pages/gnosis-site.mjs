@@ -1,8 +1,7 @@
 // The files of a site that offers one page-hosted network node: a Gnosis Chain read node answering from a static map of one chain,
 // three of whose accounts hold a balance in a form the standard does not allow. The accounts are named in gnosis/node.js.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./gnosis/', import.meta.url))
 
@@ -14,16 +13,9 @@ export const GNOSIS_NODE_ACCOUNTS = Object.freeze({
   empty: { address: '0x00000000000000000000000000000000000000d3', balance: '0x' }
 })
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 /** @returns {Record<string, string>} path (no leading slash) -> content */
 export function gnosisNodePageFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  return siteFiles(ROOT)
 }
 
 /**

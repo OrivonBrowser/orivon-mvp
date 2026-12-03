@@ -1,18 +1,10 @@
 // The files of a site that offers a Bitcoin read node (a page that answers from a block explorer) and, beside it, a resolver of its own
 // that holds no network: the two are installed together, each with an identity and a host of its own. `esplora` is the explorer's
 // address, written into the page's configuration.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./btc/', import.meta.url))
-
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
 
 /**
  * @param {{ esplora: string, version?: string }} options
@@ -20,7 +12,7 @@ function walk (directory) {
  */
 export function btcNodeSiteFiles ({ esplora, version = '1.0.0' }) {
   const files = {
-    ...Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')])),
+    ...siteFiles(ROOT),
     'config.js': `window.NODE_CONFIG = ${JSON.stringify({ esplora })}\n`
   }
   return {
