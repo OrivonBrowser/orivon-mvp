@@ -27,6 +27,10 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **`@orivon/shim`**: the Node shim's source is now the repository [`OrivonBrowser/orivon-shim`](https://github.com/OrivonBrowser/orivon-shim), under MIT, and no longer `src/shim/` here. A port installs the package (`npm install --save-dev @orivon/shim`) and bundles with its esbuild plugin, and needs no Orivon checkout; `ORIVON_MVP_ROOT` is no longer how a port finds the shim. What each shimmed module does is unchanged. Recheck: any port that sets `ORIVON_MVP_ROOT` or imports the plugin by a path into an Orivon checkout.
 - **`contracts/manifest.ts`**: new optional manifest field `otherDomains`, up to 15 other ENS names or DNS hosts that serve the same content, allowed only with `domain`. Apps need not change; a port published at several names may list the others for a Web3 Score provider to check and judge. Orivon counts a judged level only at `domain`, as before.
 
+### Changed
+
+- **Ethereum names are proven with other default servers**: `eth.rpc.blxrbdn.com`, `ethereum-rpc.publicnode.com`, `api.zan.top` and `ethereum-json-rpc.stakely.io`. Two of the old three often failed. In a replay of recorded proofs, proving a name takes about half the time. The servers asked see the names you open.
+
 ### Fixed
 
 - **Allowing a new app reopens it at the address its page is at by then.** A search typed before you answered is kept when the page holds it in its address; the tab used to reload at the address you first opened.
