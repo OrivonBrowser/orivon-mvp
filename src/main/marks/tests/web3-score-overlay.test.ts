@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
-import { markPulse } from '../../marks/mark-pulse.js'
+import { markPulse } from '../mark-pulse.js'
 import { thisSiteOf, web3ScoreOverlay } from '../web3-score-overlay.js'
 
 function attach (active: unknown = undefined) {

@@ -1,4 +1,4 @@
-// test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/trust/ src/main/web3-score/ src/main/integrations/ src/main/integration-host/ src/main/standards/registry-providers.ts src/integrations/ src/main/browsing/ src/main/permissions/
+// test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/trust/ src/main/marks/ src/main/integrations/ src/main/integration-host/ src/main/standards/registry-providers.ts src/integrations/ src/main/browsing/ src/main/permissions/
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 
 /** What serves a page and judges it: none of it may know which row is the one the browser ships, so a file that deals with protocol rows may not mention a row being built in at all. */
-const SERVING = ['src/protocols/verifier-host', 'src/main/verifier', 'src/trust', 'src/main/web3-score']
+const SERVING = ['src/protocols/verifier-host', 'src/main/verifier', 'src/trust', 'src/main/marks']
 /**
  * What draws and keeps the person's choices about every row (Settings, Health, the registry's rules), and what runs, routes and answers for the rows the person
  * installed (the integration host, the router's list of providers): each tells built-in rows from installed ones for many types, so only a line that does it for a protocol is refused.
