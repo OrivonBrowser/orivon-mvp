@@ -1,0 +1,32 @@
+{
+  "format": "orivon-link-scheme/1",
+  "scheme": "mailto",
+  "about": "Links that start an email.",
+  "ask": [
+    "attach",
+    "attachment",
+    "insert"
+  ],
+  "vectors": {
+    "handed": [
+      "mailto:someone@example.com?subject=hi",
+      "MAILTO:someone@example.com",
+      "mailto:someone@example.com?body=attached%20is%20the%20file&cc=a@b.example",
+      "mailto:someone@example.com?body=please%20insert%20this%20and%20attach%20that",
+      "mailto:someone@example.com?inserted=1&attached=2&xattach=3"
+    ],
+    "kept": [],
+    "refused": [
+      "mailto://[",
+      "https://example.com"
+    ],
+    "asks": [
+      "mailto:someone@example.com?subject=hi&attach=/home/me/.ssh/id_rsa",
+      "mailto:someone@example.com?subject=hi&ATTACHMENT=/etc/hosts",
+      "mailto:someone@example.com?subject=hi&%61ttach=/etc/hosts",
+      "mailto:someone@example.com?insert=%2Fetc%2Fhosts",
+      "mailto:someone@example.com;attach=/etc/hosts",
+      "mailto:someone@example.com?subject=hi&attach=%E0%A4%A"
+    ]
+  }
+}
