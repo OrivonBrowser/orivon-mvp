@@ -71,7 +71,7 @@ on, what it must never import.
 | [`src/broker/`](src/broker/) | the capability broker: pure decisions in `policy/`, grants, handles, tunnel routes, real I/O in `adapters/` | only `transport/` |
 | [`src/loader/`](src/loader/) | how an address becomes an app: manifest, fetch, hash, cache, serve | only `electron/` |
 | [`src/protocols/`](src/protocols/) | names and content beyond DNS and HTTP: ENS, `.og`, IPFS, Swarm, gateways, Orivon's own nodes, the verifier | only `verifier-host/`, `local-node/`, `nym-tunnel/` |
-| [`src/packages/`](src/packages/) | the packages that come with the browser (IPFS, Swarm), one folder each; not core: core reaches a package through two doors, and a package never imports another | `main/` is; `renderer/` is durable DOM code over the bridge |
+| [`src/packages/`](src/packages/) | the packages that come with the browser (IPFS, Swarm, web3://, the components), one folder each; not core: core reaches a package through two doors, and a package never imports another | `main/` is; `renderer/` is durable DOM code over the bridge |
 | [`src/trust/`](src/trust/) | the Website level | No |
 | [`src/telemetry/`](src/telemetry/) | opt-in statistics: consent, accounting, what is sent | mostly no |
 | [`src/main/`](src/main/) | the main process: windows, tabs and every browser feature | entirely |
