@@ -52,7 +52,8 @@ types), [`../../loader/`](../../loader/) (`index.ts`, `manifest/manifest.ts`),
 
 **What it must never import.** Nothing bypasses either controller. Every renderer surface that
 shows grants or switches reaches the broker only through `permissions.ts` or
-`site-info-controller.ts`.
+`site-info-controller.ts`. Of the broker, `site-info-ipc.ts` takes only `policy/origin.ts`'s origin functions: every
+capability decision it carries arrives already resolved through `SiteInfoController`.
 
 **Owner stream.** `shell`. Maintenance only.
 
