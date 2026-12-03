@@ -10,9 +10,10 @@ codes no integration may claim, and the names the internet's DNS answers, which 
 the checks on each, are `host-protocol.ts`. How long a hosted integration's host lives is `lifetime.ts` (its states, the ten idle
 minutes, who starts with the browser), and what counts against an integration that answers badly is `strikes.ts`. Keeping a component's background instance running, and the wait between restarts, is `background-run.ts`. Design:
 [`integrations.md`](../../docs/architecture/integrations.md), sections Registry, The kill switch and Packages.
+A shared library's name is `library-ref.ts`: the grammar of a library's id (`lib.<name>@<semver>`), the `LibraryRef` that names one copy of it (`id`, `version`, `sha256`) and the function that reads one from a declaration. A library is a WebAssembly module with no state and no grants, shared by hash between the Web3sites and integrations that carry it; where the copies are kept and how a page is served from them is [`src/main/libraries/`](../main/libraries/) and [`src/loader/serve/library-route.ts`](../loader/serve/library-route.ts).
 A site's publisher is `publisher.ts`: what stands for it (an account and a key, a fixed address, or none that can be observed), how a read of it is compared with the one recorded at install, and why an integration was stopped. The name of the package an origin offers, who holds it and its verified mark are `package-name.ts`.
 
-**What it depends on.** [`src/contracts/`](../contracts/), [`src/libraries/library-ref.ts`](../libraries/library-ref.ts) (a shared library's name), [`src/broker/policy/`](../broker/policy/) (principals,
+**What it depends on.** [`src/contracts/`](../contracts/), [`src/broker/policy/`](../broker/policy/) (principals,
 origins, the standard-code rules), [`src/standards/`](../standards/) (the conformance report),
 [`src/protocols/reserved-names.ts`](../protocols/reserved-names.ts) (the special-use top-level domains, the reserved address schemes),
 [`src/protocols/builtin.ts`](../protocols/builtin.ts) (the built-in protocols' schemes, which `isReservedScheme` reads from their descriptors),
@@ -39,6 +40,9 @@ its hash. What a row provides and uses, and what the Integrations page shows, co
 the site's current manifest; an update changes the snapshot only when the person accepts it again.
 
 ## Design notes
+
+**The hash decides what runs; the id is only what a person reads.** Two sites that declare the same id with different hashes
+name two different copies, and a site that declares a hash the person already holds is served that copy whatever it calls it.
 
 **The three group kinds are a table, not code paths.** [`registry-model.ts`](registry-model.ts)'s `GROUP_BY_TYPE`
 says whether a type is exclusive (one row active), ordered (rows tried in the person's order) or additive (every row

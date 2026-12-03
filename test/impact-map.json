@@ -28,7 +28,6 @@
     { "prefix": "src/standards", "run": ["@core", "integrations"] },
     { "prefix": "src/integrations", "run": ["@core", "integrations", "shell-pages"] },
     { "prefix": "src/wallet", "run": ["@core", "integrations"] },
-    { "prefix": "src/libraries", "run": ["@core", "integrations"] },
     { "prefix": "src/payments", "run": ["integrations"] },
     { "prefix": "src/builtin-agent", "run": ["integrations", "qa"] },
     { "prefix": "src/builtin-web3", "run": ["web3", "integrations"] },

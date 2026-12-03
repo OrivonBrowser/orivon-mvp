@@ -5,7 +5,7 @@
 // store that reads one holds nothing and removes nothing. `inherited` is the copies that lay beside a fresh index when it was first written, which no
 // sweep removes.
 import { join } from 'node:path'
-import { LIBRARY_ID_PATTERN, SHA256_PATTERN } from '../../libraries/library-ref.js'
+import { LIBRARY_ID_PATTERN, SHA256_PATTERN } from '../../integrations/library-ref.js'
 import { NO_KEPT, composeKept, scanKept, writtenList } from '../integrations/kept-list.js'
 import type { Kept, KeptLayout, KeptShape } from '../integrations/kept-list.js'
 import { readStoredFile } from '../integrations/stored-file.js'

@@ -47,7 +47,7 @@ Durable: nothing here would change with the engine.
 **What it depends on.** [`../contracts/`](../contracts/) for the declaration's type,
 [`../integrations/reserved-origin.ts`](../integrations/reserved-origin.ts) for the name its origin is built from,
 [`../standards/`](../standards/) and [`../broker/policy/`](../broker/policy/) for what [`codes/`](codes/) builds its tools from,
-[`../libraries/library-ref.ts`](../libraries/library-ref.ts) for the reference that names the bundler's module,
+[`../integrations/library-ref.ts`](../integrations/library-ref.ts) for the reference that names the bundler's module,
 [`../protocols/ipfs/folder-car.ts`](../protocols/ipfs/folder-car.ts) for the CAR of a folder it keeps, and packages bundled
 into the scripts: `@earendil-works/pi-agent-core`, pinned to an exact version because its API changes between releases, and
 `@earendil-works/pi-ai`, which it needs for its message types and a few small functions, and `ipfs-unixfs-importer`, which makes the directory of a folder it

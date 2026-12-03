@@ -1,6 +1,6 @@
 // What a component's host document is told when it starts: where its glue is and what it answers. Handed over as a launch argument,
 // which only main can set, and read back by the host's preload. No Electron import.
-import { LIBRARY_ID_PATTERN } from '../../libraries/library-ref.js'
+import { LIBRARY_ID_PATTERN } from '../../integrations/library-ref.js'
 import { INTEGRATION_HOST_COMPONENT_ARGUMENT } from '../channels.js'
 
 export interface ComponentLaunch {
