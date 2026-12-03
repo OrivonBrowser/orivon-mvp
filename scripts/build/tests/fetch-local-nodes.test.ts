@@ -494,7 +494,7 @@ describe('the Nym tunnel\'s manifest', () => {
 })
 
 describe('the Gnosis Chain light client\'s manifest', () => {
-  const resources = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'resources')
+  const resources = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'resources')
   const manifest = JSON.parse(readFileSync(join(resources, 'gnosis-light-client', 'gnosis-light-client.json'), 'utf8')) as { cid: string, name: string, files: Array<{ name: string, bytes: number, sha256: string }> }
 
   it('is found by the fetch script, in a folder the rule accepts', () => {
@@ -515,7 +515,7 @@ describe('the Gnosis Chain light client\'s manifest', () => {
 })
 
 describe('the IPFS node\'s manifest', () => {
-  const resources = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'resources')
+  const resources = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'resources')
   const manifest = JSON.parse(readFileSync(join(resources, 'ipfs-node', 'ipfs-node.json'), 'utf8')) as { cid: string, name: string, features: string[], files: Array<{ name: string, bytes: number, sha256: string }> }
 
   it('is found by the fetch script, names itself like its folder and pins each file the build runs by size and sha256', () => {
