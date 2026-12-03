@@ -687,8 +687,9 @@ capability set (`ADR-0012`).
 **A `.eth` name delivers an app the same way.** `https://<name>.eth` is an origin like any other
 (`ADR-0030`): a light client proves what the name's contenthash points to, the verifier fetches
 that content from IPFS and hashes every block against its CID, and only then is anything served.
-The hint, the manifest, the one dialog and the pin are unchanged; the pin also records the CID,
-which anchors the site's DDOC off its host (`ADR-0029`).
+The manifest, the one question and the pin are unchanged, except that the manifest is read on the
+first request, through the verifier, with no hint (`ADR-0074`); the pin also records the CID, which
+anchors the site's DDOC off its host (`ADR-0029`).
 
 > **Never probe automatically.** Three independent audits flagged this: an unsolicited request
 > to every origin the user visits is an active, attributable *"this visitor runs Orivon"*
@@ -699,13 +700,17 @@ which anchors the site's DDOC off its host (`ADR-0029`).
 > **Discovery is therefore:** a `<link rel="orivon-manifest">` hint in HTML already
 > delivered, with zero extra requests. The well-known path is fetched *only after* seeing that hint
 > in a page the browser is already loading, never speculatively.
+>
+> **An address the verifier serves is read without a hint** (`ADR-0074`): its manifest is a file
+> of the content its name proves, read through the verifier on the first visit, not a request to a
+> site's server.
 
-> **There is no "open as app" action.** The hint above is the only discovery trigger. A Web3site
-> is not a separate category of thing a user "converts" a normal website into; it is the same
-> URL, the whole time. Once a manifest is found this way, the browser fetches and caches its
-> declared files automatically and silently, with no popup and nothing visible to the user, the
-> same way an ordinary browser already caches an ordinary page's own assets with no permission
-> dialog, because caching inert files is not itself a capability. `ADR-0012` carries the
+> **There is no "open as app" action.** The two discovery paths above are the only triggers. A
+> Web3site is not a separate category of thing a user "converts" a normal website into; it is the
+> same URL, the whole time. Once a manifest is found, the browser downloads its declared files
+> beside the one question it asks, with no dialog of their own, the same way an ordinary browser
+> caches an ordinary page's own assets, because caching inert files is not itself a capability;
+> nothing is pinned until the person grants (`ADR-0076`). `ADR-0012` carries the
 > reasoning, including a known, currently-unmitigated gap (no cross-app disk quota, no cleanup
 > of superseded versions, `docs/open-questions.md` A57/A58).
 >
