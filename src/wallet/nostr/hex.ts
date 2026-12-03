@@ -1,5 +1,5 @@
 // Lowercase-hex encode/decode. The same idea as bundle-hash.ts's
-// toLowercaseHex, on the other side of the src/broker/ <-> src/nostr/ import
+// toLowercaseHex, on the other side of the src/broker/ <-> src/wallet/nostr/ import
 // boundary this README forbids crossing -- see errors.ts's header for why
 // that makes a small local duplicate the correct outcome here, not an
 // oversight.

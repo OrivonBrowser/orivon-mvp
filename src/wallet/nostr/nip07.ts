@@ -6,7 +6,7 @@
 // Everything the page controls is checked here, before any question or call. A page's `pubkey` on an event is a claim, never an input:
 // the plan carries it to be held against the key this origin was given.
 
-import type { OrivonErrorCode } from '../contracts/index.js'
+import type { OrivonErrorCode } from '../../contracts/index.js'
 import { validateUnsignedEvent, computeEventId } from './nip01.js'
 import type { SignedNostrEvent, UnsignedNostrEvent } from './nip01.js'
 

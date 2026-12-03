@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decodeBuiltin } from '../../../main/standards/builtin-decoders.js'
 import { hasHidden } from '../../../standards/decoders/hidden-characters.js'
-import { screenEvent } from '../../../nostr/kind-screening.js'
+import { screenEvent } from '../kind-screening.js'
 import { encodeNostrEvent } from '../../sign-payloads/nostr.js'
 import { decodeNostr, nostrCipherFactsPayload, nostrTone, nostrTonePayload } from '../nostr-decoder.js'
 import { npubOf } from '../npub.js'
