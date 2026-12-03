@@ -10,7 +10,7 @@ that the row is an added copy like any other: it follows the site's name to new 
 |---|---|
 | `sites.ts` | `PreinstalledSite` (address, folder, ids, bundle hash, the publisher the build read) and `PREINSTALLED_SITES`, the list this build carries |
 | `snapshot.ts` | The build's checks (the files hash to the list's bundle hash, every listed id is declared) and the snapshot the browser carries, decoded for [`../shipped-bundle/`](../shipped-bundle/)'s `filesFetch` to serve to the loader as the site would serve it |
-| `embedded.ts` | The one place the build leaves the snapshots (`embedPayload` in `scripts/embed-bundle-plugin.ts`) |
+| `embedded.ts` | The one place the build leaves the snapshots (`embedPayload` in `scripts/embed-bundle-plugin.ts`), read by the shipped-bundle reader (`embeddedPayload`): none when the build left none |
 | `listed.ts` | Which sites a run adds: the compiled list, or in a test build the list a spec hands through `ORIVON_TEST_PREINSTALLED_SITES` |
 | `as-drawn.ts` | The answer pressing Add gives the install question, and a refusal to anything else |
 | `record.ts` | The per-profile record of the sites tried, with how the last try of each ended and how many tries there were |

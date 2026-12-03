@@ -18,7 +18,7 @@ vi.mock('../../integration-host/installed-host-spec.js', () => ({ addedLibraries
 vi.mock('../../integration-host/node-hosting.js', () => ({ createNodeHosting: vi.fn(() => ({})) }))
 vi.mock('../../integrations/integration-bundles.js', () => ({ bundlesNamedBy: vi.fn(), createIntegrationBundles: vi.fn(() => ({ settle: async () => {} })) }))
 vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader: vi.fn(() => ({})) }))
-vi.mock('../../builtin-web3/grants.js', () => ({ seedWeb3Grant: vi.fn(() => { built.calls.push('web3 grants seeded'); return 'seeded' }) }))
+vi.mock('../../../packages/web3/main/grants.js', () => ({ seedWeb3Grant: vi.fn(() => { built.calls.push('web3 grants seeded'); return 'seeded' }) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
 vi.mock('../../dashboard/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))

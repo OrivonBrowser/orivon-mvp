@@ -1,7 +1,7 @@
 // The lists of schemes that live in src/main/ (the external-link gate's, the routed link schemes) cannot be read by the
 // registry of integrations, which may not import src/main/, so it keeps a copy: each entry of each list is held to be reserved here.
 import { describe, expect, it } from 'vitest'
-import { WEB3_DECLARATION } from '../../../builtin-web3/declaration.js'
+import { WEB3_DECLARATION } from '../../../packages/web3/integration/declaration.js'
 import { isReservedScheme } from '../../../integrations/reserved.js'
 import { NEVER_EXTERNAL_SCHEMES } from '../../../protocols/reserved-names.js'
 import { NEVER_EXTERNAL } from '../../sessions/external-links.js'

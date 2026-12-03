@@ -28,7 +28,7 @@ import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQ
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, findViewShowing, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startWeb3Chain } from '../support/web3-chain-fixture.js'
-import { reasonRevert, withMode } from '../../src/protocols/web3/tests/synthetic.test-helpers.js'
+import { reasonRevert, withMode } from '../../src/packages/web3/client/tests/synthetic.test-helpers.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'

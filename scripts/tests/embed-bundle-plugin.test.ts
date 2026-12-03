@@ -1,7 +1,7 @@
 // test:changed reads src/main/integrations/ src/main/shipped-bundle/ src/trust/
 import { describe, expect, it } from 'vitest'
 import type { Plugin } from 'vite'
-import { WEB3_DECLARATION } from '../../src/builtin-web3/declaration.js'
+import { WEB3_DECLARATION } from '../../src/packages/web3/integration/declaration.js'
 import { seeded } from '../../src/integrations/tests/fixtures.js'
 import type { NewBuiltIn } from '../../src/integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../src/integrations/registry-model.js'
@@ -13,7 +13,7 @@ import { SHIPPED_INTEGRATIONS_DIR, embedBundle, shippedRecord } from '../embed-b
 
 const HASH = 'c'.repeat(64)
 const bundle = (bundleHash = `sha256:${HASH}`): EmbeddedBundle => ({ origin: 'https://web3.example', bundleHash, pin: {} as EmbeddedBundle['pin'], files: { '/index.html': '<p>x</p>' } })
-const CARRYING = 'src/main/builtin-web3/embedded.ts'
+const CARRYING = 'src/packages/web3/main/embedded.ts'
 
 /** Drives the plugin's hooks the way the build does: the carrying file is transformed, then the output is generated. */
 async function build (made: EmbeddedBundle): Promise<Map<string, string>> {

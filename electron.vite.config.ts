@@ -14,7 +14,7 @@ import { BUILTIN_WEB3_ETHSTORAGE_WORKER_SOURCE, BUILTIN_WEB3_HOST_SOURCE, builti
 import { embedBundle, embedPayload } from './scripts/embed-bundle-plugin.js'
 import { PREINSTALLED_SITES_SOURCES, preinstalledRecords, preinstalledSnapshots } from './scripts/preinstalled-sites-bundle.js'
 import { AGENT_DECLARATION_ID } from './src/builtin-agent/declaration.js'
-import { WEB3_DECLARATION_ID } from './src/builtin-web3/declaration.js'
+import { WEB3_DECLARATION_ID } from './src/packages/web3/integration/declaration.js'
 import { releaseNotes } from './src/main/info/release-notes.js'
 
 export const root = dirname(fileURLToPath(import.meta.url))
@@ -203,7 +203,7 @@ export function chunkCheckWorker (): Plugin {
 function builtinBundles (): Plugin[] {
   return [
     embedBundle(root, { name: 'builtin-agent', placeholder: '__ORIVON_BUILTIN_AGENT_BUNDLE__', file: 'src/main/builtin-agent/embedded.ts', sources: [BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE], declarationId: AGENT_DECLARATION_ID, make: builtinAgentBundle }),
-    embedBundle(root, { name: 'builtin-web3', placeholder: '__ORIVON_BUILTIN_WEB3_BUNDLE__', file: 'src/main/builtin-web3/embedded.ts', sources: [BUILTIN_WEB3_HOST_SOURCE, BUILTIN_WEB3_ETHSTORAGE_WORKER_SOURCE], declarationId: WEB3_DECLARATION_ID, make: builtinWeb3Bundle }),
+    embedBundle(root, { name: 'builtin-web3', placeholder: '__ORIVON_BUILTIN_WEB3_BUNDLE__', file: 'src/packages/web3/main/embedded.ts', sources: [BUILTIN_WEB3_HOST_SOURCE, BUILTIN_WEB3_ETHSTORAGE_WORKER_SOURCE], declarationId: WEB3_DECLARATION_ID, make: builtinWeb3Bundle }),
     embedPayload(root, { name: 'preinstalled-sites', placeholder: '__ORIVON_PREINSTALLED_SITES__', file: 'src/main/preinstalled/embedded.ts', sources: PREINSTALLED_SITES_SOURCES, make: preinstalledSnapshots, emit: () => preinstalledRecords() })
   ]
 }

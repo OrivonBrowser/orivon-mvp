@@ -1,9 +1,8 @@
 // The row of the web3:// protocol the browser ships. It is described as a row that runs a bundle (`NewBuiltIn.hosted`): its principal, origin and
-// declaration are an installed protocol's, from the declaration the bundle carries, and its files are the browser's own (src/main/builtin-web3/).
-import { WEB3_DECLARATION, WEB3_NAME, WEB3_ORIGIN, WEB3_ROW_ID, WEB3_SCHEME } from '../../../builtin-web3/declaration.js'
+// declaration are an installed protocol's, from the declaration the bundle carries, and its files are the browser's own (src/packages/web3/main/).
+import { WEB3_DECLARATION, WEB3_NAME, WEB3_ORIGIN, WEB3_ROW_ID, WEB3_SCHEME, embeddedWeb3BundleHash } from '../../../packages/web3/main/index.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
-import { embeddedWeb3BundleHash } from '../../builtin-web3/embedded.js'
 
 export const protocolsSource = (): readonly NewBuiltIn[] => {
   const bundleHash = embeddedWeb3BundleHash()

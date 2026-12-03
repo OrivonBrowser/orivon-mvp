@@ -1,7 +1,7 @@
 // What the specs of a protocol integration share: the sites that offer one for `fixproto://`, how they are served, and the rows the
 // registry holds of the type.
 import type { ElectronApplication } from 'playwright'
-import { WEB3_DECLARATION_ID } from '../../src/builtin-web3/declaration.js'
+import { WEB3_DECLARATION_ID } from '../../src/packages/web3/integration/declaration.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { startRig } from '../web3/app-update-support.js'

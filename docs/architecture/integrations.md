@@ -179,7 +179,7 @@ revocation list names such a row as it names an installed one, by its declaratio
 network node, a name service) keeps its row id as its identifier.
 
 The `web3://` protocol that comes with the browser is a row of the same kind (`builtin:web3`, a `protocol` integration for the scheme
-`web3`, origin `web3.orivon.invalid`), and everything above holds for it. Its page is bundled from [`src/builtin-web3/`](../../src/builtin-web3/)
+`web3`, origin `web3.orivon.invalid`), and everything above holds for it. Its page is bundled from [`src/packages/web3/integration/`](../../src/packages/web3/integration/)
 when the browser is built, with a manifest that declares it as any site that offers a protocol would, and the files are pinned and
 embedded the way the agent's are (one shared assembly, [`src/main/shipped-bundle/`](../../src/main/shipped-bundle/)). It reads Ethereum
 only through `ETH_NET_0_1_READONLY` and names only through `NAMES_0_2_READONLY`, as the call it is answering was handed those codes, so it

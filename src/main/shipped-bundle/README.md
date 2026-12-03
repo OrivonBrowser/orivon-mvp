@@ -2,13 +2,15 @@
 
 **What lives here.** The pieces every integration that ships with the browser shares: how its files become one pinned bundle at build
 time, and how that bundle is handed to the loader as a read-only store. The integrations that use it ([`../builtin-agent/`](../builtin-agent/),
-[`../builtin-web3/`](../builtin-web3/)) own what is specific to them: the page scripts, the declaration, the grants. Two more pieces serve any
+[`../../packages/web3/main/`](../../packages/web3/main/)) own what is specific to them: the page scripts, the declaration, the grants. Two more pieces serve any
 set of files held in memory as a site: a snapshot of a pre-installed site ([`../preinstalled/`](../preinstalled/)) and a folder the person loaded
 ([`../unpacked/`](../unpacked/)) use them to reach the install through the loader's own path.
 
 | File | Job |
 |---|---|
 | `assemble.ts` | `assembleShipped`: the pages and the manifest of one integration, the bundle hash of all of them and the pin that records the hash and every file's digest, with a fixed time so the same files always make the same pin. `EmbeddedBundle`, the shape the build leaves in the browser |
+| `embedded.ts` | `embeddedPayload`: what a build left in a carrying file as JSON text, read back through the function the carrying file hands over (it alone can spell the name the build replaces), checked by the caller and absent the way the caller says when the read fails; `embeddedBundleReader`, the same for a bundle: the bundle, which throws a message of the caller's when the build left none, and its hash |
+| `host-spec.ts` | `shippedHost`: the principal, the held files and the `HostSpec` of the host of one shipped integration, configured by its log name, origin, declaration id, row id, declaration type, bundle, whether the AI agent switch bears on it, what its page provides and whether it is an agent |
 | `files-fetch.ts` | `filesFetch(origin, files)`: files held in memory as a loader `Fetch`, answering the files it holds and finding nothing else, and refusing any other origin; `FILES_RESOLVER`, which names nothing and says the files are in hand, so no lookup is made |
 | `listed-files.ts` | `listedFiles(origin, files)`: the files a bundle hash covers (the manifest, the entry and `assets[]`) and their bundle hash, or the first reason the files are no bundle. A file the manifest does not list is not hashed |
 | `storage.ts` | `embeddedStorage`: the bundle as a read-only `LoaderStorage`, so the host session serves it through the loader's own path (the pin is read back and the whole tree re-verified before a byte is served). Every write rejects, and no origin but the bundle's has anything in it |
@@ -19,7 +21,7 @@ set of files held in memory as a site: a snapshot of a pre-installed site ([`../
 output: the integration's id as a provider is asked about it (`integration:<bundle hash>#<declaration id>`), the declaration id, the origin and the
 bundle hash. A release or a provider reads the id of what the browser ships there instead of working it out; it changes with the files.
 
-**What it depends on.** [`../../broker/policy/`](../../broker/policy/) (the bundle hash and the pin), [`../../loader/`](../../loader/) (`LoaderStorage`).
+**What it depends on.** [`../../broker/policy/`](../../broker/policy/) (the bundle hash and the pin), [`../../loader/`](../../loader/) (`LoaderStorage`, the entry path), [`../../integrations/`](../../integrations/) (the row, `runsHost`) and, for `host-spec.ts`, the types of [`../integration-host/`](../integration-host/) and `hostEgress` of [`../integrations/`](../integrations/).
 
 **What it must never import.** The renderer; a way to write into the bundle's storage.
 
@@ -27,6 +29,6 @@ bundle hash. A release or a provider reads the id of what the browser ships ther
 
 ## Design notes
 
-**One assembly and one storage serve every shipped bundle, so a second shipped integration cannot drift from the first.** A copy of
+**One assembly, one storage, one reader of what the build embedded and one host spec serve every shipped bundle, so a second shipped integration cannot drift from the first.** A copy of
 either would be a second place where the pin is made or read, and the pin is what keeps the files the browser carries the ones its build
 made. The build embeds each bundle with `scripts/embed-bundle-plugin.ts`, which is also shared.

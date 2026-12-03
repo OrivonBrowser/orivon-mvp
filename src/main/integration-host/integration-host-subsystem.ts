@@ -40,7 +40,7 @@ import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
 import type { FunctionsOf } from './installed-host-spec.js'
 import { builtinAgentSpec, builtinHostSource } from '../builtin-agent/host-spec.js'
-import { builtinWeb3Spec } from '../builtin-web3/host-spec.js'
+import { builtinWeb3Spec } from '../../packages/web3/main/index.js'
 import { answerEgressAsks } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
