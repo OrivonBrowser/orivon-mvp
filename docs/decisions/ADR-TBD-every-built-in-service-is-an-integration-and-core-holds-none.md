@@ -1,12 +1,12 @@
 # ADR-TBD: Every built-in service is an integration, and core holds none
 
-- **Status:** proposed; how an answer's trust is judged, the wallet's scope, programs on the computer and where a
-  package's code is kept are *provisional* (section Open points)
+- **Status:** proposed
 - **Date:** 2026-12-03
 - **Type:** architecture / security
-- **Decided by:** owner (every service the browser ships leaves core; core keeps only the logic that makes integrations
-  work together browser-wide, and no code specific to one integration); AI recommendation accepted by default for the
-  shape below
+- **Decided by:** owner (every service the browser ships leaves core, and core keeps only the logic that makes
+  integrations work together browser-wide, with no code specific to one integration; an integration says whether its
+  answer is proven and core trusts it; the wallet's built-ins move too; a program on this computer is reached by native
+  messaging; a package's code is kept in this repository); AI recommendation accepted by default for the rest
 - **Builds on:** [ADR-TBD](ADR-TBD-integrations-come-in-packages.md) (packages),
   [ADR-TBD](ADR-TBD-integration-hosting-and-reach-classes.md) (the integration host and reach classes)
 
@@ -21,15 +21,26 @@ integration of that type runs.
   route planner; trust and the Web3 Score machinery; the pages that draw what integrations declare; and the browser
   itself. No core file knows a protocol, a chain, a node, a server, a provider, a facilitator, a tunnel, a model
   service, a link grammar or an engine list.
-- **A built-in package** is the code in `src/packages/<name>/`, built with a manifest into a bundle when the browser is
-  built, pinned by its hash, carried by the browser, served from an origin no site can hold, and registered as the
-  built-in rows of its package. It holds no privilege an installed integration of its type lacks, and a test fails when
-  core names one of its rows or branches on it, as the `web3://` protocol's does today.
+- **A built-in package** is the code in `src/packages/<name>/` of this repository, built with a manifest into a bundle
+  when the browser is built, pinned by its hash, carried by the browser, served from an origin no site can hold, and
+  registered as the built-in rows of its package. It holds no privilege an installed integration of its type lacks, and
+  a test fails when core names one of its rows or branches on it, as the `web3://` protocol's does today.
 - **A capability a built-in needs is the host's, for every integration of the type.** It is given behind a grant with a
   risk, or the built-in gives it up. Core never branches on a built-in row.
 - **What core reads of a service comes from its declaration:** the schemes and top-level domains it serves, its rows in
   "Load sites from" and their words, the servers it reaches, its cards and marks. A service's settings are on its
   package's page.
+- **An integration says whether its answer is proven, and core trusts what it says.** A light client that checked an
+  answer against the chain says so with the answer; core marks what it serves from it as proven, whoever ships the
+  integration. No answer is proven because of who gave it.
+- **The wallet's built-ins are integrations too.** The built-in Account is an Account integration whose seed is kept in
+  storage sealed by the OS keyring, a grant any Account may hold; each Crypto carries the decoders that word what the
+  person signs and the checks of every answer for its payload types; the address lists are declarations; and the
+  payment runner's legs run through each chain's codes, so the runner names no chain. The signing sheet names the Crypto
+  that read the request.
+- **A program on this computer is reached by native messaging,** as Chrome extensions reach one: a host manifest the
+  person installs names the program and the integrations allowed to talk to it, over standard input and output, after the
+  person grants it. No integration starts a program or listens on a port.
 - **A guard keeps core from regrowing:** a core file may not name a service beyond a committed baseline, and the
   baseline only shrinks.
 
@@ -53,10 +64,16 @@ cannot, and every new service means editing core.
   rows, and a fault in a service runs with the browser's privileges.
 - **Interfaces in core with the built-ins implementing them.** Rejected: that is the shape today. The interface takes
   the shape of its one implementation, and the next service needs core changed.
-- **A proof checker for each chain in core**, so answers stay proven by core code. Rejected *provisionally*: it is code
-  specific to one chain in core; section Open points.
-- **Each package in a repository of its own, fetched by its hash at first start.** Deferred *provisionally*: a package
-  served from its own pinned bundle can leave this repository later with nothing in core changing.
+- **A proof checker for each chain in core**, so answers stay proven by core code. Rejected: it is code specific to one
+  chain in core.
+- **An answer proven by the rating of the integration that gave it.** Rejected: the integration that checked the
+  answer is the one that knows whether it did; a rating judges the integration as a whole, and the person already sees it
+  beside what the integration served.
+- **Starting a program, or listening on a port, as a grant of its own.** Rejected: a grant to run any program reaches
+  everything the person can; native messaging reaches only a program the person installed for it.
+- **Each package in a repository of its own, fetched by its hash.** Rejected for now: one repository builds, tests and
+  releases the browser and its packages together. A package served from its own pinned bundle can leave the repository
+  later with nothing in core changing.
 
 ## Reasoning
 
@@ -68,38 +85,31 @@ its own host reaches only what its grants allow, so a fault in it stays there.
 
 - The integration host grows: a budget by measured cost instead of four live hosts; a process host for components that
   need listeners, UDP or port mapping; binary files in a shipped bundle; and grants for the local network, storage
-  sealed by the OS keyring, a sign-in page and, *provisionally*, a program on this computer.
-- Contracts change: a protocol or data-gathering declaration brings its own row in "Load sites from"; `net` is
-  declared by every type that reaches the network; a scheme's link grammar is data of its module; a search declaration
-  carries a keyword and a mode; a code may be kept to the integrations of one package.
+  sealed by the OS keyring, a sign-in page and native messaging.
+- Contracts change: an answer of a network code carries whether it is proven; a protocol or data-gathering declaration
+  brings its own row in "Load sites from"; `net` is declared by every type that reaches the network; a scheme's link
+  grammar is data of its module; a search declaration carries a keyword and a mode; a code may be kept to the
+  integrations of one package; a Crypto declares the payload types it decodes and checks.
+- An integration that says its answers are proven is believed, an installed one as much as the browser's own. What it
+  serves shows its level beside it, and the person chooses which integrations answer.
 - The groups of the IPFS and Swarm codes that only core answers today are answered by their packages, which are handed
   a site's kept files after the browser's check and an opaque handle of the site in place of its name.
 - This amends [ADR-0031](ADR-0031-helios-is-the-light-client.md) (the light client runs in its package's host, with the
-  same pin and server fence), [ADR-0083](ADR-0083-nym-is-the-built-in-tunnel-and-runs-in-a-utility-process-of-its-own.md)
-  (Nym is a tunnel integration, and the default tunnel is the first row of the order),
+  same pin and server fence),
+  [ADR-0083](ADR-0083-nym-is-the-built-in-tunnel-and-runs-in-a-utility-process-of-its-own.md) (Nym is a tunnel
+  integration, and the default tunnel is the first row of the order),
   [ADR-TBD](ADR-TBD-bitcoin-reads-go-through-a-built-in-esplora-node-labelled-connection-l1.md) (the Bitcoin node),
   [ADR-TBD](ADR-TBD-a-facilitator-reaches-its-own-service-through-a-network-node-shipped-beside-it.md) (a facilitator's
   node code is kept to its package instead of to the browser),
   [ADR-TBD](ADR-TBD-a-bitcoin-link-opens-the-built-in-payment-sheet.md) (the payment sheet is the wallet package's row),
-  [ADR-TBD](ADR-TBD-search-providers-are-integrations.md) (the built-in engines are declarations) and
+  [ADR-TBD](ADR-TBD-search-providers-are-integrations.md) (the built-in engines are declarations),
   [ADR-TBD](ADR-TBD-a-language-model-is-a-standard-code-the-persons-providers-answer.md) (the model services are
-  providers of a package).
+  providers of a package) and
+  [ADR-TBD](ADR-TBD-the-built-in-account-is-created-at-first-launch-and-sealed-by-the-os-keyring.md) (the seed is kept by
+  the Account integration, in storage the OS keyring seals).
 - More processes run. Each package's first start, page loads and memory are measured against the build before it,
   on Linux, Windows and macOS, before it replaces the core code.
 - The move is long, and touches files every other feature edits; it goes one package at a time.
-
-## Open points
-
-- **The trust of an answer.** Today only the light client's answers count as proven, and an installed name resolver's
-  records never do. *Provisional*: an answer is trusted by the rating of the integration that gave it, so a light
-  client rated as one counts as one, whoever ships it. Settled by the owner, with the security model's rows.
-- **The wallet.** Whether the built-in Account (its seed sealed by the OS keyring, its signer with no network), the
-  Cryptos with their decoders and answer checks, the address lists and the payment runner's chain plumbing move, and how
-  the person is told what they sign when a Crypto's own code says it. Settled by the owner.
-- **A program on this computer.** The Claude Code connection starts a program and listens on loopback, which no
-  integration may. *Provisional*: native messaging as Chrome has it, a program the person installs that an integration
-  with the grant talks to.
-- **Where a package's code is kept.** *Provisional*: in this repository, built and carried with the browser.
 
 ## Reversibility
 
