@@ -48,3 +48,10 @@ export function librarySite (label) {
     '.well-known/orivon.json': JSON.stringify(manifest)
   }
 }
+
+/** The labels of the two sites the specs share the library between. */
+export const LIBRARY_SITE_A = 'library-a'
+export const LIBRARY_SITE_B = 'library-b'
+
+export const librarySiteAFiles = () => librarySite(LIBRARY_SITE_A)
+export const librarySiteBFiles = () => librarySite(LIBRARY_SITE_B)

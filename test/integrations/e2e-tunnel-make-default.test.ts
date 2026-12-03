@@ -1,5 +1,5 @@
 // Make default on Integrations > Tunnel sets the Default tunnel, the value Settings > Tunnels sets (`network.route.kind`), for a built-in row and for an installed tunnel alike, and a change
-// on either page shows on the other. The installed tunnel is a folder loaded from this computer (test/apps/integrations/refusing-relay-tunnel/). For each kind of row the spec presses Make default
+// on either page shows on the other. The installed tunnel is a folder loaded from this computer (test/apps/integrations/relay-tunnel/). For each kind of row the spec presses Make default
 // and reads what changed: the saved setting, the Default tunnel in Settings, the chip and the health words on each row, and the tunnels the tunnel button offers for the whole browser. An installed
 // tunnel asks first, in the words Settings asks; a cancelled question changes nothing. Then Settings chooses each tunnel and the rows follow. SOCKS5 is accepted with no proxy set on both pages.
 //
@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
-import { refusingRelayTunnelSiteFiles } from '../apps/integrations/refusing-relay-tunnel/site.mjs'
+import { refusingRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/refusing-site.mjs'
 import { assertNoElectronSurvivors, profileDirOf } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { openIntegrations } from '../support/integrations-page-support.js'

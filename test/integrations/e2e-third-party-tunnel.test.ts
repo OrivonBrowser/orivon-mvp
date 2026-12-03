@@ -1,4 +1,4 @@
-// A website that picked the third-party tunnel, measured end to end. The tunnel is a page (test/apps/integrations/named-relay-tunnel/)
+// A website that picked the third-party tunnel, measured end to end. The tunnel is a page (test/apps/integrations/relay-tunnel/)
 // that the person installed and made the active one; the routes file names one website and one `.eth` name as `integration`. Each
 // arrives only through the tunnel's own sockets (the tunnel records the name it was asked for), a decoy on the name's own address is
 // never reached, a website with no pick keeps its own way, a tab set to direct keeps the tunnel such a website picked while it sends
@@ -22,7 +22,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { namedRelayTunnelSiteFiles } from '../apps/integrations/named-relay-tunnel/site.mjs'
+import { namedRelayTunnelSiteFiles } from '../apps/integrations/relay-tunnel/named-site.mjs'
 import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
 import { assertNoElectronSurvivors, profileDirOf } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying, navigateToFixture } from '../support/e2e-helpers.js'

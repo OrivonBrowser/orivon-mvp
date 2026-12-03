@@ -3,9 +3,8 @@
 // calls the relay (RELAY_0_1@meters.eth). Read from files/, with the hashes the declarations state worked out from the bytes, so they
 // cannot drift.
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
 const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 
@@ -13,18 +12,11 @@ export const METER_SITE = 'meters.eth'
 export const METER_CODE = 'METER_0_1@meters.eth'
 export const RELAY_CODE = 'RELAY_0_1@meters.eth'
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 /** @returns {Record<string, Uint8Array>} path (no leading slash) -> bytes */
 export function meterSiteFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), new Uint8Array(readFileSync(path))]))
+  return siteFiles(ROOT, { bytes: true })
 }
 
 /**

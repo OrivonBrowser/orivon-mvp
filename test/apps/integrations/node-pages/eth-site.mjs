@@ -1,13 +1,12 @@
 // The files of a site that offers one page-hosted network node: an Ethereum read node answering from a static chain map. The page
-// is the node, and the addresses that make it hold a call open, ask the browser for another code or refuse are named in files/node.js.
-// A spec that has the node answer `call` hands the table of calls it answers (files/table.js says its shape).
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+// is the node, and the addresses that make it hold a call open, ask the browser for another code or refuse are named in eth/node.js.
+// A spec that has the node answer `call` hands the table of calls it answers (eth/table.js says its shape).
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
-const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
+const ROOT = fileURLToPath(new URL('./eth/', import.meta.url))
 
-/** The addresses files/node.js treats specially, for a spec to ask about. */
+/** The addresses eth/node.js treats specially, for a spec to ask about. */
 export const NODE_ADDRESSES = Object.freeze({
   known: '0x00000000000000000000000000000000000000a1',
   slow: '0x00000000000000000000000000000000000000f1',
@@ -18,19 +17,12 @@ export const NODE_ADDRESSES = Object.freeze({
   own: '0x00000000000000000000000000000000000000f6'
 })
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 /**
  * @param {{ table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> } }} [options] `table`: the calls the node answers, replacing the empty one
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
 export function ethNodePageFiles ({ table } = {}) {
-  const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  const files = siteFiles(ROOT)
   return table === undefined ? files : { ...files, 'table.js': `window.callTable = ${JSON.stringify(table)}\n` }
 }
 

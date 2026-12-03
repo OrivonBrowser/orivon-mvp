@@ -1,12 +1,11 @@
 // The files of a site that offers one page-hosted network node: a Gnosis Chain read node answering from a static map of one chain,
-// three of whose accounts hold a balance in a form the standard does not allow. The accounts are named in files/node.js.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+// three of whose accounts hold a balance in a form the standard does not allow. The accounts are named in gnosis/node.js.
 import { fileURLToPath } from 'node:url'
+import { siteFiles } from '../site-files.mjs'
 
-const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
+const ROOT = fileURLToPath(new URL('./gnosis/', import.meta.url))
 
-/** The accounts files/node.js holds a balance for, and the balance each one answers with. */
+/** The accounts gnosis/node.js holds a balance for, and the balance each one answers with. */
 export const GNOSIS_NODE_ACCOUNTS = Object.freeze({
   held: { address: '0x00000000000000000000000000000000000000a1', balance: '0xde0b6b3a7640000' },
   decimal: { address: '0x00000000000000000000000000000000000000d1', balance: '1000000000000000000' },
@@ -14,16 +13,9 @@ export const GNOSIS_NODE_ACCOUNTS = Object.freeze({
   empty: { address: '0x00000000000000000000000000000000000000d3', balance: '0x' }
 })
 
-function walk (directory) {
-  return readdirSync(directory).flatMap((name) => {
-    const path = join(directory, name)
-    return statSync(path).isDirectory() ? walk(path) : [path]
-  })
-}
-
 /** @returns {Record<string, string>} path (no leading slash) -> content */
 export function gnosisNodePageFiles () {
-  return Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
+  return siteFiles(ROOT)
 }
 
 /**

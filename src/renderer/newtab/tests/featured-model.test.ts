@@ -2,8 +2,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { featuredProblems, featuredRow, heldEntries, NO_PREFS, readPrefs, tileForOutsider, type FeaturedEntry } from '../featured-model.js'
+import { iconUrl, SHARED_ICONS } from '../featured.js'
 
 const FOLDER = join(import.meta.dirname, '../featured')
+const MARKS = join(import.meta.dirname, '../../assets/integrations')
 const shipped = JSON.parse(readFileSync(join(FOLDER, 'featured.json'), 'utf8')) as FeaturedEntry[]
 
 const entry = (id: string, order: number, pinned = false): FeaturedEntry => ({ id, name: id.toUpperCase(), url: `ipfs://${id}.orivonstack.eth`, icon: null, pinned, order })
@@ -63,7 +65,16 @@ describe('readPrefs', () => {
 
 describe('the shipped Featured data', () => {
   it('is sound: unique slugs, Orivon addresses named by the id, icons that exist', () => {
-    expect(featuredProblems(shipped, (file) => existsSync(join(FOLDER, file)))).toEqual([])
+    expect(featuredProblems(shipped, (file) => existsSync(join(FOLDER, file)) || SHARED_ICONS.has(file))).toEqual([])
+  })
+
+  it('draws a shared icon from the integrations\' marks and keeps no second copy of it', () => {
+    for (const file of SHARED_ICONS.keys()) {
+      expect(existsSync(join(MARKS, file)), `${file} is a mark of the integrations`).toBe(true)
+      expect(existsSync(join(FOLDER, file)), `${file} is not copied into featured/`).toBe(false)
+      expect(iconUrl(file)).toBe(SHARED_ICONS.get(file))
+    }
+    expect(iconUrl(null)).toBeNull()
   })
 
   it('names the five apps, in this order', () => {

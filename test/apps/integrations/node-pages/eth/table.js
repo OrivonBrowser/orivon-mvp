@@ -1,4 +1,4 @@
-// The calls this page answers besides its account map; a spec's site replaces this file with the table it needs (site.mjs).
+// The calls this page answers besides its account map; a spec's site replaces this file with the table it needs (eth-site.mjs).
 //   head      the number of the newest block the node reports
 //   gateways  the addresses of the gateway the node can fetch a lookup from; a lookup to any other is a gateway that is down
 //   calls     the calldata of a `call` (0x hex) -> what the node answers: { data } or { revert } in hex, or
