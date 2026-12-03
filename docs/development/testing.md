@@ -588,18 +588,20 @@ check whenever the `electron` range in `package.json` or the version `package-lo
 
 ## Guards
 
-Twenty checks that are not tests but fail the build the same way. Each is `npm run check:<name>`,
+Twenty-one checks that are not tests but fail the build the same way. Each is `npm run check:<name>`,
 and CI's `check` job runs all of them; [`../../scripts/README.md`](../../scripts/README.md) says
 what each one enforces.
 
 `check:natives` · `check:contracts` · `check:standards-pure` · `check:secrets` · `check:vectors` · `check:comments` ·
 `check:size` · `check:questions` · `check:manifest-parity` · `check:page-globals` ·
-`check:dev-grant-absent` · `check:advisories` · `check:native-dialogs` · `check:no-domain-rules` · `check:egress` ·
+`check:dev-grant-absent` · `check:advisories` · `check:native-dialogs` · `check:no-domain-rules` · `check:integration-code` · `check:egress` ·
 `check:floating-promises` · `check:test-paths` · `check:impact-map` · `check:app-behaviours` · `check:contracts-surface` (the last two: section App behaviours)
 
 `check:standards-pure` also fails a file of the conformance runner that Node's type stripping cannot run (a constructor parameter property, an `enum`, a `namespace`, `import x = require(...)`): the SDK runs those files under plain Node, which transforms nothing.
 
 `check:no-domain-rules` fails when `src/` or `test/` names a top-level domain that a proxy or a tunnel resolves for itself: the core holds no rule, list, refusal sentence or fixture for one, since a domain is found from what a proxy opens (the labels are in `scripts/check-no-domain-rules.labels.json`; the one file allowed to name one is the ENS contenthash codec, which names the labels of ENS's record format).
+
+`check:integration-code` is the ratchet for CLAUDE.md Rule 25, which keeps service code out of core. In each file under `src/` (outside `src/packages/`, test files and the folders the baseline lists, each one service that moves as a whole) it counts the words that name a service: the terms of `scripts/check-integration-code.terms.json`, matched as whole tokens split at camelCase and letter/digit boundaries. A file that is not in `scripts/check-integration-code.baseline.json`, is over its count or is under it fails, so a move out of core has to lock its lower count in. `npm run check:integration-code -- --update` lowers counts and drops what is gone, and never raises one; `-- --accept <path>` raises a file when a change has to add a name to code still waiting for its move, and the commit says why.
 
 `check:size` also fails a `src/**/README.md` a change makes larger than 12 KB or grows while over it, against the base
 it is given (`--base <ref>`, or `CHECK_SIZE_BASE`; CI gives a pull request's base, and with none it warns): rationale goes in `DESIGN.md`.
