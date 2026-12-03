@@ -31,7 +31,7 @@ window registry, the prompt anchor, `signals/audio.ts`'s `applyMuted`, `open-fro
 [`../sessions/notification-decisions.ts`](../sessions/notification-decisions.ts) (through the runner), [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts) (the one owner of the default session's request events), [`../overlays/`](../overlays/) (`requestSlot`),
 [`../sessions/site-asks.ts`](../sessions/site-asks.ts) (the registry the asker joins), [`../sessions/top-frame-origin.ts`](../sessions/top-frame-origin.ts) (the top frame a page's message speaks for),
 [`../consent/grant-prompt-origin.ts`](../consent/grant-prompt-origin.ts) (how a site is written for the person),
-[`../graphics/x11-vulkan-runner.ts`](../graphics/x11-vulkan-runner.ts) (what this run did with the WebGPU-on-X11 setting, and its name, for `install-site-permissions.ts`), [`../launch/relaunch.ts`](../launch/relaunch.ts) (the restart the offer runs), [`../session-restore/startup-plan.ts`](../session-restore/startup-plan.ts) (`startupRestoresSession`, whether the next start brings the tabs back),
+[`../graphics/x11-vulkan-runner.ts`](../graphics/x11-vulkan-runner.ts) (what this run did with the WebGPU-on-X11 setting, and its name, for `install-site-permissions.ts`), [`../launch/relaunch.ts`](../launch/relaunch.ts) (the restart the offer runs), [`startup-plan.ts`](../session-restore/startup-plan.ts) (`startupRestoresSession`, whether the next start brings the tabs back),
 [`../../broker/policy/origin.ts`](../../broker/policy/origin.ts).
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts): a feature here
