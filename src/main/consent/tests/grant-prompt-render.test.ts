@@ -3,8 +3,8 @@ import { describeCapabilityGrant, describeCapabilityPrompt, describeGrantRequest
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { CapabilityKind, Pattern } from '../../../contracts/index.js'
 
-// Item 4.2's exit criterion, checked directly: "a narrow declaration and
-// an unlimited one are unmistakably different to look at." Every manifest
+// The prompt's hard requirement, checked directly: a narrow declaration and
+// an unlimited one are unmistakably different to look at. Every manifest
 // here is a real Manifest value (contracts/manifest.ts), not a mock of
 // this module's own input shape -- a snapshot that would pass with
 // unlimited rendered identically to narrow is exactly what the exit
@@ -227,8 +227,7 @@ describe('describeGrantRequest -- the claimed name never blends into Orivon\'s o
   })
 })
 
-// AR-04: fs.userSelected and the folder picker are unbuilt (queue item
-// 4.3) -- today's grant is an app-private directory the broker roots and
+// AR-04: an `fs` grant is an app-private directory the broker roots and
 // confines, not a folder the user is ever asked to pick.
 describe('describeCapabilityGrant -- fs describes what a grant actually gives (AR-04)', () => {
   it('never promises a picker ("choose"/"pick"), and says the folder is private to the app', () => {

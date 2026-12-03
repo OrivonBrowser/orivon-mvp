@@ -86,7 +86,7 @@ describe('nodeFs (the real filesystem adapter)', () => {
   })
 })
 
-describe('nodeFs -- the extended fs adapters (queue item 2.1)', () => {
+describe('nodeFs -- the extended fs adapters', () => {
   // These adapters are the raw-I/O half only. Confinement is
   // capabilities/fs.ts's job (confinePath, before any of these ever run) --
   // every path handed to a test below is one this adapter is trusted to
