@@ -45,7 +45,7 @@ import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
 
 // `.test` -- IANA-reserved, never resolvable -- same convention as
-// e2e-serve-from-cache.test.ts and spike/adr7-probe/'s own PROBE_ORIGIN.
+// e2e-serve-from-cache.test.ts.
 const ORIGIN = 'https://csp-connect-src-e2e.orivon.test'
 /** Named in this origin's own `tcp.connect` grant -- CSP must widen to admit it. */
 const GRANTED_HOST = 'granted.csp-connect-src-e2e.orivon.test'

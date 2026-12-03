@@ -439,7 +439,7 @@ interface UdpSocket extends Handle {
   `Duplex`. One `Datagram` chunk is exactly one UDP packet, on both `readable` and `writable`;
   the broker never splits or coalesces a datagram.
 - `localPort` is resolved and populated at acquisition. **This is what removes the
-  synchronous-`address()` problem** that `spike/gate1b/shim/dgram.js` had to work around with
+  synchronous-`address()` problem** that the week-0 spike's `dgram` shim had to work around with
   a cache filled in by the `'listening'` event. Under this contract there is no cache to
   fill, because the value is already there when the handle is returned.
 - **Datagram loss is expected, and unsignalled as an error.** If the app is not reading fast
@@ -783,8 +783,6 @@ Testable assertions build steps 2 (broker) and 3 (shim) should drive as TDD targ
 - `docs/architecture/security-model.md`: T1, T10 (path confinement), T11/T11b (resource
   exhaustion, broker freeze), T11c (cross-origin handle forgery), T12 (resolved-address
   policy), T17 (port isolation).
-- `spike/gate1b/shim/net.js`, `spike/gate1b/shim/dgram.js`: the spike's working shims;
-  verified against this document's shape (see the design session's verification notes) rather
-  than copied from, since they predate the streams decision and target `EventEmitter`/
-  `streamx` shapes that the *shim* still presents, one layer up from what this document
-  defines.
+- `docs/planning/spike-verdict.md`: what the week-0 spike measured with its `net` and `dgram`
+  shims. The live shims, in `@orivon/shim`, present Node's `EventEmitter` and stream shapes,
+  one layer up from what this document defines.

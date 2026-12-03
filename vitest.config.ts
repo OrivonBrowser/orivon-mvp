@@ -53,7 +53,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
-    exclude: ['node_modules', 'out', 'dist', 'spike/**'],
+    exclude: ['node_modules', 'out', 'dist'],
     // The shim package ships TypeScript, which Node loads from no file under node_modules: Vitest compiles it, and
     // gives it the page-module aliases above, as it does any file of this repository.
     server: { deps: { inline: [SHIM_PACKAGE] } }

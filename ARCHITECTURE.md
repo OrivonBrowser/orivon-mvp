@@ -82,8 +82,7 @@ The Node shim is the package [`@orivon/shim`](https://github.com/OrivonBrowser/o
 in its own repository, pinned to an exact version
 ([`ADR-0119`](docs/decisions/ADR-0119-the-node-shim-is-its-own-repository-under-mit-and-orivon-pins-a-version-of-it.md))
 and bundled into the page and the hidden child host; its tables of what works live there.
-[`vendor/`](vendor/) holds third-party libraries and Orivon's patches to them; [`spike/`](spike/)
-is historical evidence, not live code.
+[`vendor/`](vendor/) holds third-party libraries and Orivon's patches to them.
 
 ## How an address becomes an app
 

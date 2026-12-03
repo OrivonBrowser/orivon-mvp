@@ -987,7 +987,7 @@ commands.
 ## Files shipped, and why the list is short
 
 `electron-builder.yml`'s `files:` key is an **allowlist** of the app's own sources: `out/**/*`
-and `package.json`. An allowlist cannot pick up `spike/`, `test/`, `scripts/`, `devlog/`,
+and `package.json`. An allowlist cannot pick up `test/`, `scripts/`, `devlog/`,
 `.claude/`, `docs/` or root-level markdown the way a blocklist subtracted from `**/*` would have
 to remember to keep excluding. webtorrent and every app-side library are not shell dependencies:
 they are app assets fetched into `userData` (`ADR-0005`). `build/icon.png` is copied beside

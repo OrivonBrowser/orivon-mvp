@@ -6,7 +6,7 @@ The ambient shell sets `ELECTRON_RUN_AS_NODE=1`. It makes the Electron binary ru
 `require('electron')`, no `MessagePortMain`. It does not fail loudly; it fails in ways that look like unrelated bugs,
 such as a module-format error that has nothing to do with module formats.
 
-Go through `test/support/launch-electron.mjs` (or `spike/launch.mjs`'s `launchElectron()` for a spike gate), which
+Go through `test/support/launch-electron.mjs`, which
 strips the variable and asserts `MessageChannelMain` exists before returning. New Electron-launching code does the
 same, or a test can produce a confident, completely false result:
 
