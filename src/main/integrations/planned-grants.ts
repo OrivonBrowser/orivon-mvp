@@ -4,7 +4,7 @@ import type { Integration } from '../../contracts/index.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
-import { netGrantId, protocolReachOf } from '../../standards/net-need.js'
+import { netGrantId, reachOf } from '../../standards/net-need.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, codeGroupRisk, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { integrationSays } from './planned-uses.js'
@@ -68,7 +68,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   const own = declaration.type === 'payment'
     ? paymentRoutesRow(routeWords(declaration.legs))
     : declaration.type === 'name-resolution' ? nameResolutionRow(declaration.codes)
-    : declaration.type === 'protocol' ? protocolSchemesRow(declaration.schemes, protocolReachOf(declaration.net)) : integrationGrantRow(declaration.type)
+    : declaration.type === 'protocol' ? protocolSchemesRow(declaration.schemes, reachOf(declaration.net)) : integrationGrantRow(declaration.type)
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
   const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
   const sharing = sharingRisk(declaration, standards)

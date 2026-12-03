@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_NET_SERVER, NET_GRANT_PREFIX, netGrantId, parseNetServer, protocolReachOf, serverOfNetGrant } from '../net-need.js'
+import { MAX_NET_SERVER, NET_GRANT_PREFIX, netGrantId, parseNetServer, reachOf, serverOfNetGrant } from '../net-need.js'
 
 describe('parseNetServer', () => {
   it('gives the host and port of a name with a port, and nothing for anything else', () => {
@@ -28,8 +28,8 @@ describe('the id of the grant of a server', () => {
 
 describe('how far a protocol reaches by its declaration', () => {
   it('is every public server with no list, only the named ones with a list, and none with an empty list', () => {
-    expect(protocolReachOf(undefined)).toBe('any')
-    expect(protocolReachOf([{ server: 'a.b:443' }])).toBe('named')
-    expect(protocolReachOf([])).toBe('none')
+    expect(reachOf(undefined)).toBe('any')
+    expect(reachOf([{ server: 'a.b:443' }])).toBe('named')
+    expect(reachOf([])).toBe('none')
   })
 })

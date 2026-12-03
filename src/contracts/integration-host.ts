@@ -65,8 +65,13 @@ export interface IntegrationCallContext {
  * shape. The result is checked against the shape the standard defines
  * before the asker sees it. A function that throws is answered `'unavailable'`
  * to the asker, so the router walks the person's order to the next provider;
- * the same holds for a failure a component returns. `'invalid'`, `'timeout'`
- * and `'limit'` come only from the browser's own checks.
+ * the same holds for a failure a component returns. A function that writes
+ * (one of a group its standard places in a write section) is answered
+ * `'timeout'` for every failure instead, since the write may have left and the
+ * next provider must not be handed the same bytes, and `'timeout'` ends the
+ * walk. `'invalid'` and `'limit'` come only from the browser's own checks and
+ * from an error made by `OrivonIntegrationHost.refusal`, which is read as
+ * `'invalid'` and ends the walk for a read as for a write.
  *
  * A function whose standard declares a stream (`result.kind` is `'stream'`)
  * returns an async iterable instead, such as an async generator: each value it
@@ -221,8 +226,38 @@ export interface OrivonIntegrationHost {
   readonly use: OrivonUse
 
   /**
+   * Says that something the integration depends on has gone wrong or is well again, in its own words, so that the person can read why it is
+   * struggling. `id` names the matter (`'vaults'`): a lower-case letter, then lower-case letters, digits and hyphens, at most 32 characters
+   * in all. It can be called at any time, inside a call or outside one, and the rules bind every browser, so an integration may rely on each:
+   * - Never throws and returns nothing. A report that breaks a rule below is dropped, and the browser's debugging log (which `orivon://report`
+   *   sends) says so; no asker and no site learns of it.
+   * - With `words`, it is one report under `id`. The words are plain text of at most 80 characters (a longer text is cut with an ellipsis),
+   *   shown attributed to this integration, under the name the person knows it by, never as the browser's own words; markup is shown as
+   *   the characters it is written in and never rendered, and control characters and direction overrides are removed. Without `words`, it
+   *   clears `id`: the reports under it are forgotten at once.
+   * - Reports under one id that come close together (three inside ten minutes, *provisional*, the browser's rule for any integration's
+   *   failures) make the integration read as failing in the pages that show how each integration stands, with these words; an older report
+   *   is forgotten. Fewer reads as nothing.
+   * - It changes what the person reads and nothing else: the integration stays in the person's order of providers, is asked as before, and
+   *   what it answers is used as any answer is.
+   * - At most 4 ids hold reports at once, for the whole integration; a report under a fifth is dropped until one is cleared or forgotten.
+   */
+  condition(id: string, words?: string): void
+
+  /**
+   * Makes the error for a function of a provided code to throw when it declines the call on purpose, as when the service it stands for will
+   * not take what was asked: `throw orivonIntegration.refusal('the explorer rejected the transaction')`. The asker is answered `'invalid'`
+   * in the browser's own words, never the integration's, and the router's walk ends there with no other provider asked, for a read as for
+   * a write. Any other failure of a function is `'unavailable'`, or `'timeout'` for a write, and the walk goes on or ends accordingly.
+   * `reason` is plain text for the developer: it reaches the browser's debugging log under the rule that governs the words of any error a
+   * function throws, and is never part of what the asker is answered. A stream that has yielded an item ends as any other failure does:
+   * no other provider takes it over. Never throws: a `reason` that is not text is read as empty.
+   */
+  refusal(reason: string): Error
+
+  /**
    * Opens connections of its own. Present only on an integration whose type
-   * reaches the network (a network node, data gathering or a tunnel) and
+   * reaches the network (a network node, a tunnel, data gathering or a protocol) and
    * which holds that reach; absent on every other type, so a logic type has
    * no way out but codes. The same operations, checks and errors as
    * `orivon.net`, and the person's route for the integration's origin

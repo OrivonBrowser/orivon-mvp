@@ -81,10 +81,10 @@ lower-case hexadecimal digits.
 | `crypto` | One crypto code each; the browser keeps exactly one per code | `codes` | `page` |
 | `address-list` | Addresses for a crypto code | `codes` | `page` |
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
-| `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?` | `page` |
-| `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`) | `page` |
+| `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `net?` | `page` |
+| `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`), `net?` | `page` |
 | `name-resolution` | The records of a namespace such as `.sol`, and the account a name is paid to | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`, `NAMES_PAY_0_1`; `NAMES_0_1` when left out, and `NAMES_PAY_0_1` only beside one of the other three), `contracts?` (section Name resolution) | `page` |
-| `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?` | `page`; `data` when only `endpoint` is given |
+| `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?`, `net?` | `page`; `data` when only `endpoint` is given |
 | `web3-score` | Judgements about sites | `address`, `outputs?` | `data` |
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
 | `library` | A shared WebAssembly module with no state and no grants | `library` (`lib.<name>@<semver>`), `module`, `hash` (all required); `library` and `hash` name the shared copy | `component` |
@@ -234,21 +234,24 @@ Nothing is claimed until the person answers, and a question that cannot be shown
 claims its schemes (section Claimed schemes, under Name resolution). A protocol marked `onTheFly` is not added: it serves its
 scheme for the pages its site opens, while the site is open (section Running for the site alone, below).
 
-**The servers a protocol reaches.** A protocol may list needs in `net`, at most eight, each `{ server, optional?, why }`: `server` is
+**The servers an integration reaches.** A protocol, a network node, a tunnel and data gathering, the types that open connections, may list needs in `net`, at most eight, each `{ server, optional?, why }`: `server` is
 `host:port` (one lower-case host name of two labels or more whose last is not all digits, so never an address or a wildcard, and one port;
-at most 120 characters), `why` is one line of at most 160 characters, and `optional: true` says the protocol still works without it. A
+at most 120 characters), `why` is one line of at most 160 characters, and `optional: true` says the integration still works without it. A
 duplicate server and a non-boolean `optional` refuse the declaration, an unknown member of a need skips the entry, and a browser that predates
-the field skips an entry that carries it. **A protocol with no `net` keeps the reach of its type**, as a network node, data gathering and a tunnel do:
+the field skips an entry that carries it. **An integration with no `net` keeps the reach of its type**:
 its sockets reach any public server the egress rule allows, which a protocol whose peers cannot be listed (`hyper://`, `ssb://`) needs, and the
 install question and Settings say "connects to any public server on the internet". **One with `net` is narrowed to the servers it names that are on**, and
-an empty list is a protocol that connects to no server; its rows say "connects only to the servers named below" or "connects to no server". Each need
-is a grant of its own, `net:<server>`, recorded beside the grant of the type:
+an empty list is an integration that connects to no server; a protocol's rows say "connects only to the servers named below" or "connects to no server". `net`
+narrows the sockets of the integration's own host, so an entry that runs no code (`hosting` `data`, as a data gatherer that gives an `endpoint` alone) has
+none to narrow and a `net` refuses the declaration. Today the broker holds a protocol's sockets to the list; for a network node, a tunnel and data
+gathering the list is read and checked and narrows nothing yet (*provisional*: it takes effect when the reach record reads `net` for every type that opens
+connections). Each need is a grant of its own, `net:<server>`, recorded beside the grant of the type:
 
 - A required need is a row marked Required, on from the install.
 - Every need is a row whose second line gives its `why` as the integration's own words, `<name> says: "<why>"` as a `uses` row does, so it never reads as the browser's. An optional need's line leads with `Off until you turn it on.`, and accepting the install never turns it on.
 - On the integration's page in Settings (section What it may do) each optional need is a switch, as Background and a device filter are.
 
-What a protocol that declares `net` reaches is the servers of the needs it holds and nothing else: a secure connection (`connectSecure`) to the exact name and
+What an integration that declares `net` reaches is the servers of the needs it holds and nothing else: a secure connection (`connectSecure`) to the exact name and
 port, which the broker checks before it resolves anything, with the certificate checked against the name and the address rule every
 integration's sockets meet (public addresses only, the person's route for the integration's origin beneath it). Any other host or port, a plain
 TCP connection and a name lookup are refused. One function (`egressReach`, `src/main/integrations/egress-grant.ts`) reads the record for the

@@ -490,6 +490,8 @@ export interface OrivonIntegrationHost {
   readonly version: 0
   provide(code: StandardCode, implementation: IntegrationImplementation): void
   readonly use: OrivonUse
+  condition(id: string, words?: string): void
+  refusal(reason: string): Error
   readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'> & {
     readonly servers?: readonly string[]
   }
@@ -523,7 +525,7 @@ export interface SearchIntegration extends IntegrationBase {
 == integrations.ts
 import type { AccountDescriptor } from './account-descriptors.js'
 import type { HidDeviceFilter } from './devices.js'
-import type { ProtocolIntegration } from './integration-protocols.js'
+import type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { StandardCode } from './standards.js'
 export const INTEGRATION_TYPES = [
@@ -607,10 +609,12 @@ export interface NetworkNodeIntegration extends IntegrationBase {
   readonly codes: readonly StandardCode[]
   readonly local?: boolean
   readonly runner?: string
+  readonly net?: readonly IntegrationNet[]
 }
 export interface TunnelIntegration extends IntegrationBase {
   readonly type: 'tunnel'
   readonly kinds: readonly ('tcp' | 'udp')[]
+  readonly net?: readonly IntegrationNet[]
 }
 export type NameCallShape =
   | 'claim-name'
@@ -660,6 +664,7 @@ export interface DataGatheringIntegration extends IntegrationBase {
   readonly type: 'data-gathering'
   readonly records: readonly string[]
   readonly endpoint?: string
+  readonly net?: readonly IntegrationNet[]
 }
 export interface Web3ScoreIntegration extends IntegrationBase {
   readonly type: 'web3-score'

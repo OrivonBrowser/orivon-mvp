@@ -383,16 +383,65 @@ describe('manifest.integrations: the servers a protocol reaches', () => {
     expect(result.ignored).toEqual([expect.stringMatching(/unrecognised field.*: skipped$/)])
   })
 
-  it('is no member of any other type, which reach the network by their type or not at all', () => {
-    for (const type of ['network-node', 'data-gathering', 'tunnel', 'account', 'ai-agent'] as const) {
-      const result = read([{ ...SAMPLES[type], net: [need] }, SAMPLES.dashboard])
-      expect(result.integrations, type).toEqual([SAMPLES.dashboard])
+  it('is no member of a type that runs no code of its own to reach the network', () => {
+    for (const type of ['account', 'ai-agent', 'crypto', 'name-resolution', 'web3-score', 'dashboard'] as const) {
+      const result = read([{ ...SAMPLES[type], net: [need] }, SAMPLES.crypto])
+      expect(result.integrations, type).toEqual([SAMPLES.crypto])
       expect(result.ignored[0], type).toContain('"net"')
     }
   })
 
   it('changes the hash of the declaration, which the record of what was accepted pins', () => {
     expect(declarationHashOf(withNet([need]) as Integration)).not.toBe(declarationHashOf(protocol))
+  })
+})
+
+describe('manifest.integrations: the servers a network node, a tunnel and data gathering reach', () => {
+  const EGRESS = ['network-node', 'tunnel', 'data-gathering', 'protocol'] as const
+  const need = { server: 'api.example.org:443', why: 'Answers the reads.' }
+  const second = { server: 'mirror.example.net:443', optional: true, why: 'Answers when the first does not.' }
+  // The data gatherer of the sample gives an endpoint alone, which runs no code; a `net` needs the page that holds the sockets.
+  const sample = (type: typeof EGRESS[number]): Record<string, unknown> =>
+    type === 'data-gathering' ? { ...SAMPLES[type], hosting: 'page', entry: 'host.html' } : { ...SAMPLES[type] }
+  const withNet = (type: typeof EGRESS[number], net: unknown): unknown => ({ ...sample(type), net })
+
+  it.each(EGRESS)('reads a list of needs on a %s back unchanged', (type) => {
+    expect(read([withNet(type, [need, second])]).integrations?.[0]).toMatchObject({ net: [need, second] })
+  })
+
+  it.each(EGRESS)('reads a %s with no list as none and with an empty list as an empty list', (type) => {
+    expect((read([sample(type)]).integrations?.[0] as { net?: unknown }).net).toBeUndefined()
+    expect(read([withNet(type, [])]).integrations?.[0]).toMatchObject({ net: [] })
+  })
+
+  it.each(EGRESS)('holds the list of a %s to the bounds of a protocol\'s', (type) => {
+    const many = (count: number): unknown[] => Array.from({ length: count }, (_, index) => ({ server: `s${String(index)}.example:443`, why: 'x' }))
+    expect(read([withNet(type, many(8))]).integrations).toHaveLength(1)
+    expect(rejection([withNet(type, many(9))])).toContain('integrations[0].net')
+    expect(rejection([withNet(type, [need, need])])).toContain('integrations[0].net[1].server repeats an earlier need')
+    expect(rejection([withNet(type, [{ ...need, server: '1.2.3.4:443' }])])).toContain('integrations[0].net[0].server')
+    expect(rejection([withNet(type, [{ ...need, server: '*.example.org:443' }])])).toContain('integrations[0].net[0].server')
+    expect(rejection([withNet(type, [{ ...need, why: 'w'.repeat(161) }])])).toContain('integrations[0].net[0].why')
+    expect(rejection([withNet(type, [{ ...need, optional: 'yes' }])])).toContain('integrations[0].net[0].optional must be true or false')
+    expect(rejection([withNet(type, 'api.example.org:443')])).toContain('integrations[0].net must be an array')
+    const skipped = read([withNet(type, [{ ...need, ports: [1] }]), SAMPLES.dashboard])
+    expect(skipped.integrations).toEqual([SAMPLES.dashboard])
+    expect(skipped.ignored[0]).toMatch(/unrecognised field.*: skipped$/)
+  })
+
+  it.each(EGRESS)('changes the hash of the declaration of a %s', (type) => {
+    expect(declarationHashOf(withNet(type, [need]) as Integration)).not.toBe(declarationHashOf(sample(type) as unknown as Integration))
+  })
+
+  it('refuses a list on a data gatherer that gives an endpoint alone, which has no sockets to narrow', () => {
+    expect(rejection([{ ...SAMPLES['data-gathering'], net: [need] }])).toContain('integrations[0].net names servers an entry that runs no code cannot reach')
+    expect(rejection([{ ...SAMPLES['data-gathering'], net: [] }])).toContain('integrations[0].net')
+    expect(rejection([{ ...SAMPLES['network-node'], hosting: 'data', net: [need] }])).toContain('integrations[0].net')
+  })
+
+  it('takes a list on an entry hosted as a component', () => {
+    const node = { ...SAMPLES['network-node'], net: [need] }
+    expect(read([node]).integrations?.[0]).toMatchObject({ hosting: 'component', net: [need] })
   })
 })
 

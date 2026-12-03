@@ -3,7 +3,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/index.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
-import { protocolReachOf } from '../net-need.js'
+import { reachOf } from '../net-need.js'
 import { BACKGROUND_EXECUTION, BROAD_RISK, CAMERA_GRANT_ID, cameraAccessRow, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
@@ -216,9 +216,9 @@ describe('integrationGrantRow', () => {
 
   it('says after the schemes how far the protocol reaches: any public server with no list, the servers named below with one, none with an empty one', () => {
     const serves = 'Serves the pages of web3:// addresses in your browser, with no check by Orivon of what it sends'
-    expect(protocolSchemesRow(['web3'], protocolReachOf(undefined)).words).toBe(`${serves}, and connects to any public server on the internet`)
-    expect(protocolSchemesRow(['web3'], protocolReachOf([{ server: 'rpc.example.org:443' }])).words).toBe(`${serves}, and connects only to the servers named below`)
-    expect(protocolSchemesRow(['web3'], protocolReachOf([])).words).toBe(`${serves}, and connects to no server`)
+    expect(protocolSchemesRow(['web3'], reachOf(undefined)).words).toBe(`${serves}, and connects to any public server on the internet`)
+    expect(protocolSchemesRow(['web3'], reachOf([{ server: 'rpc.example.org:443' }])).words).toBe(`${serves}, and connects only to the servers named below`)
+    expect(protocolSchemesRow(['web3'], reachOf([])).words).toBe(`${serves}, and connects to no server`)
     expect(new Set(['any', 'named', 'none'].map((reach) => protocolSchemesRow(['web3'], reach as 'any').risk))).toEqual(new Set([6]))
   })
 

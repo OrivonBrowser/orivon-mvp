@@ -13,7 +13,7 @@
 
 import type { AccountDescriptor } from './account-descriptors.js'
 import type { HidDeviceFilter } from './devices.js'
-import type { ProtocolIntegration } from './integration-protocols.js'
+import type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { StandardCode } from './standards.js'
 
@@ -230,12 +230,16 @@ export interface NetworkNodeIntegration extends IntegrationBase {
   readonly local?: boolean
   /** A page of the integration, as a path in the site's bundle, that lets the person run or tune the node. */
   readonly runner?: string
+  /** The servers its sockets reach, narrowed to them; omitted, any public server. At most 8, each once: see `IntegrationNet`. */
+  readonly net?: readonly IntegrationNet[]
 }
 
 /** Carries the browser's own traffic. */
 export interface TunnelIntegration extends IntegrationBase {
   readonly type: 'tunnel'
   readonly kinds: readonly ('tcp' | 'udp')[]
+  /** The servers its sockets reach, narrowed to them; omitted, any public server. At most 8, each once: see `IntegrationNet`. */
+  readonly net?: readonly IntegrationNet[]
 }
 
 /**
@@ -376,6 +380,8 @@ export interface DataGatheringIntegration extends IntegrationBase {
   readonly records: readonly string[]
   /** An `https:` address that serves the records, when no code needs to run. */
   readonly endpoint?: string
+  /** The servers its sockets reach, narrowed to them; omitted, any public server. At most 8, each once: see `IntegrationNet`. */
+  readonly net?: readonly IntegrationNet[]
 }
 
 /** Judgements about sites, published at an address. */
