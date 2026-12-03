@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Bookmark } from '../main/browsing/bookmarks.js'
 import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL } from '../main/channels.js'
-import type { NewTabCommand } from '../main/ipc/newtab-ipc.js'
+import type { NewTabCommand } from '../main/newtab/newtab-ipc.js'
 import { exposeOrdinaryTabSurface } from './ordinary-tab.js'
 import { inMainFrame } from './frame.js'
 import { installPageDialogs } from './page-dialogs.js'
@@ -24,7 +24,7 @@ import { installPageDialogs } from './page-dialogs.js'
 // forgotten copy of it.
 //
 // This is one of TWO independent checks, not the only one:
-// src/main/newtab-ipc.ts re-verifies the SAME thing, from the
+// src/main/newtab/newtab-ipc.ts re-verifies the SAME thing, from the
 // authoritative main-process side, on every single call. Neither layer
 // trusts the other.
 const ARG_PREFIX = '--orivon-newtab-url='

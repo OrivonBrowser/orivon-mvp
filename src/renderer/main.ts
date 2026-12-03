@@ -7,7 +7,7 @@ import { dispatchShellEvent, initModules, renderModules } from './chrome/modules
 // Main holds truth (src/main/shell/tabs.ts, src/main/browsing/bookmarks.ts) -- nothing here guesses at
 // state between pushes. Each feature is a module under chrome/, listed in chrome/modules.ts.
 // The chrome never changes its own URL, not even the fragment: main refuses every command from a sender
-// at any other URL (ipc.ts's isFromChrome), so a hash change or pushState would silence it.
+// at any other URL (chrome-ipc.ts's isFromChrome), so a hash change or pushState would silence it.
 
 declare global {
   interface Window {

@@ -1,13 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { NETWORKS_CHANGED_CHANNEL, NETWORKS_COMMAND_CHANNEL } from '../main/channels.js'
-import type { NetworksCommand } from '../main/ipc/networks-ipc.js'
+import type { NetworksCommand } from '../main/networks/networks-ipc.js'
 import type { NetworksView } from '../main/networks/networks-view.js'
 
 // Loaded ONLY by the Available networks popup's own WebContentsView (src/main/networks/networks-panel.ts).
 // This page never navigates anywhere else (no links, no address bar), but the check below still runs before exposing
 // anything privileged -- the same defense-in-depth newtab.ts applies for a page that COULD navigate, kept here so this
 // file is not the one preload in the codebase that trusts webPreferences.additionalArguments without checking
-// location.href against it. src/main/ipc/networks-ipc.ts re-verifies the same thing from the authoritative
+// location.href against it. src/main/networks/networks-ipc.ts re-verifies the same thing from the authoritative
 // main-process side, on every call; neither layer trusts the other.
 const URL_PREFIX = '--orivon-networks-url='
 const expectedUrl = process.argv.find((arg) => arg.startsWith(URL_PREFIX))?.slice(URL_PREFIX.length)

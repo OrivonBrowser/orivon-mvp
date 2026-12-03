@@ -29,7 +29,7 @@ import { questionOverlay, questionSheetOverlay } from '../shell/question/questio
 import { omniboxOverlay } from '../omnibox/omnibox-overlay.js'
 import { popupsBlockedOverlay } from '../site-settings/popups-overlay.js'
 import { sitePromptOverlay } from '../site-settings/site-prompt-overlay.js'
-import { restoreOverlay } from '../startup/startup-overlays.js'
+import { restoreOverlay } from '../session-restore/startup-overlays.js'
 import { sidePanelOverlay } from '../side-panel/side-panel-overlay.js'
 import { tabGroupOverlay } from '../tab-groups/tab-group-overlay.js'
 import { tabSearchOverlay } from '../tab-search/tab-search-overlay.js'

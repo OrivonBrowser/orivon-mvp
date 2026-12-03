@@ -3,7 +3,7 @@
 import { windowStateRecorder } from '../window-state/window-state-recorder.js'
 import type { WindowContext } from './window-context.js'
 import type { ShellWindowOptions } from './window-options.js'
-import { restoreOffer } from '../startup/restore-offer.js'
+import { restoreOffer } from '../session-restore/restore-offer.js'
 import { sessionRecorder } from '../session-restore/session-hook.js'
 import { sidePanelHook } from '../side-panel/side-panel-hook.js'
 import { tabGroupsHook } from '../tab-groups/groups-hook.js'

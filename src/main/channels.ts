@@ -11,7 +11,7 @@
 /** Main -> chrome view: a command for the chrome itself to carry out, such as focusing the address bar. */
 export const SHELL_EVENT_CHANNEL = 'orivon-shell:event'
 
-/** Chrome view -> main: tab commands (newTab, closeTab, navigate, ...). See ./ipc.ts. */
+/** Chrome view -> main: tab commands (newTab, closeTab, navigate, ...). See ./shell/chrome-ipc.ts. */
 export const COMMAND_CHANNEL = 'orivon-shell:command'
 
 /** Main -> chrome view: pushed tab state. See ./window.ts. */
@@ -21,7 +21,7 @@ export const STATE_CHANNEL = 'orivon-shell:state'
  * tab. A separate channel from COMMAND_CHANNEL on purpose -- more than
  * one dashboard tab can exist at once, so its sender check (per call,
  * against the frame's own URL) is a different shape than the chrome
- * view's single-webContents identity check. See ./newtab-ipc.ts. */
+ * view's single-webContents identity check. See ./newtab/newtab-ipc.ts. */
 export const NEWTAB_COMMAND_CHANNEL = 'orivon-newtab:command'
 
 /** Main -> a new-tab page: its picture changed, so it asks for it again. */
@@ -57,7 +57,7 @@ export const PORT_CHANNEL = 'orivon:port'
 export const SYNC_CONTROL_CHANNEL = 'orivon:control-sync'
 
 /** The Available networks popup's own WebContentsView -> main: the cards
- * and the switches (`./ipc/networks-ipc.ts`). A separate channel from
+ * and the switches (`./networks/networks-ipc.ts`). A separate channel from
  * COMMAND_CHANNEL: this is its own popup view, not the chrome view, so its
  * sender check is against ITS OWN webContents identity, never chrome's. */
 export const NETWORKS_COMMAND_CHANNEL = 'orivon-networks:command'
@@ -86,7 +86,7 @@ export const FORM_FILL_CHANNEL = 'orivon-forms:fill'
 
 /** The site-info popup's own WebContentsView -> main: the current site's
  * capability switches, its Web3 Score evidence, and its Cookies and site
- * data page (`./ipc/site-info-ipc.ts`). A separate channel from
+ * data page (`./permissions/site-info-ipc.ts`). A separate channel from
  * NETWORKS_COMMAND_CHANNEL -- two independent popup views, each its own
  * webContents identity, opened at different toolbar icons and never both
  * at once (`./permissions/popover-view.ts`). */

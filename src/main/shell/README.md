@@ -13,12 +13,18 @@ the `{ window, services }` pair a hook or an overlay handler receives.
 `TAB_SIGNALS` entry adds), `tab-navigation.ts`, `tab-open.ts` (every way a tab is created) and
 `tab-panes.ts` (which views show where) as its parts; `tab-view.ts`, `tab-partition.ts`, `app-session.ts` (which session an allowed app runs in),
 `app-tab-watch.ts`, `tab-signals.ts`, `tab-types.ts`, `tab-factory.ts`, `tab-lifecycle.ts` and
-`tab-parking.ts` are the per-tab view; `load-in-tab.ts` is the one test that opens an address in the tab's own view or in a view of the session it needs, shared by the address bar and a link followed inside a tab, and the step Back or Forward past the view's own list. `tab-outer-history.ts` (no `electron`) holds the pages of a tab's history that its view does not hold. `eth-gateway-redirect.ts` opens an ENS gateway address (`<name>.eth.limo`, `<name>.eth.link`) as the `.eth` name it stands for: the web-request handler, which shares the rule in `eth-gateway-rule.ts` (`gatewayRedirectFor`, `gatewayEntries`; no `electron`) with the tab hooks below. `tab-origin-liveness.ts` is `tab-view.ts`'s own per-origin
+`tab-parking.ts` are the per-tab view; `load-in-tab.ts` is the one test that opens an address in the tab's own view or in a view of the session it needs, shared by the address bar and a link followed inside a tab, and the step Back or Forward past the view's own list. `tab-outer-history.ts` (no `electron`) holds the pages of a tab's history that its view does not hold. The tab hooks open an ENS gateway address as the `.eth` name it stands for through [`../eth-gateway/`](../eth-gateway/)'s rule. `tab-origin-liveness.ts` is `tab-view.ts`'s own per-origin
 live-document counter. A local file's tab is always in a local-files session ([`../local-files/`](../local-files/)): `tab-partition.ts` routes it there, `tab-factory.ts`'s `localFile` makes it, and a tab that reached a file by history or a reload moves to the session it belongs in, on a 404 (`did-navigate`) or on the fence's -20 (`pre-partition.ts`'s `repartitionOnFileBlock`). `tab-order.ts` is where a tab sits in the strip, `tab-move.ts` moves one between windows keeping the
 same page (and is where a dragged tab's cross-window target -- which window's strip, and where in it -- is
 worked out from the tab centres `strip-centres.ts` reads off the target window's chrome page, shared by the actual move and by `tear-drag.ts`'s own mark), `tab-menu.ts` is its right-click
 menu (and `context-menu.ts` the menu a page gets: `page-menu-items.ts` is where the extension host adds its items, `context-menu-groups.ts` holds one function per group, `context-menu-text.ts` cleans what a page controls before it reaches a label, `paste-and-go.ts` is the address bar's clipboard submit), and `window-actions.ts` is what the chrome's buttons and menus ask of their window (`press-stamps.ts` stamps, with main's clock, the press on a popup's button so the click that follows is judged by it), and `chrome-actions.ts`
-(with `actions/`) is where a chrome module's own call to main lands.
+(with `actions/`) is where a chrome module's own call to main lands. `chrome-ipc.ts` is the chrome view's one command
+channel (`registerShellIpc`): tab and toolbar commands, and what a menu, a split or a tab drag ask of the window; its
+`act` carries a chrome module's own call to `chrome-actions.ts`. It registers on the chrome view's own `ipc`, so the
+handler goes with the view and each window has its own, and it verifies `event.senderFrame` before doing anything,
+because a webContents' handlers hear every frame in it: the chrome's top frame by identity, and a committed URL that
+is the chrome's own, since a `WebFrameMain` reference kept past a navigation Electron re-points elsewhere would
+otherwise still pass identity alone.
 `attach-view.ts` is the one way a view goes into a window. `tab-drag-actions.ts` is what the chrome's tab drag asks of its window; `tear-drag.ts` is the floating preview a tab shows once torn out of its strip, and the mark it leaves on
 whichever window's strip it is dragged over. Where a window cannot read the screen (a native Wayland session, `local-pointer.ts`) the browser's own drag and drop carries the tab instead: `native-tab-drag.ts` holds the drag in progress, `native-drag-plan.ts` is the pure rule for what a drop does, and `drop-catcher.ts` is the transparent view over a window's page while the drag lasts. Split view: `split-model.ts` is the arithmetic and the groups
 of joined tabs, `split-controller.ts` plans which views show where, `pane-host.ts` puts them on screen in
@@ -88,21 +94,23 @@ test-hook.ts` is the e2e-only record of what each was actually set to.
 `grants/origin-hash.ts`, `broker-contracts.ts` types);
 [`../../loader/electron/serve.ts`](../../loader/electron/serve.ts);
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts); and, inside `src/main/`,
-[`../browsing/`](../browsing/), [`../local-files/`](../local-files/) (`partition.ts`, `local-partition.ts`, `file-fuse.ts`: which session a local file's tab runs in), [`../extensions/extension-popup-host.ts`](../extensions/extension-popup-host.ts) (`window-panels.ts` adopts its panel), [`../ipc/`](../ipc/), [`../permissions/`](../permissions/),
+[`../browsing/`](../browsing/), [`../local-files/`](../local-files/) (`partition.ts`, `local-partition.ts`, `file-fuse.ts`: which session a local file's tab runs in), [`../extensions/extension-popup-host.ts`](../extensions/extension-popup-host.ts) (`window-panels.ts` adopts its panel), [`../eth-gateway/`](../eth-gateway/) (the gateway mapping's installer, and the address rule the tab hooks share), [`../permissions/`](../permissions/),
 [`../shortcuts/`](../shortcuts/) (the command table and the service the menu reads, and the command bus a window runs a chosen command through), [`../overlays/`](../overlays/) (the question panel is an overlay shown through the tab slots),
 [`../consent/grant-prompt-origin.ts`](../consent/grant-prompt-origin.ts) (the origin line every
 permission dialog shows), [`../sessions/`](../sessions/) (the two questions' types, and
-`permission-gate.ts`'s notification store; `web-request-owner.ts` and `handler-while-needed.ts`, for `eth-gateway-redirect.ts`),
+`permission-gate.ts`'s notification store, `web-request-owner.ts`),
 [`../dev/`](../dev/) (the developer-mode flag, the score-level override, the local resolvers),
 [`../verifier/`](../verifier/), the stores and services a window reads ([`../settings/`](../settings/),
 [`../history/`](../history/), [`../zoom/`](../zoom/), [`../devtools/`](../devtools/),
-[`../pages/`](../pages/), [`../launch/`](../launch/)), [`../os/`](../os/) (the launcher menu and the default-browser ask are installers and a window hook the shell runs), [`../self-update/`](../self-update/) (`shell-services.ts` builds the one update notice with `createBrowserUpdate`, and `shell-installers.ts` runs `installUpdateNotice`), [`../startup/`](../startup/) (the restore bar a window's hook offers, and the start-up plan the first window follows), [`../diagnostics/diagnostics-runner.ts`](../diagnostics/diagnostics-runner.ts) (`noteWindowSystemEnd`, which a window ended with no close calls so the next start words that end), plus the top-level `channels.ts` and `registry.ts`.
+[`../pages/`](../pages/), [`../launch/`](../launch/)), [`../os/`](../os/) (the launcher menu and the default-browser ask are installers and a window hook the shell runs), [`../self-update/`](../self-update/) (`shell-services.ts` builds the one update notice with `createBrowserUpdate`, and `shell-installers.ts` runs `installUpdateNotice`), [`../session-restore/`](../session-restore/) (the restore bar a window's hook offers, and the start-up plan the first window follows), [`../startup/`](../startup/) (the gate on web pages and the marks of a start), [`../diagnostics/diagnostics-runner.ts`](../diagnostics/diagnostics-runner.ts) (`noteWindowSystemEnd`, which a window ended with no close calls so the next start words that end), plus the top-level `channels.ts` and `registry.ts`.
 
 **What it must never import.** [`../../renderer/`](../../renderer/) code (the repo-wide rule).
 Locally: [`tab-view.ts`](tab-view.ts), [`tab-types.ts`](tab-types.ts) and
 [`tab-parking.ts`](tab-parking.ts), [`tab-partition.ts`](tab-partition.ts) and
 [`tab-signals.ts`](tab-signals.ts) must never import [`tabs.ts`](tabs.ts): they are the per-tab view,
-with no `TabManager` state to depend on.
+with no `TabManager` state to depend on. [`chrome-ipc.ts`](chrome-ipc.ts) imports nothing of
+[`../../broker/`](../../broker/): every capability decision it carries arrives already resolved through
+`TabManager`, `SiteInfoController` or `BookmarkStore`.
 
 **Durable or tied to Electron.** Tied to Electron throughout: every file here exists to drive
 `BaseWindow`, `WebContentsView` or `dialog`.
@@ -323,51 +331,3 @@ document starts out visible. The page's preload turns it into `document.visibili
 ([`../../preload/page-visibility.ts`](../../preload/page-visibility.ts)); the decision is in the
 [decision log](../../../docs/decisions/decision-log.md). Limits: subframes are not told, and Chromium's
 own throttling is not what slows a hidden page, only the page backing off when it reads `hidden`.
-
-**[`eth-gateway-redirect.ts`](eth-gateway-redirect.ts): a gateway address opens as the `.eth` name from the first load, through four hooks and two handlers, and so does what a page loads from one, except a frame.**
-Setting `web3.ethGatewayRedirect` is on by default and applies at once; each hook asks `gatewayRedirectFor`, which answers
-only while the setting is on and the verifier can load the name (`verifierServesName`), so with the light client off or unable
-to start every gateway address opens as it is, except a developer-mode name or a test-build fixture, which the verifier serves without it. The hooks map the address before the load, so the tab's session, the fragment and the address
-bar are those of the name from the start: `resolveTarget` in `tab-navigation.ts` (typed text, the dashboard box, paste-and-go, bookmarks,
-Home), `TabFactory.content()` and `trusted()` (every new tab: middle clicks, links from other programs, startup pages, an
-extension's `tabs.create`), `loadServedAddresses` in `served-address.ts` (a link followed inside a tab in an app's own session, which has no web-request owner, or inside a tab that must move to the name's session or app-tab
-flag: `gatewayLinkTarget` in `load-in-tab.ts` answers only then,
-and the link loads through the address bar's own session test), and
-`windowOpenHandler` (a `target=_blank` link or `window.open` becomes a new tab or window, never a popup that loads the gateway in its
-opener's session). The handler at order 5 on the default session's web-request owner, before HTTPS-only and extensions, catches what
-the hooks leave to it: a link followed inside an ordinary tab (so a `location.replace`, a form's POST body and the referrer are kept), a server redirect to a gateway address (from a tab, or from a popup that keeps its opener), and back and
-forward or a reload of a gateway entry saved while the setting was off. The same handler maps what a page loads from a gateway
-address (a script, stylesheet, image, font, media file, `fetch` or XHR, or anything else that is not a frame, an
-`<object>` or `<embed>`, a WebSocket, a ping or a report) through the same rule, since no hook sees a request a page makes; its filter names no
-`types`, because the list Electron takes has no `other`, and `mapsResourceType` (`eth-gateway-embedded.ts`, pure) is the
-test. A gateway answers every request with CORS headers (any origin, `GET, HEAD, OPTIONS, POST`) and the verifier sends
-none, so a second handler, on `onHeadersReceived`, gives those five headers to the answer of a request the first one
-moved and to no other `.eth` response: `MappedRequests` holds the ids of the moved requests (at most 1024; an id is dropped
-at its final answer). Chromium keeps a request's id through the redirect and accepts the redirect hop, so a `fetch` of a
-gateway address from a page of another origin reads the `.eth` content, as it read the gateway's
-(`test/web3/e2e-eth-gateway-embedded.test.ts`). A restored tab and the copy of a sleeping tab map their
-saved entries through `gatewayEntries` before the list is restored, since the view was built for the `.eth` name and can sit in a
-session with no web-request owner. A fragment survives a server redirect (measured by
-`test/web3/e2e-eth-gateway-redirect.test.ts`).
-With the setting on a gateway address never commits, so the address bar and history show `ipfs://<name>.eth/...`; the omnibox's
-"go to" row still shows the typed address. A link inside a tab that must move is loaded from `will-navigate`, which drops a
-form's POST body and the referrer and makes a `location.replace` a new history entry, as for an `ipfs:` link. Limits: an
-extension never sees the gateway address a person navigates to, since the redirect runs before extensions' request handlers and
-the hooks map the address before any request exists, so a block an extension holds for an `eth.limo` host does not fire;
-a `window.open` to a gateway address returns `null` and the new
-tab has no opener, so a page that checks the handle or talks to the page it opened by `postMessage` does not work (an adopted
-popup whose first address is the gateway itself never commits the redirect); the copy of a live tab keeps the gateway entries it
-carried; a server redirect to a gateway address inside a cache-served app's own partition is not caught, since that
-partition has no web-request owner; a name whose content Orivon
-cannot load (Swarm, Arweave, not yet synced, unreachable) shows an error page, and turning the setting off is the way out;
-data a site keeps under its gateway origin stays there and is not seen at the `.eth` name. Limits of what a page loads:
-a frame (an iframe, or an `<object>` or `<embed>` holding a page) keeps loading through the gateway, unmapped, because a `.eth`
-name sends `frame-ancestors 'self'` (`d-0190`) and a mapped frame would load nothing; a cross-origin request that needs a preflight (a header, content type or method outside
-the simple ones) fails, because the preflight goes to the verifier, which answers `GET` and `HEAD` only; a page whose
-`Content-Security-Policy` allows the gateway host and not the `.eth` one has the mapped request blocked, since Chromium
-checks the policy again at the redirect; a cache-served app's own partition has no web-request owner, so what its pages
-load from a gateway address is not mapped, as a navigation there is not caught either; and the first requests to a `.eth`
-name that no tab has opened yet can fail (seen in the end-to-end run, with the mapping and with a direct `.eth` address). In this build Chromium's Local Network
-Access does not stop a page on a public address from reaching the verifier on loopback, so mapped content loads in
-ordinary web pages (measured with the page's origin marked public and the check enabled); a Chromium that enforces it
-would gate those requests as it gates any reach to loopback.
