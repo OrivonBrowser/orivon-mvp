@@ -29,10 +29,9 @@
 //
 // 3. ANYTHING NODE EXPOSES SYNCHRONOUSLY IS RESOLVED BEFORE THE ACQUISITION
 //    PROMISE SETTLES, and handed over as a plain, already-populated value.
-//    Never a cache that starts empty and fills in from a later event. This is
-//    the fix for the problem the week-0 spike's dgram shim had to work around
-//    (docs/planning/spike-verdict.md), where `address()` was backed by a cache
-//    the 'listening' event filled.
+//    Never a cache that starts empty and fills in from a later event. The
+//    week-0 spike's dgram shim had to work around an `address()` backed by a
+//    cache the 'listening' event filled (docs/planning/spike-verdict.md).
 //
 // 4. EVERYTHING IS ASYNC. Node constructs sockets synchronously; across an IPC
 //    boundary nothing can be. There is no 'connect' event and no observable
@@ -101,12 +100,11 @@ export interface TcpSocket extends Handle {
 }
 
 /**
- * The peer's certificate as a secure connection's handshake received it (the
- * server's, or the client's on a connection a listener accepted): plain data,
- * captured once when the handshake completed (rule 3 above). The field names
- * and formats are Node's own `tlsSocket.getPeerCertificate()` ones, so a
- * ported app's pinning or identity-checking code reads them unchanged. Public
- * data the peer sent; no key material is ever here.
+ * The peer's certificate as a secure connection's handshake received it (the server's, or the client's on
+ * a connection a listener accepted): plain data, captured once when the handshake completed (rule 3
+ * above). The field names and formats are Node's own `tlsSocket.getPeerCertificate()` ones, so a ported
+ * app's pinning or identity-checking code reads them unchanged. Public data the peer sent; no key
+ * material is ever here.
  */
 export interface PeerCertificate {
   /** Distinguished-name fields (`CN`, `O`, `OU`, ...). A field the certificate repeats is an array. */

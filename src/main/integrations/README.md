@@ -223,10 +223,6 @@ the page writes no new store and a removal takes it with the record. The choices
 and are on, the integration's own left out; the first is always 'the browser's choice', which stores nothing, so a later change
 to the order of providers still reaches it. A change made in a private window lasts until that window closes and is never written.
 
-**The badge is read from one predicate.** The page says 'Verified implementation' only when `isVerifiedImplementation` accepts
-the record the install left (every vector that ran passed and at least one expected a value); a run that passed only refusals
-shows its count without the badge, and a record without a run says 'Not checked'.
-
 **A row that mirrors something else is read through, never written.** The tunnel is chosen in Settings
 (`network.route.kind`), and that stays its one writer. The row of uBlock Origin is the extension's: its switch on the Integrations page is made
 on the extension itself (`integrations-domain.ts`, through `builtInExtensionIdOf`), the row follows the extension's events, and turning it
