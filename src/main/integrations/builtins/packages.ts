@@ -18,7 +18,7 @@ export interface BuiltinPackage {
   readonly title: string
   /** What the card says in one line; none for a package of one row, whose own page says what it does. */
   readonly summary?: string
-  /** The origin the package's rows that are only a declaration are served as (`NewBuiltIn.hosted`), under the name the browser reserves for its own integrations. */
+  /** The origin the package's rows that are only a declaration are served as (`NewBuiltIn.hosted`) and its own files are said to come from, under the name the browser reserves for its own integrations: what the rows of an extension it carries are filed under (`IntegrationEntry.carrier`). */
   readonly origin?: string
   /** The id of the bundled mark the card shows (`marks.ts`); absent for a package whose row names none. */
   readonly mark?: string
@@ -30,8 +30,6 @@ export interface BuiltinPackage {
   readonly protocols?: readonly string[]
   /** The package has a page of its own, at `orivon://integrations/GUI/<name>`. */
   readonly gui?: true
-  /** The origin the package's own files are said to come from, a name under the reserved one: what the rows of an extension it carries are filed under (`IntegrationEntry.carrier`). */
-  readonly origin?: string
   /**
    * The browser extensions the package carries in its own files, each as a site's manifest declares one. The package stands and offers Add for each while the browser holds none; the extension added
    * from one is a row of the Extension type like any a site carries, filed under this package by `origin`.
