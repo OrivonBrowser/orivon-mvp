@@ -488,7 +488,8 @@ what each one enforces.
 `check:floating-promises` · `check:test-paths` · `check:impact-map` · `check:app-behaviours` · `check:contracts-surface` (the last two: section App behaviours)
 
 `check:size` also fails a `src/**/README.md` a change makes larger than 12 KB or grows while over it, against the base
-it is given (`--base <ref>`, or `CHECK_SIZE_BASE`; CI gives a pull request's base, and with none it warns): rationale goes in `DESIGN.md`.
+it is given (`--base <ref>`, or `CHECK_SIZE_BASE`; CI gives a pull request's base) and otherwise against the merge base
+with `origin/main`; where that ref is missing it only warns. Rationale goes in `DESIGN.md`.
 
 Every one is an exported pure function over a root directory, unit tested against temp fixtures
 (`scripts/guards/tests/`), with a CLI block
