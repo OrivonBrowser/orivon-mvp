@@ -6,7 +6,7 @@
 // model writes it, and Stop ends that request at the model. Its conversations are listed in the panel, survive a restart, are counted in the
 // report (never their words) and go with "Delete its data" on its Integrations page, leaving what the person allowed in place.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'

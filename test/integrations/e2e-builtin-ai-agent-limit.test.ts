@@ -3,7 +3,7 @@
 // day's use; the entry in Integrations shows the day's use with "(no limit)" and an empty box; a number set there caps the agent at once, a cleared box
 // takes the cap off again, and the report states no limit beside the use.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-limit.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-limit.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { runPhase } from '../support/e2e-helpers.js'

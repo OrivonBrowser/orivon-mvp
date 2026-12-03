@@ -130,6 +130,6 @@ slippage a swap allows is not in the calldata and is not claimed: it is the inpu
 
 **The vectors are frozen and say where each came from.** A row that names a specification, documentation page or test file
 holds the value published there. A row that names viem was computed once by viem and is recomputed by
-[`scripts/vectors/eth-vectors.mjs`](../../../scripts/vectors/eth-vectors.mjs), which imports nothing but `node:*` and the
+[`scripts/guards/vectors/eth-vectors.mjs`](../../../scripts/guards/vectors/eth-vectors.mjs), which imports nothing but `node:*` and the
 Keccak of its folder. `conformance.ts` signs the module's vectors with the key of the Keccak-256 of the text "cow", which the
 libraries publish for this purpose, and answers the chain and nothing else; a Crypto that needs more fails its vector.

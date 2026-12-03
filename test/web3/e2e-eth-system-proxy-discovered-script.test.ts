@@ -4,7 +4,7 @@
 // script goes to one proxy for every host, so the copy agrees with Chromium's own answer. `--host-resolver-rules` serves `wpad` and
 // `wpad.<domain>` from a server of the test's own, since a test cannot hold port 80 or the network's DNS, and `LOCALDOMAIN` names the domain.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-discovered-script.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-discovered-script.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

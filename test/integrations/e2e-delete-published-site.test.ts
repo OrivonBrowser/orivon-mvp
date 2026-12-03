@@ -3,7 +3,7 @@
 // it. Ticked, the second press stops the peer finding what the site announced and deletes its keys; unticked, it stops the announce and leaves
 // the keys; with the node unable to say (its keys locked), it keeps the keys and says the entry was not done.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-delete-published-site.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-delete-published-site.test.ts
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'

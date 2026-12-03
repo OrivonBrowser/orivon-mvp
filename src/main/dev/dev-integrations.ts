@@ -1,7 +1,7 @@
 // Lets an end-to-end spec describe the built-ins a build ships, install a row, mark rows as turned off by Orivon, and read the registry
 // back, from Node code already in the process (Playwright's `evaluate()`). A spec needs a controlled set of built-ins to
 // prove what the Integrations page does with them; the ones a build ships are the browser's own. Never wired to a page, an IPC channel or a preload, and compiled
-// out of an ordinary build: the same flag and reasoning as ./dev-grant.ts. scripts/check-dev-grant-absent.mjs looks for
+// out of an ordinary build: the same flag and reasoning as ./dev-grant.ts. scripts/guards/dev-grant-absent.mjs looks for
 // `__orivonDevIntegrations`.
 import type { IntegrationWidget } from '../../contracts/index.js'
 import { addWidget, setState } from '../../integrations/registry-edit.js'

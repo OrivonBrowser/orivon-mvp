@@ -7,7 +7,7 @@
 // browser sees as input, and a script's click is not. The provider is a plain static server, as a static build of
 // web3-score-manager is, so nothing leaves the machine.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-orivon-mark.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-orivon-mark.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

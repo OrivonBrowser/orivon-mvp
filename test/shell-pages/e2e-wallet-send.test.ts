@@ -5,7 +5,7 @@
 // Your wallet with the same account, and Cancel ends it with nothing signed. A private window draws one notice and main answers no send request. The report counts the lookups by how they
 // ended and holds neither a name nor an account.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-send.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-wallet-send.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'

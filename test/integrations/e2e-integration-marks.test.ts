@@ -6,7 +6,7 @@
 // The lists that are not the generic one wear it too: the rows of the Loading table, the cards of the Extensions type and the
 // cards of the Health view. A row whose first provider has yet to answer keeps the red "!" of a warning a later provider gave.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-marks.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-marks.test.ts
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

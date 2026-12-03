@@ -2,7 +2,7 @@
 // engine and network node of a new profile (Gnosis Chain's light client among them), the load order of Loading with the stand-ins
 // of its record types, the list of search engines of Settings, and the uBlock Origin card of the Extensions list.
 // RUN THIS WITH:
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-built-in-marks.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-built-in-marks.test.ts
 import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'

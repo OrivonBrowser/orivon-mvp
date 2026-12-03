@@ -89,7 +89,7 @@ for (const scheme of SCHEMES) {
 /** The person's switch on the Ethereum network standard, through the developer hook that edits its row as the switch does. */
 async function switchEthereumNetworkOff (app: ElectronApplication): Promise<void> {
   const done = await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean } }).__orivonDevIntegrations?.switchOff('builtin:std-ETH_NET_0_1', 'standard') ?? null)
-  if (done !== true) throw new Error('the Ethereum network standard could not be switched off: run this against the e2e build (node scripts/build-e2e.mjs)')
+  if (done !== true) throw new Error('the Ethereum network standard could not be switched off: run this against the e2e build (node scripts/build/build-e2e.mjs)')
 }
 
 for (const scheme of SCHEMES) {

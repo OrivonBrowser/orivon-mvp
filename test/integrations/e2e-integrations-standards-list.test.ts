@@ -3,7 +3,7 @@
 // cards; "Turn all on"; the PATH strip, which reads the first code that is off; and the way from a row to the standard's own page and to
 // its package's Info page.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-standards-list.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integrations-standards-list.test.ts
 import type { Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../src/standards/official/index.js'

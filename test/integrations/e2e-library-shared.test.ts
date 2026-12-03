@@ -3,7 +3,7 @@
 // are served from a fixture IPFS gateway as `https://<cid>.ipfs.orivon`, installed through the first-visit question, and
 // visited a second time once pinned, because only a pinned site is served from its pin (where the library route lives).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-library-shared.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-library-shared.test.ts
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

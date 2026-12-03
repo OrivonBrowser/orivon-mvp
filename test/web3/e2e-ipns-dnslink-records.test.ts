@@ -5,7 +5,7 @@
 // change nothing about the load. Driven through the test seam: a gateway fixture for the blocks and a DNS-over-HTTPS responder
 // (dnslink-doh-support.ts) for the TXT answers, so nothing leaves the machine.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-ipns-dnslink-records.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-ipns-dnslink-records.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { randomBytes } from 'node:crypto'

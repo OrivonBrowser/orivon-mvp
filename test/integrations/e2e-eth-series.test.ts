@@ -4,7 +4,7 @@
 // goes on when its tab closes, and what the person's own grant does to it: "Only this time" ends with the site's last page without stopping a series, and a permission
 // the person removes with the page open stops it at the next step. The Account holds the published BIP-39 test phrase.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-series.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-series.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'

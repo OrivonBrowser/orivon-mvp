@@ -9,7 +9,7 @@
 //     and with the row switched off a page it served says that no integration serves web3:// addresses, until it is switched on again.
 // The same walk on the contracts' Solidity in a real node is e2e-web3-protocol-anvil.test.ts, which is opt-in.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'

@@ -2,7 +2,7 @@
 // `0x` and the bytes of an EIP-1577 contenthash, with no decoder of its own. A name under its namespace opens from the content those bytes name, and
 // a `contentHash` that is not such bytes (an empty `0x`, an `ipfs://` text) is no record, so the name does not open from it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-names-contenthash.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-names-contenthash.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { bytesToHex } from 'viem'
 import type { ElectronApplication } from 'playwright'

@@ -47,9 +47,9 @@ rows and bip32JP's Japanese rows, whose phrases and passphrases change under NFK
 BIP-86 for "abandon ... about", NIP-06, BIP-340 rows 0 to 3, the RFC 6979 rows for secp256k1 that Trezor, CoreBitcoin and btcd
 share, and the Hardhat default accounts. Each row names its source and none was computed. Never replace a value with what the code
 printed: a failing row means the code is wrong. [`tests/key-vectors.test.ts`](tests/key-vectors.test.ts) runs the wallet code over
-every row; [`scripts/vectors/key-vectors.mjs`](../../../scripts/vectors/key-vectors.mjs) recomputes every row with `node:crypto`
+every row; [`scripts/guards/vectors/key-vectors.mjs`](../../../scripts/guards/vectors/key-vectors.mjs) recomputes every row with `node:crypto`
 and BigInt, transcribed from the specifications, and `npm run check:vectors` runs it with a floor of rows that is never lowered.
 
 **One curve copy.** `viem`, `ox`, `@scure/bip32` and `@scure/btc-signer` resolve the root `@noble/curves` 1.9.1 and the root
 `@noble/hashes` 1.8.0. `@libp2p/crypto` (for IPNS) and `app-builder-lib` nest the 2.x majors under themselves and are not reached
-from here. [`scripts/tests/noble-copies.test.ts`](../../../scripts/tests/noble-copies.test.ts) fails on a second path or version.
+from here. [`scripts/guards/tests/noble-copies.test.ts`](../../../scripts/guards/tests/noble-copies.test.ts) fails on a second path or version.

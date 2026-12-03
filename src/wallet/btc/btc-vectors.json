@@ -1,5 +1,5 @@
 {
-  "description": "Published values only, copied from the sources each row names; none was computed by this code. scripts/vectors/btc-vectors.mjs recomputes every row with node:crypto and BigInt alone.",
+  "description": "Published values only, copied from the sources each row names; none was computed by this code. scripts/guards/vectors/btc-vectors.mjs recomputes every row with node:crypto and BigInt alone.",
   "addresses": [
     {
       "source": "BIP-84 test vectors: first receiving address",

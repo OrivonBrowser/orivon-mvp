@@ -1,4 +1,4 @@
-// The module the build of the agent's bundle writes for the build worker (scripts/agent-build-data.ts): the bundler's WebAssembly module and the files of the curated set.
+// The module the build of the agent's bundle writes for the build worker (scripts/build/bundles/agent-build-data.ts): the bundler's WebAssembly module and the files of the curated set.
 declare module 'virtual:orivon-agent-build-data' {
   /** The bundler's module, gzipped, as base64. */
   export const ESBUILD_WASM_GZ_BASE64: string

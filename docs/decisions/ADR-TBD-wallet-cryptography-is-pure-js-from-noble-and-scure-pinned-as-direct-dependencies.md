@@ -34,8 +34,8 @@ already resolves (`@noble/curves` 1.9.1, `@noble/hashes` 1.8.0, `@noble/ciphers`
 Two checks keep the layer true. `src/wallet/keys/key-vectors.json` holds only published values (BIP-39 from Trezor's and
 bip32JP's files, BIP-32 test vectors 1 to 4, BIP-84 and BIP-86 for the "abandon ... about" phrase, NIP-06, BIP-340
 vectors 0 to 3, RFC 6979 vectors for secp256k1, and the Hardhat default accounts). The wallet code reproduces every row,
-and `scripts/vectors/key-vectors.mjs` reproduces every row again with `node:crypto` and BigInt alone, from the
-specifications. `npm run check:vectors` runs every `scripts/vectors/*-vectors.mjs`, keeps an append-only list of the
+and `scripts/guards/vectors/key-vectors.mjs` reproduces every row again with `node:crypto` and BigInt alone, from the
+specifications. `npm run check:vectors` runs every `scripts/guards/vectors/*-vectors.mjs`, keeps an append-only list of the
 modules that must exist with a floor of rows for each, and refuses a module that imports anything but `node:*` and its
 own folder. And one copy of `@noble/curves` serves every wallet import: a test resolves it from the root, `viem`, `ox`,
 `@scure/bip32` and `@scure/btc-signer` and fails on a second path or version.
@@ -79,7 +79,7 @@ code catches a derivation that is wrong in the same way in the wallet and in its
   key from the rest of the browser.
 - A newer `viem` that resolves other versions needs the pins moved together, the vectors re-run, and the resolution test
   edited in the same commit.
-- Every later vector module (addresses, transactions, events) is a file of `scripts/vectors/` with a row in the required
+- Every later vector module (addresses, transactions, events) is a file of `scripts/guards/vectors/` with a row in the required
   list, and is checked the same way.
 
 ## Reversibility

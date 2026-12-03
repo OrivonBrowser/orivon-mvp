@@ -139,7 +139,7 @@ for (const scheme of SCHEMES) {
 function startInstall (app: ElectronApplication, fixture: string): Promise<{ installed: boolean }> {
   return app.evaluate(async (_electron, dir: string) => {
     const hook = (globalThis as unknown as { __orivonDevExtensionsInstall?: { installFromFolder: (dir: string) => Promise<{ installed: boolean }> } }).__orivonDevExtensionsInstall
-    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build-e2e.mjs')
+    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build/build-e2e.mjs')
     return await hook.installFromFolder(dir)
   }, join(FIXTURES_DIR, fixture))
 }

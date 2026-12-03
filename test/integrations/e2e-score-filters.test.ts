@@ -5,9 +5,9 @@
 // and each provider's switch "Use its block list" on its row under Scores in Integrations takes that provider's list out of the
 // union and puts it back. The providers are installed integrations of the registry, served over TLS from loopback (Chromium is told
 // to trust the key); the hosts the pages name all resolve to this computer, and the tunnel profile reaches them through a SOCKS5
-// fixture. It needs the fetched uBlock Origin (`node scripts/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
+// fixture. It needs the fetched uBlock Origin (`node scripts/build/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-score-filters.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-score-filters.test.ts
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:https'
 import type { Server } from 'node:https'

@@ -7,17 +7,17 @@
  * rule for one domain is a rule the next network's domain would need again, and what a carrier resolves is the
  * carrier's business, not the browser's.
  *
- * The labels are in scripts/check-no-domain-rules.labels.json, so the data names them and this code does not. A label is
+ * The labels are in scripts/guards/no-domain-rules.labels.json, so the data names them and this code does not. A label is
  * matched case-insensitively anywhere in a line (an identifier such as `isXHost` is the same rule spelled in code),
  * so a label that is also a fragment of common words does not belong there. A file that has to carry one for its own
  * format is in ALLOWED_FILES with the reason.
  *
  * SCOPE: git-tracked text files under src/ and test/, every line, comments included. Regex over lines, not an AST
- * (scripts/README.md limits a guard to `node:*` builtins). A file with a NUL byte is binary and skipped.
+ * (scripts/guards/README.md limits a guard to `node:*` builtins). A file with a NUL byte is binary and skipped.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isInvokedDirectly, trackedFiles } from './cli.mjs'
+import { isInvokedDirectly, trackedFiles } from '../lib/cli.mjs'
 
 /** The files that may name a label, each with why. */
 export const ALLOWED_FILES = new Map([
@@ -32,7 +32,7 @@ export const SCANNED_DIRECTORIES = ['src/', 'test/']
  * @param {string | URL} [path] The data file, by default the one beside this script.
  * @returns {string[]}
  */
-export function loadLabels (path = new URL('./check-no-domain-rules.labels.json', import.meta.url)) {
+export function loadLabels (path = new URL('./no-domain-rules.labels.json', import.meta.url)) {
   const labels = JSON.parse(readFileSync(path, 'utf8')).labels
   if (!Array.isArray(labels) || labels.length === 0 || labels.some((label) => typeof label !== 'string' || !/^[a-z0-9-]+$/.test(label))) {
     throw new Error(`${String(path)}: "labels" must be a non-empty list of lowercase labels`)
@@ -90,7 +90,7 @@ if (isInvokedDirectly(import.meta.url)) {
         '\nA proxy or a tunnel integration is found to resolve such a domain (src/protocols/found-domains.ts), and a' +
         '\nname under it is looked up by that carrier alone: no rule, list, sentence, keyword or fixture of the core names' +
         '\nit. Use the found-domain rule, or a neutral test label such as `.tunnelled`. The labels are in' +
-        '\nscripts/check-no-domain-rules.labels.json; a file whose own format needs one goes in ALLOWED_FILES with its reason.\n'
+        '\nscripts/guards/no-domain-rules.labels.json; a file whose own format needs one goes in ALLOWED_FILES with its reason.\n'
       )
     }
     if (result.unreadable.length > 0) {
@@ -100,5 +100,5 @@ if (isInvokedDirectly(import.meta.url)) {
     }
     process.exit(1)
   }
-  console.log(`No label of scripts/check-no-domain-rules.labels.json is named in src/ or test/ outside ${ALLOWED_FILES.size} allowed file${ALLOWED_FILES.size === 1 ? '' : 's'}.`)
+  console.log(`No label of scripts/guards/no-domain-rules.labels.json is named in src/ or test/ outside ${ALLOWED_FILES.size} allowed file${ALLOWED_FILES.size === 1 ? '' : 's'}.`)
 }

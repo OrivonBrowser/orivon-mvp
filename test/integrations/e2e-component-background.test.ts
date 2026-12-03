@@ -3,7 +3,7 @@
 // component has nothing to run in), and calls are still answered by the first. The logic component exports no background run, so
 // the second instance is started, found to have nothing to run, and left stopped: no ending is counted and the integration is well.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-background.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-component-background.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'

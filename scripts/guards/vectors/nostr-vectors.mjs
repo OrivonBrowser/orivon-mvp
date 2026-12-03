@@ -3,7 +3,7 @@
 //
 // A VERIFIER, NOT A GENERATOR: no mode writes a table. The NIP-44 file is the one the standard publishes, byte for
 // byte, pinned by the checksum the standard prints. The wallet code (noble and scure) is checked against the same
-// rows by its own test; agreement of two stacks is the point. check-vectors.mjs refuses this file, and every file it
+// rows by its own test; agreement of two stacks is the point. vectors.mjs refuses this file, and every file it
 // imports, if one imports anything but node:* and a file of this folder.
 //
 // Everything here is transcribed from the specifications (NIP-01, NIP-06, NIP-19, NIP-44, BIP-173, BIP-340), never
@@ -12,8 +12,8 @@
 import { createCipheriv, createECDH, createHash, createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-const TABLE = new URL('../../src/wallet/nostr/nostr-vectors.json', import.meta.url)
-const NIP44 = new URL('../../src/wallet/nostr/nip44.vectors.json', import.meta.url)
+const TABLE = new URL('../../../src/wallet/nostr/nostr-vectors.json', import.meta.url)
+const NIP44 = new URL('../../../src/wallet/nostr/nip44.vectors.json', import.meta.url)
 const NIP44_SHA256 = '269ed0f69e4c192512cc779e78c555090cebc7c785b609e338a62afc3ce25040'
 
 /** Rows each part must keep. Raise them when rows are added; never lower them. */

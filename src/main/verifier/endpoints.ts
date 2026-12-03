@@ -29,7 +29,7 @@ export const DEFAULT_ENDPOINTS = {
  * not used here. The checkpoint is the newest of the one the release ships (`sepolia-checkpoint.json`, `hoodi-checkpoint.json`) and one agreed by
  * `checkpointBeaconApis` when the host starts (testnet-config.ts), the shipped one standing when they cannot be asked: a test network's consensus
  * server bootstraps only a checkpoint finalized minutes ago, so the shipped one is the fallback and the age bound. Sepolia's beacon server is
- * Lodestar's because publicnode serves no light-client data for it. `checkpointBeaconApis` are the two that scripts/refresh-eth-checkpoint.mjs
+ * Lodestar's because publicnode serves no light-client data for it. `checkpointBeaconApis` are the two that scripts/data/refresh-eth-checkpoint.mjs
  * asks for each, and `genesisSeconds` the time of the network's first slot (`chain-params.ts` holds it; a test keeps the script's values and these the same).
  */
 export const TESTNET_ENDPOINTS = {

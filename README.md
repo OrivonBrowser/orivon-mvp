@@ -293,7 +293,7 @@ has the details.
 The install also downloads the files of the local nodes and light clients from IPFS gateways, each
 checked against its pinned hash. When no gateway gives a build, the launch does not wait for it: one line
 names the node and how to provide its files by hand, the node stays off, and the next launches skip it for
-six hours (`node scripts/fetch-local-nodes.mjs --retry` asks again at once).
+six hours (`node scripts/build/fetch-local-nodes.mjs --retry` asks again at once).
 
 ## Roadmap
 

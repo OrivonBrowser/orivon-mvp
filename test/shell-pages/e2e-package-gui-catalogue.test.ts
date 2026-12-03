@@ -2,7 +2,7 @@
 // of its site, so nothing is added before the person says so. An entry at a content address cannot be added and says so. A catalogue's word is a claim: a site that calls its package otherwise than the catalogue
 // does is installed under its own name, and the page says so in one line. A package that the install brought under the name asked for is then the package the page shows.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-package-gui-catalogue.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-package-gui-catalogue.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { rowIds } from '../integrations/install-seam-support.js'

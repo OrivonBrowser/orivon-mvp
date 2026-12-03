@@ -3,8 +3,8 @@
  * mark label is read against (`src/protocols/resolution/confusables.ts`). Not a guard: a developer step, run when Unicode publishes a new
  * version.
  *
- *   node scripts/gen-confusables.mjs <path to confusables.txt>          writes the JSON
- *   node scripts/gen-confusables.mjs --check <path to confusables.txt>  exits 1 when the JSON in the tree differs
+ *   node scripts/data/gen-confusables.mjs <path to confusables.txt>          writes the JSON
+ *   node scripts/data/gen-confusables.mjs --check <path to confusables.txt>  exits 1 when the JSON in the tree differs
  *
  * The file is fetched by hand from https://www.unicode.org/Public/security/latest/confusables.txt, so a build never
  * reaches the network. Plain Node, no dependencies (Rule 8).
@@ -12,12 +12,12 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isInvokedDirectly } from './cli.mjs'
+import { isInvokedDirectly } from '../lib/cli.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
-export const OUTPUT = join(here, '..', 'src', 'protocols', 'resolution', 'confusables.json')
+export const OUTPUT = join(here, '..', '..', 'src', 'protocols', 'resolution', 'confusables.json')
 
-export const NOTICE = join(here, '..', 'src', 'protocols', 'resolution', 'confusables.LICENSE.txt')
+export const NOTICE = join(here, '..', '..', 'src', 'protocols', 'resolution', 'confusables.LICENSE.txt')
 
 const SOURCE = 'https://www.unicode.org/Public/security/latest/confusables.txt'
 const LICENCE = 'Unicode License v3, https://www.unicode.org/license.txt'
@@ -57,7 +57,7 @@ if (isInvokedDirectly(import.meta.url)) {
   const check = process.argv[2] === '--check'
   const input = process.argv[check ? 3 : 2]
   if (input === undefined) {
-    console.error('usage: node scripts/gen-confusables.mjs [--check] <path to confusables.txt>')
+    console.error('usage: node scripts/data/gen-confusables.mjs [--check] <path to confusables.txt>')
     process.exit(2)
   }
   if (!existsSync(NOTICE)) {

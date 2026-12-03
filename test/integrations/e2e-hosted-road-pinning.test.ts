@@ -8,7 +8,7 @@
 // lookup has its answer thrown away and nothing is kept; a service that is let through is kept as ever; a service on this computer is kept as ever and is never counted;
 // and the report counts the refusals by road and reason, never by name or address.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-hosted-road-pinning.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-hosted-road-pinning.test.ts
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

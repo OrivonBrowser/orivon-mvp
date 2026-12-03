@@ -118,7 +118,7 @@ a site registered, tells it to run until it has parsed its script, and lets go. 
 `workerWatchNotes(app)` says what it did, for a spec that prints what a start did. `web3/e2e-eth-installed-worker-start.test.ts` and
 `web3/e2e-eth-app-update-worker.test.ts` ask on every driven launch they make. `support/undriven-shell.ts` starts the shell with no
 driver at all (the address on the command line, the main process's own inspector for reads), for a spec that must know what the
-browser does by itself; like a driven launch it is refused on a Linux desktop outside `scripts/run-headless.mjs`.
+browser does by itself; like a driven launch it is refused on a Linux desktop outside `scripts/run/run-headless.mjs`.
 `web3/e2e-eth-installed-worker-start.test.ts` starts an installed site both ways and counts the starts that show it.
 
 ## Failure evidence and visual QA

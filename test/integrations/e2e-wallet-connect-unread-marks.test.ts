@@ -5,7 +5,7 @@
 // asked too, and a switch-off the person makes for a site while the file keeps an item for it is written beside the item. A Clear data of site settings over a file that cannot be read at all is told in Settings as written down. The score provider is a loopback server; the page is a loopback origin in
 // developer mode; the Account holds the published BIP-39 test phrase.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-connect-unread-marks.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-connect-unread-marks.test.ts
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Server } from 'node:http'

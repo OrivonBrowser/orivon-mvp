@@ -2,7 +2,7 @@
 // runs there and nowhere else, the loaded manifest is the cut-down copy, the choice survives a relaunch, and
 // "All sites" brings the wide access back. Two names stand for two sites, both served by one fixture server.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-site-access.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-site-access.test.ts
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'

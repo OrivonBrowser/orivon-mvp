@@ -2,7 +2,7 @@
 // asks, it is in its host's session and no other, it reaches no network, it can reject and nothing else, a height it asks for restarts
 // the guard and moves nothing, and anything that is not a panel the sheet may draw leaves the shell's own body.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-sheet-panel-answers.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-sheet-panel-answers.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { askConfirm, confirmResults, finishConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'

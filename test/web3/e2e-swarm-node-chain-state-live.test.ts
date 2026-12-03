@@ -5,7 +5,7 @@
 // files are the ones the build pins, or the directory ORIVON_SWARM_NODE_DIR names (a build whose pins the manifest holds); the light client's,
 // those the build pins or ORIVON_GNOSIS_LIGHT_CLIENT_DIR. Needs the e2e build first and the network.
 //
-//   node scripts/build-e2e.mjs && ORIVON_SWARM_CHAIN_LIVE=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-swarm-node-chain-state-live.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_SWARM_CHAIN_LIVE=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-swarm-node-chain-state-live.test.ts
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'

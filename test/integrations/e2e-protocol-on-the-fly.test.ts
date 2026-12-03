@@ -7,7 +7,7 @@
 //   - Add to browser asks the ordinary install question only for a click or a key of the person's, never for a script that sets the fragment,
 //     and what it adds keeps the scheme served once the site is closed.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-on-the-fly.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-on-the-fly.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

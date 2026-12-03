@@ -6,7 +6,7 @@
 // quit and started again on the same profile folder starts the node by itself when it held something published, and not while the person has
 // switched announcing off; the stand-in outlives the browser, so what is proved of a restart is the browser's part.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-announce.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-announce.test.ts
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'

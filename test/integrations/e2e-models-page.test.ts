@@ -10,7 +10,7 @@
 // on a connected row (the models their Claude Code lists, or the ones a service lists), which is what the next call that names no model runs, with a line for a
 // choice the connection no longer offers and a button that asks Claude Code for its models again.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-models-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-models-page.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

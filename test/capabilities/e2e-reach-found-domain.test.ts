@@ -7,7 +7,7 @@
 // The app holds `web.context` for one origin and `https.connect` for exactly two hosts: an ordinary one, asked first, which shows the resolver and the servers are watched, and the found one, asked
 // for as a fetch of the context. Neither the resolver nor the server of the found name is ever asked, the proxy is asked for nothing, and the page is answered as for a name no resolver holds.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-reach-found-domain.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/capabilities/e2e-reach-found-domain.test.ts
 import { createServer } from 'node:tls'
 import type { Server } from 'node:tls'
 import type { AddressInfo } from 'node:net'

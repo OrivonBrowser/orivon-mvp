@@ -3,7 +3,7 @@
 // limit it finds by trying the call at limits (calls at one block), so a page that sends with the gas it was given is mined. A send that names no gas is signed with that estimate and a half more.
 // The chain is a JSON-RPC fixture that mines a transaction, and succeeds at a call, only when the limit is at least what the call needs.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-send-gas-margin.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-send-gas-margin.test.ts
 import { parseTransaction } from 'viem'
 import type { Hex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'

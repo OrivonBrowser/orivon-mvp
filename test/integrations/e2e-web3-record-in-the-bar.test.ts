@@ -15,7 +15,7 @@
 //   - the address bar writes the name by what served it: `web3://<name>/` once the row that reads the contract was tried, and it stays so when the contract refuses the
 //     read; a name nothing was found for is the page "Nothing here" and the bar writes it bare, as the name.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-record-in-the-bar.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-record-in-the-bar.test.ts
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -37,7 +37,7 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld, tracing } from '../web3/reask-support.js'
 import { readScore } from '../web3/score-provider-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { builtinWeb3Bundle } from '../../scripts/builtin-web3-bundle.js'
+import { builtinWeb3Bundle } from '../../scripts/build/bundles/builtin-web3-bundle.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'

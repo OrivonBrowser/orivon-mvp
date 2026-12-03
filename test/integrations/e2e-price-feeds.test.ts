@@ -3,7 +3,7 @@
 // dollars, as one source; the question names the built-in Chainlink prices with the level of the node that answers; an old, empty or
 // missing feed answer is the page's `unavailable`, and so is a currency other than dollars.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-price-feeds.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-price-feeds.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

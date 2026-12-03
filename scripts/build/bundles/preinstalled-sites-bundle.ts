@@ -3,10 +3,10 @@
 // files the install reads. electron.vite.config.ts embeds the result in the main build; a build whose files differ from the list fails.
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { PREINSTALLED_SITES } from '../src/main/preinstalled/sites.js'
-import type { PreinstalledSite } from '../src/main/preinstalled/sites.js'
-import { assembleSnapshot, originOf } from '../src/main/preinstalled/snapshot.js'
-import type { EmbeddedSnapshot } from '../src/main/preinstalled/snapshot.js'
+import { PREINSTALLED_SITES } from '../../../src/main/preinstalled/sites.js'
+import type { PreinstalledSite } from '../../../src/main/preinstalled/sites.js'
+import { assembleSnapshot, originOf } from '../../../src/main/preinstalled/snapshot.js'
+import type { EmbeddedSnapshot } from '../../../src/main/preinstalled/snapshot.js'
 import { SHIPPED_INTEGRATIONS_DIR, shippedRecord } from './embed-bundle-plugin.js'
 
 /** Where the snapshots are vendored, relative to the repository root. */

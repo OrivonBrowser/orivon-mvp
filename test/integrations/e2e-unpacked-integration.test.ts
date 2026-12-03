@@ -4,7 +4,7 @@
 // clipboard, Remove undoes the install and the switch off hides it all. A folder whose first add is refused has a card that says why, with Copy log and Remove, and a Report this problem
 // that opens the report page at the refusal. The folder is a copy of the page-hosted node's site of test/apps/integrations/node-pages/eth/, made fresh in a temporary directory.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-integration.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-integration.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Locator, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'

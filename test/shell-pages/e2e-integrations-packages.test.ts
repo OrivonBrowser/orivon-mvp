@@ -2,7 +2,7 @@
 // grid with a chip for each type, a chip keeps the packages that hold that type, Info of IPFS lists its integrations by type each linking to its own page and
 // offers Open GUI, a valid name nothing holds says it is not installed and a bad one lands on the index, and the section's search finds the list and a package.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-packages.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-packages.test.ts
 import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { backLink, openIntegrations } from '../support/integrations-page-support.js'

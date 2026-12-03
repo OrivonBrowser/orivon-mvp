@@ -4,7 +4,7 @@
 // held to before the box existed. The number left there is the most the site spends through the relay in a day, whatever half of the relay's
 // budget comes to; a limit the person sets on the relay still refuses every site once it is spent.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-through.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-through.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { answerQuestion, answeringWith, noNativeDialogs, readAmounts, readQuestion, stubNativeDialogs, typeAmount, waitQuestion } from '../support/question-support.js'

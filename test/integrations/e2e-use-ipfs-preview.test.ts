@@ -6,7 +6,7 @@
 // leaves no storage behind (the slot is used again and finds nothing), a folder another site keeps is not one this site can open, and a
 // folder the site stops keeping is no longer shown. A public gateway fixture beside the node must never be asked.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs-preview.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs-preview.test.ts
 import { createSocket } from 'node:dgram'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'

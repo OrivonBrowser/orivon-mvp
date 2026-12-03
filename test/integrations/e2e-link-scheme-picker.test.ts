@@ -8,7 +8,7 @@
 // for, so there that answer is Cancel. A page's own `window.open` reaches `shell.openExternal` on every system, replaced by a
 // recorder, so the system's app is chosen and observed everywhere.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-picker.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-picker.test.ts
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'

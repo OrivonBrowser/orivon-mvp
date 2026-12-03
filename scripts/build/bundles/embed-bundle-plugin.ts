@@ -5,8 +5,8 @@
 import { resolve } from 'node:path'
 import { normalizePath } from 'vite'
 import type { Plugin } from 'vite'
-import type { EmbeddedBundle } from '../src/main/shipped-bundle/assemble.js'
-import { integrationIdOf } from '../src/trust/integration-subject.js'
+import type { EmbeddedBundle } from '../../../src/main/shipped-bundle/assemble.js'
+import { integrationIdOf } from '../../../src/trust/integration-subject.js'
 
 /** What `embedPayload` needs of anything it carries: the carrying file, and what the build writes beside the browser for it. */
 export interface EmbedPayloadOptions<T> {

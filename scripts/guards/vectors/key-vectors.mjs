@@ -2,7 +2,7 @@
 //
 // A VERIFIER, NOT A GENERATOR: no mode writes the table, whose values were copied from the published sources
 // its rows name. The wallet's key layer (noble and scure) is checked against the same rows by its own test;
-// agreement of two stacks is the point. check-vectors.mjs refuses this file, and every file it imports, if one
+// agreement of two stacks is the point. vectors.mjs refuses this file, and every file it imports, if one
 // imports anything but node:* and a file of this folder.
 //
 // Everything here is transcribed from the specifications (BIP-32, BIP-39, BIP-340, RFC 6979, EIP-55), never
@@ -12,7 +12,7 @@ import { createECDH, createHash, createHmac, pbkdf2Sync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { keccak256Hex } from './keccak.mjs'
 
-const TABLE = new URL('../../src/wallet/keys/key-vectors.json', import.meta.url)
+const TABLE = new URL('../../../src/wallet/keys/key-vectors.json', import.meta.url)
 const WORDLIST = new URL('./bip39-english.txt', import.meta.url)
 const WORDLIST_SHA256 = '2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda'
 

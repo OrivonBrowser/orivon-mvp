@@ -4,7 +4,7 @@
 // Account's own panel drawn in it and is checked against the key the browser was given before the page sees it; a lie about the
 // signature ends the call and the page learns nothing; and an Account and a node of one origin share no storage, worker, cache or channel.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { confirmGone, pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'

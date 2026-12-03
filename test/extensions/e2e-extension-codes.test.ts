@@ -8,7 +8,7 @@
 // Fixture: test/apps/extensions/codes-extension/ asks for ETH_NET_0_1_READONLY, against the fixture JSON-RPC endpoint
 // standing in for the light client.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-codes.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-codes.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -78,7 +78,7 @@ async function launched (options: { args?: string[], reuseProfile?: string } = {
 async function install (app: ElectronApplication): Promise<{ id: string, said: string }> {
   const installing = app.evaluate(async (_electron, dir: string) => {
     const hook = (globalThis as unknown as { __orivonDevExtensionsInstall?: { installFromFolder: (dir: string) => Promise<{ installed: boolean, entry?: { id: string } }> } }).__orivonDevExtensionsInstall
-    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build-e2e.mjs')
+    if (hook === undefined) throw new Error('the install test hook is not installed: build with scripts/build/build-e2e.mjs')
     return await hook.installFromFolder(dir)
   }, join(FIXTURES_DIR, FIXTURE))
   const question = await answerAndRead(app, 'Add extension')

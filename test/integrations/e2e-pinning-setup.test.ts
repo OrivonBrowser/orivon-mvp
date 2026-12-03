@@ -3,7 +3,7 @@
 // only a service that does is kept. The token is sealed in the profile's credential file, goes to the service in a header and nowhere else, and the page
 // is never given it back. Forgetting the service removes it from the file as well.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pinning-setup.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pinning-setup.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'

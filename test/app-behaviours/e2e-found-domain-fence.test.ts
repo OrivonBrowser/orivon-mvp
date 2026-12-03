@@ -5,7 +5,7 @@
 // tab says which proxy opens the domain and where to choose it. The SOCKS5 fixture stands in for the proxy; the domain is recorded for it as discovery will (the test build's
 // seam, `test/support/found-domains-support.ts`). A domain switched off opens nowhere, the proxy's own tab included.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-found-domain-fence.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-found-domain-fence.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'

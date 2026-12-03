@@ -4,7 +4,7 @@
 // document of its host. A page that asks `pipe` reads the numbers in order and then the final value; leaving its loop reaches the page that
 // answers the source, two hops away, through the channel of each host.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-stream-integration.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-stream-integration.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'

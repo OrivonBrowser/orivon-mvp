@@ -9,7 +9,7 @@
 // a connection kept before its name moved is refused on each call, says so in its row, walks the call on to the next connection and connects again once the name leads
 // where it did; and the report counts the refusals by road and reason, never by name or address.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-hosted-road-models.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-hosted-road-models.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

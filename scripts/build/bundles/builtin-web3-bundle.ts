@@ -3,10 +3,10 @@
 // src/main/shipped-bundle/assemble.ts. The page script is run against the offline vectors of the scheme file before it is pinned, so a build
 // whose page does not answer them is not made.
 // electron.vite.config.ts embeds the result in the main build; a unit test builds it the same way.
-import { assembleWeb3 } from '../src/packages/web3/main/assemble.js'
-import type { EmbeddedBundle } from '../src/main/shipped-bundle/assemble.js'
-import { schemeFile } from '../src/standards/schemes/index.js'
-import { runSchemeConformance } from '../src/standards/schemes/run.js'
+import { assembleWeb3 } from '../../../src/packages/web3/main/assemble.js'
+import type { EmbeddedBundle } from '../../../src/main/shipped-bundle/assemble.js'
+import { schemeFile } from '../../../src/standards/schemes/index.js'
+import { runSchemeConformance } from '../../../src/standards/schemes/run.js'
 import { pageScript } from './page-script.js'
 import { scriptImplementation } from './script-implementation.js'
 

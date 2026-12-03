@@ -5,7 +5,7 @@
 // holds the links and each is a real click; the Account holds the published BIP-39 test phrase and its coin is served by an
 // Esplora fixture on loopback. NOTHING LAUNCHES: the OS openers are stubs on PATH that record their argument.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-schemes-wallet.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-schemes-wallet.test.ts
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

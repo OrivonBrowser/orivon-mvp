@@ -4,7 +4,7 @@
 // person ticks the box for the agent's last task, and then they are shown in full, marked as the person's, within a fixed number of bytes, before
 // anything is sent.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-report.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-report.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { MAX_INCLUDED_TASK_BYTES } from '../../src/builtin-agent/last-task.js'

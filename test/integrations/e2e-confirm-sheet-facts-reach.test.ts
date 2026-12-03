@@ -2,7 +2,7 @@
 // its pill and its chips and scrolls its rows; a head as tall as a site can make it, or a long headline with a note and four chips, must never leave the rows no height, or cut the
 // chips off the strip: the strip keeps a box of at least `MIN_ROWS_PX` for its rows, and the band over an Account's panel (or the sheet with none) scrolls as a whole past that.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-sheet-facts-reach.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-confirm-sheet-facts-reach.test.ts
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { askConfirm, confirmGone, finishConfirm, waitConfirm } from '../support/confirm-support.js'

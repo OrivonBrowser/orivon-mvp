@@ -3,7 +3,7 @@
 // own answer: the page is named as the initiator for each way its script can start one, and no frame is named for a load
 // that came from the browser. Its unit tests feed these events by hand; this reads them from a real window.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-page-load-initiator.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-page-load-initiator.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'

@@ -4,15 +4,15 @@
 // A VERIFIER, NOT A GENERATOR: no mode writes a table. Rows that name viem were computed once by viem and are
 // checked here by an implementation written from the specifications (EIP-55, EIP-191, EIP-712, EIP-155, EIP-1559,
 // RFC 6979, BIP-32, BIP-39), never from the wallet's code. The wallet is checked against the same rows by its own
-// test; agreement of three stacks is the point. check-vectors.mjs refuses this file, and every file it imports, if
+// test; agreement of three stacks is the point. vectors.mjs refuses this file, and every file it imports, if
 // one imports anything but node:* and a file of this folder.
 
 import { createECDH, createHash, createHmac, pbkdf2Sync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { keccak256, keccak256Hex } from './keccak.mjs'
 
-const TABLE = new URL('../../src/wallet/eth/eth-vectors.json', import.meta.url)
-const MODULE = new URL('../../src/standards/official/eth-0-1.json', import.meta.url)
+const TABLE = new URL('../../../src/wallet/eth/eth-vectors.json', import.meta.url)
+const MODULE = new URL('../../../src/standards/official/eth-0-1.json', import.meta.url)
 
 /** Rows the table must keep. Raise it when rows are added; never lower it. */
 export const MINIMUM = 32

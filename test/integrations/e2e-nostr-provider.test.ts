@@ -3,7 +3,7 @@
 // connecting asks the ordinary code question, every signature and every NIP-44 call draws the confirmation sheet, and the identity handle
 // shares its rows with the provider, so one switch on the site's page ends both. The Account holds the published BIP-39 test phrase.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-nostr-provider.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-nostr-provider.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'

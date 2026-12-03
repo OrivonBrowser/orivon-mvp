@@ -19,7 +19,7 @@
 //   ORIVON_BUILT_SITE_EXPECT     a JSON file { "bundleHash": "sha256:...", "cid": "<the CID pack printed>", "pages": [{ "path": "/", "title": "...", "marker": "..." }, ...] }
 //                                written from what `build` and `pack` printed
 //
-//   node scripts/build-e2e.mjs && ORIVON_BUILT_SITE_CAR=<file> ORIVON_BUILT_SITE_CAR_OTHER=<file> ORIVON_BUILT_SITE_EXPECT=<file> node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-built-site-car.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_BUILT_SITE_CAR=<file> ORIVON_BUILT_SITE_CAR_OTHER=<file> ORIVON_BUILT_SITE_EXPECT=<file> node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-loading/e2e-built-site-car.test.ts
 import { readFileSync } from 'node:fs'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

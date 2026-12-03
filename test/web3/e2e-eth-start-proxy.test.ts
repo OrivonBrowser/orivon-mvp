@@ -4,7 +4,7 @@
 // computer's (Linux), that one is asked for nothing at all. The report names the start as the source of the setting, and the sessions
 // answer the front for the name and the start's proxy for the site.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-start-proxy.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-start-proxy.test.ts
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

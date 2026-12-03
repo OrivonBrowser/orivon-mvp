@@ -27,7 +27,7 @@ import { setCheckoutFuses } from '../build/install-electron.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const SCRIPT = fileURLToPath(import.meta.url)
-/** The paths an entry that starts this checkout can name: this script, and `scripts/launch-from-source.mjs`, where an
+/** The paths an entry that starts this checkout can name: this script, and `scripts/run/launch-from-source.mjs`, where an
  * older checkout kept it. `refresh` rewrites an entry naming the second, which would otherwise start nothing. */
 const OWN_SCRIPTS = [SCRIPT, join(ROOT, 'scripts', 'launch-from-source.mjs')]
 const ENTRY_FILE = 'orivon-source.desktop'

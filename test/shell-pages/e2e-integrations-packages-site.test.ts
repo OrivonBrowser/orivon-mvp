@@ -3,7 +3,7 @@
 // (a state, never a switch), its integrations by type each linking to the integration's own page, and the section's search opens it by its title. The site is
 // the fixture of test/apps/integrations/fixture-protocol/, with a search engine, a `package` block and two servers laid over its manifest.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-packages-site.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-packages-site.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'

@@ -2,7 +2,7 @@
 // (`ORIVON_ETH_LIGHT_CLIENT=off`, which Integrations shows as "Turned off for this run") and a node loaded from a folder on this computer (test/apps/integrations/node-pages/eth/)
 // answers the code, so the question and the path over the group's rows name the folder's node and never the light client that cannot answer.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-consent-names-answerer.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-consent-names-answerer.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { runPhase } from '../support/e2e-helpers.js'

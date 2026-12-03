@@ -1,7 +1,7 @@
 // Which sites this run adds at a profile's first start, and the snapshot each is added from. An ordinary build adds the sites its list names.
 // A test build adds none unless a spec asks (`ORIVON_TEST_PREINSTALLED_SITES`: `list` for the sites the build lists, or the path of a JSON file
 // holding `{ sites: [{ site, snapshot }] }`), so a spec that is about something else starts from the profile it always did. The variable is read
-// only where the compiled-in flag the developer grant uses is set: scripts/check-dev-grant-absent.mjs looks for its name in an ordinary build.
+// only where the compiled-in flag the developer grant uses is set: scripts/guards/dev-grant-absent.mjs looks for its name in an ordinary build.
 import { readFileSync } from 'node:fs'
 import { embeddedSnapshots } from './embedded.js'
 import { PREINSTALLED_SITES } from './sites.js'

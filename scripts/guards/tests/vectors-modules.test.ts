@@ -17,7 +17,7 @@ afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })
 })
 
-/** A scratch directory standing in for scripts/vectors/. */
+/** A scratch directory standing in for scripts/guards/vectors/. */
 function vectorsDir (files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-vectors-'))
   made.push(dir)
@@ -98,7 +98,7 @@ describe('what a module may import', () => {
     ['a package', 'import { secp256k1 } from \'@noble/curves/secp256k1\''],
     ['a bare builtin', 'import { createHash } from \'crypto\''],
     ['the code under test', 'import { derivePublicKey } from \'../../src/wallet/keys/hd.ts\''],
-    ['a parent folder', 'import { x } from \'../check-vectors.mjs\''],
+    ['a parent folder', 'import { x } from \'../vectors.mjs\''],
     ['a side-effect import', 'import \'@noble/curves/secp256k1\''],
     ['a re-export', 'export { secp256k1 } from \'@noble/curves/secp256k1\''],
     ['a dynamic import of a package', 'await import(\'@noble/curves/secp256k1\')'],
@@ -155,7 +155,7 @@ describe('what a module may import', () => {
   })
 
   it('fails a ./ path that climbs out of the folder', async () => {
-    const failures = await failuresOf({ 'key-vectors.mjs': moduleSource(1, 5, 'import { x } from \'./../check-vectors.mjs\'') }, [['key-vectors.mjs', 1]])
+    const failures = await failuresOf({ 'key-vectors.mjs': moduleSource(1, 5, 'import { x } from \'./../vectors.mjs\'') }, [['key-vectors.mjs', 1]])
     expect(failures.join('\n')).toMatch(/key-vectors\.mjs/)
   })
 })

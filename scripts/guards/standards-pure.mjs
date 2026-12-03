@@ -15,7 +15,7 @@
 import { readFileSync } from 'node:fs'
 import { stripTypeScriptTypes } from 'node:module'
 import { join, posix } from 'node:path'
-import { isInvokedDirectly } from './cli.mjs'
+import { isInvokedDirectly } from '../lib/cli.mjs'
 
 const STANDARD_CODE = 'src/broker/policy/standard-code.ts'
 
@@ -50,7 +50,7 @@ const SPECIFIER_PATTERN = /\bfrom\s*['"`]([^'"`]+)['"`]/g
 
 const OFFICIAL_JSON = /^src\/standards\/official\/[a-z0-9-]+\.json$/
 
-/** Removes line and block comments so prose about importing does not trip the check. Naive on purpose, as check-contracts-pure.mjs is: it does not track string literals. */
+/** Removes line and block comments so prose about importing does not trip the check. Naive on purpose, as contracts-pure.mjs is: it does not track string literals. */
 const stripComments = (source) => source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, ' ')
 
 /** Why Node's type stripping refuses `source`, or null when it runs as it is. The stripper's experimental-feature warning is muted for the call: it would print on every run of the guard. */
@@ -110,7 +110,7 @@ if (isInvokedDirectly(import.meta.url)) {
   const { ok, offenders, missing } = checkStandardsArePure(process.cwd())
   if (!ok) {
     if (missing.length > 0) {
-      console.error('\nA file of the conformance runner is missing. Fix the list in scripts/check-standards-pure.mjs and the SDK that copies it:\n')
+      console.error('\nA file of the conformance runner is missing. Fix the list in scripts/guards/standards-pure.mjs and the SDK that copies it:\n')
       for (const file of missing) console.error(`  ${file}`)
     }
     if (offenders.length > 0) {

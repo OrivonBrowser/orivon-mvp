@@ -3,7 +3,7 @@
 // A raise goes through the setter the Web3sites section of Settings uses and the call goes on to the model; keeping the limit refuses it as before, and the
 // site is not asked again that day. The report counts the questions and each answer and names no site.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-model-limit-question.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-site-model-limit-question.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'

@@ -6,7 +6,7 @@
 // opens is read as the address the shell was told to load (`navigations`), since the Settings
 // page that answers `orivon://integrations/GUI/<name>` until the GUI page exists replaces it with `orivon://settings/integrations`.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/tabs/e2e-orvint-links.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/tabs/e2e-orvint-links.test.ts
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'

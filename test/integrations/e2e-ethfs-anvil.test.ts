@@ -4,7 +4,7 @@
 // `readFile`), which the page reads back through the code and sees verified against the address that names it. Opt-in and skipped,
 // with the reason printed, unless ORIVON_DEVNETS=1 is set and Docker answers (test/support/devnets/README.md).
 //
-//   node scripts/build-e2e.mjs && ORIVON_DEVNETS=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethfs-anvil.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_DEVNETS=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethfs-anvil.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'

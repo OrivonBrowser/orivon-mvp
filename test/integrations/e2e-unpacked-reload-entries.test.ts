@@ -3,7 +3,7 @@
 // card says what was added, and the resolver reads Working; Reload again changes nothing; the folder then drops the two, and Reload asks whether to remove them, says it removed them, and
 // the resolver is left needing a provider. The folder is made fresh in a temporary directory from the resolver and calculator fixtures of test/apps/integrations/.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-reload-entries.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-unpacked-reload-entries.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { openPlace, rowNamed } from '../support/integrations-page-support.js'

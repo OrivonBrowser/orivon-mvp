@@ -12,7 +12,7 @@
 // it, so the gateway stands for it here and `integration-guard.test.ts` for the rest.
 // Linux only: its computer's setting is GNOME's keyfile.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-verifier-gateway-by-name.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-verifier-gateway-by-name.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

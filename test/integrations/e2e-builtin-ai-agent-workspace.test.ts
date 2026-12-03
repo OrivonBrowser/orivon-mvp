@@ -4,7 +4,7 @@
 // workspace; and the bug report counts it and never says what is in it. A second spec saves the files as a folder: only on the person's press,
 // only into the folder they pick, and never over what is there.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-workspace.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-workspace.test.ts
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

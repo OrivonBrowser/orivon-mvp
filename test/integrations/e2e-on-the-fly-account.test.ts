@@ -5,7 +5,7 @@
 // Delete. A signature is confirmed on the sheet, and a request that only Orivon's own coins may make is refused without one. Another site is told nothing
 // of the support, and a private window with no account allowed shows the notice in place of the question.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-on-the-fly-account.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-on-the-fly-account.test.ts
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'

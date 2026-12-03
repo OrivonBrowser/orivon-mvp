@@ -5,7 +5,7 @@
 // not appear: Manual asks for its plan, Edit automatically lets a change that stays on this computer go, Auto lets one that leaves it go. The agent's own page
 // has no way to send the request, the overlay refuses a mode its frame does not offer, and the report counts the changes by where they came from.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-modes-picker.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-modes-picker.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

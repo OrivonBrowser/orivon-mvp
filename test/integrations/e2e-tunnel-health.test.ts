@@ -3,7 +3,7 @@
 // throws an error with no code, or connects to a port nothing listens on. Three such connections in a row make the tunnel failing, and one that is carried makes it work again; each
 // time Integrations > Tunnel (the row and its details), Settings > Tunnels and the log say the same reason, and the log has one line for each refused connection.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-health.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-health.test.ts
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createServer } from 'node:net'

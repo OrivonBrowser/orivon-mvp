@@ -5,7 +5,7 @@
 // the series lays under the steps (they scroll in the band over it), so the Account may show the person its work while it signs; the fixture's panel only says what it was asked, and the
 // fixture signs the whole series in one call (`sign-many`), never step by step. The person's Cancel while the Account works ends the series and takes the panel away.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account-series.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account-series.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { seriesRoutes } from '../apps/integrations/series-site/site.mjs'

@@ -4,7 +4,7 @@
 // tunnel, as the integration, and by nothing else. The site's resolver beside it is installed in the same prompt and holds no network.
 // Two launches on one profile: the install fetches the site without a tunnel; the run has the whole browser on the fixture's tunnel.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-egress-integration.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-egress-integration.test.ts
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

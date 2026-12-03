@@ -7,7 +7,7 @@
 //
 // This spec is the proof that nothing below the top frame needs a document of its own; the Account is the one that waits (as in e2e-account-waits.test.ts).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-frames-below-the-top-call-as-the-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-frames-below-the-top-call-as-the-page.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { cancelOffered, confirmGone, pressConfirm, waitConfirm } from '../support/confirm-support.js'

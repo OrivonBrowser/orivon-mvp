@@ -5,7 +5,7 @@
 // whose facts are the browser's own decoding of the bytes and none of the facilitator's words. The Payments view lists it after the browser's own,
 // with its site and a switch that takes it out of the person's payments and back.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-facilitator.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-facilitator.test.ts
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'

@@ -4,7 +4,7 @@
 // that is loading it, not on another tab, and the chip goes when the page loads. The chip is read from the chrome's own
 // page, and a recorder watches it change so that "never" and "within" are about every moment of the run, not one look.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-status-chip.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-status-chip.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

@@ -5,7 +5,7 @@
 // unless another site still keeps or announces the same folder, which is one copy at the service: that copy stays while it is relied on, and goes with the last.
 // Nothing is asked of the service before the announce, on Not now, or with no service connected.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-pinning.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-pinning.test.ts
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'

@@ -4,7 +4,7 @@
 // standard the site defines in the same install is the one the node is tested against. An added node is a row among the providers
 // of its code and answers a site's call through the router. The sites are the fixtures of test/apps/integrations/component-node/.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-component-node.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-component-node.test.ts
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

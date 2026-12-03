@@ -3,7 +3,7 @@
 // not reached, and the report says the node fell back and why. The stand-in for the node reads the options of a start as the real node's start does
 // (`ORIVON_TEST_IPFS_STARTS`), so the whole decision runs in the real shell, and the fixture says what a node that punches would say.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-punch-fallback.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-publish-punch-fallback.test.ts
 import { afterAll, beforeEach, afterEach, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'

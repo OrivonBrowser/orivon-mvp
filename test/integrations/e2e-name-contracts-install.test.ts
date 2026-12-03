@@ -3,7 +3,7 @@
 // wallet reads itself is refused at install, in words, with nothing asked and nothing kept. A test build has no node that proves a read,
 // so the honest contract is added unchecked; that a node's answer decides is the unit tests' (src/main/integrations/tests/).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-contracts-install.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-contracts-install.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'

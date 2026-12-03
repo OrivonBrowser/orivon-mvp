@@ -9,7 +9,7 @@
 // node spends real xBZZ; the transactions the node would send go through the real chain answerer and the real gate, signed by a key the suite
 // holds. The second test is on an ordinary build: a page cannot reach the node's storage routes.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-swarm-storage.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-swarm-storage.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'

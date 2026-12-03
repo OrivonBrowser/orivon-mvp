@@ -7,7 +7,7 @@
 // user namespace gets: it skips the same way, and fails under ORIVON_REQUIRE_VIRTUAL_HID=1, in a process that runs in another (a private
 // network namespace). The other two plug before the app starts and run anywhere.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-hid.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-hid.test.ts
 import { afterAll, afterEach, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { confirmResults, finishConfirm } from '../support/confirm-support.js'

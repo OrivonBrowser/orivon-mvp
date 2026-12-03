@@ -5,7 +5,7 @@
 // node by name works end to end), and one it is told is public whose connection is judged as any (a name that was re-pointed after it was judged). The
 // second is refused in words with its answer cancelled unread, nothing is kept, and the report counts it by kind and never by address.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-own-node-name.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-swarm-own-node-name.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

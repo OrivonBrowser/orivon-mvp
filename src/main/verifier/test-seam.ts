@@ -301,7 +301,7 @@ export function provenAt (method: string, reply: EthRpcReply, block: number): Et
 /**
  * Test builds only: lets a suite read a contract's code and storage through the fixture node as the light client would prove them, so the lookup
  * of a copy by its code can be driven end to end. An ordinary build returns every reply as it came, and carries neither the variable's name nor this
- * marking (scripts/check-dev-grant-absent.mjs looks for the name).
+ * marking (scripts/guards/dev-grant-absent.mjs looks for the name).
  */
 export function fixtureProvenReply (method: string, reply: EthRpcReply): EthRpcReply {
   if (!SEAM_ENABLED) return reply

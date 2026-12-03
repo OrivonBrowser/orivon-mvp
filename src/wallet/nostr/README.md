@@ -84,5 +84,5 @@ adds is refused as bad padding. NIP-04 is not offered at all.
 for byte, pinned by the checksum the standard prints; [`nostr-vectors.json`](nostr-vectors.json) holds the NIP-06 and
 NIP-19 rows copied from their standards and signed events written once with the BIP-340 reference algorithm. Each is run
 over the wallet code by [`tests/`](tests/) and recomputed from the specifications with `node:crypto` and BigInt by
-[`scripts/vectors/nostr-vectors.mjs`](../../../scripts/vectors/nostr-vectors.mjs), through `npm run check:vectors`, whose
+[`scripts/guards/vectors/nostr-vectors.mjs`](../../../scripts/guards/vectors/nostr-vectors.mjs), through `npm run check:vectors`, whose
 floor of rows is never lowered. Never replace a value with what the code printed: a failing row means the code is wrong.

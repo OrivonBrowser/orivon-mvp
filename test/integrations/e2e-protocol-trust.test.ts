@@ -11,7 +11,7 @@
 //   - a code grant a site is given while the integration is rated Level 4 is recorded as given under a checked load, so the site is held before
 //     its page runs once the integration is no longer rated Level 4, with the question naming the group.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-trust.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-trust.test.ts
 import { existsSync, readFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

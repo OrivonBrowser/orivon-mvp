@@ -2,7 +2,7 @@
 // ends it (what is out is waited for, and the step after it is never sent), then says how it ended in the browser's words and what it cost. The Ethereum node is a small chain on loopback
 // whose receipts the spec holds back (test/support/series-chain-fixture.ts); the Account holds the published BIP-39 test phrase; the site holds the `series` group.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-series-wallet.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-series-wallet.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'

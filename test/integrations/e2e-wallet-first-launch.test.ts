@@ -5,7 +5,7 @@
 // reads nothing and shows no card, even with a real keyring and a test phrase in its environment, whether it was started with
 // the process or opened from a running window; its registry holds the Account row only when the person allowed it there.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-first-launch.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-first-launch.test.ts
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
@@ -41,7 +41,7 @@ afterAll(async () => {
 interface Held { id: string, label: string, words: number, backedUp: boolean, locked: boolean, persisted: boolean }
 const accountsOf = async (app: ElectronApplication): Promise<Held[]> => await app.evaluate(() => {
   const hook = (globalThis as unknown as { __orivonDevWallet?: { accounts: () => unknown[] } }).__orivonDevWallet
-  if (hook === undefined) throw new Error('the wallet hook is not in this build -- run node scripts/build-e2e.mjs')
+  if (hook === undefined) throw new Error('the wallet hook is not in this build -- run node scripts/build/build-e2e.mjs')
   return hook.accounts()
 }) as Held[]
 /** What the first start decided; undefined until it has, and before the hook exists. */

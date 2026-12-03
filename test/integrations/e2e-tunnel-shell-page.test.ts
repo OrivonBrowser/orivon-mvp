@@ -5,7 +5,7 @@
 // the pages open and settle, no page of the browser is in the tunnel's session, and the website's tab keeps its choice, which a later load of the website uses again. What does reach the
 // tunnel is the website's own requests and the one fetch Chromium makes in the tab's session when it is made (`redirector.gvt1.com`, under the same isolation token as the website).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-shell-page.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-tunnel-shell-page.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { ThirdPartyTunnelSeam } from '../../src/main/dev/dev-third-party-tunnel.js'

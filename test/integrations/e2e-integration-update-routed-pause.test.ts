@@ -4,7 +4,7 @@
 // tunnel nothing, so a new owner of the name or a new version is not seen, and the same look made again where the route allows it
 // is seen. The install is the real one, the look is the standing watch's, started through the test hook.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-update-routed-pause.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-update-routed-pause.test.ts
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'

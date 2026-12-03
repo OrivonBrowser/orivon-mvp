@@ -173,7 +173,7 @@ with no export path to recover from ([`ADR-0003`](../decisions/ADR-0003-local-fi
 
 The wallet's key layer has a table of the same kind, [`src/wallet/keys/key-vectors.json`](../../src/wallet/keys/key-vectors.json),
 that holds published values only (BIP-39, BIP-32, BIP-84, BIP-86, NIP-06, BIP-340, RFC 6979), each row naming its source. The wallet
-code reproduces every row, and a module of [`scripts/vectors/`](../../scripts/vectors/) reproduces every row again with `node:crypto`
+code reproduces every row, and a module of [`scripts/guards/vectors/`](../../scripts/guards/vectors/) reproduces every row again with `node:crypto`
 alone. `npm run check:vectors` runs every `*-vectors.mjs` there, fails when a module on its append-only list is gone or checks fewer
 rows than its floor, and refuses a module that imports anything but `node:*` and its own folder.
 
@@ -599,7 +599,7 @@ what each one enforces.
 
 `check:standards-pure` also fails a file of the conformance runner that Node's type stripping cannot run (a constructor parameter property, an `enum`, a `namespace`, `import x = require(...)`): the SDK runs those files under plain Node, which transforms nothing.
 
-`check:no-domain-rules` fails when `src/` or `test/` names a top-level domain that a proxy or a tunnel resolves for itself: the core holds no rule, list, refusal sentence or fixture for one, since a domain is found from what a proxy opens (the labels are in `scripts/check-no-domain-rules.labels.json`; the one file allowed to name one is the ENS contenthash codec, which names the labels of ENS's record format).
+`check:no-domain-rules` fails when `src/` or `test/` names a top-level domain that a proxy or a tunnel resolves for itself: the core holds no rule, list, refusal sentence or fixture for one, since a domain is found from what a proxy opens (the labels are in `scripts/guards/no-domain-rules.labels.json`; the one file allowed to name one is the ENS contenthash codec, which names the labels of ENS's record format).
 
 `check:size` also fails a `src/**/README.md` a change makes larger than 12 KB or grows while over it, against the base
 it is given (`--base <ref>`, or `CHECK_SIZE_BASE`; CI gives a pull request's base, and with none it warns): rationale goes in `DESIGN.md`.

@@ -3,9 +3,9 @@
 // bring it back, and turning the row on installs the extension again from the copy a new profile gets, with no question. An extension a profile held before the registry of
 // integrations existed has a row after the first start, and uBlock Origin there has no second one.
 //
-// Needs the fetched package (`node scripts/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
+// Needs the fetched package (`node scripts/build/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-builtin-ublock.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-builtin-ublock.test.ts
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
@@ -81,7 +81,7 @@ async function offCardOf (app: ElectronApplication): Promise<{ description: stri
 }
 
 it('has a switch and no Remove, refuses every removal, is listed off in a profile that lacks it, and comes back when the row is turned on', async () => {
-  expect(existsSync(BUNDLED_UBLOCK_ORIGIN), 'run node scripts/fetch-bundled-extensions.mjs').toBe(true)
+  expect(existsSync(BUNDLED_UBLOCK_ORIGIN), 'run node scripts/build/fetch-bundled-extensions.mjs').toBe(true)
 
   // A new profile starts with the extension, and its row is on.
   const first = await launched({ defaultProfile: true })

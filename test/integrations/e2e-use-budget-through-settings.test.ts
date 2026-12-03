@@ -5,7 +5,7 @@
 // a number set there applies from the next call, keeps the day's use, and is never no limit. The report states the use against the figure and
 // names neither the site nor the relay.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-through-settings.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-budget-through-settings.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Locator, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

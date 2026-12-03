@@ -4,7 +4,7 @@
 // server is a stand-in on this machine that the shell reaches by its real name. The same sequence for a copy of the row that a site offers is in
 // e2e-web3-protocol-parity.test.ts.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-ethstorage-switch.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-ethstorage-switch.test.ts
 import type { ElectronApplication } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'

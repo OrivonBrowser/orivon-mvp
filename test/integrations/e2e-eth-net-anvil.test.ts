@@ -3,7 +3,7 @@
 // (anvil says the nonce is too low, and the receipt of the hash settles it). Opt-in and skipped, with the reason printed, unless
 // ORIVON_DEVNETS=1 is set and Docker answers (test/support/devnets/README.md).
 //
-//   node scripts/build-e2e.mjs && ORIVON_DEVNETS=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-net-anvil.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_DEVNETS=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-net-anvil.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { privateKeyToAccount } from 'viem/accounts'
 import type { ElectronApplication, Page } from 'playwright'

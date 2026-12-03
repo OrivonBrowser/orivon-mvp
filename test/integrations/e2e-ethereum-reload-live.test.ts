@@ -7,7 +7,7 @@
 // is written to ORIVON_LIVE_DAPP_OUT (qa-artifacts/latest/dapp-reload-live by default), with a screenshot of each state.
 // ORIVON_LIVE_DAPP_SITES=ens limits the run to the sites named.
 //
-//   node scripts/build-e2e.mjs && ORIVON_LIVE_DAPP=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-reload-live.test.ts
+//   node scripts/build/build-e2e.mjs && ORIVON_LIVE_DAPP=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ethereum-reload-live.test.ts
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { generateMnemonic, english } from 'viem/accounts'

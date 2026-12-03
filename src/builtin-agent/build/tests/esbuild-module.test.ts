@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { esbuildWasmPacked } from '../../../../scripts/agent-build-data.js'
+import { esbuildWasmPacked } from '../../../../scripts/build/bundles/agent-build-data.js'
 import { ESBUILD_LIBRARY, loadEsbuildModule } from '../esbuild-module.js'
 import { sha256Hex } from '../verify.js'
 

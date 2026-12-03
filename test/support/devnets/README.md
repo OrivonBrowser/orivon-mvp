@@ -26,8 +26,8 @@ a spec outside that folder that wants one adds its area to the rule in `test/imp
 A devnet spec is opt-in: it does nothing unless `ORIVON_DEVNETS=1` is set, and it prints why when it skips.
 
 ```bash
-node scripts/build-e2e.mjs
-ORIVON_DEVNETS=1 node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-net-anvil.test.ts
+node scripts/build/build-e2e.mjs
+ORIVON_DEVNETS=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-net-anvil.test.ts
 ```
 
 The image is `ghcr.io/foundry-rs/foundry:stable`; `ORIVON_ANVIL_IMAGE` names another (pin a version to repeat a run exactly).
@@ -53,7 +53,7 @@ Each test skips, naming the reason, when `ORIVON_DEVNETS` is unset or Docker is 
 `ORIVON_DEVNET_FORK_RPC` is unset. To run it:
 
 ```bash
-ORIVON_DEVNETS=1 ORIVON_DEVNET_FORK_RPC=https://ethereum-rpc.publicnode.com node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-routes-devnets.test.ts
+ORIVON_DEVNETS=1 ORIVON_DEVNET_FORK_RPC=https://ethereum-rpc.publicnode.com node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-routes-devnets.test.ts
 ```
 
 Pull `blockstream/esplora` (or the image `ORIVON_ESPLORA_IMAGE` names) and the Foundry image once beforehand, so the clock of the spec is not spent on a download.

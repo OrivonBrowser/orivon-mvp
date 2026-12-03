@@ -3,7 +3,7 @@
 // `../route/public-read/public-read-test-seam.ts`, which every read of a public page asks; this file is the one hook that sets them. A Swarm node the person names by one of
 // these names is judged the same way (`../swarm-publish/install-publisher.ts`), and so is a hosted model or pinning service (`../route/hosted-road.ts`). Never wired to a
 // page, an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
-// scripts/check-dev-grant-absent.mjs looks for `__orivonDevWebFetch`.
+// scripts/guards/dev-grant-absent.mjs looks for `__orivonDevWebFetch`.
 import { hostedRoadsReading } from '../diagnostics/hosted-road-hook.js'
 import type { HostedRoadsReading } from '../diagnostics/diagnostics-facts.js'
 import { setFixtureWebsites, setProxyRoadOpen } from '../route/public-read/public-read-test-seam.js'

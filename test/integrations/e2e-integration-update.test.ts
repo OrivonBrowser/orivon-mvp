@@ -7,7 +7,7 @@
 // the test hook; every question is answered in the panel. A site opened as an app is a second, separate thing: its own update
 // and the integrations' are different questions about different files, and answering one leaves the other as it was.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-update.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-update.test.ts
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'

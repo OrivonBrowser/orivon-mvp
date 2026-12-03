@@ -1,6 +1,6 @@
 // Test builds only: how long a change of a session's proxy is held back before it is sent, and how long the bridge's priming of a session is held
 // back after its change ended, so a suite can make a request in a session that has no setting yet, or has one that is not primed yet. Gated on the
-// same compiled-in flag as ../dev/dev-grant.ts, so an ordinary build carries none of it (scripts/check-dev-grant-absent.mjs looks for
+// same compiled-in flag as ../dev/dev-grant.ts, so an ordinary build carries none of it (scripts/guards/dev-grant-absent.mjs looks for
 // __orivonDevProxySetDelayMs and __orivonDevBridgePrimingDelayMs in the output).
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined

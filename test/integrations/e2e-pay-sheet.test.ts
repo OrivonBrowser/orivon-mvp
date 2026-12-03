@@ -6,7 +6,7 @@
 // the sheet names to a page that asks at its address and asks two presses for; and a private window, which pays nothing. The signatures are
 // real (the Account holds the published BIP-39 test phrase); nothing is sent.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-sheet.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-sheet.test.ts
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'

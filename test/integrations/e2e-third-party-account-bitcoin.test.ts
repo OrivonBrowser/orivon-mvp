@@ -6,7 +6,7 @@
 // high half of S. A request the wallet cannot judge says nothing of the answer: the page gets the generic words and no Account is counted against. A payment that names a hash type the wallet signs none of, on an input it has a key origin to sign by, is refused before any sheet: the Account is asked for nothing.
 // The last test sends the signed transaction to a real chain and has it mined: opt-in, with the devnets (ORIVON_DEVNETS=1).
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account-bitcoin.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-account-bitcoin.test.ts
 import { hex } from '@scure/base'
 import { SigHash, Transaction } from '@scure/btc-signer'
 import type { ElectronApplication, Page } from 'playwright'

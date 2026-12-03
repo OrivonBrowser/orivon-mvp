@@ -3,7 +3,7 @@
 // buttons. The same question comes through `orivon.use`, a Web3site's is untouched, and the report counts the website's words apart. The scripted models of
 // test/apps/integrations/scripted-model/ answer; each site is a loopback origin (a secure context), the website one never registered.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-prompt-api-website.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-prompt-api-website.test.ts
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { pageCall, startAppServer } from '../app-behaviours/app-behaviour-support.js'

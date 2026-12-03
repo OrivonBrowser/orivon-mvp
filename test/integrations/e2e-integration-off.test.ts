@@ -2,7 +2,7 @@
 // data; switched on again, its Background host starts without a restart of the browser. The seal probe's tunnel runs in the
 // background and stores a token in its session, so the spec can tell the host that left from the data that stayed.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-off.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-off.test.ts
 import { existsSync } from 'node:fs'
 import { afterAll, afterEach, expect, it } from 'vitest'
 import type { Page } from 'playwright'

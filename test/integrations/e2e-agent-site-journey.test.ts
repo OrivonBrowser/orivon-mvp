@@ -6,7 +6,7 @@
 // upload (likewise) and the change of the name, which the person's wallet signs. The bytes previewed, scanned, announced, uploaded and named are
 // one content id, worked out here from the files the build leaves, and nothing was announced, uploaded or signed before the person pressed.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-journey.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-agent-site-journey.test.ts
 import { bytesToHex } from 'viem'
 import { afterAll, expect, it } from 'vitest'
 import { AGENT_NAME } from '../../src/builtin-agent/declaration.js'

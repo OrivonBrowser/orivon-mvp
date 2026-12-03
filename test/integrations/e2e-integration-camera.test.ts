@@ -4,7 +4,7 @@
 // refused; switching the grant off closes the panel and ends the host, and a later request is read from the record again. A generated
 // camera stands in for the device; the flag that skips the permission question is never used.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-camera.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-camera.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { confirmResults, finishConfirm } from '../support/confirm-support.js'

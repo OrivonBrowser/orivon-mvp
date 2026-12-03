@@ -1,7 +1,7 @@
 // Test builds only: where the name front, the bridge and a tunnel profile's front listen, the secret each expects, what each front counted and what the verifier
 // host answered each question the fronts put to it, so an end-to-end run can send a `CONNECT` to a front the way Chromium would and read what it
 // did with it. Until a session is pointed at these fronts no page reaches them, and a spec has no other way to put a name to one. Gated on the
-// compiled-in flag of the developer grant (../dev/dev-grant.ts), so an ordinary build carries none of it: scripts/check-dev-grant-absent.mjs looks
+// compiled-in flag of the developer grant (../dev/dev-grant.ts), so an ordinary build carries none of it: scripts/guards/dev-grant-absent.mjs looks
 // for the global below in the output. Reachable only from Node code already running in this process (Playwright's evaluate()), never from a renderer.
 
 import type { NameOutcome } from '../../protocols/name-outcome.js'

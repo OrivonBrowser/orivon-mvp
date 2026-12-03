@@ -5,7 +5,7 @@
 // implementation than the checked one, draw the sheet the call has with no declaration, and leave one line of fixed words in the log. The integration is a row of the registry; the providers are two
 // installed integrations served over TLS from loopback; the chain is a JSON-RPC fixture whose code and storage the test build treats as proven.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-call-sheet.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-call-sheet.test.ts
 import { mkdir } from 'node:fs/promises'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'

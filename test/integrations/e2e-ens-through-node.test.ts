@@ -8,7 +8,7 @@
 //   - the node is never asked for all the records with the lookup followed: that call would need more lookups than it follows.
 // The node's gateway is a table in the page, so no lookup is carried over a socket; the site and its name are the rig's.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ens-through-node.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ens-through-node.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'

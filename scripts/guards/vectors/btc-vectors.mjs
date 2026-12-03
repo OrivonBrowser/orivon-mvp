@@ -2,7 +2,7 @@
 //
 // A VERIFIER, NOT A GENERATOR: nothing here writes the table, whose values were copied from the BIPs each row
 // names. The wallet's Bitcoin code (noble, scure) is checked against the same rows by its own tests; agreement of
-// two stacks is the point. check-vectors.mjs refuses this file if it imports anything but node:* and files of this folder.
+// two stacks is the point. vectors.mjs refuses this file if it imports anything but node:* and files of this folder.
 //
 // Everything here is transcribed from BIP-32, BIP-39, BIP-84, BIP-86, BIP-143, BIP-173, BIP-322, BIP-340, BIP-341 and
 // BIP-350, never from the wallet code. Signatures are verified, not made: a verifier needs no randomness.
@@ -10,7 +10,7 @@
 import { createECDH, createHash, createHmac, pbkdf2Sync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-const TABLE = new URL('../../src/wallet/btc/btc-vectors.json', import.meta.url)
+const TABLE = new URL('../../../src/wallet/btc/btc-vectors.json', import.meta.url)
 
 /** Rows the table must keep. Raise when rows are added; never lower. */
 export const FLOORS = { addresses: 6, codecValid: 8, codecInvalid: 23, sighash: 1, taproot: 7, hashes: 3, simple: 5, invalid: 8 }

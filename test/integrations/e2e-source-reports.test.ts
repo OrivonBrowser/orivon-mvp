@@ -7,7 +7,7 @@
 // Orivon ships is, so it can be rated Level 4 as well. The provider is a static server on loopback. It holds back the built-in row's `integration` bucket the first time, though the page's own bucket
 // answers at once: until it answers the shield says it is still checking, at Level 2 and with no word of a cap, and then shows the level by itself.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-source-reports.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-source-reports.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

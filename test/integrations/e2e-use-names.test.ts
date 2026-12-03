@@ -3,7 +3,7 @@
 // chain: their records say `fixture` and are never proven. A name the resolver cannot look up, and a namespace nothing serves, are `unavailable`; a name with no record answers
 // `{ ownerDefault: null, records: [] }`, unproven. `nobody.eth` is unavailable here because the test build's fixture resolver vouches for nothing it lacks.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-names.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-names.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'

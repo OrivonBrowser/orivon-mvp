@@ -1,6 +1,6 @@
 // Test builds only: how long an on-demand integration host may go unused before it sleeps, and what the lifetime manager says of
 // each host, so an end-to-end run need not wait ten minutes or guess. Gated on the compiled-in flag of the developer grant, so an
-// ordinary build carries none of it: scripts/check-dev-grant-absent.mjs looks for ORIVON_TEST_INTEGRATION_IDLE_MS in the output.
+// ordinary build carries none of it: scripts/guards/dev-grant-absent.mjs looks for ORIVON_TEST_INTEGRATION_IDLE_MS in the output.
 import type { Principal } from '../../broker/policy/principal.js'
 import type { LifetimeState } from '../../integrations/lifetime.js'
 import type { StrikeKind } from '../../integrations/strikes.js'

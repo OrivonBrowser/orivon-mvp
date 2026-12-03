@@ -5,7 +5,7 @@
 // the Ethereum zero address as a payee is answered `invalid` with no question and no sheet. An https name whose files an unprotected mount
 // served (a `.eth` name loaded through its `content.http` record) reaches the sheet, which wears the Unprotected mark.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

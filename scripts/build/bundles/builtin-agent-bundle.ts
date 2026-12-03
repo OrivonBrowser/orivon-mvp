@@ -3,8 +3,8 @@
 // electron.vite.config.ts embeds the result in the main build; a unit test builds it the same way.
 import { buildDataPlugin } from './agent-build-data.js'
 import { pageScript } from './page-script.js'
-import { assembleBundle } from '../src/main/builtin-agent/assemble.js'
-import type { EmbeddedBundle } from '../src/main/shipped-bundle/assemble.js'
+import { assembleBundle } from '../../../src/main/builtin-agent/assemble.js'
+import type { EmbeddedBundle } from '../../../src/main/shipped-bundle/assemble.js'
 
 export const BUILTIN_AGENT_HOST_SOURCE = 'src/builtin-agent/host.ts'
 export const BUILTIN_AGENT_PANEL_SOURCE = 'src/builtin-agent/panel.ts'

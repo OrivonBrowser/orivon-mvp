@@ -4,7 +4,7 @@
 // installed resolver. Nothing pins that row: it has a grip like the others, and the installed resolver can be moved above it and back.
 // Every group also lists Orivon, the built-in engine, below the resolvers the person installed.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-namespace-reorder.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-namespace-reorder.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'

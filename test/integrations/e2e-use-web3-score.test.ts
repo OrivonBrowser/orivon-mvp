@@ -4,7 +4,7 @@
 // the answer is null for both and nothing is asked of any provider. The provider is a static server on loopback and the `.eth` names
 // resolve through the fixture gateway, so nothing leaves the machine; its log proves it was asked for buckets and never for a site.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-web3-score.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-web3-score.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { Server } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'

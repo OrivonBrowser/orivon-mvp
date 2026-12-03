@@ -4,7 +4,7 @@
 // network maps to a decoy on the same port, so the file a page was handed says which tunnel carried the read, and a read that
 // skipped the tunnel lands on the decoy, which is never asked.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs-tab-tunnel.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs-tab-tunnel.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

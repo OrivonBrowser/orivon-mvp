@@ -1,6 +1,6 @@
 // Test builds only: opens the seal probe's page in a sealed host, or in a control session that has none of the host's belts,
 // so an end-to-end run can measure which of the page's attempts reach a loopback probe in each. Gated on the compiled-in flag
-// of the developer grant, so an ordinary build carries none of it: scripts/check-dev-grant-absent.mjs looks for the global
+// of the developer grant, so an ordinary build carries none of it: scripts/guards/dev-grant-absent.mjs looks for the global
 // below in the output. Reachable only from Node code already running in this process (Playwright's evaluate()).
 import { net, session as electronSession, WebContentsView } from 'electron'
 import type { Session, WebContents } from 'electron'

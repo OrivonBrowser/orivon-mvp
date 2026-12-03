@@ -1,7 +1,7 @@
 // Lets an end-to-end spec point the Claude connection at a fixture program instead of the person's own Claude Code, and connect, check and read it
 // back from Node code already in the process (Playwright's `evaluate()`). Never wired to a page, an IPC channel or a preload, and compiled out of an
 // ordinary build: the same flag and reasoning as ./dev-grant.ts, so an environment variable alone changes nothing in a shipped browser.
-// scripts/check-dev-grant-absent.mjs looks for `__orivonDevClaudeCode` and `ORIVON_TEST_CLAUDE_CODE`.
+// scripts/guards/dev-grant-absent.mjs looks for `__orivonDevClaudeCode` and `ORIVON_TEST_CLAUDE_CODE`.
 import type { ClaudeCodeService, ClaudeCodeStatus, ClaudeCodeView, CheckSummary, ConnectResult } from '../standards/claude-code/claude-code-service.js'
 import type { ClaudeModelList } from '../standards/claude-code/model-list.js'
 import type { ProgramCandidate } from '../standards/claude-code/program-finder.js'

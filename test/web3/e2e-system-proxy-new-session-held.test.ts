@@ -6,7 +6,7 @@
 // session has been given its sign-in in advance: a request made once the setting is applied waits for that too, and the sign-in is given again when
 // Chromium's network service restarts and forgets it.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-system-proxy-new-session-held.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-system-proxy-new-session-held.test.ts
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ElectronApplication } from 'playwright'

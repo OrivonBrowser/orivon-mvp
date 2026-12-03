@@ -3,7 +3,7 @@
 // code that was checked; the steps around it are drawn as they always were. The integration is a row of the registry; the providers are two installed integrations served over TLS from
 // loopback; the chain is a JSON-RPC fixture whose code and storage the test build treats as proven.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-call-series.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-call-series.test.ts
 import { mkdir } from 'node:fs/promises'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'

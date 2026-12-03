@@ -28,7 +28,7 @@ import { createPrivateKey, createPublicKey, hkdfSync } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { isInvokedDirectly } from './cli.mjs'
+import { isInvokedDirectly } from '../lib/cli.mjs'
 
 const TABLE = new URL('../../src/broker/policy/derive-vectors.json', import.meta.url)
 const DERIVE_TS = new URL('../../src/broker/policy/derive.ts', import.meta.url)
@@ -169,7 +169,7 @@ function checkSecretsVectors() {
 }
 
 /**
- * The modules that must exist in scripts/vectors/, each with the fewest rows it must verify. APPEND-ONLY: deleting
+ * The modules that must exist in scripts/guards/vectors/, each with the fewest rows it must verify. APPEND-ONLY: deleting
  * or renaming a module is deleted coverage, and a glob alone would not notice. A module's own `MINIMUM` also
  * applies; the higher of the two is the floor.
  */
@@ -211,9 +211,9 @@ function importProblems (dir, name, seen = new Set()) {
     if (specifier.startsWith('node:')) continue
     const target = resolve(dirname(file), specifier)
     if (!specifier.startsWith('./') || !target.startsWith(dir + sep)) {
-      problems.push(`${name}: imports '${specifier}', so it is no longer an independent check (only node:* and files of scripts/vectors/)`)
+      problems.push(`${name}: imports '${specifier}', so it is no longer an independent check (only node:* and files of scripts/guards/vectors/)`)
     } else if (!existsSync(target)) {
-      problems.push(`${name}: imports '${specifier}', which is not a file of scripts/vectors/`)
+      problems.push(`${name}: imports '${specifier}', which is not a file of scripts/guards/vectors/`)
     } else if (/\.m?js$/.test(target)) {
       problems.push(...importProblems(dir, relative(dir, target), seen))
     } else if (!/\.json$/.test(target)) {
@@ -236,7 +236,7 @@ export async function checkVectorModules ({ dir = VECTORS_DIR, required = REQUIR
   const floors = new Map(required)
   for (const [name] of required) {
     if (!MODULE_NAME.test(name)) failures.push(`${name}: a required module's name must end in -vectors.mjs`)
-    else if (!present.includes(name)) failures.push(`${name}: required module missing from scripts/vectors/ (deleted or renamed?); deleting a table's checker is deleted coverage`)
+    else if (!present.includes(name)) failures.push(`${name}: required module missing from scripts/guards/vectors/ (deleted or renamed?); deleting a table's checker is deleted coverage`)
   }
   for (const name of present) {
     const problems = importProblems(dir, name)

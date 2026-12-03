@@ -2,7 +2,7 @@
 // file of content by reference and path with every chunk checked against the reference, and is refused a file whose chunks differ
 // from it, a file over 4 MiB and a path that leaves the content. The handle holds the one function the read group offers.
 //
-//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-swarm.test.ts
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-swarm.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'

@@ -1,7 +1,7 @@
 // Lets an end-to-end spec add and remove a model connection and read the connections, their call record and their state back, from Node code
 // already in the process (Playwright's `evaluate()`): until the browser has a place where the person connects one, a spec has no other way to make one. Never wired to a page,
 // an IPC channel or a preload, and compiled out of an ordinary build: the same flag and reasoning as ./dev-grant.ts.
-// scripts/check-dev-grant-absent.mjs looks for `__orivonDevModels`.
+// scripts/guards/dev-grant-absent.mjs looks for `__orivonDevModels`.
 import type { LedgerEntry } from '../standards/model-providers/call-ledger.js'
 import type { AddResult, ConnectResult, ConnectionRequest, ConnectionView, ModelService, ModelStatus } from '../standards/model-providers/model-service.js'
 
