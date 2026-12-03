@@ -1,7 +1,7 @@
-// What a new profile starts with: the bookmarks of its bar and the extensions installed for it. This file
+// What a new profile starts with: the bookmarks of its bar and the browser extensions it adds. This file
 // only describes them and reads their files; the stores that keep them seed themselves from it.
 import { existsSync } from 'node:fs'
-import { access, readFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { BookmarkTreeInput } from '../browsing/bookmark-types.js'
 
@@ -61,61 +61,46 @@ export async function defaultBookmarks (dir: string): Promise<BookmarkTreeInput[
   })))
 }
 
-export interface BundledExtension {
-  name: string
-  /** The folder it is unpacked into, in the default profile's `extensions/` folder, named after its `.crx` without the suffix. */
-  folder: string
-  /** That folder's path: the extension is loaded from it, where it is. */
-  path: string
-  /** Whether it is installed pinned to the toolbar. */
-  pinned: boolean
+/** An extension a new profile adds: a declaration of a package that carries a browser extension in its own files, and whether its icon starts in the toolbar. The package says what the extension is and where its files are (`../extensions/package-extensions.ts`). */
+export interface DefaultExtension {
+  readonly package: string
+  readonly declaration: string
+  readonly pinned: boolean
 }
 
-/** The listed extensions that name a usable file, with the folder each is unpacked into. The list itself is read by the caller. */
-export function parseBundledExtensions (text: string, dir: string, report: (problem: string) => void): BundledExtension[] {
+/** The extensions a new profile adds, in order, from the text of `default-extensions.json`. An entry that names no package and declaration is passed to `report` and left out; so is text that is not a list. */
+export function parseDefaultExtensions (text: string, report: (problem: string) => void): DefaultExtension[] {
   let listed: unknown
   try {
     listed = JSON.parse(text)
   } catch (error) {
-    report(`the bundled extensions list cannot be read: ${error instanceof Error ? error.message : String(error)}`)
+    report(`the default extensions list cannot be read: ${error instanceof Error ? error.message : String(error)}`)
     return []
   }
   if (!Array.isArray(listed)) {
-    report('the bundled extensions list is not an array')
+    report('the default extensions list is not an array')
     return []
   }
-  const found: BundledExtension[] = []
+  const found: DefaultExtension[] = []
   for (const entry of listed as unknown[]) {
     const item = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>
-    const { file, name, pinned } = item
-    if (typeof file !== 'string' || !/^[\w-][\w.-]*\.crx$/.test(file) || file.includes('..') || typeof name !== 'string') {
-      report('a bundled extensions entry has no usable file or name')
+    const carrier = item['package']
+    const { declaration, pinned } = item
+    if (typeof carrier !== 'string' || typeof declaration !== 'string') {
+      report('a default extensions entry names no package and declaration')
       continue
     }
-    const folder = file.slice(0, -'.crx'.length)
-    found.push({ name, folder, path: join(dir, 'extensions', folder), pinned: pinned === true })
+    found.push({ package: carrier, declaration, pinned: pinned === true })
   }
   return found
 }
 
-/** The extensions a new profile installs, from `bundled-extensions.json`. An entry whose unpacked folder is not there (the
- * fetch did not run, or failed) is passed to `report` and left out; so is a list that cannot be read. Never throws. */
-export async function bundledExtensions (dir: string, report: (problem: string) => void): Promise<BundledExtension[]> {
-  let text: string
+/** The extensions a new profile adds, read from `default-extensions.json` in the default profile's folder. A list that cannot be read is passed to `report` and gives none. Never throws. */
+export async function defaultExtensions (dir: string, report: (problem: string) => void): Promise<DefaultExtension[]> {
   try {
-    text = await readFile(join(dir, 'bundled-extensions.json'), 'utf8')
+    return parseDefaultExtensions(await readFile(join(dir, 'default-extensions.json'), 'utf8'), report)
   } catch (error) {
-    report(`the bundled extensions list cannot be read: ${error instanceof Error ? error.message : String(error)}`)
+    report(`the default extensions list cannot be read: ${error instanceof Error ? error.message : String(error)}`)
     return []
   }
-  const found: BundledExtension[] = []
-  for (const extension of parseBundledExtensions(text, dir, report)) {
-    try {
-      await access(join(extension.path, 'manifest.json'))
-      found.push(extension)
-    } catch {
-      report(`${extension.name} is not installed: ${extension.path} is missing (node scripts/build/fetch-bundled-extensions.mjs fetches and unpacks it)`)
-    }
-  }
-  return found
 }

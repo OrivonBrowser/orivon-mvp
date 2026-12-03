@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ExtensionRow } from '../state.js'
 import { chipsOf } from '../views/chips.js'
 
-const rowWith = (chips: unknown): ExtensionRow => ({ id: 'a', name: 'A', version: '1', description: '', enabled: true, builtIn: false, iconDataUrl: undefined, parts: chips === undefined ? {} : { chips } })
+const rowWith = (chips: unknown): ExtensionRow => ({ id: 'a', name: 'A', version: '1', description: '', enabled: true, iconDataUrl: undefined, parts: chips === undefined ? {} : { chips } })
 
 describe('chipsOf', () => {
   it('reads the three chips main sent, in the order they are drawn', () => {

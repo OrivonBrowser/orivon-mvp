@@ -28,7 +28,6 @@ const MARK_OF_ROW: Readonly<Record<string, string>> = {
   'builtin:ens': 'ens',
   'builtin:og': ORIVON,
   'builtin:nym': 'nym',
-  'builtin:ublock': 'ublock',
   'builtin:gnosis-light-client': 'gnosis',
   'builtin:orivon-ethereum': 'ethereum',
   'builtin:eth-metamask': 'ethereum',

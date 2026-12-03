@@ -41,10 +41,13 @@ const GUI_ROOT = '/GUI'
 const GUI_PATH = /^\/gui\/([^/]{1,512})\/?$/i
 const GUI_PAGE = /^\/gui(\/.*)?$/i
 
+const INTEGRATIONS_PATH = '/integrations'
+const EXTENSIONS_PATH = `${INTEGRATIONS_PATH}/type/extension`
+
 /** The packages whose page is one the browser already has: their `orivon://integrations/GUI/<name>` opens that page in its place. */
 export const BUILTIN_GUI_PLACES: Readonly<Record<string, InternalAddress>> = {
   'orivon.wallet': { page: 'wallet', path: '/' },
-  'orivon.extensions': { page: 'settings', path: '/integrations/type/extension/details?id=fkgkibajhfbepljeaefdnfnegdcjomkh' }
+  'orivon.extensions': { page: 'settings', path: EXTENSIONS_PATH }
 }
 
 /** The host an address of `page` carries: the page's own name unless it is served under another place's. */
@@ -80,9 +83,6 @@ function guiAddress (pathname: string): InternalAddress | null {
   if (name === undefined) return null
   return Object.hasOwn(BUILTIN_GUI_PLACES, name) ? BUILTIN_GUI_PLACES[name] ?? null : { page: 'package-gui', path: `${GUI_ROOT}/${name}` }
 }
-
-const INTEGRATIONS_PATH = '/integrations'
-const EXTENSIONS_PATH = `${INTEGRATIONS_PATH}/type/extension`
 
 /** The place `rest` names under `base`; a bare `/` is the place `base` itself. */
 const under = (base: string, rest: string): string => `${base}${rest === '/' ? '' : rest}`

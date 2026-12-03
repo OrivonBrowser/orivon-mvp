@@ -1,6 +1,8 @@
 // What the rest of the browser asks to add or remove the integrations a site offers: one service over the runner and the
 // removal, so the two never overlap.
 import { createCarriedUpdates } from './carried-extensions.js'
+import { createCarriedOffers } from './carried-offers.js'
+import type { CarriedOffers } from './carried-offers.js'
 import { createInstalledIcons } from './installed-icons.js'
 import type { InstalledIcons } from './installed-icons.js'
 import { createInstallEntryPoints, libraryIdsOf } from './install-entry-points.js'
@@ -49,6 +51,8 @@ export interface IntegrationInstall extends InstallEntryPoints {
   readonly updates?: IntegrationUpdates
   /** The vetted icons of the installed integrations, read from the files pinned for their sites. */
   readonly icons: InstalledIcons
+  /** The browser extensions a package's site carries and whether each is added, for the package's page to offer Add. Absent when the build has no extension subsystem. */
+  readonly carriedOffers?: CarriedOffers['of']
   /** Which site holds which package name on this profile: what an install keeps and the shelf of packages reads. */
   readonly packageNames: PackageNames
 }
@@ -84,9 +88,11 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
   const icons = createInstalledIcons(deps.bundles)
   const { install } = createInstallRunner(updates === undefined ? { ...deps, icons } : { ...deps, icons, updates }, turns)
+  const offers = deps.siteExtensions === undefined ? undefined : createCarriedOffers({ ...deps, siteExtensions: deps.siteExtensions, ...(extras === undefined ? {} : { paused: (origin: string) => extras.paused(origin, false) }) })
   return {
     install,
     icons,
+    ...(offers === undefined ? {} : { carriedOffers: offers.of }),
     packageNames: deps.packageNames,
     ...(updates === undefined ? {} : { updates }),
     ...createInstallEntryPoints({ install: { install }, integrations: deps.integrations, ...(deps.widgets === undefined ? {} : { widgets: deps.widgets }) }),

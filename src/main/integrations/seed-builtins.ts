@@ -1,14 +1,12 @@
 // Registers the built-ins at each start, and keeps the rows that mirror something else level with it: the tunnel is chosen in
-// Settings and the content blocker in the Extensions page, and the registry only reads them. The default search engine is chosen
-// in either place: Settings, which the registry follows, or the registry, which writes Settings.
+// Settings, and the registry only reads it. The default search engine is chosen in either place: Settings, which the registry
+// follows, or the registry, which writes Settings.
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { isEngineRow } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { describeBuiltins } from './builtins/index.js'
 import type { BuiltinEnv } from './builtins/index.js'
-import { followExtensions } from './builtins/extensions.js'
-import type { ExtensionFacts } from './builtins/extensions.js'
 import { chosenInRegistry, defaultRowId, followSearch, migratedEngineChoices, settingsFor } from './builtins/search.js'
 import { followTunnel } from './builtins/tunnels.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -24,7 +22,6 @@ export interface MirrorSources {
     readonly set?: (key: SearchKey, value: string) => void
     readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void
   }
-  readonly extensions: ExtensionFacts & { readonly onChange: (listener: () => void) => () => void }
 }
 
 /** What the sources describe from: the modules this build defines, the schemes the registry already holds a row for, and the namespaces it holds a name resolver for. */
@@ -96,15 +93,12 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
   const sync = (): void => {
     if (writing) return
     follow(service, followTunnel(sources.settings.get('network.route.kind')), log)
-    follow(service, followExtensions(sources.extensions), log)
     syncSearch()
   }
   migrateChoices()
   sync()
   const stops = [
     sources.settings.onChange(({ key }) => { if (key === 'network.route.kind' || SEARCH_KEYS.has(key)) sync() }),
-    // An extension that appears turns its row on; one that goes leaves it off.
-    sources.extensions.onChange(sync),
     // A row the registry itself changed (an uninstalled tunnel hands the active place on) is put back where its setting says.
     service.onChange(sync)
   ]

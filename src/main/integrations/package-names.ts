@@ -12,6 +12,7 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import type { PackageInfo } from '../../contracts/index.js'
 import { isPackageName, isReservedPackageName, reversedHost } from '../../integrations/package-name.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { isReservedOrigin } from '../../integrations/reserved-origin.js'
 import { readPackage } from '../../loader/manifest/package-info.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { MAX_ROWS } from './entry-codec.js'
@@ -157,7 +158,11 @@ export interface LiveOrigins {
   readonly list: () => readonly string[]
 }
 
-const originOfRow = (entry: IntegrationEntry): string | undefined => entry.builtIn || entry.widget !== undefined ? undefined : entry.origin ?? entry.carrier?.origin
+/** The site a row came from: an installed integration's origin, or the site that carried an extension. A widget is a page of its site, not an integration, and a package of the browser's own is no site. */
+export function originOfRow (entry: IntegrationEntry): string | undefined {
+  const origin = entry.builtIn || entry.widget !== undefined ? undefined : entry.origin ?? entry.carrier?.origin
+  return origin === undefined || isReservedOrigin(origin) ? undefined : origin
+}
 
 export function liveOriginsOf (integrations: Pick<IntegrationsService, 'entries' | 'holdsUnreadable'>): LiveOrigins {
   const origins = (): readonly string[] => [...new Set(integrations.entries().flatMap((entry) => originOfRow(entry) ?? []))]

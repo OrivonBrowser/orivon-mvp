@@ -7,7 +7,6 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { DEFAULT_LOAD_ORDER, encodeLoadOrder, setMode } from '../../../protocols/resolution/load-order.js'
 import { describeBuiltins } from '../builtins/index.js'
 import type { BuiltinEnv } from '../builtins/index.js'
-import { UBLOCK_EXTENSION_ID, UBLOCK_ID } from '../builtins/extensions.js'
 import { loadOrderOf } from '../builtins/loading.js'
 import { HELIOS_ID, IPFS_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
@@ -18,17 +17,12 @@ import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
 import type { MirrorSources } from '../seed-builtins.js'
 import { installed, profile } from './support.js'
 
-interface Extension { id: string, enabled: boolean }
-
 /** The sources the mirrors read, with the means to change them and to say so. */
-function sourcesOf (settings: Record<string, unknown>, extensions: Extension[]): MirrorSources & { set: (key: string, value: unknown) => void, changed: () => void } {
+function sourcesOf (settings: Record<string, unknown>): MirrorSources & { set: (key: string, value: unknown) => void } {
   const settingListeners = new Set<(change: { key: string }) => void>()
-  const extensionListeners = new Set<() => void>()
   return {
     settings: { get: (key) => settings[key], onChange: (listener) => { settingListeners.add(listener); return () => { settingListeners.delete(listener) } } },
-    extensions: { list: () => extensions, onChange: (listener) => { extensionListeners.add(listener); return () => { extensionListeners.delete(listener) } } },
-    set: (key, value) => { settings[key] = value; for (const listener of [...settingListeners]) listener({ key }) },
-    changed: () => { for (const listener of [...extensionListeners]) listener() }
+    set: (key, value) => { settings[key] = value; for (const listener of [...settingListeners]) listener({ key }) }
   }
 }
 
@@ -49,7 +43,7 @@ describe('seeding the built-ins', () => {
     const ids = service.entries().map((row) => row.id)
     expect(new Set(ids).size).toBe(ids.length)
     expect(service.entries().every((row) => row.builtIn)).toBe(true)
-    expect(ids).toEqual(expect.arrayContaining([IPFS_NODE_ID, 'builtin:swarm-node', HELIOS_ID, ENS_ID, NYM_ID, SOCKS5_ID, 'builtin:newtab', UBLOCK_ID, 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
+    expect(ids).toEqual(expect.arrayContaining([IPFS_NODE_ID, 'builtin:swarm-node', HELIOS_ID, ENS_ID, NYM_ID, SOCKS5_ID, 'builtin:newtab', 'builtin:std-ETH_NET_0_1', 'builtin:load-owner']))
     expect(ids.filter((id) => id.startsWith('builtin:std-'))).toHaveLength(OFFICIAL_MODULES.length)
     expect(stateOf(service, NYM_ID)).toBe('on')
     expect(stateOf(service, SOCKS5_ID)).toBe('idle')
@@ -101,7 +95,7 @@ describe('the rows that mirror a setting', () => {
     const service = open(profile())
     const env = envOf()
     seedBuiltins(service, env)
-    const sources = sourcesOf({ 'network.route.kind': 'socks5' }, [])
+    const sources = sourcesOf({ 'network.route.kind': 'socks5' })
     const stop = mirrorBuiltins(service, sources)
     expect([stateOf(service, NYM_ID), stateOf(service, SOCKS5_ID)]).toEqual(['idle', 'on'])
     sources.set('network.route.kind', 'nym')
@@ -117,7 +111,7 @@ describe('the rows that mirror a setting', () => {
     seedBuiltins(service, env)
     service.install(installed(TUNNEL, 'browser'))
     service.change((rows) => setState(rows, { id: 'https://site.example#mytunnel', key: 'browser' }, 'on'))
-    mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'nym' }, []))
+    mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'nym' }))
     expect(stateOf(service, 'https://site.example#mytunnel')).toBe('on')
     expect(stateOf(service, NYM_ID)).toBe('idle')
   })
@@ -131,7 +125,7 @@ describe('the rows that mirror a setting', () => {
     expect(list.map((row) => row.order)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
     expect(list.map((row) => row.id)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'no-source-arw', 'no-source-magnet', 'https', 'http'].map((id) => `builtin:${id.startsWith('no-source') ? '' : 'load-'}${id}`))
     expect(list.map((row) => row.placeholder === true)).toEqual([false, false, false, false, false, false, true, true, false, false])
-    const sources = sourcesOf({ 'web3.loadOrder': encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')) }, [])
+    const sources = sourcesOf({ 'web3.loadOrder': encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'http', 'on')) })
     mirrorBuiltins(service, sources)
     sources.set('web3.loadOrder', encodeLoadOrder(setMode(DEFAULT_LOAD_ORDER, 'https', 'off')))
     expect(loadOrderOf(service.entries())).toEqual(DEFAULT_LOAD_ORDER)
@@ -142,7 +136,7 @@ describe('the rows that mirror a setting', () => {
     seedBuiltins(service, envOf())
     let heard = 0
     service.onChange(() => { heard += 1 })
-    const sources = sourcesOf({ 'network.route.kind': 'nym' }, [])
+    const sources = sourcesOf({ 'network.route.kind': 'nym' })
     mirrorBuiltins(service, sources)
     const settled = heard
     sources.set('network.route.kind', 'nym')
@@ -158,54 +152,8 @@ describe('the rows that mirror a setting', () => {
     const env = envOf()
     seedBuiltins(session, env)
     expect(entry(session, NYM_ID)).toBeUndefined()
-    mirrorBuiltins(session, sourcesOf({ 'network.route.kind': 'nym' }, []))
+    mirrorBuiltins(session, sourcesOf({ 'network.route.kind': 'nym' }))
     expect(stateOf(session, SOCKS5_ID)).toBe('on')
-  })
-})
-
-describe('the row of uBlock Origin', () => {
-  it('is listed whether or not the extension is installed, follows its switch, and stays when the extension goes', () => {
-    const service = open(profile())
-    const extensions: Extension[] = []
-    seedBuiltins(service, envOf())
-    const sources = sourcesOf({}, extensions)
-    mirrorBuiltins(service, sources)
-    expect(stateOf(service, UBLOCK_ID)).toBe('off')
-
-    extensions.push({ id: UBLOCK_EXTENSION_ID, enabled: true })
-    sources.changed()
-    expect(stateOf(service, UBLOCK_ID)).toBe('on')
-    extensions[0] = { id: UBLOCK_EXTENSION_ID, enabled: false }
-    sources.changed()
-    expect(stateOf(service, UBLOCK_ID)).toBe('off')
-    extensions[0] = { id: UBLOCK_EXTENSION_ID, enabled: true }
-    sources.changed()
-    expect(stateOf(service, UBLOCK_ID)).toBe('on')
-    extensions.length = 0
-    sources.changed()
-    expect(stateOf(service, UBLOCK_ID)).toBe('off')
-  })
-
-  it('is still listed, and off, after the extension is removed and the browser starts again', () => {
-    const userData = profile()
-    const extensions: Extension[] = [{ id: UBLOCK_EXTENSION_ID, enabled: true }]
-    const first = open(userData)
-    seedBuiltins(first, envOf())
-    mirrorBuiltins(first, sourcesOf({}, extensions))
-    expect(stateOf(first, UBLOCK_ID)).toBe('on')
-
-    extensions.length = 0
-    const second = open(userData)
-    seedBuiltins(second, envOf())
-    mirrorBuiltins(second, sourcesOf({}, extensions))
-    expect(stateOf(second, UBLOCK_ID)).toBe('off')
-  })
-
-  it('takes no other extension for it', () => {
-    const service = open(profile())
-    seedBuiltins(service, envOf())
-    mirrorBuiltins(service, sourcesOf({}, [{ id: 'abcdefghijklmnopabcdefghijklmnop', enabled: true }]))
-    expect(stateOf(service, UBLOCK_ID)).toBe('off')
   })
 })
 
@@ -213,7 +161,7 @@ describe('the mirrors and the registry', () => {
   it('put the setting\'s tunnel back when the active installed tunnel is uninstalled', () => {
     const service = open(profile())
     seedBuiltins(service, envOf())
-    mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'socks5' }, []))
+    mirrorBuiltins(service, sourcesOf({ 'network.route.kind': 'socks5' }))
     service.install(installed(TUNNEL, 'browser'))
     service.change((rows) => setState(rows, { id: 'https://site.example#mytunnel', key: 'browser' }, 'on'))
     expect(stateOf(service, SOCKS5_ID)).toBe('idle')
@@ -229,7 +177,7 @@ describe('the mirrors and the registry', () => {
     const first = (): string | undefined => order(service, 'data-gathering', 'ipfs')[0]
     service.change((rows) => move(rows, { id: 'https://site.example#mine', key: 'ipfs' }, 0))
     expect(first()).toBe('https://site.example#mine')
-    const sources = sourcesOf({}, [])
+    const sources = sourcesOf({})
     mirrorBuiltins(service, sources)
     sources.set('network.route.kind', 'socks5')
     expect(first()).toBe('https://site.example#mine')

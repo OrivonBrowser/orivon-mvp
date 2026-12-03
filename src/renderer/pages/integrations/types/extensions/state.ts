@@ -10,20 +10,9 @@ export interface ExtensionRow {
   readonly version: string
   readonly description: string
   readonly enabled: boolean
-  /** The build ships it: it has a switch and no Remove. */
-  readonly builtIn: boolean
   readonly iconDataUrl: string | undefined
   /** What each feature added for its own badge, keyed by the feature. */
   readonly parts: Readonly<Record<string, unknown>>
-}
-
-/** A built-in extension that is not installed, listed as the row that turns it on. */
-export interface AbsentBuiltIn {
-  readonly id: string
-  readonly key: string
-  readonly name: string
-  /** The id of the bundled mark it shows. */
-  readonly icon: string | undefined
 }
 
 export interface DetailsPayload {

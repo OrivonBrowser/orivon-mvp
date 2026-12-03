@@ -31,11 +31,11 @@ export const BUILTIN_MARK_FILES: Readonly<Record<string, string>> = {
   'openrouter.png': '23ce7846a43d7bdfe0f5d05811c3aea47709a29f872e20afa6df1d21ecdc82a7',
   'orivon.png':'0cc1ee91f6ae068b71eca7e9ed69bb0f9b3641eadfde78d606a691a8a67c8ac9',
   'qwant.png': '5bcfe9a6079db15cfbe71c23242aa4d936e0ef2abe54378f53af3a553e5ceafb',
+  'shield.png': '5e16cb79b5efac68313eb5730673000665352734c308d31458c99422182d0df8',
   'sqlite.png': '1f80f228e0069be067ba137701e4c81942b0242c7c47accbd9ef451dbba37c60',
   'startpage.svg': '47b779a04a1482682456959f16cc6857b50fc785a4f4c3ac212fc41ed1eae71a',
   'swarm.png': '807d53004b481dce76940663b75c6ea4db4ba13679318d2a02b5d3e2d545ed24',
   'thorchain.png': '3b7c01eea54dd965b2f513f6ce4bbef56bd790eb0915cbf9b7bab465c25d7353',
-  'ublock.png': '5e16cb79b5efac68313eb5730673000665352734c308d31458c99422182d0df8',
   'uniswap.svg': '8486b9a1a0936267f115089de48f6253483c54f2f5d99d5cfbee24db67a48295',
   'xai.png': '49d4174b18af5b25000f41ab689ee7a9bb9d88699fc424571e312c8588cea47d',
 }

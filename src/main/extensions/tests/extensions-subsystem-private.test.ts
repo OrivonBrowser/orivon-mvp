@@ -15,7 +15,7 @@ const startWebStore = vi.fn(async () => ({
 const installApis = vi.fn()
 let published: any
 let startsNew = false
-const seedBundledExtensions = vi.fn(async () => {})
+const addDefaultExtensions = vi.fn(async () => {})
 const refreshBundledExtensions = vi.fn()
 
 let registryNow: any[] = []
@@ -40,7 +40,7 @@ vi.mock('../registry-runner.js', () => ({
 }))
 vi.mock('../../integrations/revocation-store.js', () => ({ revocationsInForce: () => listNow }))
 vi.mock('../../default-profile/profile-start.js', () => ({ startsFromDefaultProfile: () => startsNew }))
-vi.mock('../seed-bundled.js', () => ({ seedBundledExtensions, refreshBundledExtensions }))
+vi.mock('../package-extensions.js', () => ({ addDefaultExtensions, refreshBundledExtensions }))
 vi.mock('../../default-profile/default-profile-dir.js', () => ({ currentDefaultProfileDir: () => '/default-profile' }))
 vi.mock('../../registry.js', () => ({ publishExtensions: (_ctx: unknown, api: unknown) => { published = api } }))
 
@@ -73,7 +73,7 @@ beforeEach(() => {
   loadExtension.mockClear()
   startWebStore.mockClear()
   installApis.mockClear()
-  seedBundledExtensions.mockClear()
+  addDefaultExtensions.mockClear()
   refreshBundledExtensions.mockClear()
   startsNew = false
   published = undefined
@@ -126,19 +126,19 @@ describe('extensionsSubsystem', () => {
   it('seeds the bundled extensions into an ordinary profile that starts from the default profile, and into no other', async () => {
     startsNew = true
     await start(false)
-    expect(seedBundledExtensions).toHaveBeenCalledTimes(1)
-    expect(seedBundledExtensions.mock.calls[0]).toEqual([expect.objectContaining({ userDataPath: '/profile' }), '/default-profile'])
+    expect(addDefaultExtensions).toHaveBeenCalledTimes(1)
+    expect(addDefaultExtensions.mock.calls[0]).toEqual([expect.objectContaining({ userDataPath: '/profile' }), '/default-profile'])
 
-    seedBundledExtensions.mockClear()
+    addDefaultExtensions.mockClear()
     startsNew = false
     await start(false)
-    expect(seedBundledExtensions).not.toHaveBeenCalled()
+    expect(addDefaultExtensions).not.toHaveBeenCalled()
   })
 
   it('seeds nothing in a private runtime', async () => {
     startsNew = true
     await start(true)
-    expect(seedBundledExtensions).not.toHaveBeenCalled()
+    expect(addDefaultExtensions).not.toHaveBeenCalled()
   })
 
   describe('an extension a Web3site carries that the revocation list names', () => {

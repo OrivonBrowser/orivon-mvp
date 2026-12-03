@@ -630,9 +630,9 @@ describe('addExtension', () => {
   })
 
   it('lands below the rows of the type, moving none, and keeps other types where they are', () => {
-    const before = seeded(builtIn('ublock', 'extension', 'extension'), builtIn('helios', 'network-node', ETH))
+    const before = seeded(builtIn('shield', 'extension', 'extension'), builtIn('helios', 'network-node', ETH))
     const after = accepted(addExtension(accepted(addExtension(before, input)), { ...input, id: OTHER, name: 'Reader' }))
-    expect(rowsOf(after, 'extension', 'extension')).toEqual(['UBLOCK:on', 'Blocker:on', 'Reader:on'])
+    expect(rowsOf(after, 'extension', 'extension')).toEqual(['SHIELD:on', 'Blocker:on', 'Reader:on'])
     expect(entriesOf(after, 'network-node', ETH)).toEqual(entriesOf(before, 'network-node', ETH))
   })
 

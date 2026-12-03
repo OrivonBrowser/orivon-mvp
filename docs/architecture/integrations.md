@@ -426,7 +426,6 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels and Make default on these rows both write, through the settings store |
 | `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs` and `builtin:load-web3`, which use `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
-| `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
 
 **Marks.** A built-in row may name a mark, the id of a file the browser bundles (`IntegrationEntry.icon`, listed by row id in
@@ -1156,7 +1155,7 @@ of [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), w
 the always-on protocols (`ipfs://`, `.eth` names) as members that are no row and have no switch; an installed one is the rows of
 one origin. The browser's own services are grouped by the job they do, in the shelf's order: IPFS, Swarm, Ethereum, ENS, Orivon Wallet, Nym, Default nodes
 (the Bitcoin node of mempool.space, Chainlink prices and the Gnosis Chain light client), EthFS, THORChain, Boltz, Uniswap, Default search (every search engine),
-Default Extensions (uBlock Origin, which opens its details page as its GUI), SQLite and Orivon Components (how a site is loaded, the new tab and Featured, the SOCKS5
+Default Extensions (the browser extensions a new profile starts with: uBlock Origin, declared as a site declares a carried extension and filed under the package by the file it was added from; the page of the package adds one back after the install question, and its GUI is the Extensions list), SQLite and Orivon Components (how a site is loaded, the new tab and Featured, the SOCKS5
 proxy, the Orivon agent, Attila and every standard Orivon defines). The standards are one row each, made from the standard modules the build holds, so
 Orivon Components names them by the prefix of their ids and no list. Orivon Components has no page of its own: the agent's page is the
 AI agent type's. A row of the registry that is no integration of its own (the engine row of a group of name resolvers, a stand-in of

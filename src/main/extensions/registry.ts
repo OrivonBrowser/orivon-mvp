@@ -10,14 +10,26 @@ import type { StrippedRecord } from '../../broker/policy/extension-manifest.js'
 import { isPublisher } from '../../integrations/publisher.js'
 import type { Publisher } from '../../integrations/publisher.js'
 
+/** The package of the build that carries an extension unpacked with Orivon, the declaration it is under there and the SHA-256 of the `.crx` it was unpacked from. */
+export interface BundledCarrier {
+  readonly package: string
+  readonly declaration: string
+  readonly hash: string
+}
+
 export type ExtensionSource =
   | { readonly kind: 'unpacked', readonly from: string }
   | { readonly kind: 'file', readonly fileName: string }
   | { readonly kind: 'store', readonly storeId: string }
   /** A `.crx` a Web3site carries: `hash` is the SHA-256 its declaration pins, which the file was checked against. */
   | { readonly kind: 'site', readonly origin: string, readonly declarationId: string, readonly crxPath: string, readonly hash: string }
-  /** Shipped unpacked with Orivon and loaded from there: `folder` names it under the default profile's `extensions/`. */
-  | { readonly kind: 'bundled', readonly folder: string }
+  /**
+   * Shipped unpacked with Orivon and loaded from there: `folder` names it under the default profile's `extensions/`. `package`, `declaration` and `hash` name
+   * the built-in package that carries it, the declaration it is under there and the SHA-256 of the `.crx` it was unpacked from: the three a site-carried
+   * copy's source says of its site, so the row it has is filed under the package. An entry written before the package was recorded has none of them until
+   * the start that records it (`./package-extensions.ts`).
+   */
+  | ({ readonly kind: 'bundled', readonly folder: string } & Partial<BundledCarrier>)
 
 /**
  * Who updates this extension, tracked separately from `source` (a `file`
@@ -154,7 +166,11 @@ function parseSource (raw: unknown): ExtensionSource | undefined {
   }
   if (kind === 'bundled') {
     const folder = ownProperty(raw, 'folder', isString)
-    return folder === undefined || !BUNDLED_FOLDER.test(folder) ? undefined : { kind, folder }
+    if (folder === undefined || !BUNDLED_FOLDER.test(folder)) return undefined
+    const carrier = ownProperty(raw, 'package', isString)
+    const declaration = ownProperty(raw, 'declaration', isString)
+    const hash = ownProperty(raw, 'hash', isString)
+    return { kind, folder, ...(carrier === undefined || declaration === undefined || hash === undefined ? {} : { package: carrier, declaration, hash }) }
   }
   return undefined
 }

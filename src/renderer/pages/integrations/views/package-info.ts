@@ -1,6 +1,6 @@
 // One package's Info page: a hero with its mark or picture, its title, its name, the Web3 mark of the package when all of it is Web3 (the card's), where it comes from and, when its site has one, its Web3 Score; then what it
 // is (the manifest's own words, as text), what its integrations may do (the grants of all of them, read-only: each integration's own page is where they
-// change), its integrations by type, each with the Web3 mark of its own beside its name, and at the side its details. The package comes from the `package` request and each integration's grants from its
+// change), its integrations by type, each with the Web3 mark of its own beside its name, the browser extensions its site carries with Add for each the browser does not hold, and at the side its details. The package comes from the `package` request and each integration's grants from its
 // `entry`, asked together; the last answer stays drawn while a change of the registry is read again.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { grantRow, stateBadge } from '../../shared/grant-rows.js'
@@ -46,7 +46,20 @@ const WORDS = {
   noGrants: 'It holds no grants.',
   members: 'Integrations in this package',
   details: 'Details',
-  alwaysOn: 'Always on'
+  alwaysOn: 'Always on',
+  extensions: 'Browser extensions',
+  extensionsIntro: 'The browser extensions this package carries. Add asks the extension install question.',
+  extension: 'Browser extension',
+  added: 'Added',
+  add: 'Add',
+  adding: 'Adding...',
+  notAdded: 'Orivon could not add the extension.'
+}
+
+/** What the package's extensions rows share between draws: the ones being added now, and the words of the last refusal. */
+interface ExtensionState {
+  readonly adding: Set<string>
+  refused: string | undefined
 }
 
 /** The key under which a redraw gives the keyboard back to a link of the page. */
@@ -171,6 +184,38 @@ function groupView (group: InfoGroup, types: ReadonlyMap<IntegrationType, TypeFa
     ...group.members.map((member) => memberRow(member, ctx, slots)))
 }
 
+/** Presses Add for the extension `id` of the package `name`: the install question is asked in this tab, and a refusal is worded under the rows. Declining it changes nothing. */
+function addExtension (name: string, id: string, ctx: PageContext, state: ExtensionState): void {
+  state.adding.add(id)
+  state.refused = undefined
+  ctx.repaint()
+  void ctx.request<Reply | undefined>('addCarried', { name, id })
+    .then((answer) => { if (answer !== undefined && !answer.ok) state.refused = answer.detail ?? WORDS.notAdded })
+    .catch(() => { state.refused = WORDS.notAdded })
+    .finally(() => { state.adding.delete(id); ctx.refresh() })
+}
+
+function addButton (name: string, id: string, pressed: boolean, ctx: PageContext, state: ExtensionState): HTMLElement {
+  const button = h('button', { className: 'btn small', type: 'button', textContent: pressed ? WORDS.adding : WORDS.add, disabled: pressed, onclick: () => { addExtension(name, id, ctx, state) } })
+  button.dataset['focus'] = infoKey(`add:${id}`)
+  return button
+}
+
+/** The extensions the package carries, each with Add until the browser holds its copy; none when it carries none. */
+function extensionsCard (detail: PackageDetail, ctx: PageContext, state: ExtensionState): HTMLElement | null {
+  const carried = detail.carries
+  if (carried === undefined || carried.length === 0) return null
+  const rows = carried.map((each) => {
+    const pressed = state.adding.has(each.id)
+    const action = each.added ? h('span', { className: 'muted', textContent: WORDS.added }) : addButton(detail.name, each.id, pressed, ctx, state)
+    return h('div', { className: 'pwo-irow' }, h('div', { className: 'pwo-it' }, h('b', { textContent: each.name }), h('span', { textContent: WORDS.extension })), action)
+  })
+  return card(WORDS.extensions,
+    h('p', { className: 'muted pwo-intro', textContent: WORDS.extensionsIntro }),
+    ...rows,
+    state.refused === undefined ? null : h('p', { className: 'muted pwo-intro', role: 'status', textContent: state.refused }))
+}
+
 function sideCard (detail: PackageDetail, entries: ReadonlyMap<string, EntryDetail>): HTMLElement {
   const stat = (strong: string, small?: string): HTMLElement => h('div', { className: 'pwo-st' }, h('b', { textContent: strong }), small === undefined ? null : h('small', { textContent: small }))
   const homepage = plainLink(detail.homepage)
@@ -191,7 +236,7 @@ function sideCard (detail: PackageDetail, entries: ReadonlyMap<string, EntryDeta
       detail.hasGui ? term('Link to it', h('span', { className: 'mono', textContent: orvintLinkOf(detail.name) })) : null)))
 }
 
-function found (outcome: Extract<Outcome, { kind: 'found' }>, types: ReadonlyMap<IntegrationType, TypeFacts>, ctx: PageContext, slots: MarkSlots): HTMLElement {
+function found (outcome: Extract<Outcome, { kind: 'found' }>, types: ReadonlyMap<IntegrationType, TypeFacts>, ctx: PageContext, slots: MarkSlots, extensions: ExtensionState): HTMLElement {
   const { detail, entries } = outcome
   const groups = groupsOf(detail, outcome.icons, types, entries)
   return h('div', { className: 'pwo-pkg' },
@@ -199,7 +244,8 @@ function found (outcome: Extract<Outcome, { kind: 'found' }>, types: ReadonlyMap
     h('div', { className: 'pwo-cols' },
       h('div', { className: 'pwo-colL' },
         h('div', { className: 'pwo-duo' }, aboutCard(detail), grantsCard(entries, outcome.unread, outcome.left)),
-        card(WORDS.members, ...groups.map((group) => groupView(group, types, ctx, slots)))),
+        card(WORDS.members, ...groups.map((group) => groupView(group, types, ctx, slots))),
+        extensionsCard(detail, ctx, extensions)),
       sideCard(detail, entries)))
 }
 
@@ -217,6 +263,8 @@ export function packageInfoView (items: ReadonlyArray<IndexItem | 'separator'>):
   let shown: { readonly name: string, readonly ctx: PageContext } | null = null
   /** The slots of the Web3 marks in what is drawn. */
   let slots: MarkSlots = { hero: null, members: new Map() }
+  /** The extensions being added and the last refusal: kept across the draws a press causes. */
+  const extensions: ExtensionState = { adding: new Set(), refused: undefined }
 
   /** Puts the marks `detail` carries in the slots that stand, as a verdict that lands has changed them and nothing else. */
   function showMarks (detail: PackageDetail): void {
@@ -250,7 +298,7 @@ export function packageInfoView (items: ReadonlyArray<IndexItem | 'separator'>):
       if (current === null || current.snapshot !== ctx.snapshot) load(place.name, ctx)
       const outcome = current?.outcome
       if (outcome === undefined) replaceChildren(root, h('p', { className: 'muted', textContent: WORDS.reading }))
-      else if (outcome.kind === 'found') { slots = { hero: null, members: new Map() }; replaceChildren(root, found(outcome, types, ctx, slots)) }
+      else if (outcome.kind === 'found') { slots = { hero: null, members: new Map() }; replaceChildren(root, found(outcome, types, ctx, slots, extensions)) }
       else if (outcome.kind === 'missing') replaceChildren(root, missing(place.name, ctx))
       else replaceChildren(root, h('p', { className: 'muted', textContent: UNAVAILABLE_WORDS }))
     },

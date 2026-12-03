@@ -29,7 +29,7 @@ import { listNote } from '../../trust/filter-words.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
-import { turnOnBundledExtension } from '../extensions/seed-bundled.js'
+import { DECLINED_REASON, DISMISSED_REASON } from '../extensions/install-runner.js'
 import { searchEnginesDomain } from '../browsing/search-engines-domain.js'
 import { settingsDomain } from '../settings/settings-domain.js'
 import { startupDomain } from '../startup/startup-domain.js'
@@ -272,7 +272,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         },
         noteOf: (id) => listNote(services.scoreFilters.status(id))
       },
-      extensions: { setEnabled: (id, on) => extensions.setEnabled(id, on), uninstall: (id) => extensions.uninstall(id), turnOnBundled: (id) => turnOnBundledExtension(extensions, id) },
+      extensions: { setEnabled: (id, on) => extensions.setEnabled(id, on), uninstall: (id) => extensions.uninstall(id) },
       // Read at call time: the install and the catalogue are published in afterReady, after this runs.
       remove: async (id) => {
         const install = ctx.integrationInstall
@@ -282,6 +282,17 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         const install = ctx.integrationInstall
         if (install === undefined) return { ok: false, reason: 'unavailable' }
         return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
+      },
+      // The extension install question is drawn in the tab of the package's page; declining it is no failure.
+      addCarried: async (carrier, id, caller) => {
+        if ('builtIn' in carrier) {
+          const outcome = await extensions.addCarried(carrier.builtIn, id, { contents: caller.contents })
+          return outcome.installed || outcome.reason === DECLINED_REASON || outcome.reason === DISMISSED_REASON ? { ok: true } : { ok: false, reason: 'failed', detail: outcome.reason }
+        }
+        const install = ctx.integrationInstall
+        if (install === undefined) return { ok: false, reason: 'unavailable' }
+        const added = await install.addOne(carrier.origin, id, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
+        return added.outcome === 'refused' ? { ok: false, reason: 'failed', ...(added.words === undefined ? {} : { detail: added.words }) } : { ok: true }
       },
       useDashboard: dashboardCommands({
         service: integrations,

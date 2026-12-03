@@ -3,6 +3,7 @@
 // removed it; and that a Featured tile can be hidden and brought back, and that the app a profile was given first shows first until
 // the person removes it. Set ORIVON_UI_SHOTS_DIR to also write a screenshot of the window. Every other spec runs with ORIVON_DEFAULT_PROFILE=off (test/support/launch-electron.mjs).
 import { existsSync, mkdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from 'playwright'
@@ -15,6 +16,8 @@ import { serializeRegistry } from '../../src/main/extensions/registry.js'
 const TEST_TIMEOUT_MS = 240_000
 const UBLOCK_ORIGIN_FOLDER = join(import.meta.dirname, '../../resources/default-profile/extensions/ublock-origin')
 const UBLOCK_ORIGIN_ID = 'fkgkibajhfbepljeaefdnfnegdcjomkh'
+/** The SHA-256 the build's list pins uBlock Origin's file to: the hash the package's declaration holds, which the registry entry records. */
+const UBLOCK_ORIGIN_HASH = (JSON.parse(readFileSync(join(import.meta.dirname, '../../resources/default-profile/bundled-extensions.json'), 'utf8')) as Array<{ declaration: string, sha256: string }>).find((entry) => entry.declaration === 'ublock-origin')?.sha256
 const BAR = ['Uniswap', 'James Carnley', 'ENS Interviews', 'Web3 Compass', 'Vitalik Buterin']
 const FEATURED = [
   ['Explore', 'ipfs://explore.orivonstack.eth'],
@@ -62,7 +65,7 @@ it('starts a new profile with the bookmarks, uBlock Origin pinned, the Extension
     expect(await waitFor(() => readRegistry(dir).some((entry) => entry.id === UBLOCK_ORIGIN_ID && entry.enabled))).toBe(true)
     // It is loaded from the folder the build unpacked it into, where it is: the profile holds its registry entry and nothing of its files.
     const entry = readRegistry(dir).find((candidate) => candidate.id === UBLOCK_ORIGIN_ID)
-    expect(entry?.source).toEqual({ kind: 'bundled', folder: 'ublock-origin' })
+    expect(entry?.source).toEqual({ kind: 'bundled', folder: 'ublock-origin', package: 'orivon.extensions', declaration: 'ublock-origin', hash: UBLOCK_ORIGIN_HASH })
     expect(entry?.path).toBe(UBLOCK_ORIGIN_FOLDER)
     expect(existsSync(join(dir, 'extensions', UBLOCK_ORIGIN_ID))).toBe(false)
     const prefsFile = join(dir, 'extensions', 'prefs.json')

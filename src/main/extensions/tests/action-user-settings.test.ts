@@ -4,7 +4,6 @@ import type { ShellServices } from '../../shell/shell-services.js'
 import type { ExtensionApiContext, ApiEvent } from '../api/api-types.js'
 import { createExtensionPrefsStore } from '../extension-prefs-runner.js'
 import { extensionsMenuDeps, setExtensionsMenuDeps } from '../extensions-menu-deps.js'
-import { UBLOCK_EXTENSION_ID } from '../../integrations/builtins/extensions.js'
 import { openWebContent } from '../../startup/web-ready.js'
 
 // Web pages may load: the web-ready tests are the ones that hold the gate shut.
@@ -59,8 +58,7 @@ function rig (): Rig {
   const baseWindow = { isDestroyed: () => false }
   const extensions = new Map<string, { name: string, manifest: Record<string, unknown> }>([
     [A, { name: 'Alpha', manifest: { options_page: 'o.html' } }],
-    [B, { name: 'Beta', manifest: {} }],
-    [UBLOCK_EXTENSION_ID, { name: 'uBlock Origin', manifest: {} }]
+    [B, { name: 'Beta', manifest: {} }]
   ])
   const services = {
     settings: { get: () => pinNew.value, onChange: (listener: (change: { key: string }) => void) => { settingListeners.push(listener); return () => {} } },
@@ -168,13 +166,6 @@ describe('the right-click menu of an action', () => {
     expect(template.map((item) => item['label'] ?? item['type'])).toEqual(['Alpha', 'separator', 'Options', 'Unpin from Toolbar', 'Manage Extension', 'Remove from Orivon…'])
     expect(template[2]).toMatchObject({ enabled: true })
     expect(menuBuilder?.(B, [])[2]).toMatchObject({ label: 'Options', enabled: false })
-  })
-
-  it('has no Remove for the extension the build ships, in any window, and keeps it for the others', () => {
-    rig()
-    const labels = (id: string): unknown[] => (menuBuilder?.(id, []) ?? []).map((item) => item['label'] ?? item['type'])
-    expect(labels(UBLOCK_EXTENSION_ID)).toEqual(['uBlock Origin', 'separator', 'Options', 'Unpin from Toolbar', 'Manage Extension'])
-    expect(labels(A)).toContain('Remove from Orivon…')
   })
 
   it('adds Open Side Panel when the side panel runner has an opener for the extension', () => {

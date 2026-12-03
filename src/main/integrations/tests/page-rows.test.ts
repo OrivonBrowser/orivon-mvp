@@ -291,7 +291,7 @@ describe('pageList', () => {
     const scheme = seeded(installed({ type: 'link-scheme', id: 'mail', name: 'Mail', schemes: ['mailto'] }, 'mailto', OTHER_ORIGIN))
     const group = pageList(scheme, MODULES).groups.find((each) => each.key === 'mailto')
     expect(group).toMatchObject({ canGoBack: true, backWords: 'Ask each time', kind: 'exclusive' })
-    const additive = seeded(builtIn('ublock', 'extension', 'extension'))
+    const additive = seeded(builtIn('shield', 'extension', 'extension'))
     expect(pageList(additive, MODULES).groups.find((each) => each.type === 'extension')?.canGoBack).toBe(false)
   })
 

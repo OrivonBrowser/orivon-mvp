@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { ExtensionManifestFacts } from '../../../broker/policy/extension-manifest.js'
-import { UBLOCK_EXTENSION_ID } from '../../integrations/builtins/extensions.js'
 import { createExtensionPrefsStore } from '../extension-prefs-runner.js'
 import type { ExtensionPrefs } from '../extension-prefs.js'
 import type { ExtensionsDomainDeps } from '../extensions-domain.js'
@@ -32,12 +31,13 @@ const ALL: ExtensionPrefs['siteAccess'] = { mode: 'all', sites: [] }
 const sitesOf = (...sites: string[]): ExtensionPrefs['siteAccess'] => ({ mode: 'sites', sites })
 
 describe('the source chip', () => {
-  it('names where each kind of install came from, and calls the extension the build ships built in', () => {
+  it('names where each kind of install came from, and names the package that carries a copy the build ships', () => {
     expect(sourceChip({ ...ENTRY, source: { kind: 'store', storeId: ENTRY.id } })).toEqual({ label: 'Chrome Web Store', tone: 'plain' })
     expect(sourceChip({ ...ENTRY, source: { kind: 'file', fileName: '/a/b.zip' } })).toEqual({ label: 'From a file', tone: 'plain' })
     expect(sourceChip({ ...ENTRY, source: { kind: 'unpacked', from: '/a/folder' } })).toEqual({ label: 'Unpacked', tone: 'plain' })
     expect(sourceChip({ ...ENTRY, source: { kind: 'site', origin: 'https://carrier.example', declarationId: 'ext', crxPath: 'ext.crx', hash: 'a'.repeat(64) } })).toEqual({ label: 'From a site', tone: 'plain' })
-    expect(sourceChip({ ...ENTRY, id: UBLOCK_EXTENSION_ID })).toEqual({ label: 'Built in', tone: 'plain' })
+    expect(sourceChip({ ...ENTRY, source: { kind: 'bundled', folder: 'ext', package: 'orivon.extensions', declaration: 'ext', hash: 'a'.repeat(64) } })).toEqual({ label: 'Default Extensions', tone: 'plain' })
+    expect(sourceChip({ ...ENTRY, source: { kind: 'bundled', folder: 'ext' } })).toEqual({ label: 'Built in', tone: 'plain' })
   })
 })
 

@@ -33,8 +33,8 @@ describe('the integrations domain: packages', () => {
   it('answers the packages request with every package as a card', async () => {
     const answer = await domainOver(service()).handle({ type: 'packages' }, caller) as PackagesReply
     const names = answer.ok ? answer.packages.map((card) => card.name) : []
-    // Swarm, ENS, EthFS and .og stand for the protocols the browser serves with no row of theirs in this registry.
-    expect(names).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ens', 'orivon.ethfs', 'orivon.og', 'com.example.prices'])
+    // Swarm, ENS, EthFS and .og stand for the protocols the browser serves with no row of theirs in this registry, and the extensions package for the files it carries.
+    expect(names).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ens', 'orivon.ethfs', 'orivon.og', 'orivon.extensions', 'com.example.prices'])
   })
 
   it('answers the package request with the Info detail and the score of the site', async () => {

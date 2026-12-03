@@ -23,7 +23,7 @@ import {
   canonicalizeManifestKey, isProfileFolder, readRegistry, resolveInstallKey, slotOfFileEntry, withRegistryLock, writeRegistry
 } from './registry-runner.js'
 import { bundledManifestText, type BundledRecord } from './bundled-folder.js'
-import type { ExtensionSource, ExtensionUpdater, InstalledExtension } from './registry.js'
+import type { BundledCarrier, ExtensionSource, ExtensionUpdater, InstalledExtension } from './registry.js'
 import { clearPendingDnrInstall, registerPendingDnrInstall } from './extensions-dnr.js'
 import { clearPendingInstalled, registerPendingInstalled } from './runtime-installed.js'
 import { effectiveManifest, manifestText } from './effective-manifest.js'
@@ -36,7 +36,6 @@ import type { ExtensionEntries } from './extension-entries.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
 import { takeEnabledRulesetOverride, writeEnabledRulesetOverride } from './dnr/dnr-runner.js'
 import { generateId } from '../../../vendor/electron-chrome-web-store/src/browser/id.js'
-import { isBuiltInExtension } from '../integrations/builtins/extensions.js'
 import { carrierOf } from './revoked-extensions.js'
 
 // resolveSlotKey moved to registry-runner.ts (key.pub is persisted
@@ -182,7 +181,7 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   if (!manifestResult.ok) return { installed: false, reason: `manifest refused: ${manifestResult.reason}` }
   const { facts } = manifestResult
 
-  const promptSource: ExtensionInstallSource = pending.source.kind === 'bundled' ? 'file' : pending.source.kind
+  const promptSource: ExtensionInstallSource = pending.source.kind === 'bundled' ? (pending.carrier === undefined ? 'file' : 'site') : pending.source.kind
   const description = describeExtensionInstall(facts, promptSource, {
     uses: ctx.codeGrants?.rowsFor(facts.requestedCodes) ?? [],
     ...(pending.score === undefined ? {} : { score: pending.score }),
@@ -201,8 +200,6 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   const key = keyResult.key
   manifest.key = key
   const id = generateId(key)
-  // A manifest `key` is public, so a file can name the id of an extension Orivon ships; only Orivon's own copy holds it.
-  if (isBuiltInExtension(id) && pending.source.kind !== 'bundled') return { installed: false, reason: 'install refused: this id belongs to an extension Orivon ships' }
 
   // Matched by SLOT, the directory the versions of one install live under
   // (README.md's Design notes); the key resolved above makes `id` stable
@@ -436,12 +433,13 @@ export function scoreForFile (carried: CarriedScore | undefined, bytes: Uint8Arr
 }
 
 /**
- * Installs an extension that ships unpacked with Orivon (bundled-folder.ts), with no question: the person chose Orivon,
- * not this extension. It is loaded from its folder in the application, where it is, so no file of it is written, and
- * what is checked is that the folder holds the manifest an install of its record would write. `pinned` is whether its
- * icon is in the toolbar.
+ * Installs an extension that ships unpacked with Orivon (bundled-folder.ts), loaded from its folder in the application where it is, so no
+ * file of it is written; the folder must hold the manifest an install of its record would write. `carriedBy` is the package of the build that
+ * carries it, recorded as its source; `pinned` puts its icon in the toolbar. With no `ask` there is no question (the person chose Orivon,
+ * not this extension); with `ask` it is asked first, naming `ask.carrier`, in the tab `ask.where` names: the person pressed Add.
  */
-export async function installBundled (ctx: InstallContext, bundled: { readonly folder: string, readonly path: string, readonly record: BundledRecord }, options: { readonly pinned: boolean }): Promise<InstallOutcome> {
+export async function installBundled (ctx: InstallContext, bundled: { readonly folder: string, readonly path: string, readonly record: BundledRecord, readonly carriedBy?: BundledCarrier },
+  options: { readonly pinned: boolean, readonly ask?: { readonly carrier: string, readonly where?: InstallWhere } }): Promise<InstallOutcome> {
   const refused = refusePrivateInstall(ctx)
   if (refused !== undefined) return refused
   const manifestKey = ownProperty(bundled.record.manifest, 'key', isString)
@@ -450,10 +448,10 @@ export async function installBundled (ctx: InstallContext, bundled: { readonly f
   const expected = bundledManifestText(bundled.record)
   return await finishInstall(ctx, {
     rawManifest: bundled.record.manifest,
-    source: { kind: 'bundled', folder: bundled.folder },
+    source: { kind: 'bundled', folder: bundled.folder, ...(bundled.carriedBy === undefined ? {} : bundled.carriedBy) },
     updater: { kind: 'none', reason: 'comes with Orivon' },
     slot: generateId(canonical),
-    preApproved: true,
+    ...(options.ask === undefined ? { preApproved: true } : { carrier: options.ask.carrier }),
     pin: options.pinned,
     inPlace: bundled.path,
     write: (targetDir) => {
@@ -461,7 +459,7 @@ export async function installBundled (ctx: InstallContext, bundled: { readonly f
         throw new Error(`the manifest.json in ${targetDir} is not the one its record gives (node scripts/build/fetch-bundled-extensions.mjs rebuilds it)`)
       }
     }
-  })
+  }, options.ask?.where)
 }
 
 async function installPackedFile (ctx: InstallContext, filePath: string, where: InstallWhere | undefined, extra: Pick<PendingInstall, 'preApproved' | 'pin'>, carried?: CarriedScore): Promise<InstallOutcome> {

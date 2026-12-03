@@ -35,7 +35,7 @@ function head (details: DetailsPayload, ctx: PageContext): HTMLElement {
     h('div', { className: 'd-actions' },
       row.enabled ? null : h('span', { className: 'badge', textContent: 'Off' }),
       ctx.isPrivate ? null : enabledSwitch(row, ctx),
-      ctx.isPrivate || row.builtIn ? null : removeButton(row, ctx, () => { ctx.navigate(pathFor('list')) })))
+      ctx.isPrivate ? null : removeButton(row, ctx, () => { ctx.navigate(pathFor('list')) })))
 }
 
 function missing (ctx: PageContext): HTMLElement {

@@ -3,6 +3,7 @@ import { basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { describeBuiltins } from '../../../../main/integrations/builtins/index.js'
+import { BUILTIN_PACKAGES } from '../../../../main/integrations/builtins/packages.js'
 import { builtinEnv } from '../../../../main/integrations/seed-builtins.js'
 import { MODEL_KIND_MARKS } from '../../../../main/standards/models-view.js'
 import { SERVICE_MARKS, serviceMark, vettedIcon } from '../service-icon.js'
@@ -12,6 +13,7 @@ const fileOf = (id: string): string => fileURLToPath(SERVICE_MARKS[id] as string
 const files = readdirSync(FOLDER).filter((name) => name !== 'README.md')
 const named = new Set([
   ...describeBuiltins(builtinEnv()).flatMap((row) => row.icon === undefined ? [] : [row.icon]),
+  ...BUILTIN_PACKAGES.flatMap((each) => each.mark === undefined ? [] : [each.mark]),
   ...Object.values(MODEL_KIND_MARKS)
 ])
 

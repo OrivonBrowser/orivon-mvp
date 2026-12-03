@@ -80,7 +80,8 @@ describe('parseRegistry / serializeRegistry round-trip', () => {
     const entries: InstalledExtension[] = [
       BASE,
       { ...BASE, id: 'b', source: { kind: 'file', fileName: 'x.zip' } },
-      { ...BASE, id: 'd', source: { kind: 'bundled', folder: 'ublock-origin' }, updater: { kind: 'none', reason: 'comes with Orivon' } },
+      { ...BASE, id: 'd', source: { kind: 'bundled', folder: 'blocker' }, updater: { kind: 'none', reason: 'comes with Orivon' } },
+      { ...BASE, id: 'e', source: { kind: 'bundled', folder: 'blocker', package: 'orivon.extensions', declaration: 'blocker', hash: 'a'.repeat(64) }, updater: { kind: 'none', reason: 'comes with Orivon' } },
       {
         ...BASE,
         id: 'c',
@@ -155,5 +156,20 @@ describe('parseRegistry: corrupt input fails closed to empty, never throws', () 
   it.each(cases)('$label', ({ raw }) => {
     expect(() => parseRegistry(raw)).not.toThrow()
     expect(parseRegistry(raw)).toEqual({ entries: [], corrupt: true })
+  })
+})
+
+describe('the package a bundled extension is recorded as carried by', () => {
+  const read = (source: object): unknown => parseRegistry(JSON.stringify({ extensions: [{ ...BASE, source }] })).entries[0]?.source
+
+  it('is kept with its declaration and the file it pins, and left out of an entry written before it was recorded', () => {
+    expect(read({ kind: 'bundled', folder: 'a', package: 'orivon.extensions', declaration: 'blocker', hash: 'a'.repeat(64) })).toEqual({ kind: 'bundled', folder: 'a', package: 'orivon.extensions', declaration: 'blocker', hash: 'a'.repeat(64) })
+    expect(read({ kind: 'bundled', folder: 'a' })).toEqual({ kind: 'bundled', folder: 'a' })
+  })
+
+  it('is not kept without its declaration or its file, nor when it is not text, so a half-written record reads as none', () => {
+    expect(read({ kind: 'bundled', folder: 'a', package: 'orivon.extensions' })).toEqual({ kind: 'bundled', folder: 'a' })
+    expect(read({ kind: 'bundled', folder: 'a', package: 'orivon.extensions', declaration: 'blocker' })).toEqual({ kind: 'bundled', folder: 'a' })
+    expect(read({ kind: 'bundled', folder: 'a', package: 5, declaration: 'blocker', hash: 'a'.repeat(64) })).toEqual({ kind: 'bundled', folder: 'a' })
   })
 })

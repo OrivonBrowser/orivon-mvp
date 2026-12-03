@@ -20,7 +20,6 @@ import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { blockedWords, isBlockedFile } from './blocked-lists.js'
-import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import { entryCommands } from './entry-commands.js'
 import { foundCommands } from './found-commands.js'
@@ -73,13 +72,10 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommand
   readonly remove?: (id: string) => Promise<RemoveResult | { readonly ok: false, readonly reason: 'unavailable' }>
   /**
    * Switches and removes an installed extension, which the row of an extension stands for. Without it those rows cannot be changed here.
-   * `turnOnBundled` turns on an extension the build ships: it is loaded when it is installed and off, and installed again from the
-   * build's own copy when the person removed it. It answers whether the extension is on.
    */
   readonly extensions?: {
     readonly setEnabled: (id: string, on: boolean) => Promise<void>
     readonly uninstall: (id: string) => Promise<void>
-    readonly turnOnBundled?: (id: string) => Promise<boolean>
   }
   /** Installs the integrations a site declares. Without it the page offers no 'Add from a site...'. */
   readonly installFrom?: (address: string, caller: InternalCaller) => Promise<DomainReply>
@@ -147,7 +143,7 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
   const kept = keptCommands(service, deps)
-  const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }), ...(deps.detail?.folderName === undefined ? {} : { folderName: deps.detail.folderName }) })
+  const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }), ...(deps.detail?.folderName === undefined ? {} : { folderName: deps.detail.folderName }) }, deps.addCarried)
   const found = foundCommands(service, deps.found ?? (() => undefined))
   const linkChoices = linkChoiceCommands(service, (row) => deps.revocationOf?.(row) !== undefined, deps.linkChosen)
   const unpacked = unpackedCommands(service, deps)
@@ -292,21 +288,14 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (state === 'on' && row?.type === 'protocol' && deps.useProtocol !== undefined) return await deps.useProtocol(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
-          const bundledId = builtInExtensionIdOf(row)
-          const extensionId = bundledId ?? extensionIdOf(row)
+          const extensionId = extensionIdOf(row)
           if (extensionId !== undefined) {
             // The extension's own switch is the truth; the row follows it through the extension's entries.
             if (state === 'ask') return reply('wrong-state')
             if (service.privateSession) return reply('private-session')
-            // A built-in's extension the person removed comes back on the press of its switch.
-            const addBack = bundledId !== undefined && state === 'on'
-            if (deps.extensions === undefined || (addBack && deps.extensions.turnOnBundled === undefined)) return { ok: false, reason: 'unavailable' }
+            if (deps.extensions === undefined) return { ok: false, reason: 'unavailable' }
             try {
-              if (addBack) {
-                if (deps.extensions.turnOnBundled === undefined || !await deps.extensions.turnOnBundled(extensionId)) return reply('not-saved')
-              } else {
-                await deps.extensions.setEnabled(extensionId, state === 'on')
-              }
+              await deps.extensions.setEnabled(extensionId, state === 'on')
             } catch (error) {
               console.warn(`[integrations] the extension ${extensionId} could not be switched: ${String(error)}`)
               return reply('not-saved')
@@ -384,7 +373,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (!isText(request.id, MAX_ID_LENGTH) || typeof request.allowed !== 'boolean') return INVALID
           // An extension runs in a private window by the browser's own switch for it, not by this row.
           const target = service.entries().find((row) => row.id === request.id)
-          if ((builtInExtensionIdOf(target) ?? extensionIdOf(target)) !== undefined) return reply('wrong-state')
+          if (extensionIdOf(target) !== undefined) return reply('wrong-state')
           const result = service.setPrivateWindows(request.id, request.allowed)
           return result.ok ? { ok: true } : reply(result.reason)
         }
@@ -492,7 +481,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return await packaged.handle(request) ?? found.handle(request) ?? linkChoices.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
+          return await packaged.handle(request, caller) ?? found.handle(request) ?? linkChoices.handle(request) ?? await kept.handle(request) ?? await unpacked.handle(request, caller)
       }
     }
   }

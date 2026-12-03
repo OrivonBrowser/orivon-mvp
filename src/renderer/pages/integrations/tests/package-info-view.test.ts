@@ -256,3 +256,68 @@ describe('the Info page of a package', () => {
     expect(page.root.text()).toBe('Reading the package...')
   })
 })
+
+describe('the browser extensions a package carries', () => {
+  const WITH: PackageDetail = { ...SHELF, carries: [{ id: 'blocker', name: 'Blocker', added: false }, { id: 'other', name: 'Other', added: true }] }
+
+  /** The page of `SHELF` with the answers of `package` and `addCarried`, and the calls the page made to main and to its own context. */
+  function carrying (answer: unknown) {
+    const root = new Node('div')
+    const requests: Requested[] = []
+    const repaint = vi.fn()
+    const refresh = vi.fn()
+    const ctx = {
+      snapshot: SNAPSHOT,
+      repaint,
+      refresh,
+      navigate: vi.fn(),
+      openPage: vi.fn(),
+      request: async (type: string, body?: object): Promise<unknown> => {
+        requests.push({ type, ...(body === undefined ? {} : { body }) })
+        if (type === 'package') return { ok: true, package: WITH }
+        if (type === 'addCarried') return answer
+        return { ok: false, reason: 'unknown-entry' }
+      }
+    } as unknown as PageContext
+    const again = (): void => { PAGE_VIEWS.package.render(root as unknown as HTMLElement, { view: 'package', name: 'com.example.shelf' }, ctx) }
+    again()
+    return { root, requests, repaint, refresh, again }
+  }
+
+  it('are listed with Add for the one the browser does not hold and "Added" for the one it does', async () => {
+    const page = carrying({ ok: true })
+    await vi.waitFor(() => { expect(page.repaint).toHaveBeenCalled() })
+    page.again()
+    const rows = page.root.all('pwo-irow').filter((row) => row.text().includes('Browser extension'))
+    expect(rows.map((row) => row.text())).toEqual(['BlockerBrowser extensionAdd', 'OtherBrowser extensionAdded'])
+    const buttons = page.root.nodes().filter((node) => node.tag === 'button' && node.textContent === 'Add')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]?.dataset['focus']).toBe('info:add:blocker')
+    expect(page.root.text()).toContain('Added')
+  })
+
+  it('draw no card for a package that carries none', async () => {
+    const page = open('com.example.shelf', { 'com.example.shelf': { ok: true, package: SHELF } }, { finder: entry('finder') })
+    await loaded(page)
+    expect(page.root.text()).not.toContain('Browser extensions')
+  })
+
+  it('are added by pressing Add: main is asked with the package and the declaration, and the page is read again', async () => {
+    const page = carrying({ ok: true })
+    await vi.waitFor(() => { expect(page.repaint).toHaveBeenCalled() })
+    page.again()
+    page.root.nodes().find((node) => node.tag === 'button' && node.textContent === 'Add')?.click()
+    await vi.waitFor(() => { expect(page.refresh).toHaveBeenCalledTimes(1) })
+    expect(page.requests.filter((request) => request.type === 'addCarried')).toEqual([{ type: 'addCarried', body: { name: 'com.example.shelf', id: 'blocker' } }])
+  })
+
+  it('say why when main refused, and when it could not be asked', async () => {
+    const refused = carrying({ ok: false, reason: 'failed', detail: 'The file is not the one the site pinned.' })
+    await vi.waitFor(() => { expect(refused.repaint).toHaveBeenCalled() })
+    refused.again()
+    refused.root.nodes().find((node) => node.tag === 'button' && node.textContent === 'Add')?.click()
+    await vi.waitFor(() => { expect(refused.refresh).toHaveBeenCalled() })
+    refused.again()
+    expect(refused.root.text()).toContain('The file is not the one the site pinned.')
+  })
+})
