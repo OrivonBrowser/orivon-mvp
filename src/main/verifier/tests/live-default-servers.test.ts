@@ -12,6 +12,8 @@ const ACCOUNT = '0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e'
 /** A server behind a load balancer may refuse a recent block's proof from one backend and give it from the next, so one proof in these tries is what is asked. */
 const PROOF_TRIES = 5
 const REQUEST_MS = 20_000
+/** Longer than every request of one server's check running to its limit, so a hanging server fails with its refusals said. */
+const SERVER_CHECK_MS = (2 + 2 * PROOF_TRIES) * REQUEST_MS + 30_000
 
 // Written past the console, which the default reporter shows nothing of for a file whose tests all skip.
 if (!LIVE) process.stderr.write('The default execution servers were not asked: skipped. Set ORIVON_LIVE_ETH=1 to ask them over the network.\n')
@@ -106,5 +108,5 @@ describe.skipIf(!LIVE)('the default execution servers, live', () => {
     }
     console.log(`[default servers] ${host}: resolves on Quad9, mainnet, ${refusals.length < PROOF_TRIES ? 'proof given' : 'no proof'}${refusals.length === 0 ? '' : ` (refused ${String(refusals.length)} times: ${refusals.join('; ')})`}`)
     expect(refusals.length, refusals.join('; ')).toBeLessThan(PROOF_TRIES)
-  }, 180_000)
+  }, SERVER_CHECK_MS)
 })
