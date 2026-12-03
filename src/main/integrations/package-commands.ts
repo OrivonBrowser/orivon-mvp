@@ -10,11 +10,15 @@ import type { ProtocolDescriptor } from '../../protocols/protocol.js'
 import type { LevelFact } from './entry-detail.js'
 import type { MarkFacts } from './integration-marks.js'
 import type { InstalledIcons, PackagePicture } from './installed-icons.js'
+import type { InternalCaller } from '../pages/internal-ipc.js'
+import type { DomainReply } from './integrations-domain.js'
+import type { CarriedOffer } from './carried-offers.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { isUnpackedOrigin } from '../../integrations/unpacked-origin.js'
 import { liveOriginsOf } from './package-names.js'
 import type { PackageNames } from './package-names.js'
 import { packagesOf, toCard } from './packages.js'
-import type { PackageCard, PackageDetail } from './packages.js'
+import type { CarriedMember, PackageCard, PackageDetail } from './packages.js'
 import type { OfferedCandidate, ScoreLevel } from './catalogue-service.js'
 import type { Request } from './request-fields.js'
 
@@ -22,6 +26,8 @@ import type { Request } from './request-fields.js'
 export interface PackageCommandDeps {
   /** What the shelf of packages and a package's Info page read: the names the sites hold, the protocols the browser serves and the pictures. Without it they are unavailable. */
   readonly packages?: PackageFacts
+  /** Adds the extension the declaration `id` of the site at `origin` carries, asking the install question in the tab that asked. Without it no Info page offers Add. */
+  readonly addCarried?: (origin: string, id: string, caller: InternalCaller) => Promise<DomainReply>
 }
 
 /** What the shelf and the Info page read of the browser; without it they have none. */
@@ -33,6 +39,8 @@ export interface PackageFacts {
   readonly picturesFor?: InstalledIcons['picturesFor']
   /** The catalogue entries that offer the package `name`, from the feeds already read. Without it a package nothing installed holds has no candidates. */
   readonly candidatesFor?: (name: string) => Promise<readonly OfferedCandidate[]>
+  /** The browser extensions the installed package at `origin` carries in its own files, and whether each is added. Without it no Info page offers Add. */
+  readonly carriedFor?: (origin: string) => Promise<readonly CarriedOffer[]>
 }
 
 /**
@@ -79,11 +87,14 @@ export type PackagePictureReply =
   | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' }
 
 export interface PackageCommands {
-  /** Answers `packages`, `package`, `packagePicture` and `findPackage`; any other request: undefined. */
-  readonly handle: (request: Request) => Promise<PackagesReply | PackageReply | PackagePictureReply | FindPackageReply | undefined>
+  /** Answers `packages`, `package`, `packagePicture`, `findPackage` and `addCarried`; any other request: undefined. */
+  readonly handle: (request: Request, caller?: InternalCaller) => Promise<PackagesReply | PackageReply | PackagePictureReply | FindPackageReply | DomainReply | undefined>
 }
 
 const UNAVAILABLE = { ok: false, reason: 'unavailable' } as const
+const INVALID = { ok: false, reason: 'invalid-request' } as const
+/** The longest declaration id a request may carry; an id that names an extension a package offers is far shorter. */
+const MAX_CARRIED_ID_LENGTH = 256
 
 /** What was read, or nothing when it could not be: a picture or an icon that fails is a card drawn with its tile, never a shelf that does not come. */
 async function readOrNothing<T> (read: () => Promise<T>, what: string): Promise<T | undefined> {
@@ -95,7 +106,7 @@ async function readOrNothing<T> (read: () => Promise<T>, what: string): Promise<
   }
 }
 
-export function packageCommands (service: Pick<IntegrationsService, 'entries' | 'holdsUnreadable'>, facts: PackageFacts | undefined, extras: PackageExtras): PackageCommands {
+export function packageCommands (service: Pick<IntegrationsService, 'entries' | 'holdsUnreadable' | 'privateSession'>, facts: PackageFacts | undefined, extras: PackageExtras, addCarried?: PackageCommandDeps['addCarried']): PackageCommands {
   /** The pictures the installed packages that hold something here name, by their origins; `only` asks for one origin's. */
   async function picturesOf (only?: string): Promise<ReadonlyMap<string, string> | undefined> {
     if (facts?.picturesFor === undefined) return undefined
@@ -156,8 +167,32 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
     }))
   }
 
+  /** The extensions an installed package carries in its own files: none for a built-in, a folder loaded for testing, or when nothing can read its site. */
+  async function carriesOf (found: PackageDetail): Promise<readonly CarriedMember[] | undefined> {
+    const { origin } = found
+    if (found.builtIn || origin === undefined || isUnpackedOrigin(origin) || facts?.carriedFor === undefined) return undefined
+    const { carriedFor } = facts
+    const offered = await readOrNothing(async () => await carriedFor(origin), 'the extensions a package carries')
+    return offered === undefined || offered.length === 0 ? undefined : offered
+  }
+
+  /** Adds an extension a package's page offers: the one declaration `id` of the installed package `name`, which its site carries and the browser does not hold yet. */
+  async function addReply (request: Request, caller: InternalCaller): Promise<DomainReply> {
+    if (typeof request.name !== 'string' || request.name.length > PACKAGE_LIMITS.nameLength || !isPackageName(request.name) || typeof request.id !== 'string' || request.id.length > MAX_CARRIED_ID_LENGTH) return INVALID
+    if (service.privateSession) return { ok: false, reason: 'private-session' }
+    if (addCarried === undefined || facts?.carriedFor === undefined) return UNAVAILABLE
+    const { name, id } = request
+    const held = (await detailsOf(false, false))?.find((each) => each.name === name)
+    const origin = held === undefined || held.builtIn ? undefined : held.origin
+    if (origin === undefined) return INVALID
+    const { carriedFor } = facts
+    const offered = await readOrNothing(async () => await carriedFor(origin), 'the extensions a package carries')
+    return offered?.some((each) => each.id === id && !each.added) === true ? await addCarried(origin, id, caller) : INVALID
+  }
+
   return {
-    handle: async (request) => {
+    handle: async (request, caller) => {
+      if (request.type === 'addCarried') return caller === undefined ? UNAVAILABLE : await addReply(request, caller)
       if (request.type === 'packagePicture') return await pictureReply(request)
       if (request.type === 'findPackage') {
         if (typeof request.name !== 'string') return { ok: false, reason: 'invalid-request' }
@@ -180,8 +215,8 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
       }
       const found = details.find((each) => each.name === request.name)
       if (found === undefined) return { ok: false, reason: 'not-installed' }
-      const [level, icons] = await Promise.all([levelOf(found.origin), iconsOf([found])])
-      return { ok: true, package: found, ...(level === undefined ? {} : { level }), ...(icons === undefined ? {} : { icons }) }
+      const [level, icons, carries] = await Promise.all([levelOf(found.origin), iconsOf([found]), carriesOf(found)])
+      return { ok: true, package: carries === undefined ? found : { ...found, carries }, ...(level === undefined ? {} : { level }), ...(icons === undefined ? {} : { icons }) }
     }
   }
 }

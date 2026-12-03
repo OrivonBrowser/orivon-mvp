@@ -1,8 +1,8 @@
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { bundledExtensions, parseBundledExtensions, DEFAULT_BOOKMARKS, defaultBookmarks, defaultProfileDir, defaultProfileOn, isNewProfile } from '../default-profile.js'
+import { DEFAULT_BOOKMARKS, defaultBookmarks, defaultExtensions, defaultProfileDir, defaultProfileOn, isNewProfile, parseDefaultExtensions } from '../default-profile.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from '../profile-start.js'
 import { sanitizeBrowserUrl } from '../../browsing/local-file-input.js'
 
@@ -56,62 +56,40 @@ describe('the default bookmarks', () => {
   })
 })
 
-describe('bundledExtensions', () => {
-  const entry = { file: 'a.crx', name: 'A', version: '1', url: 'https://example.invalid/a.crx', sha256: 'f'.repeat(64), pinned: true }
-
-  it('lists an entry whose unpacked folder is present, and reports and skips one whose folder is missing', async () => {
-    await mkdir(join(dir, 'extensions', 'a'), { recursive: true })
-    await writeFile(join(dir, 'extensions', 'a', 'manifest.json'), '{}')
-    await writeFile(join(dir, 'extensions', 'b.crx'), 'x')
-    await writeFile(join(dir, 'bundled-extensions.json'), JSON.stringify([entry, { ...entry, file: 'b.crx', name: 'B' }]))
+describe('isNewProfile', () => {
+describe('the default extensions', () => {
+  it('are the declarations the list names, in order, each pinned only when it says so', () => {
     const report = vi.fn()
-    expect(await bundledExtensions(dir, report)).toEqual([{ name: 'A', folder: 'a', path: join(dir, 'extensions', 'a'), pinned: true }])
-    expect(report).toHaveBeenCalledTimes(1)
-    expect(report.mock.calls[0]![0]).toContain('B')
-  })
-
-  it('gives nothing, and says so, for a list that is missing, not JSON or not an array', async () => {
-    const report = vi.fn()
-    expect(await bundledExtensions(dir, report)).toEqual([])
-    await writeFile(join(dir, 'bundled-extensions.json'), '{not json')
-    expect(await bundledExtensions(dir, report)).toEqual([])
-    await writeFile(join(dir, 'bundled-extensions.json'), '{}')
-    expect(await bundledExtensions(dir, report)).toEqual([])
-    expect(report).toHaveBeenCalledTimes(3)
-  })
-
-  it('drops an entry whose file name could leave the extensions folder', async () => {
-    await writeFile(join(dir, 'bundled-extensions.json'), JSON.stringify([{ ...entry, file: '../a.crx' }, { ...entry, file: 5 }]))
-    const report = vi.fn()
-    expect(await bundledExtensions(dir, report)).toEqual([])
-    expect(report).toHaveBeenCalledTimes(2)
-  })
-})
-
-describe('parseBundledExtensions', () => {
-  it('names the folder each extension is unpacked into after its file, without checking the disk', () => {
-    const report = vi.fn()
-    expect(parseBundledExtensions(JSON.stringify([{ file: 'ublock-origin.crx', name: 'uBlock Origin', pinned: false }]), '/p', report))
-      .toEqual([{ name: 'uBlock Origin', folder: 'ublock-origin', path: join('/p', 'extensions', 'ublock-origin'), pinned: false }])
+    expect(parseDefaultExtensions(JSON.stringify([{ package: 'orivon.extensions', declaration: 'ublock-origin', pinned: true }, { package: 'orivon.search', declaration: 'x' }]), report))
+      .toEqual([{ package: 'orivon.extensions', declaration: 'ublock-origin', pinned: true }, { package: 'orivon.search', declaration: 'x', pinned: false }])
     expect(report).not.toHaveBeenCalled()
   })
 
-  it('leaves out a file whose folder the registry would refuse, so one bad line cannot make the whole registry unreadable', () => {
+  it('leave out an entry that names no package and declaration, and give nothing for text that is not a list', () => {
     const report = vi.fn()
-    const list = ['.x.crx', 'a..crx', '../b.crx', 'c/d.crx', 'ok.v2.crx'].map((file) => ({ file, name: file, pinned: false }))
-    expect(parseBundledExtensions(JSON.stringify(list), '/p', report).map((extension) => extension.folder)).toEqual(['ok.v2'])
+    expect(parseDefaultExtensions(JSON.stringify([{ package: 'orivon.extensions' }, { declaration: 'x' }, 5, { package: 5, declaration: 'x' }]), report)).toEqual([])
     expect(report).toHaveBeenCalledTimes(4)
+    expect(parseDefaultExtensions('{not json', report)).toEqual([])
+    expect(parseDefaultExtensions('{}', report)).toEqual([])
+    expect(report).toHaveBeenCalledTimes(6)
   })
 
-  it('gives nothing for text that is not a list', () => {
+  it('are read from the folder, and none, with a report, when the folder holds no list', async () => {
     const report = vi.fn()
-    expect(parseBundledExtensions('{', '/p', report)).toEqual([])
-    expect(parseBundledExtensions('{}', '/p', report)).toEqual([])
-    expect(report).toHaveBeenCalledTimes(2)
+    expect(await defaultExtensions(dir, report)).toEqual([])
+    expect(report).toHaveBeenCalledTimes(1)
+    await writeFile(join(dir, 'default-extensions.json'), JSON.stringify([{ package: 'orivon.extensions', declaration: 'ublock-origin', pinned: true }]))
+    expect(await defaultExtensions(dir, report)).toEqual([{ package: 'orivon.extensions', declaration: 'ublock-origin', pinned: true }])
+  })
+
+  it('that the build lists name a package and declaration its bundled-extensions list carries', async () => {
+    const listed = await defaultExtensions(REAL_ICONS, (problem) => { throw new Error(problem) })
+    const shipped = JSON.parse(await readFile(join(REAL_ICONS, 'bundled-extensions.json'), 'utf8')) as Array<{ package: string, declaration: string }>
+    expect(listed.map((each) => each.declaration)).toEqual(['ublock-origin'])
+    for (const each of listed) expect(shipped.some((carried) => carried.package === each.package && carried.declaration === each.declaration)).toBe(true)
   })
 })
 
-describe('isNewProfile', () => {
   const put = async (file: string): Promise<void> => {
     await mkdir(join(dir, file, '..'), { recursive: true })
     await writeFile(join(dir, file), '')

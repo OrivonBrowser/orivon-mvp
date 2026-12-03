@@ -7,13 +7,14 @@
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-site-carried.test.ts
 import { afterAll, expect, it } from 'vitest'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
 import { closeSiteInfo, openSiteInfo } from '../integrations/use-support.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -205,6 +206,68 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       check(`the record says why (${JSON.stringify(stayed?.updater)})`, stayed?.updater.kind === 'site' && (stayed.updater.lastResult ?? '').includes('new publisher') && stayed.updater.publisher?.kind === 'ens')
       check('and the version it runs is the one the person accepted', (await loadedExtensions(app)).includes(`${NAME}@1.3.0`))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig?.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+/** The site of `siteOf` with a search engine beside its extension, so that adding the engine alone makes a package of the site. */
+const withEngine = async (version: string, crx: Buffer): Promise<Record<string, string | Uint8Array>> => {
+  const files = extensionCarrierFiles({ version, crx, name: NAME })
+  const manifest = JSON.parse(files['.well-known/orivon.json'] as string) as { integrations: unknown[] }
+  return await withDeclaredTree({
+    ...files,
+    '.well-known/orivon.json': JSON.stringify({ ...manifest, integrations: [{ type: 'search', id: 'finder', name: 'Carrier finder', url: 'https://finder.example/?q=%s' }, ...manifest.integrations] })
+  })
+}
+
+const requestOf = async (page: Page, command: object): Promise<unknown> =>
+  await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
+
+it('[app:integration-package-adds-extension] a package that carries a browser extension offers Add for it on its page, which asks the extension install question, adds the copy with the package\'s site as its source, and lists it among the package\'s integrations', async () => {
+  await runPhase('extension-package-page', async (check) => {
+    let rig: Rig | undefined
+    let app: ElectronApplication | undefined
+    try {
+      rig = await startRig({ pkg: await withEngine('1.0.0', V1) }, {})
+      app = await launchPhase(rig, { names: { [SITE]: 'pkg' }, owners: { [SITE]: ALICE } })
+      await stubNativeDialogs(app)
+      const userData = profileOf(app)
+      const chrome = findChrome(app)
+
+      // The person adds the site's search engine and not its extension: the package is theirs, and carries a file nothing of it has installed.
+      await call(app, 'install', `${ORIGIN}/`, ['finder'])
+      await answerQuestion(app, 'Add to browser')
+      const engine = await last(app, 'outcomes', 1)
+      check(`only the engine is added (${JSON.stringify(engine)})`, engine.outcome === 'installed' && engine.ids?.length === 1 && carried(userData).length === 0)
+
+      const first = await openIntegrations(app, chrome, '/')
+      const listed = await requestOf(first, { type: 'packages' }) as { packages: ReadonlyArray<{ name: string, origin?: string }> }
+      const name = listed.packages.find((each) => each.origin === ORIGIN)?.name
+      check(`the site is a package (${String(name)})`, name !== undefined)
+      const page = await openIntegrations(app, chrome, `/package/${name ?? ''}`)
+      const extensions = page.locator('.pwo-card', { hasText: 'Browser extensions' })
+      await extensions.waitFor({ timeout: 60_000 })
+      const rows = await extensions.locator('.pwo-irow').evaluateAll((list) => list.map((each) => each.textContent ?? ''))
+      check(`the page lists the extension with Add (${JSON.stringify(rows)})`, rows.length === 1 && rows[0]?.startsWith(NAME) === true && await extensions.getByRole('button', { name: 'Add', exact: true }).count() === 1)
+
+      await extensions.getByRole('button', { name: 'Add', exact: true }).click()
+      const asked = await readQuestion(await waitQuestion(app, 120_000))
+      check(`Add asks the extension's own install question, naming the site (${asked.title})`, asked.title === `Add “${NAME}” from ${SHOWN}?` && asked.buttons.join() === `Cancel,${ADD}`)
+      await answerQuestion(app, ADD)
+      check('the extension is added', await waitFor(async () => carried(userData).length === 1, 120_000))
+      const [entry] = carried(userData)
+      check(`with the package's site and the declaration as its source (${JSON.stringify(entry?.source)})`, entry?.source.kind === 'site' && entry.source.origin === ORIGIN && entry.source.declarationId === 'blocker' && entry.source.hash === sha256Of(V1))
+      check(`and it runs (${JSON.stringify(await loadedExtensions(app))})`, await waitFor(async () => (await loadedExtensions(app!)).includes(`${NAME}@1.0.0`)))
+
+      // The page is read again: the row reads Added, and the extension is one of the package's integrations.
+      await page.waitForFunction((words) => [...document.querySelectorAll('.pwo-card')].some((card) => card.textContent?.includes('Browser extensions') === true && card.textContent.includes(words)), 'Added', { timeout: 60_000 })
+      check('the row reads Added and has no Add left', await extensions.getByRole('button', { name: 'Add', exact: true }).count() === 0)
+      const members = await page.locator('.pwo-grp .pwo-irow').evaluateAll((list) => list.map((each) => each.textContent ?? ''))
+      check(`the package lists the extension among its integrations (${JSON.stringify(members)})`, members.some((text) => text.includes(NAME)))
+      check('the engine and the extension are both held, and nothing was asked a second time', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig?.close()

@@ -2,7 +2,7 @@
 
 **What lives here.** `default-profile.ts` describes a new profile's starting content and reads its files:
 the five bookmarks of the bar (`DEFAULT_BOOKMARKS`, `defaultBookmarks`, their icons as `data:` URLs), the
-extensions to install (`bundledExtensions`, from `bundled-extensions.json`, each as the folder it is unpacked into), the switch (`defaultProfileOn`),
+extensions to add (`defaultExtensions`, from `default-extensions.json`: each a declaration of a package that carries it, and whether it starts pinned), the switch (`defaultProfileOn`),
 whether a profile folder is new (`isNewProfile`) and where the files are (`defaultProfileDir`). `profile-start.ts`
 decides once, at boot, whether this start begins from the default profile, and answers the stores. `default-profile-dir.ts` is that location for this run. The
 files themselves are in [`../../../resources/default-profile/`](../../../resources/default-profile/).
@@ -28,7 +28,7 @@ before the first run. The bookmark store and the extension subsystem ask `starts
 looking at their own file, since a store's file is written only by its first change: an existing profile that never
 bookmarked anything or never installed an extension is not new, and a damaged registry file still counts as a
 file. A person who empties the bar, or removes uBlock Origin, is never given them back by a start. uBlock Origin has a way back that is
-not a start: the person turns its row on in Integrations, and `restoreBundledExtension` (`../extensions/seed-bundled.ts`) installs it from the
+not a start: the person turns its row on in Integrations, and `restoreBundledExtension` (`../extensions/package-extensions.ts`) installs it from the
 same signed file, with no question.
 
 **`ORIVON_DEFAULT_PROFILE=off` skips both seeds.** The end-to-end suite sets it so a spec starts from a

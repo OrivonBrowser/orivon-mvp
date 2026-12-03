@@ -16,8 +16,12 @@ export type ExtensionSource =
   | { readonly kind: 'store', readonly storeId: string }
   /** A `.crx` a Web3site carries: `hash` is the SHA-256 its declaration pins, which the file was checked against. */
   | { readonly kind: 'site', readonly origin: string, readonly declarationId: string, readonly crxPath: string, readonly hash: string }
-  /** Shipped unpacked with Orivon and loaded from there: `folder` names it under the default profile's `extensions/`. */
-  | { readonly kind: 'bundled', readonly folder: string }
+  /**
+   * Shipped unpacked with Orivon and loaded from there: `folder` names it under the default profile's `extensions/`. `package` and
+   * `declaration` name the built-in package that carries it and the declaration it is under there; an entry written before the
+   * package was recorded has neither until the start that records it (`./package-extensions.ts`).
+   */
+  | { readonly kind: 'bundled', readonly folder: string, readonly package?: string, readonly declaration?: string }
 
 /**
  * Who updates this extension, tracked separately from `source` (a `file`
@@ -154,7 +158,10 @@ function parseSource (raw: unknown): ExtensionSource | undefined {
   }
   if (kind === 'bundled') {
     const folder = ownProperty(raw, 'folder', isString)
-    return folder === undefined || !BUNDLED_FOLDER.test(folder) ? undefined : { kind, folder }
+    if (folder === undefined || !BUNDLED_FOLDER.test(folder)) return undefined
+    const carrier = ownProperty(raw, 'package', isString)
+    const declaration = ownProperty(raw, 'declaration', isString)
+    return { kind, folder, ...(carrier === undefined || declaration === undefined ? {} : { package: carrier, declaration }) }
   }
   return undefined
 }

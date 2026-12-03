@@ -16,7 +16,7 @@ import { publishExtensions } from '../registry.js'
 import { readRegistry } from './registry-runner.js'
 import { startsFromDefaultProfile } from '../default-profile/profile-start.js'
 import { currentDefaultProfileDir } from '../default-profile/default-profile-dir.js'
-import { refreshBundledExtensions, restoreBundledExtension, seedBundledExtensions } from './seed-bundled.js'
+import { addDefaultExtensions, refreshBundledExtensions, restoreBundledExtension } from './package-extensions.js'
 import { markStartup } from '../startup/startup-marks-runner.js'
 import { installFromFile, installFromFolder, type InstallContext, type InstallOutcome, type InstallWhere } from './install-runner.js'
 import { setEnabled, uninstall } from './install-lifecycle.js'
@@ -252,7 +252,7 @@ export const extensionsSubsystem: Subsystem = {
         await turnOffRevoked()
         if (seeds) {
           markStartup('extensionsSeedStart')
-          await seedBundledExtensions(install, currentDefaultProfileDir())
+          await addDefaultExtensions(install, currentDefaultProfileDir())
           markStartup('extensionsSeeded')
         }
         // Started in every runtime: a store tab in a private window must never reach the native

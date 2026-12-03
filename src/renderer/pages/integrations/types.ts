@@ -461,4 +461,4 @@ export interface EntryDetail {
   readonly removeWarning?: string
 }
 
-export type { PackageMember, PackageCard, PackageDetail, PackagesAnswer, PackagePictureAnswer, PackageAnswer, PackageCandidate, FindPackageAnswer } from './package-types.js'
+export type { CarriedMember, PackageMember, PackageCard, PackageDetail, PackagesAnswer, PackagePictureAnswer, PackageAnswer, PackageCandidate, FindPackageAnswer } from './package-types.js'

@@ -29,7 +29,7 @@ import { listNote } from '../../trust/filter-words.js'
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import { readExtensionFacts } from '../extensions/extensions-view-runner.js'
 import { pickExtensionFile, pickExtensionFolder } from '../extensions/extensions-picker-runner.js'
-import { turnOnBundledExtension } from '../extensions/seed-bundled.js'
+import { turnOnBundledExtension } from '../extensions/package-extensions.js'
 import { searchEnginesDomain } from '../browsing/search-engines-domain.js'
 import { settingsDomain } from '../settings/settings-domain.js'
 import { startupDomain } from '../startup/startup-domain.js'
@@ -282,6 +282,13 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         const install = ctx.integrationInstall
         if (install === undefined) return { ok: false, reason: 'unavailable' }
         return await install.installFrom(address, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
+      },
+      // The extension install question is drawn in the tab of the package's page; declining it is no failure.
+      addCarried: async (origin, id, caller) => {
+        const install = ctx.integrationInstall
+        if (install === undefined) return { ok: false, reason: 'unavailable' }
+        const added = await install.addOne(origin, id, dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)))
+        return added.outcome === 'refused' ? { ok: false, reason: 'failed', ...(added.words === undefined ? {} : { detail: added.words }) } : { ok: true }
       },
       useDashboard: dashboardCommands({
         service: integrations,

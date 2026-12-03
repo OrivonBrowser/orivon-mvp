@@ -32,7 +32,7 @@ import { findViewShowing, waitFor, waitForTab } from '../support/smoke-helpers.m
 /** The folder the build unpacked uBlock Origin into, which a new profile loads it from. */
 const UBLOCK_ORIGIN_FOLDER = fileURLToPath(new URL('../../resources/default-profile/extensions/ublock-origin', import.meta.url))
 
-/** Registers the unpacked uBlock Origin in a profile's registry as a new profile's first start leaves it: the folder the build made, no copy of it in the profile. */
+/** Registers the unpacked uBlock Origin in a profile's registry as a profile from before its package was recorded leaves it: the folder the build made, no copy of it in the profile, a source that names the folder alone (the next start records the package). */
 function seedBundledUblockOrigin (userDataDir: string): InstalledExtension {
   const record = readBundledRecord(join(UBLOCK_ORIGIN_FOLDER, '..'), 'ublock-origin')
   if (record === undefined) throw new Error('uBlock Origin is not unpacked: run node scripts/build/fetch-bundled-extensions.mjs')

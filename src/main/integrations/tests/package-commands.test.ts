@@ -3,7 +3,7 @@ import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { packageCommands } from '../package-commands.js'
-import type { PackageFacts, PackagePictureReply, PackageReply, PackagesReply } from '../package-commands.js'
+import type { PackageCommandDeps, PackageFacts, PackagePictureReply, PackageReply, PackagesReply } from '../package-commands.js'
 import { createPackageNames } from '../package-names.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { cryptoDeclaration, installed, nodeDeclaration, profile } from './support.js'
@@ -18,14 +18,14 @@ function open (): IntegrationsService {
   return service
 }
 
-function commands (over: Partial<PackageFacts> & { readonly scoreOf?: (origin: string) => Promise<{ level: number, by: string } | undefined>, readonly iconsOf?: (entries: readonly unknown[]) => Promise<ReadonlyMap<string, string>> } = {}): { readonly handle: ReturnType<typeof packageCommands>['handle'], readonly service: IntegrationsService } {
+function commands (over: Partial<PackageFacts> & { readonly addCarried?: PackageCommandDeps['addCarried'], readonly scoreOf?: (origin: string) => Promise<{ level: number, by: string } | undefined>, readonly iconsOf?: (entries: readonly unknown[]) => Promise<ReadonlyMap<string, string>> } = {}): { readonly handle: ReturnType<typeof packageCommands>['handle'], readonly service: IntegrationsService } {
   const service = open()
   const names = createPackageNames({ userData: undefined })
   names.keep({ origin: PRICES, name: 'com.example.prices', title: 'Prices', info: { summary: 'Coin prices', description: 'Reads feeds.', homepage: 'https://example.com/prices', picture: 'banner.svg', gui: 'gui.html' } }, () => true)
-  const { scoreOf, iconsOf, ...facts } = over
+  const { scoreOf, iconsOf, addCarried, ...facts } = over
   return {
     service,
-    handle: packageCommands(service, { names, protocols: BUILTIN_PROTOCOLS, ...facts }, { ...(scoreOf === undefined ? {} : { scoreOf }), ...(iconsOf === undefined ? {} : { iconsOf }) }).handle
+    handle: packageCommands(service, { names, protocols: BUILTIN_PROTOCOLS, ...facts }, { ...(scoreOf === undefined ? {} : { scoreOf }), ...(iconsOf === undefined ? {} : { iconsOf }) }, addCarried).handle
   }
 }
 
@@ -149,5 +149,58 @@ describe('the package request', () => {
   it('refuses a name that is not written as a package name, or is not text, without looking', async () => {
     const { handle } = commands()
     for (const name of [undefined, 5, '', 'Not A Name', 'x'.repeat(300), { name: 'orivon.ipfs' }]) expect(await infoOf(handle, name), String(name)).toEqual({ ok: false, reason: 'invalid-request' })
+  })
+})
+
+describe('the extensions a package carries', () => {
+  const caller = { contents: {} } as never
+  const offered = [{ id: 'blocker', name: 'Blocker', added: false }, { id: 'other', name: 'Other', added: true }]
+
+  it('are listed on the Info detail of an installed package, read from its site, and never on a card or a built-in', async () => {
+    const carriedFor = vi.fn(async () => offered)
+    const { handle } = commands({ carriedFor })
+    const answer = await infoOf(handle, 'com.example.prices')
+    expect(carriedFor).toHaveBeenCalledExactlyOnceWith(PRICES)
+    expect(answer.ok && answer.package.carries).toEqual(offered)
+    const list = await listOf(handle)
+    expect(list.ok && list.packages.some((card) => 'carries' in card)).toBe(false)
+    const builtIn = await infoOf(handle, 'orivon.ipfs')
+    expect(builtIn.ok && builtIn.package).not.toHaveProperty('carries')
+    expect(carriedFor).toHaveBeenCalledTimes(1)
+  })
+
+  it('leave the detail as it was when the site carries none or cannot be read', async () => {
+    const none = await infoOf(commands({ carriedFor: async () => [] }).handle, 'com.example.prices')
+    expect(none.ok && none.package).not.toHaveProperty('carries')
+    const failing = await infoOf(commands({ carriedFor: async () => { throw new Error('offline') } }).handle, 'com.example.prices')
+    expect(failing.ok && failing.package.name).toBe('com.example.prices')
+    expect(failing.ok && failing.package).not.toHaveProperty('carries')
+  })
+
+  it('are added through the package named, one the site carries and the browser does not hold, in the tab that asked', async () => {
+    const addCarried = vi.fn(async () => ({ ok: true }) as const)
+    const { handle } = commands({ carriedFor: async () => offered, addCarried })
+    expect(await handle({ type: 'addCarried', name: 'com.example.prices', id: 'blocker' }, caller)).toEqual({ ok: true })
+    expect(addCarried).toHaveBeenCalledExactlyOnceWith(PRICES, 'blocker', caller)
+  })
+
+  it('are refused when they are held already, are not the package\'s, or the request is not what a page asks', async () => {
+    const addCarried = vi.fn(async () => ({ ok: true }) as const)
+    const { handle } = commands({ carriedFor: async () => offered, addCarried })
+    const invalid = { ok: false, reason: 'invalid-request' }
+    expect(await handle({ type: 'addCarried', name: 'com.example.prices', id: 'other' }, caller)).toEqual(invalid)
+    expect(await handle({ type: 'addCarried', name: 'com.example.prices', id: 'unknown' }, caller)).toEqual(invalid)
+    expect(await handle({ type: 'addCarried', name: 'orivon.ipfs', id: 'blocker' }, caller)).toEqual(invalid)
+    expect(await handle({ type: 'addCarried', name: 'com.example.nothing', id: 'blocker' }, caller)).toEqual(invalid)
+    for (const name of [undefined, 5, 'Not A Name']) expect(await handle({ type: 'addCarried', name, id: 'blocker' }, caller), String(name)).toEqual(invalid)
+    for (const id of [undefined, 5, 'x'.repeat(300)]) expect(await handle({ type: 'addCarried', name: 'com.example.prices', id }, caller), String(id)).toEqual(invalid)
+    expect(addCarried).not.toHaveBeenCalled()
+  })
+
+  it('are unavailable without what adds them or without the tab that asked', async () => {
+    expect(await commands({ carriedFor: async () => offered }).handle({ type: 'addCarried', name: 'com.example.prices', id: 'blocker' }, caller)).toEqual({ ok: false, reason: 'unavailable' })
+    const addCarried = vi.fn(async () => ({ ok: true }) as const)
+    expect(await commands({ carriedFor: async () => offered, addCarried }).handle({ type: 'addCarried', name: 'com.example.prices', id: 'blocker' })).toEqual({ ok: false, reason: 'unavailable' })
+    expect(addCarried).not.toHaveBeenCalled()
   })
 })
