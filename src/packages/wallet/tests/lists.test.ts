@@ -16,7 +16,7 @@ import { formatText, parseFormat, taprootPartnerOf } from '../../../wallet/btc/b
 import { PURPOSE_OF_KIND, coinOf } from '../../../wallet/btc/btc-paths.js'
 import { listFits } from '../../../wallet/compatibility.js'
 import { coinRequires } from '../../../wallet/crypto.js'
-import { createEthCrypto } from '../../../wallet/eth/eth-crypto.js'
+import { createEthCrypto } from '../eth/crypto.js'
 import { derivePrivateKey } from '../../../wallet/keys/hd.js'
 import { seedFromPhrase } from '../../../wallet/keys/mnemonic.js'
 import { parseTemplate, templatesCollide } from '../../../wallet/key-list.js'
