@@ -149,7 +149,8 @@ describe('an Account whose record holds no root of files, or whose declaration m
     const { made, up } = await installed(signer, 'account.html')
     const record = made.integrations.grants.get(principalOf('ledger'))
     if (record === undefined) throw new Error('the account has no record')
-    made.integrations.grants.putAll([{ ...record, bundleHash: undefined }])
+    const { bundleHash: _recorded, ...unpinned } = record
+    made.integrations.grants.putAll([unpinned])
     made.serve({ version: '1.0.1', files: page('account.html', 'one') })
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(made.asked).toHaveLength(1)
