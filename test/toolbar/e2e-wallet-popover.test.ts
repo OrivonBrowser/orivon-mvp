@@ -93,7 +93,8 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
       const coin = balanceOf(popover, 'bitcoin')
       await coin.and(popover.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
       expect(await coin.locator('.amount').textContent()).toBe('0 BTC')
-      expect(await coin.locator('.badge').textContent()).toMatch(/^mempool\.space L\d$/)
+      // The node is rated by the Web3 Score as any installed node is, so until it judges it the badge says so.
+      expect(await coin.locator('.badge').textContent()).toBe('mempool.space, not rated')
 
       expect(await popover.locator('.event, .events').count()).toBe(0)
       expect(await popover.locator('.empty').textContent()).toBe('Nothing signed yet.')
