@@ -156,6 +156,8 @@ export interface ServedParties {
   readonly lines?: LineSink
   /** The tunnel whose profile the website the chain serves lives in, when the chain serves the load of one; see `InternalCallOptions.tunnel`. */
   readonly tunnel?: TunnelKind
+  /** The names the chain's calls to an integration were made with, as `CallContext.names` carries them. */
+  readonly names?: readonly string[]
 }
 
 /** A `UseRouter` that carries streams, as this module's router always does. */

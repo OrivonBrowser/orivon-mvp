@@ -317,7 +317,7 @@ export function nameCallCodeChanged (contract: string, chainId: bigint, data: Ui
 
 /** What the browser asks the node about a call a declaration describes: the call data of the declared `now` and `nameOf` reads. */
 export type NameCallPlan =
-  | { readonly ok: true, readonly now?: Uint8Array, readonly nameOf?: Uint8Array }
+  | { readonly ok: true, readonly name?: string, readonly now?: Uint8Array, readonly nameOf?: Uint8Array }
   | { readonly ok: false, readonly why: NameCallWhy }
 
 /**
@@ -331,7 +331,7 @@ export function planNameCall (contract: string, chainId: bigint, data: Uint8Arra
   const parts = { name: at('name'), key: at('key'), token: at('token'), signer: context.signer }
   const now = match.fn.now === undefined ? undefined : readCallData(match.fn.now, parts)
   const nameOf = match.fn.nameOf === undefined ? undefined : readCallData(match.fn.nameOf, parts)
-  return { ok: true, ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }) }
+  return { ok: true, ...(match.parts.name === null ? {} : { name: match.parts.name }), ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }) }
 }
 
 const digits = (token: bigint): string => token.toString()

@@ -85,6 +85,8 @@ export interface WorldOptions extends NodeOptions {
   readonly revoked?: boolean
   /** The addresses the browser published for the site; left out, the sheet lists none. */
   readonly published?: NameCallDeps['published']
+  /** What the answering resolver says of a name's other records; left out, nothing is asked. */
+  readonly otherRecords?: NameCallDeps['otherRecords']
   readonly options?: FixtureOptions
 }
 
@@ -94,7 +96,7 @@ export async function worldOf (over: WorldOptions = {}): Promise<World> {
   const entries = over.entries ?? seeded(installed(resolverOf([contract]), NAMESPACE))
   const node = nodeWith(over)
   const hash = nameCallHashOf(contract)
-  const nameCalls = createNameCalls({ entries: () => entries, revoked: () => over.revoked === true, answerer: () => 'answerer' in over ? over.answerer : PRINCIPAL, chain: node.chain, ...(over.published === undefined ? {} : { published: over.published }) })
+  const nameCalls = createNameCalls({ entries: () => entries, revoked: () => over.revoked === true, answerer: () => 'answerer' in over ? over.answerer : PRINCIPAL, chain: node.chain, ...(over.published === undefined ? {} : { published: over.published }), ...(over.otherRecords === undefined ? {} : { otherRecords: over.otherRecords }) })
   const fixture = await walletFixture({ nameCalls, ...over.options })
   fixture.scores.set(id(REGISTRY), 3)
   fixture.voices.set(id(REGISTRY), (over.providers ?? ((each) => [confirming(FIRST, each)]))(hash))

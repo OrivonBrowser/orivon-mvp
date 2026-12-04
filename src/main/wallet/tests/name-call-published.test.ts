@@ -2,7 +2,7 @@
 // marked when it was not proven, and whether the new address is one this browser published for the site that asks. The list is asked only for a call that sets a contenthash,
 // for the site and page that asked, and a list that cannot be had reads as a list of nothing.
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { encodeFunctionData, parseAbi } from 'viem'
+import { encodeFunctionData, namehash, parseAbi } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
 import { REGISTRY, SET_CONTENT, SIGNATURES_WITH_CONTENT, describing, plain } from '../../integrations/tests/name-call-world.js'
@@ -97,5 +97,59 @@ describe('the sheet of a call that points a name at an address', () => {
     const silent = await world({ content: new Uint8Array([1, 2, 3]), published: async () => [MINE.address] })
     const odd = await sheetOf(silent.fixture, setContent('alice', MINE.address))
     expect(rowOf(odd, 'Now')?.value).toBe('a value the browser cannot read (0x010203)')
+  })
+})
+
+describe('what the resolver that answers for the name says of its other records', () => {
+  const INHERITED = { kind: 'caution', text: 'Its inherited address and records stop applying once sent' }
+  const MAYBE = { kind: 'caution', text: 'Any inherited address and records stop applying once sent' }
+  const ask = async (says: 'inherited' | 'unknown' | undefined | Error, data: Uint8Array = setContent('alice', MINE.address)) => {
+    const asked: Array<{ name: string, provider: string, origin: string | undefined }> = []
+    const { fixture } = await world({
+      published: async () => [MINE.address],
+      otherRecords: async ({ name, provider, origin }) => {
+        asked.push({ name, provider, origin })
+        if (says instanceof Error) throw says
+        return says
+      }
+    })
+    return { spec: await sheetOf(fixture, data), asked }
+  }
+
+  it('asks the answering integration about the name of a call that sets a record, and says it in the sheet\'s words', async () => {
+    const inherited = await ask('inherited')
+    expect(inherited.spec.facts.chips).toEqual([INHERITED])
+    expect(inherited.asked).toEqual([{ name: 'alice.demo', provider: expect.stringContaining('demo') as string, origin: SITE }])
+    expect((await ask('unknown')).spec.facts.chips).toEqual([MAYBE])
+  })
+
+  it('says nothing when the resolver says nothing, does not answer, or the call sets no record', async () => {
+    expect((await ask(undefined)).spec.facts.chips).toEqual([])
+    expect((await ask(new Error('no answer'))).spec.facts.chips).toEqual([])
+    const claim = await ask('inherited', hexToBytes(encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf('alice')] }).slice(2)))
+    expect(claim.asked).toEqual([])
+    expect(claim.spec.facts.chips.map((chip) => chip.text)).not.toContain(INHERITED.text)
+  })
+})
+
+describe('a call that gives the name as its hash, from a site that carries no name', () => {
+  const byHash = describing(deployed, { functions: [{ ...SET_CONTENT, args: [{ role: 'name', as: 'namehash' }, { role: 'value', as: 'contenthash' }] }, ...describing(deployed).functions] })
+  const data = hexToBytes(encodeFunctionData({ abi: parseAbi(['function setContent(bytes32 node, bytes hash)']), args: [namehash('alice.demo'), `0x${Buffer.from(spelled(MINE.address).bytes).toString('hex')}`] }).slice(2))
+
+  it('shows the hash, says the browser cannot tell which name it changes, and still shows what the hash holds now as the browser read it', async () => {
+    const { fixture } = await world({ contract: byHash, published: async () => [MINE.address] })
+    const spec = await sheetOf(fixture, data)
+    expect(spec.facts.headline).toBe('Change where a name points')
+    expect(rowOf(spec, 'Node')?.value).toBe(namehash('alice.demo'))
+    expect(rowOf(spec, 'Name')).toBeUndefined()
+    expect(rowOf(spec, 'Now')?.value).toBe(OLD.address)
+    expect(rowOf(spec, 'New')?.value).toBe(MINE.address)
+    expect(spec.facts.chips).toEqual([{ kind: 'caution', text: 'The browser cannot tell which name this changes' }])
+  })
+
+  it('marks what the hash holds now when the node did not prove it', async () => {
+    const { fixture } = await world({ contract: byHash, proven: false })
+    const spec = await sheetOf(fixture, data)
+    expect(rowOf(spec, 'Now')?.value).toBe(`${OLD.address} (not verified)`)
   })
 })

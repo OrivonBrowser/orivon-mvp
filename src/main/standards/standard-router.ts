@@ -481,6 +481,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
             ...(served.sender === undefined ? {} : { sender: served.sender }),
             ...(served.background === undefined ? {} : { background: served.background }),
             ...(served.tunnel === undefined ? {} : { tunnel: served.tunnel }),
+            ...(served.names === undefined ? {} : { names: served.names }),
             ...(internals.has(context) ? { internal: true as const } : {}),
             ...(sinks.has(context) ? { progress: sinks.get(context) as LineSink } : {}),
             ...(served.lines === undefined ? {} : { lines: served.lines })
