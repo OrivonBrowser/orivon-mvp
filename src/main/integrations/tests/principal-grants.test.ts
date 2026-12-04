@@ -70,12 +70,12 @@ describe('what an update grants a principal', () => {
 })
 
 describe('the registration of the installed principals at a start', () => {
-  const row = (declaration: Integration, over: Partial<IntegrationEntry> = {}): IntegrationEntry => ({ id: `${ORIGIN}#${declaration.id}`, principal: integrationPrincipal(ORIGIN, declaration.id), origin: ORIGIN, builtIn: false, declaration, ...over }) as unknown as IntegrationEntry
+  const row = (declaration: Integration, over: Partial<IntegrationEntry> = {}): IntegrationEntry => ({ id: `${ORIGIN}#${declaration.id}`, principal: integrationPrincipal(ORIGIN, declaration.id) ?? undefined, origin: ORIGIN, builtIn: false, declaration, ...over }) as unknown as IntegrationEntry
 
   it('registers each installed principal that declares capabilities from the declaration its row holds and the version its record holds', async () => {
     const registerApp = vi.fn(async () => {})
     const installed = declare(tcp('a.example:443'))
-    const integrations = { entries: () => [row(installed), row(installed), row(declare(undefined), { id: `${ORIGIN}#plain`, principal: integrationPrincipal(ORIGIN, 'plain') }), row(installed, { id: 'builtin:x', builtIn: true })], grants: { get: () => ({ version: '1.2.3' }) } }
+    const integrations = { entries: () => [row(installed), row(installed), row(declare(undefined), { id: `${ORIGIN}#plain`, principal: integrationPrincipal(ORIGIN, 'plain') ?? '' }), row(installed, { id: 'builtin:x', builtIn: true })], grants: { get: () => ({ version: '1.2.3' }) } }
     await registerInstalledPrincipals({ integrations: integrations as never, broker: { registerApp } })
     expect(registerApp.mock.calls).toEqual([[principal, principalManifest(installed, '1.2.3')]])
   })
