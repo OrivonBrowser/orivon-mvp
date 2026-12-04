@@ -145,14 +145,13 @@ describe('an Account whose files moved and whose declaration did not', () => {
 })
 
 describe('an integration that holds no keys, whose files moved and whose declaration did not', () => {
-  it('is not asked about, as before: the check leaves it, and a reload moves it', async () => {
+  it('is not asked about: the check moves it, and a reload then finds nothing to move', async () => {
     const { made, up } = await installed(node, 'node.html')
     const first = await made.bundles.pinnedHash(ORIGIN)
     made.serve({ version: '1.0.1', files: page('node.html', 'two') })
-    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
-    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(first)
-    expect(await up.updates.reload(ORIGIN)).toMatchObject({ outcome: 'updated', ids: [`${ORIGIN}#node`] })
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated', ids: [`${ORIGIN}#node`] })
     expect(made.asked).toHaveLength(0)
     expect(await made.bundles.pinnedHash(ORIGIN)).not.toBe(first)
+    expect(await up.updates.reload(ORIGIN)).toMatchObject({ outcome: 'none' })
   })
 })

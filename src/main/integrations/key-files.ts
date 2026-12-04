@@ -21,16 +21,20 @@ export type KeyFilesRead =
   | { readonly ok: true, readonly files: OfferedFiles | undefined }
   | { readonly ok: false, readonly refusal: RunRefusal }
 
+export type RootRead = { readonly root: string } | { readonly refusal: RunRefusal }
+
 export interface KeyFiles {
   /** Reads the files `offered` carries against the integrations of `held` that hold keys, declared as they were accepted. A refusal when the files cannot be fetched. */
   readonly read: (held: readonly InstalledRow[], offered: InstallPlan, signal?: AbortSignal) => Promise<KeyFilesRead>
+  /** The tree root of the files `offered` carries, which a look at whether they are the ones pinned compares; fetched once for a content address. A refusal when they cannot be fetched. */
+  readonly root: (offered: InstallPlan, signal?: AbortSignal) => Promise<RootRead>
 }
 
 export function createKeyFiles (deps: KeyFilesDeps): KeyFiles {
   // A content address names its files, so the root read for one stands for it for as long as the browser runs; one entry for each site.
   const roots = new Map<string, { readonly cid: string, readonly root: string }>()
 
-  async function rootOf (offered: InstallPlan, signal: AbortSignal | undefined): Promise<{ readonly root: string } | { readonly refusal: RunRefusal }> {
+  async function rootOf (offered: InstallPlan, signal: AbortSignal | undefined): Promise<RootRead> {
     const cid = offered.root?.cid
     const known = roots.get(offered.origin)
     if (cid !== undefined && known?.cid === cid) return { root: known.root }
@@ -43,6 +47,7 @@ export function createKeyFiles (deps: KeyFilesDeps): KeyFiles {
   }
 
   return {
+    root: rootOf,
     read: async (held, offered, signal) => {
       // Only a declaration as accepted needs the files read: any other change to one that holds keys is asked about already.
       const running = held.flatMap((row) => {
