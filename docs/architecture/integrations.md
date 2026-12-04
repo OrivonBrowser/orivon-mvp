@@ -294,13 +294,13 @@ and removes it; the new tab asks the browser for the same views through its own 
 person let in there.
 
 A link scheme is keyed by the scheme, and its first built-in row is active while no app is chosen: for most schemes that
-is 'Ask each time', where a link asks which app should open it, and for `bitcoin:` it is the payment sheet. An app the person picks in that question, with 'Always' ticked, becomes the active row; a row
+is 'Ask each time', where a link asks which app should open it, and an installed integration that reads a scheme's links as payments is a row of its own. An app the person picks in that question, with 'Always' ticked, becomes the active row; a row
 made only to remember such a choice goes when the choice is taken back, and an integration the person installed stays,
 idle; taking a choice back activates the scheme's first built-in. For every scheme, an integration added never becomes the active row by arriving: a scheme
 that has no built-in row gets 'Ask each time' when the first app declaring it is added.
 
 What a scheme's links do is one of three choices, read from its active row: 'Ask each time' (the row of that name, or no active row), 'Open
-through Orivon' (any other active row: an app chosen, an installed integration, the payment sheet) and "Don't open through Orivon", the
+through Orivon' (any other active row: an app chosen, an installed integration) and "Don't open through Orivon", the
 scheme's second built-in row, whose links the gate hands straight to the system's app. The page's snapshot carries the choice and the rows that
 can open the scheme on each link-scheme group, and `setLinkChoice` sets it by moving that same active row. The system choice replaces only the
 question: the gate's press, grammar, window and one-at-a-time checks all apply before it, and a built-in that takes the scheme comes first.

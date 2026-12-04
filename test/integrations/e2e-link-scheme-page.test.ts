@@ -46,7 +46,7 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       // ---- the list of schemes: one line each, with the choice its links have now ----
       const lines = async (): Promise<string[]> => (await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))).sort()
       const listed = (...each: string[]): string => JSON.stringify([...each].sort())
-      check('every scheme is listed with its choice in words (bitcoin: opens through the payment sheet)', await waitFor(async () => JSON.stringify(await lines()) === listed('magnet: Ask each time', 'nostr: Ask each time', 'mailto: Ask each time', 'bitcoin: Open through Orivon')), JSON.stringify(await lines()))
+      check('every scheme is listed with its choice in words (bitcoin: asks each time until an integration is chosen to open it)', await waitFor(async () => JSON.stringify(await lines()) === listed('magnet: Ask each time', 'nostr: Ask each time', 'mailto: Ask each time', 'bitcoin: Ask each time')), JSON.stringify(await lines()))
       check('the first scheme is the one chosen, and it is the one the address names once another is pressed', await page.locator('.ls-line[aria-current="true"] .ls-name').textContent() === 'magnet:')
       check('the PATH strip reads the chosen scheme: what is clicked, the choice and what happens', JSON.stringify(await pathWords(page)) === JSON.stringify(['magnet:', 'Ask each time', 'asks you where to open it']), JSON.stringify(await pathWords(page)))
 
@@ -107,7 +107,7 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       await page.keyboard.press('ArrowDown')
       check('from Ask each time the arrow goes past the disabled choice to Don\'t open through Orivon', await waitFor(async () => (await linkChoiceOf(page, 'mailto'))?.current === 'system'), JSON.stringify(await linkChoiceOf(page, 'mailto')))
       await reloaded(page)
-      check('and the list reads each scheme\'s own choice after the reload', JSON.stringify(await lines()) === listed('magnet: Open through Orivon', 'nostr: Ask each time', 'mailto: Don\'t open through Orivon', 'bitcoin: Open through Orivon'), JSON.stringify(await lines()))
+      check('and the list reads each scheme\'s own choice after the reload', JSON.stringify(await lines()) === listed('magnet: Open through Orivon', 'nostr: Ask each time', 'mailto: Don\'t open through Orivon', 'bitcoin: Ask each time'), JSON.stringify(await lines()))
     })
   } finally {
     await closeElectron(app)
