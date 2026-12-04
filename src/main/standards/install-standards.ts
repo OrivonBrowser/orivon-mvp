@@ -34,7 +34,7 @@ import { installSwarmPublisher } from '../swarm-publish/install-publisher.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'
-import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
+import { originOf, routeOriginOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
 import { createEthNetProvider } from './builtin-providers/eth-net.js'
@@ -185,7 +185,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
 
   // A node or the ENS resolver answers while its row in the registry is on, and in the place the person gave it. The Web3 Score rows are not bound here: the one provider above answers through the lookup, which asks every score row that is on, and it answers after the rows.
   if (ctx.integrations !== undefined) {
-    const hosted = createHostedProviders(ctx, standards)
+    const hosted = createHostedProviders(ctx, standards, undefined, (parties) => parties.caller.startsWith('internal:') || parties.caller.startsWith('integration:') ? undefined : verifier.verifierCodePartition(parties.caller, routeOriginOf(parties), parties.sender))
     // The record of how each hosted integration answers starts with the hosts, after the standards: it is read at each call.
     const lifetime = (): IntegrationLifetime | undefined => ctx.integrationHost?.lifetime
     standards.observe({ asked: (id) => lifetime()?.outcomes.asked(id) ?? true, answered: (id) => { lifetime()?.outcomes.answered(id) }, missed: (id, askedAt) => { lifetime()?.outcomes.missed(id, askedAt) } })
