@@ -102,13 +102,13 @@ describe('moving an earlier node into the node page', () => {
   it('never lends the secret plain: not in the offer, the state, the log or the files the page reads', async () => {
     earlierProfile()
     const seen = seenOf()
-    const offer = await previousNodeOffer(depsOf(seen))()
-    const everything = JSON.stringify(offer?.offered) + seen.says.join('\n')
+    const offer = (await previousNodeOffer(depsOf(seen))()) as HostOffer
+    const everything = JSON.stringify(offer.offered) + seen.says.join('\n')
     expect(everything).not.toContain(SECRET)
     expect(everything).not.toContain(Buffer.from(SECRET, 'hex').toString('base64'))
     expect(seen.noted).toEqual([SECRET])
-    expect(offer?.offered.values[KEY_SECRET_NAME]).toBe(Buffer.from(xor(Buffer.from(SECRET, 'hex'))).toString('base64'))
-    expect(offer?.offered.files.map((file) => file.path).sort()).toEqual(['blocks.db', 'keys.db', 'more/extra.bin'])
+    expect(offer.offered.values[KEY_SECRET_NAME]).toBe(Buffer.from(xor(Buffer.from(SECRET, 'hex'))).toString('base64'))
+    expect(offer.offered.files.map((file) => file.path).sort()).toEqual(['blocks.db', 'keys.db', 'more/extra.bin'])
     // The plain bytes handed to the sealer are cleared after, never kept.
     expect(seen.sealed).toHaveLength(1)
   })
