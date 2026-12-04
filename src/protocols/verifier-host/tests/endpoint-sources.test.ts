@@ -2,13 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { ipfsProtocolOf } from '../../ipfs/protocol.js'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { Dag, FakeGateway } from '../../ipfs/tests/dag.test-helpers.js'
-import { swarmProtocolOf } from '../../swarm/protocol.js'
 import type { LoadSource } from '../../protocol.js'
 import type { DataGatherer, MountedSite } from '../../resolution/providers.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { EndpointTransport } from '../endpoint-fence.js'
-import { acceptedEndpointSources, ipfsEndpointRows, swarmEndpointRows } from '../endpoint-sources.js'
+import { acceptedEndpointSources, ipfsEndpointRows } from '../endpoint-sources.js'
 import type { IpfsEndpointDeps, SwarmEndpointDeps } from '../endpoint-sources.js'
 import { MAX_ENDPOINT_SOURCES, MAX_ENDPOINT_SOURCE_NAME } from '../protocol.js'
 import type { EndpointSource } from '../protocol.js'
@@ -111,14 +110,12 @@ describe('the rows of the sources', () => {
   it('builds no row, and nothing to ask, from no sources', async () => {
     const { deps } = rig(await buildDag({ 'index.html': 'x' }))
     expect(ipfsEndpointRows(undefined, deps)).toEqual([])
-    expect(swarmEndpointRows([], deps)).toEqual([])
   })
 
   it('builds one row for each source, under its own id with its kind and name, the IPFS ones apart from the Swarm ones', async () => {
     const { deps } = rig(await buildDag({ 'index.html': 'x' }))
     const sources = [source(), source({ row: `${ROW}-bee`, record: 'bzz', endpoint: 'https://bee.example', name: 'Bee' })]
     expect(ipfsEndpointRows(sources, deps).map((r) => [r.row, r.installed])).toEqual([[ROW, { type: 'ipfs', name: 'Example mirror' }]])
-    expect(swarmEndpointRows(sources, deps).map((r) => [r.row, r.installed])).toEqual([[`${ROW}-bee`, { type: 'bzz', name: 'Bee' }]])
   })
 
   it('loads a site from the endpoint, every block checked, after resolving the endpoint to a public address', async () => {
@@ -164,6 +161,5 @@ describe('the rows in a protocol', () => {
     const { deps } = rig(await buildDag({ 'index.html': 'x' }))
     const sources = [source(), source({ row: `${ROW}-bee`, record: 'bzz', endpoint: 'https://bee.example' })]
     expect(ipfsProtocolOf({ node: stub('node'), gateways: stub('gateways') }, deps.resolveTxt, ipfsEndpointRows(sources, deps)).sources.map((s) => s.row)).toEqual(['ipfs-node', 'ipfs-gateways', ROW])
-    expect(swarmProtocolOf(stub('swarm'), swarmEndpointRows(sources, deps)).sources.map((s) => s.row)).toEqual(['swarm-node', `${ROW}-bee`])
   })
 })

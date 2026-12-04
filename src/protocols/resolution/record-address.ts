@@ -3,8 +3,9 @@
 // so the row that loads such a record knows nothing of any integration. Which scheme the address belongs to is not here: it is the one of the integration that declared the
 // row (`LoadRowDeclaration`), which the row is told.
 
+import { checkReport, recordIdentity } from '../../standards/record-identity.js'
 import { isContractIdentity, isContractSpelling } from './contract-identity.js'
-import type { NameRecord } from './records.js'
+import type { ContentPointer, NameRecord } from './records.js'
 import { recordTypeOf } from './walk.js'
 
 export interface RecordAddress {
@@ -18,9 +19,28 @@ export interface RecordAddress {
   readonly identifies: (identity: string) => boolean
 }
 
-/** The address `record` names, when its pointer is one an integration may be asked to read: a contract, or a file named by its own pointer. */
+/**
+ * A pointer that names content by an id of its own. The integration is asked for the id as the record writes it. What a mount reports is judged as every source's report of that record type
+ * is (`checkReport`): a record that fixes the identity (a content id) is read only as that identity.
+ */
+function idAddress (record: Pick<NameRecord, 'type' | 'pointer'>, pointer: ContentPointer, id: string): RecordAddress {
+  const type = recordTypeOf(record) ?? record.type
+  const fixed = recordIdentity(pointer) !== undefined
+  return {
+    written: id,
+    noun: 'content',
+    spelledAs: (spelling) => spelling === id,
+    identifies: (identity) => {
+      const check = checkReport(type, record, { identity })
+      return check.ok && (!fixed || check.fixed)
+    }
+  }
+}
+
+/** The address `record` names, when its pointer is one an integration may be asked to read: a contract, content by an id, or a file named by its own pointer. */
 export function recordAddressOf (record: Pick<NameRecord, 'type' | 'pointer'>): RecordAddress | undefined {
   const { pointer } = record
+  if ('cid' in pointer) return idAddress(record, pointer, pointer.cid)
   if (pointer.kind === 'web3') {
     const { address, chain } = pointer
     return {

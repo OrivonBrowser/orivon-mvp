@@ -6,8 +6,6 @@ import { BUILTIN_ROW_IDS, isRowId } from '../resolution/load-order.js'
 import { createIpfsGatherer } from '../ipfs/gatherer.js'
 import type { ResolveTxt } from '../ipfs/dnslink.js'
 import type { SequenceStore } from '../ipfs/ipns.js'
-import { createSwarmGatherer } from '../swarm/gatherer.js'
-import type { FeedIndexStore } from '../swarm/feed.js'
 import type { Fetch } from '../gateways/gateways.js'
 import type { RoutePace } from '../route-pace.js'
 import { endpointOrigin, fencedEndpoint } from './endpoint-fence.js'
@@ -25,11 +23,6 @@ interface FenceDeps {
 export interface IpfsEndpointDeps extends FenceDeps {
   readonly resolveTxt: ResolveTxt
   readonly ipnsSequences: SequenceStore
-}
-
-export interface SwarmEndpointDeps extends FenceDeps {
-  readonly feedIndexes: FeedIndexStore
-  readonly log: (line: string) => void
 }
 
 /** The sources the host may build a row from: shaped as `EndpointSource` says, on a built-in row's id never, each row once (the first), at most `MAX_ENDPOINT_SOURCES`, the name cut to what a row shows. */
@@ -64,11 +57,3 @@ export function ipfsEndpointRows (sources: readonly EndpointSource[] | undefined
   }))
 }
 
-/** The Swarm rows of the sources, in the order given. */
-export function swarmEndpointRows (sources: readonly EndpointSource[] | undefined, deps: SwarmEndpointDeps): LoadSource[] {
-  return acceptedEndpointSources(sources).filter((source) => source.record === 'bzz').map((source) => ({
-    row: source.row,
-    installed: { type: 'bzz', name: source.name },
-    gatherer: createSwarmGatherer({ fetch: fenceOf(source, deps), endpoints: [source.endpoint], feedIndexes: deps.feedIndexes, route: deps.route, log: deps.log, sourceName: source.name })
-  }))
-}

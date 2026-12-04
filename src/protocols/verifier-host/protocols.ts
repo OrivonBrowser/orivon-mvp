@@ -19,7 +19,6 @@ import type { IpfsGathererOptions } from '../ipfs/gatherer.js'
 import { nodeSource } from './ipfs-sources.js'
 import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import type { FeedIndexStore } from '../swarm/feed.js'
-import { swarmProtocol } from '../swarm/protocol.js'
 import { NO_SCHEME_READS, schemeRow } from './scheme-row.js'
 import type { SchemeReads } from './scheme-row.js'
 import { acceptedRowSources } from './scheme-row-source.js'
@@ -31,7 +30,7 @@ import { withDnsFallback } from './dns-fallback.js'
 import { lazyLightClient } from './lazy-light-client.js'
 import { createFixtureSeam } from './fixture-resolver.js'
 import type { FixtureSeam } from './fixture-resolver.js'
-import { ipfsEndpointRows, swarmEndpointRows } from './endpoint-sources.js'
+import { ipfsEndpointRows } from './endpoint-sources.js'
 import type { EndpointTransport } from './endpoint-fence.js'
 import { namesRows } from './names-rows.js'
 import { loopbackAllowed, withRecordSources } from './record-source.js'
@@ -45,7 +44,6 @@ import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS, PARTITION_HEADER } from '../ipfs-node/protocol.js'
 import { partitionStoreKey } from './partition-key.js'
-import { SWARM_NODE_IDENTITY, SWARM_NODE_WORDS } from '../swarm-node/protocol.js'
 import type { Fetch } from '../gateways/gateways.js'
 import type { HostDeps, LightClient } from './service.js'
 import { lightClientPace, paceOn, routeFor } from './pace.js'
@@ -55,7 +53,6 @@ import { offEthSource } from './eth-rpc.js'
 import type { EthSource } from './eth-rpc.js'
 import { lightClientFetch } from './light-client/lane-fetch.js'
 import { SwarmChunkDatabase } from './swarm-chunk-database.js'
-import { keptIn } from './swarm-chunk-memory.js'
 
 export interface RunningProtocols {
   /** In the order their providers are tried. */
@@ -242,22 +239,6 @@ export function ipfsNodeSource (parts: IpfsFromNode): DataGatherer {
   })
 }
 
-function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefined, stores: SharedStores, route: RoutePace): Protocol {
-  const endpointFetch = allowlisted(config.swarmEndpoints, deps.fetch, 'the Swarm gatherer')
-  const read: Fetch = async (url, init) => await endpointFetch(url, init)
-  const log = (line: string): void => { console.error(`[verifier] ${line}`) }
-  return swarmProtocol({
-    fetch: config.swarmNode === true && node !== undefined ? node.reading(read) : read,
-    endpoints: config.swarmEndpoints,
-    route: config.swarmNode === true && node !== undefined ? nodeRouteOf(config, route) : route,
-    feedIndexes: stores.swarmFeedIndexes,
-    log,
-    ...(stores.swarmChunks !== undefined && keptIn(stores.swarmChunks, '', deps.chunkChecks)),
-    ...(deps.chunkChecks !== undefined && { checker: deps.chunkChecks }),
-    ...(config.swarmNode === true && node !== undefined && { beforeMount: node.ensure, ...(config.swarmSwitchedOff === true && { holdMounts: true }) })
-  }, swarmEndpointRows(config.endpointSources, { transport: endpointTransport(config, deps), allowLoopback: loopbackAllowed(config, deps), route, feedIndexes: stores.swarmFeedIndexes, log }))
-}
-
 /**
  * Where the light client and CCIP-Read leave: through the tunnel's front while the whole browser is on it, unless the person asked them to run
  * outside the tunnel and this host has the path for it. `pace` is the route their waits are stretched for.
@@ -347,7 +328,6 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   const route = routeFor(config.front !== undefined)
   const names = startNames(config, deps, route, ethNodes)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
-  const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const stores: SharedStores = {
     ipnsSequences: sequenceStore(config.ipnsSequences, deps.post),
     swarmFeedIndexes: feedIndexStore(config.swarmFeedIndexes, deps.post),
@@ -357,7 +337,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads))), names.ens, ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route)],
+    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), acceptedRowSources(config.protocolRows).map((source) => schemeRow(source, reads))), names.ens, ipfs.protocol],
     ens: names.ens,
     lightClient: names.lightClient,
     eth: names.eth,

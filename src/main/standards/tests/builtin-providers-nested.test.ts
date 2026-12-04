@@ -9,7 +9,6 @@ import { createEthNetProvider } from '../builtin-providers/eth-net.js'
 import { createIpfsProvider } from '../builtin-providers/ipfs.js'
 import { createEnsNamesProvider } from '../builtin-providers/names.js'
 import { createWeb3ScoreProvider } from '../builtin-providers/web3-score.js'
-import { createSwarmProvider } from '../builtin-providers/swarm.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
 
 const SHOP = 'https://shop.example'
@@ -29,7 +28,7 @@ function verifierOf (): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn>
   return {
     verifierEthRpc: vi.fn(async () => ethOk), verifierIpfsGet: vi.fn(async () => bytes), verifierIpfsStat: vi.fn(async () => ({ ok: true as const, kind: 'file' as const, size: 1 })), verifierIpfsAdd: vi.fn(async () => ({ ok: true as const, cid: CID })),
     verifierIpfsPin: vi.fn(async () => ({ ok: true as const, pin: { cid: CID } })), verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
-    verifierSwarmGet: vi.fn(async () => bytes), verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]), identity: `arw:${TXID}` })),
+    verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]), identity: `arw:${TXID}` })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true } }))
   } as never
 }
@@ -54,7 +53,6 @@ function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment
     { name: 'ipfs pin', run: async () => await ipfs.call('IPFS_0_1', 'pin', [CID], ctx), host: verifier.verifierIpfsPin, origin: at(4) },
     { name: 'ipfs unpin', run: async () => await ipfs.call('IPFS_0_1', 'unpin', [CID], ctx), host: verifier.verifierIpfsPin, origin: at(4) },
     { name: 'ipfs pins', run: async () => await ipfs.call('IPFS_0_1', 'pins', [], ctx), host: verifier.verifierIpfsPins, origin: at(2) },
-    { name: 'swarm get', run: async () => await createSwarmProvider(verifier, env).call('SWARM_0_1', 'get', ['ab'.repeat(32)], ctx), host: verifier.verifierSwarmGet, origin: at(5) },
     { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
     { name: 'name records', run: async () => await createEnsNamesProvider(verifier, env).call('NAMES_0_1', 'resolve', ['bisq.eth'], ctx), host: verifier.verifierNameRecords, origin: at(0) },
     { name: 'eth getBalance', run: async () => await createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS], ctx), host: verifier.verifierEthRpc, origin: at(0) }

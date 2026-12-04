@@ -504,7 +504,7 @@ describe('isHostReplyValue, for a read or a keep for a principal\'s code', () =>
   const failed = { ok: false, failure: 'unverifiable', reason: 'a block failed its hash' }
 
   it('accepts the bytes of a file within the limit, and a failure of each kind', () => {
-    for (const kind of ['ipfs-get', 'swarm-get'] as const) {
+    for (const kind of ['ipfs-get'] as const) {
       expect(isHostReplyValue(kind, { ok: true, bytes: new Uint8Array(4) })).toBe(true)
       expect(isHostReplyValue(kind, failed)).toBe(true)
     }

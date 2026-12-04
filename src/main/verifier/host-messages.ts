@@ -414,7 +414,6 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'status': return isLightClientState(value)
     case 'eth-rpc': return isEthRpcReply(value)
     case 'ipfs-get': return isCodeReply(value, isServedFile)
-    case 'swarm-get': return isCodeReply(value, isFileBytes)
     case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-folder': return isCodeReply(value, isFolder)
     case 'ipfs-stat': return isCodeReply(value, (reply) => (reply['kind'] === 'file' || reply['kind'] === 'directory') && isCount(reply['size']))

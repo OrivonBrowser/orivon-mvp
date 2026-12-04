@@ -80,7 +80,7 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierIpfsPins: vi.fn(async () => unavailable),
     verifierIpfsPublish: vi.fn(async () => unavailable),
     verifierIpfsImport: vi.fn(async () => unavailable),
-    verifierSwarmGet: vi.fn(async () => unavailable),
+   
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
   }
   const lookup = vi.fn(score)
@@ -283,7 +283,6 @@ describe('installing the standards', () => {
     expect(await code(routed.standards.useRouter.call(call('SWARM_0_1', 'get', ['ab'.repeat(32)], APP), never))).toBe('unavailable')
     expect(routed.verifier.verifierEthRpc).not.toHaveBeenCalled()
     expect(routed.verifier.verifierIpfsGet).not.toHaveBeenCalled()
-    expect(routed.verifier.verifierSwarmGet).not.toHaveBeenCalled()
     const direct = setup(undefined, routesOf([APP], []))
     expect(await direct.standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId', [], APP), never)).toBe(1)
     const website = setup(undefined, routesOf([], [SITE]))

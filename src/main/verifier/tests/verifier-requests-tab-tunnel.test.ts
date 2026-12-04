@@ -7,6 +7,9 @@ import { ListeningGate } from '../listening-gate.js'
 import { createSiteEvidence } from '../site-evidence.js'
 import { createVerifierRequests } from '../verifier-requests.js'
 
+/** A CID written the one way a read of content by id spells it. */
+const READ_CID = `b${'a'.repeat(58)}`
+
 const APP = 'app.example'
 const SITE = 'https://shop.example'
 
@@ -36,7 +39,7 @@ function wired (entries: Readonly<Record<string, Profile>>, tabs: { choice: (ori
 async function sentFor (origin: string, entries: Readonly<Record<string, Profile>>, choice: TabTunnelChoice | undefined): Promise<Array<{ kind: string, partition?: string, route?: string }>> {
   const { request, requests } = wired(entries, { choice: (shown) => shown === origin ? choice : undefined })
   await requests.verifierIpfsGet(APP, 'bafy', undefined, 10, 1_000, origin)
-  await requests.verifierSwarmGet(APP, 'ab'.repeat(32), undefined, 10, 1_000, origin)
+  await requests.verifierIpfsGet(APP, READ_CID, undefined, 10, 1_000, origin)
   await requests.verifierIpfsAdd(APP, new Uint8Array([1]), 1_000, origin)
   await requests.verifierIpfsPin(APP, 'bafy', false, 1_000, origin)
   await requests.verifierIpfsPins(APP, 1_000, origin)
@@ -50,7 +53,7 @@ describe('the reads made for a page in a tab that carries a tunnel choice', () =
     const sent = await sentFor(SITE, { [SITE]: 'direct' }, 'nym')
     expect(sent).toEqual([
       { kind: 'ipfs-get', partition: `code:nym:${APP}`, route: 'nym' },
-      { kind: 'swarm-get', partition: `code:nym:${APP}`, route: 'nym' },
+      { kind: 'ipfs-get', partition: `code:nym:${APP}`, route: 'nym' },
       { kind: 'ipfs-add', partition: `code:nym:${APP}`, route: 'nym' },
       { kind: 'ipfs-pin', partition: `code:nym:${APP}`, route: 'nym' },
       { kind: 'ipfs-pins', partition: `code:nym:${APP}`, route: 'nym' },
