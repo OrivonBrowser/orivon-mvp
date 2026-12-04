@@ -8,6 +8,8 @@
 | `main/index.ts` | The door: `installIpfsPackage` starts the service when the standards install, and `ipfsPackageDomains` gives the internal domain the page asks | Yes, through the service it starts |
 | `main/pinning/` | The service, its connection, its setup and its domain ([`README.md`](main/pinning/README.md)) | Only `install-pinning.ts` |
 | `main/pinning-slot.ts` | The slot the page's domain reads the connection through | Yes, through the context type |
+| `node/` | The IPFS node's own page: it holds the node's API port, runs the node's component at the first connection, and keeps the node's files in its own storage ([`README.md`](node/README.md)). Not listed in `main/preinstalled/packets.ts` yet, so the browser does not run it | No: a hidden page, a Worker and Web platform calls |
+| `packet.ts` | The package as a packet: the page, its scripts and the node's files, for the build to turn into a site | No: it runs in the build |
 | `renderer/index.ts` | The door: the page's module, the pinning service section and the part that loads it | No: DOM code over the bridge |
 
 **What it may import.** Core's generic machinery: the credential vault, the hosted road, the internal domain type, the shared page kit and Settings' row kit. It takes what core asks of it from

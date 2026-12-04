@@ -1,0 +1,115 @@
+// Starts the IPFS node's component in the page: the arguments, the files and the network the component is handed, and the load. The page-side counterpart of
+// `local-node/service.ts`'s `startNode`: the same WASI wiring and the same reasons for failing, on the page's own files and the broker's sockets, with nothing
+// reached by a path of this computer. The component runs on the page's own thread: its waits on a socket or a file suspend through JSPI.
+
+import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
+import type { SocketNet } from '@orivon/shim/wasi-p2/addresses.js'
+import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
+import type { WasiFs } from '@orivon/shim/wasi/context.js'
+import { loadComponentFrom } from '../../../protocols/local-node/component-source.js'
+import type { LoaderSeams, ReadChecked } from '../../../protocols/local-node/component-source.js'
+import { GUEST_DATA_DIR } from '../../../protocols/local-node/kind.js'
+import { failure } from '../../../protocols/local-node/protocol.js'
+import type { FromNode, LocalNodeConfig } from '../../../protocols/local-node/protocol.js'
+import { KEYS_LOCK_DIRECTORY, LOCK_DIRECTORY, PROGRAM_NAME, nodeArguments } from '../../../protocols/ipfs-node/config.js'
+import { PackedMismatch } from './packed.js'
+
+export interface PageNodeDeps {
+  readonly fs: WasiFs
+  /** The network the component reaches, already held to its limits. */
+  readonly net: SocketNet
+  readonly read: ReadChecked
+  readonly post: (message: FromNode) => void
+  readonly onLog?: (line: string) => void
+  readonly loader?: LoaderSeams
+}
+
+export interface RunningPageNode {
+  /** Resolves with the component's exit code once it ends. */
+  readonly finished: Promise<number>
+  readonly compileMs: number
+  /** Marks the end as asked for, so it is not reported as a failure. */
+  readonly stop: () => void
+}
+
+const LOG_TAIL = 40
+/** Where the component sees its files: the one directory the page holds for it. */
+const APP_ROOT = '/orivon/app'
+
+function lineSink (onLine: (line: string) => void): OutputStream {
+  let pending = ''
+  const decoder = new TextDecoder()
+  return new OutputStream(async (bytes) => {
+    pending += decoder.decode(bytes, { stream: true })
+    const lines = pending.split('\n')
+    pending = lines.pop() ?? ''
+    for (const line of lines) onLine(line)
+  })
+}
+
+const describe = (error: unknown): string => error instanceof Error ? error.message : String(error)
+
+/** Takes away the locks a node killed in the middle of a write left beside its databases; one process at a time uses the directory, so a lock found here is stale. */
+async function takeAwayLocks (fs: WasiFs): Promise<void> {
+  for (const lock of [LOCK_DIRECTORY, KEYS_LOCK_DIRECTORY]) {
+    await fs.rm(lock, { recursive: true }).catch((error: unknown) => {
+      if ((error as { code?: unknown } | null)?.code !== 'notFound') throw error
+    })
+  }
+}
+
+/** The component's own name, which is its glue's: `ipfs-node.js`. */
+export const COMPONENT_NAME = PROGRAM_NAME
+
+/** Starts the node and resolves once the component runs; every failure of the setup is posted as `failed` and thrown. */
+export async function startPageNode (config: Pick<LocalNodeConfig, 'apiPort' | 'options' | 'secret'>, deps: PageNodeDeps): Promise<RunningPageNode> {
+  const post = (message: FromNode): void => { deps.post(message.type === 'failed' ? failure(message.stage, message.message) : message) }
+  try {
+    await takeAwayLocks(deps.fs)
+  } catch (error) {
+    post({ type: 'failed', stage: 'start', message: `could not prepare the node's files: ${describe(error)}` })
+    throw error
+  }
+  const tail: string[] = []
+  const onLine = (line: string): void => {
+    tail.push(line)
+    if (tail.length > LOG_TAIL) tail.shift()
+    deps.onLog?.(line)
+  }
+  let imports: Record<string, unknown>
+  try {
+    imports = componentImports({
+      fs: deps.fs,
+      sockets: deps.net,
+      preopens: { [GUEST_DATA_DIR]: APP_ROOT },
+      args: nodeArguments(config),
+      env: {},
+      stdin: new InputStream(async () => new Uint8Array(0)),
+      stdout: lineSink(onLine),
+      stderr: lineSink(onLine)
+    })
+  } catch (error) {
+    post({ type: 'failed', stage: 'start', message: `could not set up the node's files and network: ${describe(error)}` })
+    throw error
+  }
+  let loaded
+  try {
+    loaded = await loadComponentFrom(deps.read, COMPONENT_NAME, imports, deps.loader)
+  } catch (error) {
+    post({ type: 'failed', stage: error instanceof PackedMismatch ? 'artifact' : 'compile', message: describe(error) })
+    throw error
+  }
+  deps.onLog?.(`compiled the component in ${String(Math.round(loaded.compileMs))} ms`)
+  let stopped = false
+  const finished = loaded.run().then(
+    (code) => {
+      if (!stopped) post(failure('run', `the node stopped with exit code ${String(code)}${tail.length > 0 ? `: ${tail.slice(-3).join(' | ')}` : ''}`))
+      return code
+    },
+    (error: unknown) => {
+      if (!stopped) post(failure('run', `the node trapped: ${describe(error)}`))
+      return 1
+    }
+  )
+  return { finished, compileMs: loaded.compileMs, stop: () => { stopped = true } }
+}

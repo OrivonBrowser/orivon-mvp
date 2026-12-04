@@ -1,0 +1,83 @@
+// test:changed reads scripts/build/ src/main/preinstalled/
+import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import { PREINSTALLED_PACKETS } from '../../../../main/preinstalled/packets.js'
+import type { PacketListing } from '../../../../main/shipped-bundle/packet.js'
+import type { PinnedFile } from '../../../../protocols/local-node/protocol.js'
+import { IPFS_APP_ID, IPFS_NODE_DECLARATION, IPFS_NODE_DECLARATION_ID, NODE_API_PORT, NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, ipfsManifest } from '../declaration.js'
+import { NODE_PINS } from '../pins.js'
+import { createPacket, nodeFiles, nodeFilesDirectory, packet } from '../../packet.js'
+
+const listing: PacketListing = { name: 'ipfs', address: 'ipfs.orivon.eth', ids: [IPFS_NODE_DECLARATION_ID], publisher: { kind: 'fixed' } }
+const scripts = { [NODE_SCRIPT_PATH]: 'console.log("page")', [STORAGE_WORKER_PATH]: 'console.log("storage")' }
+
+const folders: string[] = []
+afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }) })
+
+/** A folder holding small files, and the pins that name them. */
+function pinned (names: readonly string[]): { directory: string, pins: PinnedFile[] } {
+  const directory = mkdtempSync(join(tmpdir(), 'orivon-ipfs-node-'))
+  folders.push(directory)
+  mkdirSync(directory, { recursive: true })
+  const pins = names.map((name): PinnedFile => {
+    const bytes = Buffer.from(`the bytes of ${name}`)
+    writeFileSync(join(directory, name), bytes)
+    return { name, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }
+  })
+  return { directory, pins }
+}
+
+describe('the IPFS package as a packet', () => {
+  it('is not listed yet: the build pre-installs none of it', () => {
+    expect(PREINSTALLED_PACKETS.map((each) => each.name)).not.toContain('ipfs')
+  })
+
+  it('declares one network node that holds the API port on loopback, the peers it reaches and a secret, and needs no tab', () => {
+    expect(IPFS_NODE_DECLARATION).toMatchObject({ type: 'network-node', hosting: 'page', local: true, background: true, codes: ['IPFS_0_1', 'IPFS_0_2'] })
+    expect(IPFS_NODE_DECLARATION.capabilities).toEqual({ net: { tcp: { connect: ['*:*'], listen: { local: [String(NODE_API_PORT)] } }, concurrentSockets: 300 }, secrets: {} })
+    expect(JSON.parse(ipfsManifest(['/a'])).integrations).toEqual([IPFS_NODE_DECLARATION])
+  })
+
+  it('assembles into a site named orivon.ipfs that carries the page, both scripts and every file of the node build, and lists the node to add', async () => {
+    const { directory, pins } = pinned(['ipfs-node.js', 'ipfs-node.core.wasm', 'LICENSE-MIT'])
+    const built = await assemblePacket(listing, createPacket(() => directory, pins), scripts)
+    expect(built.store).toBe('ipfs')
+    expect(built.site.ids).toEqual([IPFS_NODE_DECLARATION_ID])
+    expect([...built.files.keys()].sort()).toEqual(['/.well-known/orivon.json', `/${NODE_ENTRY}`, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, ...pins.map((pin) => `/${pin.name}`)].sort())
+    const manifest = JSON.parse(new TextDecoder().decode(built.files.get('/.well-known/orivon.json'))) as { id: string, entry: string, integrations: Array<{ id: string, entry: string }> }
+    expect(manifest).toMatchObject({ id: IPFS_APP_ID, entry: NODE_ENTRY })
+    expect(manifest.integrations.map((each) => each.entry)).toEqual([NODE_ENTRY])
+  })
+
+  it('hashes to another bundle when a file of the node changes, and carries the bytes it read', async () => {
+    const first = pinned(['ipfs-node.js'])
+    const second = pinned(['ipfs-node.js'])
+    writeFileSync(join(second.directory, 'ipfs-node.js'), 'other')
+    const one = await assemblePacket(listing, createPacket(() => first.directory, first.pins), scripts)
+    expect(new TextDecoder().decode(one.files.get('/ipfs-node.js'))).toBe('the bytes of ipfs-node.js')
+    expect(() => nodeFiles(second.directory, second.pins)).toThrow(/is not the file the build pins/)
+  })
+
+  it('says where to fetch the node when a file is missing, and reads its files only when asked', () => {
+    const { directory, pins } = pinned(['ipfs-node.js'])
+    const absent = [...pins, { name: 'ipfs-node.core.wasm', bytes: 1, sha256: 'a'.repeat(64) }]
+    expect(() => nodeFiles(directory, absent)).toThrow(/ipfs-node\.core\.wasm is not in .*fetch-local-nodes\.mjs.*ORIVON_IPFS_NODE_DIR/)
+    expect(() => createPacket(() => directory, absent)).not.toThrow()
+    expect(Object.keys(packet)).toEqual(['pages', 'scripts', 'manifest'])
+  })
+
+  it('takes the folder the environment names, else the build\'s own', () => {
+    expect(nodeFilesDirectory({ ORIVON_IPFS_NODE_DIR: '/somewhere' })).toBe('/somewhere')
+    expect(nodeFilesDirectory({})).toMatch(/resources[\\/]ipfs-node$/)
+  })
+
+  it('pins the files its page loads, and the two the page needs are among them', () => {
+    const names = NODE_PINS.files.map((pin) => pin.name)
+    expect(names).toContain('ipfs-node.js')
+    expect(names.some((name) => name.endsWith('.core.wasm'))).toBe(true)
+  })
+})
