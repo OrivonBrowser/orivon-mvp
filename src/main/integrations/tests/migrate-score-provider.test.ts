@@ -74,6 +74,17 @@ describe('the Web3 Score provider the settings file held', () => {
     expect(providers(start(dir))).toEqual([])
   })
 
+  it('keeps the key of a person who asked nobody while the registry holds no row of a listed package, and lets their first change end its hold', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    seedBuiltins(service, builtinEnv())
+    let held: unknown = ''
+    const settings = { retiredValue: () => held, dropRetired: () => { held = undefined } }
+    expect(migrateScoreProvider({ service, settings, listed: LISTED, isDevEthName: () => false, now: () => 5, log: () => {} }).outcome).toBe('refused')
+    expect(held).toBe('')
+    service.install(installed(ATTILA_DECLARATION, SCORE_KEY, LISTED_ORIGIN))
+    expect(held).toBeUndefined()
+  })
+
   it('makes a custom provider the installed "Your provider", the only one on, with the official one installed and off, allowed in private windows', () => {
     const dir = profile()
     const service = start(dir)

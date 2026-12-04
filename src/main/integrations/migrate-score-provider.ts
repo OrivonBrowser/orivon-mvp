@@ -164,6 +164,11 @@ export function migrateScoreProvider (deps: ScoreMigrationDeps): ScoreMigrationR
     return { outcome: 'default' }
   }
   if (address === '') {
+    // With no row of a listed package there is nothing to turn off yet (its packet is not added, or the registry cannot be written): the key stays, and the person's first change to the list ends its hold.
+    if (officialRows(service.entries(), deps.listed).length === 0) {
+      releaseOnFirstChange(deps)
+      return { outcome: 'refused' }
+    }
     if (!turnOfficialOff(service, deps.listed)) return { outcome: 'refused' }
     settings.dropRetired('web3.scoreProvider')
     return { outcome: 'off' }
