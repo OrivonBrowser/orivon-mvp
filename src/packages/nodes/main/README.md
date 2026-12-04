@@ -7,9 +7,10 @@ answered through the registry by the provider the person's order puts first.
 
 | File | Job |
 |---|---|
-| `index.ts` | The door: the declarations, the row ids and keys, `NODES_ORIGIN`, `embeddedNodesBundleHash` and `NODES_SHIPPED`, which is all core imports of the package |
+| `index.ts` | The door: the declarations, the row ids and keys, `NODES_ORIGIN`, `embeddedNodesBundleHash`, `nodesRows` and `NODES_SHIPPED`, which is all core imports of the package |
 | `assemble.ts` | Names the files (the two pages and their scripts) and hands them to the shipped-bundle assembly; the build runs it once |
 | `embedded.ts` | The one place the build leaves the bundle: `embeddedNodesBundle`, which throws when the build left none, and `embeddedNodesBundleHash`, absent when there is none |
+| `rows.ts` | `nodesRows`: the two registry rows, each describing a row that runs the bundle, with the principal, origin and declaration an installed node's row has |
 | `host-spec.ts` | `NODES_SHIPPED`: for each declaration its principal, its row id and the `HostSpec` of its host, from the embedded bundle by the shipped-bundle host spec |
 
 **Tied to Electron?** `host-spec.ts` (through the host service types) is tied to Electron; the other files import nothing from `electron` and run under plain vitest.

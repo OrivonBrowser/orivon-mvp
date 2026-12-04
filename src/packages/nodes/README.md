@@ -10,11 +10,10 @@ Two principals, `integration:https://nodes.<RESERVED_HOST>#bitcoin` and `#prices
 | `integration/` | The two declarations, the two pages and the rows they provide: the Bitcoin node over the Esplora client, the prices node over the Chainlink decoding ([`README.md`](integration/README.md)) | No: plain TypeScript for a Chromium page |
 | `integration/esplora/` | The Esplora client and the order of its servers ([`README.md`](integration/esplora/README.md)) | No: pure functions over an injected `fetch` |
 | `main/` | How the browser carries and starts the two hosts: the bundle's assembly and embedding, the host specs ([`README.md`](main/README.md)) | `host-spec.ts`, through the host service types |
-| `main/index.ts` | The door: the declarations, the row ids and keys, `NODES_ORIGIN`, `embeddedNodesBundleHash` and `NODES_SHIPPED` | As `main/` |
+| `main/index.ts` | The door: the declarations, the row ids and keys, `NODES_ORIGIN`, `embeddedNodesBundleHash`, `nodesRows` and `NODES_SHIPPED` | As `main/` |
 
 **What it may import.** Core's generic machinery and, among its own folders, only what points the same way: `main/` takes `integration/`, and `integration/` takes neither `main/` nor `electron`. The build bundles
 `integration/` into each page's script. **What it must never import.** Another package. **What core must never import** of it: anything but `main/index.ts`.
 
-**Not here.** The shipped-bundle assembly, storage and grant that every shipped integration shares ([`../../main/shipped-bundle/`](../../main/shipped-bundle/)), the list of shipped integrations and the rows
-that describe these two ([`../../main/integrations/builtins/shipped.ts`](../../main/integrations/builtins/shipped.ts), [`../../main/integrations/builtins/nodes.ts`](../../main/integrations/builtins/nodes.ts)) and the host a bundle runs in
+**Not here.** The shipped-bundle assembly, storage and grant that every shipped integration shares ([`../../main/shipped-bundle/`](../../main/shipped-bundle/)), the lists that carry these two ([`../../main/integrations/builtins/shipped.ts`](../../main/integrations/builtins/shipped.ts), [`../../main/integrations/builtins/nodes.ts`](../../main/integrations/builtins/nodes.ts)) and the host a bundle runs in
 ([`../../main/integration-host/`](../../main/integration-host/)) are core's. The THORChain, Boltz and EthFS nodes are still core's ([`../../main/network-nodes/`](../../main/network-nodes/)).
