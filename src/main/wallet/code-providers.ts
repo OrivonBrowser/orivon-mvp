@@ -52,7 +52,7 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly nonces?: SiteNonces
   /** Where the wallet writes a line the report can show, with no address or amount in it; the console's warning when left out. */
   readonly log?: (message: string) => void
-  /** The Crypto the person installed in place of the build's (Nostr), or the one that answers for a coin the build ships none of (Ethereum, Bitcoin), when the registry's active Crypto of the code is one. Left out, the build's answers, or none does. */
+  /** The Crypto the person installed in place of the build's (Nostr), or the one that answers for a coin the build ships none of, when the registry's active Crypto of the code is one. Left out, the build's answers, or none does. */
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
   /** The name changes the browser is making, for the one transaction each builds. Left out, the names caller signs nothing. */
   readonly nameChanges?: NameChangeBook
