@@ -21,7 +21,11 @@ export interface EmbedPayloadOptions<T> {
   /** Makes the payload, which becomes JSON text in the carrying file. */
   readonly make: (root: string) => Promise<T>
   /** The files the build writes into the main build's output beside the code, by name, for what `make` returned. */
-  readonly emit: (payload: T) => readonly { readonly fileName: string, readonly source: string }[]
+  readonly emit: (payload: T) => readonly { readonly fileName: string, readonly source: string | Uint8Array }[]
+  /** What of the payload goes into the carrying file, when that is less than what `emit` writes; the whole payload when absent. */
+  readonly carried?: (payload: T) => unknown
+  /** Runs once the build has written its output to `outDir`, over the payload `emit` wrote from; a throw fails the build, so a file that did not land as made is not shipped. */
+  readonly written?: (outDir: string, payload: T) => void | Promise<void>
 }
 
 export interface EmbedBundleOptions extends Pick<EmbedPayloadOptions<EmbeddedBundle>, 'name' | 'placeholder' | 'file' | 'sources' | 'make'> {
@@ -66,7 +70,7 @@ export function embedBundle (root: string, { name, placeholder, file, sources, d
 }
 
 /** Puts what `make` returns, as JSON text, in the one file that carries it, and fails the build rather than ship the placeholder or a browser that never saw the file. */
-export function embedPayload<T> (root: string, { name, placeholder, file, sources, make, emit }: EmbedPayloadOptions<T>): Plugin {
+export function embedPayload<T> (root: string, { name, placeholder, file, sources, make, emit, carried, written }: EmbedPayloadOptions<T>): Plugin {
   const carrying = normalizePath(resolve(root, file))
   let payload: Promise<T> | undefined
   let embedded = false
@@ -83,7 +87,8 @@ export function embedPayload<T> (root: string, { name, placeholder, file, source
       const uses = source.split(placeholder).length - 1
       if (uses !== 1) throw new Error(`${carrying} must name ${placeholder} exactly once, not ${String(uses)} times`)
       payload ??= make(root)
-      const text = JSON.stringify(JSON.stringify(await payload))
+      const made = await payload
+      const text = JSON.stringify(JSON.stringify(carried === undefined ? made : carried(made)))
       embedded = true
       return { code: source.replace(placeholder, () => text), map: null }
     },
@@ -94,6 +99,11 @@ export function embedPayload<T> (root: string, { name, placeholder, file, source
       if (embedded && payload !== undefined) {
         for (const { fileName, source } of emit(await payload)) this.emitFile({ type: 'asset', fileName, source })
       }
+    },
+    async writeBundle (options) {
+      if (!embedded || payload === undefined || written === undefined) return
+      if (options.dir === undefined) throw new Error(`${name}: the build wrote no output folder to check what it carries against`)
+      await written(options.dir, await payload)
     }
   }
 }

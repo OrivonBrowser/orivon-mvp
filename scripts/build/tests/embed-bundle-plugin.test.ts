@@ -9,7 +9,7 @@ import { protocolsSource } from '../../../src/main/integrations/builtins/protoco
 import { identityOfEntry } from '../../../src/main/integrations/integration-verdicts.js'
 import { integrationIdOf } from '../../../src/trust/integration-subject.js'
 import type { EmbeddedBundle } from '../../../src/main/shipped-bundle/assemble.js'
-import { SHIPPED_INTEGRATIONS_DIR, embedBundle, shippedRecord } from '../bundles/embed-bundle-plugin.js'
+import { SHIPPED_INTEGRATIONS_DIR, embedBundle, embedPayload, shippedRecord } from '../bundles/embed-bundle-plugin.js'
 
 const HASH = 'c'.repeat(64)
 const bundle = (bundleHash = `sha256:${HASH}`): EmbeddedBundle => ({ origin: 'https://web3.example', bundleHash, pin: {} as EmbeddedBundle['pin'], files: { '/index.html': '<p>x</p>' } })
@@ -49,5 +49,50 @@ describe('what the build leaves for a provider to read about a shipped integrati
 
   it('fails the build for a hash that names no integration instead of leaving a record nobody can use', () => {
     expect(() => shippedRecord('builtin-web3', 'web3', bundle('not-a-hash'))).toThrow(/name no integration/)
+  })
+})
+
+describe('what the build carries of a payload, and what it checks after writing', () => {
+  interface Made { readonly names: readonly string[], readonly files: Readonly<Record<string, Uint8Array>> }
+  const made: Made = { names: ['a', 'b'], files: { 'packets/a/index.html': new Uint8Array([1, 2, 3]) } }
+  type Hooks = Required<Pick<Plugin, 'buildStart' | 'transform' | 'generateBundle' | 'writeBundle'>>
+
+  const plugin = (written?: (outDir: string, payload: Made) => void | Promise<void>): Hooks => embedPayload<Made>('/root', {
+    name: 'packets',
+    placeholder: '__PLACEHOLDER__',
+    file: CARRYING,
+    sources: [],
+    make: async () => made,
+    carried: (payload) => payload.names,
+    emit: (payload) => Object.entries(payload.files).map(([fileName, source]) => ({ fileName, source })),
+    ...(written === undefined ? {} : { written })
+  }) as Hooks
+
+  async function run (hooks: Hooks, options: { dir?: string } = { dir: '/root/out' }): Promise<{ code: string, emitted: Map<string, string | Uint8Array> }> {
+    const emitted = new Map<string, string | Uint8Array>()
+    const context = { addWatchFile: () => {}, emitFile: (file: { fileName: string, source: string | Uint8Array }) => { emitted.set(file.fileName, file.source) } }
+    await (hooks.buildStart as (this: unknown) => unknown).call(context)
+    const out = await (hooks.transform as (this: unknown, code: string, id: string) => Promise<{ code: string }>).call(context, 'const text = __PLACEHOLDER__', `/root/${CARRYING}`)
+    await (hooks.generateBundle as (this: unknown, options: unknown, output: unknown) => unknown).call(context, {}, {})
+    await (hooks.writeBundle as (this: unknown, options: unknown) => unknown).call(context, options)
+    return { code: out.code, emitted }
+  }
+
+  it('embeds what `carried` says and writes every file `emit` lists, bytes as they are', async () => {
+    const { code, emitted } = await run(plugin())
+    expect(code).toBe(`const text = ${JSON.stringify(JSON.stringify(made.names))}`)
+    expect([...emitted.keys()]).toEqual(['packets/a/index.html'])
+    expect(emitted.get('packets/a/index.html')).toEqual(new Uint8Array([1, 2, 3]))
+  })
+
+  it('hands the output folder and the payload to the check once the bundle is written, and fails the build when it throws', async () => {
+    const seen: unknown[] = []
+    await run(plugin((dir, payload) => { seen.push(dir, payload) }))
+    expect(seen).toEqual(['/root/out', made])
+    await expect(run(plugin(() => { throw new Error('a file did not land as made') }))).rejects.toThrow('a file did not land as made')
+  })
+
+  it('fails the build when a check is asked for and the build wrote no output folder', async () => {
+    await expect(run(plugin(() => {}), {})).rejects.toThrow(/wrote no output folder/)
   })
 })

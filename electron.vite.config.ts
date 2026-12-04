@@ -14,7 +14,7 @@ import { BUILTIN_WEB3_ETHSTORAGE_WORKER_SOURCE, BUILTIN_WEB3_HOST_SOURCE, builti
 import { BUILTIN_NODES_BITCOIN_SOURCE, BUILTIN_NODES_PRICES_SOURCE, builtinNodesBundle, builtinNodesRecords } from './scripts/build/bundles/builtin-nodes-bundle.js'
 import { BUILTIN_THORCHAIN_SOURCE, builtinThorchainBundle } from './scripts/build/bundles/builtin-thorchain-bundle.js'
 import { embedBundle, embedPayload, shippedRecordFiles } from './scripts/build/bundles/embed-bundle-plugin.js'
-import { PREINSTALLED_SITES_SOURCES, preinstalledRecords, preinstalledSnapshots } from './scripts/build/bundles/preinstalled-sites-bundle.js'
+import { embedPreinstalled } from './scripts/build/bundles/preinstalled-sites-bundle.js'
 import { AGENT_DECLARATION_ID } from './src/builtin-agent/declaration.js'
 import { THORNODE_DECLARATION_ID } from './src/packages/thorchain/integration/declaration.js'
 import { WEB3_DECLARATION_ID } from './src/packages/web3/integration/declaration.js'
@@ -202,14 +202,14 @@ export function chunkCheckWorker (): Plugin {
   }
 }
 
-/** The built-in integrations and the pre-installed sites whose files the main build embeds, each in the one file that carries them (`embed-bundle-plugin.ts`). */
+/** The built-in integrations whose files the main build embeds, each in the one file that carries them (`embed-bundle-plugin.ts`), and the pre-installed sites, whose files it writes to the packet store and whose names and hashes it embeds. */
 function builtinBundles (): Plugin[] {
   return [
     embedBundle(root, { name: 'builtin-agent', placeholder: '__ORIVON_BUILTIN_AGENT_BUNDLE__', file: 'src/main/builtin-agent/embedded.ts', sources: [BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE], declarationId: AGENT_DECLARATION_ID, make: builtinAgentBundle }),
     embedBundle(root, { name: 'builtin-web3', placeholder: '__ORIVON_BUILTIN_WEB3_BUNDLE__', file: 'src/packages/web3/main/embedded.ts', sources: [BUILTIN_WEB3_HOST_SOURCE, BUILTIN_WEB3_ETHSTORAGE_WORKER_SOURCE], declarationId: WEB3_DECLARATION_ID, make: builtinWeb3Bundle }),
     embedPayload(root, { name: 'builtin-nodes', placeholder: '__ORIVON_BUILTIN_NODES_BUNDLE__', file: 'src/packages/nodes/main/embedded.ts', sources: [BUILTIN_NODES_BITCOIN_SOURCE, BUILTIN_NODES_PRICES_SOURCE], make: builtinNodesBundle, emit: (bundle) => shippedRecordFiles(builtinNodesRecords(bundle)) }),
     embedBundle(root, { name: 'builtin-thorchain', placeholder: '__ORIVON_BUILTIN_THORCHAIN_BUNDLE__', file: 'src/packages/thorchain/main/embedded.ts', sources: [BUILTIN_THORCHAIN_SOURCE], declarationId: THORNODE_DECLARATION_ID, make: builtinThorchainBundle }),
-    embedPayload(root, { name: 'preinstalled-sites', placeholder: '__ORIVON_PREINSTALLED_SITES__', file: 'src/main/preinstalled/embedded.ts', sources: PREINSTALLED_SITES_SOURCES, make: preinstalledSnapshots, emit: () => preinstalledRecords() })
+    embedPreinstalled(root)
   ]
 }
 
