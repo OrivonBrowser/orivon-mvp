@@ -3,7 +3,7 @@
 import { ethTestSeam } from './test-seam.js'
 import type { EthTestSeam } from './test-seam.js'
 import { swarmNodeEndpoint } from './swarm-node-subsystem.js'
-import { ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
+import { ipfsNodeEndpoint } from './ipfs-node.js'
 
 /** The Bee-API origins Swarm reads from: the node Orivon runs, unless a test build names its own. */
 export function swarmEndpoints (seam: EthTestSeam | undefined): readonly string[] {

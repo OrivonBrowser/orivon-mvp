@@ -1,36 +1,33 @@
-// Orivon's IPFS node on this computer, as the rest of the shell reaches it
-// (local-node-subsystem.ts is the shared part). IPFS is read from it unless
-// the person chose public gateways; when it cannot run, the page that asked
-// fails with the node's reason and offers a load through gateways, and Settings
-// shows the same reason.
+// Orivon's IPFS node as the rest of the shell reaches it. The node is an installed integration's page (the IPFS package's `ipfs-node` declaration, added at a
+// profile's first start like any integration): it holds the loopback port its declaration names and runs the node at the first connection, so this file starts
+// and stops nothing. It reads which installed row answers the node's code and where that row listens (`page-node.ts`), and gives the host that endpoint. IPFS is
+// read from the node unless the person chose public gateways; when no node is installed or the person turned it off, the page that asked fails with that reason and
+// offers a load through gateways, and Settings shows the same reason.
+//
+// Publishing is the part still the browser's: the setting readers and the router's port (`publish-port.ts`) live here until the publish groups move to the package.
+// The node the page runs is not given a relay, a published port or a punch port, so a site that asks to announce a folder meets a node that does not publish.
 
-import { DATABASE_FILE, KEY_SECRET, publishPlanOf } from '../../protocols/ipfs-node/config.js'
 import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
-import { IPFS_NODE_IDENTITY, featureOptions, routingOptions } from '../../protocols/ipfs-node/protocol.js'
-import { keepAnnouncedOptions, relayOptions } from '../../protocols/ipfs-node/relay.js'
 import type { IpfsNodeState } from '../../protocols/ipfs-node/protocol.js'
 import { SETTLE_MS } from '../../protocols/ipfs-node/reach.js'
 import type { MappingState } from '../../protocols/ipfs-node/reach.js'
-import type { NodeSecret } from '../../protocols/local-node/protocol.js'
+import { relayOptions } from '../../protocols/ipfs-node/relay.js'
 import manifest from '../../../resources/ipfs-node/ipfs-node.json'
-import { createLocalNodeSubsystem } from './local-node-subsystem.js'
-import type { LocalNodeManifest } from './local-node-artifact.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { createPortMapper } from '../network/port-mapper.js'
 import type { PortMapper } from '../network/port-mapper.js'
 import { nodesRunThroughTunnel } from './node-route.js'
+import { createPageNode, declaredNodeOf } from './page-node.js'
 import { createPublishPort } from './publish-port.js'
 import { portStoreIn } from './publish-port-store.js'
 import type { PortStore } from './publish-port.js'
 import { bindsNow } from './loopback-port.js'
 import { createPunchPort } from './punch-port.js'
-import { createNodeKeySeal } from './swarm-node-key.js'
-import type { KeyStorage, NodeKeySeal, NodeKeySealDeps } from './swarm-node-key.js'
+import type { KeyStorage } from './swarm-node-key.js'
 import { ethTestSeam } from './test-seam.js'
 
-const MANIFEST: LocalNodeManifest = manifest
-
-/** Whether the person lets the node ask a lookup service. Set once the settings are read; until then it is on, the setting's default. */
-let lookupServiceAllowed: () => boolean = () => true
+/** The code the node answers: the installed row that does is the node. */
+const NODE_CODE = 'IPFS_0_1'
 
 /** The relay the person set for publishing a site, empty for none. Set once the settings are read; until then there is none, the setting's default. */
 let publishRelay: () => string = () => ''
@@ -45,57 +42,36 @@ let openPort: () => boolean = () => true
 let readFromNode: () => boolean = () => true
 let gatewaysOn: () => boolean = () => false
 
-export function configureIpfsNode (options: { lookupService: () => boolean, readFromNode: () => boolean, gatewaysOn: () => boolean, publishRelay?: () => string, keepAnnounced?: () => boolean, openPort?: () => boolean }): void {
-  lookupServiceAllowed = options.lookupService
+/** The registry's rows, which say whether a node is installed, on, and where it listens. Set once the registry exists. */
+let rows: () => readonly IntegrationEntry[] = () => []
+
+export function configureIpfsNode (options: { readFromNode: () => boolean, gatewaysOn: () => boolean, entries?: () => readonly IntegrationEntry[], publishRelay?: () => string, keepAnnounced?: () => boolean, openPort?: () => boolean }): void {
   if (options.publishRelay !== undefined) publishRelay = options.publishRelay
   if (options.keepAnnounced !== undefined) keepAnnounced = options.keepAnnounced
   if (options.openPort !== undefined) openPort = options.openPort
+  if (options.entries !== undefined) rows = options.entries
   readFromNode = options.readFromNode
   gatewaysOn = options.gatewaysOn
+  ipfsNode.refresh()
 }
 
-/** Why the node does not run while its row is Off, and where the person switches it on: the gateways when their row is On, else the table. */
+/** Why the node is not used while its row is Off, and where the person switches it on: the gateways when their row is On, else the table. */
 export function ipfsNodeSwitchedOff (gatewaysRowOn: boolean): string {
   return gatewaysRowOn
     ? `IPFS is read from public gateways. Switch to your own IPFS node in ${LOAD_ORDER_PLACE.words}, or from Available networks in the toolbar`
     : `Orivon's IPFS node is Off in ${LOAD_ORDER_PLACE.words}. Switch it on there, or from Available networks in the toolbar`
 }
 
-/** The vault's name for the secret that seals the node's keys. */
-export const IPFS_KEY_ID = 'ipfs-node-keys'
-
-/** What seals the node's keys, once the secret store is known: until then a start is handed none, and a publishing node keeps its keys in memory for that run. */
-let keySeal: NodeKeySeal | undefined
+/** What the person reads when no installed integration answers the node's code. */
+export const IPFS_NODE_MISSING = "Orivon's IPFS node is not installed. Add it from Integrations, or read IPFS through public gateways"
 
 /**
- * The secret store for the node's keys. The node has no plain password file to move, and it alone can see whether a plain key of an earlier
- * version is still in its cache (`GET /orivon/publishing`), so the seal claims neither.
+ * Where the node's keys stand. The node keeps them in its own page under the secret its integration seals (`secrets`), which the browser never sees, so
+ * the browser's own account of them says there are none.
  */
-export function configureIpfsNodeKey (options: Pick<NodeKeySealDeps, 'vault' | 'dataDir' | 'note'>): void {
-  keySeal = createNodeKeySeal({ ...options, id: IPFS_KEY_ID, plainFile: null, shape: KEY_SECRET, plainLeft: () => false, name: 'ipfs-node' })
-}
-
-/** Where the node's keys stand: sealed by the secret store, living for the run, or not asked for yet. */
 export function ipfsNodeKeyStorage (): KeyStorage {
-  return keySeal?.storage() ?? 'unused'
+  return 'unused'
 }
-
-/**
- * The secret for a start with these options: only a start that publishes has keys to seal, so the secret store is asked for no other (a
- * person who never publishes is never prompted by the keyring for a node that holds no key). The same function decides it as decides
- * the node's `--publish`, so the two cannot disagree.
- */
-export async function ipfsNodeSecret (options: Readonly<Record<string, string>>): Promise<NodeSecret | undefined> {
-  return publishPlanOf(options) === undefined ? undefined : await keySeal?.secret()
-}
-
-const startOptions = (): Readonly<Record<string, string>> => ({ ...routingOptions(lookupServiceAllowed()), ...featureOptions(MANIFEST.features), ...relayOptions(publishRelay()), ...keepAnnouncedOptions(keepAnnounced()), ...publishPort.options() })
-
-/**
- * The cache: SQLite's journal and write-ahead log sit beside the database. The keys file (`keys.db` with its journal and lock) is not here on
- * purpose: a site's lasting address is not cache, and clearing cached data must leave it.
- */
-export const IPFS_NODE_KEPT = [DATABASE_FILE, `${DATABASE_FILE}-journal`, `${DATABASE_FILE}-wal`, `${DATABASE_FILE}-shm`] as const
 
 /** Where the port chosen for this profile is kept; none in a private session. Set once the profile is known. */
 let portStore: PortStore | undefined
@@ -140,20 +116,17 @@ export const publishPort = createPublishPort({
   node: { restart: async () => await ipfsNode.restart(), ensure: async () => await ipfsNode.ensure(), recycle: () => { ipfsNode.recycle() }, state: () => ipfsNode.state() },
   store: { read: () => portStore?.read(), write: (port) => { portStore?.write(port) } },
   punch: createPunchPort({ binds: bindsNow }),
-  canPunch: () => MANIFEST.features?.includes('punch') === true,
+  canPunch: () => (manifest as { features?: readonly string[] }).features?.includes('punch') === true,
   tunnel: nodesRunThroughTunnel,
   settleMs: () => ethTestSeam()?.ipfsNode?.settleMs ?? SETTLE_MS,
   log: (line) => { console.log(line) }
 })
 
-export const ipfsNode = createLocalNodeSubsystem({
-  kind: IPFS_NODE_IDENTITY,
-  manifest: MANIFEST,
-  disabled: () => ethTestSeam() !== undefined ? 'a test build serves IPFS from its own endpoints' : readFromNode() ? undefined : ipfsNodeSwitchedOff(gatewaysOn()),
-  standIn: () => ethTestSeam()?.ipfsNode,
-  options: startOptions,
-  secret: async () => await ipfsNodeSecret(startOptions()),
-  kept: IPFS_NODE_KEPT
+export const ipfsNode = createPageNode({
+  node: () => declaredNodeOf(rows(), NODE_CODE),
+  disabled: () => ethTestSeam() !== undefined && ethTestSeam()?.ipfsNode === undefined ? 'a test build serves IPFS from its own endpoints' : readFromNode() ? undefined : ipfsNodeSwitchedOff(gatewaysOn()),
+  missing: IPFS_NODE_MISSING,
+  standIn: () => ethTestSeam()?.ipfsNode
 })
 
 export function ipfsNodeState (): IpfsNodeState {
@@ -170,7 +143,7 @@ export function ipfsPublishRelaySet (): boolean {
   return Object.keys(relayOptions(publishRelay())).length > 0
 }
 
-/** Holds the node running while something is published from it, or releases it (see `LocalNodeController.hold`). Starts nothing. */
+/** Holds the node running while something is published from it, or releases it (see `LocalNodeController.hold`). The page runs the node on its own account, so it holds nothing. */
 export function holdIpfsNode (on: boolean): void {
   ipfsNode.hold(on)
 }
@@ -183,7 +156,7 @@ export const ipfsPublishingNode = {
   onChange: (listener: () => void) => ipfsNode.onChange(listener)
 }
 
-/** Whether the person keeps published sites announced: with it off the node is started without publishing, and nothing is announced or renewed. */
+/** Whether the person keeps published sites announced: with it off nothing is announced or renewed. */
 export function ipfsKeepAnnounced (): boolean {
   return keepAnnounced()
 }

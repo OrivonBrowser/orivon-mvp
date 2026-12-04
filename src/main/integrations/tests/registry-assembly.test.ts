@@ -6,7 +6,7 @@ import type { EntryState, IntegrationEntry } from '../../../integrations/registr
 import { loadingGapsSource, loadingSource } from '../builtins/loading.js'
 import { choiceOf } from '../entry-codec.js'
 import type { BuiltInChoice } from '../entry-codec.js'
-import { choiceKey, privateView, withBuiltIns } from '../registry-assembly.js'
+import { choiceKey, choicesToKeep, privateView, withBuiltIns } from '../registry-assembly.js'
 import { builtIn, cryptoDeclaration, installed, nodeDeclaration, seeded } from './support.js'
 
 const BTC = { type: 'crypto', key: 'BTC_0_1' } as const
@@ -163,5 +163,18 @@ describe('the EthFS row on a profile stored before it existed', () => {
       const ids = idsOf(withBuiltIns([], described, keptBy(moved.entries), () => {}))
       expect(ids[ids.indexOf('swarm-node') + 1]).toBe('ethfs')
     }
+  })
+})
+
+describe('a choice kept for a built-in this build no longer describes', () => {
+  const retired: BuiltInChoice = { id: 'builtin:retired-node', key: 'BTC_0_1', order: 0, state: 'off', privateWindows: false }
+  const remembered = new Map([[choiceKey(retired), retired]])
+
+  it('is carried forward as it was written, and decides nothing about the installed rows of its type and key', () => {
+    const rows = withBuiltIns(seeded(installed(wallet, 'BTC_0_1')), [], remembered, () => {})
+    expect(rows.map((row) => row.id)).toEqual([WALLET_REF.id])
+    expect(rows[0]).toMatchObject({ state: 'on' })
+    expect(rows[0]?.privateWindows).toBeUndefined()
+    expect(choicesToKeep(rows, remembered)).toEqual([retired])
   })
 })
