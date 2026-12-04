@@ -11,9 +11,9 @@ const ROOT = fileURLToPath(new URL('./files/', import.meta.url))
 export const FIXTURE_NAMESPACE = '.fixturens'
 
 /**
- * @param {{ appId?: string, contracts?: unknown[], version?: string, uses?: Array<{ code: string, why: string, optional?: boolean }>, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], accounts?: Record<string, Record<string, string>>, title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean, acceptsAnyChange?: boolean }} [options]
+ * @param {{ appId?: string, contracts?: unknown[], version?: string, uses?: Array<{ code: string, why: string, optional?: boolean }>, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }>, claim?: { by: string, proven: boolean, block?: number } }>, namespaces?: string[], accounts?: Record<string, Record<string, string>>, title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean, acceptsAnyChange?: boolean }} [options]
  *   `appId`: the package name the manifest declares, `fixturens.resolver.example` unless a spec adds two copies of the site to one browser, which then differ in it (the first to add a package name holds it);
- *   `names`: the table, by full name (`site.fixturens`); `namespaces`: what the declaration claims, `.fixturens` unless a spec says otherwise;
+ *   `names`: the table, by full name (`site.fixturens`), each with the `claim` its answers write when it is not the resolver's; `namespaces`: what the declaration claims, `.fixturens` unless a spec says otherwise;
  *   `accounts`: what `NAMES_PAY_0_1` answers, by full name and then coin type (`{ 'shop.fixturens': { 60: '0xabc...' } }`), written as given;
  *   `title`: what the integration is called on the Integrations page, so two copies of the site installed from two addresses can be told apart;
  *   `codes`: the names codes the declaration lists and the page provides, none listed (so `NAMES_0_1`) unless a spec says otherwise;

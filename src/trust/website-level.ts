@@ -94,10 +94,12 @@ export type ContentEvidence = CidEvidence | TreeEvidence | IdentityEvidence | Se
 export interface CidEvidence {
   readonly source: 'live' | 'pinned'
   readonly cid: string
-  /** Whether every pointer from the name to the CID was proven: false through a DNSLink, or when a node that cannot prove its answers said where the name points. */
+  /** Whether every pointer from the name to the CID was proven: false through a DNSLink, or when a node or name resolver that did not prove its answer said where the name points. */
   readonly pointersVerified: boolean
-  /** The Ethereum node, by the name the person sees, that said where the name points without proving it. */
+  /** The Ethereum node or installed name resolver, by the name the person sees, that said where the name points without proving it. */
   readonly unprovenBy?: string
+  /** The installed name resolver, by the name the person sees, that said it proved where the name points: its word, and the level shown beside what it served is what judges it. */
+  readonly provenBy?: string
   /** A file of a live page that failed its check from every source. */
   readonly failedResource?: string
 }
@@ -108,6 +110,7 @@ export interface IdentityEvidence {
   readonly identity: string
   readonly pointersVerified: boolean
   readonly unprovenBy?: string
+  readonly provenBy?: string
   readonly failedResource?: string
 }
 
@@ -116,10 +119,11 @@ export interface TreeEvidence {
   readonly source: 'live'
   /** The bundle hash of the tree. */
   readonly tree: string
-  /** Whether the record naming the tree was proven: false when it came from DNS, or from a node that cannot prove its answers. */
+  /** Whether the record naming the tree was proven: false when it came from DNS, or from a node or name resolver that did not prove its answer. */
   readonly pointersVerified: boolean
-  /** The Ethereum node, by the name the person sees, that said what the name records without proving it. */
+  /** The Ethereum node or installed name resolver, by the name the person sees, that said what the name records without proving it. */
   readonly unprovenBy?: string
+  readonly provenBy?: string
   readonly failedResource?: string
 }
 
@@ -180,6 +184,11 @@ function contentLevel (content: CidEvidence | TreeEvidence | IdentityEvidence): 
     const node = content.unprovenBy
     const target = 'tree' in content ? "the hash tree its name's DDOC record names" : 'the content this name points to'
     return { level: 2, because: `${checked} against ${target}, as ${node} said it. ${node} cannot prove its answers, which the Delivery level below shows unproven.` }
+  }
+  if (content.provenBy !== undefined) {
+    const resolver = content.provenBy
+    const target = 'tree' in content ? "the hash tree its name's DDOC record names" : 'the content this name points to'
+    return { level: 2, because: `${checked} against ${target}, as ${resolver} said it, and ${resolver} says it proved the name.` }
   }
   if ('tree' in content) {
     return content.pointersVerified

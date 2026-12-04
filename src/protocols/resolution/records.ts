@@ -134,15 +134,19 @@ export type Provenance =
   | { readonly via: 'address' }
   /** A test build's fixed name, never compiled into an ordinary build. */
   | { readonly via: 'fixture' }
-  /** Said by an installed name resolver, which proves nothing: `provider` is the name its registry row gives it, never a word of its reply. */
-  | { readonly via: 'integration', readonly provider: string, readonly proven: false }
+  /** Said by an installed name resolver: `provider` is the name its registry row gives it, never a word of its reply. `proven` and `block` are its word, believed as it gave them, and the level shown beside what it served is what the person judges it by. */
+  | { readonly via: 'integration', readonly provider: string, readonly proven: boolean, readonly block?: number }
 
 /**
  * The name of the Ethereum node or the installed name resolver that said where a record points without proving it, when it came from one. A record read from DNS,
- * taken from the address, or read by the light client has none.
+ * taken from the address, or from a source that said it proved it has none.
  */
 export const unprovenSourceOf = (provenance: Provenance): string | undefined =>
-  provenance.via === 'chain' && !provenance.answeredBy.proven ? provenance.answeredBy.provider : provenance.via === 'integration' ? provenance.provider : undefined
+  provenance.via === 'chain' && !provenance.answeredBy.proven ? provenance.answeredBy.provider : provenance.via === 'integration' && !provenance.proven ? provenance.provider : undefined
+
+/** The name of the installed name resolver that said it proved where a record points, when it came from one: its word, believed, and the level shown beside what it served is what judges it. */
+export const provenResolverOf = (provenance: Provenance): string | undefined =>
+  provenance.via === 'integration' && provenance.proven ? provenance.provider : undefined
 
 /**
  * What a record is, which decides the rows that may load it. `contenthash` is the Site Owner Default: the one record a name's owner

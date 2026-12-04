@@ -4,7 +4,7 @@ import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.j
 import type { RecordType, SourceFailure } from '../../../protocols/resolution/records.js'
 import { buildSiteTrust } from '../../browsing/site-trust.js'
 import { protocolNameEvidence } from '../protocol-evidence.js'
-import { chooseNameEvidence, liveNameEvidence, pinnedNameEvidence } from '../name-evidence.js'
+import { chooseNameEvidence, liveNameEvidence, loadedUnder, pinnedNameEvidence } from '../name-evidence.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
@@ -586,5 +586,38 @@ describe('liveNameEvidence, for a name an installed resolver said', () => {
 
   it('names the resolver as the party that did not prove the name, so the level falls as it does for a node', () => {
     expect(liveNameEvidence(said, NOW).content).toEqual({ source: 'live', cid: CID, pointersVerified: false, unprovenBy: 'Fixture names' })
+  })
+})
+
+describe('liveNameEvidence, for a name an installed resolver said it proved', () => {
+  const claimed = (proof: { readonly proven: boolean, readonly block?: number }): SiteProvenance => provenance({ host: 'site.fixturens', resolver: 'integration', pointers: [{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', ...proof } }] })
+
+  it('words the name row as the resolver said it, proven at its block, and the line says the name is verified', () => {
+    const evidence = liveNameEvidence(claimed({ proven: true, block: 18_000_000 }), NOW)
+    expect(evidence.rows.find((row) => row.term === 'Name')?.value).toBe('Fixture names said, proven at block 18,000,000')
+    expect(evidence.line).toMatch(/^Name verified: Fixture names said it proved this at block 18,000,000, /)
+    expect(evidence.nameProven).toBe(true)
+  })
+
+  it('words a proof with no block without one', () => {
+    const evidence = liveNameEvidence(claimed({ proven: true }), NOW)
+    expect(evidence.rows.find((row) => row.term === 'Name')?.value).toBe('Fixture names said, proven')
+    expect(evidence.line).toMatch(/^Name verified: Fixture names said it proved this, /)
+  })
+
+  it('names the resolver as the one that said it proved the name, and not as one that did not, so the level is the proven name\'s', () => {
+    expect(liveNameEvidence(claimed({ proven: true, block: 5 }), NOW).content).toEqual({ source: 'live', cid: CID, pointersVerified: true, provenBy: 'Fixture names' })
+  })
+
+  it('words an unproven answer that names a block with the block, and still not as proven', () => {
+    const evidence = liveNameEvidence(claimed({ proven: false, block: 5 }), NOW)
+    expect(evidence.rows.find((row) => row.term === 'Name')?.value).toBe('As Fixture names said at block 5, not proven')
+    expect(evidence.line).toMatch(/^Name not verified: Fixture names said so at block 5, and cannot prove its answers/)
+    expect(evidence.nameProven).toBe(false)
+  })
+
+  it('is loaded under a checked load, as a node\'s proven name is', () => {
+    expect(loadedUnder(claimed({ proven: true }))).toBe('checked')
+    expect(loadedUnder(claimed({ proven: false }))).not.toBe('checked')
   })
 })

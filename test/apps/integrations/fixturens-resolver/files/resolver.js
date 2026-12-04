@@ -1,7 +1,7 @@
 // A name resolver that is a page: it answers the names codes the declaration lists (NAMES_0_1 when it lists none) for the names of a static table that
-// records.js sets (name -> { ownerDefault, records }), whatever namespaces the declaration claims. A name not in the table answers no owner default and
-// no records, as a name that does not exist does. records.js may also set `fixtureClaim`, the provenance every answer writes: a spec sets one that claims
-// to be proven, to see what the browser tells a site of it. NAMES_0_2 also defines setRecord: this resolver refuses an argument the module's vectors call
+// records.js sets (name -> { ownerDefault, records, claim }), whatever namespaces the declaration claims. A name not in the table answers no owner default and
+// no records, as a name that does not exist does. records.js may also set `fixtureClaim`, the provenance every answer writes, and a name of the table may set its own
+// `claim`, which that name's answers write instead: a spec sets one that claims to be proven, to see what the browser tells a site of it. NAMES_0_2 also defines setRecord: this resolver refuses an argument the module's vectors call
 // invalid and declines every other change; with `fixtureAcceptsAnyChange` it declines every change and refuses none, so it fails the tests an install runs. A name that starts with `slow-` waits `window.fixtureDelayMs` first (records.js sets it; none by default) and,
 // when records.js sets `fixtureHold`, until the spec calls `window.releaseSlow()` with the host seam's `call`. With `fixtureSerial` the resolver answers one
 // call at a time, in the order the calls arrived. The names asked, in the order they arrived, and the keys of the context each call was handed are kept,
@@ -71,7 +71,7 @@ const answer = async (lowered) => {
   return {
     ownerDefault: found?.ownerDefault ?? null,
     records: found?.records ?? [],
-    provenance: { ...claim }
+    provenance: { ...(found?.claim ?? claim) }
   }
 }
 

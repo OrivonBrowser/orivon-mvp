@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GatewaysOffered, MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, rootId } from '../records.js'
+import { GatewaysOffered, MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
 import { MAX_STEP_BY } from '../progress.js'
 
 /** A resolver title spelled with letters of another script or width, which a person reads as the built-in's. */
@@ -130,5 +130,22 @@ describe('installedNodeName', () => {
 
   it.each(HONEST_NAMES)('leaves %j, which resembles no source of Orivon\'s, as it is', (name) => {
     expect(installedNodeName(name)).toBe(name)
+  })
+})
+
+describe('what an installed resolver said of its proof', () => {
+  it('names the resolver that said it did not prove a record, and the one that said it did, never both', () => {
+    const unproven = { via: 'integration', provider: 'Fixture names', proven: false } as const
+    const proven = { via: 'integration', provider: 'Fixture names', proven: true, block: 7 } as const
+    expect(unprovenSourceOf(unproven)).toBe('Fixture names')
+    expect(provenResolverOf(unproven)).toBeUndefined()
+    expect(unprovenSourceOf(proven)).toBeUndefined()
+    expect(provenResolverOf(proven)).toBe('Fixture names')
+  })
+
+  it('names no resolver for what a node, DNS, a fixture or the address itself said', () => {
+    for (const provenance of [{ via: 'address' }, { via: 'fixture' }, { via: 'dns', domain: 'example.com' }, { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } }] as const) {
+      expect(provenResolverOf(provenance)).toBeUndefined()
+    }
   })
 })

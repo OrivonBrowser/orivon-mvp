@@ -76,7 +76,7 @@ export const isDataStep = (step: Extract<WalkStep, { kind: 'try' }>, keepsData: 
 /**
  * Whether the files a row of record type `type` serves can be checked against what the name says. A web server's cannot unless the name
  * has a DDOC record, and a contract an integration reads (`web3`) never can: no hash of the page is in the record. Nothing can when an Ethereum node or an installed name
- * resolver, neither of which proves its answers, is what said where `record` points: it chose the content, so its hash or its DDOC record proves nothing about the name.
+ * resolver that did not prove its answer is what said where `record` points: it chose the content, so its hash or its DDOC record proves nothing about the name.
  */
 export const isCheckedSource = (type: RecordType | undefined, hasDdoc: boolean, record?: NameRecord): boolean =>
   (record === undefined || unprovenSourceOf(record.provenance) === undefined) && type !== 'web3' && ((type !== 'https' && type !== 'http') || hasDdoc)

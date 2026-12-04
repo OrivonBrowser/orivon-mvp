@@ -79,14 +79,25 @@ async function get (running: Pick<RunningHost, 'port' | 'routePorts'>, host: str
 }
 
 describe('a name of an installed resolver\'s namespace', () => {
-  it('loads the content the resolver said, with the registry row as the source, unproven whatever the reply claims', async () => {
+  it('reads the mount as unproven when the resolver says nothing of proof, and as proven at its block when it says so', async () => {
+    const plain = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] }
+    const without = await hostWith({}, { r1: plain, r2: plain })
+    await get(without.host, 'site.fixturens')
+    expect(await without.host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens' })).toMatchObject({ pointers: [{ provenance: { via: 'integration', provider: 'Fixture names', proven: false } }] })
+    const at = { ...plain, provenance: { by: 'x', proven: true, block: 18_000_000 } }
+    const proving = await hostWith({}, { r1: at, r2: at })
+    await get(proving.host, 'site.fixturens')
+    expect(await proving.host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens' })).toMatchObject({ pointers: [{ provenance: { via: 'integration', provider: 'Fixture names', proven: true, block: 18_000_000 } }] })
+  })
+
+  it('loads the content the resolver said, with the registry row as the source and the proof the reply says', async () => {
     const { host, calls } = await hostWith()
     const page = await get(host, 'site.fixturens')
     expect(page).toEqual({ status: 200, body: expect.stringContaining('from a resolver') })
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({ code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], provider: 'r1', onBehalfOf: 'load of site.fixturens' })
     const provenance = await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens' })
-    expect(provenance).toMatchObject({ resolver: 'name-resolver', pointers: [{ step: 'contenthash', provenance: { via: 'integration', provider: 'Fixture names', proven: false } }] })
+    expect(provenance).toMatchObject({ resolver: 'name-resolver', pointers: [{ step: 'contenthash', provenance: { via: 'integration', provider: 'Fixture names', proven: true } }] })
   })
 
   it('asks the resolver in the page lane for the mount the loader asked for as the page the person opens, and in no lane for any other', async () => {
@@ -492,7 +503,7 @@ describe('the list of resolvers in the config', () => {
     const { host } = await hostWith({ nameResolvers: [{ ...ENTRY, name: 'Helios' }] })
     await get(host, 'site.fixturens')
     const provenance = await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens' })
-    expect(provenance).toMatchObject({ pointers: [{ provenance: { via: 'integration', provider: 'Helios (installed resolver)', proven: false } }] })
+    expect(provenance).toMatchObject({ pointers: [{ provenance: { via: 'integration', provider: 'Helios (installed resolver)', proven: true } }] })
   })
 })
 

@@ -7,7 +7,7 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
 import { isContractIdentity, isContractSpelling } from '../../protocols/resolution/contract-identity.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
-import { loadedUnderOf, unprovenFirstHop } from '../../protocols/resolution/loaded-under.js'
+import { loadedUnderOf, provenFirstResolver, unprovenFirstHop } from '../../protocols/resolution/loaded-under.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
 import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
@@ -113,11 +113,17 @@ function offchainTail (offchain: boolean, node: AnsweredBy): string {
   return node.proven ? ', through an offchain resolver the contract checked' : ', through an offchain resolver'
 }
 
+/** What an installed name resolver said about a name and how much that proves: its word on its own proof, shown as its word. */
+function resolverWords (resolver: { readonly provider: string, readonly proven: boolean, readonly block?: number | undefined }): string {
+  const at = resolver.block === undefined ? '' : ` at block ${blockNumber(resolver.block)}`
+  return resolver.proven ? `${resolver.provider} said, proven${at}` : `As ${resolver.provider} said${at}, not proven`
+}
+
 function provenLine (provenance: Provenance): string {
   switch (provenance.via) {
     case 'chain': return nodeWords(provenance.answeredBy, provenance.block, offchainTail(provenance.offchain, provenance.answeredBy))
     case 'fixture': return 'A test fixture, not proven'
-    case 'integration': return `As ${provenance.provider} said, not proven`
+    case 'integration': return resolverWords(provenance)
     case 'dns': return `Read from DNS (${provenance.domain}), unverified`
     case 'address': return 'Read from the address itself'
   }
@@ -214,14 +220,15 @@ function contentOf (provenance: SiteProvenance, pointersVerified: boolean): Cont
   if (root === undefined) return serverEvidence(provenance)
   if (refusedReport(provenance) !== undefined) return undefined
   const unprovenBy = unprovenNode(provenance)
-  const unproven = unprovenBy === undefined ? {} : { unprovenBy }
+  const provenBy = provenFirstResolver(provenance.pointers)
+  const said = { ...(unprovenBy === undefined ? {} : { unprovenBy }), ...(provenBy === undefined ? {} : { provenBy }) }
   const check = 'identity' in root ? reportCheck(provenance) : undefined
   if ('identity' in root && !(check?.ok === true && check.fixed)) return serverEvidence(provenance)
-  if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...unproven }
+  if ('identity' in root) return { source: 'live', identity: root.identity, pointersVerified, ...said }
   if (root.kind === 'ddoc' && provenance.ddoc.status === 'unchecked') return serverEvidence(provenance)
   const evidence = root.kind === 'ddoc'
-    ? { source: 'live' as const, tree: root.bundleHash, pointersVerified, ...unproven }
-    : { source: 'live' as const, cid: root.cid, pointersVerified, ...unproven }
+    ? { source: 'live' as const, tree: root.bundleHash, pointersVerified, ...said }
+    : { source: 'live' as const, cid: root.cid, pointersVerified, ...said }
   return provenance.ddoc.status === 'failed' ? { ...evidence, failedResource: provenance.ddoc.resource } : evidence
 }
 
@@ -331,7 +338,11 @@ function liveLine (provenance: SiteProvenance, now: number): string {
     const how = named.pointer.kind === 'ipns-key' ? 'names a key whose signed record was checked' : viaFeed ? 'names a feed whose signed update was checked' : "is the content's own hash"
     return `Address verified: it ${how}, ${ago(now - provenance.mountedAt)}`
   }
-  if (named?.step === 'contenthash' && named.provenance.via === 'integration') return `Name not verified: ${named.provenance.provider} said so, and cannot prove its answers, ${ago(now - provenance.mountedAt)}`
+  if (named?.step === 'contenthash' && named.provenance.via === 'integration') {
+    const { provider, proven, block } = named.provenance
+    const at = block === undefined ? '' : ` at block ${blockNumber(block)}`
+    return proven ? `Name verified: ${provider} said it proved this${at}, ${ago(now - provenance.mountedAt)}` : `Name not verified: ${provider} said so${at}, and cannot prove its answers, ${ago(now - provenance.mountedAt)}`
+  }
   if (named?.step !== 'contenthash' || named.provenance.via !== 'chain') return 'Name from a test fixture, not verified'
   const { answeredBy, block } = named.provenance
   if (!answeredBy.proven) return `Name not verified: ${answeredBy.provider} said so at block ${blockNumber(block)}, and cannot prove its answers, ${ago(now - provenance.mountedAt)}`

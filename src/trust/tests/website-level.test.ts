@@ -31,6 +31,13 @@ describe('websiteLevel', () => {
     expect(websiteLevel({ source: 'live', tree: HASH, pointersVerified: false, unprovenBy: 'dRPC' }, NOT_CHECKED, undefined, false).because).toMatch(/hash tree.*as dRPC said it/)
   })
 
+  it('stays Level 2 when an installed name resolver said it proved where the name points, names it as the one who said so, and does not say the name is on Ethereum', () => {
+    const live = websiteLevel({ source: 'live', cid: CID, pointersVerified: true, provenBy: 'Fixture names' }, NOT_CHECKED, undefined, true)
+    expect(live.level).toBe(2)
+    expect(live.because).toBe('Every file shown was checked against the content this name points to, as Fixture names said it, and Fixture names says it proved the name.')
+    expect(websiteLevel({ source: 'live', tree: HASH, pointersVerified: true, provenBy: 'Fixture names' }, NOT_CHECKED, undefined, false).because).toMatch(/hash tree.*as Fixture names said it.*says it proved the name/)
+  })
+
   it('is Level 1, and says something may be tampering, when a file failed its check everywhere', () => {
     const failed = websiteLevel({ source: 'live', cid: CID, pointersVerified: true, failedResource: '/app.js' }, NOT_CHECKED, undefined, true)
     expect(failed.level).toBe(1)

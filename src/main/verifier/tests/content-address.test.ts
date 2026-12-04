@@ -86,9 +86,11 @@ describe('contentAddressOf', () => {
 })
 
 describe('contentAddressOf, for a name an installed resolver said', () => {
-  it('refuses to keep it: a pin has no node or block to record for it, and it proves nothing', () => {
-    const said = provenance([{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', proven: false } }])
-    expect(() => contentAddressOf(said)).toThrow(/installed name resolver/)
+  it('refuses to keep it, whatever the resolver said of its proof: a pin has no place to record a resolver\'s answer', () => {
+    for (const proof of [{ proven: false }, { proven: true }, { proven: true, block: 18_000_000 }] as const) {
+      const said = provenance([{ step: 'contenthash', name: 'site.fixturens', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'integration', provider: 'Fixture names', ...proof } }])
+      expect(() => contentAddressOf(said), JSON.stringify(proof)).toThrow(/installed name resolver/)
+    }
   })
 
   it('leaves a record that names a web server hosted, as for any name', () => {

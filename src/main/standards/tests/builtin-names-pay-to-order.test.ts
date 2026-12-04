@@ -79,7 +79,7 @@ describe('the ENS row and a second resolver of .eth', () => {
   it('leaves a name lookup its walk: the second resolver answers a lookup the ENS row failed', async () => {
     const { standards, askedOfSecond } = world({ ok: false, failure: 'unavailable', reason: 'no node answered' })
     const lookup = await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), code: 'NAMES_0_1', fn: 'resolve', args: ['pay.eth'] }, never).then((value) => value, (error: unknown) => error)
-    expect(lookup).toMatchObject({ provenance: { by: 'SECOND', proven: false } })
+    expect(lookup).toMatchObject({ provenance: { by: 'SECOND', proven: true } })
     expect(askedOfSecond).toEqual(['resolve'])
   })
 

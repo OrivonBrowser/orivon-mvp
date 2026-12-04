@@ -106,7 +106,7 @@ describe('a payTo call when the first resolver of the ending cannot answer', () 
   it('starts from a world where the first row is the first answer of its ending, and the same for a name lookup', async () => {
     const w = world()
     expect(ids(w, PAY)[0]).toBe('first-adapter')
-    expect(await payTo(w, 'shop.fixturens')).toEqual({ recipient: CHECKSUMMED, provenance: { by: 'FIRST', proven: false } })
+    expect(await payTo(w, 'shop.fixturens')).toEqual({ recipient: CHECKSUMMED, provenance: { by: 'FIRST', proven: true } })
     expect(w.asked).toEqual({ first: ['payTo'], second: [], other: [] })
   })
 
@@ -117,7 +117,7 @@ describe('a payTo call when the first resolver of the ending cannot answer', () 
     expect(answer).toMatchObject({ code: 'unavailable' })
     expect(w.asked).toEqual({ first: [], second: [], other: [] })
 
-    expect(await resolve(w, 'shop.fixturens')).toMatchObject({ provenance: { by: 'SECOND', proven: false } })
+    expect(await resolve(w, 'shop.fixturens')).toMatchObject({ provenance: { by: 'SECOND', proven: true } })
     expect(w.asked).toEqual({ first: [], second: ['resolve'], other: [] })
   })
 
@@ -137,7 +137,7 @@ describe('a payTo call when the first resolver of the ending cannot answer', () 
   it.each(CANNOT_ANSWER)('answers a name of another ending as before: %s', async (_label, bring) => {
     const w = world()
     bring(w)
-    expect(await payTo(w, 'shop.other')).toEqual({ recipient: CHECKSUMMED, provenance: { by: 'OTHER', proven: false } })
+    expect(await payTo(w, 'shop.other')).toEqual({ recipient: CHECKSUMMED, provenance: { by: 'OTHER', proven: true } })
     expect(w.asked).toEqual({ first: [], second: [], other: ['payTo'] })
   })
 
@@ -184,7 +184,7 @@ describe('a payTo call when the first resolver of the ending is off', () => {
     const w = world()
     w.service.change((entries) => setState(entries, firstRow, 'off'))
     expect(ids(w, PAY).sort()).toEqual(['other-adapter', 'second-adapter'])
-    expect(await payTo(w, 'shop.fixturens')).toEqual({ recipient: CHECKSUMMED, provenance: { by: 'SECOND', proven: false } })
+    expect(await payTo(w, 'shop.fixturens')).toEqual({ recipient: CHECKSUMMED, provenance: { by: 'SECOND', proven: true } })
     expect(w.asked).toEqual({ first: [], second: ['payTo'], other: [] })
     expect(noted).toEqual([])
   })
