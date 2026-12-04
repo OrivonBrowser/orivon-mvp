@@ -1,17 +1,13 @@
 // The page's half of the one-time carry of the earlier server settings into this package's own storage. The browser lends the hidden page what an earlier version kept as settings, under the paths
 // of `host-offer-wire.ts`; the page writes it where `servers.ts` reads it and says what it holds, and only then does the browser forget its copy. Until the door has answered "none" or the carry has
 // ended the gate stays shut, so no client starts on Orivon's servers for a person who chose their own. Nothing here knows what a server is: the offered text is checked by `servers.ts`'s own rules.
-import { OFFER_DONE, OFFER_INDEX } from '../../../integrations/host-offer-wire.js'
+import { OFFER_DONE, OFFER_INDEX, OFFER_NOT_READY_STATUS, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported } from '../../../integrations/host-offer-wire.js'
 import { CARRY_KEY, SETTINGS_KEY, holdsSettings, saveSettings } from './servers.js'
 import type { PendingField, ServerSettings } from './servers.js'
 
 /** The name of the offered text that holds the settings. */
 export const SETTINGS_VALUE = 'helios-settings'
-
-// The door's own words for an offer it has but cannot fill yet (`host-offer-wire.ts` names them where the door says them): the list is answered 503 with this state, and the page asks again.
-const NOT_READY = 'not-ready'
-const NOT_READY_STATUS = 503
 
 /** How often the page asks again while the door says "not ready", and for how long in all. */
 export const ASK_AGAIN_MS = 1000
@@ -68,7 +64,7 @@ export async function askOffer (fetch: OfferFetch): Promise<OfferAnswer> {
   } catch {
     return { kind: 'unreadable' }
   }
-  if (response.status === NOT_READY_STATUS) return (body as { state?: unknown } | null)?.state === NOT_READY ? { kind: 'not-ready' } : { kind: 'unreadable' }
+  if (response.status === OFFER_NOT_READY_STATUS) return notReadyOf(body) ? { kind: 'not-ready' } : { kind: 'unreadable' }
   if (!response.ok) return { kind: 'unreadable' }
   const offered = offeredOf(body)
   return offered === undefined ? { kind: 'unreadable' } : { kind: 'offered', offered }
