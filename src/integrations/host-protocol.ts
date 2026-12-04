@@ -3,7 +3,7 @@
 // arrived on, so no message names a caller, an origin or a declaration; the browser does not tell the integration whom a
 // call serves either (IntegrationCallContext).
 import { AGENT_PLAN_LIMITS, BUDGET_REASON, USE_LIMITS } from '../contracts/index.js'
-import type { OrivonErrorCode } from '../contracts/index.js'
+import type { OrivonErrorCode, OtherRecordsWord } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { isUsableName } from '../standards/type-spec.js'
 import { fractionOf } from '../protocols/resolution/progress.js'
@@ -30,6 +30,9 @@ export const isProvenBlock = (value: unknown): value is number => typeof value =
 /** What a call may ask of the proof beside an answer (`UseOptions.proof`). */
 export type ProofAsk = 'with' | 'only'
 export const isProofAsk = (value: unknown): value is ProofAsk => value === 'with' || value === 'only'
+
+/** What a call may say of a name's other records (`UseOptions.otherRecords`). */
+export const isOtherRecordsWord = (value: unknown): value is OtherRecordsWord => value === 'inherited' || value === 'set' || value === 'unknown'
 
 /**
  * What a document said of why a call failed, as one line of plain text for a log: any run of white space or control characters is one space, and it is cut to `MAX_FAILURE_DETAIL`.
@@ -92,7 +95,7 @@ export type FromIntegration =
    * With `stream`, a function that streams its result: no `answer` comes back. The browser opens the stream and the integration reads it with `pull`
    * (a failure to open is the answer to the first one) and ends it with `cancel`, both naming `id`.
    */
-  | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number, readonly stream?: true, readonly proof?: ProofAsk }
+  | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number, readonly stream?: true, readonly proof?: ProofAsk, readonly otherRecords?: OtherRecordsWord }
   | { readonly type: 'pull', readonly id: number }
   | { readonly type: 'cancel', readonly id: number }
   /** An AI agent's plan: the calls it intends, as it declared them. Only an AI agent's host may send it; the `answer` is empty when the person accepted it. */
@@ -229,16 +232,17 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, id, codes: [...data.codes], groups: [...data.groups] } }
     }
     case 'call-code': {
-      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'serving', 'stream', 'proof'])
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'serving', 'stream', 'proof', 'otherRecords'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a request has an id')
       if (typeof data.code !== 'string' || parseStandardCode(data.code) === null || !isUsableName(data.fn) || !isArgs(data.args)) return refuse(id, 'call-code names a code, a function and a list of arguments')
       if (data.stream !== undefined && data.stream !== true) return refuse(id, 'stream is true when the function streams its result')
       if (data.serving !== undefined && !isId(data.serving)) return refuse(id, 'serving is the id of a call')
       if (data.proof !== undefined && !isProofAsk(data.proof)) return refuse(id, 'proof is with or only')
+      if (data.otherRecords !== undefined && !isOtherRecordsWord(data.otherRecords)) return refuse(id, 'otherRecords is inherited, set or unknown')
       // A stream has no single answer to prove.
       if (data.proof !== undefined && data.stream !== undefined) return refuse(id, 'a function that streams its result is not asked for proof')
-      return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args], ...(data.serving === undefined ? {} : { serving: data.serving }), ...(data.stream === undefined ? {} : { stream: true as const }), ...(data.proof === undefined ? {} : { proof: data.proof }) } }
+      return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args], ...(data.serving === undefined ? {} : { serving: data.serving }), ...(data.stream === undefined ? {} : { stream: true as const }), ...(data.proof === undefined ? {} : { proof: data.proof }), ...(data.otherRecords === undefined ? {} : { otherRecords: data.otherRecords }) } }
     }
     case 'plan': {
       const extra = keysOnly(data, ['type', 'id', 'steps'])

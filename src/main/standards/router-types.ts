@@ -1,6 +1,7 @@
 // What the standards router and the providers it asks are made of: the context a provider is handed, what a provider is, who may answer a code, the
 // doors into the router and its options. Types only, so a provider imports them without the router.
 import type { Principal } from '../../broker/policy/principal.js'
+import type { OtherRecordsWord } from '../../contracts/index.js'
 import type { RoutedStream, SpentBudget, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
@@ -39,6 +40,8 @@ export interface ProviderContext {
    * A site's own call never asks, so nothing here tells a site whether a provider proves.
    */
   readonly proof?: 'with' | 'only'
+  /** What the integration that made the call said of a name's other records (`UseOptions.otherRecords`): handed to the wallet's providers alone, for the sheet of a change of one record of a name. Never sent to an installed integration. */
+  readonly otherRecords?: OtherRecordsWord
 }
 
 /**
