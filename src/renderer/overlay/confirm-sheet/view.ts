@@ -27,11 +27,15 @@ function isReadBy (value: unknown): boolean {
   return isRecord(value) && typeof value['name'] === 'string' && (value['level'] === null || LEVELS.includes(value['level'])) && typeof value['quoted'] === 'boolean'
 }
 
+/** Whether the headline is drawn as the words of the Crypto that read the request: it is, unless the browser wrote the headline itself over the Crypto's (a call a provider explains). */
+export const headlineQuoted = (view: Pick<ConfirmView, 'readBy' | 'facts'>): boolean => view.readBy?.quoted === true && view.facts.shellHeadline !== true
+
 function isFacts (value: unknown): boolean {
   if (!isRecord(value) || typeof value['headline'] !== 'string') return false
   const { rows, chips } = value
-  return Array.isArray(rows) && rows.every((row) => isRecord(row) && typeof row['label'] === 'string' && typeof row['value'] === 'string' && (row['payload'] === undefined || typeof row['payload'] === 'boolean')) &&
-    Array.isArray(chips) && chips.every((chip) => isRecord(chip) && (chip['kind'] === 'danger' || chip['kind'] === 'caution') && typeof chip['text'] === 'string')
+  return (value['shellHeadline'] === undefined || value['shellHeadline'] === true) &&
+    Array.isArray(rows) && rows.every((row) => isRecord(row) && typeof row['label'] === 'string' && typeof row['value'] === 'string' && (row['payload'] === undefined || typeof row['payload'] === 'boolean')) &&
+    Array.isArray(chips) && chips.every((chip) => isRecord(chip) && (chip['kind'] === 'danger' || chip['kind'] === 'caution') && typeof chip['text'] === 'string' && (chip['quoted'] === undefined || chip['quoted'] === true))
 }
 
 const isSentence = (value: unknown): boolean => Array.isArray(value) && value.every((piece) => isRecord(piece) && (typeof piece['text'] === 'string' || typeof piece['value'] === 'string'))

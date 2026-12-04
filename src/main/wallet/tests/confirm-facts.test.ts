@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanConfirmSpec, type ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
-import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from '../confirm-facts.js'
+import { factsFromLine, fitChips, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from '../confirm-facts.js'
 
 describe('the facts of a decoder line written as parts', () => {
   it('is a headline, the warnings as chips and the labelled rows', () => {
@@ -77,6 +77,27 @@ describe('warnings of the screening', () => {
     const facts = { headline: 'h', rows: [], chips: [] }
     expect(withWarnings(facts, [])).toBe(facts)
   })
+
+  it('keep every slot of the strip against the chips of an installed Crypto, which fill only what is left', () => {
+    const theirs = Array.from({ length: 4 }, (_, at) => ({ kind: 'danger' as const, text: `theirs ${String(at)}`, quoted: true as const }))
+    const facts = withWarnings({ headline: 'h', rows: [], chips: theirs }, ['w1', 'w2', 'w3'])
+    expect(facts.chips).toEqual([{ kind: 'danger', text: 'w1' }, { kind: 'danger', text: 'w2' }, { kind: 'danger', text: 'w3' }, theirs[0]])
+    expect(withWarnings({ headline: 'h', rows: [], chips: theirs }, ['a', 'b', 'c', 'd', 'e']).chips.some((chip) => chip.quoted === true)).toBe(false)
+  })
+})
+
+describe('the chips of a strip that holds an installed Crypto\'s', () => {
+  const browser = (text: string) => ({ kind: 'caution' as const, text })
+  const theirs = (text: string, kind: 'danger' | 'caution' = 'danger') => ({ kind, text, quoted: true as const })
+
+  it('put every chip the browser wrote ahead of every chip a Crypto wrote, each in its own order, and cut at four', () => {
+    expect(fitChips([theirs('t1'), browser('b1'), theirs('t2'), browser('b2'), theirs('t3')])).toEqual([browser('b1'), browser('b2'), theirs('t1'), theirs('t2')])
+  })
+
+  it('leave a strip with none of a Crypto\'s as it is', () => {
+    const chips = [browser('a'), { kind: 'danger' as const, text: 'b' }]
+    expect(fitChips(chips)).toEqual(chips)
+  })
 })
 
 describe('cautions the shell adds', () => {
@@ -95,6 +116,15 @@ describe('cautions the shell adds', () => {
   it('leave the facts as they were when there are none', () => {
     const facts = { headline: 'h', rows: [], chips: [chip('caution', 'c')] }
     expect(withCautions(facts, [])).toBe(facts)
+  })
+
+  it('keep their slots when an installed Crypto answers four danger chips: its chips fill only what is left, after the decoder\'s own', () => {
+    const theirs = Array.from({ length: 4 }, (_, at) => ({ ...chip('danger', `theirs ${String(at)}`), quoted: true as const }))
+    const facts = { headline: 'h', rows: [], chips: theirs }
+    expect(withCautions(facts, ['first', 'second', 'third']).chips).toEqual([chip('caution', 'first'), chip('caution', 'second'), chip('caution', 'third'), theirs[0]])
+    expect(withCautions(facts, ['a', 'b', 'c', 'd', 'e']).chips).toEqual([chip('caution', 'a'), chip('caution', 'b'), chip('caution', 'c'), chip('caution', 'd')])
+    const mixed = { headline: 'h', rows: [], chips: [theirs[0] as typeof theirs[0], chip('danger', 'browser danger'), chip('caution', 'browser caution')] }
+    expect(withCautions(mixed, ['mine']).chips).toEqual([chip('danger', 'browser danger'), chip('caution', 'mine'), chip('caution', 'browser caution'), theirs[0]])
   })
 })
 

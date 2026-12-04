@@ -107,8 +107,9 @@ export async function readNamedCall (input: NamedCallInput): Promise<NamedCall |
   }
 }
 
-/** The facts with the reader's caution about a changed contract drawn as a danger: the code that was checked is not the code the call would run. */
+/** The facts with the reader's caution about a changed contract drawn as a danger: the code that was checked is not the code the call would run. Only the browser's own chip is raised: a chip of an installed Crypto that spells the same words stays its words. */
 export function withChangedCodeDanger (facts: ConfirmFacts): ConfirmFacts {
   const danger: ConfirmChip = { kind: 'danger', text: NAME_CALL_CODE_CHANGED }
-  return facts.chips.some((chip) => chip.text === NAME_CALL_CODE_CHANGED) ? { ...facts, chips: [danger, ...facts.chips.filter((chip) => chip.text !== NAME_CALL_CODE_CHANGED)] } : facts
+  const raised = (chip: ConfirmChip): boolean => chip.quoted !== true && chip.text === NAME_CALL_CODE_CHANGED
+  return facts.chips.some(raised) ? { ...facts, chips: [danger, ...facts.chips.filter((chip) => !raised(chip))] } : facts
 }

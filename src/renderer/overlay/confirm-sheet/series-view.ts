@@ -6,6 +6,7 @@ import { stopIcon } from '../../pages/shared/icons.js'
 import { withQualifier } from '../../pages/shared/provider-name-view.js'
 import type { ConfirmRow } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { SeriesBody, SeriesStepView } from '../../../main/shell/confirm-sheet/series-body.js'
+import { chipPills, quotedChips, saidChips } from './chips-view.js'
 import { explainBlock } from './explain-view.js'
 import { riskWordOf, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText } from './view.js'
 
@@ -29,10 +30,10 @@ function stepItem (step: SeriesStepView, of: number): HTMLElement {
       h('p', { className: 'cs-sstep-headline' }, step.facts.headline),
       risk),
     h('p', { className: 'cs-sstep-meta' }, h('span', { className: 'cs-sstep-score' }, ...withQualifier(stepScoreText(step.score))), h('span', { className: 'cs-sstep-gas' }, `${GAS_LABEL} ${step.gas}`)),
-    step.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...step.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
+    chipPills(step.facts.chips),
     shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
     step.explained === undefined ? null : explainBlock(step.explained, true),
-    payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows')),
+    payloadRows.length === 0 && quotedChips(step.facts.chips).length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), payloadRows.length === 0 ? null : rowList(payloadRows, 'cs-rows cs-payload-rows'), saidChips(step.facts.chips)),
     step.label === undefined ? null : siteWords(SITE_STEP_CAPTION, step.label),
     step.checks.length === 0 ? null : h('ul', { className: 'cs-sstep-checks', ariaLabel: `Conditions of ${name.toLowerCase()}` }, ...step.checks.map((line) => h('li', null, line))))
   item.dataset['risk'] = step.risk

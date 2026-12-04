@@ -64,6 +64,9 @@ body[data-overlay='confirm-sheet'] .cs-payload { padding: 8px 10px; border: 1px 
 body[data-overlay='confirm-sheet'] .cs-payload-caption { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
 body[data-overlay='confirm-sheet'] .cs-payload-rows { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 body[data-overlay='confirm-sheet'] .cs-payload-rows dt { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-said-chips { padding: 0; list-style: none; }
+body[data-overlay='confirm-sheet'] .cs-said-chips li { grid-column: 1 / -1; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-payload-rows + .cs-said-chips { margin-top: 4px; }
 body[data-overlay='confirm-sheet'] .cs-agent { border-style: solid; }
 body[data-overlay='confirm-sheet'] .cs-agent-words { margin: 0; font-size: 13px; font-style: italic; overflow-wrap: anywhere; }
 

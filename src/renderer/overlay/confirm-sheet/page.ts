@@ -9,12 +9,13 @@ import { withQualifier } from '../../pages/shared/provider-name-view.js'
 import { badgeName, paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmExplained, ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
+import { chipPills, quotedChips, saidChips } from './chips-view.js'
 import { explainBlock } from './explain-view.js'
 import { holdFactsFloor } from './facts-floor.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { seriesBody } from './series-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asPanelHeight, asStrip, CANCEL_LABEL, confirmButtonText, escapeOn, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, panelNamed, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords, withoutPanel } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asCamera, asPanelHeight, asStrip, CANCEL_LABEL, confirmButtonText, escapeOn, failureWords, headlineQuoted, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, panelNamed, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords, withoutPanel } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -89,21 +90,23 @@ function readByLine (readBy: NonNullable<ConfirmView['readBy']>): HTMLElement {
 function factsStrip (view: ConfirmView): HTMLElement {
   const shellRows = view.facts.rows.filter((row) => row.payload !== true)
   const payloadRows = view.facts.rows.filter((row) => row.payload === true)
+  const said = quotedChips(view.facts.chips)
   const folded = foldedParams(view.explained)
   const risk = h('span', { className: 'cs-risk', title: view.riskWord }, view.risk === 'severe' ? stopIcon() : null, view.riskWord)
   const rowList = (rows: readonly ConfirmRow[], className: string): HTMLElement => h('dl', { className }, ...rows.flatMap((row) => [h('dt', null, row.label), h('dd', null, row.value)]))
   const strip = h('section', { className: 'cs-facts' },
     h('div', { className: 'cs-stripe', ariaHidden: 'true' }),
     h('div', { className: 'cs-facts-main' },
-      h('div', { className: 'cs-headline-row' }, h('h1', { className: view.readBy?.quoted === true ? 'cs-headline cs-quoted' : 'cs-headline', id: 'cs-headline' }, view.facts.headline), risk),
+      h('div', { className: 'cs-headline-row' }, h('h1', { className: headlineQuoted(view) ? 'cs-headline cs-quoted' : 'cs-headline', id: 'cs-headline' }, view.facts.headline), risk),
       view.readBy === undefined ? null : readByLine(view.readBy),
       view.unprotected === true ? unprotectedNote() : null,
-      view.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...view.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
-      shellRows.length === 0 && payloadRows.length === 0 && view.agentWords === undefined && view.explained === undefined ? null : h('div', { className: 'cs-facts-scroll' },
+      chipPills(view.facts.chips),
+      shellRows.length === 0 && payloadRows.length === 0 && said.length === 0 && view.agentWords === undefined && view.explained === undefined ? null : h('div', { className: 'cs-facts-scroll' },
         shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
         view.explained === undefined ? null : explainBlock(view.explained, !detailsShown(view)),
-        payloadRows.length === 0 && folded.length === 0 ? null : h('div', { className: payloadRows.length === 0 ? 'cs-payload cs-fold-only' : 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, view.readBy?.quoted === true ? `Said by ${view.readBy.name}` : 'From the request'),
-          h('dl', { className: 'cs-rows cs-payload-rows' }, ...payloadRows.flatMap((row) => [h('dt', null, row.label), h('dd', null, row.value)]), ...folded)),
+        payloadRows.length === 0 && folded.length === 0 && said.length === 0 ? null : h('div', { className: payloadRows.length === 0 && said.length === 0 ? 'cs-payload cs-fold-only' : 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, view.readBy?.quoted === true ? `Said by ${view.readBy.name}` : 'From the request'),
+          payloadRows.length === 0 && folded.length === 0 ? null : h('dl', { className: 'cs-rows cs-payload-rows' }, ...payloadRows.flatMap((row) => [h('dt', null, row.label), h('dd', null, row.value)]), ...folded),
+          saidChips(view.facts.chips)),
         view.agentWords === undefined ? null : h('div', { className: 'cs-payload cs-agent' }, h('p', { className: 'cs-payload-caption' }, AGENT_CAPTION), h('p', { className: 'cs-agent-words' }, view.agentWords === '' ? AGENT_NO_REASON : view.agentWords)))))
   strip.dataset['risk'] = view.risk
   return strip
