@@ -414,7 +414,7 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   const readBy: ReadBy | undefined = given?.by === undefined ? undefined : readByOf(deps, given.by)
   const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender)
   // A line the request's box holds that no signed byte gave is the answering integration's own word, so the box is captioned with its name.
-  const saidBy = named?.used === true && named.nameCall !== undefined && readBy === undefined && (named.notes?.length ?? 0) > 0 ? named.nameCall.integration : undefined
+  const saidBy = named?.used === true && named.nameCall !== undefined && readBy?.quoted !== true && (named.notes?.length ?? 0) > 0 ? named.nameCall.integration : undefined
   return {
     facts,
     ...(readBy === undefined ? {} : { readBy }),

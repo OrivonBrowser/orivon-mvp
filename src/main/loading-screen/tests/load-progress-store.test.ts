@@ -12,7 +12,7 @@ const REGISTRY: ReturnType<ShippedRows> = [
 ]
 const storeOf = (now?: () => number, rows: ShippedRows = () => REGISTRY): LoadProgressStore => new LoadProgressStore(now, rows)
 
-const NAME: LoadStep = { stage: 'name', by: 'ENS', label: 'Finding where vitalik.eth points', state: 'done', detail: 'Found 2 records: IPFS, Swarm', startedMs: 0, endedMs: 800 }
+const NAME: LoadStep = { stage: 'name', by: "Orivon's ENS resolver", label: 'Finding where vitalik.eth points', state: 'done', detail: 'Found 2 records: IPFS, Swarm', startedMs: 0, endedMs: 800 }
 const CONTENT: LoadStep = { stage: 'content', by: "Orivon's IPFS node", label: 'Loading the content', state: 'done', detail: 'verified', startedMs: 800, endedMs: 2300, limitMs: 6000 }
 const PAGE: LoadStep = { stage: 'page', by: "Orivon's IPFS node", label: 'Fetching /private/page.html', state: 'done', detail: '120 KB', startedMs: 2300, endedMs: 2500 }
 
@@ -198,7 +198,7 @@ describe('LoadProgressStore: the host that ran the loads is gone', () => {
     store.failRunning()
     expect(heard).toHaveBeenCalledTimes(1)
     expect(heard.mock.calls[0]?.[0]).toMatchObject({ ended: 'failed' })
-    expect(store.readings()).toEqual([{ namespace: '.eth', outcome: 'failed', ms: 5000, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 800 }, { stage: 'content', by: "Orivon's IPFS node", state: 'failed', ms: 4200 }] }])
+    expect(store.readings()).toEqual([{ namespace: '.eth', outcome: 'failed', ms: 5000, steps: [{ stage: 'name', by: "Orivon's ENS resolver", state: 'done', ms: 800 }, { stage: 'content', by: "Orivon's IPFS node", state: 'failed', ms: 4200 }] }])
   })
 
   it('keeps a stopped load for a minute like any load that ended, and never ends a step before it began', () => {
@@ -260,7 +260,7 @@ describe('LoadProgressStore: the loads a report tells', () => {
       outcome: 'loaded',
       ms: 2500,
       steps: [
-        { stage: 'name', by: 'ENS', state: 'done', ms: 800 },
+        { stage: 'name', by: "Orivon's ENS resolver", state: 'done', ms: 800 },
         { stage: 'content', by: "Orivon's IPFS node", state: 'done', ms: 1500 },
         { stage: 'page', by: "Orivon's IPFS node", state: 'done', ms: 200 }
       ]

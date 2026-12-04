@@ -140,7 +140,7 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
       }
       handle[name] = async (...args: unknown[]): Promise<unknown> => {
         try {
-          return await bridge.callCode(code, name, args, serving, proof, otherRecords)
+          return otherRecords === undefined ? await bridge.callCode(code, name, args, serving, proof) : await bridge.callCode(code, name, args, serving, proof, otherRecords)
         } catch (error) {
           throw revive(error)
         }

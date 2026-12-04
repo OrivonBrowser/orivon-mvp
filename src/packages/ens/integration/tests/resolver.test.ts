@@ -135,8 +135,8 @@ function resolverOf (options: { readonly provider: Eip1193Provider, readonly cci
 }
 
 describe('the ENS resolver', () => {
-  it('goes by ENS on the loading screen', () => {
-    expect(createEnsResolver({ ethNet: () => [] }).title).toBe('ENS')
+  it('goes by the name of its row on the loading screen', () => {
+    expect(createEnsResolver({ ethNet: () => [] }).title).toBe("Orivon's ENS resolver")
   })
 
   it('asks the Universal Resolver for the contenthash at the newest verified block, and decodes it', async () => {
