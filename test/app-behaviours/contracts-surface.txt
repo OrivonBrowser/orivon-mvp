@@ -359,7 +359,7 @@ export type {
   AccountDescriptor,
   AccountIntegration
 } from './account-descriptors.js'
-export type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
+export type { ProtocolIntegration } from './integration-protocols.js'
 export type { NameGateway } from './name-gateways.js'
 export type { SearchIntegration } from './integration-search.js'
 export { SEARCH_KEYWORD_PATTERN } from './integration-search.js'
@@ -504,23 +504,15 @@ export interface OrivonIntegrationHost {
   condition(id: string, words?: string): void
   refusal(reason: string): Error
   unavailable(words: string): Error
-  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'> & {
-    readonly servers?: readonly string[]
-  }
+  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
   readonly secrets: OrivonSecrets
   provideTunnel?(open: TunnelOpener): void
   readonly agent?: OrivonAgentHost
 }
 == integration-protocols.ts
 import type { IntegrationBase } from './integrations.js'
-export interface IntegrationNet {
-  readonly server: string
-  readonly optional?: boolean
-  readonly why: string
-}
 export interface ProtocolIntegration extends IntegrationBase {
   readonly type: 'protocol'
-  readonly net?: readonly IntegrationNet[]
   readonly schemes: readonly string[]
   readonly followsNames?: true
   readonly loadingScreen?: { readonly title: string, readonly detail?: string }
@@ -537,7 +529,7 @@ export interface SearchIntegration extends IntegrationBase {
 }
 == integrations.ts
 import type { AccountIntegration } from './account-descriptors.js'
-import type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
+import type { ProtocolIntegration } from './integration-protocols.js'
 import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
@@ -620,12 +612,10 @@ export interface NetworkNodeIntegration extends IntegrationBase {
   readonly codes: readonly StandardCode[]
   readonly local?: boolean
   readonly runner?: string
-  readonly net?: readonly IntegrationNet[]
 }
 export interface TunnelIntegration extends IntegrationBase {
   readonly type: 'tunnel'
   readonly kinds: readonly ('tcp' | 'udp')[]
-  readonly net?: readonly IntegrationNet[]
 }
 export type NameCallShape =
   | 'claim-name'
@@ -676,7 +666,6 @@ export interface DataGatheringIntegration extends IntegrationBase {
   readonly type: 'data-gathering'
   readonly records: readonly string[]
   readonly endpoint?: string
-  readonly net?: readonly IntegrationNet[]
 }
 export interface Web3ScoreIntegration extends IntegrationBase {
   readonly type: 'web3-score'

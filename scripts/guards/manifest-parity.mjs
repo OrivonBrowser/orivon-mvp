@@ -43,7 +43,6 @@ const PRESENCE_LOADER_FILE = 'src/loader/manifest/presence-capabilities.ts'
 const INTEGRATION_INTERFACES = {
   IntegrationBase: { arrayName: 'INTEGRATION_BASE_KEYS' },
   IntegrationUse: { arrayName: 'INTEGRATION_USE_KEYS' },
-  IntegrationNet: { arrayName: 'INTEGRATION_NET_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE },
   AccountAlgorithm: { arrayName: 'ACCOUNT_ALGORITHM_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountKey: { arrayName: 'ACCOUNT_KEY_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
