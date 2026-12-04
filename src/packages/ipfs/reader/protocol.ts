@@ -1,11 +1,11 @@
-import { defineProtocol } from '../protocol.js'
-import type { LoadSource, Protocol } from '../protocol.js'
+import { defineProtocol } from '../../../protocols/protocol.js'
+import type { LoadSource, Protocol } from '../../../protocols/protocol.js'
 import { createIpfsAddressResolvers } from './address-resolver.js'
 import { IPFS } from './descriptor.js'
-import type { ResolveTxt } from './dnslink.js'
-import { createIpfsGatherer } from './gatherer.js'
-import type { IpfsGathererOptions } from './gatherer.js'
-import type { DataGatherer } from '../resolution/providers.js'
+import type { ResolveTxt } from '../../../protocols/ipfs/dnslink.js'
+import { createIpfsGatherer } from '../../../protocols/ipfs/gatherer.js'
+import type { IpfsGathererOptions } from '../../../protocols/ipfs/gatherer.js'
+import type { DataGatherer } from '../../../protocols/resolution/providers.js'
 
 /** The gatherers of IPFS, by the load-order row each one is: Orivon's own node when the host has one, and the public gateways. */
 export interface IpfsSources {

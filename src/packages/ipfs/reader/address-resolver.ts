@@ -3,16 +3,16 @@
 // and the gatherer follows an IPNS key from there. A DNS name is the exception:
 // its DNSLink values are its records, read here so the walk can try each.
 
-import { RESOLVER_TITLES, ResolutionError } from '../resolution/records.js'
-import type { ContentPointer, NameRecord } from '../resolution/records.js'
-import type { NameResolver } from '../resolution/providers.js'
-import { dnslinkRecordType } from '../resolution/pointer-text.js'
-import { withTimeout } from '../resolution/timing.js'
-import { MAX_ADDRESS_NAME } from '../address.js'
-import { ddocTxtOf, dnslinkValues } from './dnslink.js'
-import type { ResolveTxt } from './dnslink.js'
-import { parseContentPath } from './names.js'
-import type { PathTarget } from './names.js'
+import { RESOLVER_TITLES, ResolutionError } from '../../../protocols/resolution/records.js'
+import type { ContentPointer, NameRecord } from '../../../protocols/resolution/records.js'
+import type { NameResolver } from '../../../protocols/resolution/providers.js'
+import { dnslinkRecordType } from '../../../protocols/resolution/pointer-text.js'
+import { withTimeout } from '../../../protocols/resolution/timing.js'
+import { MAX_ADDRESS_NAME } from '../../../protocols/address.js'
+import { ddocTxtOf, dnslinkValues } from '../../../protocols/ipfs/dnslink.js'
+import type { ResolveTxt } from '../../../protocols/ipfs/dnslink.js'
+import { parseContentPath } from '../../../protocols/ipfs/names.js'
+import type { PathTarget } from '../../../protocols/ipfs/names.js'
 
 /** How long a name waits for its `DDOC=` record after its DNSLink values have answered: the record is a check, and never holds a load. */
 export const DDOC_TXT_GRACE_MS = 1000

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ipfsProtocolOf } from '../../ipfs/protocol.js'
+import { ipfsProtocolOf } from '../../../packages/ipfs/reader/protocol.js'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { Dag, FakeGateway } from '../../ipfs/tests/dag.test-helpers.js'
 import { swarmProtocolOf } from '../../swarm/protocol.js'

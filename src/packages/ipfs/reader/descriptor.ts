@@ -1,4 +1,4 @@
-import { describeProtocol } from '../protocol.js'
+import { describeProtocol } from '../../../protocols/protocol.js'
 
 /** `ipfs://<cid>` and `ipns://<key or DNSLink name>`. */
 export const IPFS = describeProtocol({

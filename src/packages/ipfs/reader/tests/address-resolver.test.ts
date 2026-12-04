@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
-import { ResolutionError } from '../../resolution/records.js'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import { createIpfsAddressResolvers, DDOC_TXT_GRACE_MS } from '../address-resolver.js'
-import type { ResolveTxt } from '../dnslink.js'
+import type { ResolveTxt } from '../../../../protocols/ipfs/dnslink.js'
 
 const V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const V0 = CID.parse(V1).toV0().toString()

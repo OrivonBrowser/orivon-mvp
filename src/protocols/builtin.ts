@@ -4,7 +4,7 @@
 
 import { ProtocolAddresses } from './address.js'
 import { ENS } from './ens/descriptor.js'
-import { IPFS } from './ipfs/descriptor.js'
+import { IPFS } from '../packages/ipfs/reader/descriptor.js'
 import { SWARM } from './swarm/descriptor.js'
 import type { ProtocolDescriptor } from './protocol.js'
 
