@@ -7,8 +7,6 @@ import { namespacesOf } from '../protocol.js'
 import type { LoadSource, Protocol } from '../protocol.js'
 import { RESOLVER_TITLES, ResolutionError } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
-import { ENS } from '../ens/descriptor.js'
-import { createEnsResolver } from '../ens/resolver.js'
 import { reportingEthWait } from './eth-wait.js'
 import { createEthNodes } from './eth-nodes.js'
 import type { EthNodes } from './eth-nodes.js'
@@ -60,8 +58,6 @@ import { keptIn } from './swarm-chunk-memory.js'
 export interface RunningProtocols {
   /** In the order their providers are tried. */
   readonly protocols: readonly Protocol[]
-  /** The `.eth` protocol among them, which a tunnel-profile website shares when the light client runs outside the tunnel. */
-  readonly ens: Protocol
   readonly lightClient: LightClient | undefined
   /** What answers a page's read of Ethereum on the direct route: the same light client and the same CCIP-Read fence as a `.eth` name's, unless that client leaves outside the whole browser's tunnel, when a client of its own that leaves by the tunnel answers. */
   readonly eth: EthSource
@@ -114,21 +110,6 @@ export function feedIndexStore (initial: Readonly<Record<string, string>>, post:
       post({ type: 'swarm-feed-index', feed, index: index.toString() })
     }
   }
-}
-
-/** What answers a `.eth` name when the light client that would prove it is off or refused: `unavailable`, with the reason in words. */
-export function offResolver (reason: string): NameResolver {
-  return {
-    id: ENS.id,
-    title: RESOLVER_TITLES.ens,
-    namespaces: namespacesOf(ENS),
-    resolve: async () => { throw new ResolutionError('unavailable', reason) }
-  }
-}
-
-/** The ENS resolver of a host whose light client does not run: `over` the person's nodes while there are any, and `off`, which says why none can answer, when there are not. */
-export function ensOrOff (over: NameResolver, off: NameResolver, hasNodes: () => boolean): NameResolver {
-  return { id: 'ens', title: RESOLVER_TITLES.ens, namespaces: ['.eth'], unprovenAnswerBy: (outcome) => over.unprovenAnswerBy?.(outcome), resolve: async (host, signal, report, options) => await (hasNodes() ? over : off).resolve(host, signal, report, options) }
 }
 
 /** The reason given when the host has no light client and main said nothing more. */
@@ -290,38 +271,22 @@ function readsThroughFront (config: HostConfig, light: LightClientConfig, deps: 
   return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios', servers }
 }
 
-/** `.eth`, the names the light client proves: ENS over the person's Ethereum nodes, the light client among them. */
-function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace, nodes: EthNodes): { ens: Protocol, lightClient: LightClient | undefined, eth: EthSource } {
-  const resolvers: NameResolver[] = []
+/** The light client this host runs, and the source of the reads a page makes of Ethereum: that client's, or the reason there is none. The names of `.eth` are read by the resolver an installed integration provides, through the Ethereum code. */
+function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { lightClient: LightClient | undefined, eth: EthSource } {
   const route = ethereumRoute(config, deps, tunnel)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
-  /** The resolver over the person's nodes in their order, the light client among them when it runs. A name is allowed what a mount is, shared out among the nodes. */
-  const resolverOver = (lightClient: LightClient | undefined): NameResolver => createEnsResolver({
-    ethNet: nodes.selection(lightClient?.provider, ccipRequest),
-    budgetMs: () => paceOn(tunnel).mountTimeoutMs,
-    log: (line) => { console.error(`[verifier] ${line}`) }
-  })
-  /** The light client does not run: a name is still read by the nodes of the person's order, and says why it cannot be verified when there is none. */
-  const withoutLightClient = (why: string): { ens: Protocol, lightClient: undefined, eth: EthSource } => {
-    const off = offResolver(why)
-    const over = resolverOver(undefined)
-    resolvers.push(ensOrOff(over, off, nodes.hasNodes))
-    return { ens: defineProtocol(ENS, { resolvers }), lightClient: undefined, eth: offEthSource(why) }
-  }
-  if (config.lightClient === undefined) return withoutLightClient(config.lightClientOff ?? LIGHT_CLIENT_NOT_RUNNING)
+  if (config.lightClient === undefined) return { lightClient: undefined, eth: offEthSource(config.lightClientOff ?? LIGHT_CLIENT_NOT_RUNNING) }
   const reach = lightClientFetch(config.lightClient, route.web, deps.localFetch, 'the light client')
   if ('off' in reach) {
     // Main logs a failed status once per reason, and shows it on the status page and in a report; the host prints nothing for this one.
     const why = `the Ethereum servers set in Settings cannot be used: ${reach.off}`
     deps.post({ type: 'status', status: { state: 'failed', reason: why, retryAt: undefined } })
-    return withoutLightClient(why)
+    return { lightClient: undefined, eth: offEthSource(why) }
   }
   const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(route.pace)))
-  // Helios runs in this process, so the resolver asks it directly when it is the person's first node; the wait is still reported, as a call of the code would be. A node main reaches is a call of the code that main records itself.
-  resolvers.push(reportingEthWait(resolverOver(lightClient), deps.post, nodes.heliosFirst))
   // `route.ccip` is the outside path only when the light client runs outside, and then the page's reads are answered by a client that leaves by the front (`pageCcipDeps`), never by this one.
   const eth: EthSource = route.outside ? readsThroughFront(config, config.lightClient, deps, tunnel) : { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios', servers: lightClient.serverReads }
-  return { ens: defineProtocol(ENS, { resolvers }), lightClient, eth }
+  return { lightClient, eth }
 }
 
 /** The EthFS protocol: a file named by a record or an `eth://` address is read from the Ethereum nodes the person ordered, the light client among them when it runs. */
@@ -350,7 +315,7 @@ function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, st
 /** `web3`: what the Web3 row asks of the integration that serves `web3://` addresses, read each time a contract is opened. */
 export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, ethNodes: EthNodes = createEthNodes(config.ethProviders, deps.post), web3: () => Web3Reads = () => NO_WEB3_READS): RunningProtocols {
   const route = routeFor(config.front !== undefined)
-  const names = startNames(config, deps, route, ethNodes)
+  const names = startNames(config, deps, route)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes?.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const stores: SharedStores = {
@@ -362,8 +327,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), [web3Row(web3)]), names.ens, ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route), startEthfs(ethNodes, names.lightClient, route)],
-    ens: names.ens,
+    protocols: [withGatherSources(withRecords(config, deps, namesRows(), stores), [web3Row(web3)]), ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route), startEthfs(ethNodes, names.lightClient, route)],
     lightClient: names.lightClient,
     eth: names.eth,
     stores,

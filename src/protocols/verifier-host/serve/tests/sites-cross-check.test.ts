@@ -5,7 +5,7 @@ import type { DataGatherer, GatheredFile, MountedSite, NameResolver } from '../.
 import { DEFAULT_LOAD_ORDER, setMode } from '../../../resolution/load-order.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
-import { ENS } from '../../../ens/descriptor.js'
+import { ENS } from '../../../tests/ens-descriptor.js'
 import type { LoadChoice } from '../../protocol.js'
 import { SITE_TTL_MS, Sites } from '../sites.js'
 

@@ -3,7 +3,7 @@ import { encodeAbiParameters, encodeFunctionData, parseAbi, serializeTransaction
 import type { Hex, TransactionSerializable } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
 import { describe, expect, it } from 'vitest'
-import { encodeContenthash } from '../../../../protocols/ens/contenthash-encode.js'
+import { encodeContenthash } from '../../../../protocols/resolution/contenthash-encode.js'
 import { ethPayload } from '../../../sign-payloads/eth.js'
 import { dnsNameOf, isDnsName } from '../../eth-contenthash.js'
 import { createEthDecoder, decodeEth } from '../../eth-decoder.js'

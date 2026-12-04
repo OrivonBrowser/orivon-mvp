@@ -51,7 +51,7 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   }
   const callInternal = (async () => { state.asked += 1; return await Promise.resolve(state.answer) }) as unknown as StandardRouter['callInternal']
   const stats = createSendStats()
-  const lookups = createSendLookups({ callInternal, answererOf: () => 'installed', now: () => clock.now, counts: stats, noteProblem: () => undefined, log: () => {} })
+  const lookups = createSendLookups({ callInternal, now: () => clock.now, counts: stats, noteProblem: () => undefined, log: () => {} })
   const book: SendBook = createSendBook()
   const held: SendEntry[] = []
   const realHold = book.hold.bind(book)

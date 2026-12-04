@@ -6,6 +6,7 @@
 import type { PacketListing } from '../main/shipped-bundle/packet.js'
 import { ATTILA_PACKET } from './attila/main/index.js'
 import { BOLTZ_PACKET } from './boltz/main/index.js'
+import { ENS_PACKET } from './ens/main/index.js'
 import { EXTENSIONS_PACKET } from './extensions/main/index.js'
 import { NODES_PACKET } from './nodes/main/index.js'
 import { OG_PACKET } from './og/main/index.js'
@@ -18,6 +19,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   BOLTZ_PACKET,
   WEB3_PACKET,
   THORCHAIN_PACKET,
+  ENS_PACKET,
   OG_PACKET,
   SEARCH_PACKET,
   EXTENSIONS_PACKET,

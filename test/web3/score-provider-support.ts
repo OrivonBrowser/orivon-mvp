@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
 import { findChrome, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { readShield } from '../support/e2e-helpers.js'
-import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
+import { ENS_RESOLVER_ID } from '../support/removed-ens-row.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 

@@ -38,7 +38,7 @@ import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld,
 import { readScore } from '../web3/score-provider-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../src/protocols/resolution/load-order.js'
-import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
+import { ENS_RESOLVER_ID } from '../support/removed-ens-row.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { readPage, shownPage } from './protocol-serving-support.js'
 import type { ShownPage } from './protocol-serving-support.js'

@@ -22,7 +22,7 @@ import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from
 import { LOAD_TIMEOUT_MS } from '../web3/reask-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
+import { ENS_RESOLVER_ID } from '../support/removed-ens-row.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { readScore, shippedSourceIds } from '../web3/score-provider-support.js'
 import { startInstall } from './install-seam-support.js'

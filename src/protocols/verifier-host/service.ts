@@ -56,13 +56,10 @@ import { listenOnRoutes } from './serve/route-listeners.js'
 import type { RoutePorts } from './serve/route-listeners.js'
 import { ListenerRoutes } from './serve/route-of.js'
 import { nameRecords } from './name-records.js'
-import { nameOwner } from './name-owner.js'
-import { namePayTo } from './name-pay-to.js'
 import { dnslinkValuesOf } from './dnslink-values.js'
 import { dohTxtResolver } from './doh.js'
 import { allowlisted } from './egress.js'
-import { fixtureOwnerOf, fixtureRecipientOf } from './fixture-resolver.js'
-import { heliosOnly } from '../ens/eth-net-selection.js'
+import { heliosOnly } from './helios-entry.js'
 import type { EthNetSelection } from '../resolution/eth-net-selection.js'
 import { lightClientOnly } from './lookup-following.js'
 import { PartitionSlots } from '../gateways/partition-slots.js'
@@ -201,7 +198,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const browserTunnel = config.front === undefined ? undefined : new TunnelLatch()
   // What the Web3 row asks is made from the registry its own row is part of, so it is looked up when a contract is opened, not when the protocols start.
   const web3ReadsIn = (tunnel: TunnelRoute | undefined): (() => Web3Reads) => () => ({ claimOf: schemeRows.claimOf, ...schemesIn(tunnel) })
-  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, web3ReadsIn(undefined))
+  const { protocols, lightClient, stores, route, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, web3ReadsIn(undefined))
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
@@ -259,7 +256,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
-      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { ens, eth }, tunnel, web3ReadsIn(tunnel))
+      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, tunnel, web3ReadsIn(tunnel))
       const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, tunnel))
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       schemeRows.follow(tunnelRegistry.addresses)
@@ -316,15 +313,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), nodeGatherer)
 
-  /**
-   * The nodes a name's account is asked of. On the direct route, the person's order, with the light client of the route among them when it runs. For a tunnel's websites only the
-   * tunnel's own light client, whatever nodes the person ordered, as it alone proves their names: a node main reaches would leave by another route.
-   */
-  const payToNodes = (tunnelled: TunnelSet | undefined): EthNetSelection => {
-    if (tunnelled !== undefined) return lightClientOnly(tunnelled.eth.provider, tunnelled.eth.ccipRequest)
-    return lightClient === undefined && !ethNodes.hasNodes() ? heliosOnly(eth.provider) : ethNodes.selection(lightClient === undefined ? undefined : eth.provider, eth.ccipRequest)
-  }
-
   const answer = async (request: HostRequest, cancelled?: AbortSignal): Promise<HostReplies[HostRequest['kind']]> => {
     cancelled?.throwIfAborted()
     switch (request.kind) {
@@ -336,25 +324,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         const outcome = await chainsOf(request.route).outcome(request.host, cancelled)
         noteOutcome(request.host, request.route, outcome)
         return outcome
-      }
-      case 'name-owner': {
-        const fixtures = deps.fixturesAllowed ? config.fixtures : undefined
-        const held = fixtures === undefined ? undefined : fixtures[request.name.toLowerCase()]
-        return await nameOwner(request, {
-          ethNet: heliosOnly((request.route === undefined ? eth : tunnelSet(request.route).eth).provider),
-          registry: request.route === undefined ? registry : tunnelSet(request.route).registry,
-          ...(held === undefined ? {} : { fixture: () => fixtureOwnerOf(held) })
-        }, cancelled)
-      }
-      case 'name-pay-to': {
-        const fixtures = deps.fixturesAllowed ? config.fixtures : undefined
-        const tunnelled = request.route === undefined ? undefined : tunnelSet(request.route)
-        return await namePayTo(request, {
-          ethNet: payToNodes(tunnelled),
-          registry: tunnelled?.registry ?? registry,
-          budgetMs: () => paceOn(tunnelled?.route ?? route).mountTimeoutMs,
-          ...(fixtures === undefined ? {} : { fixture: (name: string, coinType: number) => { const held = fixtures[name.toLowerCase()]; return held === undefined ? undefined : fixtureRecipientOf(held, coinType) } })
-        }, cancelled)
       }
       case 'dnslink-values': {
         const fetch = request.route === undefined ? deps.fetch : deps.routedFetch(request.route)
