@@ -31,7 +31,7 @@ export const OG_DECLARATION: NameResolutionIntegration = {
   namespaces: [OG_NAMESPACE],
   codes: [NAMES_CODE],
   uses: [
-    { code: ETHEREUM_CODE, why: 'Reads the Linagee contracts and the history of a name from Ethereum, through your Ethereum nodes. A node that cannot prove an answer is passed over for the state it reads.' }
+    { code: ETHEREUM_CODE, why: 'Reads the Linagee contracts and the history of a name from Ethereum, through your Ethereum nodes. A node that cannot prove an answer is passed over.' }
   ]
 }
 
