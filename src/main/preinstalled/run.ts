@@ -1,5 +1,5 @@
 // Adds the sites a build lists at the start of a profile, each through the install runner as an install the person pressed Add on, with the
-// files from the build's snapshot. The site is written down before anything is added and again with its outcome. A site that was added, or whose
+// files from the build's packet store, checked against the bundle hash the build embedded. The site is written down before anything is added and again with its outcome. A site that was added, or whose
 // integrations the profile already held, is not tried again, so what the person removed is never added back; one that was not added is tried at the next start, until it has had three tries.
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { InstallRunner } from '../integrations/install-runner.js'
@@ -7,7 +7,7 @@ import type { ListedSite } from './listed.js'
 import { MAX_PREINSTALL_TRIES } from './record.js'
 import type { PreinstallOutcome, PreinstallRecord } from './record.js'
 import type { PreinstalledSite } from './sites.js'
-import { checkSnapshot, originOf, snapshotFiles } from './snapshot.js'
+import { checkSnapshot, originOf } from './snapshot.js'
 
 const AREA = 'integration'
 
@@ -39,14 +39,18 @@ function noteRefused (origin: string, code: string, words: string, tries?: numbe
 }
 
 async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string, tries: number): Promise<PreinstallOutcome> {
-  const { site, snapshot } = listed
-  if (snapshot === undefined) {
+  const { site, read } = listed
+  const carried = await read?.().catch((error: unknown) => {
+    deps.log?.(`[preinstalled] the files of ${origin} were not read: ${String(error)}`)
+    return undefined
+  })
+  if (carried === undefined) {
     noteRefused(origin, 'no-files', 'this build carries none of its files.', tries)
     return 'refused-no-files'
   }
-  const files = snapshotFiles(snapshot)
+  let files: ReadonlyMap<string, Uint8Array>
   try {
-    await checkSnapshot(site, files)
+    files = await checkSnapshot(site, carried)
   } catch (error) {
     noteRefused(origin, 'other-files', 'its files are not the ones this build lists.', tries)
     deps.log?.(`[preinstalled] ${String(error)}`)

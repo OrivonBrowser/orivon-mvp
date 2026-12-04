@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
@@ -6,6 +8,7 @@ import { createRig, standardDeclaration, tradeFile } from '../../integrations/te
 import type { Rig } from '../../integrations/tests/install-rig.js'
 import { createPreinstallRecord } from '../record.js'
 import { createPreinstaller } from '../run.js'
+import { readPacketFolder } from '../store.js'
 import type { PreinstallDeps } from '../run.js'
 import { listedFrom } from './site-fixture.js'
 
@@ -161,9 +164,30 @@ describe('a site that is not added', () => {
   it('is reported when the build carried none of its files', async () => {
     const { base, problems, requests } = setup()
     const listed = await listedFrom(rig(), ['trade'])
-    const results = await createPreinstaller(withSites(base, [{ site: listed.site, snapshot: undefined }])).run()
+    const results = await createPreinstaller(withSites(base, [{ site: listed.site, read: undefined }])).run()
     expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-no-files' }])
     expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:no-files'])
+    expect(requests).toEqual([])
+  })
+
+  it('is reported when its folder of the packet store cannot be read, and nothing is installed', async () => {
+    const { base, problems, requests } = setup()
+    const listed = await listedFrom(rig(), ['trade'])
+    const gone = join(tmpdir(), `orivon-no-such-packet-${String(process.pid)}`)
+    const results = await createPreinstaller(withSites(base, [{ site: listed.site, read: async () => await readPacketFolder(gone) }])).run()
+    expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-no-files' }])
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:no-files'])
+    expect(requests).toEqual([])
+  })
+
+  it('is reported when a file of its folder changed after the build hashed it, and nothing is installed from them', async () => {
+    const { base, problems, requests } = setup()
+    const listed = await listedFrom(rig(), ['trade'])
+    const files = new Map(await listed.read?.())
+    files.set('/index.html', new TextEncoder().encode('<!doctype html><title>changed</title>'))
+    const results = await createPreinstaller(withSites(base, [{ site: listed.site, read: async () => files }])).run()
+    expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-other-files' }])
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:other-files'])
     expect(requests).toEqual([])
   })
 
