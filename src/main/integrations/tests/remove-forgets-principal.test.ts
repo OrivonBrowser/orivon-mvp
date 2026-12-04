@@ -12,6 +12,7 @@ import { keysOf } from '../../../integrations/registry-model.js'
 import { grantChangedCapabilities } from '../../consent/grant-changed-capabilities.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
 import { ConnectionsNotRead, createConnections } from '../../wallet/connections.js'
 import { createTriageStore } from '../../wallet/triage-store.js'
@@ -153,7 +154,7 @@ describe('what a removal forgets on disk', () => {
 
   it('puts the folder that remains in a report, by the error code and without the path', async () => {
     const { made } = await installedTwo()
-    const noted: Array<{ area: string, summary: string, code: string, detail?: string }> = []
+    const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return 'note' })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const busy = Object.assign(new Error(`EBUSY: resource busy or locked, rmdir '${join(made.userData, 'app-data', 'abc')}'`), { code: 'EBUSY' })
@@ -169,7 +170,7 @@ describe('what a removal forgets on disk', () => {
 
   it('notes nothing when the folder is deleted, or when a removal is refused', async () => {
     const { made } = await installedTwo()
-    const noted: string[] = []
+    const noted: Array<string | undefined> = []
     setProblemNoter((problem) => { noted.push(problem.code); return 'note' })
     try {
       expect(await removeIntegration(depsOf(made, { endHost: async () => { throw new Error('still running') }, forgetFiles: async () => { throw new Error('EBUSY') } }), `${ORIGIN}#sol`)).toEqual({ ok: false, reason: 'host-running' })
