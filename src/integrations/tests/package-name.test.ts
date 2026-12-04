@@ -174,6 +174,16 @@ describe('packageNameOf', () => {
     expect(packageNameOf('orivon.anything.at.all', origin)).toBe('org.uniswap.app')
   })
 
+  it('lets an id take a name under the reserved prefix only for the one origin the build\'s list pairs it with', () => {
+    const paired = (name: string, at: string): boolean => name === 'orivon.search' && at === 'https://search.orivon.eth'
+    expect(packageNameOf('orivon.search', 'https://search.orivon.eth', paired)).toBe('orivon.search')
+    expect(packageNameOf('orivon.search', 'https://search.orivon.eth/', paired)).toBe('orivon.search')
+    expect(packageNameOf('orivon.search', 'https://evil.example', paired)).toBe('example.evil')
+    expect(packageNameOf('orivon.search', 'https://search.orivon.eth:8443', paired)).toBe('8443.eth.orivon.search')
+    expect(packageNameOf('orivon.nodes', 'https://search.orivon.eth', paired)).toBe('eth.orivon.search')
+    expect(packageNameOf('orivon.search', 'not a url', paired)).toBeUndefined()
+  })
+
   it('never lets an id take a name that only an address or a port derives', () => {
     expect(packageNameOf('8443.com.example', 'https://evil.example')).toBe('example.evil')
     expect(packageNameOf('1.0.0.127', 'https://evil.example')).toBe('example.evil')
@@ -221,8 +231,13 @@ describe('isVerifiedName', () => {
     expect(isVerifiedName('8443.com.example.tools', 'https://example.com:8443')).toBe(true)
   })
 
-  it('never holds for a name under the reserved prefix', () => {
+  it('never holds for a name under the reserved prefix, unless the build\'s list pairs it with an https origin', () => {
     expect(isVerifiedName('orivon.ipfs', 'https://ipfs.orivon')).toBe(false)
+    const paired = (name: string, at: string): boolean => name === 'orivon.search' && at.endsWith('search.orivon.eth')
+    expect(isVerifiedName('orivon.search', 'https://search.orivon.eth', paired)).toBe(true)
+    expect(isVerifiedName('orivon.search', 'https://search.orivon.eth')).toBe(false)
+    expect(isVerifiedName('orivon.search', 'https://evil.example', paired)).toBe(false)
+    expect(isVerifiedName('orivon.search', 'http://search.orivon.eth', paired)).toBe(false)
   })
 
   it('does not hold for an origin with no name', () => {

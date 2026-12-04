@@ -1,20 +1,32 @@
 // The pre-install over the real install runner, the real registry, grant store and bundle store, and a site served from a snapshot.
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { allowedInPrivateWindows } from '../../../integrations/registry-model.js'
+import type { PairedNames } from '../../../integrations/package-name.js'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { integrationIdOf } from '../../../trust/integration-subject.js'
 import { identityOfEntry } from '../../integrations/integration-verdicts.js'
 import { createInstallRunner } from '../../integrations/install-runner.js'
 import { createTurns } from '../../integrations/turns.js'
-import { ORIGIN, createRig, scoreDeclaration, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
+import { pngOf } from '../../integrations/tests/icon-fixtures.js'
+import { ORIGIN, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
+import type { QuestionSpec } from '../../shell/question/question-spec.js'
 import { startPreinstalls } from '../start.js'
 import { PUBLISHER, listedFrom } from './site-fixture.js'
+
+// What the install asked, as the answer as drawn was handed it; the answer itself is the real one.
+const questions = vi.hoisted(() => ({ asked: [] as QuestionSpec[] }))
+vi.mock('../as-drawn.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../as-drawn.js')>()
+  return { ...actual, answerAsDrawn: (spec: QuestionSpec) => { questions.asked.push(spec); return actual.answerAsDrawn(spec) } }
+})
 
 const rigs: Rig[] = []
 afterEach(() => {
   for (const made of rigs.splice(0)) made.dispose()
+  questions.asked.length = 0
   setProblemNoter(() => undefined)
 })
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
@@ -89,5 +101,56 @@ describe('the way a site is added from a snapshot is not an install request', ()
     await runner.install(reaching as never)
     expect(made.asked).toHaveLength(1)
     expect(made.integrations.grants.get(integrationPrincipal(ORIGIN, 'score') ?? '')?.publisher).toBeUndefined()
+  })
+})
+
+describe('a packet added from the build\'s files', () => {
+  const PAIRED: PairedNames = (name, origin) => name === 'orivon.fixture' && origin === ORIGIN
+  const packet = { ...served, manifest: { id: 'orivon.fixture', name: 'Fixture' } }
+
+  it('holds the package name the list pairs it with, as the id of its manifest', async () => {
+    const listed = await listedFrom(rig({ site: packet, paired: PAIRED }), ['trade'])
+    const made = rig({ paired: PAIRED })
+    expect(await preinstall(made, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(made.packageNames.of(ORIGIN)).toMatchObject({ name: 'orivon.fixture', title: 'Fixture' })
+  })
+
+  it('holds no name under the prefix when the list pairs none with its origin: it is named by its address, as any site is', async () => {
+    const listed = await listedFrom(rig({ site: packet, paired: PAIRED }), ['trade'])
+    const made = rig()
+    expect(await preinstall(made, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(made.packageNames.of(ORIGIN)?.name).not.toMatch(/^orivon\./)
+  })
+
+  it('is added with the answer and the record an Add of the same files gives, and starts off in a private window as an added copy does', async () => {
+    const network = rig({ site: packet, paired: PAIRED })
+    await network.runner.install({ hintedUrl: `${ORIGIN}/` })
+    const listed = await listedFrom(network, ['trade'])
+    const made = rig({ paired: PAIRED })
+    await preinstall(made, listed)
+    const row = (target: Rig) => target.integrations.entries().find((entry) => entry.id === `${ORIGIN}#trade`)
+    expect(row(made)).toBeDefined()
+    expect(allowedInPrivateWindows(row(made)!)).toBe(false)
+    expect(row(made)?.privateWindows).toBe(row(network)?.privateWindows)
+    expect(made.ledger.granted(principal)).toEqual(network.ledger.granted(principal))
+    expect(made.packageNames.of(ORIGIN)).toEqual(network.packageNames.of(ORIGIN))
+  })
+
+  it('stays removed: once the row is removed, the next start adds nothing', async () => {
+    const listed = await listedFrom(rig({ site: packet, paired: PAIRED }), ['trade'])
+    const made = rig({ paired: PAIRED })
+    expect(await preinstall(made, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(made.integrations.uninstall(`${ORIGIN}#trade`).ok).toBe(true)
+    expect(await preinstall(made, listed)).toEqual([])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+  })
+
+  it('draws the icon its files give in the question it is asked, as an Add does', async () => {
+    const blue = pngOf(32, 32, [30, 120, 220])
+    const source = rig({ site: { integrations: [searchDeclaration({ icon: 'icon.png' })], files: { 'icon.png': blue }, manifest: packet.manifest }, paired: PAIRED })
+    const listed = await listedFrom(source, ['search'])
+    const made = rig({ paired: PAIRED })
+    expect(await preinstall(made, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(questions.asked.map((spec) => spec.icon)).toEqual([`data:image/png;base64,${Buffer.from(blue).toString('base64')}`])
   })
 })

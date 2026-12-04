@@ -1,9 +1,9 @@
 # ADR-TBD: An integration's grant is its own record, and each profile keeps one registry of integrations
 
-- **Status:** accepted; amends [ADR-0042](ADR-0042-each-profile-and-each-private-session-is-a-process-of-its-own.md) on what a private session copies, and applies [ADR-0097](ADR-0097-an-extension-the-person-allows-in-private-windows-runs-there-as-a-copy.md)'s model to every integration. Amended by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md): an integration's capability kinds are grants in the one ledger, beside the shell's record
+- **Status:** accepted; amends [ADR-0042](ADR-0042-each-profile-and-each-private-session-is-a-process-of-its-own.md) on what a private session copies, and applies [ADR-0097](ADR-0097-an-extension-the-person-allows-in-private-windows-runs-there-as-a-copy.md)'s model to every integration. Amended by [ADR-TBD](ADR-TBD-an-integration-holds-the-grants-a-site-holds.md): an integration's capability kinds are grants in the one ledger, beside the shell's record; and by [ADR-TBD](ADR-TBD-preinstalled-sites.md): a built-in package the build carries as a packet is removable
 - **Date:** 2026-10-27
 - **Type:** architecture / security
-- **Decided by:** owner (per profile; an installed integration runs in a private window only on the person's switch; every built-in is an integration that can be turned off and never removed; the Account follows the same switch); AI recommendation for the model below and for every risk number, which are *provisional*
+- **Decided by:** owner (per profile; an installed integration runs in a private window only on the person's switch; every built-in is an integration that can be turned off, and one the browser's code describes is never removed; the Account follows the same switch); AI recommendation for the model below and for every risk number, which are *provisional*
 - **Builds on:** [ADR-TBD](ADR-TBD-sites-reach-integrations-through-standard-codes.md) (sites reach integrations through standard codes), [ADR-TBD](ADR-TBD-four-risk-levels-and-softening-by-web3-score.md) (one risk table)
 
 ## Decision
@@ -41,10 +41,11 @@ or installed.
     unless the person picks another. The first row of such a key becomes the default.
 - **Back to the built-in.** An exclusive key goes back to its built-in; where it has none, nothing is active, and a
   link scheme then asks each time. An ordered key turns its built-ins on and moves them above every installed row.
-- **A built-in is turned off, never removed.** Every built-in is an integration like any other: it can be replaced,
+- **A built-in row core describes is turned off, never removed.** Every built-in is an integration like any other: it can be replaced,
   reordered, switched and allowed in private windows. The registry refuses to remove one whatever asks (the domain
   command, a site's Delete, an uninstall, a revocation-list entry, which turns it off at most), so a person can never
-  lock themselves out of the ecosystem.
+  lock themselves out of the ecosystem. A built-in package the build carries as a packet is no row core describes: it is an
+  added integration from its first start, and is removed like any (ADR-TBD, pre-installed sites), then added again from its site.
 - **Health.** An integration is `working`, `starting`, `needs setup` (with the reason and, when one code is missing,
   that code), `failing` (with the reason, since when and how many strikes) or `off`.
 - **Cycles.** An installed integration's declaration lists the codes it provides and uses, and the browser refuses an
@@ -138,8 +139,9 @@ holds for an Account or a Web3 Score provider.
   and the kinds a declaration lists are asked once, at install.)
 - **One registry per installation.** Rejected: a profile is the unit of what a person has chosen (ADR-0042), and two
   profiles would otherwise share an Account or a node order.
-- **Remove a built-in the person does not want.** Rejected: a person who removed the only resolver or crypto
-  implementation could not recover without a reinstall. Turning it off keeps the choice and the way back.
+- **Remove a built-in the person does not want.** Rejected for the rows core describes: a person who removed the only resolver or crypto
+  implementation could not recover without a reinstall. Turning it off keeps the choice and the way back. (Amended by ADR-TBD,
+  pre-installed sites: a packet is removable, and its page names what is missing, as for any integration removed.)
 - **Built-ins always run in private windows.** Rejected for the Account, whose keys a person may not want a private
   window to sign with, and for the rest it is the default rather than a rule.
 - **Count only mandatory uses in the cycle check.** Rejected: an optional use is still called, so a chain through one

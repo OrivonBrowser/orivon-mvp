@@ -19,7 +19,7 @@ import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { createPackageNames } from '../integrations/package-names.js'
 import { createTurns } from '../integrations/turns.js'
-import { listedSites } from '../preinstalled/listed.js'
+import { listedSites, pairedNamesOf } from '../preinstalled/listed.js'
 import { startPreinstalls } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
@@ -76,11 +76,13 @@ export const integrationInstallSubsystem: Subsystem = {
     // A scheme whose links the system hands to a program is not claimed by a protocol integration until the person says so.
     const systemApp = systemLinkAppsOf(ctx.app)
     const protocolReplace = createProtocolReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry), systemApp })
+    // The packages and sites this build carries, to add at the profile's first start; the packages' names are the ones only their own origins hold.
+    const listed = listedSites()
     const installDeps = {
       loader,
       integrations,
-      // Which site holds which package name: a private window reads the copy of the profile's and adds no package.
-      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession }),
+      // Which site holds which package name: a private window reads the copy of the profile's and adds no package. A name under the browser's own prefix is held by the origin the build lists it with.
+      packageNames: createPackageNames({ userData: ctx.app.getPath('userData'), writable: !ctx.privateSession, paired: pairedNamesOf(listed.packets) }),
       standards: { view: standards.view, providers: standards.providers },
       // Read at the moment of the question: the shield is published once the shell exists.
       softeningFor: async (origin, badge) => ctx.scoreSofteningFor === undefined ? { level: undefined, badge: undefined } : await ctx.scoreSofteningFor(origin, badge),
@@ -151,6 +153,10 @@ export const integrationInstallSubsystem: Subsystem = {
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
     // What each integration the browser ships may use is recorded once, as an install's answer would have been.
     seedShippedGrants(SHIPPED_INTEGRATIONS, { integrations, use: broker.use, standards: { view: standards.view, providers: standards.providers }, now: () => Date.now(), log: (message) => { console.warn(message) } })
+    // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry.
+    // One that is not added is noted and tried again at the next start; the start goes on without it.
+    const preinstall = async (sites: typeof listed.packets): ReturnType<typeof startPreinstalls> => await startPreinstalls({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, sites })
+    await preinstall(listed.packets).catch((error: unknown) => { console.error('[preinstalled] the packages this browser carries were not added:', error) })
     publishIntegrationInstall(ctx, install)
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
@@ -169,7 +175,7 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     installIntegrationInstallTestHook(install)
     installIntegrationHostSeam(installDeps, ctx.integrationHost, standards)
-    // Adds the sites the build lists, once each, in the background: the start does not wait for them.
-    startPreinstalls({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, sites: listedSites() }).catch((error: unknown) => { console.error('[preinstalled] the sites this browser carries were not added:', error) })
+    // Adds the sites the build vendors, once each, in the background once the packages are in: the start does not wait for them.
+    preinstall(listed.sites).catch((error: unknown) => { console.error('[preinstalled] the sites this browser carries were not added:', error) })
   }
 }
