@@ -67,3 +67,15 @@ window.__panelProbe = async () => {
   outcome.prefetch = 'asked'
   return outcome
 }
+
+// The same call through the panel's `orivonPanel.secrets`, for a spec to read what the panel and the host share.
+window.__panelSecrets = async ({ op, bytes }) => {
+  const secrets = window.orivonPanel?.secrets
+  if (secrets === undefined) return { ok: false, code: 'no secrets' }
+  try {
+    if (op === 'available') return { ok: true, value: await secrets.available() }
+    return { ok: true, value: Array.from(await secrets[op](Uint8Array.from(bytes))) }
+  } catch (error) {
+    return { ok: false, code: typeof error?.code === 'string' ? error.code : String(error) }
+  }
+}

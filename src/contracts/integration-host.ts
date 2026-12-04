@@ -8,7 +8,7 @@
 // reaches the same operations through the WIT world in
 // resources/wit/orivon-integration.wit.
 
-import type { OrivonNet } from './capability-api.js'
+import type { OrivonNet, OrivonSecrets } from './capability-api.js'
 import type { StandardCode, OrivonUse } from './standards.js'
 
 /**
@@ -304,6 +304,20 @@ export interface OrivonIntegrationHost {
      */
     readonly servers?: readonly string[]
   }
+
+  /**
+   * `orivon.secrets` for the integration itself: bytes sealed under a key derived from the browser's identity seed and this integration's
+   * principal (`integration:<origin>#<declarationId>`), so no other declaration of the origin, no site, and no other integration can open
+   * what it seals, and the integration keeps the ciphertext in its own storage. Present in the host of every page-hosted integration and in
+   * the Account's panel (`orivonPanel.secrets`), both answered for the one principal the browser bound to the document; the same
+   * principal's host and panel open each other's ciphertext. The rules are a site's: `available()` is `false` with no live `secrets` grant
+   * (and while the seed is session-only), `encrypt` and `decrypt` reject `'denied'` with none, `'unavailable'` for `encrypt` when no OS
+   * keyring keeps the identity, `'limit'` past `LIMITS.secretBytes`, and `'invalid'` for bytes this principal's key did not produce.
+   * In a private window the integration runs only when the person allowed it there, and there it opens what its principal sealed in the
+   * profile and seals nothing: `available()` is `false` and `encrypt` rejects `'unavailable'`. Never a site's own `orivon.secrets`: a
+   * site in a private window opens nothing.
+   */
+  readonly secrets: OrivonSecrets
 
   /**
    * Registers the opener the browser calls to carry its own traffic. Present
