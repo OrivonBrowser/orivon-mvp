@@ -32,6 +32,7 @@ const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
 const ACCOUNT_DESCRIPTORS_CONTRACT_FILE = 'src/contracts/account-descriptors.ts'
 const INTEGRATION_PROTOCOLS_CONTRACT_FILE = 'src/contracts/integration-protocols.ts'
 const INTEGRATION_SEARCH_CONTRACT_FILE = 'src/contracts/integration-search.ts'
+const NAME_GATEWAYS_CONTRACT_FILE = 'src/contracts/name-gateways.ts'
 const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
 const PRESENCE_LOADER_FILE = 'src/loader/manifest/presence-capabilities.ts'
 
@@ -107,7 +108,9 @@ export const PARITY_MAP = [
   { interfaceName: 'PackageInfo', loaderFile: 'src/loader/manifest/package-info.ts', arrayName: 'PACKAGE_INFO_KEYS' },
   // The contracts a name resolver declares are read by their own file.
   ...Object.entries({ NameCallContract: 'NAME_CALL_CONTRACT_KEYS', NameCallFunction: 'NAME_CALL_FUNCTION_KEYS', NameCallRead: 'NAME_CALL_READ_KEYS' }).map(([interfaceName, arrayName]) =>
-    ({ interfaceName, loaderFile: 'src/loader/manifest/name-call-contracts.ts', arrayName, contractFile: INTEGRATIONS_CONTRACT_FILE }))
+    ({ interfaceName, loaderFile: 'src/loader/manifest/name-call-contracts.ts', arrayName, contractFile: INTEGRATIONS_CONTRACT_FILE })),
+  // The gateways a name resolver declares are read by their own file, and held in their own contract file.
+  { interfaceName: 'NameGateway', loaderFile: 'src/loader/manifest/name-gateways.ts', arrayName: 'NAME_GATEWAY_KEYS', contractFile: NAME_GATEWAYS_CONTRACT_FILE }
 ]
 
 /**

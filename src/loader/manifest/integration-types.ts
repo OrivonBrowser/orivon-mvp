@@ -13,6 +13,7 @@ import { address, bundlePath, checkStandardCode, compact, httpsUrl, optionalText
 import type { Fields } from './integration-values.js'
 import { UNSAFE_TEXT_CHARS, describeValue, extraKey, isRecord, reject } from './manifest.js'
 import { readNameCallContracts } from './name-call-contracts.js'
+import { readNameGateways } from './name-gateways.js'
 
 /** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
 const NAMESPACE = /^(?:\.[a-z0-9-]{1,63}|\*)$/
@@ -144,7 +145,7 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
     const companion = codes?.find((code) => COMPANION_CODES.includes(code))
     if (companion !== undefined && !codes?.some((code) => LOOKUP_CODES.includes(code))) reject(`${path}.codes lists ${companion} without ${orList(LOOKUP_CODES)}: list one beside it, so the resolver answers the pages of its names as well as ${companion === 'NAMES_PAY_0_1' ? 'their payments' : 'who controls them'}`)
     // Only the form is read here; the install vets what a declaration claims and bears it out against the chain.
-    return compact({ namespaces, codes, contracts: readNameCallContracts(raw, path) })
+    return compact({ namespaces, codes, contracts: readNameCallContracts(raw, path), gateways: readNameGateways(raw, path, namespaces ?? []) })
   },
   'data-gathering': (raw, path) => {
     const records = stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true)

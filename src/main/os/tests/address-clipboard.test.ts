@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { addressClip, addressesClip } from '../address-clipboard.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 const V1 = 'bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34'
 const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'

@@ -27,7 +27,7 @@ import { installPageTabs } from './install-page-tabs.js'
 import { installTabVisibility } from './install-tab-visibility.js'
 import { installTelemetrySites } from './install-telemetry-sites.js'
 import { installFormWatch } from '../passwords/install-form-watch.js'
-import { installEthGatewayRedirect } from '../eth-gateway/eth-gateway-redirect.js'
+import { installNameGatewayRedirect } from '../name-gateways/gateway-redirect.js'
 import { installPrivacyNet } from '../privacy/install-privacy-net.js'
 import { installReader } from '../reader/install-reader.js'
 import { installNavigationNotes } from './initiator-referrer.js'
@@ -67,7 +67,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installDefaultBrowserAsk,
   installDisplayCapture,
   installDisplayUi,
-  installEthGatewayRedirect,
+  installNameGatewayRedirect,
   installFocus,
   installFormWatch,
   installGuiLinks,

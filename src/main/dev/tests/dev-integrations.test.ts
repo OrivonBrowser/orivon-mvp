@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { devIntegrationsHook, devTurnedOffOf, exposeIntegrationsForTests, exposeRoutingForTests } from '../dev-integrations.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
-import { builtIn, profile } from '../../integrations/tests/support.js'
+import { ORIGIN, builtIn, grantFor, installed, profile, resolverDeclaration } from '../../integrations/tests/support.js'
 
 const service = (): ReturnType<typeof createIntegrationsService> => createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
 
@@ -23,6 +23,21 @@ describe('the integrations seam', () => {
     expect(hook.addWidget('http://127.0.0.1:8080', { id: 'weather', name: 'Weather', entry: 'w.html' })).toBe(true)
     expect(hook.addWidget('http://127.0.0.1:8080', { id: 'weather', name: 'Weather', entry: 'w.html' })).toBe(false)
     expect(hook.entries().map((entry) => `${entry.id}:${entry.state}`)).toEqual(['builtin:home:on', 'http://127.0.0.1:8080#widget:weather:on'])
+  })
+
+  it('sets one grant item of an installed row\'s record, replacing the item of that id, and answers false where there is no row or record', () => {
+    const registry = service()
+    const declaration = resolverDeclaration('names', ['.one'])
+    const hook = devIntegrationsHook(registry)
+    expect(hook.setGrantItem(`${ORIGIN}#names`, { id: 'name-gateways', risk: 6, optional: true, on: true })).toBe(false)
+    expect(hook.install(installed(declaration, '.one'))).toBe(true)
+    expect(hook.setGrantItem(`${ORIGIN}#names`, { id: 'name-gateways', risk: 6, optional: true, on: true })).toBe(false)
+    const record = grantFor(declaration)
+    registry.grants.put(record)
+    expect(hook.setGrantItem(`${ORIGIN}#names`, { id: 'name-gateways', risk: 6, optional: true, on: true })).toBe(true)
+    expect(registry.grants.get(record.principal)?.grants).toEqual([...record.grants, { id: 'name-gateways', risk: 6, optional: true, on: true }])
+    expect(hook.setGrantItem(`${ORIGIN}#names`, { id: 'name-gateways', risk: 6, optional: true, on: false })).toBe(true)
+    expect(registry.grants.get(record.principal)?.grants.filter((item) => item.id === 'name-gateways')).toEqual([{ id: 'name-gateways', risk: 6, optional: true, on: false }])
   })
 
   it('turns no row off in a build that does not carry the seam, whatever was marked', () => {

@@ -43,6 +43,7 @@ import { embedSubsystem } from './embed/embed-subsystem.js'
 import { childrenSubsystem } from './children/children-subsystem.js'
 import { loaderSubsystem } from '../loader/subsystem.js'
 import { librariesSubsystem } from './libraries/libraries-subsystem.js'
+import { gatewaysSubsystem } from './integrations/gateways-subsystem.js'
 import { integrationsSubsystem } from './integrations/integrations-subsystem.js'
 import { integrationHostSubsystem } from './integration-host/integration-host-subsystem.js'
 import { thirdPartyTunnelSubsystem } from './integrations/third-party-tunnel-subsystem.js'
@@ -81,6 +82,8 @@ export const subsystems: Subsystem[] = [
   foundDomainsSubsystem,
   // The name router and the address schemes' claims follow the registry of integrations; a registry that cannot be read closes the router -> src/main/verifier/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above every subsystem that applies a route, starts the verifier host or serves an app allowed before a restart again: each reads which path a name takes.
   nameRouterSubsystem,
+  // The web hosts that serve names, in force while their resolver's row is on and the person accepted them -> src/main/integrations/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above every window: a tab restored at start maps its saved addresses by this table. Reads neither ctx.broker nor ctx.loader.
+  gatewaysSubsystem,
   permissionGateSubsystem, // security -> src/main/permission-gate.ts
   // Cancels every request to a port a local node holds, in every session -> src/main/sessions/local-node-port-gate.ts. Its beforeReady also listens for sessions as they are created, so it sits beside the permission gate. Reads neither ctx.broker nor ctx.loader.
   localNodePortGateSubsystem,

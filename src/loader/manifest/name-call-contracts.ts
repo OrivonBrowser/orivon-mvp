@@ -30,14 +30,14 @@ const SIGNATURE = /^[\x21-\x7e]{1,256}$/
 const MAX_ARGS = 8
 const MAX_READ_ARGS = 4
 
-function strict (value: unknown, at: string, keys: readonly string[]): Fields {
+export function strict (value: unknown, at: string, keys: readonly string[]): Fields {
   if (!isRecord(value)) return reject(`${at} must be an object, got ${describeValue(value)}`)
   const extra = extraKey(value, keys)
   if (extra !== null) skip(`${at} has an unrecognised field: ${describeValue(extra)}`)
   return value
 }
 
-function text (raw: Fields, at: string, key: string, pattern: RegExp, expected: string): string {
+export function text (raw: Fields, at: string, key: string, pattern: RegExp, expected: string): string {
   const value = present(raw, key)
   if (typeof value !== 'string' || !pattern.test(value)) reject(`${at}.${key} must be ${expected}, got ${describeValue(value)}`)
   return value
@@ -54,7 +54,7 @@ function oneOf<T extends string> (raw: Fields, at: string, key: string, known: R
   return value as T
 }
 
-function listOf (raw: Fields, at: string, key: string, max: number, required: boolean): readonly unknown[] | undefined {
+export function listOf (raw: Fields, at: string, key: string, max: number, required: boolean): readonly unknown[] | undefined {
   const value = present(raw, key)
   if (value === undefined) return required ? reject(`${at}.${key} is required`) : undefined
   if (!Array.isArray(value)) return reject(`${at}.${key} must be an array, got ${describeValue(value)}`)

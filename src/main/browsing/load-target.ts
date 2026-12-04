@@ -11,7 +11,7 @@ export interface LoadTarget {
 
 /**
  * Where `url` loads. A scheme address (`ipfs://<name>/`) loads at the URL its protocol serves it at, and only an address that is not one is offered
- * to `gateway`, the `.eth` address an ENS gateway's copy opens as (`ethGatewayTarget` in `../eth-gateway/eth-gateway.ts`). With no `gateway` an address that is not a scheme address loads as written.
+ * to `gateway`, the address of the name a gateway's copy opens as (`gatewayTarget` in `../name-gateways/gateway-address.ts`). With no `gateway` an address that is not a scheme address loads as written.
  */
 export function loadTarget (url: string, gateway?: (url: string) => string | undefined): LoadTarget {
   const served = BUILTIN_ADDRESSES.servedUrl(url)

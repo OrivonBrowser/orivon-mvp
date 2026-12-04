@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { provideVerifierAccess } from '../../verifier/verifier-access.js'
 import { openSnapshot } from '../open-snapshot.js'
 import { fakeTabs } from './tabs-fake.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 describe('openSnapshot', () => {
   it('opens the address as a tab, pinned when it was', () => {

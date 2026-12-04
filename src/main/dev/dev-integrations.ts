@@ -6,6 +6,7 @@
 import type { IntegrationWidget } from '../../contracts/index.js'
 import { addWidget, setState } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn, NewInstalled } from '../../integrations/registry-edit.js'
+import type { IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 
@@ -30,6 +31,8 @@ export interface DevIntegrationsHook {
   addWidget: (origin: string, widget: IntegrationWidget) => boolean
   /** Installs a row as the last step of an install does, and answers whether the registry took it. */
   install: (row: NewInstalled) => boolean
+  /** Sets one grant item of an installed row's record, as the person's answer at the install question does, adding it when the record lacks it; false when the row or its record is not there. */
+  setGrantItem: (id: string, item: IntegrationGrantItem) => boolean
   /** Present once the standards have started. */
   routing?: DevRoutingHook
   /** Switches a row off as the person's own switch does, so nothing it provides is answered from it; true when it was done. */
@@ -51,6 +54,14 @@ declare global {
   var __orivonDevIntegrations: DevIntegrationsHook | undefined
 }
 
+function setGrantItem (service: IntegrationsService, id: string, item: IntegrationGrantItem): boolean {
+  const principal = service.entries().find((entry) => entry.id === id)?.principal
+  const record = principal === undefined ? undefined : service.grants.get(principal)
+  if (record === undefined) return false
+  service.grants.put({ ...record, grants: [...record.grants.filter((each) => each.id !== item.id), item] })
+  return true
+}
+
 export function devIntegrationsHook (service: IntegrationsService): DevIntegrationsHook {
   return {
     seedBuiltIns: (builtIns) => { service.seedBuiltIns(builtIns) },
@@ -59,6 +70,7 @@ export function devIntegrationsHook (service: IntegrationsService): DevIntegrati
     switchOff: (id, key) => service.change((entries) => setState(entries, { id, key }, 'off')).ok,
     switchOn: (id, key) => service.change((entries) => setState(entries, { id, key }, 'on')).ok,
     install: (row) => service.install(row).ok,
+    setGrantItem: (id, item) => setGrantItem(service, id, item),
     turnOff: (reasons) => {
       turnedOff.clear()
       for (const [id, reason] of Object.entries(reasons)) turnedOff.set(id, reason)

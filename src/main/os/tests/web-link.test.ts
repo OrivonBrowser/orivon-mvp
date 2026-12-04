@@ -1,11 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { canonicalCid } from '../../../protocols/ipfs/names.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
 import { webLinkDiffering, webLinkFor } from '../web-link.js'
 
 const V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
 const V1 = 'bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34'
 const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const PEER = '12D3KooWRBy97UB99e3J6hiPesre1MZeuNQvfan4gBziswrRJsNK'
+
+// The gateways in force for these tests: two for `.eth`, the first preferred, and one for a namespace an installed resolver serves.
+beforeEach(() => { GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }, { host: 'names.example', namespace: '.test' }]) })
+afterEach(() => { GATEWAY_TABLE.set([]) })
 
 describe('a name shown with no scheme', () => {
   it('opens through eth.limo when it is a .eth name, as the https address it opens does', () => {
@@ -20,6 +25,28 @@ describe('a name shown with no scheme', () => {
     expect(webLinkFor('localhost')).toBeUndefined()
     expect(webLinkFor('vitalik.eth:8443/x')).toBeUndefined()
     expect(webLinkFor('some words.eth')).toBeUndefined()
+  })
+})
+
+describe('a name of a namespace with a gateway in force', () => {
+  it('opens through the first gateway listed for the namespace, whichever way it is shown', () => {
+    expect(webLinkFor('https://alice.test/a?b=1#c')).toBe('https://alice.names.example/a?b=1#c')
+    expect(webLinkFor('ipfs://shop.alice.test/x')).toBe('https://shop.alice.names.example/x')
+    expect(webLinkFor('alice.test/x')).toBe('https://alice.names.example/x')
+  })
+
+  it('has no link while no gateway is in force for its namespace, and an ordinary address stays as it is', () => {
+    GATEWAY_TABLE.set([{ host: 'names.example', namespace: '.test' }])
+    expect(webLinkFor('https://vitalik.eth/')).toBeUndefined()
+    expect(webLinkFor('ipfs://vitalik.eth/')).toBeUndefined()
+    expect(webLinkFor('vitalik.eth')).toBeUndefined()
+    expect(webLinkFor('https://example.com/')).toBe('https://example.com/')
+    GATEWAY_TABLE.set([])
+    expect(webLinkFor('https://alice.test/')).toBe('https://alice.test/')
+  })
+
+  it('writes the link with the gateways it is handed, for a caller that asks for another set', () => {
+    expect(webLinkFor('https://vitalik.eth/x', (namespace) => namespace === '.eth' ? { host: 'eth.link', namespace } : undefined)).toBe('https://vitalik.eth.link/x')
   })
 })
 

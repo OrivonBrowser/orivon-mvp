@@ -14,7 +14,7 @@
 // surface is disposable; this interface is not.
 //
 // Reading order for someone new: errors -> handles -> manifest -> embed ->
-// integrations -> account-descriptors -> integration-protocols -> integration-search -> capability-api -> app -> trust -> fetch -> mark ->
+// integrations -> account-descriptors -> integration-protocols -> name-gateways -> integration-search -> capability-api -> app -> trust -> fetch -> mark ->
 // standards -> pay -> integration-host -> devices. Those are the product surface; ./limits.ts, ./standards.ts, ./pay.ts, ./mark.ts,
 // ./integrations.ts and ./ipc.ts hold its runtime values, and this file re-exports all of them.
 
@@ -103,6 +103,8 @@ export type {
 } from './account-descriptors.js'
 
 export type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
+
+export type { NameGateway } from './name-gateways.js'
 
 export type { SearchIntegration } from './integration-search.js'
 export { SEARCH_KEYWORD_PATTERN } from './integration-search.js'

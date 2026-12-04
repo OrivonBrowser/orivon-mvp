@@ -3,7 +3,7 @@ import type { WebContents } from 'electron'
 import { loadTarget } from '../browsing/load-target.js'
 import { isNavigationHeld } from './navigation-hold.js'
 
-/** What opens a link to an ENS gateway address as the `.eth` name it stands for (../eth-gateway/eth-gateway-redirect.ts). */
+/** What opens a link to a gateway address as the name it stands for (../name-gateways/gateway-redirect.ts). */
 export interface GatewayLinks {
   /** The address to open instead, or undefined to leave the link alone. */
   readonly target: (url: string) => string | undefined

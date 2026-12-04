@@ -13,7 +13,7 @@ It also decides what a cold start opens and makes the offer that follows a crash
 
 **What it depends on.** `electron` (`session-hook.ts`, `startup-overlays.ts`, and `WebContents` in `tab-snapshot.ts`);
 [`../shell/`](../shell/) (tabs, windows and hooks; `tab-lifecycle.ts`; `open-from-browser.ts`, which opens the command
-line's addresses); [`../eth-gateway/eth-gateway-rule.ts`](../eth-gateway/eth-gateway-rule.ts) (the rule that maps a saved
+line's addresses); [`../name-gateways/gateway-rule.ts`](../name-gateways/gateway-rule.ts) (the rule that maps a saved
 gateway address); [`../startup/web-ready.ts`](../startup/web-ready.ts) (`reopen.ts` and `restore-overlay.ts` wait for web
 pages to be let in; `../startup/` imports nothing from here); [`../storage/`](../storage/) (the debounced write);
 [`../browsing/omnibox.ts`](../browsing/omnibox.ts) (the one rule for which addresses a tab may open);

@@ -360,6 +360,7 @@ export type {
   AccountIntegration
 } from './account-descriptors.js'
 export type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
+export type { NameGateway } from './name-gateways.js'
 export type { SearchIntegration } from './integration-search.js'
 export { SEARCH_KEYWORD_PATTERN } from './integration-search.js'
 export type {
@@ -536,6 +537,7 @@ export interface SearchIntegration extends IntegrationBase {
 == integrations.ts
 import type { AccountIntegration } from './account-descriptors.js'
 import type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
+import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
 import type { StandardCode } from './standards.js'
@@ -667,6 +669,7 @@ export interface NameResolutionIntegration extends IntegrationBase {
   readonly namespaces: readonly string[]
   readonly codes?: readonly StandardCode[]
   readonly contracts?: readonly NameCallContract[]
+  readonly gateways?: readonly NameGateway[]
 }
 export interface DataGatheringIntegration extends IntegrationBase {
   readonly type: 'data-gathering'
@@ -1033,6 +1036,11 @@ export const MARK_LIMITS = {
   idChars: 24,
   perDocument: 64
 } as const
+== name-gateways.ts
+export interface NameGateway {
+  readonly host: string
+  readonly namespace: string
+}
 == net-options.ts
 import type { BindScope } from './capability-api.js'
 export interface ConnectOptions {

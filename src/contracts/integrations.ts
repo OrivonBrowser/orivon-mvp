@@ -13,6 +13,7 @@
 
 import type { AccountIntegration } from './account-descriptors.js'
 import type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
+import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
 import type { StandardCode } from './standards.js'
@@ -368,6 +369,8 @@ export interface NameResolutionIntegration extends IntegrationBase {
    * as it is with no declaration. The browser draws names inside the integration's namespace only, from ASCII labels.
    */
   readonly contracts?: readonly NameCallContract[]
+  /** The web hosts that serve its names, at most 4: an address under one opens as the name while the person has accepted that (`NameGateway`). */
+  readonly gateways?: readonly NameGateway[]
 }
 
 /** The bytes of the record types it lists, such as `arw`. */

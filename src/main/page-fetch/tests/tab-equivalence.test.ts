@@ -6,10 +6,13 @@ import { loadTarget } from '../../browsing/load-target.js'
 import { typedAddress } from '../../browsing/typed-address.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
-import { gatewayRedirectFor } from '../../eth-gateway/eth-gateway-rule.js'
+import { gatewayRedirectFor } from '../../name-gateways/gateway-rule.js'
 import { partitionChanged, partitionForTab } from '../../shell/tab-partition.js'
 import { planFetch, planHop } from '../plan.js'
 import type { PlanDeps } from '../plan.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 // THE GUARD OF THE RULE THAT `orivon.fetch` DECIDES NOTHING A TAB DECIDES DIFFERENTLY. Each input is run through the tab's own handlers (the address bar's `navigateTab` for typed text, the
 // served-address handler and the pre-commit redirect check for a link or a redirect), with the tab's own records and a tunnel choice, and through `planFetch` and `planHop` with the real
