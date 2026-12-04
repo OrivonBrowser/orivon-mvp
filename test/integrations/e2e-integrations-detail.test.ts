@@ -13,6 +13,7 @@ import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
 import type { NewBuiltIn } from '../../src/integrations/registry-edit.js'
+import { BITCOIN_DECLARATION_ID, NODES_ORIGIN } from '../../src/packages/nodes/integration/declaration.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { ALL_BUILT_INS, CODE, SITE, builtIn, describeBuiltIns, entryPath, installedRow, openIntegrations, seedGrant, seedInstalled, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -347,12 +348,14 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
-it('reads the built-in Bitcoin node\'s page as an installed node\'s: its rating is the Web3 Score\'s, not rated until it judges it', async () => {
+it('reads the page of the Bitcoin node the browser ships as an installed node\'s: its rating is the Web3 Score\'s, not rated until it judges it', async () => {
   const { app, chrome } = await launch()
   try {
-    const page = await openEntry(app, chrome, 'builtin:esplora')
+    const page = await openEntry(app, chrome, `${NODES_ORIGIN}#${BITCOIN_DECLARATION_ID}`)
     expect(await page.locator('h2.type-title').textContent()).toBe('mempool.space (Bitcoin)')
     expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration not rated')
+    // An added row like any other: the person may remove it.
+    expect(await texts(page, '.entry-actions .btn')).toEqual(['Remove'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

@@ -1,6 +1,6 @@
 // What a page gets from BTC_NET_0_1 through orivon.use, from a real page in the real shell, against two Esplora fixtures standing in for
 // mempool.space and blockstream.info: the read profile answers the reads of the module in the shapes it declares from the first
-// explorer and the second answers when the first is down, the question names the built-in node as a hidden page of its own origin, rated as any installed node is (not rated until the Web3 Score judges it), and a broadcast
+// explorer and the second answers when the first is down, the question names the node as a hidden page of its own origin, rated as any installed node is (not rated until the Web3 Score judges it), and a broadcast
 // is sent to the first explorer once and to no other, whatever the first answers.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-btc-net.test.ts
@@ -18,7 +18,8 @@ const READONLY = 'BTC_NET_0_1_READONLY'
 const FULL = 'BTC_NET_0_1'
 /** What the read group offers. */
 const READS = ['addressActivity', 'estimateFees', 'getAddressHistory', 'getBlockHeight', 'getOutspend', 'getTransaction', 'getUTXOs']
-const SIGNED = new Uint8Array([2, 0, 0, 0, 1, 0xff])
+/** One input, one output, no witness: well formed, which is all the Bitcoin page asks of a transaction before it posts it to an explorer. */
+const SIGNED = Uint8Array.from(('01000000' + '01' + '11'.repeat(32) + '00000000' + '00' + 'ffffffff' + '01' + '1027000000000000' + '00' + '00000000').match(/../g) as string[], (pair) => Number.parseInt(pair, 16))
 const UNKNOWN_TX = 'e'.repeat(64)
 
 let app: ElectronApplication
@@ -46,7 +47,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the reads of the module from the built-in Bitcoin node and holds no way to send, and the question names the node and how it is rated', async () => {
+it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the reads of the module from the Bitcoin node the browser ships and holds no way to send, and the question names the node and how it is rated', async () => {
   const opened = await openSite(app, chrome, 'btc-readonly')
   servers.push(opened.site)
   const { site, view } = opened
@@ -57,7 +58,7 @@ it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the r
   await panel.waitForSelector('.q:not(.arming)')
   const rows = await readRows(panel)
   expect(rows.map((row) => row.tag)).toEqual([READONLY])
-  expect(rows[0]?.detail).toContain('Answered by mempool.space (Bitcoin) (a hidden page of nodes.orivon.invalid) · Integration not rated')
+  expect(rows[0]?.detail).toContain('Answered by mempool.space (Bitcoin) (a hidden page of nodes.orivon.eth) · Integration not rated')
   await answerQuestion(app, 'Allow on this site')
   const outcome = await asked.outcome
   expect(outcome).toMatchObject({ handles: [{ code: READONLY }] })
@@ -135,6 +136,10 @@ it('[app:btc-net-0-1-broadcast-sends-once] a granted broadcast posts the signed 
   const down = await runCode(site, view, FULL, [{ fn: 'broadcastTransaction', args: [bytesOf(SIGNED)] }])
   expect(down.steps).toEqual([{ ok: false, code: 'timeout' }])
   first.down = false
+
+  // Bytes that are no transaction are refused by the page itself, and no explorer is asked.
+  const malformed = await runCode(site, view, FULL, [{ fn: 'broadcastTransaction', args: [bytesOf(new Uint8Array([2, 0, 0, 0, 1, 0xff]))] }])
+  expect(malformed.steps).toEqual([{ ok: false, code: 'invalid' }])
 
   expect(first.requests.filter((request) => request.method === 'POST')).toHaveLength(3)
   expect(second.requests.filter((request) => request.method === 'POST')).toEqual([])

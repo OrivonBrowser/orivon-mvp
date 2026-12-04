@@ -1,16 +1,22 @@
 // test:changed reads src/main/integrations/ src/packages/
 import { describe, expect, it } from 'vitest'
-import { BITCOIN_DECLARATION, BITCOIN_ROW_ID, ETHEREUM_CODE, NODES_ORIGIN, PRICES_DECLARATION, PRICES_ROW_ID } from '../../../packages/nodes/integration/declaration.js'
+import { BITCOIN_DECLARATION, ETHEREUM_CODE, NODES_ORIGIN, PRICES_DECLARATION } from '../../../packages/nodes/integration/declaration.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { standardsWith } from '../../integrations/tests/plan-support.js'
-import { NODES_SHIPPED } from '../../../packages/nodes/main/host-spec.js'
+import type { ShippedIntegration } from '../shipped.js'
 import { seedShippedGrant, seedShippedGrants } from '../grants.js'
 import type { ShippedGrantDeps } from '../grants.js'
 
 const standards = standardsWith()
-const [BITCOIN, PRICES] = NODES_SHIPPED as readonly [(typeof NODES_SHIPPED)[number], (typeof NODES_SHIPPED)[number]]
+/** Two shipped integrations of one origin, one that declares servers and uses no code and one that declares none and uses a code: the declarations of the nodes package stand in for what a package ships. */
+const shipped = (declaration: ShippedIntegration['declaration'], rowId: string): ShippedIntegration =>
+  ({ name: `fixture-${declaration.id}`, rowId, origin: NODES_ORIGIN, declaration, principal: integrationPrincipal(NODES_ORIGIN, declaration.id) as Principal, spec: () => null })
+const BITCOIN = shipped(BITCOIN_DECLARATION, 'builtin:fixture-bitcoin')
+const PRICES = shipped(PRICES_DECLARATION, 'builtin:fixture-prices')
+const SHIPPED = [BITCOIN, PRICES]
 const SERVERS = (BITCOIN_DECLARATION.net ?? []).map((need) => `net:${need.server}`)
 
 function setup (over: { readonly put?: (record: IntegrationGrant) => void, readonly standards?: ShippedGrantDeps['standards'] } = {}) {
@@ -97,10 +103,10 @@ describe('what a shipped integration that declares no server and uses a code hol
 describe('the grant of every shipped integration of a list', () => {
   it('is seeded for each, with the grant ledger told once for each principal', () => {
     const { deps, held, granted } = setup()
-    expect(seedShippedGrants(NODES_SHIPPED, deps)).toEqual(['seeded', 'seeded'])
+    expect(seedShippedGrants(SHIPPED, deps)).toEqual(['seeded', 'seeded'])
     expect([...held.keys()].sort()).toEqual([BITCOIN.principal, PRICES.principal].sort())
     expect(granted.map((each) => each.principal).sort()).toEqual([BITCOIN.principal, PRICES.principal].sort())
-    expect(seedShippedGrants(NODES_SHIPPED, deps)).toEqual(['held', 'held'])
+    expect(seedShippedGrants(SHIPPED, deps)).toEqual(['held', 'held'])
   })
 
   it('leaves nothing half-written when the record cannot be kept', () => {
@@ -109,9 +115,5 @@ describe('the grant of every shipped integration of a list', () => {
     expect(granted).toHaveLength(1)
     expect(forgotten).toEqual([BITCOIN.principal])
     expect(logged.join('\n')).toContain('disk full')
-  })
-
-  it('names the rows the two shipped nodes are described as', () => {
-    expect([BITCOIN.rowId, PRICES.rowId]).toEqual([BITCOIN_ROW_ID, PRICES_ROW_ID])
   })
 })

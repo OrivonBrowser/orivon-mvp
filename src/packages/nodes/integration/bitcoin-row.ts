@@ -7,6 +7,7 @@ import type { IntegrationImplementation, OrivonIntegrationHost } from '../../../
 import { EsploraError, createEsploraClient } from './esplora/client.js'
 import type { EsploraCall, EsploraClient, EsploraFetch } from './esplora/client.js'
 import { ESPLORA_ENDPOINTS } from './esplora/endpoints.js'
+import { isSerializedTransaction } from './transaction.js'
 
 export interface BitcoinRowOptions {
   /** How a request leaves: the page's own `fetch`, which follows no redirect. */
@@ -57,7 +58,7 @@ export function createBitcoinRow (host: Pick<OrivonIntegrationHost, 'refusal'>, 
       return { spent: true, txid: found.txid, height: found.height, confirmations: found.height === null ? 0 : Math.max(1, tip - found.height + 1) }
     })()),
     broadcastTransaction: async (context, transaction) => await asked((async () => {
-      if (!(transaction instanceof Uint8Array) || transaction.byteLength === 0) throw new EsploraError('invalid', 'not a transaction')
+      if (!(transaction instanceof Uint8Array) || !isSerializedTransaction(transaction)) throw new EsploraError('invalid', 'not a transaction')
       return await client.broadcast(transaction, callOf(context))
     })())
   }

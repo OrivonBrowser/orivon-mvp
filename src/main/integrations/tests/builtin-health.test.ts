@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import type { NewBuiltIn, NewInstalled } from '../../../integrations/registry-edit.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import type { LocalNodeState } from '../../../protocols/local-node/protocol.js'
 import type { NymState } from '../../route/nym-status.js'
 import { createBuiltinHealth, nounFor } from '../builtin-health.js'
 import { usesFactsOf } from '../uses-facts.js'
 import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
-import { describeBuiltins } from '../builtins/index.js'
+import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
 import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
-import { BITCOIN_ROW_ID, PRICES_ROW_ID } from '../../../packages/nodes/main/index.js'
+import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../packages/nodes/integration/declaration.js'
 import { BOLTZ_NODE_ID } from '../../network-nodes/builtins.js'
 import { THORNODE_ROW_ID } from '../../../packages/thorchain/main/index.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
@@ -22,6 +23,19 @@ import { installed, nodeDeclaration, ORIGIN, OTHER_ORIGIN, resolverDeclaration, 
 import type { HostedCondition } from '../../../integrations/lifetime.js'
 import { BTC_CRYPTO_ID, MNEMONIC_ACCOUNT_ID } from '../../wallet/builtins.js'
 import type { AccountHealth } from '../../wallet/wallet-health.js'
+
+/** The rows of the Bitcoin node and the prices node as the first start leaves them: rows added from the site of the packet that carries them, one for each code. */
+const BITCOIN_ROW_ID = `${NODES_ORIGIN}#${BITCOIN_DECLARATION.id}`
+const PRICES_ROW_ID = `${NODES_ORIGIN}#${PRICES_DECLARATION.id}`
+const packetRows = (): NewInstalled[] => [
+  installed(BITCOIN_DECLARATION, 'BTC_NET_0_1', NODES_ORIGIN),
+  installed(PRICES_DECLARATION, 'ETH_PRICE_0_1', NODES_ORIGIN),
+  installed(PRICES_DECLARATION, 'BTC_PRICE_0_1', NODES_ORIGIN)
+]
+/** What a first start describes: the rows core describes and the rows the build's packets add. */
+const describeBuiltins = (env: Parameters<typeof describedBuiltins>[0]): Array<NewBuiltIn | NewInstalled> => [...describedBuiltins(env), ...packetRows()]
+/** A row the browser itself brought: one core describes, or one of its packets. A row a person added is not. */
+const browser = (entry: IntegrationEntry): boolean => entry.builtIn || entry.origin === NODES_ORIGIN
 
 interface World {
   settings: Partial<Record<HealthSettingKey, unknown>>
@@ -452,7 +466,7 @@ describe('whether a row can answer a use', () => {
 })
 
 describe('the health of an installed integration with a host', () => {
-  const entryOf = (w: World): IntegrationEntry => w.entries.find((entry) => !entry.builtIn) as IntegrationEntry
+  const entryOf = (w: World): IntegrationEntry => w.entries.find((entry) => !browser(entry)) as IntegrationEntry
   const withNode = (): World => {
     const w = world()
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed(nodeDeclaration('node', ['ETH_NET_0_1']), 'ETH_NET_0_1'))
@@ -521,7 +535,7 @@ describe('the health of an installed integration with a host', () => {
 
   it('names every missing function, and says when nothing else answers', () => {
     const w = world()
-    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(nodeDeclaration('node', ['BTC_NET_0_1']), 'BTC_NET_0_1')).map((entry) => entry.builtIn && entry.key === 'BTC_NET_0_1' ? { ...entry, state: 'off' as const } : entry)
+    w.entries = seeded(...describeBuiltins({ modules: [] }), installed(nodeDeclaration('node', ['BTC_NET_0_1']), 'BTC_NET_0_1')).map((entry) => browser(entry) && entry.key === 'BTC_NET_0_1' ? { ...entry, state: 'off' as const } : entry)
     const of = healthOver(w)
     w.lacks.set(entryOf(w).principal as string, [{ code: 'BTC_NET_0_1', missing: ['getOutspend', 'getRaw'] }])
     expect(of(entryOf(w).id)).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('the functions getOutspend, getRaw of BTC_NET_0_1') as string })
@@ -544,8 +558,8 @@ describe('the health of an installed integration with a host', () => {
   const lackingRows = (origins: readonly string[]): { w: World, rows: IntegrationEntry[] } => {
     const w = world()
     w.entries = seeded(...describeBuiltins({ modules: [] }), ...origins.map((origin) => installed(nodeDeclaration('node', ['BTC_NET_0_1']), 'BTC_NET_0_1', origin)))
-      .map((entry) => entry.builtIn && entry.key === 'BTC_NET_0_1' ? { ...entry, state: 'off' as const } : entry)
-    const rows = w.entries.filter((entry) => !entry.builtIn)
+      .map((entry) => browser(entry) && entry.key === 'BTC_NET_0_1' ? { ...entry, state: 'off' as const } : entry)
+    const rows = w.entries.filter((entry) => !browser(entry))
     for (const row of rows) w.lacks.set(row.principal as string, [{ code: 'BTC_NET_0_1', missing: ['getOutspend'] }])
     return { w, rows }
   }
@@ -562,7 +576,7 @@ describe('the health of an installed integration with a host', () => {
     const of = healthOver(w)
     expect(rows).toHaveLength(3)
     for (const row of rows) expect(of(row.id)).toMatchObject({ reason: expect.stringContaining('nothing else answers them') as string })
-    const builtin = w.entries.find((entry) => entry.builtIn && entry.key === 'BTC_NET_0_1') as IntegrationEntry
+    const builtin = w.entries.find((entry) => browser(entry) && entry.key === 'BTC_NET_0_1') as IntegrationEntry
     w.entries = w.entries.map((entry) => entry.id === builtin.id && entry.key === builtin.key ? { ...entry, state: 'on' as const } : entry)
     for (const row of rows) expect(of(row.id)).toMatchObject({ reason: expect.stringContaining(`${builtin.name} answers them instead`) as string })
   })
@@ -572,7 +586,7 @@ describe('the health of an installed integration with a host', () => {
     const declaration = nodeDeclaration('node', ['ETH_NET_0_1', 'BTC_NET_0_1'])
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed(declaration, 'ETH_NET_0_1'), installed(declaration, 'BTC_NET_0_1'))
     const of = healthOver(w)
-    const ethereum = w.entries.find((entry) => !entry.builtIn && entry.key === 'ETH_NET_0_1') as IntegrationEntry
+    const ethereum = w.entries.find((entry) => !browser(entry) && entry.key === 'ETH_NET_0_1') as IntegrationEntry
     w.lacks.set(ethereum.principal as string, [{ code: 'ETH_NET_0_1', missing: ['call'] }])
     expect(w.entries.filter((entry) => entry.id === ethereum.id)).toHaveLength(2)
     expect(of(ethereum.id, 'ETH_NET_0_1')).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('of ETH_NET_0_1') as string })
@@ -582,7 +596,7 @@ describe('the health of an installed integration with a host', () => {
   it('takes a lack of the code a row answers for a row keyed by something other than a code, such as a namespace', () => {
     const w = world()
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed(resolverDeclaration('res', ['eth']), 'eth'))
-    const row = w.entries.find((entry) => !entry.builtIn) as IntegrationEntry
+    const row = w.entries.find((entry) => !browser(entry)) as IntegrationEntry
     w.lacks.set(row.principal as string, [{ code: 'NAMES_0_1', missing: ['resolve'] }])
     expect(healthOver(w)(row.id)).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('it lacks the function resolve of NAMES_0_1') as string })
   })
@@ -592,10 +606,10 @@ describe('the health of an installed integration with a host', () => {
     const dual = nodeDeclaration('dual', ['ETH_NET_0_1', 'BTC_NET_0_1'])
     const user = { ...resolverDeclaration('user', ['eth']), uses: [{ code: 'ETH_NET_0_1' }] } as never
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed(dual, 'ETH_NET_0_1'), installed(dual, 'BTC_NET_0_1'), installed(user, 'eth', OTHER_ORIGIN))
-      .map((entry) => entry.builtIn && entry.key.startsWith('ETH_NET_0_1') ? { ...entry, state: 'off' as const } : entry)
+      .map((entry) => browser(entry) && entry.key.startsWith('ETH_NET_0_1') ? { ...entry, state: 'off' as const } : entry)
     const of = healthOver(w)
-    const ethereum = w.entries.find((entry) => !entry.builtIn && entry.key === 'ETH_NET_0_1') as IntegrationEntry
-    const dependent = w.entries.find((entry) => !entry.builtIn && entry.type === 'name-resolution') as IntegrationEntry
+    const ethereum = w.entries.find((entry) => !browser(entry) && entry.key === 'ETH_NET_0_1') as IntegrationEntry
+    const dependent = w.entries.find((entry) => !browser(entry) && entry.type === 'name-resolution') as IntegrationEntry
     expect(of(dependent.id)).toEqual({ status: 'working' })
     w.lacks.set(ethereum.principal as string, [{ code: 'ETH_NET_0_1', missing: ['getProof'] }])
     expect(of(ethereum.id, 'ETH_NET_0_1')).toMatchObject({ status: 'needs-setup', reason: expect.stringContaining('nothing else answers them') as string })
@@ -611,7 +625,7 @@ describe('the health of an installed integration with a host', () => {
 })
 
 describe('the health of an installed Account whose saved keys cannot be trusted', () => {
-  const rowOf = (w: World): IntegrationEntry => w.entries.find((entry) => !entry.builtIn) as IntegrationEntry
+  const rowOf = (w: World): IntegrationEntry => w.entries.find((entry) => !browser(entry)) as IntegrationEntry
   const withAccount = (): World => {
     const w = world()
     w.entries = seeded(...describeBuiltins({ modules: [] }), installed({ type: 'account', id: 'acct', name: 'Savings', descriptors: [{ algorithm: { mode: 'hd-wallet', scheme: 'secp256k1-ecdsa', capabilities: ['sign'] }, key: { keyList: ['m/9\'/0\'/{*}'], held: 'here' }, context: { maxPayloadSize: 4096 } }] } as never, 'account'))

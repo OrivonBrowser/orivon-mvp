@@ -2,8 +2,8 @@
 
 **What lives here.** Orivon's built-in network nodes that are not a process of their own: a node that asks a public service in the
 main process. [`builtins.ts`](builtins.ts) is the list, `NETWORK_NODES`, one entry per node: its row of the registry, the provider
-that answers for the row, and Orivon's own integration level for it. A node adds one entry. The Bitcoin node, the prices node and the THORChain node are not here: they are
-integrations the browser ships, run in the integration host like an installed network node ([`../../packages/nodes/`](../../packages/nodes/), [`../../packages/thorchain/`](../../packages/thorchain/)).
+that answers for the row, and Orivon's own integration level for it. A node adds one entry. The Bitcoin node and the prices node are not here: they are
+rows added from a site's files at a profile's first start ([`../preinstalled/`](../preinstalled/)), and the THORChain node is an integration the browser ships ([`../../packages/thorchain/`](../../packages/thorchain/)); each runs in the integration host like an installed network node.
 [`boltz-node.ts`](boltz-node.ts) is the Lightning node (`Boltz (api.boltz.exchange)`, `BOLTZ_NET_0_1`, Integration L1) over
 [`../../payments/clients/boltz.ts`](../../payments/clients/boltz.ts); it answers the browser's own payments and no site. A swap it fails to
 make after the request may have reached Boltz is a `timeout`, never `unavailable`, so the router does not try another provider and make the swap twice.

@@ -50,7 +50,7 @@ describe('the PATH strip', () => {
   })
 
   it('writes a code in its own face and draws the mark of an integration as a tile, a glyph for a step with none', () => {
-    const snapshot: Snapshot = { rows: [row('a', 0, { icon: 'chainlink' })], groups: [GROUP], gaps: [] }
+    const snapshot: Snapshot = { rows: [row('a', 0, { icon: 'helios' })], groups: [GROUP], gaps: [] }
     const strip = pathStrip(pathOfGroup(snapshot, GROUP) as NonNullable<ReturnType<typeof pathOfGroup>>) as unknown as FakeNode
     expect(strip.querySelectorAll('.path-word').map((word) => word.className)).toEqual(['path-word mono', 'path-word', 'path-word'])
     expect(strip.querySelectorAll('.glyph')).toHaveLength(1)

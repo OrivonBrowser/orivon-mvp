@@ -12,6 +12,8 @@ const SECOND = 'https://second.test/api'
 const ADDRESS = 'bc1qesploraknownaddress000000000000000000'
 const TXID = 'a'.repeat(64)
 const NOW = 1_000_000
+/** A transaction in form: one input, one output, no witnesses. */
+const SIGNED = Uint8Array.from(('01000000' + '01' + '11'.repeat(32) + '00000000' + '00' + 'ffffffff' + '01' + '1027000000000000' + '00' + '00000000').match(/../g) as string[], (pair) => Number.parseInt(pair, 16))
 const registry = createStandardRegistry(OFFICIAL_MODULES)
 
 const text = (body: string, status = 200): { body: string, status: number } => ({ body, status })
@@ -125,13 +127,15 @@ describe('BTC_NET_0_1 over Esplora', () => {
     expect(await ended(call('getUTXOs', 'not an address'))).toBe('refused')
     expect(await ended(call('broadcastTransaction', new Uint8Array(0)))).toBe('refused')
     expect(await ended(call('broadcastTransaction', 'zz'))).toBe('refused')
+    expect(await ended(call('broadcastTransaction', new Uint8Array([0])))).toBe('refused')
+    expect(await ended(call('broadcastTransaction', SIGNED.subarray(0, SIGNED.length - 1)))).toBe('refused')
     expect(requests).toEqual([])
     expect(await ended(call('getBlockHeight'))).toBe('failed')
   })
 
   it('sends a broadcast once to the first server, and never to the second, whatever the first answers; only the explorer\'s refusal is a refusal', async () => {
     const sent = rig({ [`${FIRST}/tx`]: text(TXID) })
-    const raw = new Uint8Array([2, 0, 0, 0, 1, 0xff])
+    const raw = SIGNED
     expect(await sent.call('broadcastTransaction', raw)).toBe(TXID)
     expect(declared('broadcastTransaction', TXID)).toBe(true)
     expect(sent.requests.map(({ method, url }) => ({ method, url }))).toEqual([{ method: 'POST', url: `${FIRST}/tx` }])

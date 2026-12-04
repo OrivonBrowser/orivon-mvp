@@ -6,7 +6,7 @@ import { CACHE_MS, FAILED_MS, READ_WIDTH, createWalletBalances, mainIndexes } fr
 import type { BalanceDeps, BalanceQuery, BalanceSnapshot, CryptoCode, NodeRef } from '../balances.js'
 
 const LIGHT_CLIENT = 'builtin-ethereum'
-const ESPLORA = 'builtin-esplora'
+const BTC_NODE = 'builtin-btc-node'
 const THIRD = 'third-party-node'
 
 const addressOf = (code: CryptoCode, index: number): string => code === 'ETH_0_1' ? `0xeth${String(index)}` : `btc${String(index)}`
@@ -37,7 +37,7 @@ function harness (options: Options = {}): Harness {
   const proven: Harness['proven'] = []
   const derived: Array<[CryptoCode, number]> = []
   const eth = options.eth ?? [{ id: LIGHT_CLIENT, name: 'Orivon light client' }]
-  const btc = options.btc ?? [{ id: ESPLORA, name: 'mempool.space (Bitcoin)' }]
+  const btc = options.btc ?? [{ id: BTC_NODE, name: 'mempool.space (Bitcoin)' }]
   const deps: BalanceDeps = {
     // The light client alone answers a test network's code, as the one row that provides it does.
     nodesFor: (code) => code === 'ETH_NET_0_1' ? eth : code === 'BTC_NET_0_1' ? btc : eth.filter((node) => node.id === LIGHT_CLIENT),

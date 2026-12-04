@@ -153,7 +153,7 @@ describe('pageList', () => {
     ]
     const helios = builtIn('helios', 'network-node', 'ETH_NET_0_1_READONLY', { name: 'Helios', provides: ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1'] })
     const chainlink = builtIn('chainlink', 'network-node', 'ETH_PRICE_0_1', { name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }] })
-    const esplora = builtIn('esplora', 'network-node', 'BTC_NET_0_1', { name: 'Esplora', provides: ['BTC_NET_0_1'] })
+    const btcnode = builtIn('btcnode', 'network-node', 'BTC_NET_0_1', { name: 'Bitcoin node', provides: ['BTC_NET_0_1'] })
     const servedBy = (list: ReturnType<typeof pageList>, key: string): unknown => list.groups.find((group) => group.key === key)?.servedBy
 
     it('names the row stored under another key, for ETH_NET_0_1 and for BTC_PRICE_0_1, and keeps the module off the key it is stored under', () => {
@@ -166,8 +166,8 @@ describe('pageList', () => {
     })
 
     it('serves a read of a profile by a node of the module that states no profile, as the router does', () => {
-      const list = pageList(seeded(esplora), modules)
-      expect(list.groups.find((group) => group.key === 'BTC_NET_0_1_READONLY')).toMatchObject({ empty: false, servedBy: [{ id: 'builtin:esplora', key: 'BTC_NET_0_1' }] })
+      const list = pageList(seeded(btcnode), modules)
+      expect(list.groups.find((group) => group.key === 'BTC_NET_0_1_READONLY')).toMatchObject({ empty: false, servedBy: [{ id: 'builtin:btcnode', key: 'BTC_NET_0_1' }] })
       expect(servedBy(list, 'BTC_NET_0_1')).toEqual([])
     })
 
