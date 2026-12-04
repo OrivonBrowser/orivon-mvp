@@ -218,6 +218,11 @@
       "resolve": "resolve"
     }
   },
+  "NAMES_OWNER_0_1": {
+    "functions": {
+      "owner": "owner"
+    }
+  },
   "NAMES_PAY_0_1": {
     "functions": {
       "payTo": "pay-to"

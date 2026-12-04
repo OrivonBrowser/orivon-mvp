@@ -309,6 +309,15 @@ describe('nameResolutionRow of a resolver that says which account a name is paid
     }
   })
 
+  it('adds that it says which account controls a name, after the payment words when it lists both, at the risk of the type', () => {
+    const row = nameResolutionRow(['NAMES_0_1', 'NAMES_OWNER_0_1'])
+    expect(row.words).toBe('Looks up the records of names, and says which account controls a name')
+    expect(row.risk).toBe(integrationGrantRisk('name-resolution'))
+    expect(nameResolutionRow(['NAMES_0_1', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1']).words).toBe('Looks up the records of names, says which account a name is paid to, and says which account controls a name')
+    expect(nameResolutionRow(['NAMES_0_3', 'NAMES_OWNER_0_1', 'NAMES_PAY_0_1']).words).toBe('Looks up the records of names, can send a name to a server it chooses, says which account a name is paid to, and says which account controls a name')
+    expect(nameResolutionRow(['NAMES_0_1', 'NAMES_OWNER_0_1']).words).toMatch(/^[\x20-\x7e]+$/)
+  })
+
   it('leaves the words of a resolver that lists no payment code as they were', () => {
     expect(nameResolutionRow(['NAMES_0_3']).words).toBe(addresses)
     expect(nameResolutionRow(['NAMES_0_1', 'NAMES_0_2']).words).toBe(lookup)

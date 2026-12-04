@@ -76,6 +76,21 @@ interface progress {
   report: func(serving: u64, detail: string, fraction: option<f64>);
 }
 
+/// How a component says more of the answer to the call `serving`, beside the value it returns. Each function returns at once and never fails; the
+/// browser drops what it cannot use, and the component is never told whether it did. `serving` is the `id` of the call, as for `progress.report`.
+interface answer {
+  /// Says that the answer the call `serving` is giving is proven: the component checked it against a chain it follows, as a light client does, and did
+  /// not take it on a server's word. `block`, when given, is the block it was proven at. It is dropped for a call that has ended, for a call that
+  /// serves a function that streams its result, and, with the answer left unproven, for a block the browser cannot read as a block number. Calling it
+  /// again replaces the block, and no call takes the mark back. A caller that did not ask for proof is answered as it would be without any.
+  prove: func(serving: u64, block: option<u64>);
+
+  /// Says why the call `serving` is about to end `unavailable`, for the failure the component then returns: plain text that the browser passes to the
+  /// asker only when it is exactly one of the closed set of sentences the browser holds for failures a page can act on, and drops, leaving a bare
+  /// `unavailable`, when it is any other text. It changes nothing else: any failure the component returns still reads as `unavailable`.
+  unavailable: func(serving: u64, words: string);
+}
+
 /// What a component may also export to keep running between calls. The browser
 /// starts it once, only under the integration's Background execution grant, in a
 /// second instance that shares the host's files with the instance serving
@@ -91,6 +106,7 @@ interface background {
 world integration {
   import uses;
   import progress;
+  import answer;
   export provider;
 }
 

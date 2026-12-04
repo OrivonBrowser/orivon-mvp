@@ -155,5 +155,5 @@ export function fakeEthereum (options: FakeEthereumOptions = {}): FakeEthereum {
 /** The context a call is handed, over a fake Ethereum, with the lines it says and a signal the test can end. */
 export function contextOver (ethereum: Pick<FakeEthereum, 'use'>, signal: AbortSignal = new AbortController().signal): IntegrationCallContext & { readonly lines: string[] } {
   const lines: string[] = []
-  return { depth: 1, deadlineAt: Date.now() + 30_000, signal, use: ethereum.use, progress: (detail) => { lines.push(detail) }, lines }
+  return { depth: 1, deadlineAt: Date.now() + 30_000, signal, use: ethereum.use, progress: (detail) => { lines.push(detail) }, prove: () => {}, lines }
 }

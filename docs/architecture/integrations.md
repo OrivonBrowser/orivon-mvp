@@ -83,7 +83,7 @@ lower-case hexadecimal digits.
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?`, `net?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`), `net?` | `page` |
-| `name-resolution` | The records of a namespace such as `.sol`, and the account a name is paid to | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`, `NAMES_PAY_0_1`; `NAMES_0_1` when left out, and `NAMES_PAY_0_1` only beside one of the other three), `contracts?` (section Name resolution) | `page` |
+| `name-resolution` | The records of a namespace such as `.sol`, the account a name is paid to and the account that controls it | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`, `NAMES_PAY_0_1`, `NAMES_OWNER_0_1`; `NAMES_0_1` when left out, and `NAMES_PAY_0_1` and `NAMES_OWNER_0_1` only beside one of the first three), `contracts?` (section Name resolution) | `page` |
 | `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?`, `net?` | `page`; `data` when only `endpoint` is given |
 | `web3-score` | Judgements about sites | `address`, `outputs?` | `data` |
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
@@ -814,6 +814,12 @@ is named and the answer is not proven. Its row is the first resolver of `.eth`, 
 is asked only when the person switches ENS off. A lookup that serves an AI agent or a protocol integration follows no offchain gateway, as `resolve` does, and a name answered off the chain is `unavailable`
 in the words that say so; a record that is no account of the coin is `unavailable` in its own words, never `null`, which would claim the name holds none. `orivon://report` counts how each lookup ended with the
 lookups of records (answered, refused for being offchain, failed), never by the name or the account.
+
+**The account that controls a name.** The names standard `NAMES_OWNER_0_1` (`src/standards/official/names-owner-0-1.json`) holds one function, `owner(name)`, which answers the account that
+controls the name, written as its namespace writes an account and in lower case, or `null` when the name has none, with the provenance of `resolve`. It is a code of its own for the reasons
+`NAMES_PAY_0_1` is, and a resolver lists it in `codes` beside a code that looks names up; the manifest refuses it alone. Any caller may use it, a site included, at the risk of `resolve`
+(2, *provisional*: the first read of an owner that a page puts to use settles it). A resolver that lists it says so at install ("says which account controls a name"), at the risk of the type, and its reach is `sends`.
+Nothing is routed to the code yet: the browser reads who publishes a site that offers an integration through the verifier host's own owner read, and the module and the manifest's reading of `codes` are what exist.
 
 **Contracts of a name system.** A resolver may declare `contracts`, up to four contracts of its name system on an Ethereum chain the browser
 runs a node for. Each carries its address, the Keccak-256 hash of its code (behind an ERC-1967 proxy, also the implementation and the hash of

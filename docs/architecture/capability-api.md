@@ -624,6 +624,9 @@ if (net) {
 - `UseOptions.groups` narrows the request to named groups of a code's functions (for example only the read
   group). Omitted, the call asks for every group the code defines. The list applies to every code in the
   call; a name a code does not define is ignored for that code.
+- `UseOptions.proof` (`'with'` or `'only'`) asks for the proof of an answer, and is honoured only for an integration's own
+  `use` (integration-hosting.md, section The page-hosted API): a site's `orivon.use` ignores it and resolves as if it were
+  left out, so no page learns whether the person runs a light client.
 - The browser asks the person once for every code in the call, then resolves every entry. An entry is `null`
   when the person granted no group of that code, or when nothing provides it. **The page learns that only
   after the answer**: the question is drawn for every well-formed code the site has not been answered about,
@@ -951,11 +954,12 @@ and that page, and no other document, has `window.orivonIntegration` (`OrivonInt
 - `use` is `orivon.use` on the integration's own grants (the codes in its declaration's `uses`).
 - `condition(id, words?)` says, in the integration's own words, that something it depends on has gone wrong or is well again; it never throws and changes only what the person reads.
 - `refusal(reason)` makes the error a function throws to decline a call on purpose: the asker reads `'invalid'` and the router's walk ends.
+- `unavailable(words)` makes the error a function throws to fail in the browser's own words: a page that asked reads `words` when they are one of a closed set the browser passes on, and a bare `'unavailable'` otherwise.
 - `net` (`connect`, `connectSecure`, `lookup`) exists only on a type that reaches the network.
 - `provideTunnel(open)` exists only on a `tunnel` integration.
 
 A function the integration provides is handed a context with the depth of the chain, its deadline (`Infinity` when its function declares none: never pass it to a timer), a
-signal and a `use` bound to the call it serves, and the arguments the standard defines; never the site, never the request it serves.
+signal, a `use` bound to the call it serves, a `progress` and a `prove(block?)` that says the answer it is giving is proven, and the arguments the standard defines; never the site, never the request it serves.
 A function the standard declares as streaming returns an async iterable (an async generator is one): each value it yields is an
 item and the value it returns is the final value, and it is read one item at a time as the asker reads; the signal fires and the
 iterable is given back when the stream is cancelled. A handle of the integration's own `use` (the surface's, or the context's)
