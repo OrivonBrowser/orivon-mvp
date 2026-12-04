@@ -57,7 +57,7 @@ interface Routes {
   readonly kinds?: Readonly<Record<string, string>>
 }
 
-function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean } = {}) {
+function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes, listens?: boolean, authorized?: true } = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
   service.install(installed(options.listens === true ? withListen(withNet(nodeDeclaration('mine', [READ]))) : withNet(nodeDeclaration('mine', [READ])), READ))
@@ -72,7 +72,7 @@ function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes,
   const levels: string[] = []
   const ctx = {
     integrations: service,
-    broker: { use: { handleForPrincipal: () => null, authorizePrincipal: () => { throw new Error('not reached') }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
+    broker: { use: { handleForPrincipal: () => null, authorizePrincipal: (caller: Principal, code: string, fn: string) => { if (options.authorized !== true) throw new Error('not reached'); return { caller, code, fn, deadlineAt: Infinity, stillGranted: () => true, signal: new AbortController().signal, release: () => {} } }, checkResult: () => true, standardOff: () => false, requireStandardOn: () => {} } },
     ...(options.routes === undefined ? {} : {
       routes: {
         hub: {
@@ -290,6 +290,50 @@ describe('a call the tunnel of its party cannot carry', () => {
     routeAsked = made.startedRoutes.at(-1)
     return { reached: sent.length > 0, outcome: await outcome }
   }
+
+  it('answers what an instance asks on its own behalf on the instance\'s route: the provider of the code it reads through is its instance on that tunnel, never its own host, which may be direct', async () => {
+    const made = setup({ routes: {}, authorized: true, ownerOfPort: integrationPrincipal(ORIGIN, 'mine') ?? '' })
+    const resolver = { ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as const
+    expect(made.service.install(installed(resolver, '.sol')).ok).toBe(true)
+    const nodeEntry = made.row('mine')
+    const resolverEntry = made.row('res')
+    const nodeProvider = nodeEntry === undefined ? undefined : made.hosted.providerFor(nodeEntry)
+    if (nodeProvider === undefined || resolverEntry === undefined) throw new Error('no provider')
+    made.standards.providers.add(nodeProvider)
+    made.observers[0]?.(nodeProvider.id, made.doc.adapter)
+    made.doc.deliver({ type: 'ready', provides: [READ] })
+    // The resolver's host is an instance on a SOCKS5 route: the pool tells the hub so when it forks it.
+    const instance = document()
+    made.observers[0]?.(integrationPrincipal(ORIGIN, 'res') ?? '', instance.adapter, 'socks5')
+    instance.deliver({ type: 'ready', provides: [] })
+    instance.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [] })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const sent = made.doc.sent.filter((message) => (message as { type?: string }).type === 'call')
+    expect(sent).toHaveLength(1)
+    expect(made.startedRoutes).toEqual(['socks5'])
+    made.doc.deliver({ type: 'reply', id: (sent[0] as { id: number }).id, ok: true, value: 1 })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(instance.sent.filter((message) => (message as { type?: string }).type === 'answer')).toEqual([{ type: 'answer', id: 5, ok: true, value: 1 }])
+  })
+
+  it('answers what the own host asks on its own behalf by the own host: no route is put on it', async () => {
+    const made = setup({ routes: {}, authorized: true, ownerOfPort: integrationPrincipal(ORIGIN, 'mine') ?? '' })
+    const resolver = { ...resolverDeclaration('res', ['.sol']), uses: [{ code: 'ETH_NET_0_1', why: 'reads the chain' }] } as const
+    expect(made.service.install(installed(resolver, '.sol')).ok).toBe(true)
+    const nodeEntry = made.row('mine')
+    const nodeProvider = nodeEntry === undefined ? undefined : made.hosted.providerFor(nodeEntry)
+    if (nodeProvider === undefined) throw new Error('no provider')
+    made.standards.providers.add(nodeProvider)
+    made.observers[0]?.(nodeProvider.id, made.doc.adapter)
+    made.doc.deliver({ type: 'ready', provides: [READ] })
+    const own = document()
+    made.observers[0]?.(integrationPrincipal(ORIGIN, 'res') ?? '', own.adapter)
+    own.deliver({ type: 'ready', provides: [] })
+    own.deliver({ type: 'call-code', id: 5, code: 'ETH_NET_0_1', fn: 'chainId', args: [] })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(made.doc.sent.filter((message) => (message as { type?: string }).type === 'call')).toHaveLength(1)
+    expect(made.startedRoutes).toEqual([undefined])
+  })
 
   it('is refused for a node that declares a port to listen on, "the node has one route": no instance is made, the node is not asked, and the router walks on', async () => {
     const routes: Routes = { profiles: { [SHOP]: 'nym' } }

@@ -50,8 +50,8 @@ export interface ChannelHubDeps {
 }
 
 export interface ChannelHub {
-  /** Gives the host the pool just forked for `principal` its channel; returns the adapter. */
-  attach: (principal: Principal, adapter: HostProcessAdapter) => HostProcessAdapter
+  /** Gives the host the pool just forked for `principal` its channel, knowing the `route` it is an instance on (none for the own host); returns the adapter. */
+  attach: (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind) => HostProcessAdapter
   /** The channel of the host of `principal` (its instance on `route`, when one is given), starting the host when none runs. Rejects `unavailable` when it cannot be reached. */
   channelFor: (principal: Principal, route?: TunnelKind) => Promise<IntegrationChannel>
   /**
@@ -80,7 +80,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
   const channels = new WeakMap<HostProcessAdapter, IntegrationChannel>()
   const expected = new Map<Principal, Expected>()
 
-  function attach (principal: Principal, adapter: HostProcessAdapter): HostProcessAdapter {
+  function attach (principal: Principal, adapter: HostProcessAdapter, route?: TunnelKind): HostProcessAdapter {
     const broker = deps.broker()
     const router = deps.router()
     const awaited = expected.get(principal)
@@ -101,6 +101,8 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       : { ...door, declare: async (steps, declaresUse, signal) => { mustBeOn(); await door.declare(steps, declaresUse, signal) }, mode: () => { mustBeOn(); return door.mode() } }
     const channel = createChannel({
       principal,
+      // The pool says which route the host it forked is on: the channel of an instance puts that route on every call the instance makes for itself.
+      ...(route === undefined ? {} : { route }),
       send: (message) => { adapter.postMessage(message) },
       router,
       doors: {
