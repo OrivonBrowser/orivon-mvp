@@ -3,8 +3,9 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import { assemblePacket, packetContent } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { PREINSTALLED_PACKETS } from '../../../../main/preinstalled/packets.js'
 import type { PacketListing } from '../../../../main/shipped-bundle/packet.js'
 import type { PinnedFile } from '../../../../protocols/local-node/protocol.js'
@@ -34,6 +35,12 @@ function pinned (names: readonly string[]): { directory: string, pins: PinnedFil
 describe('the IPFS package as a packet', () => {
   it('is not listed yet: the build pre-installs none of it', () => {
     expect(PREINSTALLED_PACKETS.map((each) => each.name)).not.toContain('ipfs')
+  })
+
+  it('is a module the build bundles for the browser and runs with no require: its scripts and manifest read without the node\'s files', async () => {
+    const content = await packetContent(fileURLToPath(new URL('../../../../..', import.meta.url)), 'src/packages', 'ipfs')
+    expect(Object.keys(content.scripts).sort()).toEqual([NODE_SCRIPT_PATH, STORAGE_WORKER_PATH].sort())
+    expect(JSON.parse(content.manifest(['node.js'])).id).toBe(IPFS_APP_ID)
   })
 
   it('declares one network node that holds the API port on loopback, the peers it reaches and a secret, and needs no tab', () => {

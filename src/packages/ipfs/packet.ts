@@ -1,9 +1,7 @@
 // The IPFS package as a packet: the files of the site it is pre-installed from. The page, its script and the Worker that holds its files are bundled from their
 // sources by the build; the node's own files (jco's output) are read from where `scripts/build/fetch-local-nodes.mjs` put them, each checked against the pin, so
-// the bundle's hash covers the exact bytes the page then checks again.
-import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+// the bundle's hash covers the exact bytes the page then checks again. The build bundles this file for the browser's module rules and runs it with no `require`, so it
+// takes Node's modules from `process.getBuiltinModule`, when it reads files, and imports none.
 import type { PacketContent } from '../../main/shipped-bundle/packet.js'
 import type { PinnedFile } from '../../protocols/local-node/protocol.js'
 import { NODE_ENTRY, NODE_SCRIPT_PATH, STORAGE_WORKER_PATH, ipfsManifest } from './node/declaration.js'
@@ -12,11 +10,14 @@ import { NODE_PINS } from './node/pins.js'
 
 /** Where the node's files are: the folder `ORIVON_IPFS_NODE_DIR` names, else the build's own. */
 export function nodeFilesDirectory (env: NodeJS.ProcessEnv = process.env): string {
-  return env['ORIVON_IPFS_NODE_DIR'] ?? resolve(process.cwd(), 'resources', 'ipfs-node')
+  return env['ORIVON_IPFS_NODE_DIR'] ?? process.getBuiltinModule('node:path').resolve(process.cwd(), 'resources', 'ipfs-node')
 }
 
 /** The node's files, by canonical path, each read from `directory` and checked against its pin. Throws naming the first file that is missing or is not the pinned one. */
 export function nodeFiles (directory: string, pins: readonly PinnedFile[]): Record<string, Uint8Array> {
+  const { createHash } = process.getBuiltinModule('node:crypto')
+  const { readFileSync } = process.getBuiltinModule('node:fs')
+  const { join } = process.getBuiltinModule('node:path')
   const files: Record<string, Uint8Array> = {}
   for (const pin of pins) {
     let bytes: Buffer
