@@ -8,6 +8,7 @@ import { NODE_API_PORT, STORAGE_WORKER_PATH } from './declaration.js'
 import { createNodeLifecycle } from './lifecycle.js'
 import { packedReader } from './packed.js'
 import { NODE_PINS } from './pins.js'
+import { KEY_SECRET_NAME, importOffered } from './import-offered.js'
 import { keySecretOf } from './secret.js'
 import { startPageNode } from './start.js'
 import { createPageFs } from './storage/page-fs.js'
@@ -30,7 +31,7 @@ const worker = new Worker(STORAGE_WORKER_PATH, { name: 'orivon-ipfs-storage' })
 const fs = createPageFs(remoteBackend(worker))
 const read = packedReader(NODE_PINS.files)
 const options = featureOptions(NODE_PINS.features)
-const cipher = { get: () => window.localStorage.getItem('key-secret'), set: (value: string) => { window.localStorage.setItem('key-secret', value) } }
+const cipher = { get: () => window.localStorage.getItem(KEY_SECRET_NAME), set: (value: string) => { window.localStorage.setItem(KEY_SECRET_NAME, value) } }
 
 /** What the node says of its start, as the words the person reads of it. */
 function said (message: FromNode): void {
@@ -48,5 +49,12 @@ const lifecycle = createNodeLifecycle({
   }
 })
 
-void lifecycle.hold()
+// An earlier node's files, when the browser lends them, are copied in before the node ever runs on this storage; whatever happens, the node then starts, and the
+// browser, which was told how the copy ended, is the one that says so on the report.
+void importOffered({
+  fetch: async (input, init) => await fetch(input, init),
+  fs,
+  keep: (name, value) => { window.localStorage.setItem(name, value) },
+  forget: (name) => { window.localStorage.removeItem(name) }
+}).then(() => undefined, () => undefined).then(() => lifecycle.hold())
 window.addEventListener('pagehide', () => { void lifecycle.close() })
