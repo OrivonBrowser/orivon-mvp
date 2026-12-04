@@ -8,7 +8,7 @@ import type { NodeSecret } from '../../../protocols/local-node/protocol.js'
 import type { PageStore } from '../integration/page-store.js'
 import { KEYS_DIR, KEYSTORE_FILE } from '../../../protocols/swarm-node/key-files.js'
 
-const KEYSTORE_PATH = `${KEYS_DIR}/${KEYSTORE_FILE}`
+export const KEYSTORE_PATH = `${KEYS_DIR}/${KEYSTORE_FILE}`
 /** The standard's own default for `pbkdf2`, which the node derives with when it opens the keystore. The password is 192 random bits, so the cost protects nothing more than it must. */
 const PBKDF2_ROUNDS = 262_144
 /** The most rounds a keystore may ask for and still be opened: a file that asks for more is not one this build wrote. */

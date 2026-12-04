@@ -21,9 +21,9 @@ export interface CipherStore {
 const PASSWORD = /^[0-9a-f]{16,}$/
 const PASSWORD_BYTES = 24
 
-const toHex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-const toBase64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes))
-const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
+export const toHex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+export const toBase64 = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes))
+export const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
 
 /**
  * The password for this start. Kept when the keyring seals it: the first start makes and seals one, later starts open it. A keyring that is not there, one that seals

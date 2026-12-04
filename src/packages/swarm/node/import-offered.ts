@@ -1,0 +1,182 @@
+// The page's half of the one-time move of an earlier Swarm node into this one's storage. The browser lends the page the earlier node's wallet files (its keystore, the stamp
+// counters of the batches the person bought, the cheque books) and the keystore's password, sealed for this page's principal (`orivonIntegration.secrets` opens it, nothing
+// else does), under the paths of `host-offer-wire.ts`. The page copies the files into the store the node runs on, keeps the sealed password where `secret.ts` reads it, opens the
+// keystore with that password, and only then tells the browser what it holds; the browser lets go of the earlier files after that word and not before. A copy that does not
+// finish leaves nothing behind. While the browser cannot make its offer yet, the node does not start: it would make a wallet of its own on the empty storage, and the earlier
+// one could then never be moved in. Plain TypeScript for a Chromium page.
+
+import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, importedOf } from '../../../integrations/host-offer-wire.js'
+import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
+import type { PageStore } from '../integration/page-store.js'
+import { KEYSTORE_PATH, openKey } from './keystore.js'
+import { fromBase64, toHex } from './secret.js'
+import type { SecretsApi } from './secret.js'
+
+/** The name of the sealed password among the offered texts, which is also the name `secret.ts`'s store reads it under. */
+export const KEY_SECRET_NAME = 'key-secret'
+/** Present in the store while a copy runs, so a copy a quit cut short is redone and a store the node wrote to is never written over. */
+export const IMPORTING_MARK = '.importing'
+/** The words the page's condition and the report give while the page waits for the browser. */
+export const WAITING_WORDS = 'waiting to carry the earlier node'
+
+/** The first wait between two looks at an offer the browser could not make yet, and the longest one: the wait doubles up to it, for as long as the page runs. */
+const FIRST_WAIT_MS = 1_000
+const LONGEST_WAIT_MS = 15_000
+
+export interface ImportDeps {
+  readonly fetch: (input: string, init?: { readonly method?: string, readonly body?: string }) => Promise<Pick<Response, 'ok' | 'status' | 'json' | 'arrayBuffer'>>
+  readonly store: PageStore
+  /** `orivonIntegration.secrets`: what opens the sealed password. Without it a key cannot be shown to open, and nothing is moved. */
+  readonly secrets: SecretsApi | undefined
+  readonly keep: (name: string, value: string) => void
+  readonly forget: (name: string) => void
+}
+
+/** `none`: nothing was offered. `imported`: the files and the password are here, the keystore opens, and the browser was told. `failed`: nothing was kept, and the browser was told. `waiting`: the browser cannot offer yet. */
+export type ImportOutcome = 'none' | 'imported' | 'failed' | 'waiting'
+
+/** The door's two answers that are not an offer. This is the one place its statuses are read: 404 is "nothing is lent", 503 is "something is lent that cannot be made yet". */
+const NOT_READY_STATUS = 503
+function doorSays (response: Pick<Response, 'ok' | 'status'> | undefined): 'none' | 'not-ready' | 'offer' | 'unusable' {
+  if (response === undefined || response.status === 404) return 'none'
+  if (response.status === NOT_READY_STATUS) return 'not-ready'
+  return response.ok ? 'offer' : 'unusable'
+}
+
+function offeredOf (body: unknown): Offered | undefined {
+  const { files, values } = (body ?? {}) as { files?: unknown, values?: unknown }
+  const listed = importedOf({ ok: true, files })
+  if (listed?.ok !== true || typeof values !== 'object' || values === null || Array.isArray(values)) return undefined
+  const texts: Record<string, string> = {}
+  for (const [name, value] of Object.entries(values)) {
+    if (typeof value !== 'string') return undefined
+    texts[name] = value
+  }
+  return { files: listed.files, values: texts }
+}
+
+/** Copies one offered file into the store. */
+async function copy (deps: ImportDeps, file: OfferedFile): Promise<void> {
+  const response = await deps.fetch(`${OFFER_FILE}?path=${encodeURIComponent(file.path)}`)
+  if (!response.ok) throw new Error(`the earlier node's file answered ${String(response.status)}`)
+  await deps.store.put(file.path, new Uint8Array(await response.arrayBuffer()))
+}
+
+/** Whether the keystore the page now holds opens with the password the browser sealed for it. No keystore among the files: nothing to open. */
+async function keyOpens (deps: ImportDeps, offered: Offered): Promise<boolean> {
+  const keystore = await deps.store.get(KEYSTORE_PATH)
+  if (keystore === undefined) return true
+  const sealed = offered.values[KEY_SECRET_NAME]
+  if (sealed === undefined || deps.secrets === undefined || !(await deps.secrets.available())) return false
+  const key = await openKey(new TextDecoder().decode(keystore), toHex(await deps.secrets.decrypt(fromBase64(sealed))))
+  key?.fill(0)
+  return key !== undefined
+}
+
+async function say (deps: ImportDeps, said: Imported): Promise<boolean> {
+  try {
+    return (await deps.fetch(OFFER_DONE, { method: 'POST', body: JSON.stringify(said) })).ok
+  } catch {
+    return false
+  }
+}
+
+/** Takes away everything one attempt wrote, so a failed attempt leaves the store as it found it (empty). */
+async function undo (deps: ImportDeps, offered: Offered): Promise<void> {
+  for (const file of offered.files) await deps.store.delete(file.path).catch(() => undefined)
+  for (const name of Object.keys(offered.values)) deps.forget(name)
+  await deps.store.delete(IMPORTING_MARK).catch(() => undefined)
+}
+
+/**
+ * Reads what the browser offers, if it offers anything, and copies it in. A store that already holds the node's own files and has no mark of an interrupted copy is never
+ * written to: the answer is `failed`, so the browser keeps the earlier files and goes on without moving them.
+ */
+export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
+  const response = await deps.fetch(OFFER_INDEX).catch(() => undefined)
+  const door = doorSays(response)
+  if (door === 'none') return 'none'
+  if (door === 'not-ready') return 'waiting'
+  let offered: Offered | undefined
+  try {
+    offered = door === 'offer' && response !== undefined ? offeredOf(await response.json()) : undefined
+  } catch {
+    offered = undefined
+  }
+  if (offered === undefined) {
+    await say(deps, { ok: false })
+    return 'failed'
+  }
+  const sealed = offered
+  try {
+    const held = await deps.store.keys()
+    if (held.includes(IMPORTING_MARK)) {
+      for (const path of held) await deps.store.delete(path)
+    } else if (held.length > 0) {
+      await say(deps, { ok: false })
+      return 'failed'
+    }
+    await deps.store.put(IMPORTING_MARK, new Uint8Array(0))
+    for (const file of sealed.files) await copy(deps, file)
+    for (const [name, value] of Object.entries(sealed.values)) deps.keep(name, value)
+    if (!(await keyOpens(deps, sealed))) throw new Error('the earlier key does not open here')
+    const here: OfferedFile[] = []
+    for (const file of sealed.files) here.push({ path: file.path, size: (await deps.store.get(file.path))?.length ?? -1 })
+    await deps.store.delete(IMPORTING_MARK)
+    if (await say(deps, { ok: true, files: here })) return 'imported'
+    await undo(deps, sealed)
+    return 'failed'
+  } catch {
+    await undo(deps, sealed)
+    await say(deps, { ok: false })
+    return 'failed'
+  }
+}
+
+export interface CarryDeps extends ImportDeps {
+  readonly sleep: (ms: number) => Promise<void>
+  /** Told while the page waits for the browser, and when it stops: the page's condition and so the report say `WAITING_WORDS`. */
+  readonly waiting: (on: boolean) => void
+}
+
+export interface Carry {
+  /** Resolves with how the move ended, once it has: never while the browser cannot offer yet. */
+  readonly settled: Promise<ImportOutcome>
+  /** Resolves once the first look at the offer is over, whatever it found. */
+  readonly looked: Promise<void>
+  /** Whether the page is waiting for the browser's offer now. */
+  readonly isWaiting: () => boolean
+}
+
+/** Looks at the offer, and again, with a growing wait, for as long as the browser says it cannot make it yet. The node starts only after `settled`. */
+export function carryEarlierNode (deps: CarryDeps): Carry {
+  let waiting = false
+  let looked = (): void => {}
+  const first = new Promise<void>((resolve) => { looked = resolve })
+  const settled = (async (): Promise<ImportOutcome> => {
+    for (let wait = FIRST_WAIT_MS; ; wait = Math.min(wait * 2, LONGEST_WAIT_MS)) {
+      const outcome = await importOffered(deps)
+      if (outcome !== 'waiting') {
+        if (waiting) deps.waiting(false)
+        waiting = false
+        looked()
+        return outcome
+      }
+      if (!waiting) deps.waiting(true)
+      waiting = true
+      looked()
+      await deps.sleep(wait)
+    }
+  })()
+  return { settled, looked: first, isWaiting: () => waiting }
+}
+
+/**
+ * What the node's start waits for: the first look at the offer, and then the move's end. While the browser cannot offer yet it rejects with what `unavailable` makes of the
+ * waiting words, so the node is not started on an empty store.
+ */
+export async function beforeNodeStarts (carry: Carry, unavailable: (words: string) => Error): Promise<void> {
+  await carry.looked
+  if (carry.isWaiting()) throw unavailable(WAITING_WORDS)
+  await carry.settled
+}

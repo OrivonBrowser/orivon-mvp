@@ -1,0 +1,201 @@
+// The earlier Swarm node's wallet and storage, lent to the node's page once (`../../../../main/integration-host/host-offer.ts` is the door). A profile of the released
+// version holds the node's folder (its keystore, the stamp counters of the batches the person bought, its chequebook) and the keystore's password sealed in a credential file
+// beside it; the node now runs in a page that keeps its files in its own storage and its password sealed for its own principal. What is offered: the carried files
+// (`previous-files.ts`), and the password re-sealed for the page's principal, so the password is never plain on this door and only the page can open it (`previous-key.ts`).
+// The earlier files are removed only after the page says it holds every file at its size, and it said so after opening the keystore with the sealed password; a move that
+// cannot finish leaves them where they are. The trigger is the files: an offer is made at each start of the page's host while they are there and no attempt has been recorded,
+// and the page takes it only into an empty store or one an interrupted copy left. The state is a small file beside them, never a secret and never a path. No Electron: the secret
+// store, the sealing and the report are given.
+
+import { createReadStream, readFileSync } from 'node:fs'
+import { lstat, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { writeFileAtomic } from '../../../../broker/adapters/atomic-write.js'
+import { importedAll } from '../../../../integrations/host-offer-wire.js'
+import type { Imported, OfferedFile } from '../../../../integrations/host-offer-wire.js'
+import type { HostOffer, OfferMaker } from '../../../../main/integration-host/host-offer.js'
+import type { CredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
+import { KEYSTORE_PATH } from '../../node/keystore.js'
+import { KEY_SECRET_NAME } from '../../node/import-offered.js'
+import { toBase64 } from '../../node/secret.js'
+import { Refused, carriedFiles, exists, removeCarried } from './previous-files.js'
+import { NotReady, earlierKey } from './previous-key.js'
+
+export { NotReady } from './previous-key.js'
+
+/** Where an earlier version kept the node's folder and the credential file that sealed the key's password. */
+export const PREVIOUS_FOLDER = 'swarm-node'
+export const PREVIOUS_KEY_FILE = 'swarm-node-key.json'
+/** Where the move's state is kept, beside the earlier files. */
+export const MOVE_STATE_FILE = 'swarm-node-move.json'
+
+/** The words a report gives when the move did not happen; the reason is in the note's code. */
+export const NOT_MOVED_WORDS = "The earlier Swarm node's wallet and storage were left where they are, and the node started with a wallet of its own"
+
+type MoveState = { readonly state: 'imported', readonly plainKeys: boolean } | { readonly state: 'done' } | { readonly state: 'failed', readonly why: string }
+
+export interface PreviousNodeDeps {
+  /** The profile's folder. */
+  readonly folder: string
+  /** The earlier password's store, opened only when its file is there. */
+  readonly vault: () => Pick<CredentialVault, 'get' | 'has'>
+  /** Seals bytes for the node page's principal; rejects with `NotReady` while the browser cannot. */
+  readonly seal: (plain: Uint8Array) => Promise<Uint8Array>
+  /** Opens what `seal` made, to check it before it is lent. */
+  readonly open: (sealed: Uint8Array) => Promise<Uint8Array>
+  /** Told the password, so a log line or a report that came to hold it is scrubbed of it. */
+  readonly note: (secret: string) => void
+  /** One line for the log: counts and states, never a path and never a secret. */
+  readonly say: (line: string) => void
+  /** A move that did not happen, for the report: a short reason in `why` (lowercase letters, digits and hyphens). */
+  readonly refuse: (why: string) => void
+  /** A new password, for a key that was plain; a random one by default. */
+  readonly generate?: () => string
+}
+
+/** A reason that is a short code, or `prepare-failed`: a report never keeps more of an error than this. */
+const reasonOf = (error: unknown): string => {
+  if (error instanceof Refused) return error.why
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' && /^[a-z]{1,24}$/.test(code) ? `seal-${code}` : 'prepare-failed'
+}
+
+/** The state, or undefined before any move was tried. A file that cannot be read is a failure: when unsure, nothing is moved and nothing is deleted. */
+export function readState (path: string): MoveState | undefined {
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch (error) {
+    return (error as { code?: unknown } | null)?.code === 'ENOENT' ? undefined : { state: 'failed', why: 'state-unreadable' }
+  }
+  try {
+    const { state, why, plainKeys } = JSON.parse(text) as { state?: unknown, why?: unknown, plainKeys?: unknown }
+    if (state === 'imported') return { state, plainKeys: plainKeys === true }
+    if (state === 'done') return { state }
+    if (state === 'failed') return { state, why: typeof why === 'string' ? why : 'unknown' }
+  } catch {
+    // falls through
+  }
+  return { state: 'failed', why: 'state-unreadable' }
+}
+
+/** Whether the wallet page is to say that the earlier wallet was not carried: a move was tried and failed. */
+export const notCarried = (folder: string): boolean => readState(join(folder, MOVE_STATE_FILE))?.state === 'failed'
+
+/**
+ * What the offer answers while the browser cannot make it yet (it cannot seal until its broker is published, or its secret store is locked). Nothing is recorded, so the
+ * next look at the offer asks again; this is the one place that answer is named.
+ */
+const notReadyYet = (): undefined => undefined
+
+/**
+ * The offer for the node page's host, made at each of its starts: nothing once a move has been tried (the state says so) or when there is nothing to move, the earlier files'
+ * removal when an import was confirmed but the removal did not finish, and otherwise the files and the re-sealed password.
+ */
+export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
+  const repository = join(deps.folder, PREVIOUS_FOLDER)
+  const keyFile = join(deps.folder, PREVIOUS_KEY_FILE)
+  const stateFile = join(deps.folder, MOVE_STATE_FILE)
+
+  const record = (state: MoveState): void => { writeFileAtomic(stateFile, JSON.stringify(state), 0o600) }
+
+  const fail = (why: string): void => {
+    try {
+      record({ state: 'failed', why })
+    } catch {
+      deps.say(`[orivon][swarm-node] the move's state could not be written (${why})`)
+    }
+    deps.say(`[orivon][swarm-node] the earlier node's wallet and storage were not moved: ${why}; they stay where they are`)
+    deps.refuse(why)
+  }
+
+  /** Removes the earlier files, then says so. A removal that does not finish leaves the state as it is, and the next start finishes it. */
+  async function finish (moved: string, plainKeys: boolean): Promise<void> {
+    try {
+      await removeCarried(repository, plainKeys)
+      await rm(keyFile, { force: true })
+      record({ state: 'done' })
+      deps.say(`[orivon][swarm-node] the earlier node's wallet and storage were moved into the node's page (${moved}) and the earlier copies were removed`)
+    } catch {
+      deps.say("[orivon][swarm-node] the earlier node's files could not all be removed; the next start tries again")
+    }
+  }
+
+  async function prepare (): Promise<{ files: OfferedFile[], values: Record<string, string>, made: Uint8Array | undefined, plainKeys: boolean }> {
+    if (!(await exists(repository))) return { files: [], values: {}, made: undefined, plainKeys: false }
+    const files = await carriedFiles(repository)
+    const key = await earlierKey({ root: repository, vault: deps.vault, ...(deps.generate === undefined ? {} : { generate: deps.generate }) }, await exists(keyFile))
+    if (key === undefined) {
+      // State files with no key to open them are not "nothing": the key may be somewhere this does not read.
+      if (files.length > 0) throw new Refused('no-key-found')
+      return { files, values: {}, made: undefined, plainKeys: false }
+    }
+    deps.note(key.password)
+    const plain = Uint8Array.from(Buffer.from(key.password, 'hex'))
+    const values: Record<string, string> = {}
+    try {
+      const sealed = await deps.seal(plain)
+      const opened = await deps.open(sealed)
+      if (opened.length !== plain.length || !opened.every((byte, index) => byte === plain[index])) throw new Refused('seal-mismatch')
+      values[KEY_SECRET_NAME] = toBase64(sealed)
+    } finally {
+      plain.fill(0)
+    }
+    if (key.made) files.push({ path: KEYSTORE_PATH, size: key.keystore.length })
+    return { files, values, made: key.made ? key.keystore : undefined, plainKeys: key.plainIsThis }
+  }
+
+  return async () => {
+    const state = readState(stateFile)
+    if (state?.state === 'imported') {
+      await finish('confirmed earlier', state.plainKeys)
+      return undefined
+    }
+    if (state !== undefined) return undefined
+    if (!(await exists(repository)) && !(await exists(keyFile))) return undefined
+    let prepared: Awaited<ReturnType<typeof prepare>>
+    try {
+      prepared = await prepare()
+    } catch (error) {
+      if (error instanceof NotReady) return notReadyYet()
+      fail(reasonOf(error))
+      return undefined
+    }
+    const { files, values, made, plainKeys } = prepared
+    if (files.length === 0 && Object.keys(values).length === 0) {
+      await finish('nothing in them', plainKeys)
+      return undefined
+    }
+    const listed = new Set(files.map((file) => file.path))
+    const moved = `${String(files.length)} files, ${String(files.reduce((sum, file) => sum + file.size, 0))} bytes, the key`
+    const offer: HostOffer = {
+      offered: { files, values },
+      read: async (path) => {
+        if (!listed.has(path)) return undefined
+        if (made !== undefined && path === KEYSTORE_PATH) return new Blob([made.slice()]).stream()
+        const real = join(repository, ...path.split('/'))
+        if (!(await lstat(real)).isFile()) return undefined
+        return Readable.toWeb(createReadStream(real)) as ReadableStream<Uint8Array>
+      },
+      imported: async (said: Imported) => {
+        if (!said.ok) {
+          fail('page-did-not-import')
+          return
+        }
+        if (!importedAll(files, said.files)) {
+          fail('page-files-differ')
+          throw new Error('the page holds other files than were offered')
+        }
+        try {
+          record({ state: 'imported', plainKeys })
+        } catch (error) {
+          deps.say("[orivon][swarm-node] the move's confirmation could not be written; the earlier files stay")
+          throw error
+        }
+        await finish(moved, plainKeys)
+      }
+    }
+    return offer
+  }
+}

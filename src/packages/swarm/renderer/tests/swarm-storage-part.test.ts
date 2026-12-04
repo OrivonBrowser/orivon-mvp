@@ -78,6 +78,15 @@ describe('the Swarm storage part of the Swarm package page', () => {
     expect(redraws()).toBe(1)
   })
 
+  it('remembers that main said an earlier version\'s wallet was left where it was, through the views that follow', async () => {
+    const { part: p } = part([{ ...VIEW, earlierWalletLeft: true }, VIEW])
+    expect(p.earlierWalletLeft).toBe(false)
+    await p.load()
+    expect(p.earlierWalletLeft).toBe(true)
+    await p.refresh()
+    expect(p.earlierWalletLeft).toBe(true)
+  })
+
   it('knows a private window has no storage to buy', async () => {
     const { part: p } = part([{ unavailable: 'private' }])
     await p.load()

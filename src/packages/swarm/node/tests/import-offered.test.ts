@@ -1,0 +1,214 @@
+import { describe, expect, it } from 'vitest'
+import { OFFER_DONE, OFFER_FILE, OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
+import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
+import { createMemoryStore } from '../../integration/page-store.js'
+import type { PageStore } from '../../integration/page-store.js'
+import { IMPORTING_MARK, KEY_SECRET_NAME, WAITING_WORDS, beforeNodeStarts, carryEarlierNode, importOffered } from '../import-offered.js'
+import type { ImportDeps } from '../import-offered.js'
+import { addressOfKey, ensureKeystore, sealKey } from '../keystore.js'
+import type { SecretsApi } from '../secret.js'
+
+const text = (value: string): Uint8Array => new TextEncoder().encode(value)
+const PASSWORD = 'ab'.repeat(24)
+const KEY = Uint8Array.from(Buffer.from('11'.repeat(32), 'hex'))
+const xor = (bytes: Uint8Array): Uint8Array => bytes.map((byte) => byte ^ 0x5a)
+const secrets: SecretsApi = { available: async () => true, encrypt: async (plain) => xor(plain), decrypt: async (sealed) => xor(sealed) }
+const SEALED = Buffer.from(xor(Uint8Array.from(Buffer.from(PASSWORD, 'hex')))).toString('base64')
+
+interface Lent {
+  /** The door's answer to the list: an offer, or a bare status. */
+  offered: Offered | number | 'garbage'
+  files: Record<string, Uint8Array>
+  readonly words: Imported[]
+  /** The status the word is answered with. */
+  answers?: number
+}
+
+/** The browser's end of the offer, as the page's fetch sees it. */
+function fetchOf (lent: Lent): ImportDeps['fetch'] {
+  return async (input, init) => {
+    const respond = (status: number, body: BodyInit | null = null): Response => new Response(body, { status })
+    if (input === OFFER_INDEX) return typeof lent.offered === 'number' ? respond(lent.offered) : lent.offered === 'garbage' ? respond(200, '{"files": 3}') : respond(200, JSON.stringify(lent.offered))
+    if (input.startsWith(OFFER_FILE)) {
+      const bytes = lent.files[decodeURIComponent(input.slice(input.indexOf('=') + 1))]
+      return bytes === undefined ? respond(404) : respond(200, bytes as BodyInit)
+    }
+    if (input === OFFER_DONE && init?.method === 'POST') {
+      lent.words.push(JSON.parse(init.body ?? '{}') as Imported)
+      return respond(lent.answers ?? 204)
+    }
+    return respond(404)
+  }
+}
+
+interface Page { readonly store: PageStore, readonly kept: Map<string, string>, readonly deps: (lent: Lent, over?: Partial<ImportDeps>) => ImportDeps }
+function page (): Page {
+  const store = createMemoryStore()
+  const kept = new Map<string, string>()
+  return { store, kept, deps: (lent, over = {}) => ({ fetch: fetchOf(lent), store, secrets, keep: (name, value) => { kept.set(name, value) }, forget: (name) => { kept.delete(name) }, ...over }) }
+}
+
+async function keystoreFile (): Promise<Uint8Array> { return text(await sealKey(KEY, PASSWORD)) }
+async function lentWithKey (): Promise<Lent> {
+  const keystore = await keystoreFile()
+  return {
+    offered: { files: [{ path: 'keys/swarm.key', size: keystore.length }, { path: 'postage/b.bin', size: 3 }], values: { [KEY_SECRET_NAME]: SEALED } },
+    files: { 'keys/swarm.key': keystore, 'postage/b.bin': text('xyz') },
+    words: []
+  }
+}
+
+describe('importing what the browser offers', () => {
+  it('copies the files, keeps the sealed password, opens the keystore with it, and then tells the browser what it holds', async () => {
+    const { store, kept, deps } = page()
+    const lent = await lentWithKey()
+    expect(await importOffered(deps(lent))).toBe('imported')
+    expect(new TextDecoder().decode(await store.get('postage/b.bin'))).toBe('xyz')
+    expect(kept.get(KEY_SECRET_NAME)).toBe(SEALED)
+    expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
+    expect(lent.words).toEqual([{ ok: true, files: (lent.offered as Offered).files }])
+    // The node's own start then opens the same wallet, with the password the page kept.
+    expect((await ensureKeystore(store, PASSWORD)).address).toBe(addressOfKey(KEY))
+  })
+
+  it('says nothing is lent when the door answers 404', async () => {
+    const { store, deps } = page()
+    const lent: Lent = { offered: 404, files: {}, words: [] }
+    expect(await importOffered(deps(lent))).toBe('none')
+    expect(await store.keys()).toEqual([])
+    expect(lent.words).toEqual([])
+  })
+
+  it('says it must wait, and touches nothing, when the door says the browser cannot offer yet', async () => {
+    const { store, kept, deps } = page()
+    const lent: Lent = { offered: 503, files: {}, words: [] }
+    expect(await importOffered(deps(lent))).toBe('waiting')
+    expect(await store.keys()).toEqual([])
+    expect(kept.size).toBe(0)
+    expect(lent.words).toEqual([])
+  })
+
+  it('keeps nothing and says so when a file cannot be copied, so the browser keeps the earlier ones', async () => {
+    const { store, kept, deps } = page()
+    const lent = await lentWithKey()
+    delete lent.files['postage/b.bin']
+    expect(await importOffered(deps(lent))).toBe('failed')
+    expect(await store.keys()).toEqual([])
+    expect(kept.size).toBe(0)
+    expect(lent.words).toEqual([{ ok: false }])
+  })
+
+  it('keeps nothing and does not say it holds the files when the keystore does not open with the password it was sealed with', async () => {
+    const { store, kept, deps } = page()
+    const lent = await lentWithKey()
+    expect(await importOffered(deps(lent, { secrets: { ...secrets, decrypt: async (sealed) => sealed } }))).toBe('failed')
+    expect(await store.keys()).toEqual([])
+    expect(kept.size).toBe(0)
+    expect(lent.words).toEqual([{ ok: false }])
+  })
+
+  it('keeps nothing when the page has no secrets to open the key with', async () => {
+    const { store, deps } = page()
+    const lent = await lentWithKey()
+    expect(await importOffered(deps(lent, { secrets: undefined }))).toBe('failed')
+    expect(await store.keys()).toEqual([])
+  })
+
+  it('keeps nothing when the browser does not take the word, and when what it offered is not a list', async () => {
+    const first = page()
+    const lent = await lentWithKey()
+    lent.answers = 500
+    expect(await importOffered(first.deps(lent))).toBe('failed')
+    expect(await first.store.keys()).toEqual([])
+    const second = page()
+    expect(await importOffered(second.deps({ offered: 'garbage', files: {}, words: [] }))).toBe('failed')
+    expect(await importOffered(second.deps({ offered: 500, files: {}, words: [] }))).toBe('failed')
+  })
+
+  it('never writes to a store that holds the node\'s own files, and says so', async () => {
+    const { store, kept, deps } = page()
+    await store.put('keys/swarm.key', text('the page\'s own wallet'))
+    const lent = await lentWithKey()
+    expect(await importOffered(deps(lent))).toBe('failed')
+    expect(new TextDecoder().decode(await store.get('keys/swarm.key'))).toBe('the page\'s own wallet')
+    expect(kept.size).toBe(0)
+    expect(lent.words).toEqual([{ ok: false }])
+  })
+
+  it('redoes a copy a quit cut short, over what it wrote', async () => {
+    const { store, deps } = page()
+    await store.put(IMPORTING_MARK, new Uint8Array(0))
+    await store.put('postage/b.bin', text('half'))
+    const lent = await lentWithKey()
+    expect(await importOffered(deps(lent))).toBe('imported')
+    expect(new TextDecoder().decode(await store.get('postage/b.bin'))).toBe('xyz')
+    expect(await store.get(IMPORTING_MARK)).toBeUndefined()
+  })
+})
+
+describe('carrying the earlier node before the node starts', () => {
+  /** A door that is not ready for its first `notReady` looks and then lends what `lent` holds. */
+  function scripted (notReady: number, lent: Lent): { fetch: ImportDeps['fetch'], looks: () => number } {
+    let looks = 0
+    const door = fetchOf(lent)
+    return { looks: () => looks, fetch: async (input, init) => {
+      if (input !== OFFER_INDEX) return await door(input, init)
+      looks += 1
+      return looks <= notReady ? new Response(null, { status: 503 }) : await door(input, init)
+    } }
+  }
+
+  it('does not start the node on an empty store while the browser cannot offer yet, and moves the key at the look that can, with no restart', async () => {
+    const { store, kept, deps } = page()
+    const lent = await lentWithKey()
+    const door = scripted(2, lent)
+    const waits: number[] = []
+    const said: boolean[] = []
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const carry = carryEarlierNode({ ...deps(lent, { fetch: door.fetch }), sleep: async (ms) => { waits.push(ms); if (waits.length === 2) await gate }, waiting: (on) => { said.push(on) } })
+    await carry.looked
+    expect(carry.isWaiting()).toBe(true)
+    await expect(beforeNodeStarts(carry, (words) => new Error(words))).rejects.toThrow(WAITING_WORDS)
+    expect(await store.keys()).toEqual([])
+    await untilTrue(() => waits.length === 2)
+    expect(door.looks()).toBe(2)
+    expect(await store.keys()).toEqual([])
+    release()
+    expect(await carry.settled).toBe('imported')
+    await beforeNodeStarts(carry, (words) => new Error(words))
+    expect(waits).toEqual([1_000, 2_000])
+    expect(said).toEqual([true, false])
+    expect(kept.get(KEY_SECRET_NAME)).toBe(SEALED)
+    expect((await ensureKeystore(store, PASSWORD)).outcome).toBe('opened')
+  })
+
+  it('starts at once when nothing is lent, and after a move that failed', async () => {
+    const none = page()
+    const first = carryEarlierNode({ ...none.deps({ offered: 404, files: {}, words: [] }), sleep: async () => {}, waiting: () => {} })
+    expect(await first.settled).toBe('none')
+    await beforeNodeStarts(first, (words) => new Error(words))
+    const failed = page()
+    const lent = await lentWithKey()
+    delete lent.files['postage/b.bin']
+    const second = carryEarlierNode({ ...failed.deps(lent), sleep: async () => {}, waiting: () => {} })
+    expect(await second.settled).toBe('failed')
+    await beforeNodeStarts(second, (words) => new Error(words))
+    expect(second.isWaiting()).toBe(false)
+  })
+
+  it('waits for as long as the browser cannot offer, no longer than fifteen seconds between looks', async () => {
+    const { deps } = page()
+    const lent = await lentWithKey()
+    const door = scripted(7, lent)
+    const waits: number[] = []
+    const carry = carryEarlierNode({ ...deps(lent, { fetch: door.fetch }), sleep: async (ms) => { waits.push(ms) }, waiting: () => {} })
+    expect(await carry.settled).toBe('imported')
+    expect(waits).toEqual([1_000, 2_000, 4_000, 8_000, 15_000, 15_000, 15_000])
+  })
+})
+
+/** Waits for a condition the test's own promises set, a few turns at most. */
+async function untilTrue (condition: () => boolean): Promise<void> {
+  for (let turn = 0; turn < 50 && !condition(); turn++) await new Promise((resolve) => { setTimeout(resolve, 0) })
+}
