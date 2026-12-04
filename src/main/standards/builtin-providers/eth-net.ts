@@ -203,6 +203,8 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
       const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, undefined, sender)
       if (fn === 'sendRawTransaction') return await sent(ask)
       const reply = fn === 'getLogs' ? await countedLogRead(env.noteLogRead, 'ethereum', ask) : await ask()
+      // What the client checked of this very answer, said as an installed node says it: the router hands it to a caller that asked for proof and to no other.
+      if (reply.ok && reply.answeredBy.proven) context.prove?.(reply.answeredBy.block)
       if (fn === 'call') return callAnswer(reply)
       return reply.ok ? read.answer(reply.result) : failedAs(fn, reply)
     }

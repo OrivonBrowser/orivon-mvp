@@ -43,10 +43,14 @@ export const NOT_YET_WORDS = 'the transaction is not in a block this browser has
 
 const UNAVAILABLE_WORDS: ReadonlySet<string> = new Set([NOT_YET_WORDS, CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT, HASH_TYPE_REFUSAL_WORDS, ...KEEP_PAGE_WORDS])
 
+/** `words`, when they are exactly one sentence of the closed set a page may read for an `unavailable`; any other text, and any value that is no text, is undefined. */
+export function pageUnavailableText (words: unknown): string | undefined {
+  return typeof words === 'string' && UNAVAILABLE_WORDS.has(words) ? words : undefined
+}
+
 /** The words of an `unavailable` a provider raised, when they are exactly one of the closed set; any other message is the router's own wording of the code. */
 export function pageUnavailableWords (error: unknown): string | undefined {
-  const message = typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined
-  return typeof message === 'string' && UNAVAILABLE_WORDS.has(message) ? message : undefined
+  return pageUnavailableText(typeof error === 'object' && error !== null ? (error as { message?: unknown }).message : undefined)
 }
 
 /**

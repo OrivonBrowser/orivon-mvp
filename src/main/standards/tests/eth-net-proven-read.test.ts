@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { EthRpcReply } from '../../../protocols/verifier-host/protocol.js'
 import type { BuiltinVerifier } from '../builtin-providers/environment.js'
-import { createEthProvenRead } from '../builtin-providers/eth-net.js'
+import { createEthNetProvider, createEthProvenRead } from '../builtin-providers/eth-net.js'
+import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
+import type { ProviderContext } from '../standard-router.js'
 
 const ADDRESS = '0x00000000000000000000000000000000000000aa'
 const signal = new AbortController().signal
@@ -55,5 +57,38 @@ describe('the browser\'s own read of Ethereum that keeps whether the light clien
   it('throws what the provider would for a client that cannot answer', async () => {
     const { verifier } = verifierOf({ ok: false, failure: 'unavailable', reason: 'the light client is syncing' })
     await expect(createEthProvenRead(verifier)('getBalance', [ADDRESS], { caller: 'internal:wallet', signal, deadlineMs: 1000 })).rejects.toMatchObject({ code: 'unavailable' })
+  })
+})
+
+describe('the core provider saying what the light client proved, as an installed node says it', () => {
+  const env: BuiltinEnvironment = { now: Date.now, partiesOf: () => ({ caller: 'internal:wallet' }), routedApp: () => false }
+  const contextWith = (marks: unknown[]): ProviderContext => ({ depth: 1, deadlineAt: Date.now() + 10_000, signal, prove: (block) => { marks.push(block) } })
+
+  it('says the answer is proven, at the block the client named, when the client checked it', async () => {
+    const marks: unknown[] = []
+    const { verifier } = verifierOf(answered('0x10', true, 4242))
+    await expect(createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS, 'latest'], contextWith(marks))).resolves.toBe('0x10')
+    expect(marks).toEqual([4242])
+  })
+
+  it('says it with no block when the client named none', async () => {
+    const marks: unknown[] = []
+    const { verifier } = verifierOf(answered('0x10', true))
+    await createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS, 'latest'], contextWith(marks))
+    expect(marks).toEqual([undefined])
+  })
+
+  it('says nothing for an answer the client did not check, such as a fixture\'s, and for a read the host failed', async () => {
+    const marks: unknown[] = []
+    const unchecked = verifierOf(answered('0x10', false, 7))
+    await createEthNetProvider(unchecked.verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS, 'latest'], contextWith(marks))
+    const failed = verifierOf({ ok: false, failure: 'unavailable', reason: 'no server' } as EthRpcReply)
+    await expect(createEthNetProvider(failed.verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS, 'latest'], contextWith(marks))).rejects.toMatchObject({ code: 'unavailable' })
+    expect(marks).toEqual([])
+  })
+
+  it('answers a context that carries no way to say it, as it did before', async () => {
+    const { verifier } = verifierOf(answered('0x10', true, 1))
+    await expect(createEthNetProvider(verifier, env).call('ETH_NET_0_1', 'getBalance', [ADDRESS, 'latest'], { depth: 1, deadlineAt: Date.now() + 10_000, signal })).resolves.toBe('0x10')
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUDGET_REASON } from '../../contracts/index.js'
-import { FORBIDDEN_FIELDS, MAX_FAILURE_DETAIL, budgetReasonOf, parseFromIntegration, parseToIntegration, replyCodeOf } from '../host-protocol.js'
+import { FORBIDDEN_FIELDS, MAX_FAILURE_DETAIL, budgetReasonOf, isProvenBlock, parseFromIntegration, parseToIntegration, replyCodeOf } from '../host-protocol.js'
 
 const CODE = 'ETH_NET_0_1_READONLY'
 
@@ -240,5 +240,57 @@ describe('the reason a limit was reached', () => {
     expect(budgetReasonOf('limit', undefined)).toEqual({})
     expect(budgetReasonOf('limit', 'ENOSPC')).toEqual({})
     expect(budgetReasonOf('denied', BUDGET_REASON)).toEqual({})
+  })
+})
+
+describe('the proof an answer carries beside its value', () => {
+  const reply = (extra: Record<string, unknown>): unknown => parseFromIntegration({ type: 'reply', id: 3, ok: true, value: 1, ...extra })
+
+  it('knows a block number: a whole number from 0 to 9007199254740991', () => {
+    for (const block of [0, 1, 19_000_000, Number.MAX_SAFE_INTEGER]) expect(isProvenBlock(block), String(block)).toBe(true)
+    for (const block of [-1, 1.5, Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '7', null, undefined, 7n]) expect(isProvenBlock(block), String(block)).toBe(false)
+  })
+
+  it('reads the mark of a reply, with the block when it is one', () => {
+    expect(reply({ proven: true })).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: true, value: 1, proven: true } })
+    expect(reply({ proven: true, block: 19_000_000 })).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: true, value: 1, proven: true, block: 19_000_000 } })
+  })
+
+  it('leaves the mark out, and the answer unproven, when it is not one the browser can read', () => {
+    for (const extra of [{ proven: false }, { proven: 'yes' }, { proven: 1 }, { block: 5 }]) {
+      expect(reply(extra), JSON.stringify(extra)).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: true, value: 1 } })
+    }
+    for (const block of [1.5, -1, '5', Number.MAX_SAFE_INTEGER + 1]) expect(reply({ proven: true, block }), String(block)).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: true, value: 1, proven: true } })
+  })
+
+  it('refuses a mark on a failure and on a stream, which have no single answer to prove', () => {
+    expect(parseFromIntegration({ type: 'reply', id: 3, ok: false, code: 'unavailable', proven: true })).toMatchObject({ ok: false, id: 3 })
+    expect(parseFromIntegration({ type: 'reply', id: 3, ok: false, code: 'unavailable', block: 4 })).toMatchObject({ ok: false, id: 3 })
+    expect(parseFromIntegration({ type: 'reply', id: 3, ok: true, stream: true, proven: true })).toMatchObject({ ok: false, id: 3 })
+  })
+
+  it('reads the words of a failed reply as text, and leaves out what is no text or is longer than a failure\'s words', () => {
+    const failed = (words: unknown): unknown => parseFromIntegration({ type: 'reply', id: 3, ok: false, code: 'unavailable', words })
+    expect(failed('a sentence')).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: false, code: 'unavailable', words: 'a sentence' } })
+    for (const words of [undefined, 7, null, { text: 'x' }, 'x'.repeat(MAX_FAILURE_DETAIL + 1)]) expect(failed(words), String(words)).toEqual({ ok: true, message: { type: 'reply', id: 3, ok: false, code: 'unavailable' } })
+    expect(parseFromIntegration({ type: 'reply', id: 3, ok: true, value: 1, words: 'x' })).toMatchObject({ ok: false, id: 3 })
+  })
+
+  it('reads a call-code that asks for proof with `with` or `only`, and refuses any other ask and one for a stream', () => {
+    const call = (extra: Record<string, unknown>): unknown => parseFromIntegration({ type: 'call-code', id: 4, code: CODE, fn: 'call', args: [], ...extra })
+    expect(call({ proof: 'with' })).toMatchObject({ ok: true, message: { proof: 'with' } })
+    expect(call({ proof: 'only', serving: 2 })).toMatchObject({ ok: true, message: { proof: 'only', serving: 2 } })
+    expect(call({})).not.toHaveProperty('message.proof')
+    for (const proof of ['always', true, 1, null, '']) expect(call({ proof }), String(proof)).toMatchObject({ ok: false, id: 4 })
+    expect(call({ proof: 'with', stream: true })).toMatchObject({ ok: false, id: 4 })
+  })
+
+  it('tells the document the mark of an answer beside the value, only with a proven one naming a block', () => {
+    const answer = (extra: Record<string, unknown>): unknown => parseToIntegration({ type: 'answer', id: 4, ok: true, value: 1, ...extra })
+    expect(answer({ proven: true, block: 7 })).toEqual({ ok: true, message: { type: 'answer', id: 4, ok: true, value: 1, proven: true, block: 7 } })
+    expect(answer({ proven: false })).toEqual({ ok: true, message: { type: 'answer', id: 4, ok: true, value: 1, proven: false } })
+    expect(answer({})).toEqual({ ok: true, message: { type: 'answer', id: 4, ok: true, value: 1 } })
+    for (const extra of [{ proven: 'yes' }, { proven: false, block: 7 }, { block: 7 }, { proven: true, block: 1.5 }]) expect(answer(extra), JSON.stringify(extra)).toMatchObject({ ok: false, id: 4 })
+    expect(parseToIntegration({ type: 'answer', id: 4, ok: false, code: 'unavailable', proven: true })).toMatchObject({ ok: false, id: 4 })
   })
 })

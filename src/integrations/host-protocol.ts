@@ -23,6 +23,13 @@ const MAX_ISOLATION_LENGTH = 128
  */
 export const MAX_FAILURE_DETAIL = 2048
 
+/** Whether `value` is a block number the browser reads: a whole number from 0 to 9007199254740991, what `IntegrationCallContext.prove` takes. */
+export const isProvenBlock = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+/** What a call may ask of the proof beside an answer (`UseOptions.proof`). */
+export type ProofAsk = 'with' | 'only'
+export const isProofAsk = (value: unknown): value is ProofAsk => value === 'with' || value === 'only'
+
 /**
  * What a document said of why a call failed, as one line of plain text for a log: any run of white space or control characters is one space, and it is cut to `MAX_FAILURE_DETAIL`.
  * Nothing but text is taken, and nothing that is empty once cleaned. The words are the integration's own and are never handed to a caller; a person reads them only on the pages of a tunnel integration, cleaned again and quoted as the tunnel's own.
@@ -51,7 +58,8 @@ export type ToIntegration =
   /** The answer to the integration's own `pull` of the stream it opened with the `call-code` `id`. */
   | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }
   | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly platformCode?: typeof BUDGET_REASON }
-  | { readonly type: 'answer', readonly id: number, readonly ok: true, readonly value: unknown }
+  /** `proven` and `block` only for the answer to a `call-code` that asked for proof: whether the integration that answered said the answer is proven, and the block it said it proved it at. */
+  | { readonly type: 'answer', readonly id: number, readonly ok: true, readonly value: unknown, readonly proven?: boolean, readonly block?: number }
   /** `platformCode` is `BUDGET_REASON` when the failure is a `limit` that is a spent daily budget, the one `platformCode` a document may rely on, and is absent otherwise. */
   | { readonly type: 'answer', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly platformCode?: typeof BUDGET_REASON }
   | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number, readonly isolation: string }
@@ -65,11 +73,13 @@ export type FromIntegration =
   | { readonly type: 'ready', readonly provides: readonly string[], readonly tunnel?: true }
   /** The host's preload refused to take `code` because the implementation lacks `missing`, functions of the standard that the integration was built without. */
   | { readonly type: 'lacks', readonly code: string, readonly missing: readonly string[] }
-  | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
+  /** `proven` (true, when the function said its answer is proven by `IntegrationCallContext.prove`) and `block` (the block it said it proved it at) travel beside the value, never inside it. */
+  | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown, readonly proven?: true, readonly block?: number }
   /** The function returned an async iterable: the integration holds it under `id` and gives its items to a `pull` one at a time. */
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly stream: true }
   /** `detail` is what the function threw, in words for a log (`failureDetailOf`): the one thing of a failure the browser keeps besides its code, and it keeps it only in the log, and there only for a folder loaded for testing. */
-  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly detail?: string }
+  /** `words` is the text a function gave to `OrivonIntegrationHost.unavailable`: the browser passes it on only when it is one sentence of the closed set of `page-words.ts`, and only for `unavailable`. */
+  | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly detail?: string, readonly words?: string }
   /** The answer to the browser's `pull` of the stream held under `id`: an item, or with `done` the final value. */
   | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }
   | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
@@ -78,7 +88,7 @@ export type FromIntegration =
    * With `stream`, a function that streams its result: no `answer` comes back. The browser opens the stream and the integration reads it with `pull`
    * (a failure to open is the answer to the first one) and ends it with `cancel`, both naming `id`.
    */
-  | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number, readonly stream?: true }
+  | { readonly type: 'call-code', readonly id: number, readonly code: string, readonly fn: string, readonly args: readonly unknown[], readonly serving?: number, readonly stream?: true, readonly proof?: ProofAsk }
   | { readonly type: 'pull', readonly id: number }
   | { readonly type: 'cancel', readonly id: number }
   /** An AI agent's plan: the calls it intends, as it declared them. Only an AI agent's host may send it; the `answer` is empty when the person accepted it. */
@@ -165,15 +175,22 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, code: data.code, missing: [...data.missing] } }
     }
     case 'reply': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'detail', 'stream'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'detail', 'stream', 'proven', 'block', 'words'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a reply names the call it answers')
-      if (data.stream !== undefined) return data.stream === true && data.ok === true && !Object.hasOwn(data, 'value') && !Object.hasOwn(data, 'code') && !Object.hasOwn(data, 'detail') ? { ok: true, message: { type, id, ok: true, stream: true } } : refuse(id, 'a stream is an answer with no value and no code')
-      if (data.ok === true) return Object.hasOwn(data, 'code') || Object.hasOwn(data, 'detail') ? refuse(id, 'an answer carries no code') : { ok: true, message: { type, id, ok: true, value: data.value } }
-      if (data.ok !== false || Object.hasOwn(data, 'value')) return refuse(id, 'ok is true or false, and a failure carries a code only')
+      const sideless = !Object.hasOwn(data, 'proven') && !Object.hasOwn(data, 'block') && !Object.hasOwn(data, 'words')
+      if (data.stream !== undefined) return data.stream === true && data.ok === true && !Object.hasOwn(data, 'value') && !Object.hasOwn(data, 'code') && !Object.hasOwn(data, 'detail') && sideless ? { ok: true, message: { type, id, ok: true, stream: true } } : refuse(id, 'a stream is an answer with no value and no code')
+      if (data.ok === true) {
+        if (Object.hasOwn(data, 'code') || Object.hasOwn(data, 'detail') || Object.hasOwn(data, 'words')) return refuse(id, 'an answer carries no code')
+        // A mark the browser cannot read is left out, and the answer stays unproven: an answer is proven only by a mark that was heard.
+        if (data.proven !== true) return { ok: true, message: { type, id, ok: true, value: data.value } }
+        return { ok: true, message: { type, id, ok: true, value: data.value, proven: true, ...(isProvenBlock(data.block) ? { block: data.block } : {}) } }
+      }
+      if (data.ok !== false || Object.hasOwn(data, 'value') || Object.hasOwn(data, 'proven') || Object.hasOwn(data, 'block')) return refuse(id, 'ok is true or false, and a failure carries a code only')
       // The words are for the log and a document that sends none, or sends what is no text, still has its call answered: they are left out, not refused.
       const detail = failureDetailOf(data.detail)
-      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code), ...(detail === undefined ? {} : { detail }) } }
+      const words = typeof data.words === 'string' && data.words.length <= MAX_FAILURE_DETAIL ? data.words : undefined
+      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code), ...(detail === undefined ? {} : { detail }), ...(words === undefined ? {} : { words }) } }
     }
     case 'step': {
       const extra = keysOnly(data, ['type', 'id', 'ok', 'done', 'value', 'code'])
@@ -199,13 +216,16 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
       return { ok: true, message: { type, id, codes: [...data.codes], groups: [...data.groups] } }
     }
     case 'call-code': {
-      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'serving', 'stream'])
+      const extra = keysOnly(data, ['type', 'id', 'code', 'fn', 'args', 'serving', 'stream', 'proof'])
       if (extra !== undefined) return refuse(id, extra)
       if (!isId(id)) return refuse(undefined, 'a request has an id')
       if (typeof data.code !== 'string' || parseStandardCode(data.code) === null || !isUsableName(data.fn) || !isArgs(data.args)) return refuse(id, 'call-code names a code, a function and a list of arguments')
       if (data.stream !== undefined && data.stream !== true) return refuse(id, 'stream is true when the function streams its result')
       if (data.serving !== undefined && !isId(data.serving)) return refuse(id, 'serving is the id of a call')
-      return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args], ...(data.serving === undefined ? {} : { serving: data.serving }), ...(data.stream === undefined ? {} : { stream: true as const }) } }
+      if (data.proof !== undefined && !isProofAsk(data.proof)) return refuse(id, 'proof is with or only')
+      // A stream has no single answer to prove.
+      if (data.proof !== undefined && data.stream !== undefined) return refuse(id, 'a function that streams its result is not asked for proof')
+      return { ok: true, message: { type, id, code: data.code, fn: data.fn, args: [...data.args], ...(data.serving === undefined ? {} : { serving: data.serving }), ...(data.stream === undefined ? {} : { stream: true as const }), ...(data.proof === undefined ? {} : { proof: data.proof }) } }
     }
     case 'plan': {
       const extra = keysOnly(data, ['type', 'id', 'steps'])
@@ -285,9 +305,15 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       return failureOf(type, id, data)
     }
     case 'answer': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'platformCode'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'platformCode', 'proven', 'block'])
       if (extra !== undefined) return refuse(id, extra)
-      if (data.ok === true) return Object.hasOwn(data, 'code') || Object.hasOwn(data, 'platformCode') ? refuse(id, 'an answer carries no code') : { ok: true, message: { type, id, ok: true, value: data.value } }
+      if (data.ok === true) {
+        if (Object.hasOwn(data, 'code') || Object.hasOwn(data, 'platformCode')) return refuse(id, 'an answer carries no code')
+        if (!Object.hasOwn(data, 'proven')) return Object.hasOwn(data, 'block') ? refuse(id, 'a block belongs to a proven answer') : { ok: true, message: { type, id, ok: true, value: data.value } }
+        if (typeof data.proven !== 'boolean' || (Object.hasOwn(data, 'block') && (data.proven !== true || !isProvenBlock(data.block)))) return refuse(id, 'an answer says whether it is proven, and names a block only when it is')
+        return { ok: true, message: { type, id, ok: true, value: data.value, proven: data.proven, ...(Object.hasOwn(data, 'block') ? { block: data.block as number } : {}) } }
+      }
+      if (Object.hasOwn(data, 'proven') || Object.hasOwn(data, 'block')) return refuse(id, 'a failure carries a code only')
       if (data.ok !== false || Object.hasOwn(data, 'value')) return refuse(id, 'ok is true or false, and a failure carries a code only')
       return failureOf(type, id, data)
     }
