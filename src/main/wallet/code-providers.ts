@@ -27,6 +27,7 @@ import type { NameChangeBook } from './name-change-book.js'
 import type { NameCalls } from './name-call-context.js'
 import type { NetReads } from './net-reads.js'
 import type { SendBook, SendEntry } from './send-book.js'
+import { planCall, PLAN_FUNCTIONS } from './plan-call.js'
 import { seriesCall } from './series-call.js'
 import type { SeriesGrantWatch } from './series-grant.js'
 import type { SeriesStore } from './series-store.js'
@@ -149,6 +150,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       // A series is the EthFS node's alone, and a series and the address it signs from are all the EthFS node asks of the wallet.
       if (parties.caller === ETHFS_PRINCIPAL ? fn !== 'signTransactions' && fn !== 'getAddresses' : fn === 'signTransactions') throw fail('denied', 'this call is not allowed')
       if (SERIES_FUNCTIONS.has(fn)) return await seriesCall(deps, context, parties, fn, args)
+      if (PLAN_FUNCTIONS.has(fn)) return await planCall(deps, context, parties, fn, args)
       // The names caller asks for the main address and for the signature of the transaction a name change built, and for nothing else:
       // it is refused before the Account is touched when the browser holds no such change for the site.
       const change = parties.caller === NAMES_PRINCIPAL ? nameChangeOf(deps, parties, fn, args) : undefined
@@ -276,9 +278,9 @@ export function createWalletProviders (deps: WalletProvidersDeps): readonly Code
 }
 
 /**
- * What the browser answers by itself for a wallet code: the `series` group of ETH_0_1, which the router asks of the core's providers alone, so an
- * integration that provides the code never answers it. It is the Ethereum provider's own call, held while that provider is and apart from the order of providers.
+ * What the browser answers by itself for a wallet code: the `series` and `plan` groups of ETH_0_1, which the router asks of the core's providers alone, so an
+ * integration that provides the code never answers them. It is the Ethereum provider's own call, held while that provider is and apart from the order of providers.
  */
 export function createWalletCoreProviders (deps: WalletProvidersDeps): readonly CodeProvider[] {
-  return [{ ...ethProvider(deps), id: ETH_SERIES_WALLET_PROVIDER_ID, groups: { ETH_0_1: ['series'] } }]
+  return [{ ...ethProvider(deps), id: ETH_SERIES_WALLET_PROVIDER_ID, groups: { ETH_0_1: ['series', 'plan'] } }]
 }

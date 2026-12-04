@@ -3,7 +3,7 @@
 // encoding the library writes; every other spelling reads as an unknown call. Pure, and imports nothing but noble and its siblings, because
 // the main process loads it as a decoder.
 import { keccak_256 } from '@noble/hashes/sha3.js'
-import { bytesToHex } from '@noble/hashes/utils.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { chainName } from '../eth-known.js'
 import { quoted, shortAddress } from '../eth-facts.js'
 import type { EthReading, FactRow } from '../eth-facts.js'
@@ -109,6 +109,20 @@ export function parseChunkCreation (calldata: Uint8Array): number | null {
   if (initcode[0] !== 0x61 || !equal(initcode.subarray(3, CONSTRUCTOR_BYTES), CONSTRUCTOR_TAIL)) return null
   const size = ((initcode[1] as number) << 8) + (initcode[2] as number)
   return size === initcode.length - 10 ? initcode.length - CONSTRUCTOR_BYTES : null
+}
+
+/**
+ * The address the data contract is created at when `calldata` is the factory call that creates it (`parseChunkCreation` reads it), lower-case: the CREATE2 address of the factory, the
+ * salt and the creation code, so it commits to the bytes. Null for any other calldata.
+ */
+export function chunkPointerOf (calldata: Uint8Array): string | null {
+  if (parseChunkCreation(calldata) === null) return null
+  const preimage = new Uint8Array(1 + ADDRESS_BYTES + WORD + WORD)
+  preimage[0] = 0xff
+  preimage.set(hexToBytes(ETHFS_FACTORY.slice(2)), 1)
+  preimage.set(calldata.subarray(0, WORD), 1 + ADDRESS_BYTES)
+  preimage.set(keccak_256(calldata.subarray(WORD)), 1 + ADDRESS_BYTES + WORD)
+  return `0x${bytesToHex(keccak_256(preimage).subarray(12))}`
 }
 
 /** The call to the FileStore or the factory, read as the step of storing a file; null for every other call, to these contracts or any other. */

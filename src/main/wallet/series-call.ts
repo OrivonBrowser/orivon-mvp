@@ -16,7 +16,7 @@ import { openSession } from './wallet-session.js'
 const CODE = 'ETH_0_1'
 
 /** Whose a record is: the caller and the site it works for, so a series is read and stopped by the one that asked for it and by no other. */
-const ownerOf = (parties: ServedParties): string => `${parties.caller}\n${rootOf(parties)}`
+export const ownerOf = (parties: ServedParties): string => `${parties.caller}\n${rootOf(parties)}`
 
 async function startSeries (deps: WalletProvidersDeps, context: ProviderContext, parties: ServedParties, args: readonly unknown[]): Promise<SeriesProgress> {
   const asked = args[0] as { readonly chainId?: unknown, readonly steps?: unknown } | undefined
