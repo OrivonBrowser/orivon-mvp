@@ -12,7 +12,7 @@
 // ./integration-protocols.ts and the search type in ./integration-search.ts, which hold the types that grew past this file.
 
 import type { AccountIntegration } from './account-descriptors.js'
-import type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
+import type { IntegrationNet, LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
 import type { NameGateway } from './name-gateways.js'
 import type { SearchIntegration } from './integration-search.js'
 import type { Capabilities } from './manifest.js'
@@ -381,6 +381,11 @@ export interface DataGatheringIntegration extends IntegrationBase {
   readonly endpoint?: string
   /** The servers its sockets reach, narrowed to them; omitted, any public server. At most 8, each once: see `IntegrationNet`. */
   readonly net?: readonly IntegrationNet[]
+  /**
+   * The rows it brings, at most `LOAD_ROW_LIMITS.rows`, ids unique, at most one row of a type without an `id`: one per `records` entry, a missing entry taking
+   * every default and its own `name` as `note`.
+   */
+  readonly loadRows?: readonly LoadRowDeclaration[]
 }
 
 /** Judgements about sites, published at an address. */

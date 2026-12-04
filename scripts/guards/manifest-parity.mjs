@@ -110,7 +110,9 @@ export const PARITY_MAP = [
   ...Object.entries({ NameCallContract: 'NAME_CALL_CONTRACT_KEYS', NameCallFunction: 'NAME_CALL_FUNCTION_KEYS', NameCallRead: 'NAME_CALL_READ_KEYS' }).map(([interfaceName, arrayName]) =>
     ({ interfaceName, loaderFile: 'src/loader/manifest/name-call-contracts.ts', arrayName, contractFile: INTEGRATIONS_CONTRACT_FILE })),
   // The gateways a name resolver declares are read by their own file, and held in their own contract file.
-  { interfaceName: 'NameGateway', loaderFile: 'src/loader/manifest/name-gateways.ts', arrayName: 'NAME_GATEWAY_KEYS', contractFile: NAME_GATEWAYS_CONTRACT_FILE }
+  { interfaceName: 'NameGateway', loaderFile: 'src/loader/manifest/name-gateways.ts', arrayName: 'NAME_GATEWAY_KEYS', contractFile: NAME_GATEWAYS_CONTRACT_FILE },
+  // The rows an integration brings to "Load sites from" are read by their own file, and held in the protocols' contract file.
+  { interfaceName: 'LoadRowDeclaration', loaderFile: 'src/loader/manifest/load-rows.ts', arrayName: 'LOAD_ROW_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE }
 ]
 
 /**

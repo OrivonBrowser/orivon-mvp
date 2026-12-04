@@ -32,7 +32,7 @@ const PAYMENT_INTEGRATION_KEYS = ['type', 'legs']
 const NETWORK_NODE_INTEGRATION_KEYS = ['type', 'codes', 'local', 'runner', 'net']
 const TUNNEL_INTEGRATION_KEYS = ['type', 'kinds', 'net']
 const NAME_RESOLUTION_INTEGRATION_KEYS = ['type', 'namespaces', 'codes', 'contracts', 'gateways']
-const DATA_GATHERING_INTEGRATION_KEYS = ['type', 'records', 'endpoint', 'net']
+const DATA_GATHERING_INTEGRATION_KEYS = ['type', 'records', 'endpoint', 'net', 'loadRows']
 const WEB3_SCORE_INTEGRATION_KEYS = ['type', 'address', 'outputs']
 const EXTENSION_INTEGRATION_KEYS = ['type', 'crx', 'hash']
 const LIBRARY_INTEGRATION_KEYS = ['type', 'library', 'module', 'hash']
@@ -42,7 +42,7 @@ const DASHBOARD_INTEGRATION_KEYS = ['type']
 const SEARCH_INTEGRATION_KEYS = ['type', 'url', 'suggest', 'keyword', 'mode']
 const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes']
 const AI_AGENT_INTEGRATION_KEYS = ['type']
-const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'net']
+const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'net', 'loadRows', 'identity', 'readsEndpoints']
 
 /** The types that open connections of their own, and so may name the servers they reach in `net`. */
 const NET_TYPES: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['network-node', 'tunnel', 'data-gathering', 'protocol'])
