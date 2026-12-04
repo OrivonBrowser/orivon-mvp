@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import type { BundleFiles } from '../conformance-at-install.js'
 import { checkComponent, runsAsComponent } from '../component-checks.js'
+import { declaresSocketKind } from '../declared-sockets.js'
 
 const FILES = join(import.meta.dirname, '..', '..', '..', '..', 'test', 'apps', 'integrations', 'component-logic', 'files')
 
@@ -83,6 +84,27 @@ describe('what an install proves of a component', () => {
     expect(await checkComponent(declaration(), sockets, true)).toBeUndefined()
     const http = bundle({ [GLUE]: glueWith((glue) => `${glue}\nconst http = imports['wasi:http/outgoing-handler']`) })
     expect(await checkComponent(declaration(), http, true)).toMatchObject({ code: 'glue-refused' })
+  })
+
+  it.each([
+    ['a tcp connect', { net: { tcp: { connect: ['127.0.0.1:11434'] } } }],
+    ['a tcp listen at either scope', { net: { tcp: { listen: { local: ['8333'] } } } }],
+    ['a datagram bind', { net: { udp: { bind: { network: ['6881'] } } } }],
+    ['a datagram send', { net: { udp: { send: ['*:*'] } } }],
+    ['an https connect', { net: { https: { connect: ['rpc.example:443'] } } }]
+  ])('lets a component of a type with no network name sockets when its declaration asks for %s, and still refuses http', async (_name, capabilities) => {
+    const asking = declaration({ capabilities } as Partial<Integration>)
+    expect(declaresSocketKind(asking)).toBe(true)
+    expect(await checkComponent(asking, bundle({ [GLUE]: glueWith((glue) => `${glue}\nconst socket = imports['wasi:sockets/udp']`) }))).toBeUndefined()
+    expect(await checkComponent(asking, bundle({ [GLUE]: glueWith((glue) => `${glue}\nconst http = imports['wasi:http/outgoing-handler']`) }))).toMatchObject({ code: 'glue-refused' })
+  })
+
+  it('refuses sockets to a declaration that asks for nothing a socket serves, whatever else it declares', async () => {
+    for (const capabilities of [undefined, {}, { net: {} }, { net: { tcp: {} } }, { net: { udp: { bind: {} } } }, { secrets: {}, fetch: {} }]) {
+      const quiet = declaration(capabilities === undefined ? {} : { capabilities } as Partial<Integration>)
+      expect(declaresSocketKind(quiet)).toBe(false)
+      expect(await checkComponent(quiet, bundle({ [GLUE]: glueWith((glue) => `${glue}\nconst socket = imports['wasi:sockets/tcp']`) }))).toMatchObject({ code: 'glue-refused' })
+    }
   })
 
   it('refuses glue transpiled without the host\'s list of imports to suspend, naming the command to use', async () => {

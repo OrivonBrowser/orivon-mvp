@@ -1,0 +1,12 @@
+// Whether a declaration asks for any capability a socket serves. What it asks for is shown and granted at install, and the broker checks every
+// socket against what was granted, so a declaration that asks is allowed to name `wasi:sockets` in a component's glue and its host is given `net`;
+// with nothing granted each socket it opens is refused as a site's is. Plain TypeScript.
+import type { Integration } from '../../contracts/index.js'
+
+/** A connect, a listen, a datagram bind or a send, as a site's manifest declares them in `capabilities.net`. */
+export function declaresSocketKind (declaration: Pick<Integration, 'capabilities'>): boolean {
+  const net = declaration.capabilities?.net
+  if (net === undefined) return false
+  const listens = (scopes: { readonly local?: readonly unknown[], readonly network?: readonly unknown[] } | undefined): boolean => (scopes?.local?.length ?? 0) + (scopes?.network?.length ?? 0) > 0
+  return (net.tcp?.connect?.length ?? 0) > 0 || listens(net.tcp?.listen) || listens(net.udp?.bind) || (net.udp?.send?.length ?? 0) > 0 || (net.https?.connect?.length ?? 0) > 0
+}

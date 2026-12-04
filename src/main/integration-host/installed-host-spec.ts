@@ -15,6 +15,7 @@ import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
 import { hostEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { PageIntegration } from '../integrations/node-hosting.js'
+import { declaresSocketKind } from '../integrations/declared-sockets.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
 import { COMPONENT_DOCUMENT_PATH, modulePathOf } from './component-handler.js'
 import type { ComponentSource, LibrarySource } from './component-handler.js'
@@ -131,7 +132,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     ...(first.type === 'ai-agent' ? { agent: true as const } : {})
   }
   if (hosting === 'component') {
-    const host = componentHost(parsed.origin, declaration, functionsOf, REACH_CLASS_BY_TYPE[declaration.type] === 'egress', common.background, libraryLinks(parsed.origin, addedLibraries(integrations, parsed.origin)))
+    const host = componentHost(parsed.origin, declaration, functionsOf, REACH_CLASS_BY_TYPE[declaration.type] === 'egress' || declaresSocketKind(declaration), common.background, libraryLinks(parsed.origin, addedLibraries(integrations, parsed.origin)))
     if (host === null) return null
     return { ...common, entryUrl: host.entryUrl, source: { storage: bundles, bundleHash: grant.bundleHash, component: host.module }, component: host.component }
   }

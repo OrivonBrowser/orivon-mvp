@@ -3,7 +3,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { egressReach, egressReachKey, holdsEgress, hostEgress, reachEndsHost } from '../egress-grant.js'
 import { REACH_CLASS_BY_TYPE } from '../reach-tables.js'
-import { ORIGIN, OTHER_ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, seeded } from './support.js'
+import { ORIGIN, OTHER_ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, resolverDeclaration, seeded } from './support.js'
 import type { ProtocolIntegration } from '../../../contracts/index.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
@@ -253,5 +253,32 @@ describe('the servers a host is told it holds', () => {
       const service = held(two, ...on)
       expect(servers(service, 'pages')).toEqual(egressReach(service, principalOf('pages'))?.servers)
     }
+  })
+})
+
+describe('a host of an integration that declares a socket capability', () => {
+  const declaring = (capabilities: Record<string, unknown>): ReturnType<typeof nodeDeclaration> => ({ ...nodeDeclaration('node', ['BTC_NET_0_1']), capabilities } as never)
+  const resolver = resolverDeclaration('listener', ['listen'])
+
+  it('is given the network without the grant of its type, and reaches nothing through the type: the broker allows each socket by what was granted', () => {
+    const asking = declaring({ net: { tcp: { listen: { local: ['8333'] } } } })
+    const service = serviceOf(seeded(installed(asking, 'BTC_NET_0_1')))
+
+    expect(hostEgress(service, principalOf('node'))).toEqual({ egress: true, reach: 'none' })
+    expect(holdsEgress(service, principalOf('node'))).toBe(false)
+  })
+
+  it('is given the network whatever its type, a type outside the egress class included', () => {
+    const asking = { ...resolver, capabilities: { net: { udp: { bind: { local: ['6881'] } } } } } as never
+
+    expect(REACH_CLASS_BY_TYPE['name-resolution']).toBe('logic')
+    expect(hostEgress(serviceOf(seeded(installed(asking, 'listen'))), principalOf('listener')).egress).toBe(true)
+  })
+
+  it('is given none when it declares no socket capability, or when its row is off', () => {
+    expect(hostEgress(serviceOf(seeded(installed(resolver, 'listen'))), principalOf('listener'))).toEqual({ egress: false, reach: 'none' })
+    expect(hostEgress(serviceOf(seeded(installed(declaring({ secrets: {} }), 'BTC_NET_0_1'))), principalOf('node'))).toEqual({ egress: false, reach: 'none' })
+    const off = seeded(installed(declaring({ net: { tcp: { connect: ['127.0.0.1:11434'] } } }), 'BTC_NET_0_1')).map((entry) => ({ ...entry, state: 'off' as const }))
+    expect(hostEgress(serviceOf(off), principalOf('node'))).toEqual({ egress: false, reach: 'none' })
   })
 })
