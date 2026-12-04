@@ -234,7 +234,7 @@ export async function forgetNodeData (): Promise<void> {
 }
 
 /** Whether the light client may run, and what each change of the person's about it does to the host (`light-client-switches.ts`). */
-const lightClientSwitches = createLightClientSwitches({ idleHost: () => { idleHost() }, startHost: () => { startHost() }, changed: () => { changed() }, ethServers, gnosisServers: gnosis.servers })
+const lightClientSwitches = createLightClientSwitches({ idleHost: () => { idleHost() }, startHost: () => { startHost() }, changed: () => { changed() }, gnosisServers: gnosis.servers })
 export const { forcedOff: lightClientForcedOff, switchedOff: lightClientSwitchedOff, settingChanged: lightClientSettingChanged, restart: restartLightClient, ethServersChanged, gnosisServersChanged } = lightClientSwitches
 
 function changed (): void { for (const listener of listeners) listener() }
