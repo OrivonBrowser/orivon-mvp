@@ -23,7 +23,7 @@ export const MAX_CUT_SHORT = 5
  * `started` while the try is under way (`started-<n>` when it is the nth in a row that follows one the browser stopped in the middle of); then `installed`, `present` (the profile
  * already held every integration the site adds, so nothing was added), `cancelled` (the install was asked to stop), or `refused-<code>` for the first reason it gave.
  */
-export type PreinstallOutcome = 'started' | `started-${number}` | 'installed' | 'present' | 'cancelled' | `refused-${string}`
+export type PreinstallOutcome = 'started' | `started-${string}` | 'installed' | 'present' | 'cancelled' | `refused-${string}`
 
 export interface PreinstallRecord {
   /** Whether the site may be tried now: it was never tried, or its last try neither added it nor found it held, fewer than `MAX_PREINSTALL_TRIES` counted and fewer than `MAX_CUT_SHORT` were cut short in a row. False for every site while the file cannot be read. */
