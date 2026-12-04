@@ -472,7 +472,6 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     forBroker,
     partiesOf (context) {
       const served = parents.get(context)
-      // A chain's tunnel is the route state's name for it; one that names no tunnel is no party at all, never a chain outside one.
       return served === undefined || (served.tunnel !== undefined && !isTunnelKind(served.tunnel))
         ? undefined
         : {
