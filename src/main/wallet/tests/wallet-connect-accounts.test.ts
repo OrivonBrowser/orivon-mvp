@@ -15,6 +15,7 @@ import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
+import { withTestLists } from './wallet-lists.js'
 
 const ORIGIN = 'https://acct.example'
 const ENTRY = `${ORIGIN}#acct`
@@ -38,6 +39,7 @@ async function twoAccounts (label = 'Savings', order = 50) {
     }
   })
   const service = createWalletService({
+    ...withTestLists,
     entries: () => [...fixture.integrations.entries(), row],
     accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }, { entryId: ENTRY, provider: account }],
     triage: fixture.triage,

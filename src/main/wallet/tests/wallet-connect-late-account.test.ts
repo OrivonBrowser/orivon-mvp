@@ -13,6 +13,7 @@ import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { SITE, walletFixture } from './wallet-fixture.js'
+import { withTestLists } from './wallet-lists.js'
 
 const ORIGIN = 'https://acct.example'
 const ENTRY = `${ORIGIN}#acct`
@@ -46,6 +47,7 @@ async function slowAccount () {
     strike: () => {}
   })
   const service = createWalletService({
+    ...withTestLists,
     entries: () => [...fixture.integrations.entries(), row],
     accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }, ...installed.sources()],
     triage: fixture.triage,

@@ -17,6 +17,7 @@ import { createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, ProviderTable } from '../../standards/standard-router.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
+import { testListRows, withTestLists } from './wallet-lists.js'
 import { profile } from '../../integrations/tests/support.js'
 import type { AnchorCaller, AnchoredConfirmation } from '../../shell/confirm-sheet/confirm-anchor.js'
 import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js'
@@ -133,7 +134,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const cipher = vi.spyOn(account, 'accountCipher')
 
   const integrations = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
-  integrations.seedBuiltIns(describeBuiltins({ modules: OFFICIAL_MODULES }))
+  integrations.seedBuiltIns([...describeBuiltins({ modules: OFFICIAL_MODULES }), ...testListRows()])
   const triage = createTriageStore({ log: () => {} })
   const events = createWalletEvents()
   const registry = createStandardRegistry(OFFICIAL_MODULES)
@@ -142,7 +143,8 @@ export async function walletFixture (options: FixtureOptions = {}) {
     accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: account }],
     triage,
     kindOf: (code) => registry.asView().lookup(code)?.kind,
-    events
+    events,
+    ...withTestLists
   })
 
   const tabs = new Map<number, FakeTab>()

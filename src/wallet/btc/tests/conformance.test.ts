@@ -3,7 +3,6 @@ import { runConformance } from '../../../standards/conformance.js'
 import { createOfficialRegistry, OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import type { SigningSource } from '../../crypto.js'
 import { signBtcPayload } from '../../sign-payloads/btc.js'
-import { BTC_ADDRESS_LISTS } from '../btc-address-lists.js'
 import { BTC_CODE, createBtcCrypto } from '../btc-crypto.js'
 import { ECDSA_SCHEME } from '../btc-paths.js'
 import { btcConformanceInvoke } from '../conformance.js'
@@ -12,6 +11,10 @@ import { BIP84, MASTER_FINGERPRINT, ownAddress, privateKeyAt, publicKeyAt } from
 const module = OFFICIAL_MODULES.find((found) => found.code === BTC_CODE)
 if (module === undefined) throw new Error('BTC_0_1 is not an official module')
 const registry = createOfficialRegistry()
+const LISTS = [
+  { id: 'list-segwit', label: 'Native SegWit', format: 'p2wpkh', isDefault: true },
+  { id: 'list-taproot', label: 'Taproot', format: 'p2tr', isDefault: false }
+]
 const from: SigningSource = { accountId: 'main', path: BIP84(0), scheme: ECDSA_SCHEME, address: ownAddress(BIP84(0), 'p2wpkh') }
 
 function invoke (signs = true) {
@@ -20,6 +23,7 @@ function invoke (signs = true) {
   return btcConformanceInvoke({
     crypto,
     from,
+    lists: LISTS,
     sign: async (request) => {
       const outcome = signs ? signBtcPayload(request, signer) : null
       return outcome !== null && outcome.ok ? outcome.signature : null
@@ -41,8 +45,8 @@ describe('the Bitcoin Crypto against the BTC_0_1 module', () => {
     expect(registry.checkResult(BTC_CODE, 'getAddresses', addresses).ok).toBe(true)
     const lists = await call('getAddressLists', []) as { id: string, isDefault: boolean }[]
     expect(registry.checkResult(BTC_CODE, 'getAddressLists', lists).ok).toBe(true)
-    expect(lists).toHaveLength(BTC_ADDRESS_LISTS.length)
-    expect(lists.filter((list) => list.isDefault).map((list) => list.id)).toEqual(['builtin:btc-bip84'])
+    expect(lists).toHaveLength(LISTS.length)
+    expect(lists.filter((list) => list.isDefault).map((list) => list.id)).toEqual(['list-segwit'])
     const signature = await call('signMessage', ['Hello World'])
     expect(registry.checkResult(BTC_CODE, 'signMessage', signature).ok).toBe(true)
   })

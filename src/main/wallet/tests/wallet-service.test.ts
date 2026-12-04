@@ -9,6 +9,7 @@ import { createWalletEvents } from '../wallet-events.js'
 import { createTriageStore } from '../triage-store.js'
 import { OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { AccountProvider } from '../../../wallet/account.js'
+import { withTestLists } from './wallet-lists.js'
 
 describe('the addresses a caller is given', () => {
   it('keeps the index before it answers, and gives every caller of the main group the same one', async () => {
@@ -23,7 +24,7 @@ describe('the addresses a caller is given', () => {
   it('takes no index when it has no account or no list to answer with', async () => {
     const fixture = await walletFixture()
     const none: AccountProvider = { ...fixture.account, accountList: async () => [] }
-    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
+    const service = createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
     expect(await service.siteAddress(SITE, 'ETH_0_1')).toEqual({ ok: false, reason: 'no-account' })
     expect(fixture.triage.state().next).toEqual({})
   })
@@ -31,7 +32,7 @@ describe('the addresses a caller is given', () => {
   it('is refused, and keeps nothing, when the index cannot be kept', async () => {
     const fixture = await walletFixture()
     const refusing = { ...fixture.triage, edit: () => ({ ok: false as const, reason: 'unwritable' as const }) }
-    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: refusing, kindOf: () => undefined, events: createWalletEvents() })
+    const service = createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: refusing, kindOf: () => undefined, events: createWalletEvents() })
     expect(await service.siteAddress(SITE, 'ETH_0_1')).toEqual({ ok: false, reason: 'no-index' })
   })
 
@@ -68,10 +69,10 @@ describe('a fresh address no caller holds', () => {
     await fixture.service.siteAddress(SITE, 'BTC_0_1')
     const before = fixture.triage.state()
     const refusing = { ...fixture.triage, edit: () => ({ ok: false as const, reason: 'unwritable' as const }) }
-    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: refusing, kindOf: () => undefined, events: createWalletEvents() })
+    const service = createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: refusing, kindOf: () => undefined, events: createWalletEvents() })
     expect(await service.freshAddress(SITE, 'BTC_0_1')).toEqual({ ok: false, reason: 'unwritable' })
     const none: AccountProvider = { ...fixture.account, accountList: async () => [] }
-    const empty = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
+    const empty = createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: none }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
     expect(await empty.freshAddress(SITE, 'BTC_0_1')).toEqual({ ok: false, reason: 'no-account' })
     expect(fixture.triage.state()).toEqual(before)
   })
@@ -120,14 +121,14 @@ describe('whether an Account can answer', () => {
   it('is no when the Account has none that is ready, as a locked keyring leaves it', async () => {
     const fixture = await walletFixture()
     const locked: AccountProvider = { ...fixture.account, accountList: async () => (await fixture.account.accountList()).map((summary) => ({ ...summary, state: 'locked' as const })) }
-    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: locked }], triage: createTriageStore({ log: () => {} }), kindOf: () => undefined, events: createWalletEvents() })
+    const service = createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: locked }], triage: createTriageStore({ log: () => {} }), kindOf: () => undefined, events: createWalletEvents() })
     expect(await service.available('ETH_0_1')).toBe(false)
   })
 
   it('is no when the Account cannot be listed', async () => {
     const fixture = await walletFixture()
     const broken: AccountProvider = { ...fixture.account, accountList: async () => { throw new Error('the signer is gone') } }
-    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: broken }], triage: createTriageStore({ log: () => {} }), kindOf: () => undefined, events: createWalletEvents(), log: () => {} })
+    const service = createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: broken }], triage: createTriageStore({ log: () => {} }), kindOf: () => undefined, events: createWalletEvents(), log: () => {} })
     expect(await service.available('ETH_0_1')).toBe(false)
   })
 })
@@ -154,6 +155,7 @@ describe('the lists the person installed', () => {
     fixture.integrations.change((entries) => makeDefault(entries, { id, key: 'ETH_0_1' }))
     const offered = { id, code: 'ETH_0_1', label: 'Mine', kind: 'derivation' as const, pathTemplate: 'm/44\'/60\'/0\'/1/{i}' }
     const service = createWalletService({
+      ...withTestLists,
       entries: () => fixture.integrations.entries(),
       accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }],
       triage: fixture.triage,
@@ -169,7 +171,7 @@ describe('the lists the person installed', () => {
     const fixture = await walletFixture()
     fixture.integrations.install(installed(declaration, 'ETH_0_1'))
     fixture.integrations.change((entries) => makeDefault(entries, { id, key: 'ETH_0_1' }))
-    const service = createWalletService({ entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents(), installed: async () => ({ cryptos: [], lists: [] }) })
+    const service = createWalletService({ ...withTestLists, entries: () => fixture.integrations.entries(), accounts: () => [{ entryId: MNEMONIC_ACCOUNT_ID, provider: fixture.account }], triage: fixture.triage, kindOf: () => undefined, events: createWalletEvents() })
     expect(await service.siteAddress(SITE, 'ETH_0_1')).toMatchObject({ ok: true, address: { path: 'm/44\'/60\'/0\'/0/0' } })
   })
 })

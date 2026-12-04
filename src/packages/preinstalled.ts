@@ -10,10 +10,12 @@ import { EXTENSIONS_PACKET } from './extensions/main/index.js'
 import { NODES_PACKET } from './nodes/main/index.js'
 import { OG_PACKET } from './og/main/index.js'
 import { SEARCH_PACKET } from './search/main/index.js'
+import { WALLET_PREINSTALLED } from './wallet/main/index.js'
 import { WEB3_PACKET } from './web3/main/index.js'
 
 export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   NODES_PACKET,
+  WALLET_PREINSTALLED,
   BOLTZ_PACKET,
   WEB3_PACKET,
   OG_PACKET,

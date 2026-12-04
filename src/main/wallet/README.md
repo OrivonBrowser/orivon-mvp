@@ -4,7 +4,7 @@
 profile in `<userData>/wallet/keystore.json`, each sealed with the OS keyring through `safeStorage`'s asynchronous calls.
 `first-launch-account.ts` makes the first account, `Main account` of twelve words, the first time a profile starts, once
 and without a question. `wallet-health.ts` turns what the keystore and the first start found into the Account's health, which
-the Health view and the Available networks popup show (`Needs setup: no OS keyring`). `builtins.ts` is the registry's rows for the wallet (the Account `builtin:orivon-mnemonic`, `Main account (this computer)`, the three Cryptos and the address lists), appended to
+the Health view and the Available networks popup show (`Needs setup: no OS keyring`). `builtins.ts` is the registry's rows for the wallet (the Account `builtin:orivon-mnemonic`, `Main account (this computer)` and the three Cryptos), appended to
 [`../integrations/builtins/index.ts`](../integrations/builtins/index.ts). `wallet-subsystem.ts` starts all of it after the
 app is ready, below the broker, and `test-wallet-seam.ts` is the test build's way to give a run an account without a keyring.
 `install-wallet-codes.ts` makes the browser answer `ETH_0_1`, `BTC_0_1` and `NOSTR_0_1` from that Account: the three
@@ -26,7 +26,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `keystore-file.ts` | `readKeystore`, `composeKeystore`: the text of `keystore.json` as the accounts this build reads and where everything else of the file stands; an account it cannot read, a repeat of an id and what lies past 64 accounts are kept as written, a readable account keeps the keys it does not know |
 | `first-launch-account.ts` | `createFirstLaunch`: decides, once per process, between private, a test account, an existing keystore, a new account and needs-setup |
 | `wallet-health.ts` | `accountHealth` (pure) and `walletHealth`, the object the registry's health reads and listens to; the words of a blocked keystore say a copy was kept only when the facts say one exists |
-| `builtins.ts` | the Account's, the three Cryptos' and the address lists' registry rows |
+| `builtins.ts` | the Account's and the three Cryptos' registry rows |
 | `signer-supervisor.ts` | `SignerSupervisor`: forks the signer on the first need, one unlock or request at a time with a timer each, locks and ends it after ten idle minutes |
 | `signer-launch.ts` | the supervisor with Electron's `utilityProcess` and the service name `Orivon account signer`; the one file that forks |
 | `mnemonic-account.ts` | `createMnemonicAccount`: the Account provider of `builtin:orivon-mnemonic`; reads a phrase's entropy from the keystore, posts it to the signer and keeps nothing |

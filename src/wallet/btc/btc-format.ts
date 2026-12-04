@@ -1,6 +1,7 @@
-// The Address lists the Bitcoin code ships: native segwit (BIP-84) as the default and taproot (BIP-86), each for
-// mainnet, testnet and regtest. A list is a path template and the `format` the Crypto reads to pick the encoding.
-import type { DerivationListInfo } from '../address-list.js'
+// What the Bitcoin code says about the spelling of its keys and the paths its wallet keeps: the `format` an Address list names and the Crypto reads
+// to pick the encoding (native segwit `p2wpkh`, taproot `p2tr`, each for mainnet, testnet and regtest), the Taproot list beside a list, and the
+// keys of the swap refunds. The lists themselves are declarations of the wallet package.
+import type { AddressListInfo, DerivationListInfo } from '../address-list.js'
 import type { BtcNetwork } from './btc-address.js'
 import { PURPOSE_OF_KIND, coinOf } from './btc-paths.js'
 
@@ -26,45 +27,22 @@ export function parseFormat (text: string | undefined): BtcFormat | null {
   return network === 'testnet' || network === 'regtest' ? { kind, network } : null
 }
 
-interface ListShape extends BtcFormat {
-  readonly key: string
-  readonly label: string
-}
-
-const SHAPES: readonly ListShape[] = [
-  { key: 'btc-bip84', label: 'Bitcoin Native SegWit (bc1q)', kind: 'p2wpkh', network: 'mainnet' },
-  { key: 'btc-bip86', label: 'Bitcoin Taproot (bc1p)', kind: 'p2tr', network: 'mainnet' },
-  { key: 'btc-bip84-testnet', label: 'Bitcoin Testnet Native SegWit (tb1q)', kind: 'p2wpkh', network: 'testnet' },
-  { key: 'btc-bip86-testnet', label: 'Bitcoin Testnet Taproot (tb1p)', kind: 'p2tr', network: 'testnet' },
-  { key: 'btc-bip84-regtest', label: 'Bitcoin Regtest Native SegWit (bcrt1q)', kind: 'p2wpkh', network: 'regtest' },
-  { key: 'btc-bip86-regtest', label: 'Bitcoin Regtest Taproot (bcrt1p)', kind: 'p2tr', network: 'regtest' }
-]
-
 /**
- * The lists, each deriving the receiving chain of its first account. Change addresses are the same account's chain 1,
- * which the Crypto reaches itself when it builds a transaction.
+ * The id of the Taproot list that sits beside `listId` among `lists`: the one a collectible's address is read from at the index a site already holds. A Taproot list is its own;
+ * the partner of a BIP-84 list is the Taproot list of the same network at the path BIP-86 gives the same account; any other list has none.
  */
-export const BTC_ADDRESS_LISTS: readonly DerivationListInfo[] = SHAPES.map((shape) => ({
-  id: `builtin:${shape.key}`,
-  code: BTC_CODE,
-  label: shape.label,
-  kind: 'derivation',
-  pathTemplate: `m/${String(PURPOSE_OF_KIND[shape.kind])}'/${String(coinOf(shape.network))}'/0'/0/{i}`,
-  format: formatText(shape)
-}))
-
-/** The list a new wallet uses for the code: native segwit on mainnet. */
-export const BTC_DEFAULT_LIST_ID = 'builtin:btc-bip84'
-
-/**
- * The Taproot list that sits beside a built-in list on the same network: the one a collectible's address is read from at the index
- * a site already holds. A Taproot list is its own; a list the browser did not ship has no such partner.
- */
-export function taprootPartnerOf (listId: string): string | null {
-  const found = SHAPES.find((shape) => `builtin:${shape.key}` === listId)
-  if (found === undefined) return null
-  if (found.kind === 'p2tr') return listId
-  return `builtin:${found.key.replace('bip84', 'bip86')}`
+export function taprootPartnerOf (lists: readonly AddressListInfo[], listId: string): string | null {
+  const own = lists.find((list) => list.id === listId)
+  if (own === undefined || own.kind !== 'derivation') return null
+  const format = parseFormat(own.format)
+  if (format === null) return null
+  if (format.kind === 'p2tr') return listId
+  const sibling = own.pathTemplate.replace(/^m\/84'/, "m/86'")
+  if (sibling === own.pathTemplate) return null
+  return lists.find((list) => {
+    const found = list.kind === 'derivation' ? parseFormat(list.format) : null
+    return list.kind === 'derivation' && found?.kind === 'p2tr' && found.network === format.network && list.pathTemplate === sibling
+  })?.id ?? null
 }
 
 /**
@@ -80,7 +58,7 @@ export function swapRefundPath (network: BtcNetwork, index: number): string {
 }
 
 /**
- * The keys of the swap refunds, one list per network. They are the browser's own: kept out of `BTC_ADDRESS_LISTS`, so no picker, no
+ * The keys of the swap refunds, one list per network. They are the browser's own: no Address list offers them, so no picker, no
  * default and no `getAddressLists` reaches them. Each swap takes the next index and keeps it with the swap, because a key used for
  * two swaps lets the service tie them together.
  */

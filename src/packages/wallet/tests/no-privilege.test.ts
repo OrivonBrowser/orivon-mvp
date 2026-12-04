@@ -11,21 +11,23 @@ import { ROOT, sourcesUnder } from '../../tests/privilege-scan.js'
  */
 const NAMES_THE_PACKAGE = /packages\/wallet\b|\bWALLET_PACKET\b|wallet\.orivon\.eth|integration:https:\/\/wallet\.orivon/i
 const CORE = ['src/main', 'src/broker', 'src/preload', 'src/renderer', 'src/integrations', 'src/loader', 'src/trust', 'src/standards', 'src/wallet', 'src/shared', 'src/protocols', 'src/payments']
-/** The list a build names its packets in: its one line for the package is the only place core may name it. */
-const LIST_OF_PACKETS = 'src/main/preinstalled/packets.ts'
+/** The list a build names its packets in: its one line for the package is the only place the browser's code may name it. */
+const LIST_OF_PACKETS = 'src/packages/preinstalled.ts'
 
 describe('the wallet package holds no privilege in core', () => {
   const files = CORE.flatMap(sourcesUnder)
 
-  it('is named by no file of core but the list of packets', () => {
+  it('is named by no file of core, and the list of packets is not one of them', () => {
     expect(files.length).toBeGreaterThan(1500)
-    expect(files).toContain(LIST_OF_PACKETS)
-    const offending = files.filter((path) => path !== LIST_OF_PACKETS).flatMap((path) => readFileSync(join(ROOT, path), 'utf8').split('\n').filter((line) => NAMES_THE_PACKAGE.test(line)).map((line) => `${path}: ${line.trim()}`))
+    expect(files).not.toContain(LIST_OF_PACKETS)
+    const offending = files.flatMap((path) => readFileSync(join(ROOT, path), 'utf8').split('\n').filter((line) => NAMES_THE_PACKAGE.test(line)).map((line) => `${path}: ${line.trim()}`))
     expect(offending).toEqual([])
   })
 
-  it('is not in the list of packets in this build: it is added by the test seam alone', () => {
-    expect(readFileSync(join(ROOT, LIST_OF_PACKETS), 'utf8')).not.toMatch(NAMES_THE_PACKAGE)
+  it('is in the list of packets in this build by its Address lists alone: the Account is added by the test seam', () => {
+    const text = readFileSync(join(ROOT, LIST_OF_PACKETS), 'utf8')
+    expect(text).toMatch(/\bWALLET_PREINSTALLED\b/)
+    expect(text).not.toMatch(/\bWALLET_PACKET\b/)
   })
 
   it('finds a file that names the package by its folder, its listing, its address or its principal', () => {

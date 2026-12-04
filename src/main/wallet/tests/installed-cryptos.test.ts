@@ -5,7 +5,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { CONFORMANCE_ACCOUNT_ID, NOSTR_CONFORMANCE, createConformanceAccount } from '../../../wallet/nostr/conformance.js'
 import { NOSTR_SCHEME, createNostrCrypto } from '../../../wallet/nostr/nostr-crypto.js'
 import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
-import { addressListSource, cryptoSource, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID } from '../builtins.js'
+import { cryptoSource, ETH_CRYPTO_ID, NOSTR_CRYPTO_ID } from '../builtins.js'
 import { pinOfList } from '../../../wallet/address-list.js'
 import { createInstalledCryptos } from '../installed-cryptos.js'
 import type { InstalledCryptosDeps } from '../installed-cryptos.js'
@@ -17,7 +17,7 @@ const LIST_ROW = `${ORIGIN}#my-list`
 const PRINCIPAL = `integration:${NOSTR_ROW}`
 
 function registry (...extra: Array<ReturnType<typeof installed>>): readonly IntegrationEntry[] {
-  return seeded(...cryptoSource(), ...addressListSource(), ...extra)
+  return seeded(...cryptoSource(), ...extra)
 }
 
 const replaced = (entries: readonly IntegrationEntry[], id: string, key: string): readonly IntegrationEntry[] => {
@@ -111,12 +111,17 @@ describe('the installed Cryptos the wallet reads', () => {
       expect(calls).toEqual([])
     })
 
-    it('drops a list whose addresses could be a list\'s already offered at another index, and keeps one that cannot', async () => {
-      const entries = registry(installed(list, 'ETH_0_1'))
-      const collides = cryptosOf(() => entries, { pinnedList: () => pinOf('m/44\'/60\'/1\'/0/{i}'), call: () => async () => ({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/1\'/0/{i}' }) })
-      expect((await collides.cryptos.offers()).lists).toEqual([])
-      const kept = cryptosOf(() => entries, { pinnedList: () => pinOf('m/44\'/60\'/0\'/0/{i}'), call: () => async () => ({ kind: 'derivation', pathTemplate: 'm/44\'/60\'/0\'/0/{i}' }) })
-      expect((await kept.cryptos.offers()).lists).toHaveLength(1)
+    it('drops a list whose addresses could be those of a list accepted before it, in the registry\'s order, and keeps one that cannot', async () => {
+      const earlier: Integration = { type: 'address-list', id: 'earlier-list', name: 'Earlier accounts', codes: ['ETH_0_1'] }
+      const entries = registry(installed(earlier, 'ETH_0_1'), installed(list, 'ETH_0_1'))
+      const templates = (mine: string): Partial<InstalledCryptosDeps> => ({
+        pinnedList: (principal) => pinOf(principal === `integration:${ORIGIN}#earlier-list` ? 'm/44\'/60\'/{i}\'/0/0' : mine),
+        call: (principal) => async () => ({ kind: 'derivation', pathTemplate: principal === `integration:${ORIGIN}#earlier-list` ? 'm/44\'/60\'/{i}\'/0/0' : mine })
+      })
+      const collides = cryptosOf(() => entries, templates('m/44\'/60\'/1\'/0/{i}'))
+      expect((await collides.cryptos.offers()).lists.map((offered) => offered.id)).toEqual([`${ORIGIN}#earlier-list`])
+      const kept = cryptosOf(() => entries, templates('m/44\'/60\'/0\'/0/{i}'))
+      expect((await kept.cryptos.offers()).lists.map((offered) => offered.id)).toEqual([`${ORIGIN}#earlier-list`, LIST_ROW])
     })
 
     it('stops offering a list that describes another template than the one it was added with, and strikes it', async () => {

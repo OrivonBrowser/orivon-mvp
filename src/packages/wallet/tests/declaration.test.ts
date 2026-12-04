@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { ACCOUNT_DECLARATION, ACCOUNT_DECLARATION_ID, ACCOUNT_DESCRIPTORS, WALLET_ADDRESS, WALLET_PACKAGE_ID, walletManifest } from '../integration/declaration.js'
+import { LIST_IDS } from '../integration/lists.js'
 import { HOST_PAGE, PANEL_PAGE } from '../integration/pages.js'
 import { WALLET_PACKET } from '../main/index.js'
 import { packet } from '../packet.js'
@@ -20,17 +21,18 @@ describe('the wallet package\'s declaration', () => {
     expect(ACCOUNT_DESCRIPTORS.every((descriptor) => descriptor.key.held === 'here' && descriptor.key.transport === undefined)).toBe(true)
   })
 
-  it('names, in the packet\'s listing, the one id its manifest declares, and a manifest that lists every file it is given but its entry', () => {
-    expect(WALLET_PACKET).toMatchObject({ name: 'wallet', address: 'wallet.orivon.eth', ids: ['account'] })
+  it('names, in the packet\'s listing, the ids its manifest declares (the Account, then the Address lists), and a manifest that lists every file it is given but its entry', () => {
+    expect(WALLET_PACKET).toMatchObject({ name: 'wallet', address: 'wallet.orivon.eth' })
+    expect(WALLET_PACKET.ids).toEqual(['account', ...LIST_IDS])
     const manifest = JSON.parse(walletManifest(['index.html', 'panel.html', 'host.js', 'panel.js'])) as { id: string, entry: string, assets: string[], integrations: Array<{ id: string }>, capabilities: object }
     expect(manifest).toMatchObject({ id: 'orivon.wallet', entry: 'index.html', assets: ['panel.html', 'host.js', 'panel.js'], capabilities: {} })
     expect(manifest.integrations.map((each) => each.id)).toEqual(WALLET_PACKET.ids)
   })
 
-  it('serves two documents that load their script from the bundle and nothing from outside it', () => {
-    expect(Object.keys(packet.pages).sort()).toEqual(['/index.html', '/panel.html'])
-    expect(Object.keys(packet.scripts).sort()).toEqual(['/host.js', '/panel.js'])
-    for (const page of [HOST_PAGE, PANEL_PAGE]) {
+  it('serves the Account\'s two documents and a page for each Address list, each loading its script from the bundle and nothing from outside it', () => {
+    expect(Object.keys(packet.pages).sort()).toEqual(['/index.html', '/panel.html', ...LIST_IDS.map((id) => `/lists/${id}.html`)].sort())
+    expect(Object.keys(packet.scripts).sort()).toEqual(['/host.js', '/lists.js', '/panel.js'])
+    for (const page of [HOST_PAGE, PANEL_PAGE, ...LIST_IDS.map((id) => packet.pages[`/lists/${id}.html`] as string)]) {
       expect(page).not.toMatch(/https?:|\/\/[a-z]/i)
       expect(page.match(/<script src="([^"]+)"><\/script>/g)).toHaveLength(1)
     }

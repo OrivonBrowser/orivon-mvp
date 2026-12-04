@@ -2,7 +2,7 @@
 
 **What lives here.** Everything the wallet knows about Nostr and nothing that holds a key. `nostr-crypto.ts` is the
 `CryptoProvider` of `NOSTR_0_1` (`createNostrCrypto`: the npub of a key, the signing request of `signEvent`, the signed
-event), the list `nip06List` (`m/44'/1237'/{i}'/0/0`), and the two functions that turn `nip44Encrypt` and `nip44Decrypt`
+event), and the two functions that turn `nip44Encrypt` and `nip44Decrypt`
 into a request for an Account's cipher operation and its answer back into a result (`prepareNostrCipher`,
 `finishNostrCipher`). `nip44.ts` is NIP-44 version 2 as pure functions over bytes, which the signer calls with a private
 key it holds (`cipher`). `nostr-decoder.ts` is the decoder `nostr-0-1` and the tone of a signature (`nostrTone`).

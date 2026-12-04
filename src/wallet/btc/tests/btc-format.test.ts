@@ -1,60 +1,45 @@
 import { describe, expect, it } from 'vitest'
-import { listFits } from '../../compatibility.js'
-import { descriptorServes } from '../../compatibility.js'
-import { MNEMONIC, kindOf } from '../../tests/fixtures.js'
-import { BTC_REQUIRES } from '../btc-crypto.js'
-import { BTC_ADDRESS_LISTS, BTC_CODE, BTC_DEFAULT_LIST_ID, BTC_SWAP_REFUND_LISTS, formatText, parseFormat, swapRefundPath, taprootPartnerOf } from '../btc-address-lists.js'
+import type { DerivationListInfo } from '../../address-list.js'
 import { parseTemplate, pathForIndex } from '../../key-list.js'
+import { BTC_CODE, BTC_SWAP_REFUND_LISTS, formatText, parseFormat, swapRefundPath, taprootPartnerOf } from '../btc-format.js'
+
+const list = (id: string, pathTemplate: string, format?: string): DerivationListInfo => ({ id, code: BTC_CODE, label: id, kind: 'derivation', pathTemplate, ...(format === undefined ? {} : { format }) })
+const LISTS = [
+  list('segwit', "m/84'/0'/0'/0/{i}", 'p2wpkh'),
+  list('taproot', "m/86'/0'/0'/0/{i}", 'p2tr'),
+  list('segwit-testnet', "m/84'/1'/0'/0/{i}", 'p2wpkh-testnet'),
+  list('taproot-testnet', "m/86'/1'/0'/0/{i}", 'p2tr-testnet'),
+  list('segwit-regtest', "m/84'/1'/0'/0/{i}", 'p2wpkh-regtest')
+]
 
 describe('the Taproot list beside a list', () => {
-  it('is the BIP-86 list of the same network for each BIP-84 list, and a Taproot list is its own', () => {
-    expect(taprootPartnerOf(BTC_DEFAULT_LIST_ID)).toBe('builtin:btc-bip86')
-    expect(taprootPartnerOf('builtin:btc-bip84-testnet')).toBe('builtin:btc-bip86-testnet')
-    expect(taprootPartnerOf('builtin:btc-bip84-regtest')).toBe('builtin:btc-bip86-regtest')
-    expect(taprootPartnerOf('builtin:btc-bip86')).toBe('builtin:btc-bip86')
-    for (const list of BTC_ADDRESS_LISTS) expect(BTC_ADDRESS_LISTS.some((other) => other.id === taprootPartnerOf(list.id)), list.id).toBe(true)
+  it('is the BIP-86 list of the same network and account for each BIP-84 list, and a Taproot list is its own', () => {
+    expect(taprootPartnerOf(LISTS, 'segwit')).toBe('taproot')
+    expect(taprootPartnerOf(LISTS, 'segwit-testnet')).toBe('taproot-testnet')
+    expect(taprootPartnerOf(LISTS, 'taproot')).toBe('taproot')
+    expect(taprootPartnerOf(LISTS, 'taproot-testnet')).toBe('taproot-testnet')
   })
 
-  it('does not exist for a list the browser did not ship, nor for the keys of a swap refund', () => {
-    expect(taprootPartnerOf('installed:somebody-else')).toBeNull()
-    expect(taprootPartnerOf(BTC_SWAP_REFUND_LISTS[0]?.id ?? '')).toBeNull()
+  it('does not exist when no list is there to be the partner, for a list with no Bitcoin format or another path, nor for a list that is not offered', () => {
+    expect(taprootPartnerOf(LISTS, 'segwit-regtest')).toBeNull()
+    expect(taprootPartnerOf(LISTS.filter((each) => each.id !== 'taproot'), 'segwit')).toBeNull()
+    expect(taprootPartnerOf([list('legacy', "m/44'/0'/0'/0/{i}", 'p2wpkh'), ...LISTS], 'legacy')).toBeNull()
+    expect(taprootPartnerOf([list('plain', "m/84'/0'/0'/0/{i}"), ...LISTS], 'plain')).toBeNull()
+    expect(taprootPartnerOf(LISTS, 'installed:somebody-else')).toBeNull()
+    expect(taprootPartnerOf([{ id: 'shown', code: BTC_CODE, label: 'shown', kind: 'fixed' }, ...LISTS], 'shown')).toBeNull()
+  })
+
+  it('does not exist for the keys of a swap refund', () => {
+    expect(taprootPartnerOf([...BTC_SWAP_REFUND_LISTS, ...LISTS], BTC_SWAP_REFUND_LISTS[0]?.id ?? '')).toBeNull()
   })
 })
 
-describe('the Bitcoin address lists', () => {
-  it('are six derivation lists for the code, native segwit on mainnet first', () => {
-    expect(BTC_ADDRESS_LISTS).toHaveLength(6)
-    expect(BTC_ADDRESS_LISTS[0]).toMatchObject({ id: BTC_DEFAULT_LIST_ID, label: 'Bitcoin Native SegWit (bc1q)', pathTemplate: "m/84'/0'/0'/0/{i}", format: 'p2wpkh', kind: 'derivation', code: BTC_CODE })
-    expect(BTC_ADDRESS_LISTS[1]).toMatchObject({ label: 'Bitcoin Taproot (bc1p)', pathTemplate: "m/86'/0'/0'/0/{i}", format: 'p2tr' })
-    expect(new Set(BTC_ADDRESS_LISTS.map((list) => list.id)).size).toBe(6)
-    expect(new Set(BTC_ADDRESS_LISTS.map((list) => list.label)).size).toBe(6)
-  })
-
-  it('use coin type 1 for testnet and regtest, and a format that tells the two apart', () => {
-    const byFormat = Object.fromEntries(BTC_ADDRESS_LISTS.map((list) => [list.format, list.pathTemplate]))
-    expect(byFormat['p2wpkh-testnet']).toBe("m/84'/1'/0'/0/{i}")
-    expect(byFormat['p2tr-regtest']).toBe("m/86'/1'/0'/0/{i}")
-    expect(Object.keys(byFormat)).toHaveLength(6)
-  })
-
-  it('all fit the keys the Crypto asks for, and read as templates that give the usual first paths', () => {
-    for (const list of BTC_ADDRESS_LISTS) {
-      expect(listFits(list, BTC_REQUIRES).ok, list.label).toBe(true)
-      const template = parseTemplate(list.pathTemplate)
-      expect(template).not.toBeNull()
-      if (template !== null) expect(pathForIndex(template, 2)).toMatch(/^m\/(84|86)'\/[01]'\/0'\/0\/2$/)
-    }
-  })
-
-  it('are served by the ECDSA descriptor of the built-in Account', () => {
-    expect(MNEMONIC.map((descriptor) => descriptorServes(descriptor, BTC_REQUIRES, kindOf))).toEqual([null, 'scheme'])
-  })
-
-  it('has formats that read back and refuse anything else', () => {
-    for (const list of BTC_ADDRESS_LISTS) {
-      const parsed = parseFormat(list.format)
-      expect(parsed).not.toBeNull()
-      if (parsed !== null) expect(formatText(parsed)).toBe(list.format)
+describe('the format of a Bitcoin key', () => {
+  it('reads back as written and refuses anything else', () => {
+    for (const text of ['p2wpkh', 'p2tr', 'p2wpkh-testnet', 'p2tr-testnet', 'p2wpkh-regtest', 'p2tr-regtest']) {
+      const parsed = parseFormat(text)
+      expect(parsed, text).not.toBeNull()
+      if (parsed !== null) expect(formatText(parsed)).toBe(text)
     }
     for (const bad of [undefined, '', 'p2pkh', 'p2wpkh-mainnet', 'p2wpkh-testnet-x', 'P2WPKH', 'p2tr-']) expect(parseFormat(bad), String(bad)).toBeNull()
   })
@@ -62,24 +47,19 @@ describe('the Bitcoin address lists', () => {
 
 describe('the swap refund lists', () => {
   it('are chain 2 of the first BIP-84 account, on the coin type of each network', () => {
-    expect(BTC_SWAP_REFUND_LISTS.map((list) => list.pathTemplate)).toEqual(["m/84'/0'/0'/2/{i}", "m/84'/1'/0'/2/{i}", "m/84'/1'/0'/2/{i}"])
+    expect(BTC_SWAP_REFUND_LISTS.map((each) => each.pathTemplate)).toEqual(["m/84'/0'/0'/2/{i}", "m/84'/1'/0'/2/{i}", "m/84'/1'/0'/2/{i}"])
     expect(swapRefundPath('mainnet', 7)).toBe("m/84'/0'/0'/2/7")
     expect(swapRefundPath('regtest', 0)).toBe("m/84'/1'/0'/2/0")
-    for (const list of BTC_SWAP_REFUND_LISTS) {
-      const template = parseTemplate(list.pathTemplate)
+    for (const each of BTC_SWAP_REFUND_LISTS) {
+      const template = parseTemplate(each.pathTemplate)
       expect(template).not.toBeNull()
       if (template !== null) expect(pathForIndex(template, 3)).toMatch(/^m\/84'\/[01]'\/0'\/2\/3$/)
     }
   })
 
-  it('are the browser\'s own: not among the lists a person is shown, never the default, and on a chain no list or change address uses', () => {
-    const shown = new Set(BTC_ADDRESS_LISTS.map((list) => list.id))
-    for (const list of BTC_SWAP_REFUND_LISTS) {
-      expect(shown.has(list.id), list.id).toBe(false)
-      expect(list.id).not.toBe(BTC_DEFAULT_LIST_ID)
-    }
-    expect(new Set(BTC_SWAP_REFUND_LISTS.map((list) => list.id)).size).toBe(3)
-    expect(BTC_ADDRESS_LISTS.every((list) => /\/[01]\/\{i\}$/.test(list.pathTemplate))).toBe(true)
+  it('are three, each its own, and none is an address list anyone offers', () => {
+    expect(new Set(BTC_SWAP_REFUND_LISTS.map((each) => each.id)).size).toBe(3)
+    expect(BTC_SWAP_REFUND_LISTS.every((each) => each.id.startsWith('builtin:btc-swap-refund'))).toBe(true)
   })
 
   it('refuse an index that is not a non-hardened key index', () => {
