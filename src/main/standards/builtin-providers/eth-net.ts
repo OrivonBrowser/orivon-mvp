@@ -188,7 +188,7 @@ export async function sent (ask: () => Promise<EthRpcReply>): Promise<unknown> {
   throw fail('timeout', 'the call took too long')
 }
 
-export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider {
+export function createEthNetProvider (verifier: Pick<BuiltinVerifier, 'verifierEthRpc'>, env: BuiltinEnvironment): CodeProvider {
   return {
     id: ETH_NET_PROVIDER_ID,
     name: HELIOS_NAME,

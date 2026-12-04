@@ -4,6 +4,7 @@
 // ordinary build carries none of it; scripts/guards/dev-grant-absent.mjs
 // proves that by looking for __orivonDevEthFixtures in the output.
 
+import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { ETH_NETWORKS } from '../../protocols/verifier-host/protocol.js'
 import type { EthNetwork, EthRpcReply, EthTestNetwork, FetchRoute } from '../../protocols/verifier-host/protocol.js'
 import type { LoadSteps } from '../../protocols/resolution/progress.js'
@@ -25,6 +26,18 @@ export type EthRpcAsker = (network: EthNetwork, method: string, params: readonly
 /** What the verifier host's `load-progress` message does in main: the steps of the load of `host` in `partition` over `route`, as a host that reports them. */
 export type LoadProgressTeller = (host: string, partition: string, route: FetchRoute, steps: LoadSteps) => void
 
+/**
+ * A node a suite stands in for the module code it names: the loopback JSON-RPC endpoint that answers every call of the module, and the block its answers about a contract's code
+ * and storage read as proven at, for a suite that drives a lookup of a copy by its code.
+ */
+export interface FixtureNode {
+  readonly endpoint: string
+  readonly provenBlock?: number
+}
+
+/** The nodes a suite stands in, by the module code each answers: the only codes the fixture is asked for. */
+export type FixtureNodes = Readonly<Record<string, FixtureNode>>
+
 /** A fixture name's content: its contenthash, or an object of its records keyed `contenthash` and the ENS text keys. */
 export type EthFixtures = Readonly<Record<string, string | Readonly<Record<string, string>>>>
 
@@ -39,6 +52,8 @@ export interface EthTestSeam {
   readonly recordUrlsOnLoopback?: true
   /** A loopback JSON-RPC endpoint that answers a page's read of Ethereum in place of the light client, proving nothing. */
   readonly ethRpc?: string
+  /** The nodes the router asks before every row of the codes they list (`ORIVON_TEST_NODE_RPC`), whatever answers those codes in an ordinary build. */
+  readonly nodes?: FixtureNodes
   /** The same for a test network, in place of that network's light client, and only while test networks are on. */
   readonly testnetRpcs?: Readonly<Partial<Record<EthTestNetwork, string>>>
   /** The light clients of the test networks and of Gnosis Chain ask the real beacon servers for a checkpoint, as an ordinary build's do, so a suite can prove the fetch. */
@@ -84,6 +99,28 @@ function parseEthRpc (raw: string | undefined): { readonly ethRpc?: string, read
   return { ...(mainnet !== undefined && { ethRpc: mainnet }), ...(Object.keys(rest).length > 0 && { testnetRpcs: rest as Readonly<Partial<Record<EthTestNetwork, string>>> }) }
 }
 
+/**
+ * `ORIVON_TEST_NODE_RPC`: a JSON object of module codes, each with the loopback origin of the node that answers it, bare or as `{ "endpoint", "provenBlock" }`. Throws on a code that is
+ * not a module's (a profile is no code a provider answers), an origin that is not loopback, or a block that is not a whole number.
+ */
+export function parseFixtureNodes (raw: string | undefined): FixtureNodes | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined
+  const shape = 'ORIVON_TEST_NODE_RPC must be a JSON object of a module code, such as "NAME_0_1", to "http://127.0.0.1:<port>" or to {"endpoint": "http://127.0.0.1:<port>", "provenBlock": <whole number>}'
+  const parsed: unknown = JSON.parse(raw)
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new Error(shape)
+  const nodes: Record<string, FixtureNode> = {}
+  for (const [code, entry] of Object.entries(parsed)) {
+    const standard = parseStandardCode(code)
+    if (standard === null || standard.profile !== undefined || standard.definer !== undefined) throw new Error(`ORIVON_TEST_NODE_RPC names ${code}, which is not the code of a module`)
+    const fields: { readonly endpoint?: unknown, readonly provenBlock?: unknown } = typeof entry === 'object' && entry !== null && !Array.isArray(entry) ? entry : { endpoint: entry }
+    const { endpoint, provenBlock } = fields
+    if (typeof endpoint !== 'string' || !LOOPBACK_ORIGIN.test(endpoint)) throw new Error(shape)
+    if (provenBlock !== undefined && (typeof provenBlock !== 'number' || !Number.isSafeInteger(provenBlock) || provenBlock < 0)) throw new Error(shape)
+    nodes[code] = { endpoint: endpoint.replace(/\/$/, ''), ...(provenBlock !== undefined && { provenBlock }) }
+  }
+  return Object.keys(nodes).length === 0 ? undefined : nodes
+}
+
 /** `ORIVON_TEST_SWARM_STORAGE`: a JSON object of the node's API origin, the chain's origin (both loopback) and the wallet's address. Throws on anything else. */
 function parseSwarmStorage (raw: string | undefined): EthTestSeam['swarmStorage'] {
   if (raw === undefined || raw.trim() === '') return undefined
@@ -113,7 +150,8 @@ export function parseEthTestSeam (env: Readonly<Record<string, string | undefine
   const rpcs = parseEthRpc(env['ORIVON_TEST_ETH_RPC'])
   const gnosisClock = Number(env['ORIVON_TEST_GNOSIS_CLOCK_MS'])
   const swarmStorage = parseSwarmStorage(env['ORIVON_TEST_SWARM_STORAGE'])
-  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...(Number.isSafeInteger(gnosisClock) && gnosisClock > 0 && { gnosisClockMs: gnosisClock }), ...rpcs }
+  const nodes = parseFixtureNodes(env['ORIVON_TEST_NODE_RPC'])
+  return { fixtures: parsed as EthFixtures, ...(env['ORIVON_TEST_RECORD_URLS_ON_LOOPBACK'] === '1' && { recordUrlsOnLoopback: true as const }), gateways: list(env['ORIVON_TEST_IPFS_GATEWAYS']), swarmEndpoints: list(env['ORIVON_TEST_SWARM_ENDPOINTS']), dnsOverHttps: list(env['ORIVON_TEST_DOH']), ...(ipfsNode !== undefined && { ipfsNode }), ...(swarmStorage !== undefined && { swarmStorage }), ...(nodes !== undefined && { nodes }), ...(env['ORIVON_TEST_LIVE_TESTNET_CHECKPOINTS'] === '1' && { liveTestnetCheckpoints: true as const }), ...(Number.isSafeInteger(gnosisClock) && gnosisClock > 0 && { gnosisClockMs: gnosisClock }), ...rpcs }
 }
 
 export function ethTestSeam (): EthTestSeam | undefined {
