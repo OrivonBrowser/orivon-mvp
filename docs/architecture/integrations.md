@@ -113,18 +113,17 @@ two engines that declare one word the first in the person's order keeps it. The 
 
 An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`, `scheme`,
 `capabilities`), `key` (`keyList`, `held` as `here`, `device` or `elsewhere`, and `transport` when
-the key is held elsewhere) and `context` (`chain?`, `network?`, `maxPayloadSize`). Its `hid` lists
-the USB devices it may be offered, each a filter written as for `Capabilities.devices.hid`
-(`vendorId`, and `productId`, `usagePage` and `usage` to narrow it), which is a grant of its own;
-each device is still asked. Its `camera`, which is `true` or left out, asks for the camera as a grant of
-its own: the panel of the Account, in a signing sheet or in the Account's setup, may read what it is
-shown (a code on another screen, for an Account whose device shows and reads QR codes), and nothing else
-of the Account can. An Account that declares it keeps every key `here` or on a `device`, uses no code and
-reaches no network, so what the camera shows has no way out; it may declare `hid` as well. The install
-question has a row for it, `Use the camera in its panel`, at the risk an app's `media.camera` row has,
-which the person can switch off on the Account's page and keep the Account; an update that starts
-declaring it asks again, and one that stops drops the row. A private window's copy loses the row when the
-profile's does. What the camera is answered at run time is in
+the key is held elsewhere) and `context` (`chain?`, `network?`, `maxPayloadSize`). An Account asks for
+USB devices and the camera as any principal does, in its `capabilities`: `devices.hid` lists the devices it may
+be offered, each a filter (`vendorId`, and `productId`, `usagePage` and `usage` to narrow it), and each device is
+still asked; `media.camera` is `true` or left out, and lets the panel of the Account, in a signing sheet or in the
+Account's setup, read what it is shown (a code on another screen, for an Account whose device shows and reads QR
+codes), and nothing else of the Account. It has no microphone or screen. An Account that lists USB devices keeps
+every key on a `device`, and one that declares the camera keeps every key `here` or on a `device`; neither uses a
+code, so nothing a device or the camera shows has a way out. The install question has a row for each, `Use USB devices
+that match: ...` and `Use the camera in its panel`, at the risk of the kind in the one risk table, and accepting
+writes the kind to the grant ledger under the Account's principal; an update that adds a filter or the camera asks
+again, and one that stops declaring a kind revokes it. What the camera is answered at run time is in
 [`ADR-TBD`](../decisions/ADR-TBD-an-account-that-reaches-no-network-may-use-the-camera-in-its-panel.md).
 
 An Account is asked to sign with `accountOperate(accountId, request)`, and answers `{ ok: true, signature }` or a reason. `request`

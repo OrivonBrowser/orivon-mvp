@@ -2,7 +2,8 @@
 // wears the glyph the site-info popup gives the permission it most resembles (a device, the network, a lock on keys).
 import type { IntegrationType } from '../../contracts/index.js'
 import { serverOfNetGrant } from '../../standards/net-need.js'
-import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, SHARE_GRANT_ID } from '../../standards/risk-table.js'
+import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, SHARE_GRANT_ID } from '../../standards/risk-table.js'
+import { capabilityOfGrantId } from './capability-grant-id.js'
 import { NAME_CALLS_GRANT_ID } from './name-call-words.js'
 
 /** The glyphs a grant may wear. The first two are drawn for integrations only: running in the background, and looking a name up. */
@@ -36,8 +37,8 @@ const TYPE_ICONS: Readonly<Record<IntegrationType, IntegrationGrantIcon>> = {
 export function grantIconOf (id: string, type: IntegrationType): IntegrationGrantIcon {
   if (id === BACKGROUND_GRANT_ID) return 'grant-background'
   if (id === SHARE_GRANT_ID || id === BROWSER_CALLS_GRANT_ID) return 'code-network'
-  if (id === HID_GRANT_ID) return 'devices.hid'
-  if (id === CAMERA_GRANT_ID) return 'media.camera'
+  const kind = capabilityOfGrantId(id)
+  if (kind === 'devices.hid' || kind === 'media.camera') return kind
   if (id === NAME_CALLS_GRANT_ID) return 'grant-names'
   if (serverOfNetGrant(id) !== undefined) return 'https.connect'
   return TYPE_ICONS[type]

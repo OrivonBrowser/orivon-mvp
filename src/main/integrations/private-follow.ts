@@ -1,20 +1,27 @@
 // A private session's integrations are copies of the opening profile's, taken once. This keeps them from outliving what the person does
 // to the originals in the meantime, in one direction only: a copy ends when its source row is removed, switched off or no longer allowed
-// in private windows, and its USB and camera grants end when the source's do. A built-in standard's row follows the same way: the switch the person
+// in private windows, and each capability grant the ledger holds for the copy's principal ends when the source's ends or is narrowed (the
+// device and camera grants of an Account among them, with the same check as every other kind). A built-in standard's row follows the same way: the switch the person
 // turns off in the profile is turned off here, because a standard that is off is served to no one and a window that kept it on would still
 // serve it. That edit is made in memory, so everything that reacts to the person's own switch reacts to it (the devices are forgotten, the
 // open panel closes, the host leaves). Nothing is ever given back: a source that was switched on again, or granted more, changes no copy.
-// The source is read with `readInstalledFileIfPresent`, `readStoredGrantsIfPresent` and `readBuiltInChoicesIfPresent`; a file that is
+// The source is read with `readInstalledFileIfPresent`, `readBuiltInChoicesIfPresent` and the ledger's own storage; a file that is
 // missing or cannot be read says nothing, because the window that opened a private one may have closed and taken its folder with it.
+// A principal's grants end through the broker (`revokePersisted`), so what a grant opened (a device, the camera, a socket) is closed with it.
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import type { Broker } from '../../broker/broker-contracts.js'
+import { grantsPath as ledgerGrantsPath, nodeLedgerStorage } from '../../broker/grants/node-ledger-storage.js'
+import { isCapabilityKind } from '../../broker/policy/request-grant.js'
+import { widensAuthority } from '../../broker/policy/update.js'
+import type { PatternSet } from '../../broker/policy/update.js'
 import { setState } from '../../integrations/registry-edit.js'
 import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { CAMERA_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
-import { readStoredGrantsIfPresent } from './grant-store.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { declaresCapabilities } from './principal-manifest.js'
+import { declaredKinds } from './principal-grants.js'
 import { readBuiltInChoicesIfPresent, readInstalledFileIfPresent } from './registry-store.js'
 import type { BuiltInChoice } from './entry-codec.js'
 import { BUILTINS_FILE, GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR, readStoredFile } from './stored-file.js'
@@ -53,11 +60,22 @@ export interface PrivateFollow {
   readonly check: () => void
 }
 
+/** The broker's members a private session ends a copy's capability grants through, and reads which are held. */
+export type FollowLedger = Pick<Broker, 'revokePersisted'> & { readonly app: Pick<Broker['app'], 'isRegisteredSync' | 'grantedPatternsSync'> }
+
 export interface PrivateFollowOptions {
   /** This private session's folder. */
   readonly userData: string
   readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'change'>
+  /** The broker the copies' principals are registered with, read at each look since it may not be up at the first. Without it no capability grant is followed. */
+  readonly ledger?: () => FollowLedger | undefined
   readonly log?: Log
+}
+
+/** The kinds the profile's ledger holds for `principal`, with the patterns each is granted over; nothing when it holds none or its file cannot be read. */
+function sourceKinds (from: string, principal: string): PatternSet {
+  const rows = nodeLedgerStorage(from).readGrants(principal) ?? {}
+  return Object.fromEntries(Object.entries(rows).filter(([kind]) => isCapabilityKind(kind)).map(([kind, row]) => [kind, row.patterns]))
 }
 
 /** A follower of the folder this session was copied from, or undefined when it names none. The first `check` reads the source whatever its look, since it may have changed between the copy and now. */
@@ -83,21 +101,31 @@ export function followProfile (options: PrivateFollowOptions): PrivateFollow | u
     switchOff(integrations.entries().filter((row) => row.builtIn && row.type === 'standard' && off.has(`${row.id}\n${row.key}`)))
   }
 
-  /** Switches the copy's grant `id` off, when it is on there. `what` names it in the log. */
-  const endGrant = (principal: string, id: string, what: string): void => {
-    const record = integrations.grants.get(principal)
-    if (record === undefined || !record.grants.some((item) => item.id === id && item.on)) return
-    try {
-      integrations.grants.put({ ...record, grants: record.grants.map((item) => item.id === id ? { ...item, on: false } : item) })
-    } catch (error) {
-      log(`[private] the ${what} grant of ${principal} could not be ended here when its source's was: ${String(error)}`)
+  /**
+   * Ends each capability grant the copy of `entry` holds that its source no longer holds over the same patterns, or all of them when the source is `gone`.
+   * A copy that is not registered holds none yet, which a later look finds once it is (the stamp carries it).
+   */
+  const endGrants = (ledger: FollowLedger, entry: IntegrationEntry, principal: string, gone: boolean): void => {
+    const declaration = entry.declaration
+    if (declaration === undefined || !declaresCapabilities(declaration) || !ledger.app.isRegisteredSync(principal)) return
+    const source: PatternSet = gone ? {} : sourceKinds(from, principal)
+    for (const kind of declaredKinds(declaration)) {
+      const held = ledger.app.grantedPatternsSync(principal, kind)
+      const kept = source[kind]
+      if (held === undefined || (kept !== undefined && !widensAuthority({ [kind]: kept }, { [kind]: held }))) continue
+      ledger.revokePersisted(principal, kind).catch((error: unknown) => { log(`[private] the ${kind} grant of ${principal} could not be ended here when its source's was: ${String(error)}`) })
     }
   }
 
   return {
     check () {
       try {
-        const stamp = `${stampOf(join(from, INTEGRATIONS_DIR, INSTALLED_FILE))}|${stampOf(join(from, INTEGRATIONS_DIR, GRANTS_FILE))}|${stampOf(join(from, INTEGRATIONS_DIR, BUILTINS_FILE))}`
+        const ledger = options.ledger?.()
+        const copies = integrations.entries().filter((entry) => !entry.builtIn && entry.principal !== undefined)
+        const principals = [...new Set(copies.map((entry) => entry.principal as string))]
+        // The source's ledger files and which copies the broker holds are part of the look: a copy registered after the first look is looked at again.
+        const held = ledger === undefined ? 'no ledger' : principals.map((principal) => `${stampOf(ledgerGrantsPath(from, principal))}${ledger.app.isRegisteredSync(principal) ? '+' : '-'}`).join(',')
+        const stamp = `${stampOf(join(from, INTEGRATIONS_DIR, INSTALLED_FILE))}|${stampOf(join(from, INTEGRATIONS_DIR, GRANTS_FILE))}|${stampOf(join(from, INTEGRATIONS_DIR, BUILTINS_FILE))}|${held}`
         if (stamp === seen) return
         const source = readInstalledFileIfPresent(from)
         const choices = readBuiltInChoicesIfPresent(from)
@@ -105,17 +133,13 @@ export function followProfile (options: PrivateFollowOptions): PrivateFollow | u
         seen = stamp
         if (choices !== undefined) followStandards(choices)
         if (source === undefined) return
-        const records = readStoredGrantsIfPresent(from)
-        const copies = integrations.entries().filter((entry) => !entry.builtIn && entry.principal !== undefined)
-        for (const principal of new Set(copies.map((entry) => entry.principal as string))) {
+        for (const principal of principals) {
           const rows = source.entries.filter((entry) => entry.principal === principal)
           const gone = rows.every((entry) => entry.state === 'off' || !allowedInPrivateWindows(entry))
-          if (gone) switchOff(copies.filter((entry) => entry.principal === principal))
-          // A source that no longer holds a grant on has ended it, whether the row is off or an update dropped the row with the filters or the camera.
-          for (const [id, what] of [[HID_GRANT_ID, 'USB'], [CAMERA_GRANT_ID, 'camera']] as const) {
-            const off = records !== undefined && !records.some((record) => record.principal === principal && record.grants.some((item) => item.id === id && item.on))
-            if (gone || off) endGrant(principal, id, what)
-          }
+          const own = copies.filter((entry) => entry.principal === principal)
+          if (gone) switchOff(own)
+          const declaring = own.find((entry) => entry.declaration !== undefined)
+          if (ledger !== undefined && declaring !== undefined) endGrants(ledger, declaring, principal, gone)
         }
       } catch (error) {
         log(`[private] the integrations this window was copied from could not be followed: ${String(error)}`)
