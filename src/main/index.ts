@@ -295,12 +295,9 @@ export function boot (runtime: Runtime): void {
     const publishing = installStandards(ctx, { websiteScore, integrationScores: shell.scoreProvider, lightClientOff: lightClientSwitchedOff, verifier: { verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsStat, verifierNameForget, verifierNameOwner, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet }, models: { fallbackToPerRequest: () => shell.settings.get('models.fallbackToPerRequest'), openSignInTab: (url) => openedInFront(shell.windows, url), historyRetention: { days: () => shell.settings.get('history.retentionDays'), onChange: (listener) => { shell.settings.onChange(({ key }) => { if (key === 'history.retentionDays') listener() }) } } }, profileFolder: ctx.app.getPath('userData'), windows: shell.windows, previews: createPreviews(shell.windows, { verifierIpfsGet, verifierIpfsPins }), publishRelaySet: ipfsPublishRelaySet, publishPort: { opens: ipfsOpenPort, yes: ipfsPublishPort.yes, reach: { mapping: ipfsPublishPort.mapping, tunnel: nodesRunThroughTunnel, settled: ipfsPublishPort.settled, port: ipfsPublishPort.port, via: ipfsPublishPort.via, punchable: ipfsPublishPort.punchable, punchFailed: ipfsPublishPort.punchFailed, fellBack: ipfsPublishPort.fellBack } }, announcing: ipfsKeepAnnounced, publishing: { node: ipfsPublishingNode, ask: async (deadlineMs) => await verifierIpfsPublishing(deadlineMs), awaken: verifierHostAwake, switchOn: ipfsKeepAnnounced, keyStorage: ipfsNodeKeyStorage }, retirementsOf: codeRetirementsOf, keptByOthersOf, forgets: forgetEvents, deletes: () => forgetStats.reading() })
     // The server settings and the switch an earlier version kept for the Ethereum light client are carried into the package that now runs it, once.
     installHeliosPackage({
-      isPrivate: ctx.privateSession,
-      settings: { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) } },
-      say: (line) => { console.log(line) },
+      isPrivate: ctx.privateSession, settings: { get: (key) => shell.settings.get(key), reset: (key) => { shell.settings.reset(key) } }, say: (line) => { console.log(line) },
       refuse: (why) => { noteProblem({ area: 'helios-carry', code: why, summary: "The earlier Ethereum server settings were not all carried into the package that now holds them" }) },
-      rows: () => ctx.integrations?.entries() ?? [],
-      switchOff: (row) => ctx.integrations?.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off')).ok === true
+      rows: () => ctx.integrations?.entries() ?? [], switchOff: (row) => ctx.integrations?.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off')).ok === true
     })
     // The saved logins answer `PASSWORD_0_1` for the browser's own chooser; no page can ask.
     installPasswordsCode(ctx, shell.passwords)
