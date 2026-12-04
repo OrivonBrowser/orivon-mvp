@@ -22,7 +22,7 @@ const SITE = 'https://shop.example'
 const OTHER_SITE = 'https://other.example'
 const WALLET_ORIGIN = `https://${WALLET_ADDRESS}`
 const THIRD_PARTY_ORIGIN = 'https://crypto.example'
-const THIRD_PARTY: Integration = { type: 'crypto', id: 'my-ethereum', name: 'My Ethereum', codes: ['ETH_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }] }
+const THIRD_PARTY: Integration = { type: 'crypto', id: 'my-ethereum', name: 'My Ethereum', codes: ['ETH_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads the chain.' }] }
 const PACKAGE_PRINCIPAL = integrationPrincipal(WALLET_ORIGIN, ETH_CRYPTO_DECLARATION_ID) ?? ''
 const THIRD_PARTY_PRINCIPAL = integrationPrincipal(THIRD_PARTY_ORIGIN, THIRD_PARTY.id) ?? ''
 /** What a call that serves a request holds on `ETH_NET_0_1`, against `BUCKET_CAPACITY` for a call that serves none. */
