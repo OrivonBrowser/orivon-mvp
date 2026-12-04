@@ -127,12 +127,14 @@ export function measureClonedBytes (value: unknown, budget: number): number | nu
 /** The fields of a `call` answer, exactly one of which is set, by the name of the code that defines it. */
 const CALL_ANSWER_FIELDS: Readonly<Record<string, readonly string[]>> = {
   ETH_NET: ['data', 'revert', 'offchainLookup'],
+  SEPOLIA_NET: ['data', 'revert', 'offchainLookup'],
+  HOODI_NET: ['data', 'revert', 'offchainLookup'],
   GNOSIS_NET: ['data', 'revert']
 }
 
 /**
  * True when a result that passed its declared shape still breaks a rule the type language cannot state: the answer of
- * `call` of `ETH_NET_0_1` or `GNOSIS_NET_0_1` (any profile, defined by Orivon) sets exactly one of its answer fields:
+ * `call` of `ETH_NET_0_1`, `SEPOLIA_NET_0_1`, `HOODI_NET_0_1` or `GNOSIS_NET_0_1` (any profile, defined by Orivon) sets exactly one of its answer fields:
  * `data`, `revert` and, for Ethereum, `offchainLookup`.
  */
 export function answerRuleBroken (code: string, fn: string, value: unknown): boolean {

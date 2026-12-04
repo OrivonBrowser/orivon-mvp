@@ -103,6 +103,11 @@ export interface InternalCallOptions {
   /** Ask exactly this provider, with no fallback. */
   readonly provider?: string
   /**
+   * Asks, as `UseOptions.proof` does for an integration, to learn whether the answer is proven: the call then resolves to a `ProvedAnswer` where it would resolve to the bare value, and every provider is
+   * told (`ProviderContext.proof`). `'only'` passes over a provider whose answer is not proven, as one that could not answer. Not for a function that streams its result.
+   */
+  readonly proof?: 'with' | 'only'
+  /**
    * The call this one is made inside: the context a provider was handed, or a call context. One level deeper, with
    * what is left of its deadline and never more than the function's own. A provider context the router did not hand
    * out is refused `'invalid'`.

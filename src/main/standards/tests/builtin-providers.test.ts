@@ -102,7 +102,7 @@ describe('ETH_NET_0_1 over the light client', () => {
     const value = await provider.call('ETH_NET_0_1', fn, args, ctx)
     expect(value).toEqual(answer)
     expect(declaredShape(fn, value)).toBe(true)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined, ctx.signal, undefined, undefined, undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, method, params, 20_000, undefined, ctx.signal, undefined, undefined, undefined, false)
   })
 
   it('answers every read function of the module and its broadcast', () => {
@@ -122,7 +122,7 @@ describe('ETH_NET_0_1 over the light client', () => {
       expect(value).toBe(HASH)
       expect(declaredShape('sendRawTransaction', value)).toBe(true)
       expect(verifier.verifierEthRpc).toHaveBeenCalledTimes(1)
-      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x02f801'], 20_000, undefined, ctx.signal, undefined, undefined, undefined)
+      expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_sendRawTransaction', ['0x02f801'], 20_000, undefined, ctx.signal, undefined, undefined, undefined, false)
     })
 
     it('is invalid when the network refused the transaction or the host refused the request', async () => {
@@ -173,14 +173,23 @@ describe('ETH_NET_0_1 over the light client', () => {
     const followed = await provider.call('ETH_NET_0_1', 'call', [{ to: ADDRESS }, 'latest', { ccipRead: false }], ctx)
     expect(followed).toEqual({ data: null, revert: null, offchainLookup: new Uint8Array([0x55, 0x6f, 0x18, 0x30]) })
     expect(declaredShape('call', followed)).toBe(true)
-    expect(verifier.verifierEthRpc).toHaveBeenLastCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false, ctx.signal, undefined, undefined, undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenLastCalledWith(SITE, 'eth_call', [{ to: ADDRESS }, 'latest'], 20_000, false, ctx.signal, undefined, undefined, undefined, false)
+  })
+
+  it('reads a test network on that network of the host, by the code it was asked under, and mainnet on none', async () => {
+    const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => ok('0x1')) })
+    const provider = createEthNetProvider(verifier, env)
+    await provider.call('SEPOLIA_NET_0_1', 'chainId', [], ctx)
+    await provider.call('HOODI_NET_0_1', 'chainId', [], ctx)
+    await provider.call('ETH_NET_0_1', 'chainId', [], ctx)
+    expect(verifier.verifierEthRpc.mock.calls.map((made) => made[6])).toEqual(['sepolia', 'hoodi', undefined])
   })
 
   it('gives the call the time left of the context, never more', async () => {
     const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => ok('0x1')) })
     const provider = createEthNetProvider(verifier, { ...env, now: () => NOW + 15_000 })
     await provider.call('ETH_NET_0_1', 'chainId', [], ctx)
-    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], 5_000, undefined, ctx.signal, undefined, undefined, undefined)
+    expect(verifier.verifierEthRpc).toHaveBeenCalledWith(SITE, 'eth_chainId', [], 5_000, undefined, ctx.signal, undefined, undefined, undefined, false)
   })
 
   it('maps the host\'s refusals and failures to the codes a page can be told', async () => {
@@ -189,7 +198,7 @@ describe('ETH_NET_0_1 over the light client', () => {
       const verifier = verifierOf({ verifierEthRpc: vi.fn(async () => reply) })
       return await failure(createEthNetProvider(verifier, env).call('ETH_NET_0_1', fn, args, ctx))
     }
-    expect(provider.codes).toEqual(['ETH_NET_0_1'])
+    expect(provider.codes).toEqual(['ETH_NET_0_1', 'SEPOLIA_NET_0_1', 'HOODI_NET_0_1'])
     expect(await answer('getBalance', ['not an address'], refused('eth_getBalance: address is not an address'))).toBe('invalid')
     expect(await answer('getLogs', [{ fromBlock: '0x0', toBlock: '0x1000' }], refused(`eth_getLogs: ${LOG_RANGE_TOO_WIDE} 1024 blocks`))).toBe('limit')
     expect(await answer('feeHistory', [1, 'pending'], refused('eth_feeHistory: the newest block is not valid'))).toBe('invalid')
