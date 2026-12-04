@@ -17,5 +17,5 @@ that swaps through THORChain uses too and which stay core's; `../tests/boundary.
 **What core must never import** of it: anything but `main/index.ts`.
 
 **Not here.** The shipped-bundle assembly, storage and grant that every shipped integration shares ([`../../main/shipped-bundle/`](../../main/shipped-bundle/)), the lists that carry this one
-([`../../main/integrations/builtins/shipped.ts`](../../main/integrations/builtins/shipped.ts), [`../../main/integrations/builtins/thorchain.ts`](../../main/integrations/builtins/thorchain.ts)) and the host a bundle runs in
+([`../../main/integrations/builtins/shipped.ts`](../../main/integrations/builtins/shipped.ts), [`../../main/integrations/builtins/packaged-nodes.ts`](../../main/integrations/builtins/packaged-nodes.ts)) and the host a bundle runs in
 ([`../../main/integration-host/`](../../main/integration-host/)) are core's. The facilitator and the executor that swap through THORChain ask this node through the router and are core's ([`../../main/payments/`](../../main/payments/)).

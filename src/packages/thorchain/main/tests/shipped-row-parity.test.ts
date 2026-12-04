@@ -16,7 +16,7 @@ import { grantsOf } from '../../../../main/integrations/planned-grants.js'
 import { standardsWith } from '../../../../main/integrations/tests/plan-support.js'
 import { createBuiltinHealth } from '../../../../main/integrations/builtin-health.js'
 import type { HealthSources } from '../../../../main/integrations/builtin-health.js'
-import { thorchainSource } from '../../../../main/integrations/builtins/thorchain.js'
+import { packagedNodesSource } from '../../../../main/integrations/builtins/packaged-nodes.js'
 import { entryDetail } from '../../../../main/integrations/entry-detail.js'
 import type { DetailFacts } from '../../../../main/integrations/entry-detail.js'
 import { identityOfEntry } from '../../../../main/integrations/integration-verdicts.js'
@@ -34,7 +34,7 @@ type Node = (typeof NODES)[number]
 
 /** The row the browser ships for `node`, as a build that embedded `bundleHash` describes it. */
 function shipped (node: Node, bundleHash?: string): NewBuiltIn {
-  const row = thorchainSource().find((each) => each.id === node.rowId) as NewBuiltIn
+  const row = packagedNodesSource().find((each) => each.id === node.rowId) as NewBuiltIn
   const { bundleHash: _unembedded, ...rest } = row.hosted as NonNullable<NewBuiltIn['hosted']>
   return { ...row, hosted: { ...rest, ...(bundleHash === undefined ? {} : { bundleHash }) } }
 }

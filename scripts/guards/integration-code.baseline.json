@@ -140,6 +140,7 @@
     "src/main/integrations/builtins/marks.ts": 58,
     "src/main/integrations/builtins/name-resolution.ts": 22,
     "src/main/integrations/builtins/network-nodes.ts": 36,
+    "src/main/integrations/builtins/packaged-nodes.ts": 3,
     "src/main/integrations/builtins/packages.ts": 67,
     "src/main/integrations/builtins/payments.ts": 7,
     "src/main/integrations/builtins/tunnels.ts": 11,

@@ -31,10 +31,12 @@ describe('the built-in THORChain node holds no privilege', () => {
   })
 
   it('is named, with the rest of the shipped rows, in the folders that describe them and read the list of shipped integrations: nowhere else of core', () => {
-    const described = readFileSync(join(ROOT, 'src/main/integrations/builtins/thorchain.ts'), 'utf8')
+    const described = readFileSync(join(ROOT, 'src/main/integrations/builtins/packaged-nodes.ts'), 'utf8')
     expect(NAMES_THE_ROW.test(described)).toBe(true)
+    // The list of every shipped integration reads the packaged nodes' entries and names none.
     const listed = readFileSync(join(ROOT, 'src/main/integrations/builtins/shipped.ts'), 'utf8')
-    expect(NAMES_THE_ROW.test(listed)).toBe(true)
+    expect(NAMES_THE_ROW.test(listed)).toBe(false)
+    expect(listed).toContain('PACKAGED_NODES_SHIPPED')
     for (const reader of ['src/main/integration-host/integration-host-subsystem.ts', 'src/main/install/integration-install-subsystem.ts']) {
       const text = readFileSync(join(ROOT, reader), 'utf8')
       expect(NAMES_THE_ROW.test(text), reader).toBe(false)

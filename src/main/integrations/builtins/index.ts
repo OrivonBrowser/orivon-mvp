@@ -16,12 +16,12 @@ import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
 import { nodesSource } from './nodes.js'
 import { passwordsSource } from './passwords.js'
+import { packagedNodesSource } from './packaged-nodes.js'
 import { paymentsSource } from './payments.js'
 import { protocolsSource } from './protocols.js'
 import { scoresSource } from './scores.js'
 import { searchSource } from './search.js'
 import { standardsSource } from './standards.js'
-import { thorchainSource } from './thorchain.js'
 import { tunnelsSource } from './tunnels.js'
 import { uniswapSource } from './uniswap.js'
 
@@ -41,7 +41,7 @@ export type BuiltinSource = (env: BuiltinEnv) => readonly NewBuiltIn[]
 export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   networkNodesSource,
   nodesSource,
-  thorchainSource,
+  packagedNodesSource,
   networkNodeRows,
   nameResolutionSource,
   engineRowsSource,
