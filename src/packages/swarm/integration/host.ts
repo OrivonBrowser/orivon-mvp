@@ -27,7 +27,8 @@ const store = createIdbStore('swarm-node')
 
 /**
  * An earlier version's wallet and storage, when the browser lends them, are copied into the store before the node ever runs on it. While the browser cannot offer them yet the node
- * is not started (it would make a wallet of its own, and the earlier one could not be moved in after), and the page's condition, and so the report, say it waits.
+ * is not started (it would make a wallet of its own, and the earlier one could not be moved in after), and the page's condition, and so the report, say it waits. A carry that failed
+ * leaves the node down for the same reason, and the condition says why; the next start asks again.
  */
 const earlier = carryEarlierNode({
   fetch: async (input, init) => await fetch(input, init),
@@ -36,7 +37,8 @@ const earlier = carryEarlierNode({
   keep: (name, value) => { window.localStorage.setItem(name, value) },
   forget: (name) => { window.localStorage.removeItem(name) },
   sleep: async (ms) => { await new Promise((resolve) => { setTimeout(resolve, ms) }) },
-  waiting: (on) => { if (on) surface.condition(WAITING_CONDITION, WAITING_CONDITION_WORDS); else surface.condition(WAITING_CONDITION) }
+  waiting: (on) => { if (on) surface.condition(WAITING_CONDITION, WAITING_CONDITION_WORDS); else surface.condition(WAITING_CONDITION) },
+  failed: (words) => { surface.condition(WAITING_CONDITION, words) }
 })
 
 const lifecycle = createNodeLifecycle({

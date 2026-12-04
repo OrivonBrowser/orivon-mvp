@@ -12,7 +12,7 @@ import { lendHostOffer } from '../../../../main/integration-host/host-offer-hook
 import { devPasswordStorage } from '../../../../main/passwords/dev-password-storage.js'
 import { createCredentialVault } from '../../../../main/standards/model-providers/credential-vault.js'
 import { SWARM_NODE_ID } from '../../integration/declaration.js'
-import { NOT_MOVED_WORDS, NotReady, PREVIOUS_KEY_FILE, WAITING_WORDS, previousNodeOffer } from './previous-node.js'
+import { HELD_WORDS, NOT_MOVED_WORDS, NotReady, PREVIOUS_KEY_FILE, WAITING_WORDS, previousNodeOffer } from './previous-node.js'
 
 export interface MoveInputs {
   /** The profile's folder; without it nothing is moved. */
@@ -40,6 +40,7 @@ export function lendPreviousNode ({ folder, isPrivate, origin, broker }: MoveInp
     note: (secret) => { noteSecret(secret) },
     say: (line) => { console.log(line) },
     refuse: (why) => { noteProblem({ area: 'swarm-node-move', code: why, summary: NOT_MOVED_WORDS }) },
+    held: (why) => { noteProblem({ area: 'swarm-node-move', code: why, summary: HELD_WORDS }) },
     waiting: () => { noteProblem({ area: 'swarm-node-move', code: 'waiting', summary: WAITING_WORDS }) }
   }))
 }

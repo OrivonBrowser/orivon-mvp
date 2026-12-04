@@ -10,7 +10,7 @@ import { createCredentialVault } from '../../../../../main/standards/model-provi
 import { SWARM_NODE_ID } from '../../../integration/declaration.js'
 import { sealKey } from '../../../node/keystore.js'
 import { lendPreviousNode } from '../install-move.js'
-import { NOT_MOVED_WORDS, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, WAITING_WORDS } from '../previous-node.js'
+import { HELD_WORDS, NOT_MOVED_WORDS, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, WAITING_WORDS } from '../previous-node.js'
 import { PREVIOUS_KEY_ID } from '../previous-key.js'
 
 const noted = vi.hoisted(() => [] as Array<{ area: string, code?: string, summary: string }>)
@@ -44,6 +44,25 @@ describe('lending the earlier node to the node page', () => {
       lendPreviousNode({ folder, isPrivate: false, origin: ORIGIN, broker: () => ({ secrets: { encrypt: async (_who: unknown, plain: Uint8Array) => plain, decrypt: async (_who: unknown, sealed: Uint8Array) => sealed } as never }) })
       expect(await hostOfferOf(principal)?.()).toBeUndefined()
       expect(noted).toEqual([{ area: 'swarm-node-move', code: 'no-key-found', summary: NOT_MOVED_WORDS }])
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+
+  it('reports a copy the page could not finish in its own fixed words and the closed code, records nothing, and lends the files again', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-swarm-lend-'))
+    try {
+      const password = 'ab'.repeat(24)
+      mkdirSync(join(folder, PREVIOUS_FOLDER, 'keys'), { recursive: true })
+      writeFileSync(join(folder, PREVIOUS_FOLDER, 'keys', 'swarm.key'), await sealKey(Uint8Array.from(Buffer.from('11'.repeat(32), 'hex')), password))
+      expect(await createCredentialVault({ path: join(folder, PREVIOUS_KEY_FILE), storage: createFakeKeyring() }).put(PREVIOUS_KEY_ID, password)).toBe(true)
+      lendPreviousNode({ folder, isPrivate: false, origin: ORIGIN, broker: () => ({ secrets: { encrypt: async (_who: unknown, plain: Uint8Array) => plain, decrypt: async (_who: unknown, sealed: Uint8Array) => sealed } as never }) })
+      const make = hostOfferOf(principal)!
+      const offer = await make()
+      await (offer as { imported: (said: { ok: false }) => Promise<void> }).imported({ ok: false })
+      expect(noted).toEqual([{ area: 'swarm-node-move', code: 'page-did-not-import', summary: HELD_WORDS }])
+      expect(HELD_WORDS).not.toMatch(/\/|\\|[0-9a-f]{32}/)
+      expect(await make()).toMatchObject({ offered: { files: [{ path: 'keys/swarm.key' }] } })
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }

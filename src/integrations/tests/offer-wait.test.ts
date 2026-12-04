@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_ASK_MS, LONGEST_ASK_MS, OFFER_WAITING, askUntilAnswered } from '../offer-wait.js'
+import { CARRY_FAILED_WORDS, FIRST_ASK_MS, LONGEST_ASK_MS, OFFER_WAITING, askUntilAnswered, carryFailedWords, nodeMayStart } from '../offer-wait.js'
 
 type Answer = typeof OFFER_WAITING | 'none' | 'imported'
 
@@ -44,5 +44,19 @@ describe('asking a door that is not ready yet', () => {
     const none = door('none')
     expect(await none.run(async () => { throw new Error('must not wait') })).toBe('none')
     expect(none.said).toEqual([])
+  })
+})
+
+describe('what a carry that ended lets the node do', () => {
+  it('starts the node only on an earlier node carried in or none, never after a failure', () => {
+    expect(nodeMayStart('imported')).toBe(true)
+    expect(nodeMayStart('none')).toBe(true)
+    expect(nodeMayStart('failed')).toBe(false)
+  })
+
+  it('words a failure as the fixed sentence and a closed code, within what a condition shows', () => {
+    expect(carryFailedWords('copy-failed')).toBe(`${CARRY_FAILED_WORDS}: copy-failed`)
+    expect(carryFailedWords('x'.repeat(200))).toHaveLength(80)
+    expect(CARRY_FAILED_WORDS).toBe('The earlier node could not be carried')
   })
 })

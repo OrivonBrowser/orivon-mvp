@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_INDEX, OFFER_NOT_READY } from '../../../../../integrations/host-offer-wire.js'
 import { withOffer } from '../../../../../main/integration-host/host-offer.js'
 import type { HostOffer, OfferMaker } from '../../../../../main/integration-host/host-offer.js'
+import { CARRY_FAILED_WORDS } from '../../../../../integrations/offer-wait.js'
 import { beforeNodeStarts, carryEarlierNode, importOffered } from '../../../node/import-offered.js'
 import { addressOfKey, keptKeyFor, sealKey } from '../../../node/keystore.js'
 import { keySecretOf } from '../../../node/secret.js'
 import type { SecretsApi } from '../../../node/secret.js'
 import { createMemoryStore } from '../../../integration/page-store.js'
 import type { PageStore } from '../../../integration/page-store.js'
-import { MOVE_STATE_FILE, NOT_MOVED_WORDS, NotReady, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, notCarried, previousNodeOffer } from '../previous-node.js'
+import { HELD_WORDS, MOVE_STATE_FILE, NOT_MOVED_WORDS, NotReady, PREVIOUS_FOLDER, PREVIOUS_KEY_FILE, notCarried, previousNodeOffer } from '../previous-node.js'
 import type { PreviousNodeDeps } from '../previous-node.js'
 import { PREVIOUS_KEY_ID } from '../previous-key.js'
 
@@ -51,8 +52,8 @@ async function earlierProfile (over: { keystore?: boolean, plain?: Uint8Array, k
   writeFileSync(join(folder, PREVIOUS_KEY_FILE), '{"version":1,"secrets":{}}')
 }
 
-interface Seen { says: string[], refusals: string[], noted: string[], sealed: Uint8Array[], waits: number }
-const seenOf = (): Seen => ({ says: [], refusals: [], noted: [], sealed: [], waits: 0 })
+interface Seen { says: string[], refusals: string[], held: string[], noted: string[], sealed: Uint8Array[], waits: number }
+const seenOf = (): Seen => ({ says: [], refusals: [], held: [], noted: [], sealed: [], waits: 0 })
 
 function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNodeDeps {
   return {
@@ -63,6 +64,7 @@ function depsOf (seen: Seen, over: Partial<PreviousNodeDeps> = {}): PreviousNode
     note: (secret) => { seen.noted.push(secret) },
     say: (line) => { seen.says.push(line) },
     refuse: (why) => { seen.refusals.push(why) },
+    held: (why) => { seen.held.push(why) },
     waiting: () => { seen.waits += 1 },
     generate: () => NEW_PASSWORD,
     ...over
@@ -192,7 +194,7 @@ describe('moving an earlier Swarm node into the node page', () => {
     expect(existsSync(repository())).toBe(false)
   })
 
-  it('keeps every earlier file, starts nothing new and reports when the page does not hold what it was offered', async () => {
+  it('keeps every earlier file, records no failure and reports that the node stays down when the page does not hold what it was offered', async () => {
     await earlierProfile()
     const seen = seenOf()
     const failing: PageStore = { ...createMemoryStore(), put: async (path) => { if (path.startsWith('postage/')) throw new Error('the storage is full') } }
@@ -200,27 +202,33 @@ describe('moving an earlier Swarm node into the node page', () => {
     expect(existsSync(at('keys', 'swarm.key'))).toBe(true)
     expect(existsSync(at('postage', `${BATCH}.bin`))).toBe(true)
     expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(true)
-    expect(stateOf()).toEqual({ state: 'failed', why: 'page-did-not-import' })
-    expect(seen.refusals).toEqual(['page-did-not-import'])
-    expect(notCarried(folder)).toBe(true)
+    // Nothing is recorded, so a later start offers the earlier node again; the report says why, and that nothing was started over it.
+    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
+    expect(seen.held).toEqual(['page-did-not-import'])
+    expect(seen.refusals).toEqual([])
+    expect(notCarried(folder)).toBe(false)
     expect(seen.says.join('\n')).not.toContain(PASSWORD)
   })
 
-  it('keeps every earlier file when the key does not open on the page, however the files were copied', async () => {
+  it('keeps every earlier file when the key does not open on the page, however the files were copied, and offers them again at the next start', async () => {
     await earlierProfile()
     const seen = seenOf()
     expect(await pageStart(previousNodeOffer(depsOf(seen)), freshPage(), { secrets: secretsOf(0x33) })).toBe('failed')
     expect(existsSync(at('keys', 'swarm.key'))).toBe(true)
-    expect(seen.refusals).toEqual(['page-did-not-import'])
+    expect(seen.held).toEqual(['page-did-not-import'])
+    expect(await pageStart(previousNodeOffer(depsOf(seenOf())), freshPage())).toBe('imported')
+    expect(existsSync(repository())).toBe(false)
   })
 
-  it('keeps them too when the page says it holds other files than were offered', async () => {
+  it('keeps them too when the page says it holds other files than were offered, and records nothing', async () => {
     await earlierProfile()
     const seen = seenOf()
     const offer = (await previousNodeOffer(depsOf(seen))()) as HostOffer
     await expect(offer.imported({ ok: true, files: [{ path: 'keys/swarm.key', size: 1 }] })).rejects.toThrow()
     expect(existsSync(at('keys', 'swarm.key'))).toBe(true)
-    expect(seen.refusals).toEqual(['page-files-differ'])
+    expect(seen.held).toEqual(['page-files-differ'])
+    expect(seen.refusals).toEqual([])
+    expect(existsSync(join(folder, MOVE_STATE_FILE))).toBe(false)
   })
 
   it('moves nothing at a second start, whether the move was done or failed', async () => {
@@ -272,7 +280,8 @@ describe('a start that cannot seal yet', () => {
       keep: (name, value) => { page.kept.set(name, value) },
       forget: (name) => { page.kept.delete(name) },
       sleep: async (ms) => { pauses.push(ms); await sleep(ms) },
-      waiting: (on) => { said.push(on) }
+      waiting: (on) => { said.push(on) },
+      failed: () => undefined
     })
     /** Whether the node's start got through: it does not while the page waits, and it then never touches the store. */
     const started = async (): Promise<boolean> => {
@@ -377,7 +386,8 @@ describe('a start that cannot seal yet', () => {
       keep: (name, value) => { page.kept.set(name, value) },
       forget: (name) => { page.kept.delete(name) },
       sleep: sleepless,
-      waiting: () => undefined
+      waiting: () => undefined,
+      failed: () => undefined
     }).settled
     expect(outcome).toBe('imported')
     expect(asks).toBe(5)
@@ -396,6 +406,81 @@ describe('a start that cannot seal yet', () => {
     const failed = await nodePage(previousNodeOffer(depsOf(seenOf(), notReady)), freshPage(), async () => { throw new Error('must not wait') })
     expect(await failed.carry.settled).toBe('none')
     expect(await failed.started()).toBe(true)
+  })
+})
+
+describe('a carry the page could not finish', () => {
+  /** A page store whose copy of the stamp counters fails while `broken` is set, and that is the same store at every start. */
+  function flaky (): { page: Page, mend: () => void, base: PageStore } {
+    const base = createMemoryStore()
+    let broken = true
+    const store: PageStore = { ...base, put: async (path, bytes) => { if (broken && path.startsWith('postage/')) throw new Error('the storage is full'); await base.put(path, bytes) } }
+    return { page: { store, kept: new Map() }, mend: () => { broken = false }, base }
+  }
+
+  /** The node page's start over the real door, as `host.ts` makes it: whether the node's start got through, and the words it was refused with. */
+  async function startOf (make: OfferMaker, page: Page): Promise<{ carry: ReturnType<typeof carryEarlierNode>, started: () => Promise<string | true> }> {
+    const handler = await doorOf(make)
+    const carry = carryEarlierNode({
+      fetch: async (input, init) => handler === undefined ? new Response(null, { status: 404 }) : await handler(new Request(`${ORIGIN}${input}`, init)),
+      store: page.store,
+      secrets: secretsOf(),
+      keep: (name, value) => { page.kept.set(name, value) },
+      forget: (name) => { page.kept.delete(name) },
+      sleep: async () => undefined,
+      waiting: () => undefined,
+      failed: () => undefined
+    })
+    return { carry, started: async () => await beforeNodeStarts(carry, (words) => new Error(words)).then(() => true as const, (error: Error) => error.message) }
+  }
+
+  it('leaves the node down with the reason, makes no wallet, and keeps every earlier file', async () => {
+    await earlierProfile()
+    const seen = seenOf()
+    const { page, base } = flaky()
+    const { carry, started } = await startOf(previousNodeOffer(depsOf(seen)), page)
+    expect(await carry.settled).toBe('failed')
+    expect(await started()).toBe(`${CARRY_FAILED_WORDS}: copy-failed`)
+    expect(await base.keys()).toEqual([])
+    expect(page.kept.size).toBe(0)
+    expect(existsSync(at('keys', 'swarm.key'))).toBe(true)
+    expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(true)
+    expect(seen.held).toEqual(['page-did-not-import'])
+    expect(HELD_WORDS).not.toMatch(/\/|\\|[0-9a-f]{32}/)
+  })
+
+  it('carries the earlier node once at the next start, and only then lets the node start, on the earlier wallet', async () => {
+    await earlierProfile()
+    const seen = seenOf()
+    const { page, mend } = flaky()
+    const first = await startOf(previousNodeOffer(depsOf(seen)), page)
+    expect(await first.started()).toMatch(CARRY_FAILED_WORDS)
+    mend()
+    // The next start: a new maker over the same profile, and the same page store, which the failed attempt left empty.
+    const second = await startOf(previousNodeOffer(depsOf(seen)), page)
+    expect(await second.carry.settled).toBe('imported')
+    expect(await second.started()).toBe(true)
+    expect(await nodeAddress(page)).toEqual({ address: addressOfKey(KEY), setAside: false, kept: true })
+    expect(existsSync(repository())).toBe(false)
+    expect(existsSync(join(folder, PREVIOUS_KEY_FILE))).toBe(false)
+    expect(stateOf()).toEqual({ state: 'done' })
+    expect(seen.held).toEqual(['page-did-not-import'])
+    expect(seen.refusals).toEqual([])
+    // A third start finds nothing to carry and starts at once.
+    const third = await startOf(previousNodeOffer(depsOf(seen)), page)
+    expect(await third.carry.settled).toBe('none')
+    expect(await third.started()).toBe(true)
+  })
+
+  it('keeps the earlier files until the page confirms, so a carry that fails twice still owes them', async () => {
+    await earlierProfile()
+    const { page } = flaky()
+    for (let start = 0; start < 2; start++) {
+      const { carry } = await startOf(previousNodeOffer(depsOf(seenOf())), page)
+      expect(await carry.settled).toBe('failed')
+      expect(existsSync(at('keys', 'swarm.key'))).toBe(true)
+      expect(existsSync(at('postage', `${BATCH}.bin`))).toBe(true)
+    }
   })
 })
 

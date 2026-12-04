@@ -5,8 +5,9 @@
 // The earlier files are removed only after the page says it holds every file at its size, and it said so after opening the keystore with the sealed password; a move that
 // cannot finish leaves them where they are. The trigger is the files: an offer is made at each start of the page's host while they are there and no attempt has been recorded,
 // and the page takes it only into an empty store or one an interrupted copy left. While the browser cannot seal yet the move is neither tried nor recorded: the door answers "not
-// ready" and is asked again, so the page waits for the earlier wallet and never starts on an empty store beside it. The state is a small file beside them, never a secret and never
-// a path. No Electron: the secret store, the sealing and the report are given.
+// ready" and is asked again, so the page waits for the earlier wallet and never starts on an empty store beside it. A page that could not finish its copy (it says so, and it took
+// nothing) is no recorded failure either: the page's node stays down, the report says why, and the next start offers the same files again; only the browser's own refusals are recorded.
+// The state is a small file beside them, never a secret and never a path. No Electron: the secret store, the sealing and the report are given.
 
 import { createReadStream, readFileSync } from 'node:fs'
 import { lstat, rm } from 'node:fs/promises'
@@ -33,6 +34,8 @@ export const MOVE_STATE_FILE = 'swarm-node-move.json'
 
 /** The words a report gives when the move did not happen; the reason is in the note's code. */
 export const NOT_MOVED_WORDS = "The earlier Swarm node's wallet and storage were left where they are, and the node started with a wallet of its own"
+/** The words a report gives when the page could not finish its copy: the node stays down and the next start offers the earlier node again. */
+export const HELD_WORDS = "The earlier Swarm node could not be carried into the node's page, so the node stays down; the next start offers it again"
 /** The words a report gives while the move waits for the browser to be able to seal: the node page does not start until the earlier wallet is carried. */
 export const WAITING_WORDS = "Waiting to carry the earlier Swarm node into the node's page; the node starts once it is carried"
 
@@ -53,6 +56,8 @@ export interface PreviousNodeDeps {
   readonly say: (line: string) => void
   /** A move that did not happen, for the report: a short reason in `why` (lowercase letters, digits and hyphens). */
   readonly refuse: (why: string) => void
+  /** A move the page could not finish, for the report: nothing is recorded, the node stays down and the next start offers the files again. `why` is a closed code. */
+  readonly held: (why: string) => void
   /** A move that waits for the browser to be able to seal, for the report: told once for each maker, however often the door asks again. */
   readonly waiting: () => void
   /** A new password, for a key that was plain; a random one by default. */
@@ -119,6 +124,12 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
     }
     deps.say(`[orivon][swarm-node] the earlier node's wallet and storage were not moved: ${why}; they stay where they are`)
     deps.refuse(why)
+  }
+
+  /** The page could not carry the earlier node in: nothing is recorded, so the next start offers it again, and the report says why and that the node stays down. */
+  const held = (why: string): void => {
+    deps.say(`[orivon][swarm-node] the page could not carry the earlier node in: ${why}; the earlier files stay and the next start offers them again`)
+    deps.held(why)
   }
 
   /** Removes the earlier files, then says so. A removal that does not finish leaves the state as it is, and the next start finishes it. */
@@ -191,11 +202,11 @@ export function previousNodeOffer (deps: PreviousNodeDeps): OfferMaker {
       },
       imported: async (said: Imported) => {
         if (!said.ok) {
-          fail('page-did-not-import')
+          held('page-did-not-import')
           return
         }
         if (!importedAll(files, said.files)) {
-          fail('page-files-differ')
+          held('page-files-differ')
           throw new Error('the page holds other files than were offered')
         }
         try {

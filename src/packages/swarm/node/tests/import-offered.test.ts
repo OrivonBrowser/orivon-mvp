@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY, OFFER_NOT_READY_STATUS } from '../../../../integrations/host-offer-wire.js'
 import type { Imported, Offered } from '../../../../integrations/host-offer-wire.js'
-import { FIRST_ASK_MS, LONGEST_ASK_MS } from '../../../../integrations/offer-wait.js'
+import { CARRY_FAILED_WORDS, FIRST_ASK_MS, LONGEST_ASK_MS } from '../../../../integrations/offer-wait.js'
+import type { CarryFailure } from '../../../../integrations/offer-wait.js'
 import { createMemoryStore } from '../../integration/page-store.js'
 import type { PageStore } from '../../integration/page-store.js'
 import { IMPORTING_MARK, KEY_SECRET_NAME, WAITING_CONDITION_WORDS, beforeNodeStarts, carryEarlierNode, importOffered } from '../import-offered.js'
@@ -96,28 +97,34 @@ describe('importing what the browser offers', () => {
   it('does not take a 503 that is not the door\'s word for "not ready": it keeps nothing and says it did not import', async () => {
     const { store, deps } = page()
     const lent: Lent = { offered: 'busy', files: {}, words: [] }
-    expect(await importOffered(deps(lent))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered(deps(lent, { onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
     expect(await store.keys()).toEqual([])
     expect(lent.words).toEqual([{ ok: false }])
+    expect(why).toEqual(['offer-unreadable'])
   })
 
   it('keeps nothing and says so when a file cannot be copied, so the browser keeps the earlier ones', async () => {
     const { store, kept, deps } = page()
     const lent = await lentWithKey()
     delete lent.files['postage/b.bin']
-    expect(await importOffered(deps(lent))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered(deps(lent, { onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
     expect(await store.keys()).toEqual([])
     expect(kept.size).toBe(0)
     expect(lent.words).toEqual([{ ok: false }])
+    expect(why).toEqual(['copy-failed'])
   })
 
   it('keeps nothing and does not say it holds the files when the keystore does not open with the password it was sealed with', async () => {
     const { store, kept, deps } = page()
     const lent = await lentWithKey()
-    expect(await importOffered(deps(lent, { secrets: { ...secrets, decrypt: async (sealed) => sealed } }))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered(deps(lent, { secrets: { ...secrets, decrypt: async (sealed) => sealed }, onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
     expect(await store.keys()).toEqual([])
     expect(kept.size).toBe(0)
     expect(lent.words).toEqual([{ ok: false }])
+    expect(why).toEqual(['key-does-not-open'])
   })
 
   it('keeps nothing when the page has no secrets to open the key with', async () => {
@@ -131,8 +138,10 @@ describe('importing what the browser offers', () => {
     const first = page()
     const lent = await lentWithKey()
     lent.answers = 500
-    expect(await importOffered(first.deps(lent))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered(first.deps(lent, { onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
     expect(await first.store.keys()).toEqual([])
+    expect(why).toEqual(['browser-not-told'])
     const second = page()
     expect(await importOffered(second.deps({ offered: 'garbage', files: {}, words: [] }))).toBe('failed')
     expect(await importOffered(second.deps({ offered: 500, files: {}, words: [] }))).toBe('failed')
@@ -142,10 +151,21 @@ describe('importing what the browser offers', () => {
     const { store, kept, deps } = page()
     await store.put('keys/swarm.key', text('the page\'s own wallet'))
     const lent = await lentWithKey()
-    expect(await importOffered(deps(lent))).toBe('failed')
+    const why: CarryFailure[] = []
+    expect(await importOffered(deps(lent, { onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
+    expect(why).toEqual(['storage-not-empty'])
     expect(new TextDecoder().decode(await store.get('keys/swarm.key'))).toBe('the page\'s own wallet')
     expect(kept.size).toBe(0)
     expect(lent.words).toEqual([{ ok: false }])
+  })
+
+  it('never takes away what is in a store it could not look at: nothing there is this attempt\'s', async () => {
+    const { store, deps } = page()
+    await store.put('keys/swarm.key', text('the page\'s own wallet'))
+    const lent = await lentWithKey()
+    const unreadable: PageStore = { ...store, keys: async () => { throw new Error('the store is not readable') } }
+    expect(await importOffered({ ...deps(lent), store: unreadable })).toBe('failed')
+    expect(new TextDecoder().decode(await store.get('keys/swarm.key'))).toBe('the page\'s own wallet')
   })
 
   it('redoes a copy a quit cut short, over what it wrote', async () => {
@@ -179,7 +199,7 @@ describe('carrying the earlier node before the node starts', () => {
     const said: boolean[] = []
     let release: () => void = () => {}
     const gate = new Promise<void>((resolve) => { release = resolve })
-    const carry = carryEarlierNode({ ...deps(lent, { fetch: door.fetch }), sleep: async (ms) => { waits.push(ms); if (waits.length === 2) await gate }, waiting: (on) => { said.push(on) } })
+    const carry = carryEarlierNode({ ...deps(lent, { fetch: door.fetch }), sleep: async (ms) => { waits.push(ms); if (waits.length === 2) await gate }, waiting: (on) => { said.push(on) }, failed: () => {} })
     await carry.looked
     expect(carry.isWaiting()).toBe(true)
     await expect(beforeNodeStarts(carry, (words) => new Error(words))).rejects.toThrow(WAITING_CONDITION_WORDS)
@@ -196,18 +216,97 @@ describe('carrying the earlier node before the node starts', () => {
     expect((await ensureKeystore(store, PASSWORD)).outcome).toBe('opened')
   })
 
-  it('starts at once when nothing is lent, and after a move that failed', async () => {
+  it('starts at once when nothing is lent', async () => {
     const none = page()
-    const first = carryEarlierNode({ ...none.deps({ offered: 404, files: {}, words: [] }), sleep: async () => {}, waiting: () => {} })
+    const first = carryEarlierNode({ ...none.deps({ offered: 404, files: {}, words: [] }), sleep: async () => {}, waiting: () => {}, failed: () => {} })
     expect(await first.settled).toBe('none')
     await beforeNodeStarts(first, (words) => new Error(words))
-    const failed = page()
+    expect(first.isWaiting()).toBe(false)
+    expect(await none.store.keys()).toEqual([])
+  })
+
+  it('leaves the node down after a carry that failed, with the condition and the reason, and writes nothing to the store', async () => {
+    const { store, kept, deps } = page()
     const lent = await lentWithKey()
     delete lent.files['postage/b.bin']
-    const second = carryEarlierNode({ ...failed.deps(lent), sleep: async () => {}, waiting: () => {} })
-    expect(await second.settled).toBe('failed')
+    const conditions: string[] = []
+    const carry = carryEarlierNode({ ...deps(lent), sleep: async () => {}, waiting: () => {}, failed: (words) => { conditions.push(words) } })
+    expect(await carry.settled).toBe('failed')
+    expect(carry.why()).toBe('copy-failed')
+    expect(conditions).toEqual([`${CARRY_FAILED_WORDS}: copy-failed`])
+    // The node's start is refused, every time it is asked, so no wallet is made beside the earlier one.
+    for (let ask = 0; ask < 2; ask++) await expect(beforeNodeStarts(carry, (words) => new Error(words))).rejects.toThrow(`${CARRY_FAILED_WORDS}: copy-failed`)
+    expect(await store.keys()).toEqual([])
+    expect(kept.size).toBe(0)
+  })
+
+  it('leaves the node down after a carry that failed once the browser stopped being not ready, and clears the waiting words before it says so', async () => {
+    const { deps } = page()
+    const lent = await lentWithKey()
+    delete lent.files['postage/b.bin']
+    const door = scripted(1, lent)
+    const said: string[] = []
+    const carry = carryEarlierNode({
+      ...deps(lent, { fetch: door.fetch }),
+      sleep: async () => {},
+      waiting: (on) => { said.push(on ? 'waiting' : 'not waiting') },
+      failed: () => { said.push('failed') }
+    })
+    expect(await carry.settled).toBe('failed')
+    expect(said).toEqual(['waiting', 'not waiting', 'failed'])
+    await expect(beforeNodeStarts(carry, (words) => new Error(words))).rejects.toThrow(CARRY_FAILED_WORDS)
+  })
+
+  it('carries the earlier node once at the next start after a carry that failed, and the node is started only then', async () => {
+    const { store, kept, deps } = page()
+    const lent = await lentWithKey()
+    const missing = lent.files['postage/b.bin']
+    delete lent.files['postage/b.bin']
+    const first = carryEarlierNode({ ...deps(lent), sleep: async () => {}, waiting: () => {}, failed: () => {} })
+    expect(await first.settled).toBe('failed')
+    await expect(beforeNodeStarts(first, (words) => new Error(words))).rejects.toThrow(CARRY_FAILED_WORDS)
+    expect(await store.keys()).toEqual([])
+    // The next start: the browser still lends the earlier files (it recorded nothing), and the copy now finishes.
+    if (missing !== undefined) lent.files['postage/b.bin'] = missing
+    const second = carryEarlierNode({ ...deps(lent), sleep: async () => {}, waiting: () => {}, failed: () => {} })
+    expect(await second.settled).toBe('imported')
     await beforeNodeStarts(second, (words) => new Error(words))
-    expect(second.isWaiting()).toBe(false)
+    expect(lent.words.map((word) => word.ok)).toEqual([false, true])
+    expect(kept.get(KEY_SECRET_NAME)).toBe(SEALED)
+    expect((await ensureKeystore(store, PASSWORD)).outcome).toBe('opened')
+    expect((await ensureKeystore(store, PASSWORD)).address).toBe(addressOfKey(KEY))
+  })
+
+  it('takes a door that cannot be reached for no "none": the node stays down, since an earlier node may be owed', async () => {
+    const { store, deps } = page()
+    const lent = await lentWithKey()
+    const words: string[] = []
+    const carry = carryEarlierNode({
+      ...deps(lent, { fetch: async () => { throw new Error('boom') } }),
+      sleep: async () => {},
+      waiting: () => {},
+      failed: (said) => { words.push(said) }
+    })
+    expect(await carry.settled).toBe('failed')
+    expect(words).toEqual([`${CARRY_FAILED_WORDS}: offer-unreadable`])
+    await expect(beforeNodeStarts(carry, (said) => new Error(said))).rejects.toThrow(CARRY_FAILED_WORDS)
+    expect(await store.keys()).toEqual([])
+  })
+
+  it('takes a wait that throws for a failure too, and never lets the node start', async () => {
+    const { deps } = page()
+    const lent = await lentWithKey()
+    const words: string[] = []
+    const carry = carryEarlierNode({
+      ...deps(lent, { fetch: scripted(1, lent).fetch }),
+      sleep: async () => { throw new Error('boom') },
+      waiting: () => {},
+      failed: (said) => { words.push(said) }
+    })
+    expect(await carry.settled).toBe('failed')
+    expect(carry.why()).toBe('carry-error')
+    expect(words).toEqual([`${CARRY_FAILED_WORDS}: carry-error`])
+    await expect(beforeNodeStarts(carry, (said) => new Error(said))).rejects.toThrow(CARRY_FAILED_WORDS)
   })
 
   it('waits for as long as the browser cannot offer, no longer than fifteen seconds between looks', async () => {
@@ -215,7 +314,7 @@ describe('carrying the earlier node before the node starts', () => {
     const lent = await lentWithKey()
     const door = scripted(7, lent)
     const waits: number[] = []
-    const carry = carryEarlierNode({ ...deps(lent, { fetch: door.fetch }), sleep: async (ms) => { waits.push(ms) }, waiting: () => {} })
+    const carry = carryEarlierNode({ ...deps(lent, { fetch: door.fetch }), sleep: async (ms) => { waits.push(ms) }, waiting: () => {}, failed: () => {} })
     expect(await carry.settled).toBe('imported')
     expect(waits).toEqual([500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000])
     expect(Math.max(...waits)).toBe(LONGEST_ASK_MS)

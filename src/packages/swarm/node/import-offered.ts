@@ -3,12 +3,14 @@
 // else does), under the paths of `host-offer-wire.ts`. The page copies the files into the store the node runs on, keeps the sealed password where `secret.ts` reads it, opens the
 // keystore with that password, and only then tells the browser what it holds; the browser lets go of the earlier files after that word and not before. A copy that does not
 // finish leaves nothing behind. While the browser cannot make its offer yet (it answers "not ready", never "none") the node does not start: it would make a wallet of its own on
-// the empty storage, and the earlier one could then never be moved in; the page asks again through `askUntilAnswered`, as every page that carries an earlier node does. Plain
-// TypeScript for a Chromium page.
+// the empty storage, and the earlier one could then never be moved in; the page asks again through `askUntilAnswered`, as every page that carries an earlier node does. A carry that
+// failed leaves the node down for the same reason: only an earlier node carried in, or none, lets it start (`nodeMayStart`), and the next start asks the browser again, which still
+// lends the earlier files. Plain TypeScript for a Chromium page.
 
 import { OFFER_DONE, OFFER_FILE, OFFER_INDEX, OFFER_NOT_READY_STATUS, importedOf, notReadyOf } from '../../../integrations/host-offer-wire.js'
 import type { Imported, Offered, OfferedFile } from '../../../integrations/host-offer-wire.js'
-import { askUntilAnswered } from '../../../integrations/offer-wait.js'
+import { askUntilAnswered, carryFailedWords, nodeMayStart } from '../../../integrations/offer-wait.js'
+import type { CarryEnd, CarryFailure } from '../../../integrations/offer-wait.js'
 import type { PageStore } from '../integration/page-store.js'
 import { KEYSTORE_PATH, openKey } from './keystore.js'
 import { fromBase64, toHex } from './secret.js'
@@ -29,17 +31,19 @@ export interface ImportDeps {
   readonly secrets: SecretsApi | undefined
   readonly keep: (name: string, value: string) => void
   readonly forget: (name: string) => void
+  /** Told why one attempt failed, a closed code, just before it answers `failed`. */
+  readonly onFailure?: (why: CarryFailure) => void
 }
 
-/** `none`: nothing was offered. `imported`: the files and the password are here, the keystore opens, and the browser was told. `failed`: nothing was kept, and the browser was told. `waiting`: the browser cannot offer yet. */
+/** `none`: nothing was offered. `imported`: the files and the password are here, the keystore opens, and the browser was told. `failed`: nothing was kept, and the browser was told (when it answered). `waiting`: the browser cannot offer yet. */
 export type ImportOutcome = 'none' | 'imported' | 'failed' | 'waiting'
 
 /**
  * The door's answers to the list. This is the one place its statuses are read: 404 is "nothing is lent", 503 with the door's word is "something is lent that cannot be made yet",
- * and any other 503 is no answer the page can use.
+ * and any other answer is no answer the page can use.
  */
-async function doorSays (response: Pick<Response, 'ok' | 'status' | 'json'> | undefined): Promise<'none' | 'not-ready' | 'offer' | 'unusable'> {
-  if (response === undefined || response.status === 404) return 'none'
+async function doorSays (response: Pick<Response, 'ok' | 'status' | 'json'>): Promise<'none' | 'not-ready' | 'offer' | 'unusable'> {
+  if (response.status === 404) return 'none'
   if (response.status === OFFER_NOT_READY_STATUS) return notReadyOf(await response.json().catch((): undefined => undefined)) ? 'not-ready' : 'unusable'
   return response.ok ? 'offer' : 'unusable'
 }
@@ -91,46 +95,59 @@ async function undo (deps: ImportDeps, offered: Offered): Promise<void> {
 
 /**
  * Reads what the browser offers, if it offers anything, and copies it in. A store that already holds the node's own files and has no mark of an interrupted copy is never
- * written to: the answer is `failed`, so the browser keeps the earlier files and goes on without moving them.
+ * written to: the answer is `failed`, the browser keeps the earlier files, and the node is not started over them. A failed attempt leaves the store as it found it (empty),
+ * so the next start asks again.
  */
 export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
+  const failed = (why: CarryFailure): 'failed' => {
+    deps.onFailure?.(why)
+    return 'failed'
+  }
   const response = await deps.fetch(OFFER_INDEX).catch(() => undefined)
+  // 404 is the door's only "none": a door that did not answer may be lending an earlier node, so the node is not started over it.
+  if (response === undefined) return failed('offer-unreadable')
   const door = await doorSays(response)
   if (door === 'none') return 'none'
   if (door === 'not-ready') return 'waiting'
   let offered: Offered | undefined
   try {
-    offered = door === 'offer' && response !== undefined ? offeredOf(await response.json()) : undefined
+    offered = door === 'offer' ? offeredOf(await response.json()) : undefined
   } catch {
     offered = undefined
   }
   if (offered === undefined) {
     await say(deps, { ok: false })
-    return 'failed'
+    return failed('offer-unreadable')
   }
   const sealed = offered
+  let why: CarryFailure = 'copy-failed'
+  let wrote = false
   try {
     const held = await deps.store.keys()
     if (held.includes(IMPORTING_MARK)) {
       for (const path of held) await deps.store.delete(path)
     } else if (held.length > 0) {
       await say(deps, { ok: false })
-      return 'failed'
+      return failed('storage-not-empty')
     }
+    wrote = true
     await deps.store.put(IMPORTING_MARK, new Uint8Array(0))
     for (const file of sealed.files) await copy(deps, file)
     for (const [name, value] of Object.entries(sealed.values)) deps.keep(name, value)
+    why = 'key-does-not-open'
     if (!(await keyOpens(deps, sealed))) throw new Error('the earlier key does not open here')
+    why = 'copy-failed'
     const here: OfferedFile[] = []
     for (const file of sealed.files) here.push({ path: file.path, size: (await deps.store.get(file.path))?.length ?? -1 })
     await deps.store.delete(IMPORTING_MARK)
     if (await say(deps, { ok: true, files: here })) return 'imported'
     await undo(deps, sealed)
-    return 'failed'
+    return failed('browser-not-told')
   } catch {
-    await undo(deps, sealed)
+    // Only what this attempt wrote is taken away: before the store was found empty (or wiped of an interrupted copy) nothing here is this attempt's.
+    if (wrote) await undo(deps, sealed)
     await say(deps, { ok: false })
-    return 'failed'
+    return failed(why)
   }
 }
 
@@ -138,40 +155,54 @@ export interface CarryDeps extends ImportDeps {
   readonly sleep: (ms: number) => Promise<void>
   /** Told while the page waits for the browser, and when it stops: the page's condition and so the report say `WAITING_CONDITION_WORDS`. */
   readonly waiting: (on: boolean) => void
+  /** Told once, after the wait is over, when the carry failed: the words the person reads (`carryFailedWords`), which the page's condition and so the report keep until the next start. */
+  readonly failed: (words: string) => void
 }
 
 export interface Carry {
   /** Resolves with how the move ended, once it has: never while the browser cannot offer yet. */
-  readonly settled: Promise<Exclude<ImportOutcome, 'waiting'>>
+  readonly settled: Promise<CarryEnd>
+  /** Why the carry failed, once `settled` is `failed`. */
+  readonly why: () => CarryFailure | undefined
   /** Resolves once the first look at the offer is over, whatever it found. */
   readonly looked: Promise<void>
   /** Whether the page is waiting for the browser's offer now. */
   readonly isWaiting: () => boolean
 }
 
-/** Looks at the offer, and again (`askUntilAnswered`) for as long as the browser says it cannot make it yet. The node starts only after `settled`. */
+/**
+ * Looks at the offer, and again (`askUntilAnswered`) for as long as the browser says it cannot make it yet. The node starts only after `settled`, and only when it did not fail
+ * (`beforeNodeStarts`). A look that throws is a failure too: an answer nobody read never lets the node start.
+ */
 export function carryEarlierNode (deps: CarryDeps): Carry {
   let waiting = false
+  let why: CarryFailure | undefined
   let looked = (): void => {}
   const first = new Promise<void>((resolve) => { looked = resolve })
   const settled = askUntilAnswered({
-    ask: async () => await importOffered(deps),
+    ask: async () => await importOffered({ ...deps, onFailure: (reason) => { why = reason } }),
     sleep: deps.sleep,
     waiting: (on) => {
       waiting = on
       deps.waiting(on)
       if (on) looked()
     }
+  }).catch((): 'failed' => {
+    why = 'carry-error'
+    return 'failed'
+  }).then((end) => {
+    if (end === 'failed') deps.failed(carryFailedWords(why ?? 'carry-error'))
+    return end
   }).finally(() => { looked() })
-  return { settled, looked: first, isWaiting: () => waiting }
+  return { settled, looked: first, isWaiting: () => waiting, why: () => why }
 }
 
 /**
- * What the node's start waits for: the first look at the offer, and then the move's end. While the browser cannot offer yet it rejects with what `unavailable` makes of the
- * waiting words, so the node is not started on an empty store.
+ * What the node's start waits for: the first look at the offer, and then the move's end. While the browser cannot offer yet, and after a carry that failed, it rejects with what
+ * `unavailable` makes of the words, so the node is not started on an empty store beside an earlier node that is still owed: no wallet is made until it is carried or there is none.
  */
 export async function beforeNodeStarts (carry: Carry, unavailable: (words: string) => Error): Promise<void> {
   await carry.looked
   if (carry.isWaiting()) throw unavailable(WAITING_CONDITION_WORDS)
-  await carry.settled
+  if (!nodeMayStart(await carry.settled)) throw unavailable(carryFailedWords(carry.why() ?? 'carry-error'))
 }

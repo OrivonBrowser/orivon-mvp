@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { OFFER_INDEX } from '../../../../integrations/host-offer-wire.js'
-import { FIRST_ASK_MS, LONGEST_ASK_MS } from '../../../../integrations/offer-wait.js'
+import { CARRY_FAILED_WORDS, FIRST_ASK_MS, LONGEST_ASK_MS, nodeMayStart } from '../../../../integrations/offer-wait.js'
 import { WAITING_CONDITION, WAITING_CONDITION_WORDS, importWhenReady } from '../import-when-ready.js'
 import type { WaitDeps } from '../import-when-ready.js'
 import { createPageFs } from '../storage/page-fs.js'
 import { memoryBackend } from './memory-backend.test-helpers.js'
 
 /** The browser's answers to the list, in turn and then the last for ever. */
-function door (...statuses: Array<404 | 503>): { deps: (sleep: WaitDeps['sleep']) => WaitDeps, said: Array<[string, string | undefined]>, asks: () => number } {
+function door (...statuses: Array<404 | 503 | 500>): { deps: (sleep: WaitDeps['sleep']) => WaitDeps, said: Array<[string, string | undefined]>, asks: () => number } {
   const said: Array<[string, string | undefined]> = []
   let asks = 0
   const deps = (sleep: WaitDeps['sleep']): WaitDeps => ({
@@ -39,7 +39,7 @@ describe('waiting for an earlier node the browser cannot lend yet', () => {
   it('never lets the pause grow past the longest, and never gives up while the page runs', async () => {
     const { deps, asks } = door(503)
     const pauses: number[] = []
-    await expect(importWhenReady(deps(async (ms) => { pauses.push(ms); if (pauses.length === 12) throw new Error('the page closed') }))).rejects.toThrow('the page closed')
+    expect(await importWhenReady(deps(async (ms) => { pauses.push(ms); if (pauses.length === 12) throw new Error('the page closed') }))).toBe('failed')
     expect(asks()).toBe(12)
     expect(Math.max(...pauses)).toBe(LONGEST_ASK_MS)
     expect(pauses.slice(-3)).toEqual([LONGEST_ASK_MS, LONGEST_ASK_MS, LONGEST_ASK_MS])
@@ -47,10 +47,29 @@ describe('waiting for an earlier node the browser cannot lend yet', () => {
 
   it('clears what it said when it stops for any reason, and says nothing when there was nothing to wait for', async () => {
     const { deps, said } = door(503)
-    await expect(importWhenReady(deps(async () => { throw new Error('the page closed') }))).rejects.toThrow()
-    expect(said).toEqual([[WAITING_CONDITION, WAITING_CONDITION_WORDS], [WAITING_CONDITION, undefined]])
+    expect(await importWhenReady(deps(async () => { throw new Error('the page closed') }))).toBe('failed')
+    expect(said).toEqual([[WAITING_CONDITION, WAITING_CONDITION_WORDS], [WAITING_CONDITION, undefined], [WAITING_CONDITION, `${CARRY_FAILED_WORDS}: carry-error`]])
     const none = door(404)
     expect(await importWhenReady(none.deps(async () => { throw new Error('must not wait') }))).toBe('none')
     expect(none.said).toEqual([])
+  })
+})
+
+describe('a carry that failed', () => {
+  it('leaves the node down: only a carried node or none lets it start', async () => {
+    expect((['imported', 'none', 'failed'] as const).map(nodeMayStart)).toEqual([true, true, false])
+    const { deps, said } = door(500)
+    const end = await importWhenReady(deps(async () => { throw new Error('must not wait') }))
+    expect(end).toBe('failed')
+    expect(nodeMayStart(end)).toBe(false)
+    expect(said).toEqual([[WAITING_CONDITION, `${CARRY_FAILED_WORDS}: offer-unreadable`]])
+  })
+
+  it('says why in the words, once the waiting words are cleared, and never anything but a closed code', async () => {
+    const { deps, said } = door(503, 500)
+    await importWhenReady(deps(async () => undefined))
+    expect(said.map(([, words]) => words)).toEqual([WAITING_CONDITION_WORDS, undefined, `${CARRY_FAILED_WORDS}: offer-unreadable`])
+    expect(said.every(([id]) => id === WAITING_CONDITION)).toBe(true)
+    expect(said[2]?.[1]).toMatch(/^[A-Za-z ]+: [a-z-]+$/)
   })
 })
