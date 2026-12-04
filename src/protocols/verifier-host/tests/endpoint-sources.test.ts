@@ -22,7 +22,7 @@ const source = (over: Partial<EndpointSource> = {}): EndpointSource => ({ row: R
 const onChain = (cid: string): NameRecord => ({ type: 'contenthash', pointer: { kind: 'ipfs', cid }, provenance: { via: 'chain', block: 7, offchain: false, answeredBy: { id: 'helios', provider: 'Helios', proven: true } } })
 
 interface Rig {
-  readonly deps: IpfsEndpointDeps & SwarmEndpointDeps
+  readonly deps: IpfsEndpointDeps
   readonly gateway: FakeGateway
   readonly resolved: string[]
 }
