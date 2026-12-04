@@ -9,7 +9,6 @@ import { createNodeLifecycle } from './lifecycle.js'
 import { packedReader } from './packed.js'
 import { NODE_PINS } from './pins.js'
 import { keySecretOf } from './secret.js'
-import type { SecretsApi } from './secret.js'
 import { startPageNode } from './start.js'
 import { createPageFs } from './storage/page-fs.js'
 import { remoteBackend } from './storage/rpc.js'
@@ -20,7 +19,6 @@ const IDLE_MS = 10 * 60 * 1000
 
 interface Host extends OrivonIntegrationHost {
   readonly net?: OrivonIntegrationHost['net'] & Pick<OrivonNet, 'listen' | 'udpBind'>
-  readonly secrets?: SecretsApi
 }
 
 const surface = (window as unknown as { orivonIntegration?: Host }).orivonIntegration
