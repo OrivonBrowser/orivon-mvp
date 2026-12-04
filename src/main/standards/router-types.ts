@@ -32,6 +32,12 @@ export interface ProviderContext {
    * a function that streams its result. The router reads the mark only for a caller that asked for proof; any other is answered as it would be without any.
    */
   readonly prove?: (block?: number) => void
+  /**
+   * What the caller asked for with `UseOptions.proof`, for the browser's own providers that can answer more when it is asked: the core Ethereum node answers history it cannot prove,
+   * marked unproven, only to a caller that asked `'with'`. Set only when the caller asked; the adapter of an installed integration never passes it on, so no integration learns it, and a
+   * site's own call never asks.
+   */
+  readonly proof?: 'with' | 'only'
 }
 
 /**

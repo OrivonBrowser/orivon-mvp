@@ -101,7 +101,7 @@ function startNames (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal)
   // Only the tunnel's own light client, whatever nodes the person ordered: a node that main reaches leaves the browser by its own route, and a tunnelled visit's name sent that way would be tied to this computer's address.
   resolvers.push(reportingEthWait(createEnsResolver({ ethNet: lightClientOnly(provider, ccipRequest) }), deps.post))
-  return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(deps, { provider, servers }), eth: { provider, status, ccipRequest, by: 'helios' } }
+  return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(deps, { provider, servers }), eth: { provider, status, ccipRequest, by: 'helios', servers } }
 }
 
 function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], stores: SharedStores, node: NodeLink | undefined, controls: HostControls, route: RoutePace, readsNodes: boolean): Protocol {

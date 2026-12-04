@@ -222,9 +222,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   }
 
   /** The context a provider is handed, which the router can trace back to the call it serves. */
-  function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark): { handed: ProviderContext, controller: AbortController } {
+  function handOut (context: CallContext, deadlineAt: number, internal: boolean, provider: CodeProvider, mark?: Mark, proof?: ProofAsk): { handed: ProviderContext, controller: AbortController } {
     const controller = new AbortController()
-    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) } }
+    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }), prove: (block) => { hear(mark, block) }, ...(proof === undefined ? {} : { proof }) }
     parents.set(handed, context)
     // The first call of a chain says its lines to the step as they are; a provider answering a call made inside it says them under its own name.
     if (context.lines !== undefined) sinks.set(handed, context.depth <= 1 ? context.lines : nestedLines(context.lines, provider.name))
@@ -265,7 +265,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         metered?.begin(provider.meterOverhead)
         // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
         const mark: Mark | undefined = proof === undefined ? undefined : { proven: false, block: undefined, open: true }
-        const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark)
+        const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark, proof)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
         })

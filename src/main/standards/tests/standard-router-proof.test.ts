@@ -100,3 +100,27 @@ function streamingModule (): StandardModule {
   json.functions.watchHeight = { group: 'read', args: [], result: { kind: 'stream', item: { kind: 'integer', min: 0, max: 100000000 }, final: { kind: 'integer', min: 0, max: 100000000 } }, deadlineMs: 10000, effect: 'network' }
   return json as StandardModule
 }
+
+describe('what a provider is told of the proof a caller asked for', () => {
+  /** A provider that records the proof its context carried. */
+  function recording (): CodeProvider & { proofs: Array<string | undefined> } {
+    const proofs: Array<string | undefined> = []
+    return { id: 'node', name: 'node', where: 'this computer', codes: [NET], proofs, async call (_code, _fn, _args, context) { proofs.push(context.proof); context.prove?.(); return 1 } }
+  }
+
+  it('is the proof the caller asked for, and nothing for a caller that asked none', async () => {
+    const node = recording()
+    const router = routerOver([node])
+    await router.forBroker.call(call('with'), never)
+    await router.forBroker.call(call('only'), never)
+    await router.forBroker.call(call(), never)
+    expect(node.proofs).toEqual(['with', 'only', undefined])
+  })
+
+  it('is never handed to a provider for a call that streams or a call the browser makes itself', async () => {
+    const node = recording()
+    const router = routerOver([node])
+    await router.callInternal('internal:verifier', NET, 'getBlockHeight', [], {})
+    expect(node.proofs).toEqual([undefined])
+  })
+})

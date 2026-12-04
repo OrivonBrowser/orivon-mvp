@@ -15,6 +15,9 @@ import { countedLogRead } from './log-reads.js'
 
 export const ETH_NET_PROVIDER_ID = 'builtin-ethereum'
 
+/** The functions the light client cannot prove for history older than it follows, which the execution servers answer to a caller that asked for proof, marked unproven. */
+const UNPROVEN_HISTORY: ReadonlySet<string> = new Set(['getLogs', 'getTransaction'])
+
 type Args = readonly unknown[]
 
 /** How a function of the module is asked of the host and how its reply becomes what the module declares; Gnosis Chain's module (`gnosis-net.ts`) declares a subset of the same functions. */
@@ -201,7 +204,9 @@ export function createEthNetProvider (verifier: BuiltinVerifier, env: BuiltinEnv
       const { sender, tunnel } = parties
       const origin = routeOriginOf(parties) ?? parties.caller
       const { method, params, ccipRead } = read.request(args)
-      const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, undefined, sender, tunnel)
+      // Older history is answered by the servers only for a caller that asked `'with'`: one that did not, or that asked `'only'`, is answered as ever, by what the client proves.
+      const history = context.proof === 'with' && UNPROVEN_HISTORY.has(fn)
+      const ask = async (): Promise<EthRpcReply> => await verifier.verifierEthRpc(origin, method, params, msLeft(env, context), ccipRead, context.signal, undefined, sender, tunnel, history)
       if (fn === 'sendRawTransaction') return await sent(ask)
       const reply = fn === 'getLogs' ? await countedLogRead(env.noteLogRead, 'ethereum', ask) : await ask()
       // What the client checked of this very answer, said as an installed node says it: the router hands it to a caller that asked for proof and to no other.

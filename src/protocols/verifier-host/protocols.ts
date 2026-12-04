@@ -303,9 +303,9 @@ export function pageCcipDeps (config: HostConfig, deps: HostDeps): CcipDeps {
 function readsThroughFront (config: HostConfig, light: LightClientConfig, deps: HostDeps, tunnel: RoutePace): EthSource {
   const reach = lightClientFetch(light, deps.fetch, deps.localFetch, 'the light client')
   if ('off' in reach) return offEthSource(`the Ethereum servers set in Settings cannot be used: ${reach.off}`)
-  const { provider, status } = lazyLightClient(() => deps.startLightClient(light, reach.send, () => {}, 'front', { ...lightClientPace(paceOn(tunnel)), startAfterMs: 0 }))
+  const { provider, servers, status } = lazyLightClient(() => deps.startLightClient(light, reach.send, () => {}, 'front', { ...lightClientPace(paceOn(tunnel)), startAfterMs: 0 }))
   const ccip = pageCcipDeps(config, deps)
-  return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios' }
+  return { provider, status, ccipRequest: async (parameters, signal) => await guardedCcipRequest(parameters, ccip, DEFAULT_CCIP_LIMITS, signal), by: 'helios', servers }
 }
 
 /** `.eth` and `.og`, the names the light client proves: ENS over the person's Ethereum nodes, the light client among them, and `.og` over the light client alone. */
@@ -338,7 +338,7 @@ function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace, node
   // Helios runs in this process, so the resolver asks it directly when it is the person's first node; the wait is still reported, as a call of the code would be. A node main reaches is a call of the code that main records itself.
   resolvers.push(reportingEthWait(resolverOver(lightClient), deps.post, nodes.heliosFirst))
   // `route.ccip` is the outside path only when the light client runs outside, and then the page's reads are answered by a client that leaves by the front (`pageCcipDeps`), never by this one.
-  const eth: EthSource = route.outside ? readsThroughFront(config, config.lightClient, deps, tunnel) : { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios' }
+  const eth: EthSource = route.outside ? readsThroughFront(config, config.lightClient, deps, tunnel) : { provider: lightClient.provider, status: lightClient.status, ccipRequest, by: 'helios', servers: lightClient.serverReads }
   return { ens: defineProtocol(ENS, { resolvers }), og: ogProtocol(deps, { provider: lightClient.provider, servers: lightClient.serverReads }), lightClient, eth }
 }
 
