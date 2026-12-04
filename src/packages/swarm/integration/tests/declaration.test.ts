@@ -5,7 +5,7 @@ import { originOf } from '../../../../main/preinstalled/snapshot.js'
 import { assemblePacket } from '../../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
 import { packet } from '../../packet.js'
 import { SWARM_API_PORT, SWARM_NODE_DECLARATION, SWARM_NODE_ENTRY, SWARM_NODE_SCRIPT_PATH, swarmManifest } from '../declaration.js'
-import { SWARM_PACKET } from '../listing.js'
+import { SWARM_PACKET } from '../../listing.js'
 import { SWARM_NODE_PAGE } from '../pages.js'
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
