@@ -60,10 +60,10 @@ describe('createInstalledIcons.urlsFor', () => {
   })
 
   it('never draws the mark of a built-in beside an installed integration, byte for byte or re-indented', async () => {
-    const mark = readFileSync(new URL('../../../renderer/assets/integrations/helios.png', import.meta.url))
+    const mark = readFileSync(new URL('../../../renderer/assets/integrations/swarm.png', import.meta.url))
     const svg = readFileSync(new URL('../../../renderer/assets/integrations/ens.svg', import.meta.url), 'utf8')
-    const icons = createInstalledIcons(bundlesOver({ 'helios.png': mark, 'ens.svg': text(svg), 'ens-spaced.svg': text(svg.replace(/></g, '>\n  <')) }))
-    expect((await icons.urlsFor(rows(withIcon('a', 'Feed', 'helios.png'), withIcon('b', 'Other feed', 'ens.svg'), withIcon('c', 'Third feed', 'ens-spaced.svg')))).size).toBe(0)
+    const icons = createInstalledIcons(bundlesOver({ 'swarm.png': mark, 'ens.svg': text(svg), 'ens-spaced.svg': text(svg.replace(/></g, '>\n  <')) }))
+    expect((await icons.urlsFor(rows(withIcon('a', 'Feed', 'swarm.png'), withIcon('b', 'Other feed', 'ens.svg'), withIcon('c', 'Third feed', 'ens-spaced.svg')))).size).toBe(0)
   })
 
   it('never draws any icon beside the name of a built-in or of a service a mark stands for', async () => {
@@ -178,10 +178,10 @@ describe('createInstalledIcons.picturesFor', () => {
   })
 
   it('never draws a picture beside the name of a built-in, or one that is a built-in\'s mark', async () => {
-    const mark = readFileSync(new URL('../../../renderer/assets/integrations/helios.png', import.meta.url))
-    const icons = createInstalledIcons(bundlesOver({ 'icon.png': GOOD, 'helios.png': mark }))
+    const mark = readFileSync(new URL('../../../renderer/assets/integrations/swarm.png', import.meta.url))
+    const icons = createInstalledIcons(bundlesOver({ 'icon.png': GOOD, 'swarm.png': mark }))
     expect((await icons.picturesFor([named('Helios', 'icon.png')], entries)).size).toBe(0)
-    expect((await icons.picturesFor([named('Feeds', 'helios.png')], entries)).size).toBe(0)
+    expect((await icons.picturesFor([named('Feeds', 'swarm.png')], entries)).size).toBe(0)
     expect((await icons.picturesFor([named('Heliosphere', 'icon.png')], entries)).size).toBe(1)
   })
 
@@ -195,7 +195,7 @@ describe('createInstalledIcons.picturesFor', () => {
 describe('the icon of a package the build lists', () => {
   const LISTED = 'https://trade.orivon.eth'
   const NAME = 'orivon.trade'
-  const mark = readFileSync(new URL('../../../renderer/assets/integrations/helios.png', import.meta.url))
+  const mark = readFileSync(new URL('../../../renderer/assets/integrations/swarm.png', import.meta.url))
   const entries = seeded(builtIn('helios', 'network-node', 'ETH_NET_0_1'))
   /** What the profile's record of names and the build's list say: the build pairs `orivon.trade` with `LISTED` only, and each origin of `held` holds the name beside it. */
   const names = (held: Record<string, string>): Pick<PackageNames, 'of' | 'paired'> => ({

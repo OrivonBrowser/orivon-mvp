@@ -1,7 +1,6 @@
 // The Ethereum nodes that answer a name, in the person's order, as the verifier host is told of them. The order is the standards'
-// own for the module code (the registry's rows that are on, the light client among them), so a node the person moves above the light
-// client reads their names at once. The host never learns a provider's id: it is handed a short handle for each node that is not the
-// light client, and main maps a handle back only for the list it last sent (`code-call-answerer.ts`).
+// own for the module code (the registry's rows that are on), so a node the person moves up reads their names at once. The host never
+// learns a provider's id: it is handed a short handle for each node, and main maps a handle back only for the list it last sent (`code-call-answerer.ts`).
 
 import { createHash } from 'node:crypto'
 import { installedNodeName } from '../../protocols/resolution/records.js'
@@ -9,7 +8,6 @@ import { MAX_ETH_PROVIDERS } from '../../protocols/verifier-host/protocol.js'
 import type { EthNodeState, EthProviderEntry } from '../../protocols/verifier-host/protocol.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { BuiltinHealth } from '../integrations/builtin-health.js'
-import { ETH_NET_PROVIDER_ID } from '../standards/builtin-providers/eth-net.js'
 import type { CodeProvider, ProviderTable } from '../standards/standard-router.js'
 
 const MODULE_CODE = 'ETH_NET_0_1'
@@ -65,10 +63,6 @@ export function createEthereumNodes (deps: EthereumNodesDeps): EthereumNodes {
       if (list.length >= MAX_ETH_PROVIDERS) {
         log('[verifier] more Ethereum nodes than the verifier host is told of; the last are not asked')
         break
-      }
-      if (provider.id === ETH_NET_PROVIDER_ID) {
-        list.push({ kind: 'helios' })
-        continue
       }
       const handle = handleOf(provider.id)
       if (map.has(handle)) {

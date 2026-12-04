@@ -8,10 +8,11 @@ import { createBuiltinHealth, nounFor } from '../builtin-health.js'
 import { usesFactsOf } from '../uses-facts.js'
 import type { HealthSettingKey, HealthSources } from '../builtin-health.js'
 import { describeBuiltins as describedBuiltins } from '../builtins/index.js'
-import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, SWARM_NODE_ID } from '../builtins/network-nodes.js'
 import { ENS_ID } from '../builtins/name-resolution.js'
 import { loadEntryId } from '../../../protocols/resolution/load-order.js'
 import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
+import { HELIOS_DECLARATION, HELIOS_DECLARATION_ID, HELIOS_ORIGIN } from '../../../packages/helios/integration/declaration.js'
 import { BITCOIN_DECLARATION, NODES_ORIGIN, PRICES_DECLARATION } from '../../../packages/nodes/integration/declaration.js'
 import { ETHFS_NODE_ID } from '../../network-nodes/builtins.js'
 import { THORCHAIN_ORIGIN, THORNODE_CODE, THORNODE_DECLARATION, THORNODE_ROW_ID } from '../../../packages/thorchain/integration/declaration.js'
@@ -28,15 +29,18 @@ import type { AccountHealth } from '../../wallet/wallet-health.js'
 /** The rows of the Bitcoin node and the prices node as the first start leaves them: rows added from the site of the packet that carries them, one for each code. */
 const BITCOIN_ROW_ID = `${NODES_ORIGIN}#${BITCOIN_DECLARATION.id}`
 const PRICES_ROW_ID = `${NODES_ORIGIN}#${PRICES_DECLARATION.id}`
+/** The Ethereum node as the first start leaves it: the row added from the site of the Helios packet. */
+const HELIOS_ROW_ID = `${HELIOS_ORIGIN}#${HELIOS_DECLARATION_ID}`
 const packetRows = (): NewInstalled[] => [
+  installed(HELIOS_DECLARATION, 'ETH_NET_0_1', HELIOS_ORIGIN),
   installed(BITCOIN_DECLARATION, 'BTC_NET_0_1', NODES_ORIGIN),
   installed(PRICES_DECLARATION, 'ETH_PRICE_0_1', NODES_ORIGIN),
   installed(PRICES_DECLARATION, 'BTC_PRICE_0_1', NODES_ORIGIN)
 ]
-/** What a first start describes: the rows core describes and the rows the build's packets add. */
-const describeBuiltins = (env: Parameters<typeof describedBuiltins>[0]): Array<NewBuiltIn | NewInstalled> => [...describedBuiltins(env), ...packetRows()]
+/** What a first start describes: the rows core describes, none of them an Ethereum node, and the rows the build's packets add. */
+const describeBuiltins = (env: Parameters<typeof describedBuiltins>[0]): Array<NewBuiltIn | NewInstalled> => [...describedBuiltins(env).filter((row) => row.key !== 'ETH_NET_0_1_READONLY'), ...packetRows()]
 /** A row the browser itself brought: one core describes, or one of its packets. A row a person added is not. */
-const browser = (entry: IntegrationEntry): boolean => entry.builtIn || entry.origin === NODES_ORIGIN
+const browser = (entry: IntegrationEntry): boolean => entry.builtIn || entry.origin === NODES_ORIGIN || entry.origin === HELIOS_ORIGIN
 
 interface World {
   settings: Partial<Record<HealthSettingKey, unknown>>
@@ -80,6 +84,11 @@ function world (): World {
     keysHeldBack: new Map(),
     nodes: new Map()
   }
+}
+
+/** Switches the Ethereum node's row on or off, as a person does in Integrations. */
+function ethereumNode (w: World, state: 'on' | 'off'): void {
+  w.entries = (setState(w.entries, { id: HELIOS_ROW_ID, key: 'ETH_NET_0_1' }, state) as { entries: readonly IntegrationEntry[] }).entries
 }
 
 function builtinHealthOver (w: World, now = () => 1000) {
@@ -222,27 +231,6 @@ describe('a row turned off while failing', () => {
   })
 })
 
-describe('the health of the light client', () => {
-  it('reads the switch first, then what the client says', () => {
-    const w = world()
-    const of = healthOver(w)
-    expect(of(HELIOS_ID)).toEqual({ status: 'working' })
-    w.light = { state: 'syncing', summary: 'Catching up' }
-    expect(of(HELIOS_ID)).toEqual({ status: 'needs-setup', reason: 'still syncing' })
-    w.light = { state: 'starting', summary: '' }
-    expect(of(HELIOS_ID)).toEqual({ status: 'starting' })
-    w.light = { state: 'failed', summary: 'No checkpoint' }
-    expect(of(HELIOS_ID)).toEqual({ status: 'failing', reason: 'No checkpoint', since: 1000, strikes: 1 })
-    w.light = { state: 'waiting', summary: '' }
-    expect(of(HELIOS_ID)).toEqual({ status: 'working' })
-    w.forcedOff = true
-    expect(of(HELIOS_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off for this run' })
-    w.forcedOff = false
-    w.settings['web3.lightClient'] = false
-    expect(of(HELIOS_ID)).toEqual({ status: 'needs-setup', reason: 'Turned off in Settings' })
-  })
-})
-
 describe('the health of Gnosis Chain\'s light client', () => {
   it('works while it is off, because it starts at the next read of the chain, and before anything has read it', () => {
     const w = world()
@@ -268,7 +256,7 @@ describe('the health of Gnosis Chain\'s light client', () => {
     const of = healthOver(w)
     w.light = { state: 'synced', summary: '', gnosis: { state: 'failed', summary: 'Failed: no recent Gnosis Chain checkpoint could be fetched.' } }
     expect(of(GNOSIS_LIGHT_CLIENT_ID)).toEqual({ status: 'failing', reason: 'Failed: no recent Gnosis Chain checkpoint could be fetched.', since: 1000, strikes: 1 })
-    expect(of(HELIOS_ID)).toEqual({ status: 'working' })
+    expect(of(HELIOS_ROW_ID)).toEqual({ status: 'working' })
   })
 
   it('follows the switch of the light client, which turns both off', () => {
@@ -309,10 +297,10 @@ describe('what a row uses', () => {
     const w = world()
     const of = healthOver(w)
     expect(of(ENS_ID)).toEqual({ status: 'working' })
-    w.settings['web3.lightClient'] = false
+    ethereumNode(w, 'off')
     expect(of(ENS_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
-    w.settings['web3.lightClient'] = true
-    w.entries = (setState(w.entries, { id: HELIOS_ID, key: 'ETH_NET_0_1_READONLY' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
+    ethereumNode(w, 'on')
+    ethereumNode(w, 'off')
     expect(of(ENS_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
   })
 
@@ -321,7 +309,7 @@ describe('what a row uses', () => {
     const of = healthOver(w)
     const ethfs = loadEntryId('ethfs')
     expect(of(ethfs)).toEqual({ status: 'working' })
-    w.settings['web3.lightClient'] = false
+    ethereumNode(w, 'off')
     expect(of(ethfs)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     expect(of(loadEntryId('swarm-node'))).not.toMatchObject({ code: 'ETH_NET_0_1_READONLY' })
   })
@@ -331,9 +319,9 @@ describe('what a row uses', () => {
     const of = healthOver(w)
     const web3 = loadEntryId('web3')
     expect(of(web3)).toEqual({ status: 'working' })
-    w.settings['web3.lightClient'] = false
+    ethereumNode(w, 'off')
     expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
-    w.settings['web3.lightClient'] = true
+    ethereumNode(w, 'on')
     const row = w.entries.find((entry) => entry.id === WEB3_ROW_ID) as IntegrationEntry
     w.hosted.set(row.principal as string, { status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })
     expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'web3:// on Ethereum, which serves web3:// addresses, is not running' })
@@ -349,11 +337,11 @@ describe('what a row uses', () => {
     const off = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'off') as { entries: readonly IntegrationEntry[] }).entries }
     const on = (id: string, key: string): void => { w.entries = (setState(w.entries, { id, key }, 'on') as { entries: readonly IntegrationEntry[] }).entries }
     for (const id of [UNISWAP_ID, DIRECT_TRANSFER_ID, BOLTZ_FACILITATOR_ID, THORCHAIN_ID]) expect(of(id)).toEqual({ status: 'working' })
-    w.settings['web3.lightClient'] = false
+    ethereumNode(w, 'off')
     expect(of(UNISWAP_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'working' })
-    w.settings['web3.lightClient'] = true
+    ethereumNode(w, 'on')
     off(BITCOIN_ROW_ID, 'BTC_NET_0_1')
     expect(of(BOLTZ_FACILITATOR_ID)).toEqual({ status: 'needs-setup', reason: 'no Bitcoin node', code: 'BTC_NET_0_1_READONLY' })
     expect(of(THORCHAIN_ID)).toEqual({ status: 'needs-setup', reason: 'no Bitcoin node', code: 'BTC_NET_0_1_READONLY' })
@@ -376,7 +364,7 @@ describe('what a row uses', () => {
     off(BITCOIN_ROW_ID, 'BTC_NET_0_1')
     expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
     // The Ethereum node is off too: no coin can be paid, and the first use nothing answers is named.
-    w.settings['web3.lightClient'] = false
+    ethereumNode(w, 'off')
     expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     // A person who pays in Bitcoin has the Ethereum node off alone.
     on(BITCOIN_ROW_ID, 'BTC_NET_0_1')
@@ -385,7 +373,7 @@ describe('what a row uses', () => {
     off(BTC_CRYPTO_ID, 'BTC_0_1')
     expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     // The Ethereum node is back: the Ethereum family is whole again whatever the Bitcoin wallet does.
-    w.settings['web3.lightClient'] = true
+    ethereumNode(w, 'on')
     expect(of(DIRECT_TRANSFER_ID)).toEqual({ status: 'working' })
   })
 
@@ -393,7 +381,7 @@ describe('what a row uses', () => {
     const w = world()
     const of = healthOver(w)
     const ens = w.entries.find((entry) => entry.id === ENS_ID) as IntegrationEntry
-    w.entries = [...w.entries.filter((entry) => entry.id !== HELIOS_ID), ens]
+    w.entries = [...w.entries.filter((entry) => entry.id !== HELIOS_ROW_ID), ens]
     expect(of(ENS_ID)).toMatchObject({ status: 'needs-setup', code: 'ETH_NET_0_1_READONLY' })
     w.providers = new Set(['ETH_NET_0_1_READONLY'])
     expect(of(ENS_ID)).toEqual({ status: 'working' })
@@ -416,27 +404,21 @@ describe('what a row uses', () => {
 describe('whether a row can answer a use', () => {
   const rowOf = (w: World, id: string): IntegrationEntry => w.entries.find((entry) => entry.id === id) as IntegrationEntry
 
-  it('is so while the row works or starts, and not while its switch in Settings is off or the client still syncs', () => {
+  it('is so while the row works or starts, and not while its host fails', () => {
     const w = world()
     const health = builtinHealthOver(w)
-    const helios = rowOf(w, HELIOS_ID)
+    const helios = rowOf(w, HELIOS_ROW_ID)
     expect(health.serves(helios)).toBe(true)
-    w.light = { state: 'starting', summary: '' }
+    w.hosted.set(helios.principal as string, { status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })
+    expect(health.serves(helios)).toBe(false)
+    w.hosted.delete(helios.principal as string)
     expect(health.serves(helios)).toBe(true)
-    w.light = { state: 'syncing', summary: '' }
-    expect(health.serves(helios)).toBe(false)
-    w.light = { state: 'synced', summary: '' }
-    w.settings['web3.lightClient'] = false
-    expect(health.serves(helios)).toBe(false)
-    w.settings['web3.lightClient'] = true
-    w.forcedOff = true
-    expect(health.serves(helios)).toBe(false)
   })
 
   it('does not ask what the row uses itself: the .eth resolver answers while it needs an Ethereum node', () => {
     const w = world()
     const health = builtinHealthOver(w)
-    w.settings['web3.lightClient'] = false
+    ethereumNode(w, 'off')
     expect(health.healthOf(rowOf(w, ENS_ID))).toMatchObject({ status: 'needs-setup', code: 'ETH_NET_0_1_READONLY' })
     expect(health.serves(rowOf(w, ENS_ID))).toBe(true)
   })
@@ -444,11 +426,10 @@ describe('whether a row can answer a use', () => {
   it('leaves a use unanswered exactly where the status of a row says there is no node for it', () => {
     const states: Array<{ words: string, apply: (w: World) => void }> = [
       { words: 'everything works', apply: () => {} },
-      { words: 'the light client is switched off in Settings', apply: (w) => { w.settings['web3.lightClient'] = false } },
-      { words: 'the light client is off for this run', apply: (w) => { w.forcedOff = true } },
-      { words: 'the light client still syncs', apply: (w) => { w.light = { state: 'syncing', summary: '' } } },
+      { words: 'the Ethereum node is switched off', apply: (w) => { ethereumNode(w, 'off') } },
+      { words: 'the Ethereum node is not running', apply: (w) => { w.hosted.set(rowOf(w, HELIOS_ROW_ID).principal as string, { status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 }) } },
       { words: 'the Bitcoin node is off', apply: (w) => { w.entries = (setState(w.entries, { id: BITCOIN_ROW_ID, key: 'BTC_NET_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries } },
-      { words: 'neither coin has a node', apply: (w) => { w.settings['web3.lightClient'] = false; w.entries = (setState(w.entries, { id: BITCOIN_ROW_ID, key: 'BTC_NET_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries } }
+      { words: 'neither coin has a node', apply: (w) => { ethereumNode(w, 'off'); w.entries = (setState(w.entries, { id: BITCOIN_ROW_ID, key: 'BTC_NET_0_1' }, 'off') as { entries: readonly IntegrationEntry[] }).entries } }
     ]
     for (const state of states) {
       const w = world()
@@ -619,8 +600,8 @@ describe('the health of an installed integration with a host', () => {
 
   it('never asks the host about a built-in row', () => {
     const w = withNode()
-    w.hosted.set(HELIOS_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
-    expect(healthOver(w)(HELIOS_ID)).toEqual({ status: 'working' })
+    w.hosted.set(SWARM_NODE_ID, { status: 'failing', reason: 'not for a built-in', since: 1, strikes: 3 })
+    expect(healthOver(w)(SWARM_NODE_ID)).toEqual({ status: 'working' })
   })
 })
 

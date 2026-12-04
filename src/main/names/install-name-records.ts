@@ -1,10 +1,10 @@
-// Builds the change of a name's record the process runs over the standards, the light client's reads, the announcer and the wallet's book, and hands the
+// Builds the change of a name's record the process runs over the standards, the proven reads of the person's Ethereum nodes, the announcer and the wallet's book, and hands the
 // report the reader of what it did.
 import { setNameChangeReader, setNameJudgementReader } from '../diagnostics/name-change-hook.js'
 import { exposeNameChangesForTests } from '../dev/dev-name-changes.js'
 import type { Announcer } from '../announce/announcer.js'
 import { publishedAddresses, spelledAsContenthash } from '../announce/published-addresses.js'
-import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
+import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import type { FeedKeys } from '../swarm-publish/feed-keys.js'
@@ -17,7 +17,7 @@ import type { NameRecords } from './name-records.js'
 
 export interface NameRecordsInputs {
   readonly callInternal: StandardRouter['callInternal']
-  readonly verifier: Pick<BuiltinVerifier, 'verifierEthRpc' | 'verifierNameForget'>
+  readonly verifier: Pick<BuiltinVerifier, 'verifierNameForget'>
   readonly announcer: Pick<Announcer, 'addresses'>
   /** The feeds the browser made for a site on Swarm, when it publishes there. */
   readonly swarmFeeds?: Pick<FeedKeys, 'manifests'> | undefined
@@ -49,7 +49,7 @@ export function installNameRecords ({ callInternal, verifier, announcer, swarmFe
   seatPublishedAddresses(async (call) => spelledAsContenthash(await published(call)))
   return createNameRecords({
     callInternal,
-    provenRead: createEthProvenRead(verifier),
+    provenRead: createRoutedProvenRead({ callInternal }),
     forget: async (host, deadlineMs) => await verifier.verifierNameForget(host, deadlineMs),
     book: seatedNameChanges,
     published: async (call) => await published({ caller: call.caller, origin: call.origin, sender: call.sender, ms: readMs(call.deadlineAt, now()), signal: call.signal }),

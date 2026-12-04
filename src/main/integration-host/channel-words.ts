@@ -4,12 +4,19 @@ import type { OrivonErrorCode } from '../../contracts/index.js'
 import { failedWith } from './channel-streams.js'
 
 const said = new WeakMap<object, string>()
+const pageLimits = new WeakSet<object>()
 
-/** The error that ends a call because the integration reported a failure (`failedWith`), carrying the words it gave when the failure is `unavailable`, the only one a page reads words for. */
+/** The error that ends a call because the integration reported a failure (`failedWith`), carrying the words it gave when the failure is `unavailable`, the only one a page reads words for, and marking a `limit` as the function's own. */
 export function reportedFailure (message: { readonly code: OrivonErrorCode, readonly refused?: true, readonly words?: string }): Error {
   const error = failedWith(message)
   if (message.words !== undefined && message.code === 'unavailable' && message.refused !== true) said.set(error, message.words)
+  if (message.code === 'limit') pageLimits.add(error)
   return error
+}
+
+/** Whether the integration's own function said the request is too large (`limit`), as opposed to the browser's own limit on the channel, which the router walks past. */
+export function isPageLimit (error: unknown): boolean {
+  return typeof error === 'object' && error !== null && pageLimits.has(error)
 }
 
 /** The words the integration gave for the failure `error` ended its call with, or undefined. */

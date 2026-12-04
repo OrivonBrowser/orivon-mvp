@@ -22,65 +22,24 @@ function facts (over: Partial<NetworkFacts> = {}): NetworkFacts {
 
 const card = (view: ReturnType<typeof buildNetworksView>, id: string) => view.cards.find((candidate) => candidate.id === id)
 
-describe('the four cards', () => {
-  it('are the light client, the IPFS node, the Swarm node and the Nym tunnel, in that order', () => {
-    expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['Helios', 'IPFS node', 'Swarm node', 'Nym tunnel'])
+describe('the three cards', () => {
+  it('are the IPFS node, the Swarm node and the Nym tunnel, in that order, and no light client', () => {
+    expect(buildNetworksView(facts()).cards.map((entry) => entry.name)).toEqual(['IPFS node', 'Swarm node', 'Nym tunnel'])
   })
 
   it('carry the mark of the service each stands for, whatever state it is in', () => {
-    expect(buildNetworksView(facts()).cards.map((entry) => entry.icon)).toEqual(['helios', 'ipfs', 'swarm', 'nym'])
-    const off = buildNetworksView(facts({ lightClient: { view: VIEW(), enabled: false, forcedOff: false }, nym: { enabled: false, inUse: false, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } } }))
-    expect(off.cards.map((entry) => entry.icon)).toEqual(['helios', 'ipfs', 'swarm', 'nym'])
+    expect(buildNetworksView(facts()).cards.map((entry) => entry.icon)).toEqual(['ipfs', 'swarm', 'nym'])
+    const off = buildNetworksView(facts({ nym: { enabled: false, inUse: false, state: { state: 'off' }, tunnels: { connecting: 0, ready: 0 } } }))
+    expect(off.cards.map((entry) => entry.icon)).toEqual(['ipfs', 'swarm', 'nym'])
   })
 
   it('say Asleep for a node that is on and not needed yet, with how it wakes, and show no figures', () => {
     const view = buildNetworksView(facts())
-    for (const id of ['light-client', 'ipfs', 'swarm']) {
+    for (const id of ['ipfs', 'swarm']) {
       expect(card(view, id)).toMatchObject({ status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when a page needs it.', metrics: [] })
     }
     expect(card(view, 'nym')).toMatchObject({ status: 'Asleep', note: expect.stringContaining('starts when a site') as string })
     expect(view.dot).toBe('none')
-  })
-})
-
-describe('the Helios card', () => {
-  it('says one hour, not 1 hours, for a checkpoint an hour old', () => {
-    const view = buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'synced', block: 1, headAt: NOW, checkpointAgeSeconds: 3700 }), enabled: true, forcedOff: false } }))
-    expect(card(view, 'light-client')?.metrics).toContainEqual({ label: 'Checkpoint', value: '1 hour old' })
-  })
-
-  it('says the checkpoint was fetched from beacon servers when it was', () => {
-    const view = buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'synced', block: 21_000_123, headAt: NOW - 60_000, checkpointAgeSeconds: 2 * 3600, checkpointFetched: true }), enabled: true, forcedOff: false } }))
-    expect(card(view, 'light-client')?.metrics).toContainEqual({ label: 'Checkpoint', value: '2 hours old, fetched from beacon servers' })
-  })
-
-  it('shows the verified block, how old it is and the checkpoint while it follows the chain, with its process', () => {
-    const view = buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'synced', block: 21_000_123, headAt: NOW - 60_000, checkpointAgeSeconds: 5 * 3600 }), enabled: true, forcedOff: false, process: { memoryKb: 51_200, cpuPercent: 2.4, startedAt: NOW - 125_000 } } }))
-    expect(card(view, 'light-client')).toMatchObject({ status: 'Running', tone: 'ok', on: true })
-    expect(card(view, 'light-client')?.metrics).toEqual([
-      { label: 'Latest verified block', value: '21,000,123' },
-      { label: 'Block produced', value: '1 minute ago' },
-      { label: 'Checkpoint', value: '5 hours old' },
-      { label: 'Memory', value: '50 MB' },
-      { label: 'CPU', value: '2%' },
-      { label: 'Running for', value: '2 min' }
-    ])
-  })
-
-  it('says Syncing while it catches up and Starting before that, both counting as busy', () => {
-    expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'syncing' }), enabled: true, forcedOff: false } })), 'light-client')).toMatchObject({ status: 'Syncing', tone: 'busy' })
-    expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'starting' }), enabled: true, forcedOff: false } })), 'light-client')).toMatchObject({ status: 'Starting', tone: 'busy' })
-  })
-
-  it('says Not running with the reason when it failed or its host is down', () => {
-    for (const state of ['failed', 'down'] as const) {
-      expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state, summary: 'Failed: no route.' }), enabled: true, forcedOff: false } })), 'light-client')).toMatchObject({ status: 'Not running', tone: 'bad', note: 'Failed: no route.' })
-    }
-  })
-
-  it('is Off with its switch off when the person switched it off, and Off with the switch fixed when the run forces it', () => {
-    expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'off' }), enabled: false, forcedOff: false } })), 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: false })
-    expect(card(buildNetworksView(facts({ lightClient: { view: VIEW({ state: 'off' }), enabled: true, forcedOff: true } })), 'light-client')).toMatchObject({ status: 'Off', on: false, disabled: true, note: expect.stringContaining('started with Helios switched off') as string })
   })
 })
 
@@ -342,8 +301,8 @@ describe('the integrations that do not work', () => {
 describe('Gnosis Chain\'s light client in a report', () => {
   const reading = (gnosis: LightClientView['gnosis'], over: Partial<NetworkFacts['lightClient']> = {}): ReturnType<typeof gnosisReading> => gnosisReading({ view: VIEW(gnosis === undefined ? {} : { gnosis }), enabled: true, forcedOff: false, ...over })
 
-  it('is a reading with no card on the popup, which stays the four it was', () => {
-    expect(buildNetworksView(facts()).cards).toHaveLength(4)
+  it('is a reading with no card on the popup, which keeps the three of the built-in nodes', () => {
+    expect(buildNetworksView(facts()).cards).toHaveLength(3)
     expect(reading(undefined).id).toBe('gnosis')
   })
 

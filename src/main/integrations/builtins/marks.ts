@@ -14,7 +14,6 @@ const MARK_OF_ROW: Readonly<Record<string, string>> = {
   'builtin:load-swarm-node': 'swarm',
   'builtin:load-ethfs': 'ethereum',
   'builtin:load-web3': 'ethereum',
-  'builtin:helios': 'helios',
   'builtin:ethfs': 'ethereum',
   'builtin:thorchain': 'thorchain',
   'builtin:boltz-swap': 'boltz',

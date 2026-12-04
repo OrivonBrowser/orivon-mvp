@@ -69,7 +69,7 @@ describe('the icon of an integration being added', () => {
   })
 
   it('is not drawn beside the name of a built-in, or when it is a built-in\'s mark', async () => {
-    const helios = readFileSync(new URL('../../../renderer/assets/integrations/helios.png', import.meta.url))
+    const helios = readFileSync(new URL('../../../renderer/assets/integrations/swarm.png', import.meta.url))
     const named = start([searchDeclaration({ name: 'Helios', icon: 'icon.png' })], { 'icon.png': BLUE })
     expect(await named.install()).toMatchObject({ outcome: 'installed' })
     expect(named.made.asked[0]).not.toHaveProperty('icon')

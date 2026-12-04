@@ -5,7 +5,7 @@ import type { NewProblem } from '../diagnostics/problem-notes.js'
 import { bytesWords } from './networks-view.js'
 import type { NetworkCard, NetworkFacts, NetworkId, ProcessFacts } from './networks-view.js'
 
-const AREAS: Readonly<Record<NetworkId, string>> = { 'light-client': 'light-client', ipfs: 'ipfs-node', swarm: 'swarm-node', nym: 'nym-tunnel' }
+const AREAS: Readonly<Record<NetworkId, string>> = { ipfs: 'ipfs-node', swarm: 'swarm-node', nym: 'nym-tunnel' }
 
 /** A node's state as the source holds it: the state word, and the sentence that says why when it failed. */
 interface Stated {
@@ -15,7 +15,6 @@ interface Stated {
 
 function statedOf (card: NetworkCard, facts: NetworkFacts): Stated {
   switch (card.id) {
-    case 'light-client': return { state: facts.lightClient.view.state, reason: facts.lightClient.view.summary }
     case 'ipfs':
     case 'swarm': return facts[card.id].state
     case 'nym': return facts.nym.state
@@ -36,10 +35,6 @@ const startedLine = (process: ProcessFacts | undefined): string[] => process?.st
 /** What the source knows of the failure: the whole reason, which can name a server the person typed and so reaches only the log, and what the node had done. */
 function detailOf (card: NetworkCard, facts: NetworkFacts, stated: Stated): string {
   switch (card.id) {
-    case 'light-client': {
-      const { view, process } = facts.lightClient
-      return [stateLine(stated), view.checkpoint, ...(view.block === undefined ? [] : [`last verified block ${String(view.block)}`]), ...startedLine(process)].join('\n')
-    }
     case 'ipfs':
     case 'swarm': {
       const node = facts[card.id]

@@ -12,7 +12,6 @@ import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
 import { spellHost } from '../../protocols/verifier-host/host-spelling.js'
 import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_NAMES_CALL_MS, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, CodeCallFailure, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
-import { ETH_NET_PROVIDER_ID } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
 import { isOnBehalfOfLoad } from './host-messages.js'
 import type { NamesRoute } from './name-resolvers.js'
@@ -72,11 +71,6 @@ function failureOf (error: unknown): CodeCallFailure {
   return typeof code === 'string' && FORWARDED.has(code) ? code as CodeCallFailure : 'unavailable'
 }
 
-/** The light client answers inside the host wherever it sits in the order; a call that names it is not one main made a handle for. */
-function providerOfNode (provider: string | undefined): string | undefined {
-  return provider === ETH_NET_PROVIDER_ID ? undefined : provider
-}
-
 /** Whether `code` is one of the names codes a row may be asked over. */
 const isNamesCode = (code: string): boolean => (NAMES_CODES as readonly string[]).includes(code)
 
@@ -115,7 +109,7 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
       const name = resolving ? nameAsked(call) : undefined
       if (resolving ? name === undefined : call.code !== ETH_READONLY_CODE || !isOnBehalfOfLoad(call.onBehalfOf)) return refuse(id, 'denied')
       if (open.size >= (call.lane === 'page' ? MAX_OPEN_CODE_CALLS : MAX_OPEN_CODE_CALLS - PAGE_LANE_OPEN_ROOM)) return refuse(id, 'limit')
-      const provider = name === undefined ? providerOfNode(deps.providerOf(call.provider)) : providerOfResolver(deps.resolverOf(call.provider), name as string, call.code, deps.hasGroup)
+      const provider = name === undefined ? deps.providerOf(call.provider) : providerOfResolver(deps.resolverOf(call.provider), name as string, call.code, deps.hasGroup)
       if (provider === undefined) return refuse(id, 'invalid')
       const router = deps.router()
       if (router === undefined) return refuse(id, 'unavailable')

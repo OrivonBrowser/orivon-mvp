@@ -42,7 +42,8 @@ const bitcoinLists = ['builtin:btc-bip84', 'builtin:btc-bip86', 'builtin:btc-bip
 export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   { name: 'orivon.ipfs', title: 'IPFS', summary: 'Fetches, checks and serves content by its content id, and publishes your folders.', mark: 'ipfs', rows: ['builtin:load-ipfs-node', 'builtin:load-ipfs-gateways'], protocols: ['ipfs'], gui: true },
   { name: 'orivon.swarm', title: 'Swarm', summary: 'Reads and publishes sites on Swarm, and buys the storage they need.', mark: 'swarm', rows: ['builtin:swarm-node', 'builtin:load-swarm-node'], protocols: ['swarm'], gui: true },
-  { name: 'orivon.ethereum', title: 'Ethereum', summary: 'A light client that checks every Ethereum answer against the chain.', mark: 'helios', rows: ['builtin:helios', 'builtin:load-web3'] },
+  // The web3:// protocol is a row of the packet that holds this name; the table keeps the load-order row core still describes under it.
+  { name: 'orivon.web3', title: 'web3:// on Ethereum', mark: 'ethereum', rows: ['builtin:load-web3'] },
   { name: 'orivon.ens', title: 'ENS', summary: 'Turns .eth names into the records that say where a site is.', mark: 'ens', rows: ['builtin:ens'], protocols: ['ens'] },
   {
     name: 'orivon.wallet',

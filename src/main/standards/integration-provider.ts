@@ -1,6 +1,6 @@
 // The provider an installed integration that runs as a page or a component in a host of its own answers through: it asks the host's channel, checks what comes back, and
 // collapses every failure to `unavailable`, so the router walks on to the next provider; a write function's failure is `timeout`, since the write may have left. 'invalid', 'timeout' and 'limit' come
-// only from the browser's own checks, and 'invalid' from a function that declined the call on purpose (`orivonIntegration.refusal`), which ends the router's walk for a read as for a write;
+// only from the browser's own checks (a read's `limit` also from the function that found the request too large), and 'invalid' from a function that declined the call on purpose (`orivonIntegration.refusal`), which ends the router's walk for a read as for a write;
 // a provider can never pass a 'denied' off as the asker's revoked grant. That holds for a function that streams as for one that does not: every read of the
 // integration's stream that fails, before its first item or after, is told to the router as the call path's failure is, and so is an item or a final value that breaks the shape or the
 // bytes the standard sets, which also costs the integration a strike. Plain TypeScript.
@@ -15,7 +15,7 @@ import type { CallContext } from '../../standards/call-context.js'
 import { OFFICIAL_FUNCTION_REACH } from '../integrations/reach-tables.js'
 import { noteWrongForm } from './answer-form-notes.js'
 import { failedSaying } from './failure-words.js'
-import { reportedWords, wasUnsent } from '../integration-host/channel-words.js'
+import { isPageLimit, reportedWords, wasUnsent } from '../integration-host/channel-words.js'
 import type { IntegrationChannel } from '../integration-host/channel.js'
 import type { CodeProvider, ProviderContext, ProviderStream, ServedParties } from './standard-router.js'
 
@@ -156,6 +156,8 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         if (isDeclined(error)) throw declinedCall()
         // The document gave no such function (it left the group out): nothing was sent, so the next provider is handed the call, a write included.
         if (wasUnsent(error)) throw unavailable('the integration does not answer this function')
+        // A request the function itself found too large for it is `limit`, which ends the walk: the asker narrows it and asks again (a write is `timeout`, as every write failure is).
+        if (isPageLimit(error) && !writes(options.registry, code, fn)) throw fail('limit', 'the request asks for more than the integration answers at once')
         // The words the integration gave reach the asker under its name, bounded as a report's words are, and only for a read: a function that writes answers `timeout`, which carries none.
         const words = conditionWordsOf(reportedWords(error))
         if (words !== undefined && !writes(options.registry, code, fn)) throw failedSaying(`${options.name}: ${words}`)

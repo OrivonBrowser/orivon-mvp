@@ -23,7 +23,7 @@ import type { AccountHealth } from '../wallet/wallet-health.js'
 import { isNetworkNodeRow } from '../network-nodes/builtins.js'
 import { isModelRowId } from '../standards/model-providers/connection.js'
 import type { RowCondition } from '../standards/model-providers/model-service.js'
-import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
+import { GNOSIS_LIGHT_CLIENT_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import { NYM_ID, SOCKS5_ID } from './builtins/tunnels.js'
 
 /** The row of the load order that reads `web3` records. */
@@ -124,19 +124,6 @@ function nodeHealth (switchedOn: boolean, state: LocalNodeState, turnedOff: stri
   }
 }
 
-function lightClientHealth (sources: HealthSources): Own {
-  if (sources.settings.get('web3.lightClient') !== true) return needsSetup(TURNED_OFF)
-  if (sources.lightClient.forcedOff()) return needsSetup('Turned off for this run')
-  const view = sources.lightClient.view()
-  switch (view.state) {
-    case 'syncing': return needsSetup('still syncing')
-    case 'starting': return STARTING
-    case 'failed': case 'down': return failing(view.summary)
-    case 'off': return needsSetup(TURNED_OFF)
-    case 'waiting': case 'synced': return WORKING
-  }
-}
-
 /** Gnosis Chain's client runs only while something reads the chain, so a client that is off works: it starts at the next read. */
 function gnosisHealth (sources: HealthSources): Own {
   if (sources.settings.get('web3.lightClient') !== true) return needsSetup(TURNED_OFF)
@@ -184,7 +171,6 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
   if (stuck !== undefined) return { status: 'failing', reason: stuck.reason, since: stuck.since, strikes: 1 }
   switch (entry.id) {
     case SWARM_NODE_ID: return nodeHealth(sources.settings.get('web3.swarmNode') === true, sources.swarm.state())
-    case HELIOS_ID: return lightClientHealth(sources)
     case GNOSIS_LIGHT_CLIENT_ID: return gnosisHealth(sources)
     case WEB3_LOAD_ROW: return schemeReadingHealth(ROW_SCHEME.web3, sources)
     case NYM_ID: return nymHealth(sources)

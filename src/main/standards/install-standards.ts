@@ -37,7 +37,6 @@ import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } f
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
 import { createDataFetchProvider } from './builtin-providers/data-fetch.js'
-import { createEthNetProvider } from './builtin-providers/eth-net.js'
 import { createGnosisNetProvider } from './builtin-providers/gnosis-net.js'
 import { createLogReadCounts } from './builtin-providers/log-reads.js'
 import { createNameLookupCounts } from './builtin-providers/name-lookups.js'
@@ -142,7 +141,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   const swarmPublishing = profileFolder === undefined ? undefined : installSwarmPublisher({ verifier, yes: announcer.yes, previews, ...(retirementsOf !== undefined && { retirementsOf }), answeredByMode, folder: profileFolder, privateSession: ctx.privateSession })
   // A name's record is changed with the person's wallet and Ethereum network code, which the router reaches at each call.
   const nameRecords = installNameRecords({ callInternal: async (...call) => await standards.router.callInternal(...call), verifier, announcer, swarmFeeds: swarmPublishing?.feeds, now })
-  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
+  for (const provider of [createWeb3ScoreProvider(websiteScore, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
   // A test build's suite may stand a node of its own in front of every row of the codes it lists.

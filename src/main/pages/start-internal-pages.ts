@@ -52,7 +52,7 @@ import { foundDomains } from '../route/tunnel-domains-subsystem.js'
 import { forgetChoicesWhenGrantEnds } from '../scheme-routing/grant-watch.js'
 import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
-import { forgetNameSchemes, forgetNodeData, lightClientForcedOff, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
+import { forgetNameSchemes, forgetNodeData, loadChoices, onVerifierChange, siteDataForgotten, verifierView } from '../verifier/verifier-subsystem.js'
 import { web3Domain } from '../verifier/web3-domain.js'
 import type { InternalPageId } from './internal-pages.js'
 import { ipfsPackageDomains } from '../../packages/ipfs/main/index.js'
@@ -380,9 +380,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     route: afterStartTail(routeDomain({ proxy: () => services.settings.get('network.route.proxy'), kind: () => services.settings.get('network.route.kind'), probe: probeSocks5, nym: routes.nym, routeSwitch: routes.routeSwitch, settingsUnreadable: () => services.settings.fileUnreadable(), heldToNym: () => ctx.privateTunnel === 'nym', thirdParty: () => thirdPartyTunnelView(routes.activeTunnel()), thirdPartyFailing: () => activeTunnelFailing(() => integrations.entries(), health === undefined ? undefined : (entry) => health.healthOf(entry), routes.activeTunnel()), removed: () => routes.routeSwitch.fallback(), carrier: () => routes.hub.kindOf(THIRD_PARTY_PROFILE_ORIGIN) === 'socks5' ? 'socks5' : 'nym' })),
     web3: web3Domain({
       loadOrder: () => loadOrderFacts(integrations.entries()),
-      view: verifierView,
-      enabled: () => services.settings.get('web3.lightClient'),
-      forcedOff: lightClientForcedOff
+      view: verifierView
     }),
     ...ipfsPackageDomains(ctx, { publish: publishToPages }),
     ...registerSwarmPackage({ isPrivate: services.profiles.isPrivate, publish: publishToPages }),

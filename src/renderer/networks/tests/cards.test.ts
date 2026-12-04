@@ -35,8 +35,8 @@ describe('the "Report this problem" link', () => {
 
   it('is not shown on a card that runs, sleeps, starts or is off', () => {
     const { draw, link } = mount()
-    draw(card({ id: 'light-client' }), card({ id: 'ipfs', status: 'Starting', tone: 'busy' }), card({ id: 'swarm', status: 'Asleep', tone: 'idle' }), card({ id: 'nym', status: 'Off', tone: 'idle', on: false }))
-    for (const id of ['light-client', 'ipfs', 'swarm', 'nym']) expect(link(id)?.hidden).toBe(true)
+    draw(card({ id: 'ipfs', status: 'Starting', tone: 'busy' }), card({ id: 'swarm', status: 'Asleep', tone: 'idle' }), card({ id: 'nym', status: 'Off', tone: 'idle', on: false }))
+    for (const id of ['ipfs', 'swarm', 'nym']) expect(link(id)?.hidden).toBe(true)
   })
 
   it('appears when a card fails and goes when it recovers, on the same button, so a key held on it stays', () => {

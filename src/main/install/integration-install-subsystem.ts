@@ -23,6 +23,7 @@ import { createPackageNames } from '../integrations/package-names.js'
 import { registerInstalledPrincipals } from '../integrations/principal-manifest.js'
 import { createTurns } from '../integrations/turns.js'
 import { addsOf, listedDeclarations, listedSites, pairedNamesOf } from '../preinstalled/listed.js'
+import { switchOffNamed } from '../preinstalled/rows-off.js'
 import { startPreinstalls } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
@@ -162,7 +163,12 @@ export const integrationInstallSubsystem: Subsystem = {
     // One that is not added is noted and tried again at the next start; the start goes on without it.
     const preinstall = async (sites: typeof listed.packets): ReturnType<typeof startPreinstalls> => await startPreinstalls({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites })
     markStartup('packetsStart')
-    await preinstall(listed.packets).catch((error: unknown) => { console.error('[preinstalled] the packages this browser carries were not added:', error) })
+    const added = await preinstall(listed.packets).catch((error: unknown) => {
+      console.error('[preinstalled] the packages this browser carries were not added:', error)
+      return []
+    })
+    // A test build can have a package's rows added off.
+    switchOffNamed(added, listed.packets, integrations)
     markStartup('packetsAdded')
     publishIntegrationInstall(ctx, { ...install, listedDeclarations: await listedDeclarations(listed.packets) })
     if (unpacked !== undefined) publishUnpacked(ctx, unpacked)

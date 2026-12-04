@@ -101,12 +101,14 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   }, integrationActionsOf(ctx, (path) => { tabs.openInternal('wallet', path) }), (path) => { tabs.openInternal('report', path) })
 
   // The wallet popover reads this process's wallet when it is opened: the account, its main addresses and what they hold.
-  const lightClientWord = (): 'on' | 'starting' | 'off' => {
-    const status = services.networks.view().cards.find((card) => card.id === 'light-client')?.status
-    return status === 'Starting' || status === 'Syncing' || status === 'Asleep' ? 'starting' : status === 'Off' || status === 'Not running' ? 'off' : 'on'
+  // The Ethereum node it waits for is the first row that is on for the Ethereum read code, as the row's own health says how it is doing.
+  const ethNodeWord = (): 'on' | 'starting' | 'off' => {
+    const row = (ctx.integrations?.entries() ?? []).filter((entry) => entry.type === 'network-node' && entry.key === 'ETH_NET_0_1' && entry.state === 'on').sort((a, b) => a.order - b.order)[0]
+    const status = row === undefined ? undefined : ctx.integrationHealth?.healthOf(row).status
+    return row === undefined || status === 'needs-setup' || status === 'failing' ? 'off' : status === 'starting' ? 'starting' : 'on'
   }
   const wallet = createWalletPopover(win, win.contentView,
-    walletPopoverSource(ctx, { isPrivate: services.isPrivate, testnets: () => services.settings.get('developer.ethTestnets'), ethNode: lightClientWord, copy: (text) => { clipboard.writeText(text) } }),
+    walletPopoverSource(ctx, { isPrivate: services.isPrivate, testnets: () => services.settings.get('developer.ethTestnets'), ethNode: ethNodeWord, copy: (text) => { clipboard.writeText(text) } }),
     {
       // Only a page the shell has parses, so an address of a page that is not there opens nothing.
       openPage: (address) => {

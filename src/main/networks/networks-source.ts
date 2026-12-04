@@ -1,5 +1,5 @@
-// The Available networks popup's one door: gathers what the four nodes say (the verifier host's light client, the IPFS
-// node, the Swarm node, the Nym tunnel), builds the view from it, notes a card or an integration that failed so a report can be about it,
+// The Available networks popup's one door: gathers what the three nodes say (the IPFS
+// node, the Swarm node, the Nym tunnel) and what Gnosis Chain's light client reports, builds the view from it, notes a card or an integration that failed so a report can be about it,
 // and moves a card's switch by the setting Settings uses for the same thing, so the two never disagree. Electron-free:
 // every source comes in.
 
@@ -54,7 +54,6 @@ export interface NetworksEnv {
   readonly lightClient: {
     readonly view: () => LightClientView
     readonly forcedOff: () => boolean
-    readonly process: () => ProcessInfo | undefined
     readonly onChange: (listener: () => void) => () => void
   }
   readonly ipfs: LocalNodeSource
@@ -97,8 +96,7 @@ export type NetworkSettingKey = 'web3.lightClient' | 'web3.swarmNode' | 'network
 const WATCHED: ReadonlySet<string> = new Set<NetworkSettingKey>(['web3.lightClient', 'web3.swarmNode', 'network.nym.enabled', 'network.route.kind', 'network.tunnel.everywhere', 'network.tunnel.nodes'])
 
 /** What each process is called to Electron's metrics, for a process whose pid the supervisor could not give. */
-const SERVICE_NAMES: Readonly<Record<'verifier' | 'ipfs' | 'swarm' | 'nym', string>> = {
-  verifier: 'Orivon verifier',
+const SERVICE_NAMES: Readonly<Record<'ipfs' | 'swarm' | 'nym', string>> = {
   ipfs: 'Orivon IPFS node',
   swarm: 'Orivon Swarm node',
   nym: 'Orivon Nym tunnel'
@@ -107,14 +105,13 @@ const SERVICE_NAMES: Readonly<Record<'verifier' | 'ipfs' | 'swarm' | 'nym', stri
 /** The setting a card's switch writes, and the value `on` gives it: the same key Settings uses for the same thing. The IPFS switch is no setting: it moves the two IPFS rows of the load order (`NetworksEnv.loadOrder`). */
 export function switchSetting (id: Exclude<NetworkId, 'ipfs'>, on: boolean): { readonly key: string, readonly value: boolean } {
   switch (id) {
-    case 'light-client': return { key: 'web3.lightClient', value: on }
     case 'swarm': return { key: 'web3.swarmNode', value: on }
     case 'nym': return { key: 'network.nym.enabled', value: on }
   }
 }
 
 export function isNetworkId (value: unknown): value is NetworkId {
-  return value === 'light-client' || value === 'ipfs' || value === 'swarm' || value === 'nym'
+  return value === 'ipfs' || value === 'swarm' || value === 'nym'
 }
 
 export interface NetworksSource {
@@ -174,12 +171,11 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
       return { state: source.state(), traffic: env.traffic(traffic), ...(through === undefined ? {} : { through }), ...(process === undefined ? {} : { process }) }
     }
     const order = env.loadOrder.rows()
-    const lightProcess = processFactsOf(env.lightClient.process(), SERVICE_NAMES.verifier, metrics)
     const nymProcess = processFactsOf(env.nym.processInfo(), SERVICE_NAMES.nym, metrics)
     return {
       now: now(),
       integrations: env.integrations?.list() ?? [],
-      lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff(), ...(lightProcess === undefined ? {} : { process: lightProcess }) },
+      lightClient: { view: env.lightClient.view(), enabled: env.settings.get('web3.lightClient') === true, forcedOff: env.lightClient.forcedOff() },
       ipfs: { ...node(env.ipfs, 'ipfs-node', SERVICE_NAMES.ipfs), enabled: order.find((row) => row.id === 'ipfs-node')?.mode !== 'off', gatewaysOn: order.some((row) => row.id === 'ipfs-gateways' && row.mode === 'on'), ...(env.loadOrder.unusable?.() === true ? { unusable: true } : {}) },
       swarm: { ...node(env.swarm, 'swarm-node', SERVICE_NAMES.swarm), enabled: env.settings.get('web3.swarmNode') === true, ...(env.swarmPlainKeyLeft?.() === true ? { plainKeyLeft: true } : {}) },
       nym: { enabled: env.settings.get('network.nym.enabled') === true, ...(env.settings.isHeld?.('network.nym.enabled') === true ? { held: true } : {}), inUse: kind === 'nym' || env.nym.usedByRoutes?.() === true, ...insteadOf(kind, integration), state: env.nym.state(), tunnels: env.nym.tunnels(), ...(nymProcess === undefined ? {} : { process: nymProcess }) }
@@ -213,7 +209,7 @@ export function createNetworksSource (env: NetworksEnv): NetworksSource {
     return { ...view, integrations: view.integrations.map((card) => integrationNotes.has(card.id) ? { ...card, canReport: true as const } : card) }
   }
 
-  /** What the last change left: the dot, until a node or a switch changes. A push of every window reads it, so it is never built from the nodes again meanwhile (the light client's view can read a file). */
+  /** What the last change left: the dot, until a node or a switch changes. A push of every window reads it, so it is never built from the nodes again meanwhile (Gnosis Chain's light client view can read a file). */
   let dot: Dot | undefined
   let watching = false
   const subscribe = (listener: () => void): (() => void) => {

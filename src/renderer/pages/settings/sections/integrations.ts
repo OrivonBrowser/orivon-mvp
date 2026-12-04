@@ -21,7 +21,7 @@ const OTHER_WORDS: Readonly<Record<string, string>> = {
 
 /** Words a person might search for that a place's label and line do not use. */
 const KEYWORDS: Readonly<Record<string, readonly string[]>> = {
-  'network-node': ['nodes', 'node', 'network nodes', 'price', 'chain', 'blockchain', 'ethereum', 'bitcoin', 'ipfs', 'swarm', 'rpc', 'helios'],
+  'network-node': ['nodes', 'node', 'network nodes', 'price', 'chain', 'blockchain', 'ethereum', 'bitcoin', 'ipfs', 'swarm', 'rpc'],
   'name-resolution': ['names', 'name', 'resolvers', 'resolver', 'ens', 'dns'],
   loading: ['load order', 'sources', 'source', 'ipfs', 'swarm', 'https', 'gateways', 'priority', 'contenthash'],
   'web3-score': ['scores', 'score', 'providers', 'provider', 'shields', 'trust', 'levels', 'mix', 'attila'],

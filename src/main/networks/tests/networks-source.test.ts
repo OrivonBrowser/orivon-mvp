@@ -47,7 +47,7 @@ function rig (): Rig {
       set: (key, value) => { sets.push([key, value]); values[key] = value; return { ok: true } },
       onChange: (listener) => { settingListeners.add(listener); return () => { settingListeners.delete(listener) } }
     },
-    lightClient: { view: () => r.light, forcedOff: () => r.forced, process: () => ({ pid: 11, startedAt: 4_000_000 }), onChange: subscribe(nodeListeners) },
+    lightClient: { view: () => r.light, forcedOff: () => r.forced, onChange: subscribe(nodeListeners) },
     ipfs: { state: () => r.ipfsState, processInfo: () => ({ pid: undefined, startedAt: 4_500_000 }), onChange: subscribe(nodeListeners) },
     swarm: { state: () => ({ state: 'off' }), processInfo: () => undefined, onChange: subscribe(nodeListeners) },
     traffic: (node) => node === 'ipfs-node' ? { active: 1, bytes: 2048 } : { active: 0, bytes: 0 },
@@ -62,29 +62,25 @@ describe('the view the popup is drawn from', () => {
     const r = rig()
     let left = false
     const source = createNetworksSource({ ...r.env, swarmPlainKeyLeft: () => left })
-    expect(source.view().cards[2]?.note).not.toContain('unprotected')
+    expect(source.view().cards[1]?.note).not.toContain('unprotected')
     left = true
-    expect(source.view().cards[2]?.note).toContain('still kept unprotected on this computer')
-    expect(createNetworksSource(r.env).view().cards[2]?.note ?? '').not.toContain('unprotected')
+    expect(source.view().cards[1]?.note).toContain('still kept unprotected on this computer')
+    expect(createNetworksSource(r.env).view().cards[1]?.note ?? '').not.toContain('unprotected')
   })
 
   it('matches a process to its card by the process id, and falls back to its service name when the supervisor has none', () => {
     const r = rig()
-    r.light = { ...r.light, state: 'synced', block: 5, headAt: 4_990_000 }
     r.ipfsState = { state: 'ready', peers: 0 }
     r.nymState = { state: 'idle' }
     r.metrics = [
-      { pid: 11, serviceName: 'Orivon verifier', memoryKb: 40_960, cpuPercent: 1.2 },
       { pid: 22, serviceName: 'Orivon IPFS node', memoryKb: 204_800, cpuPercent: undefined },
       { pid: 33, serviceName: 'Orivon Swarm node', memoryKb: 1, cpuPercent: 0 }
     ]
     const view = createNetworksSource(r.env).view()
-    expect(view.cards[0]?.metrics).toContainEqual({ label: 'Memory', value: '40 MB' })
-    expect(view.cards[0]?.metrics).toContainEqual({ label: 'CPU', value: '1%' })
-    expect(view.cards[1]?.metrics).toContainEqual({ label: 'Memory', value: '200 MB' })
-    expect(view.cards[1]?.metrics.map((metric) => metric.label)).not.toContain('CPU')
-    expect(view.cards[1]?.metrics).toContainEqual({ label: 'Data read this session', value: '2.0 KB' })
-    expect(view.cards[3]?.metrics).toEqual([{ label: 'Tunnels open', value: '2' }])
+    expect(view.cards[0]?.metrics).toContainEqual({ label: 'Memory', value: '200 MB' })
+    expect(view.cards[0]?.metrics.map((metric) => metric.label)).not.toContain('CPU')
+    expect(view.cards[0]?.metrics).toContainEqual({ label: 'Data read this session', value: '2.0 KB' })
+    expect(view.cards[2]?.metrics).toEqual([{ label: 'Tunnels open', value: '2' }])
   })
 
   it('measures nothing for the dot', () => {
@@ -126,7 +122,6 @@ describe('the dot on a push', () => {
 
 describe('moving a card\'s switch', () => {
   it('writes the setting Settings uses for the same thing, and the value that means the switch\'s position', () => {
-    expect(switchSetting('light-client', false)).toEqual({ key: 'web3.lightClient', value: false })
     expect(switchSetting('swarm', false)).toEqual({ key: 'web3.swarmNode', value: false })
     expect(switchSetting('nym', true)).toEqual({ key: 'network.nym.enabled', value: true })
   })
@@ -158,29 +153,29 @@ describe('moving a card\'s switch', () => {
     const r = rig()
     let unusable = true
     const source = createNetworksSource({ ...r.env, loadOrder: { ...r.env.loadOrder, unusable: () => unusable } })
-    expect(source.view().cards[1]).toMatchObject({ id: 'ipfs', disabled: true, note: expect.stringContaining('Integrations, Health') as string })
+    expect(source.view().cards[0]).toMatchObject({ id: 'ipfs', disabled: true, note: expect.stringContaining('Integrations, Health') as string })
     expect(source.setSwitch('ipfs', false)).toBe(false)
     expect(r.ipfsAsked).toEqual([])
     unusable = false
-    expect(source.view().cards[1]).toMatchObject({ disabled: false })
+    expect(source.view().cards[0]).toMatchObject({ disabled: false })
     expect(source.setSwitch('ipfs', false)).toBe(true)
   })
 
   it('reports whether the gateways row is On beside the node being the source', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
-    expect(source.view().cards[1]).toMatchObject({ on: true })
+    expect(source.view().cards[0]).toMatchObject({ on: true })
     r.order = setMode(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'), 'ipfs-gateways', 'ask')
-    expect(source.view().cards[1]).toMatchObject({ on: false, note: expect.stringContaining('next IPFS row') as string })
+    expect(source.view().cards[0]).toMatchObject({ on: false, note: expect.stringContaining('next IPFS row') as string })
     r.order = withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways')
-    expect(source.view().cards[1]).toMatchObject({ on: false, note: expect.stringContaining('public gateways') as string })
+    expect(source.view().cards[0]).toMatchObject({ on: false, note: expect.stringContaining('public gateways') as string })
   })
 
   it('counts the node as in use while its row is Ask, so the card is on', () => {
     const r = rig()
     const source = createNetworksSource(r.env)
     r.order = setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'ask')
-    expect(source.view().cards[1]).toMatchObject({ on: true })
+    expect(source.view().cards[0]).toMatchObject({ on: true })
   })
 
   it('moves the rows, and the next view shows the card off', () => {
@@ -188,7 +183,7 @@ describe('moving a card\'s switch', () => {
     const source = createNetworksSource(r.env)
     expect(source.setSwitch('ipfs', false)).toBe(true)
     expect(r.order).toEqual(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-    expect(source.view().cards[1]).toMatchObject({ on: false, status: 'Off' })
+    expect(source.view().cards[0]).toMatchObject({ on: false, status: 'Off' })
   })
 
   it('refuses what is not a card or not on or off, writing nothing', () => {
@@ -198,12 +193,10 @@ describe('moving a card\'s switch', () => {
     expect(r.sets).toEqual([])
   })
 
-  it('refuses the light client while the run forces it off, and Nym while the tunnel is the person\'s own address', () => {
+  it('refuses Nym while the tunnel is the person\'s own address', () => {
     const r = rig()
-    r.forced = true
     r.values['network.route.kind'] = 'socks5'
     const source = createNetworksSource(r.env)
-    expect(source.setSwitch('light-client', true)).toBe(false)
     expect(source.setSwitch('nym', false)).toBe(false)
     expect(r.sets).toEqual([])
   })
@@ -229,14 +222,14 @@ describe('moving a card\'s switch', () => {
     const r = rig()
     r.ipfsState = { state: 'ready', peers: 0 }
     const source = createNetworksSource(r.env)
-    expect(source.view().cards[1]?.note).toBeUndefined()
+    expect(source.view().cards[0]?.note).toBeUndefined()
     r.values['network.tunnel.everywhere'] = true
     // The nodes follow the tunnel only when the person asked them to.
-    expect(source.view().cards[1]?.note).toBeUndefined()
+    expect(source.view().cards[0]?.note).toBeUndefined()
     r.values['network.tunnel.nodes'] = true
-    expect(source.view().cards[1]?.note).toMatch(/^Connected through Nym/)
+    expect(source.view().cards[0]?.note).toMatch(/^Connected through Nym/)
     r.values['network.route.kind'] = 'socks5'
-    expect(source.view().cards[1]?.note).toMatch(/^Connected through your tunnel/)
+    expect(source.view().cards[0]?.note).toMatch(/^Connected through your tunnel/)
     const redraw = vi.fn()
     source.onChange(redraw)
     r.emit.setting('network.tunnel.everywhere')
@@ -298,9 +291,10 @@ describe('moving a card\'s switch', () => {
     expect(source.setSwitch('swarm', false)).toBe(false)
   })
 
-  it('knows the four cards by id and nothing else', () => {
-    expect(['light-client', 'ipfs', 'swarm', 'nym'].every(isNetworkId)).toBe(true)
+  it('knows the three cards by id and nothing else', () => {
+    expect(['ipfs', 'swarm', 'nym'].every(isNetworkId)).toBe(true)
     expect(isNetworkId('tor')).toBe(false)
+    expect(isNetworkId('light-client')).toBe(false)
   })
 })
 
@@ -438,7 +432,7 @@ describe('noting an integration that failed', () => {
     const asked = noter()
     const source = sourceOf()
     expect(source.dot()).toBe('amber')
-    expect(source.states()).toHaveLength(5)
+    expect(source.states()).toHaveLength(4)
     expect(asked).toEqual([])
     expect(source.reportPath(NODE)).toBeUndefined()
   })
@@ -473,7 +467,7 @@ describe('noting what failed', () => {
     const r = rig()
     r.ipfsState = { state: 'failed', reason: 'the IPFS node exited with code 1' }
     const source = createNetworksSource(r.env)
-    expect(source.view().cards[1]).toMatchObject({ id: 'ipfs', tone: 'bad' })
+    expect(source.view().cards[0]).toMatchObject({ id: 'ipfs', tone: 'bad' })
     expect(asked).toHaveLength(1)
     expect(asked[0]).toMatchObject({ area: 'ipfs-node', summary: 'IPFS node: Not running.', code: 'exit-1' })
   })
@@ -484,7 +478,7 @@ describe('noting what failed', () => {
     r.ipfsState = { state: 'failed', reason: 'it stopped' }
     const source = createNetworksSource(r.env)
     expect(source.dot()).toBe('red')
-    expect(source.states()).toHaveLength(5)
+    expect(source.states()).toHaveLength(4)
     expect(asked).toEqual([])
     r.ipfsState = { state: 'ready', peers: 0 }
     source.view()
@@ -551,7 +545,6 @@ describe('noting what failed', () => {
     r.ipfsState = { state: 'failed', reason: 'it stopped' }
     r.values['web3.swarmNode'] = false
     expect(createNetworksSource(r.env).states()).toEqual([
-      { id: 'light-client', status: 'Asleep', tone: 'idle', on: true },
       { id: 'ipfs', status: 'Not running', tone: 'bad', on: true },
       { id: 'swarm', status: 'Off', tone: 'idle', on: false },
       { id: 'nym', status: 'Asleep', tone: 'idle', on: true },

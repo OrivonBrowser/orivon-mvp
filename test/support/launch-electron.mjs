@@ -257,8 +257,11 @@ export async function launchElectron ({
   if (env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] === undefined && larger !== undefined) env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] = larger
   // The same for the Ethereum light client: off unless a caller turns it on,
   // so no test run contacts a mainnet RPC or beacon API. Every real `.eth`
-  // name then fails closed; fixture names still load in a test build.
+  // name then fails closed; fixture names still load in a test build. Helios is a
+  // package, so it is its row that starts off (`ORIVON_TEST_ROWS_OFF`); Gnosis
+  // Chain's client, still the browser's own, follows the variable.
   if (env['ORIVON_ETH_LIGHT_CLIENT'] === undefined) env['ORIVON_ETH_LIGHT_CLIENT'] = 'off'
+  if (env['ORIVON_TEST_ROWS_OFF'] === undefined && env['ORIVON_ETH_LIGHT_CLIENT'] !== 'on') env['ORIVON_TEST_ROWS_OFF'] = 'orivon.helios'
   // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in
   // fixture-nodes-env.mjs and nowhere in the core. A suite that sets ORIVON_TEST_NODE_RPC itself is left alone.
   if (env['ORIVON_TEST_NODE_RPC'] === undefined) {
