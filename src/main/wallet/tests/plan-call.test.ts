@@ -142,7 +142,7 @@ describe('a plan of storage asked for by an integration', () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'confirm'
     watched(fixture)
-    const progress = await fixture.call('ETH_0_1', 'sendPlan', [planOf(await storage(1))], { caller: INTEGRATION, sender: undefined }) as SeriesProgress
+    const progress = await fixture.call('ETH_0_1', 'sendPlan', [planOf(await storage(1))], { caller: INTEGRATION }) as SeriesProgress
     const ended = await untilEnds(fixture, progress.id, `${INTEGRATION}\n${INTEGRATION}`)
     expect(ended.state).toBe('done')
     expect(fixture.sheets[0]?.anchored).toEqual({ kind: 'integration', principal: INTEGRATION })

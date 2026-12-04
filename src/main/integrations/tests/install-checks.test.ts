@@ -343,7 +343,7 @@ describe('an integration that has the network', () => {
   })
 
   it('may use the wallet\'s codes when it opens no connection of its own: its `net` is empty, as an EthFS node that reads Ethereum through the person\'s nodes', () => {
-    const quiet = (...uses: string[]): Integration => withUses({ ...nodeDeclaration('n', ['ETH_NET_0_1']), net: [] } as Integration, ...uses)
+    const quiet = (...uses: string[]): Integration => withUses<Integration>({ type: 'network-node', id: 'n', name: 'N', codes: ['ETH_NET_0_1'], net: [] }, ...uses)
     expect(refusedFor(quiet('ETH_0_1'))).toEqual([])
     expect(refusedFor(quiet('XMR_0_1@bisq.eth', 'PAY_0_1@bisq.eth'))).toEqual([])
     // What a quiet node uses cannot carry data out by the node itself, so a code nobody defines yet is a logic type's to use as well.
@@ -351,9 +351,9 @@ describe('an integration that has the network', () => {
   })
 
   it('cannot use them once it names a server, whatever else it declares: only an empty `net` gives the connections up', () => {
-    const named = (...uses: string[]): Integration => withUses({ ...nodeDeclaration('n', ['ETH_NET_0_1']), net: [{ server: 'relay.example:443' }] } as Integration, ...uses)
+    const named = (...uses: string[]): Integration => withUses<Integration>({ type: 'network-node', id: 'n', name: 'N', codes: ['ETH_NET_0_1'], net: [{ server: 'relay.example:443', why: 'It relays.' }] }, ...uses)
     expect(refusedFor(named('ETH_0_1'))).toEqual(['egress-keys'])
-    const tunnel = withUses({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], net: [] } as Integration, 'PAY_0_1@bisq.eth')
+    const tunnel = withUses<Integration>({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], net: [] }, 'PAY_0_1@bisq.eth')
     expect(refusedFor(tunnel)).toEqual([])
   })
 
