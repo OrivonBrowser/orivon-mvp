@@ -459,6 +459,7 @@ export interface IntegrationCallContext {
   readonly use: OrivonUse
   readonly progress: (detail: string, fraction?: number) => void
   readonly prove: (block?: number) => void
+  readonly proof?: 'with' | 'only'
 }
 export type IntegrationFunction = (
   context: IntegrationCallContext,

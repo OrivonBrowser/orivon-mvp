@@ -15,7 +15,7 @@ import type { StandardCode, OrivonUse } from './standards.js'
  * What the browser hands a function of a provided code with each call, and
  * nothing more: how deep the chain of calls is, when the answer is no longer
  * wanted, a signal that fires then, the calls it may make and a way to say
- * what it is doing. It names neither the site, nor the request the call
+ * what it is doing, and what the caller asked of the proof of the answer. It names neither the site, nor the request the call
  * serves, nor the code as the asker wrote it: an integration learns what its
  * own call carries and nothing of what the person browses.
  */
@@ -70,6 +70,16 @@ export interface IntegrationCallContext {
    * - The browser believes the word of the integration and shows the integration's level beside what it served, so a person judges how far to trust it.
    */
   readonly prove: (block?: number) => void
+  /**
+   * What the caller asked of the proof of this call's answer with `UseOptions.proof`: `'with'` (it reads whether the answer is proven) or `'only'` (an answer that is not
+   * proven is passed over). Present only when the caller asked; a call that asked nothing carries no member, and the rules bind every browser that hands out a context:
+   * - Only an integration's own call can ask, as `UseOptions.proof` says: a site's `orivon.use` ignores it, so a context never carries it for a site's call and no site
+   *   learns anything from it, nor whether a provider proves.
+   * - It changes nothing the browser checks. A function that can answer more than it can prove may give that more to a caller that asked `'with'`, and then does not call
+   *   `prove`: the answer reaches that caller as unproven. To a caller that asked `'only'` such an answer is passed over, and to one that asked nothing it must not be given.
+   * - It names nothing else of the caller: not which integration asked, nor the site or request the call serves.
+   */
+  readonly proof?: 'with' | 'only'
 }
 
 /**
