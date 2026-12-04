@@ -190,25 +190,15 @@ export function loadOrderChanged (): void {
   const nodeRowOff = rowMode('ipfs-node') === 'off'
   const flipped = nodeRowOff !== nodeRowWasOff
   nodeRowWasOff = nodeRowOff
-  if (flipped) {
-    ipfsSettingsChanged('source')
-    return
-  }
+  if (flipped) { ipfsSettingsChanged('source'); return }
   if (nodeRowOff) ipfsNode.reconsider()
   if (installedSources.changed()) idleHost()
   else supervisor?.send({ type: 'load-order', order: hostLoadOrder() })
   changed()
 }
 
-/**
- * The person's integrations changed (one was added, turned on or off, or removed): a node that runs as an integration's page is read again, and the host
- * sleeps when where it is, or whether it is there, changed, so its next start reads the node from the new endpoint.
- */
-export function installedNodesChanged (): void {
-  if (!ipfsNode.refresh()) return
-  idleHost()
-  changed()
-}
+/** The person's integrations changed: the installed node is read again, and the host sleeps when where it is or whether it is there changed. */
+export function installedNodesChanged (): void { if (ipfsNode.refresh()) { idleHost(); changed() } }
 
 /**
  * The person changed an IPFS setting: applied at once. The source decides the host's config, so the host sleeps and its next
