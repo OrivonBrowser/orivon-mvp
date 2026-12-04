@@ -1,6 +1,6 @@
 // Answers a component host's question "does my integration hold any network now?", which the host document asks at each start of
-// the component's Worker: whether the type's grant or any network capability (a connect, a listen, a datagram bind, a send) is held. The
-// answer is read from the browser's record when asked and never kept, so a Worker started after the grant was taken back is built without
+// the component's Worker: whether any network capability (a connect, a listen, a datagram bind, a send) is held. The
+// answer is read from the broker's grants when asked and never kept, so a Worker started after the grant was taken back is built without
 // sockets; what each socket may reach is the broker's check, not this answer. No Electron import: the web contents are given as the slice used here.
 import { isNetKind } from '../../broker/policy/net-kinds.js'
 import type { Grant } from '../../contracts/index.js'

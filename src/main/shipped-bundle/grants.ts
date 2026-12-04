@@ -1,5 +1,5 @@
 // What an integration the browser ships holds: what an installed copy of the same declaration would hold had the person accepted every row of the install question as it
-// is first drawn (the grant of its type, the servers it declares, and every group of each code it uses), recorded in the two places an install records into: the code-grant
+// is first drawn (the grant of its type, the kinds it declares, and every group of each code it uses), recorded in the two places an install records into: the code-grant
 // ledger and the integrations' record. A later start brings it up to what the declaration asks for then, as an accepted update would, and never writes over a switch the person
 // turned in Settings for something the declaration still names. It is the same for every shipped integration: nothing here depends on which one it is.
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
@@ -26,7 +26,7 @@ export interface ShippedGrantDeps {
 /** What the integration needs of the shipped integration it is seeded for. */
 export type ShippedGrantTarget = Pick<ShippedIntegration, 'name' | 'origin' | 'declaration' | 'principal'>
 
-/** What the person would have agreed to: the grant of the type, the servers, and every group of every code the browser describes, and no row the install question draws as off until it is turned on. */
+/** What the person would have agreed to: the grant of the type, each kind it declares, and every group of every code the browser describes, and no row the install question draws as off until it is turned on. */
 export function acceptedAll ({ declaration }: Pick<ShippedGrantTarget, 'declaration'>, standards: StandardsRead): ItemAnswer {
   const uses = plannedUses(declaration, standards).filter((use) => use.defined)
   return {

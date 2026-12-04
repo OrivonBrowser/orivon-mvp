@@ -22,8 +22,7 @@ export const BOLTZ_ICON_PATH = 'icon.svg'
 export const BOLTZ_SERVER = `${new URL(BOLTZ_ENDPOINT).hostname}:443`
 
 /**
- * The Boltz node: BOLTZ_NET_0_1 from Boltz's public API, and no server but that one. The server is required: the first start answers the install question as pressing Add does, and an
- * optional server would be left off by it.
+ * The Boltz node: BOLTZ_NET_0_1 from Boltz's public API, and no server but that one. The server is a required pattern: the first start answers the install question as pressing Add does, which grants the kind over it.
  */
 export const BOLTZ_DECLARATION: NetworkNodeIntegration = {
   type: 'network-node',

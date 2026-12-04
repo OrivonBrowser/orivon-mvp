@@ -9,10 +9,10 @@ import type { StandardRegistryView } from '../../standards/registry.js'
 import { answersGroup } from './standard-router.js'
 import type { StandardsService } from './standards-service.js'
 
-/** The network code a declaration reads through, as the module it belongs to and the groups the declaration's uses of it cover. */
 /** The types that may open connections of their own. */
 const OPENS_CONNECTIONS: ReadonlySet<string> = new Set(['network-node', 'tunnel', 'data-gathering', 'protocol'])
 
+/** The network code a declaration reads through, as the module it belongs to and the groups the declaration's uses of it cover. */
 export interface FollowedCode {
   readonly code: string
   readonly groups: readonly string[]

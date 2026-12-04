@@ -28,7 +28,7 @@ answered through the registry by the provider the person's order puts first.
 line in `builtins/shipped.ts` that lists it; `tests/no-privilege.test.ts` fails when a file of serving, trust or Settings names it or branches on a node being built in, and `tests/shipped-row-parity.test.ts` fails when the row the
 browser ships differs from the row an install of the same declaration writes.
 
-**What it may use is what an accepted install would hold.** The grant of its type, the two operators on port 443 and `browser-calls`, which every node that provides a code only the browser calls is asked for. The record is brought up
+**What it may use is what an accepted install would hold.** The grant of its type, the kind that reaches the two operators on port 443 (`https.connect`) and `browser-calls`, which every node that provides a code only the browser calls is asked for. The record is brought up
 to the declaration this build ships at each start, as an accepted update would, and never writes over a switch the person turned for something the declaration still names.
 
 **The browser asks it, a site never does.** The code is `browserOnly`: a site's ask for it is answered as for a code nothing defines, and the router denies it to every principal but the browser's own, so the shipped node and an
