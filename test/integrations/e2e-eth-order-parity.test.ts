@@ -1,15 +1,19 @@
-// Orivon's own ENS resolver and an installed resolver of `.eth` are two rows of one group, asked in the person's order. A name the fixture ENS resolver
-// and the installed resolver both hold opens from ENS while ENS is first, from the installed resolver once the person moves it above ENS (on the next load, with
-// no restart), and from ENS again when it is moved back.
+// Orivon's own ENS resolver and an installed resolver of `.eth` are two rows of one group, asked in the person's order. A name both hold (ENS from a fixed
+// chain that names its contenthash, the installed resolver from its table) opens from ENS while ENS is first, from the installed resolver once the person moves
+// it above ENS (on the next load, with no restart), and from ENS again when it is moved back. The name is not a fixture name: a fixture name is answered ahead of
+// every row of its group, so it would be answered by neither row's order.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-eth-order-parity.test.ts
 import { afterAll, expect, it } from 'vitest'
+import { bytesToHex } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
+import { encodeContenthash } from '../../src/protocols/ens/contenthash-encode.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
+import { RESOLVER, startEnsChain } from '../support/ens-chain-fixture.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
@@ -20,6 +24,7 @@ const ENS = "Orivon's ENS resolver"
 const ENGINE = 'Orivon'
 const INSTALL_SITE = 'fixturens-parity.eth'
 const HELD = 'fixturens-held.eth'
+const OWNER = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const ROW_ID = `https://${INSTALL_SITE}#fixturens`
 const PAGES = {
   ens: { 'index.html': '<!doctype html><meta charset="utf-8"><title>Answered by ENS</title><body>ENS answered</body>' },
@@ -54,14 +59,21 @@ async function install (app: ElectronApplication, site: string): Promise<void> {
   expect(await waitFor(async () => (await installOutcomes(app)).length === 1, 90_000)).toBe(true)
 }
 
-/** The content identifier the fixture gateway gives a page: the same for the same files, so a resolver's table can name it before the rig that serves both exists. */
-async function installedPageIdentifier (): Promise<string> {
+/** The content identifiers the fixture gateway gives the pages: the same for the same files, so a resolver's table and the chain can name them before the rig that serves both exists. */
+async function pageIdentifiers (): Promise<{ readonly ens: string, readonly installed: string }> {
   const probe = await startFixtureGateway(PAGES, {})
   try {
-    return probe.roots['installed']!
+    return { ens: probe.roots['ens']!, installed: probe.roots['installed']! }
   } finally {
     await probe.close()
   }
+}
+
+/** The contenthash the chain holds for the address, as ENS stores it. */
+function contenthashOf (address: string): `0x${string}` {
+  const encoded = encodeContenthash(address)
+  if (!encoded.ok) throw new Error(`not an address: ${address}`)
+  return bytesToHex(encoded.bytes)
 }
 
 /** The text of the page the active tab shows once its title is `title`: of the newest tab view with that title, since each load opens a view of its own. */
@@ -82,15 +94,16 @@ const move = async (page: Page, id: string, toIndex: number): Promise<unknown> =
 
 it('a name both the fixture ENS resolver and an installed resolver of .eth hold opens from whichever the person put first, with no restart', async () => {
   await runPhase('eth-order-parity', async (check) => {
-    const cid = await installedPageIdentifier()
-    const resolver = await withDeclaredTree(fixturensResolverFiles({ title: 'Parity names', namespaces: ['.fixturens', '.eth'], names: { [HELD]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
+    const { ens, installed } = await pageIdentifiers()
+    const resolver = await withDeclaredTree(fixturensResolverFiles({ title: 'Parity names', namespaces: ['.fixturens', '.eth'], names: { [HELD]: { ownerDefault: { type: 'ipfs', value: `ipfs://${installed}` } } } }))
     const rig = await startRig({ resolver, ...PAGES }, {})
-    const names = { [INSTALL_SITE]: 'resolver', [HELD]: 'ens' }
+    const chain = await startEnsChain({ [HELD]: { owner: OWNER, resolver: RESOLVER, contenthash: contenthashOf(`ipfs://${ens}`) } })
+    const names = { [INSTALL_SITE]: 'resolver' }
     try {
-      check('the rig serves the installed resolver\'s page at the identifier it names', rig.gateway.roots['installed'] === cid)
+      check('the rig serves the pages at the identifiers the resolver and the chain name', rig.gateway.roots['installed'] === installed && rig.gateway.roots['ens'] === ens)
 
       // The resolver is installed in the run that opens its names: both of its namespaces are routed as soon as its row is on.
-      const app = await launchPhase(rig, { names })
+      const app = await launchPhase(rig, { names, env: { ORIVON_TEST_ETH_RPC: chain.url } })
       await stubNativeDialogs(app)
       await install(app, INSTALL_SITE)
       expect(await noNativeDialogs(app)).toEqual([])
@@ -121,6 +134,7 @@ it('a name both the fixture ENS resolver and an installed resolver of .eth hold 
       await closeElectronApp(app)
     } finally {
       await rig.close()
+      await chain.close()
     }
   })
 }, TEST_TIMEOUT_MS)
