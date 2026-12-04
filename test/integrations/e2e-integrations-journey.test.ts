@@ -120,7 +120,7 @@ it('one site brings a node, a source, a score provider and a name resolver; they
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       // ---- 2. the next start: the name opens, the score shows, the Arweave record loads, a call is answered ----
-      app = await launchPhase(rig, { names, reuse: profile, env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' } })
+      app = await launchPhase(rig, { names, reuse: profile })
       await stubNativeDialogs(app)
       chrome = findChrome(app)
       const hostCall = async <T>(id: string, name: string, argument?: unknown): Promise<T> => await seam<T>(app, 'call', principalOf(id), name, argument)

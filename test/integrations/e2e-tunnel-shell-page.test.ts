@@ -30,10 +30,7 @@ interface Asked { readonly host: string, readonly port: number, readonly isolati
 it('[tunnel-shell-page] a browser page opened in a tab that has a tunnel chosen asks the tunnel for nothing, and the tab keeps its choice', async () => {
   const files = refusingRelayTunnelSiteFiles()
   const folder = siteFolder(FOLDER, files)
-  const { app, chrome } = await launchShell({
-    env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' },
-    args: ['--host-resolver-rules=MAP refuse.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']
-  })
+  const { app, chrome } = await launchShell({ args: ['--host-resolver-rules=MAP refuse.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] })
   try {
     await runPhase('tunnel shell page', async (check) => {
       const RELAY = integrationPrincipal(folder.origin, 'relay') ?? ''

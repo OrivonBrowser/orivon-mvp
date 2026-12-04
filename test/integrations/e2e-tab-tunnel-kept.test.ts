@@ -41,10 +41,7 @@ it('[tab-tunnel-kept] a tab keeps the installed tunnel through the shell\'s own 
   const real = await host('through-integration')
   const files = namedRelayTunnelSiteFiles({ names: { [WEB]: { host: '127.0.0.1', port: real.port } } })
   const folder = siteFolder(FOLDER, files)
-  const { app, chrome } = await launchShell({
-    env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' },
-    args: [`--host-resolver-rules=MAP ${WEB} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`]
-  })
+  const { app, chrome } = await launchShell({ args: [`--host-resolver-rules=MAP ${WEB} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`] })
   try {
     await runPhase('tab tunnel kept', async (check) => {
       const RELAY = integrationPrincipal(folder.origin, 'relay') ?? ''

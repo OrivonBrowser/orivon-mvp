@@ -138,8 +138,7 @@ it('[app:eth-name-loads-from-installed-page-source] a name whose record is an Ar
 
       app = await launchPhase(rig, {
         names: { [SOURCE_SITE]: 'v1', [BIG_SITE]: { 'content.arw': `ar://${BIG_ID}` }, [SMALL_SITE]: { 'content.arw': `ar://${SMALL_ID}` } },
-        reuse: profile,
-        env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' }
+        reuse: profile
       })
       const started = [await seam<{ ok: boolean }>(app, 'start', LIAR), await seam<{ ok: boolean }>(app, 'start', SOURCE)]
       if (!started.every((one) => one.ok)) throw new Error(`a host did not start: ${JSON.stringify(started)}`)

@@ -2,9 +2,9 @@
 // question lists the grant to answer the browser's own payments (required, with what the node learns under it), the node's own
 // page shows it, and the node is a row among the providers of its code. It answers the browser's own call once the person puts it
 // first, with the request it was meant to get, and never answers a site: a site's ask is the ask for a code nothing defines, however
-// the node is placed. The node's page reaches a Boltz API on the name its declaration lists, over https, through the integration test
+// the node is placed. The node's page reaches a Boltz API on the name its `https.connect` pattern holds, over https, through the integration test
 // seam (test/support/integration-servers.ts); the Boltz node the profile added at its first start answers from a second mock on loopback, under
-// the name its own declaration lists.
+// the name its own pattern holds.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-node-browser-calls.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -28,9 +28,10 @@ import { outcome, rowIds, startInstall } from './install-seam-support.js'
 
 const CODE = 'BOLTZ_NET_0_1'
 const DECLARED = 'boltz.declared.test'
-/** The server the Boltz node of the first start declares. */
+/** The server the Boltz node of the first start holds a pattern for. */
 const SHIPPED = 'api.boltz.exchange'
-const NET = [{ server: `${DECLARED}:443`, why: 'Makes the swaps of your browser\'s own payments.' }]
+/** What the installed node declares: the one server it reaches, as the pattern the person is asked about and the broker holds it to. */
+const CAPABILITIES = { net: { https: { connect: [`${DECLARED}:443`] } } }
 const GRANT_WORDS = 'Answers your browser\'s own payments'
 const INVOICE = `lnbc1${'q'.repeat(60)}`
 const REFUND_KEY = `03${'22'.repeat(32)}`
@@ -52,7 +53,7 @@ it('[app:integration-node-answers-the-browsers-own-calls] an installed node that
     const identity = serverIdentity([DECLARED, SHIPPED])
     const shipped = await startBoltzMock({ tls: identity })
     const hosted = await startBoltzMock({ tls: identity })
-    const rig = await startRig({ node: await withDeclaredTree(boltzNodeSiteFiles({ boltz: `https://${DECLARED}`, net: NET })) }, {})
+    const rig = await startRig({ node: await withDeclaredTree(boltzNodeSiteFiles({ boltz: `https://${DECLARED}`, capabilities: CAPABILITIES })) }, {})
     let app: ElectronApplication | undefined
     try {
       const ORIGIN = `https://${rig.gateway.roots['node']!}.ipfs.orivon`
@@ -91,13 +92,13 @@ it('[app:integration-node-answers-the-browsers-own-calls] an installed node that
       const first = valueOf(await ask(app, 'pairs'))
       check(`the node of the first start answers first (${JSON.stringify(first)})`, first['hash'] === PAIR_HASH && shipped.requests.length === 1 && shipped.requests[0]?.host === SHIPPED && hosted.requests.length === 0)
 
-      // Placed first, the installed node answers the browser's own call, over https under the name it declares.
+      // Placed first, the installed node answers the browser's own call, over https under the name its pattern holds.
       const entry = readInstalledEntries(userData).find((each) => each.id === ID)
       const placed = await seam<{ ok: boolean, reason?: string }>(app, 'place', ID, entry?.key ?? '', 0)
       check(`it is moved to the first place (${JSON.stringify(placed)})`, placed.ok)
       const pair = valueOf(await ask(app, 'pairs'))
       check(`the installed node answers the pair (${JSON.stringify(pair)})`, pair['hash'] === PAIR_HASH && pair['minimalSats'] === MIN_SATS && pair['maximalSats'] === MAX_SATS && pair['feeMilliPercent'] === 100 && pair['minerFeeSats'] === MINER_FEE)
-      check(`from the server it declared, under that name (${JSON.stringify(hosted.requests)})`, hosted.requests.length === 1 && hosted.requests[0]?.url === '/v2/swap/submarine' && hosted.requests[0].host === DECLARED && shipped.requests.length === 1)
+      check(`from the server its pattern names, under that name (${JSON.stringify(hosted.requests)})`, hosted.requests.length === 1 && hosted.requests[0]?.url === '/v2/swap/submarine' && hosted.requests[0].host === DECLARED && shipped.requests.length === 1)
       const made = valueOf(await ask(app, 'createSubmarine', { invoice: INVOICE, refundPublicKey: REFUND_KEY, pairHash: PAIR_HASH }))
       const posts = hosted.requests.filter((request) => request.method === 'POST')
       check(`it makes a swap with the invoice, the refund key and the pair hash and nothing else (${JSON.stringify(made)})`, made['address'] === SWAP_ADDRESS && made['claimPublicKey'] === CLAIM_KEY && posts.length === 1 && JSON.stringify(JSON.parse(posts[0]?.body ?? '{}')) === JSON.stringify({ from: 'BTC', to: 'BTC', invoice: INVOICE, refundPublicKey: REFUND_KEY, pairHash: PAIR_HASH }))

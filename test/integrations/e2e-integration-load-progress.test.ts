@@ -114,11 +114,7 @@ it('[app:installed-source-says-what-it-is-doing] an installed data source says w
       const profile = profileOf(app)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
-      app = await launchPhase(rig, {
-        names: { [SOURCE_SITE]: 'v1', [PAGE_SITE]: { 'content.arw': `ar://${PAGE_ID}` } },
-        reuse: profile,
-        env: { ORIVON_TEST_INTEGRATION_LOOPBACK: '1' }
-      })
+      app = await launchPhase(rig, { names: { [SOURCE_SITE]: 'v1', [PAGE_SITE]: { 'content.arw': `ar://${PAGE_ID}` } }, reuse: profile })
       const started = await seam<{ ok: boolean }>(app, 'start', SOURCE)
       if (!started.ok) throw new Error(`the source did not start: ${JSON.stringify(started)}`)
 

@@ -25,3 +25,17 @@ function walk (directory) {
 export function siteFiles (root, { bytes = false } = {}) {
   return Object.fromEntries(walk(root).map((path) => [relative(root, path).split('\\').join('/'), bytes ? new Uint8Array(readFileSync(path)) : readFileSync(path, 'utf8')]))
 }
+
+/**
+ * The `capabilities` a fixture integration declares so that it may reach the servers a spec runs for it: one `tcp.connect` pattern for each address, which the install
+ * question asks and grants to the integration. A loopback address is reached only by a pattern that names it, so each is written as `host:port`.
+ * @param {...string} addresses a server's address as a URL (`http://127.0.0.1:41234/gate`) or as `host:port`
+ * @returns {{ net: { tcp: { connect: string[] } } }} the `capabilities` member of an integration's declaration
+ */
+export function connectCapabilities (...addresses) {
+  const patterns = addresses.map((address) => {
+    const { hostname, port } = address.includes('://') ? new URL(address) : new URL(`tcp://${address}`)
+    return `${hostname}:${port}`
+  })
+  return { net: { tcp: { connect: [...new Set(patterns)] } } }
+}
