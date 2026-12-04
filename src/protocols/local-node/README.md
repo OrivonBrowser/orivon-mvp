@@ -9,7 +9,7 @@ loads jco's output from a directory through [`component-source.ts`](component-so
 network and files the component reaches ([`node-net-policy.ts`](node-net-policy.ts) holds its limits, [`node-dns.ts`](node-dns.ts) finds a name's addresses; [`node-route.ts`](node-route.ts) and [`route-source.ts`](route-source.ts) are the network of a node that runs through a tunnel), and [`protocol.ts`](protocol.ts) is what main and this process say to
 each other. The main process's side (starting on demand, the pinned-file check, the idle stop, the backoff and
 the refusal memory) is [`../../main/verifier/local-node-controller.ts`](../../main/verifier/local-node-controller.ts)
-and its neighbours. A package page that runs a node on its own (Swarm, IPFS) says nothing of it, no log line and no reason, before [`secret-scrub.ts`](secret-scrub.ts) has taken the node's secret out, since the node is started with it in its arguments.
+and its neighbours.
 
 **What a kind supplies.** A `NodeKind` ([`kind.ts`](kind.ts)) and nothing else. A kind lives in its own folder
 and is one line in `kinds.ts`, which lists no kind in this build:
