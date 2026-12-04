@@ -5,7 +5,7 @@
 // cannot change hands; a DNS name served under `ipns` is read for the IPNS key its DNSLink names, which DNS does not prove; every other address is not observable.
 import type { Publisher, PublisherRead } from '../../integrations/publisher.js'
 import { canonicalOwner, isPublisher, MAX_OWNER } from '../../integrations/publisher.js'
-import { parseContentPath } from '../../protocols/ipfs/names.js'
+import { ipnsRecordKey, parseContentPath } from '../../protocols/ipfs/names.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_IPNS_KEY } from '../../protocols/verifier-host/name-owner-protocol.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
@@ -84,11 +84,9 @@ function ipnsKeyOf (values: readonly string[]): string | undefined {
   return undefined
 }
 
-/** The IPNS key a name's default record names (`ipns://<key>`); undefined when the record names none, or names a DNS name. */
+/** The key a name's default record names; undefined when the record names none, or names a DNS name. */
 function defaultKeyOf (ownerDefault: { readonly type: string, readonly value: string } | null): string | undefined {
-  if (ownerDefault === null || ownerDefault.type !== 'ipns' || !ownerDefault.value.startsWith('ipns://')) return undefined
-  const target = parseContentPath(`/ipns/${ownerDefault.value.slice('ipns://'.length)}`)
-  return target?.kind === 'ipns-key' && target.key.length <= MAX_IPNS_KEY ? target.key : undefined
+  return ownerDefault === null ? undefined : ipnsRecordKey(ownerDefault, MAX_IPNS_KEY)
 }
 
 /** What one resolver said of an answer, in words a report can carry. `by` is the resolver's own word for itself: it keeps no control character and no more than the standard allows. */
