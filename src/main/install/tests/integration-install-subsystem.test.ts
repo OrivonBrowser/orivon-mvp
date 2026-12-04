@@ -97,8 +97,8 @@ describe('the integration install subsystem', () => {
     expect(publishedAtRelease).toEqual([true])
   })
 
-  it('registers each installed principal that declares capabilities with the broker from its row, before the shipped grants are recorded and before anything is added', async () => {
-    const declaration = { id: 'one', name: 'One', capabilities: { net: { allow: [] } } }
+  it('registers each installed principal that declares capabilities with the broker from its row, once the standards are back and before anything is added', async () => {
+    const declaration = { id: 'one', name: 'One', capabilities: { net: { https: { connect: ['a.example:443'] } } } }
     const registerApp = vi.fn(async () => { built.calls.push('principal registered') })
     const rows = [
       { id: 'https://site.example#one', principal: 'https://site.example#one', origin: 'https://site.example', builtIn: false, declaration },
@@ -108,7 +108,7 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(ctx)
     expect(registerApp).toHaveBeenCalledTimes(1)
     expect(registerApp).toHaveBeenCalledWith('https://site.example#one', expect.objectContaining({ id: 'one', version: '1.2.3', capabilities: declaration.capabilities }))
-    expect(built.calls).toEqual(['standards restored', 'principal registered', 'shipped grants seeded', 'leftovers released'])
+    expect(built.calls).toEqual(['standards restored', 'principal registered', 'leftovers released'])
   })
 
   it('adds the packages the build carries before it publishes the install and waits for them, and adds the vendored sites after, without waiting', async () => {
