@@ -99,7 +99,9 @@ it('[app:integration-node-answers-the-browsers-own-calls] an installed node that
       const posts = hosted.requests.filter((request) => request.method === 'POST')
       check(`it makes a swap with the invoice, the refund key and the pair hash and nothing else (${JSON.stringify(made)})`, made['address'] === SWAP_ADDRESS && made['claimPublicKey'] === CLAIM_KEY && posts.length === 1 && JSON.stringify(JSON.parse(posts[0]?.body ?? '{}')) === JSON.stringify({ from: 'BTC', to: 'BTC', invoice: INVOICE, refundPublicKey: REFUND_KEY, pairHash: PAIR_HASH }))
       check('and follows a swap it knows', JSON.stringify(valueOf(await ask(app, 'swapStatus', KNOWN_SWAP))) === JSON.stringify({ status: 'swap.created' }))
-      check('a request that is not well formed is refused by the module before the node is asked', (await ask(app, 'createSubmarine', { invoice: 'not an invoice', refundPublicKey: REFUND_KEY, pairHash: PAIR_HASH })).ok === false)
+      const sent = hosted.requests.length
+      const refused = await ask(app, 'createSubmarine', { invoice: 'not an invoice', refundPublicKey: REFUND_KEY, pairHash: PAIR_HASH })
+      check(`a request that is not well formed is refused and never reaches the service (${JSON.stringify(refused)})`, !refused.ok && refused.code === 'invalid' && hosted.requests.length === sent)
 
       // A site cannot reach the node, placed first or not: its ask for the code is the ask for a code nothing defines.
       const before = { hosted: hosted.requests.length, shipped: shipped.requests.length }
