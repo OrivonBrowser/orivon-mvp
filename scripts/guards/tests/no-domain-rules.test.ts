@@ -73,7 +73,7 @@ describe('what it allows', () => {
 
   it('passes the allowlisted file, and only that file', () => {
     const [allowed] = [...ALLOWED_FILES.keys()]
-    expect(allowed).toBe('src/protocols/ens/contenthash.ts')
+    expect(allowed).toBe('src/protocols/resolution/contenthash.ts')
     expect(offenders({ [allowed ?? '']: `[0x01, '${LABEL}']\n` })).toEqual([])
     expect(offenders({ 'src/protocols/ens/other.ts': `[0x01, '${LABEL}']\n` })).toEqual(['src/protocols/ens/other.ts:1'])
   })

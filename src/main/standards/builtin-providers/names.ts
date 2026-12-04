@@ -5,8 +5,8 @@
 // person's Ethereum code broadcasts it. The `.og` row's provider answers no code: the host resolves `.og` names for a load only.
 
 import { fail } from '../../../broker/errors.js'
-import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
-import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/ens/pay-to-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
+import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/resolution/pay-to-words.js'
 import { ENS_NAME, OG_NAME } from '../../integrations/builtins/name-resolution.js'
 import type { NameRecords } from '../../names/name-records.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'

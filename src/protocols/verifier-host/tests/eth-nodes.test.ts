@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HELIOS } from '../../resolution/records.js'
-import type { Eip1193Provider } from '../../ens/eth-net-selection.js'
+import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
 import { createEthNodes } from '../eth-nodes.js'
 import type { EthProviderEntry, FromHost } from '../protocol.js'
 

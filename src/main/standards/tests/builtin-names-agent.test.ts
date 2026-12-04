@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import type { NameLookupEnding } from '../builtin-providers/name-lookups.js'

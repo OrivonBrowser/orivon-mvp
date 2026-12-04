@@ -3,7 +3,7 @@
 // so a namespace is served by whoever the person has for it and this file spells none. The one thing NAMES has no record for is the address
 // of an `eth` name, which ERC-6821 falls back on: that is read from ENS's Universal Resolver through the Ethereum code the integration holds.
 // A name answered offchain is never followed: the service refuses it, and the Universal Resolver's answer for one is a lookup, which is refused.
-import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/resolution/offchain-words.js'
 import { parseWeb3Target } from '../../../protocols/resolution/web3-target.js'
 import { decode } from '../client/abi-decode.js'
 import { AbiError, encodeCall, selector } from '../client/abi.js'

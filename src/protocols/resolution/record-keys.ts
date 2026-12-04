@@ -1,6 +1,6 @@
 // The text keys a name's records are read from: the one place they are spelled.
 
-import type { RecordType } from '../resolution/records.js'
+import type { RecordType } from './records.js'
 
 /** The text key of each record type a name carries beside its contenthash (`web3` is ERC-6821's `contentcontract`, the one key not under `content.`). `link` is ENSIP-5's `url`, which is shown and never loaded under the name. */
 export const RECORD_KEYS = {

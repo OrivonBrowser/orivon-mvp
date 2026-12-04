@@ -5,7 +5,7 @@
 
 import { MAX_ADDRESS_NAME } from '../address.js'
 import { readNameOwner } from '../ens/owner.js'
-import type { EthNetSelection } from '../ens/eth-net-selection.js'
+import type { EthNetSelection } from '../resolution/eth-net-selection.js'
 import type { ProtocolRegistry } from '../registry.js'
 import { ResolutionError } from '../resolution/records.js'
 import { sourceOf } from './name-records.js'

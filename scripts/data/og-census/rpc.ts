@@ -1,4 +1,4 @@
-import type { Eip1193Provider } from '../../../src/protocols/ens/resolver.js'
+import type { Eip1193Provider } from '../../../src/protocols/resolution/eth-net-selection.js'
 import { eip1193Chain } from '../../../src/protocols/og/chain.js'
 import type { Block, Chain, Log, LogFilter } from '../../../src/protocols/og/chain.js'
 

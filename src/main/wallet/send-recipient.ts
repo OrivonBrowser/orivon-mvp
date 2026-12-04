@@ -1,7 +1,7 @@
 // What the send form's "To" text is for an asset: an account of that asset's coin (written the one way), a name shaped to be looked up,
 // or a refusal with its sentence. Nothing is repaired: a value that cannot be read as written is refused. A name is only shaped here;
 // the router and the name resolver judge it.
-import { recipientText } from '../../protocols/ens/coin-types.js'
+import { recipientText } from '../../protocols/resolution/coin-types.js'
 import { decodeAddress } from '../../wallet/btc/btc-address.js'
 import { PINNED_TOKENS, pinnedToken } from '../../wallet/eth/tokens.js'
 import type { SendAsset } from './send-assets.js'

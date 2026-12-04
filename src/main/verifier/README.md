@@ -23,7 +23,7 @@ import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../READM
 [`unchecked-source.ts`](unchecked-source.ts) among them is handed the broker, the tabs and the way a question is put in a tab.
 
 **What it depends on.** [`../diagnostics/host-fork.ts`](../diagnostics/host-fork.ts) (how a utility process is forked, with its output piped to the log), [`../diagnostics/load-hook.ts`](../diagnostics/load-hook.ts) and [`../loading-screen/load-progress-store.ts`](../loading-screen/load-progress-store.ts) (where the steps of a load go, `load-progress-events.ts`), [`../diagnostics/problem-hook.ts`](../diagnostics/problem-hook.ts) (how `load-choices.ts` and `code-partitions.ts` tell orivon://report what they keep unread, in a count and never a site), [`../diagnostics/name-router-hook.ts`](../diagnostics/name-router-hook.ts) (where `name-router-feed.ts` puts the router's table for orivon://report: sets and a count, never a host), [`../../protocols/`](../../protocols/) (`name-router.ts`, `verifier-host/protocol.ts`,
-`verifier-host/swarm-chunk-files.ts`, `verifier-host/swarm-chunk-sites.ts`, `builtin.ts`, `resolution/`, `ens/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
+`verifier-host/swarm-chunk-files.ts`, `verifier-host/swarm-chunk-sites.ts`, `builtin.ts`, `resolution/`, `resolution/record-keys.ts`), [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts),
 [`../../broker/`](../../broker/) (`grants/node-ledger-storage.ts`'s atomic write,
 `policy/pin.ts`, `policy/principal.ts`), [`../../loader/fetch/`](../../loader/fetch/) (`verifier-origin.ts`,
 `content-root.ts`), [`../../trust/website-level.ts`](../../trust/website-level.ts),

@@ -4,7 +4,7 @@
 // file is read with `eth_getCode` (and `eth_getStorageAt` for a filename's slot), which become the `getCode` and `getStorageAt` of the same code.
 
 import { ResolutionError } from '../resolution/records.js'
-import type { Eip1193Provider, Eip1193Request } from '../ens/eth-net-selection.js'
+import type { Eip1193Provider, Eip1193Request } from '../resolution/eth-net-selection.js'
 import { NodeCallFailed } from './node-asker.js'
 import type { EthNodeState } from './protocol.js'
 import type { NodeAsker } from './node-asker.js'

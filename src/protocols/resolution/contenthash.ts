@@ -6,9 +6,9 @@ import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
 import * as Digest from 'multiformats/hashes/digest'
 import { hexToBytes } from 'viem'
-import { dnsName } from '../resolution/dns-name.js'
-import { parseEthUrl } from '../resolution/pointer-text.js'
-import type { ContentPointer } from '../resolution/records.js'
+import { dnsName } from './dns-name.js'
+import { parseEthUrl } from './pointer-text.js'
+import type { ContentPointer } from './records.js'
 
 export const IPFS_NS = 0xe3
 export const SWARM_NS = 0xe4

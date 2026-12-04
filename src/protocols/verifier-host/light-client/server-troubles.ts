@@ -2,7 +2,7 @@
 // words of Helios's own error name one server's refusal and hide the rest. Each trouble is a status or a code, never a
 // server's text, and each server is shown masked as everywhere else in the log.
 
-import { causes } from '../../ens/resolver.js'
+import { causes } from '../../resolution/eth-call.js'
 import { maskEndpoint } from './endpoint-mask.js'
 import { NO_ANSWER } from './rpc-failover.js'
 

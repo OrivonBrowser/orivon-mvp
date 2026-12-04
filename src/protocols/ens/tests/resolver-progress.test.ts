@@ -5,9 +5,9 @@ import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { ResolutionError } from '../../resolution/records.js'
 import { createEnsResolver } from '../resolver.js'
-import type { Eip1193Provider } from '../resolver.js'
+import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
 import { heliosEntry } from '../eth-net-selection.js'
-import type { EthNetEntry } from '../eth-net-selection.js'
+import type { EthNetEntry } from '../../resolution/eth-net-selection.js'
 
 const resolverAbi = parseAbi(['function resolveWithGateways(bytes name, bytes data, string[] gateways) view returns (bytes result, address resolver)'])
 const profileAbi = parseAbi(['function contenthash(bytes32 node) view returns (bytes)', 'function multicall(bytes[] data) view returns (bytes[] results)'])

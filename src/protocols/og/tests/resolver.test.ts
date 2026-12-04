@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { HELIOS, ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
-import type { Eip1193Provider } from '../../ens/resolver.js'
+import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
 import { hashOf } from '../hex.js'
 import { keyOf } from '../name.js'
 import { createOgResolver, DEFAULT_BUDGET_MS } from '../resolver.js'

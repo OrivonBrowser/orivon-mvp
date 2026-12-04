@@ -1,6 +1,6 @@
 import { CHECK_WORDS, LOAD_ORDER_PLACE, badgeOfType, rowNameOf, rowWordsOf } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
-import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
+import { RECORD_KEYS } from '../../protocols/resolution/record-keys.js'
 import type { LoadedFrom } from '../../main/verifier/name-evidence.js'
 import type { LoadingCandidate, SiteLoading } from '../../main/browsing/site-loading.js'
 

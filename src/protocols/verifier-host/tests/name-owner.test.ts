@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Eip1193Provider } from '../../ens/eth-net-selection.js'
+import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
 import { heliosOnly } from '../../ens/eth-net-selection.js'
 import { ALICE, GRAVEYARD, ORIVONSTACK_OWNER, mainnetRegistries, ownerNode } from '../../ens/tests/owner-chain.js'
 import { BUILTIN_ADDRESSES } from '../../builtin.js'

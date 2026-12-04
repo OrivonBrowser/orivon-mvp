@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ENS } from '../../ens/descriptor.js'
-import { OFFCHAIN_NOT_FOLLOWED } from '../../ens/offchain-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../resolution/offchain-words.js'
 import { defineProtocol } from '../../protocol.js'
 import { ProtocolRegistry } from '../../registry.js'
 import { ResolutionError } from '../../resolution/records.js'

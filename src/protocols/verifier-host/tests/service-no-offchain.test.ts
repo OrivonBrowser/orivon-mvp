@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { decodeFunctionData, encodeErrorResult, encodeFunctionData, encodeFunctionResult, hexToBytes, parseAbi, toHex } from 'viem'
 import type { Hex } from 'viem'
-import { OFFCHAIN_NOT_FOLLOWED } from '../../ens/offchain-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../resolution/offchain-words.js'
 import type { EthProviderEntry, FromHost, HostConfig, HostReplies, LightClientConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { directSupportedAssets, readDirectAsset } from '../../../payments/assets.js'
-import { isPayableCoinType } from '../../../protocols/ens/coin-types.js'
+import { isPayableCoinType } from '../../../protocols/resolution/coin-types.js'
 import { pinnedToken } from '../../../wallet/eth/tokens.js'
 import type { SendAsset } from '../send-assets.js'
 import { sendAssets } from '../send-assets.js'

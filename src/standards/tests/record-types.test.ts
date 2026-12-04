@@ -5,7 +5,7 @@ import { referenceCid } from '../../protocols/swarm/reference.js'
 import { matchIdentifier, validateRecordType } from '../record-type.js'
 import { RECORD_TYPES, recordTypeDefinition } from '../record-types/index.js'
 
-// test:changed reads src/protocols/ens/record-keys.ts
+// test:changed reads src/protocols/resolution/record-keys.ts
 
 const DIRECTORY = join(import.meta.dirname, '../record-types')
 const SITE_RECORDS = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'web3', 'https', 'http']
@@ -31,9 +31,9 @@ describe('the record types Orivon defines', () => {
     }
   })
 
-  // The constant arrives with the ENS text records (src/protocols/ens/record-keys.ts, exporting RECORD_KEYS);
+  // The constant arrives with the ENS text records (src/protocols/resolution/record-keys.ts, exporting RECORD_KEYS);
   // from then on this test runs, and until then the report shows it skipped.
-  const keys = join(import.meta.dirname, '../../protocols/ens/record-keys.ts')
+  const keys = join(import.meta.dirname, '../../protocols/resolution/record-keys.ts')
   it.skipIf(!existsSync(keys))('every record type has its key in the one ENS constant', async () => {
     const { RECORD_KEYS } = await import(/* @vite-ignore */ keys) as { RECORD_KEYS: Record<string, string> }
     for (const recordType of SITE_RECORDS) expect(RECORD_KEYS[recordType], recordType).toBe(OWN_KEYS[recordType] ?? `content.${recordType}`)

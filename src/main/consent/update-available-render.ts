@@ -5,7 +5,7 @@
 
 import { reasonText } from '../../trust/app-update-trust.js'
 import { homeLine, originHost } from '../../trust/home-line.js'
-import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
+import { RECORD_KEYS } from '../../protocols/resolution/record-keys.js'
 import type { UpdateOffer } from '../install/app-updates.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 

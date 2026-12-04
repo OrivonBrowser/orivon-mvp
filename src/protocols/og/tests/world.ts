@@ -1,6 +1,6 @@
 import { decodeFunctionData, encodeAbiParameters, encodeFunctionData, encodeFunctionResult, getAddress, parseAbi, toFunctionSelector } from 'viem'
 import type { Address, Hex } from 'viem'
-import type { Eip1193Provider } from '../../ens/resolver.js'
+import type { Eip1193Provider } from '../../resolution/eth-net-selection.js'
 import { CENSUS_FORMAT } from '../census.js'
 import type { Census, NameEntry } from '../census.js'
 import { ChainError, eip1193Chain } from '../chain.js'

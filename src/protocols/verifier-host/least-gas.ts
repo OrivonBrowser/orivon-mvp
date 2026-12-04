@@ -2,7 +2,7 @@
 // into another contract needs more than: it passes on 63/64 of what is left. DESIGN.md says why the search is geth's.
 
 import { ResolutionError } from '../resolution/records.js'
-import { causes } from '../ens/resolver.js'
+import { causes } from '../resolution/eth-call.js'
 import { revertData } from './lookup-following.js'
 
 /** Gas a transaction costs before it runs anything (`params.TxGas`). */

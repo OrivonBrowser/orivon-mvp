@@ -8,7 +8,7 @@ import { base36 } from 'multiformats/bases/base36'
 import { base58btc } from 'multiformats/bases/base58'
 import * as Digest from 'multiformats/hashes/digest'
 import { bytesToHex, hexToBytes } from 'viem'
-import { IPFS_NS, IPNS_NS, KECCAK_256, LIBP2P_KEY, SWARM_MANIFEST, SWARM_NS, decodeContenthash } from './contenthash.js'
+import { IPFS_NS, IPNS_NS, KECCAK_256, LIBP2P_KEY, SWARM_MANIFEST, SWARM_NS, decodeContenthash } from '../resolution/contenthash.js'
 
 const DAG_PB = 0x70
 const RAW = 0x55

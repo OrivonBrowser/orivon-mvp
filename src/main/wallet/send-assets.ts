@@ -3,7 +3,7 @@
 import { directSupportedAssets, readDirectAsset } from '../../payments/assets.js'
 import type { DirectAsset } from '../../payments/assets.js'
 import type { AssetRef } from '../../payments/types.js'
-import { coinTypeOfChain } from '../../protocols/ens/coin-types.js'
+import { coinTypeOfChain } from '../../protocols/resolution/coin-types.js'
 
 /** Bitcoin is paid on coin type 0 because the payment gate takes a main network Bitcoin address only, so a name's testnet coin is never asked. */
 const BITCOIN_COIN_TYPE = 0

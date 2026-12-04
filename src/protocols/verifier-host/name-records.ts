@@ -4,7 +4,7 @@
 
 import { CID } from 'multiformats/cid'
 import { MAX_ADDRESS_NAME } from '../address.js'
-import { OFFCHAIN_NOT_FOLLOWED } from '../ens/offchain-words.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../resolution/offchain-words.js'
 import type { ProtocolRegistry } from '../registry.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, Provenance } from '../resolution/records.js'
