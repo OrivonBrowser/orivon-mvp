@@ -5,10 +5,10 @@ import { connectCapabilities, siteFiles } from '../site-files.mjs'
 const ROOT = fileURLToPath(new URL('./refusing/', import.meta.url))
 
 /**
- * @param {{ version?: string, connect?: string[] }} [options] `connect`: the loopback addresses (`127.0.0.1:<port>`) the tunnel may dial, each declared as a `tcp.connect` pattern; none declares no network kind
+ * @param {{ version?: string, connect?: string[] }} [options] `connect`: the loopback addresses (`127.0.0.1:<port>`) the tunnel may dial, each declared as a `tcp.connect` pattern; none declares the discard port, which it never dials: a tunnel's host is given `provideTunnel` only when its declaration declares a network kind
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function refusingRelayTunnelSiteFiles ({ version = '1.0.0', connect = [] } = {}) {
+export function refusingRelayTunnelSiteFiles ({ version = '1.0.0', connect = ['127.0.0.1:9'] } = {}) {
   const files = siteFiles(ROOT)
   return {
     ...files,
