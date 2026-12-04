@@ -5,9 +5,9 @@
 // (b) The Nym profile's front asks on Nym's route for the same name, and for a name no resolver knows, which the chain sends on to the engine: a name under
 // a namespace a resolver claims is never opened by the engine, so each front hands it to the verifier, which says that no resolver serves it, and the tunnel's
 // own sockets, which the stand-in records, are never asked to dial it; a name the tunnel's resolver knows whose stream cannot be opened is a failure to reach it, a `502` of
-// the tunnel that records nothing, never the verifier's "Nothing here". (c) A resolver the tunnel may not carry ends the name in a stop on that route, never in
-// the engine, and the very same name is answered by the resolver on the host's own road. A page-hosted resolver makes no request of its own, so what shows that its lookup leaves by Nym's
-// route is the route the host walked and the refusal of a resolver Nym cannot carry.
+// the tunnel that records nothing, never the verifier's "Nothing here". (c) A resolver that uses another code and opens no connection of its own is carried by the
+// tunnel as any other: it answers the name on that route, never the engine, and the same name is answered by it on the host's own road too. A page-hosted resolver makes no request
+// of its own, so what shows that its lookup leaves by Nym's route is the route the host walked and, in `e2e-tunnel-name-reads`, the read it makes inside its answer.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-outcome-routes.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -180,16 +180,16 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
       check(`a name whose stream the tunnel cannot open was asked on Nym's route and answered the engine (${(await answers(DOWN)).join(',')})`, (await answers(DOWN)).join(',') === 'nym:engine')
       check(`and is a 502 of the tunnel (status ${String(unopened.status)}): refused, never carried to the verifier as "Nothing here" and never recorded (${JSON.stringify(downAfter)})`, unopened.status === 502 && downAfter.refused === downBefore.refused + 1 && downAfter.content === downBefore.content && downAfter.engine === downBefore.engine)
 
-      // (c) A resolver that uses other codes cannot be carried by a tunnel: on Nym's route the name ends in a stop, and the engine is never asked.
+      // (c) A resolver that uses another code and opens no connection of its own is carried by a tunnel: on Nym's route it answers the name, and the engine is never asked.
       const engineBefore = (await reading('tunnel')).engine
       const reached = await connectVia(nym, `${REACHING}:443`)
       reached.socket.destroy()
       const onNym = (await answers(REACHING)).filter((answer) => answer.startsWith('nym:'))
-      check(`on Nym's route the reaching resolver's name ends in a stop (${(await answers(REACHING)).join(',')})`, onNym.length === 1 && onNym[0]!.startsWith('nym:stop'))
+      check(`on Nym's route the resolver that uses another code answers the name (${(await answers(REACHING)).join(',')}, status ${String(reached.status)})`, onNym.length === 1 && onNym[0] === 'nym:content' && reached.status === 200)
       check('never in the engine, and the tunnel was never asked to dial it', (await reading('tunnel')).engine === engineBefore && !dialledByNym(REACHING))
       const own = await connectVia(name, `${REACHING}:443`)
       own.socket.destroy()
-      check(`while the host's own road lets that resolver answer the same name (${(await answers(REACHING)).join(',')})`, (await answers(REACHING)).includes('own:content'))
+      check(`and the host's own road lets that resolver answer the same name (${(await answers(REACHING)).join(',')})`, (await answers(REACHING)).includes('own:content'))
     } finally {
       if (app !== undefined) await closeElectronApp(app).catch(() => {})
       await rig.close()

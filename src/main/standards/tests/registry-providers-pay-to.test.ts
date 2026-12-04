@@ -129,6 +129,8 @@ describe('a payTo call when the first resolver of the ending cannot answer', () 
       expect(standIn?.id, String(caller)).not.toBe('second-adapter')
       expect(standIn?.keys).toEqual(['.fixturens'])
       expect(standIn?.codes).toEqual([PAY])
+      // It holds a call in a tunnel's profile as well, by refusing it, so the router never skips it for the row below.
+      expect(standIn?.servesTunnel).toBe(true)
       expect(rest.map((provider) => provider.id).sort()).toEqual(['other-adapter', 'second-adapter'])
     }
     expect(ids(w, NAMES).sort()).toEqual(['other-adapter', 'second-adapter'])
