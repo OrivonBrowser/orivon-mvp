@@ -177,15 +177,21 @@ export function applyLoadOrder (rows: readonly LoadRow[]): (entries: readonly In
 export const useIpfsSource = (source: 'node' | 'gateways') => (entries: readonly IntegrationEntry[]): RegistryEdit =>
   applyLoadOrder(withIpfsSource(loadOrderOf(entries), source))(entries)
 
-/** Calls `listener` when the load order changes, a mode or a place, or a source that loads by asking a server is added, removed or points elsewhere, and for no other change of the registry. Returns the removal. */
-export function watchLoadOrder (service: { readonly entries: () => readonly IntegrationEntry[], readonly revocationOf?: RevocationOf, readonly onChange: (listener: () => void) => () => void }, listener: () => void): () => void {
+/**
+ * Calls `listener` when the load order changes, a mode or a place, or a source that loads by asking a server is added, removed or points elsewhere, or the handle of a row an
+ * integration declared changes (`handlesOf`: it names the code and reach of the integration that reads the row, so a bundle-only update, a revoke or a change of what the
+ * integration was granted is one), and for no other change of the registry. A change of `grants` is listened to for that. Returns the removal.
+ */
+export function watchLoadOrder (service: { readonly entries: () => readonly IntegrationEntry[], readonly revocationOf?: RevocationOf, readonly onChange: (listener: () => void) => () => void, readonly grants?: { readonly onChange: (listener: () => void) => () => void } }, listener: () => void, handlesOf: () => readonly string[] = () => []): () => void {
   const rows = (): string => JSON.stringify(claimedRows(service.entries(), service.revocationOf ?? (() => undefined)).map((found) => [found.row, found.scheme, found.reader.id, found.reader.declarationHash]))
-  const read = (): string => `${encodeLoadOrder(loadOrderOf(service.entries()))}\n${JSON.stringify(endpointSourcesOf(service.entries()))}\n${JSON.stringify(gatherSourcesOf(service.entries()))}\n${rows()}`
+  const read = (): string => `${encodeLoadOrder(loadOrderOf(service.entries()))}\n${JSON.stringify(endpointSourcesOf(service.entries()))}\n${JSON.stringify(gatherSourcesOf(service.entries()))}\n${rows()}\n${JSON.stringify(handlesOf())}`
   let seen = read()
-  return service.onChange(() => {
+  const check = (): void => {
     const next = read()
     if (next === seen) return
     seen = next
     listener()
-  })
+  }
+  const stops = [service.onChange(check), ...(service.grants === undefined ? [] : [service.grants.onChange(check)])]
+  return () => { for (const stop of stops) stop() }
 }

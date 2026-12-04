@@ -213,6 +213,21 @@ describe('watching the load order', () => {
     expect(heard).toHaveBeenCalledTimes(3)
   })
 
+  it('calls back when the handle of a row an integration declared changes, and when what an integration was granted moves it, which no change of the registry says', () => {
+    const made = service()
+    const heard = vi.fn()
+    const listeners = new Set<() => void>()
+    let handle = 'p1'
+    watchLoadOrder({ entries: () => made.entries(), onChange: (listener) => made.onChange(listener), grants: { onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } } } }, heard, () => [handle])
+    for (const listener of listeners) listener()
+    expect(heard).not.toHaveBeenCalled()
+    handle = 'p2'
+    for (const listener of listeners) listener()
+    expect(heard).toHaveBeenCalledTimes(1)
+    for (const listener of listeners) listener()
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
   it('calls back when a source that loads by asking a server is added or removed', () => {
     const made = service()
     const heard = vi.fn()
