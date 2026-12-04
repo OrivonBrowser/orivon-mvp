@@ -33,7 +33,6 @@ import type { PinningSide, Withdrawer } from '../announce/pin-after-announce.js'
 import { installSwarmPublisher } from '../swarm-publish/install-publisher.js'
 import { installPublishGate } from '../publish-scan/check-before-publish.js'
 import { nodeConditions } from '../network-nodes/node-conditions.js'
-import type { NodeSources } from '../network-nodes/builtins.js'
 import { BUILTIN_ROW_PROVIDERS, RATER, WALLET_PROVIDER_BY_CODE, rateBuiltins } from './builtin-providers/builtin-connection.js'
 import { originOf, type BuiltinEnvironment, type BuiltinVerifier } from './builtin-providers/environment.js'
 import { createCryptoAccessProvider } from './builtin-providers/crypto-access.js'
@@ -66,8 +65,6 @@ export interface InstallStandardsInputs {
   readonly verifier: BuiltinVerifier
   /** Whether the light client is switched off, by the person or by the run; without it the light client's providers are never read as off. */
   readonly lightClientOff?: () => boolean
-  /** How the nodes of the main process reach the network; without it they do not answer. */
-  readonly nodes?: NodeSources
   /** What the person's model connections are given of the browser; without it there are none. */
   readonly models?: ModelInputs
   /** The folder of the profile, where what the person answered about the websites a page reader may read is kept; without it the answers last for the run. */
@@ -105,7 +102,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, lightClientOff, nodes, models, profileFolder, windows, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, lightClientOff, models, profileFolder, windows, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
@@ -147,7 +144,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   for (const provider of [createWeb3ScoreProvider(websiteScore, env), createEthNetProvider(verifier, env), createGnosisNetProvider(verifier, env), createEnsNamesProvider(verifier, env, nameRecords), createOgNamesProvider(), createIpfsProvider(verifier, env), createSwarmProvider(verifier, env)]) {
     standards.providers.add(provider)
   }
-  const made = nodes === undefined ? [] : createNetworkNodes({ ...env, ...nodes, report: nodeConditions.reporter, siteTunnel: servedByRoutes(ctx).siteTunnel, callInternal: async (...call) => await standards.router.callInternal(...call) })
+  const made = createNetworkNodes({ ...env, report: nodeConditions.reporter, callInternal: async (...call) => await standards.router.callInternal(...call) })
   for (const node of made) {
     standards.providers.add(node.provider)
     if ('level' in node.rating) standards.connectionLevels.rate(node.provider.id, { ...node.rating, by: RATER })

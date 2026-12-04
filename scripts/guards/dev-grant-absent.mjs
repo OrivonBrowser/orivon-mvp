@@ -43,7 +43,7 @@ export const DEV_MARKERS = [
   'ORIVON_TEST_NYM_MODULE', 'ORIVON_TEST_RELEASE_NOTES', '__orivonDevSiteStorage', 'ORIVON_TEST_RECORD_URLS_ON_LOOPBACK', 'ORIVON_TEST_ETH_RPC', 'ORIVON_TEST_ETH_PROVEN_BLOCK', '__orivonDevAskQuestion',
   '__orivonDevGrantCode', 'ORIVON_TEST_INTEGRATION_LOOPBACK', '__orivonDevIntegrationInstall', '__orivonDevIntegrationHostSeal',
   '__orivonDevIntegrationHosting', 'ORIVON_TEST_REVOCATIONS_URL', 'ORIVON_TEST_UPDATE_RELEASE', '__orivonDevUpdateCheckNow', '__orivonDevComponent', '__orivonDevCatalogue',
-  '__orivonDevThirdPartyTunnel', '__orivonDevIntegrations', '__orivonDevTabTunnel', '__orivonDevAskConfirmation', 'ORIVON_TEST_INTEGRATION_IDLE_MS', 'ORIVON_TEST_BOLTZ_URL', 'ORIVON_TEST_INTEGRATION_SERVERS',
+  '__orivonDevThirdPartyTunnel', '__orivonDevIntegrations', '__orivonDevTabTunnel', '__orivonDevAskConfirmation', 'ORIVON_TEST_INTEGRATION_IDLE_MS', 'ORIVON_TEST_BITCOIN_NETWORK', 'ORIVON_TEST_INTEGRATION_SERVERS',
   '__orivonDevWebauthnProbe', '__orivonDevWebauthnShim', 'ORIVON_DEV_WEBAUTHN_PROBE', 'orivon-dev:webauthn-probe',
   '__orivonDevWallet', 'ORIVON_TEST_WALLET_MNEMONIC', '__orivonDevPayments', 'ORIVON_TEST_PAYMENTS_POLL_MS', '__orivonDevModels', '__orivonDevClaudeCode', 'ORIVON_TEST_CLAUDE_CODE', '__orivonDevWebFetch', '__orivonDevPublishGate', '__orivonDevAnnouncer', '__orivonDevNameChanges', '__orivonDevSwarmPublisher',
   '__orivonDevNetworkService', 'ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS', 'ORIVON_TEST_NETWORK_SERVICE_HOLD_BOUND_MS',

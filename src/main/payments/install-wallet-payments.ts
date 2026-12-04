@@ -7,7 +7,6 @@ import { createOperationScore } from '../browsing/operation-score.js'
 import type { SubsystemContext } from '../registry.js'
 import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import type { ShellServices } from '../shell/shell-services.js'
-import { boltzTestUrl } from '../verifier/test-seam.js'
 import { lightClientSwitchedOff, verifierEthRpc } from '../verifier/verifier-subsystem.js'
 import type { LinkPayer } from '../wallet/bitcoin-link-plan.js'
 import { installWalletCodes } from '../wallet/install-wallet-codes.js'
@@ -17,7 +16,7 @@ import { createWeblnCompat } from './compat-webln.js'
 import { installPay } from './install-pay.js'
 import { createShellPaymentSheet } from './install-payment-sheet.js'
 import { createLinkPayer } from './pay-link.js'
-import { providePaymentsEnvironment } from './payments-subsystem.js'
+import { paymentsBitcoinNetwork, providePaymentsEnvironment } from './payments-subsystem.js'
 
 /** Installs them, and answers what opens a `bitcoin:` link (the payment sheet), or undefined while the wallet does not run. */
 export function installWalletPayments (ctx: SubsystemContext, shell: ShellServices): BuiltinLinkHandler | undefined {
@@ -39,6 +38,6 @@ export function installWalletPayments (ctx: SubsystemContext, shell: ShellServic
   const places = shellPlaces(shell.windows)
   const payRequests = installPay(ctx, shell, places.tell, createShellPaymentSheet({ ctx, shell, places, operationScore: createOperationScore({ scores: shell.scoreProvider }) }))
   payLink = createLinkPayer({ requests: payRequests, now: Date.now, stillOn: places.places.stillOnContents })
-  weblnPayments = createWeblnCompat({ requests: payRequests, now: Date.now, network: boltzTestUrl() === undefined ? 'mainnet' : 'regtest' })
+  weblnPayments = createWeblnCompat({ requests: payRequests, now: Date.now, network: paymentsBitcoinNetwork() })
   return walletInstall?.bitcoinLinks
 }

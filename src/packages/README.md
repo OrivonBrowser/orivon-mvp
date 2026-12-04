@@ -10,13 +10,14 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 | `ipfs/` | The IPFS package: the pinning service and its page |
 | `nodes/` | The network nodes package: the Bitcoin node (`BTC_NET_0_1`) and the prices node (`ETH_PRICE_0_1`, `BTC_PRICE_0_1`), two declarations of one origin, each with a hidden page |
 | `thorchain/` | The THORChain package: the THORNode node (`THORNODE_NET_0_1`), one declaration with a hidden page |
+| `boltz/` | The Boltz package, a packet: the Boltz node (`BOLTZ_NET_0_1`), one declaration with a hidden page, added to a profile at its first start from the files the build carries |
 | `search/` | The search package: the nine engines that come with the browser, as declarations of `orivon.search` |
 | `swarm/` | The Swarm package: the storage and the own node's page |
 | `web3/` | The web3:// package: the client, the integration's page and what carries and starts it |
 | `components/` | The components package: the Web3 Score provider the browser ships, declared as data |
 | `tests/boundary.test.ts` | Fails when core imports more of a package than its door, or a package imports another |
 
-A package folder holds `main/` (the code that runs in the main process, tied to Electron) and `renderer/` (its page, durable DOM code over the bridge), as its pieces need, and a `README.md`. A package whose code also runs outside both keeps that in folders of its own, none of which imports `main/` (`web3/` has `client/` and `integration/`; `nodes/` and `thorchain/` have `integration/`).
+A package folder holds `main/` (the code that runs in the main process, tied to Electron) and `renderer/` (its page, durable DOM code over the bridge), as its pieces need, and a `README.md`. A package whose code also runs outside both keeps that in folders of its own, none of which imports `main/` (`web3/` has `client/` and `integration/`; `nodes/`, `thorchain/` and `boltz/` have `integration/`).
 
 **A packet.** A package the build pre-installs has a `packet.ts` at its root, outside `main/`: the files of its site (pages, the sources of its page scripts, its manifest) as `PacketContent`, which the build reads without Electron. Its door exports the `PacketListing` that names it, and one line of `../main/preinstalled/packets.ts` lists it (`../main/preinstalled/README.md` says what the build checks).
 
@@ -25,7 +26,7 @@ imported by `../renderer/pages/package-gui/builtin-modules.ts`, the one list of 
 package needs from core it takes from core's own directories, and what core asks of a package it states as types in core (`../main/announce/pin-port.ts` is the pinning service as the announcer asks for it),
 so the dependency runs from the package to core and never the other way.
 
-**What a package may import.** Core's generic machinery (`../main/`, `../renderer/pages/shared/`, `../protocols/`, `../contracts/`) and its own files. **What it must never import.** Another package. **The one exception**, for the node packages until the facilitators join them: `thorchain/` imports the THORNode client and the operator quorum of `../payments/clients/` and the THORChain asset table `../payments/facilitators/thorchain-assets.ts`; no other package imports anything of `../payments/`, and `tests/boundary.test.ts` names each file.
+**What a package may import.** Core's generic machinery (`../main/`, `../renderer/pages/shared/`, `../protocols/`, `../contracts/`) and its own files. **What it must never import.** Another package. **The one exception**, for the node packages until the facilitators join them: `thorchain/` imports the THORNode client and the operator quorum of `../payments/clients/` and the THORChain asset table `../payments/facilitators/thorchain-assets.ts`, and `boltz/` imports the Boltz client `../payments/clients/boltz.ts`; no other package imports anything of `../payments/`, and `tests/boundary.test.ts` names each file.
 **What core must never import.** Anything of a package but its two doors.
 
 **Not here.** `src/protocols/ipfs/`, `src/protocols/swarm/`, `src/protocols/ens/`, the verifier and the light client are core's in this build; `docs/roadmap.md` names their move into packages, run through the integration host, as a feature of its own.

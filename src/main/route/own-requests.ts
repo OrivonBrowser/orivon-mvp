@@ -134,11 +134,6 @@ export function ownDirectSession (): object | undefined {
   return source?.everywhere() === true ? source.directSession() : undefined
 }
 
-/** A `fetch` in the session that follows the system's proxy alone, whatever the default session is: for a node that runs beside the tunnel while the browser is on it. Undefined before routes run. */
-export function ownDirectFetch (): OwnFetch | undefined {
-  return source?.direct
-}
-
 /** The session a request of Orivon's own about the website at `origin` is made in, if the website has a tunnel of its own: whatever the browser-wide setting says, so that it never leaves through the default tunnel when it picked another. */
 export async function ownSiteSession (origin: string): Promise<object | undefined> {
   return await source?.siteSession?.(origin)

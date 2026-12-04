@@ -45,9 +45,11 @@ const PAYMENTS = join(SRC, 'payments')
 
 /**
  * The one place a package imports core's feature code and not its generic machinery: the THORChain package takes the THORNode client, its operators and quorum, and the THORChain asset
- * table, which the facilitator that swaps through THORChain uses as well. Each file is named, and no other package imports anything of `src/payments/`.
+ * table, which the facilitator that swaps through THORChain uses as well, and the Boltz package takes the Boltz client, which the facilitator that swaps through Boltz uses as well. Each
+ * file is named, and no other package imports anything of `src/payments/`.
  */
 const PAYMENTS_EXCEPTION: Readonly<Record<string, readonly string[]>> = {
+  boltz: ['clients/boltz.js'],
   thorchain: ['clients/thornode.js', 'clients/thornode-operators.js', 'clients/thornode-quorum.js', 'facilitators/thorchain-assets.js']
 }
 

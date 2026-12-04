@@ -85,7 +85,6 @@ describe('the packages this build ships', () => {
     for (const id of engines) expect(of(id), id).toBe('orivon.search')
     for (const id of ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client']) expect(of(id), id).toBe('orivon.nodes')
     expect(of('builtin:thornode')).toBe('orivon.thorchain')
-    expect(of('builtin:boltz')).toBe('orivon.boltz')
     expect(of('builtin:load-ethfs')).toBe('orivon.ethfs')
     expect(BUILTIN_PACKAGES.find((each) => each.name === 'orivon.nodes')?.protocols).toBeUndefined()
   })

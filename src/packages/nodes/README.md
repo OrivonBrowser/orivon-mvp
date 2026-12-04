@@ -16,4 +16,4 @@ Two principals, `integration:https://nodes.<RESERVED_HOST>#bitcoin` and `#prices
 `integration/` into each page's script. **What it must never import.** Another package. **What core must never import** of it: anything but `main/index.ts`.
 
 **Not here.** The shipped-bundle assembly, storage and grant that every shipped integration shares ([`../../main/shipped-bundle/`](../../main/shipped-bundle/)), the lists that carry these two ([`../../main/integrations/builtins/shipped.ts`](../../main/integrations/builtins/shipped.ts), [`../../main/integrations/builtins/nodes.ts`](../../main/integrations/builtins/nodes.ts)) and the host a bundle runs in
-([`../../main/integration-host/`](../../main/integration-host/)) are core's. The THORChain, Boltz and EthFS nodes are still core's ([`../../main/network-nodes/`](../../main/network-nodes/)).
+([`../../main/integration-host/`](../../main/integration-host/)) are core's. The EthFS node is still core's ([`../../main/network-nodes/`](../../main/network-nodes/)); the THORChain and Boltz nodes are packages of their own ([`../thorchain/`](../thorchain/), [`../boltz/`](../boltz/)).
