@@ -43,6 +43,6 @@ export const bundleDirectory = (userData: string, origin: string): string => joi
 /** The origins of the packets the build adds at a profile's first start: their rows are in a fresh profile before an install under test begins. */
 const PACKET_ORIGINS: readonly string[] = PREINSTALLED_PACKETS.map((packet) => originOf(packet))
 /** The rows the installs under test added: not the browser's own, nor the rows of the packets a fresh profile holds. */
-export const rowIds = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => !entry.builtIn && !PACKET_ORIGINS.includes(entry.origin)).map((entry) => entry.id).sort()
+export const rowIds = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => !entry.builtIn && (entry.origin === undefined || !PACKET_ORIGINS.includes(entry.origin))).map((entry) => entry.id).sort()
 /** The grant records of the integrations the site at `origin` added: a fresh profile already holds the records of the rows the browser ships, which no install touches. */
 export const siteGrants = (userData: string, origin: string) => readStoredGrants(userData).filter((record) => record.origin === origin)
