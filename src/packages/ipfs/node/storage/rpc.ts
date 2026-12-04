@@ -8,7 +8,7 @@ import type { OrivonErrorCode } from '../../../../contracts/index.js'
 /** The part of a `MessagePort`, a `Worker` or a Worker's own scope this uses. */
 export interface PortLike {
   postMessage: (message: unknown) => void
-  onmessage: ((event: { readonly data: unknown }) => void) | null
+  onmessage: ((event: MessageEvent) => void) | null
 }
 
 type Request =
