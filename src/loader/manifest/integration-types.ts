@@ -16,11 +16,11 @@ import { readNameCallContracts } from './name-call-contracts.js'
 
 /** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
 const NAMESPACE = /^(?:\.[a-z0-9-]{1,63}|\*)$/
-/** The code of the account a name is paid to. It looks no name up, so a resolver lists it beside a code that does. */
-const PAYMENT_CODE = 'NAMES_PAY_0_1'
+/** The codes of the account a name is paid to and of the account that controls it. Neither looks a name's records up, so a resolver lists them beside a code that does. */
+const COMPANION_CODES: readonly string[] = ['NAMES_PAY_0_1', 'NAMES_OWNER_0_1']
 /** The names codes a resolver may list: every official standard of kind `name-resolution`, which a test reads against the official modules. */
-export const NAMES_CODES: readonly string[] = ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3', PAYMENT_CODE]
-const LOOKUP_CODES: readonly string[] = NAMES_CODES.filter((code) => code !== PAYMENT_CODE)
+export const NAMES_CODES: readonly string[] = ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3', ...COMPANION_CODES]
+const LOOKUP_CODES: readonly string[] = NAMES_CODES.filter((code) => !COMPANION_CODES.includes(code))
 const orList = (items: readonly string[]): string => `${items.slice(0, -1).join(', ')} or ${items.at(-1) ?? ''}`
 const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.>-]{1,64}$/
 const OUTPUT_KIND = /^[a-z][a-z0-9-]{0,31}$/
@@ -140,8 +140,9 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   'name-resolution': (raw, path) => {
     const namespaces = stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", or "*" for every other name, got ${describeValue(item)}`) }, true)
     const codes = stringList(raw, path, 'codes', (item, at) => { if (!NAMES_CODES.includes(item)) reject(`${at} must be ${orList(NAMES_CODES)}, got ${describeValue(item)}`) })
-    // The names of a namespace load through its resolver's lookup code, so a row that answers payments alone would answer nothing else for the whole group.
-    if (codes?.includes(PAYMENT_CODE) === true && !codes.some((code) => LOOKUP_CODES.includes(code))) reject(`${path}.codes lists ${PAYMENT_CODE} without ${orList(LOOKUP_CODES)}: list one beside it, so the resolver answers the pages of its names as well as their payments`)
+    // The names of a namespace load through its resolver's lookup code, so a row that answers payments or owners alone would answer nothing else for the whole group.
+    const companion = codes?.find((code) => COMPANION_CODES.includes(code))
+    if (companion !== undefined && !codes?.some((code) => LOOKUP_CODES.includes(code))) reject(`${path}.codes lists ${companion} without ${orList(LOOKUP_CODES)}: list one beside it, so the resolver answers the pages of its names as well as ${companion === 'NAMES_PAY_0_1' ? 'their payments' : 'who controls them'}`)
     // Only the form is read here; the install vets what a declaration claims and bears it out against the chain.
     return compact({ namespaces, codes, contracts: readNameCallContracts(raw, path) })
   },

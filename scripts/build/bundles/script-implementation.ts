@@ -8,7 +8,8 @@ const OFFLINE_CONTEXT = (): IntegrationCallContext => ({
   deadlineAt: Date.now() + 30_000,
   signal: new AbortController().signal,
   use: (() => { throw new Error('this call may use no code') }) as unknown as IntegrationCallContext['use'],
-  progress: () => {}
+  progress: () => {},
+  prove: () => {}
 })
 
 export interface ScriptImplementation {
