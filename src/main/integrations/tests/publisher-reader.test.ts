@@ -5,6 +5,7 @@ import { createPublisherReader } from '../publisher-reader.js'
 import type { NameProvenance, PublisherNames } from '../publisher-reader.js'
 
 const OWNER = `0x${'ab'.repeat(20)}`
+const BASE58 = 'DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy'
 const BLOCK = 20_000_000
 const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
 const OTHER = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
@@ -79,10 +80,16 @@ describe('who publishes a site, as far as this build can tell', () => {
     expect(await reader(owned({ owner: null })).read('https://bisq.eth')).toMatchObject({ ok: false, reason: expect.stringContaining('no owner') })
   })
 
-  it('is no answer for an account this browser cannot compare as text, so nothing unreadable is recorded', async () => {
-    const result = await reader(owned({ owner: 'not an account!' })).read('https://bisq.eth')
-    expect(result).toMatchObject({ ok: false })
-    expect(result.ok).toBe(false)
+  it('takes a mixed-case base58 account as its resolver wrote it, since its case is part of it', async () => {
+    const { read } = reader(owned({ owner: BASE58 }), recorded(null), undefined, ['.sol'])
+    expect(await read('https://shop.sol')).toMatchObject({ ok: true, publisher: { kind: 'owner', owner: BASE58 } })
+  })
+
+  it('is no answer for an owner no record can hold, so nothing unreadable is recorded', async () => {
+    for (const owner of ['a'.repeat(91), '']) {
+      const result = await reader(owned({ owner })).read('https://bisq.eth')
+      expect(result, owner.length.toString()).toMatchObject({ ok: false, reason: expect.stringContaining('cannot be recorded') })
+    }
   })
 
   it('is no answer when a resolver failed', async () => {

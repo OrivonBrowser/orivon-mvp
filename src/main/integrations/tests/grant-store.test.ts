@@ -228,11 +228,11 @@ describe('the publisher and the stop a record carries', () => {
 
   it('drops a record whose publisher or stop is not what this build writes', () => {
     const base = stored(grantFor(monero))
-    expect(grantOf({ ...base, publisher: { kind: 'owner', owner: 'not an address' } })).toBeNull()
+    expect(grantOf({ ...base, publisher: { kind: 'owner', owner: 'a'.repeat(91) } })).toBeNull()
     expect(grantOf({ ...base, publisher: 'someone' })).toBeNull()
     expect(grantOf({ ...base, stopped: { reason: 'tired', at: 1 } })).toBeNull()
     expect(grantOf({ ...base, stopped: { reason: 'new-publisher' } })).toBeNull()
-    expect(grantOf({ ...base, stopped: { reason: 'new-publisher', at: 1, seen: { kind: 'owner', owner: 'not an owner!' } } })).toBeNull()
+    expect(grantOf({ ...base, stopped: { reason: 'new-publisher', at: 1, seen: { kind: 'owner', owner: '' } } })).toBeNull()
   })
 
   it('keeps the manifest version the declaration was read from, and reads a record without one, or with one it cannot print, as one with no version', () => {

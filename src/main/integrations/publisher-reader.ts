@@ -4,7 +4,7 @@
 // and both answers must be proven, else the read says so and is never taken for an answer. An address that is its own content (an `ipfs`, `bzz` or IPNS-key origin)
 // cannot change hands; a DNS name served under `ipns` is read for the IPNS key its DNSLink names, which DNS does not prove; every other address is not observable.
 import type { Publisher, PublisherRead } from '../../integrations/publisher.js'
-import { isPublisher } from '../../integrations/publisher.js'
+import { canonicalOwner, isPublisher, MAX_OWNER } from '../../integrations/publisher.js'
 import { parseContentPath } from '../../protocols/ipfs/names.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_IPNS_KEY } from '../../protocols/verifier-host/name-owner-protocol.js'
@@ -114,8 +114,9 @@ export function createPublisherReader (deps: PublisherReaderDeps): PublisherRead
       const records = await deps.names.records(origin, name, left(), signal)
       if (!records.provenance.proven) return { ok: false, reason: `the records of ${name} were not proven by ${records.provenance.by}` }
       const key = defaultKeyOf(records.ownerDefault)
-      const publisher: unknown = { kind: 'owner', owner: owner.owner.toLowerCase(), ...(key === undefined ? {} : { key }) }
-      if (!isPublisher(publisher)) return { ok: false, reason: `the owner of ${name} is not written as an account this browser can compare` }
+      // The router has already held the answer to the standard's shape (an owner of at most 90 characters); what is left is that the record this read makes is one the store takes back.
+      const publisher: unknown = { kind: 'owner', owner: canonicalOwner(owner.owner), ...(key === undefined ? {} : { key }) }
+      if (!isPublisher(publisher)) return { ok: false, reason: `the owner of ${name} cannot be recorded: an account is 1 to ${String(MAX_OWNER)} characters` }
       const blocks = [owner.provenance.block, records.provenance.block].filter((block): block is number => block !== undefined)
       return read(publisher, blocks.length === 0 ? undefined : Math.min(...blocks))
     } catch (error) {

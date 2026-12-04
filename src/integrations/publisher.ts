@@ -40,11 +40,22 @@ export const STOP_WORDS: Readonly<Record<StopReason, string>> = {
   'not-recorded': 'publisher not recorded'
 }
 
-/** An account as `NAMES_OWNER_0_1` answers it: the text its namespace writes an account as, in lower case, of at most 90 characters. */
-const OWNER = /^[a-z0-9]{1,90}$/
+/** The longest account `NAMES_OWNER_0_1` answers: the bound its `owner` field declares. A record is read back from disk, so the bound is kept here too; a unit holds the two together. */
+export const MAX_OWNER = 90
+const HEX_ACCOUNT = /^0x[0-9a-f]+$/i
 const IPNS_KEY = /^[A-Za-z0-9._-]{1,128}$/
 
-/** Whether `value` is a publisher as this module writes one: a lower-case account, a key of bounded text, or a kind with nothing more. */
+/**
+ * An account as a publisher records it, so that two reads of one name compare as text: a hexadecimal account (`0x` and hexadecimal digits, which carry no case) in
+ * lower case, any other account as its namespace wrote it, since a base58 account tells one letter's case from the other's.
+ */
+export function canonicalOwner (owner: string): string {
+  return HEX_ACCOUNT.test(owner) ? owner.toLowerCase() : owner
+}
+
+const isOwner = (value: unknown): value is string => typeof value === 'string' && value.length >= 1 && value.length <= MAX_OWNER && value === canonicalOwner(value)
+
+/** Whether `value` is a publisher as this module writes one: an account as `canonicalOwner` writes it, a key of bounded text, or a kind with nothing more. */
 export function isPublisher (value: unknown): value is Publisher {
   if (typeof value !== 'object' || value === null) return false
   const record = value as Record<string, unknown>
@@ -54,7 +65,7 @@ export function isPublisher (value: unknown): value is Publisher {
   if (record['kind'] !== 'owner') return false
   const { owner, key } = record
   if (keys.some((name) => name !== 'kind' && name !== 'owner' && name !== 'key')) return false
-  return typeof owner === 'string' && OWNER.test(owner) && (key === undefined || (typeof key === 'string' && IPNS_KEY.test(key)))
+  return isOwner(owner) && (key === undefined || (typeof key === 'string' && IPNS_KEY.test(key)))
 }
 
 /** The publisher a stored value stands for, or undefined when it is none: a record written when an account's publisher was kind `ens` reads as `owner`. */

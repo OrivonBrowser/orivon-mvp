@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { isPublisher, judgePublisher, publisherOf, publisherWords } from '../publisher.js'
+import { canonicalOwner, isPublisher, judgePublisher, MAX_OWNER, publisherOf, publisherWords } from '../publisher.js'
 import type { Publisher, PublisherRead } from '../publisher.js'
 
 const A = `0x${'a'.repeat(40)}`
 const B = `0x${'b'.repeat(40)}`
+const BASE58 = 'DRpbCBMxVnDK7maPM5tGv6MvB3v1sRMC86PZ8okm21hy'
 const proven = (publisher: Publisher): PublisherRead => ({ ok: true, publisher, block: 1 })
 const unread: PublisherRead = { ok: false, reason: 'the light client is still syncing' }
 
@@ -68,16 +70,28 @@ describe('what is accepted as a recorded publisher', () => {
     expect(isPublisher({ kind: 'dnslink', key: 'k51qzi5uqu5dj8' })).toBe(true)
   })
 
-  it('takes an account of any namespace as the text its resolver wrote it in, and no kind but owner', () => {
+  it('takes any account the standard allows, as the text its namespace wrote it in, and no kind but owner', () => {
     expect(isPublisher({ kind: 'owner', owner: 'abc123' })).toBe(true)
+    expect(isPublisher({ kind: 'owner', owner: BASE58 })).toBe(true)
+    expect(isPublisher({ kind: 'owner', owner: 'vitalik.eth' })).toBe(true)
     expect(isPublisher({ kind: 'owner', owner: 'a'.repeat(90) })).toBe(true)
-    expect(isPublisher({ kind: 'owner', owner: 'a'.repeat(91) })).toBe(false)
     expect(isPublisher({ kind: 'ens', owner: A })).toBe(false)
   })
 
-  it('refuses an owner that is not lower-case text without spaces or marks, a key that is not bounded text, an extra member and a kind it does not know', () => {
+  it('refuses an owner longer than the standard allows or empty, and a hexadecimal account that is not in lower case', () => {
+    expect(isPublisher({ kind: 'owner', owner: 'a'.repeat(91) })).toBe(false)
+    expect(isPublisher({ kind: 'owner', owner: BASE58.repeat(3) })).toBe(false)
+    expect(isPublisher({ kind: 'owner', owner: '' })).toBe(false)
+    expect(isPublisher({ kind: 'owner', owner: 7 })).toBe(false)
     expect(isPublisher({ kind: 'owner', owner: A.toUpperCase().replace('0X', '0x') })).toBe(false)
-    expect(isPublisher({ kind: 'owner', owner: 'vitalik.eth' })).toBe(false)
+  })
+
+  it('keeps the bound of an account the one the standard declares', () => {
+    const standard = JSON.parse(readFileSync(new URL('../../standards/official/names-owner-0-1.json', import.meta.url), 'utf8')) as { functions: { owner: { result: { fields: { owner: { of: { maxLength: number } } } } } } }
+    expect(MAX_OWNER).toBe(standard.functions.owner.result.fields.owner.of.maxLength)
+  })
+
+  it('refuses a key that is not bounded text, an extra member and a kind it does not know', () => {
     expect(isPublisher({ kind: 'owner', owner: A, key: 'a b' })).toBe(false)
     expect(isPublisher({ kind: 'owner', owner: A, key: 'k'.repeat(129) })).toBe(false)
     expect(isPublisher({ kind: 'owner', owner: A, extra: 1 })).toBe(false)
@@ -94,6 +108,15 @@ describe('what is accepted as a recorded publisher', () => {
     expect(publisherOf({ kind: 'ens', owner: A, key: 'k51qzi5uqu5dj' })).toEqual({ kind: 'owner', owner: A, key: 'k51qzi5uqu5dj' })
     expect(publisherOf({ kind: 'owner', owner: A })).toEqual({ kind: 'owner', owner: A })
     expect(publisherOf({ kind: 'fixed' })).toEqual({ kind: 'fixed' })
-    for (const given of [{ kind: 'ens', owner: 'not an address' }, { kind: 'ens', owner: A, extra: 1 }, { kind: 'ens' }, 'ens', null, undefined]) expect(publisherOf(given), JSON.stringify(given)).toBeUndefined()
+    for (const given of [{ kind: 'ens', owner: 'a'.repeat(91) }, { kind: 'ens', owner: A, extra: 1 }, { kind: 'ens' }, 'ens', null, undefined]) expect(publisherOf(given), JSON.stringify(given)).toBeUndefined()
+  })
+})
+
+describe('how an account is written in a record', () => {
+  it('lower-cases a hexadecimal account and keeps every other account as its namespace wrote it', () => {
+    expect(canonicalOwner(A.toUpperCase().replace('0X', '0x'))).toBe(A)
+    expect(canonicalOwner(`0X${'AB'.repeat(32)}`)).toBe(`0x${'ab'.repeat(32)}`)
+    expect(canonicalOwner(BASE58)).toBe(BASE58)
+    expect(canonicalOwner('Alice.Eth')).toBe('Alice.Eth')
   })
 })
