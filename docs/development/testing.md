@@ -445,8 +445,8 @@ own baseline), and [`e2e-theme-backing`](../../test/window/e2e-theme-backing.tes
 and the window hold at the moments a navigation starts.
 
 **A blank profile, unless a spec asks.** `launchElectron` sets `ORIVON_DEFAULT_PROFILE=off`, so a launch starts
-with no bookmarks and no extension, as most specs assume; the welcome screen (`ORIVON_INTRO`), telemetry and the
-Ethereum light client are off the same way. A spec that proves what a new profile starts with passes
+with no bookmarks and no extension (the packets' other integrations are added all the same), as most specs assume; the welcome screen (`ORIVON_INTRO`), telemetry and the
+Ethereum light client are off the same way. A spec that proves what a new profile starts with, or that needs an extension a packet carries (uBlock Origin), passes
 `env: { ORIVON_DEFAULT_PROFILE: 'on' }` ([`e2e-default-profile`](../../test/window/e2e-default-profile.test.ts)); it also relaunches the profile to prove nothing is added back, including to
 one that has history but no bookmarks or extensions; it needs the
 fetched and unpacked uBlock Origin (`node scripts/build/fetch-bundled-extensions.mjs`, which `npm install` runs).

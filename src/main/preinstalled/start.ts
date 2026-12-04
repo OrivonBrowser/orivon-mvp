@@ -25,6 +25,8 @@ export interface StartPreinstallsDeps {
   readonly turns: Turns
   readonly userData: string
   readonly privateSession: boolean
+  /** Whether the extensions a packet or a site carries are added too (`PreinstallDeps.withExtensions`): they follow the default profile's seeds, which `../default-profile/` reads. Absent, they are added. */
+  readonly withExtensions?: boolean
   /** The packets or the sites to add, from `listedSites`, in the order they are added. */
   readonly sites: readonly ListedSite[]
 }
@@ -40,6 +42,7 @@ export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly 
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
     privateSession: deps.privateSession,
+    ...(deps.withExtensions === undefined ? {} : { withExtensions: deps.withExtensions }),
     log: (message) => { console.warn(message) },
     runnerFor: (site, origin, files, notices) => {
       const fetch = filesFetch(origin, files)

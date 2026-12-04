@@ -101,6 +101,8 @@ beforeAll(async () => {
   start = async ({ holdsCopy }) => {
     const launched = await launchShell({
       sandbox: true,
+      // The packet that carries uBlock Origin adds it only while the default profile's switch is on, which these launches leave off.
+      env: { ORIVON_DEFAULT_PROFILE: 'on' },
       args: [`--host-resolver-rules=${mapping}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`, `--ignore-certificate-errors-spki-list=${tls.spki}`],
       seedProfile: async (userDataDir: string) => {
         if (holdsCopy) held = seedUnpackedUblockOrigin(userDataDir)

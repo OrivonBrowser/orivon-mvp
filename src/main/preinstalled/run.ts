@@ -3,6 +3,7 @@
 // integrations the profile already held, is not tried again, so what the person removed is never added back; one that was not added is tried at the next start, until it has had three tries.
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { InstallRunner } from '../integrations/install-runner.js'
+import { manifestOf } from '../shipped-bundle/listed-files.js'
 import type { ListedSite } from './listed.js'
 import { MAX_PREINSTALL_TRIES } from './record.js'
 import type { PreinstallOutcome, PreinstallRecord } from './record.js'
@@ -13,7 +14,8 @@ const AREA = 'integration'
 
 export interface PreinstallResult {
   readonly origin: string
-  readonly outcome: PreinstallOutcome
+  /** `skipped`: the site lists nothing but extensions and none are added now (`PreinstallDeps.withExtensions`); nothing was tried or written down. */
+  readonly outcome: PreinstallOutcome | 'skipped'
 }
 
 export interface PreinstallDeps {
@@ -21,6 +23,11 @@ export interface PreinstallDeps {
   readonly record: PreinstallRecord
   /** A private session adds nothing and writes nothing: its integrations are the profile's. */
   readonly privateSession: boolean
+  /**
+   * Whether the extensions a site carries are added: they follow the default profile's seeds. Off, a site's extensions are left out of what is added, and a site that lists
+   * nothing else is skipped before it is tried or written down, so a start with the seeds on adds it. Absent, they are added.
+   */
+  readonly withExtensions?: boolean
   /** The runner that adds `site` from `files`; `notices` collects what the runner says in a notice. */
   readonly runnerFor: (site: PreinstalledSite, origin: string, files: ReadonlyMap<string, Uint8Array>, notices: string[]) => InstallRunner
   readonly log?: (message: string) => void
@@ -38,27 +45,45 @@ function noteRefused (origin: string, code: string, words: string, tries?: numbe
   noteProblem({ area: AREA, code: `preinstall-refused:${code}`.slice(0, 64), summary: `A site this browser carries, ${site}, was not added when this profile started: ${words}`, detail: `${origin}${later}` })
 }
 
-async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string, tries: number): Promise<PreinstallOutcome> {
-  const { site, read } = listed
-  const carried = await read?.().catch((error: unknown) => {
-    deps.log?.(`[preinstalled] the files of ${origin} were not read: ${String(error)}`)
-    return undefined
-  })
-  if (carried === undefined) {
-    noteRefused(origin, 'no-files', 'this build carries none of its files.', tries)
-    return 'refused-no-files'
-  }
-  let files: ReadonlyMap<string, Uint8Array>
+/** A site's files read and checked against the list, or the code of the refusal and what to log with it. */
+type Loaded =
+  | { readonly files: ReadonlyMap<string, Uint8Array> }
+  | { readonly code: 'no-files' | 'other-files', readonly log?: string }
+
+async function load ({ site, read }: ListedSite, origin: string): Promise<Loaded> {
+  let carried: ReadonlyMap<string, Uint8Array> | undefined
   try {
-    files = await checkSnapshot(site, carried)
+    carried = await read?.()
   } catch (error) {
-    noteRefused(origin, 'other-files', 'its files are not the ones this build lists.', tries)
-    deps.log?.(`[preinstalled] ${String(error)}`)
-    return 'refused-other-files'
+    return { code: 'no-files', log: `[preinstalled] the files of ${origin} were not read: ${String(error)}` }
+  }
+  if (carried === undefined) return { code: 'no-files' }
+  try {
+    return { files: await checkSnapshot(site, carried) }
+  } catch (error) {
+    return { code: 'other-files', log: `[preinstalled] ${String(error)}` }
+  }
+}
+
+/** The ids of `site` to add from its checked `files`: all of them, or without the extensions its manifest declares when the extensions are not added. */
+function idsToAdd (deps: PreinstallDeps, site: PreinstalledSite, files: ReadonlyMap<string, Uint8Array>): readonly string[] {
+  if (deps.withExtensions !== false) return site.ids
+  const read = manifestOf(files)
+  const extensions = new Set(read.ok ? (read.manifest.integrations ?? []).filter((declaration) => declaration.type === 'extension').map((declaration) => declaration.id) : [])
+  return site.ids.filter((id) => !extensions.has(id))
+}
+
+async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string, tries: number, ahead?: Loaded): Promise<PreinstallOutcome> {
+  const { site } = listed
+  const loaded = ahead ?? await load(listed, origin)
+  if ('code' in loaded) {
+    if (loaded.log !== undefined) deps.log?.(loaded.log)
+    noteRefused(origin, loaded.code, loaded.code === 'no-files' ? 'this build carries none of its files.' : 'its files are not the ones this build lists.', tries)
+    return loaded.code === 'no-files' ? 'refused-no-files' : 'refused-other-files'
   }
   const notices: string[] = []
   try {
-    const result = await deps.runnerFor(site, origin, files, notices).install({ hintedUrl: `${origin}/`, ids: site.ids })
+    const result = await deps.runnerFor(site, origin, loaded.files, notices).install({ hintedUrl: `${origin}/`, ids: idsToAdd(deps, site, loaded.files) })
     for (const words of notices) noteRefused(origin, 'notice', words)
     if (result.outcome === 'installed') return 'installed'
     if (result.outcome === 'cancelled') {
@@ -101,11 +126,17 @@ export function createPreinstaller (deps: PreinstallDeps): Preinstaller {
           settleInterrupted(deps, origin)
           continue
         }
+        // With the extensions off, the files are read first: a site that lists nothing but extensions is neither tried nor written down, and what cannot be read is refused below as it is with them on.
+        const ahead = deps.withExtensions === false ? await load(listed, origin) : undefined
+        if (ahead !== undefined && 'files' in ahead && idsToAdd(deps, listed.site, ahead.files).length === 0) {
+          results.push({ origin, outcome: 'skipped' })
+          continue
+        }
         if (!deps.record.start(origin)) {
           noteProblem({ area: AREA, code: 'preinstall-not-recorded', summary: 'A site this browser carries was not added: the list of sites already tried could not be written.', detail: origin })
           continue
         }
-        const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin))
+        const outcome = await attempt(deps, listed, origin, deps.record.triesOf(origin), ahead)
         if (!deps.record.finish(origin, outcome)) deps.log?.(`[preinstalled] how ${origin} ended could not be written; it stays recorded as started`)
         results.push({ origin, outcome })
       }

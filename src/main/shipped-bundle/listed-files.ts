@@ -18,19 +18,25 @@ export type ListedFiles =
   /** Why the files are not a bundle, in words for the developer who made them. */
   | { readonly ok: false, readonly reason: string }
 
-/** What `files` (by canonical path) make of the site at `origin`: the files its manifest lists, and their bundle hash, or the first thing wrong. */
-export async function listedFiles (origin: string, files: ReadonlyMap<string, Uint8Array>): Promise<ListedFiles> {
-  const manifestBytes = files.get(MANIFEST_PATH)
-  if (manifestBytes === undefined) return { ok: false, reason: `the files hold no ${MANIFEST_PATH}` }
+/** The manifest `files` (by canonical path) hold, read and not yet checked against anything, or why it is none. */
+export function manifestOf (files: ReadonlyMap<string, Uint8Array>): { readonly ok: true, readonly manifest: Manifest, readonly bytes: Uint8Array } | { readonly ok: false, readonly reason: string } {
+  const bytes = files.get(MANIFEST_PATH)
+  if (bytes === undefined) return { ok: false, reason: `the files hold no ${MANIFEST_PATH}` }
   let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes)
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   } catch {
     return { ok: false, reason: 'the manifest is not UTF-8 text' }
   }
   const parsed = parseManifest(text)
-  if (!parsed.ok) return { ok: false, reason: `the manifest does not read: ${parsed.reason}` }
-  const listed = new Map<string, Uint8Array>([[MANIFEST_PATH, manifestBytes]])
+  return parsed.ok ? { ok: true, manifest: parsed.manifest, bytes } : { ok: false, reason: `the manifest does not read: ${parsed.reason}` }
+}
+
+/** What `files` (by canonical path) make of the site at `origin`: the files its manifest lists, and their bundle hash, or the first thing wrong. */
+export async function listedFiles (origin: string, files: ReadonlyMap<string, Uint8Array>): Promise<ListedFiles> {
+  const parsed = manifestOf(files)
+  if (!parsed.ok) return parsed
+  const listed = new Map<string, Uint8Array>([[MANIFEST_PATH, parsed.bytes]])
   for (const path of [parsed.manifest.entry, ...parsed.manifest.assets ?? []]) {
     const canonical = entryCanonicalPath(origin, path)
     const bytes = canonical === null ? undefined : files.get(canonical)

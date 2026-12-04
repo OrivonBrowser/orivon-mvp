@@ -1,7 +1,7 @@
 # `src/packages/extensions/`: the Default Extensions package
 
 **What it is.** The browser extensions that come with the browser, not core ([`../README.md`](../README.md) says what that means). `orivon.extensions` is a packet ([`../../main/preinstalled/README.md`](../../main/preinstalled/README.md)):
-the build turns it into the files of the site `https://extensions.orivon.eth`, and a new profile adds the extension that site carries (uBlock Origin) at its first start, with no question and pinned to the toolbar.
+the build turns it into the files of the site `https://extensions.orivon.eth`, and a new profile adds the extension that site carries (uBlock Origin) at its first start, with no question and pinned to the toolbar, unless the default profile's switch is off (`ORIVON_DEFAULT_PROFILE=off`: no extension is added, and the site is not tried).
 The extension is an `extension` declaration whose `hash` is the SHA-256 of the `.crx` ([`integration/declaration.ts`](integration/declaration.ts)), and the `.crx` is one of the packet's files. After the first start the
 copy is any carried extension's: it appears under the package on the shelf, is removed on the Extensions page like any other, and is added back by the package page's Add after the install question, naming the site as
 the carrier.

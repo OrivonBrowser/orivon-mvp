@@ -106,12 +106,12 @@ never run on gets the bookmarks (no `history.db` or `bookmarks.json` when it sta
 one is never undone and an existing profile, even one with no bookmarks, keeps what it has. `npm install`, `npm run dev` and
 `npm start` fetch uBlock Origin's release file into `resources/default-profile/extensions/` (git ignores it) when
 it is missing, and every build fetches it first: a build that cannot find the file fails and names `node scripts/build/fetch-bundled-extensions.mjs`, which retries.
-`ORIVON_DEFAULT_PROFILE=off` starts a profile with no bookmarks:
+`ORIVON_DEFAULT_PROFILE=off` starts a profile with no bookmarks and no extension a packet carries:
 
 | `ORIVON_DEFAULT_PROFILE` | Behaviour |
 |---|---|
-| `on` (or unset) | A new profile gets the bookmarks. What `npm run dev`, `npm start` and a package do |
-| `off` | No bookmarks; the packets the build lists are added all the same. `test/support/launch-electron.mjs` sets it for every smoke and e2e launch unless a test asks otherwise |
+| `on` (or unset) | A new profile gets the bookmarks and the extensions the packets carry. What `npm run dev`, `npm start` and a package do |
+| `off` | No bookmarks and none of the extensions the packets carry; the packets' other integrations are added all the same. `test/support/launch-electron.mjs` sets it for every smoke and e2e launch unless a test asks otherwise |
 
 To keep a dev profile across launches, name one: `npm run dev -- --user-data-dir=<dir>`. A
 named directory is never deleted. To test on your real profile, use `npm start`.

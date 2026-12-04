@@ -3,8 +3,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import type { Integration } from '../../../contracts/index.js'
 import type { InstallRunner, InstallRunResult } from '../../integrations/install-runner.js'
-import { createRig, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
+import { createRig, sha256, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
 import type { Rig } from '../../integrations/tests/install-rig.js'
 import { createPreinstallRecord } from '../record.js'
 import { createPreinstaller } from '../run.js'
@@ -146,6 +147,52 @@ describe('adding the sites a build lists', () => {
     await createPreinstaller({ ...withSites(base, [await listedFrom(rig(), ['trade'])]), record: refusing }).run()
     expect(requests).toEqual([])
     expect(problems.map((problem) => problem.code)).toEqual(['preinstall-not-recorded'])
+  })
+})
+
+describe('the extensions a site carries follow the default profile', () => {
+  const CRX = new Uint8Array([0x43, 0x72, 0x32, 0x34, 1, 2, 3, 4])
+  const blocker = { type: 'extension', id: 'blocker', name: 'Blocker', crx: 'blocker.crx', hash: sha256(CRX) } as Integration
+  const carrying = (...integrations: Integration[]): Rig => {
+    const made = createRig({ site: { integrations, files: { 'blocker.crx': CRX, 'trade.json': tradeFile() } } })
+    rigs.push(made)
+    return made
+  }
+
+  it.each([[undefined], [true]])('adds the whole list when the extensions are on (%s), which is how a start with no word on it runs', async (withExtensions) => {
+    const { base, requests } = setup()
+    const listed = await listedFrom(carrying(blocker, standardDeclaration()), ['blocker', 'trade'])
+    await createPreinstaller({ ...withSites(base, [listed]), ...(withExtensions === undefined ? {} : { withExtensions }) }).run()
+    expect(requests).toEqual([{ hintedUrl: `${ORIGIN}/`, ids: ['blocker', 'trade'] }])
+  })
+
+  it('leaves the extension out of what it asks the install for when they are off, and adds the rest', async () => {
+    const { base, requests, record } = setup()
+    const listed = await listedFrom(carrying(blocker, standardDeclaration()), ['blocker', 'trade'])
+    expect(await createPreinstaller({ ...withSites(base, [listed]), withExtensions: false }).run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(requests).toEqual([{ hintedUrl: `${ORIGIN}/`, ids: ['trade'] }])
+    expect(record.outcomeOf(ORIGIN)).toBe('installed')
+  })
+
+  it('skips a site that lists nothing but extensions when they are off: nothing is tried or written down, and a later start with them on adds it', async () => {
+    const { base, requests, record, problems } = setup()
+    const listed = await listedFrom(carrying(blocker), ['blocker'])
+    expect(await createPreinstaller({ ...withSites(base, [listed]), withExtensions: false }).run()).toEqual([{ origin: ORIGIN, outcome: 'skipped' }])
+    expect(requests).toEqual([])
+    expect(problems).toEqual([])
+    expect(record.outcomeOf(ORIGIN)).toBeUndefined()
+    expect(record.triesOf(ORIGIN)).toBe(0)
+    expect(await createPreinstaller({ ...withSites(base, [listed]), withExtensions: true }).run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(requests).toEqual([{ hintedUrl: `${ORIGIN}/`, ids: ['blocker'] }])
+  })
+
+  it('still refuses a site whose files cannot be read, as it does with the extensions on, and writes the refusal down', async () => {
+    const { base, requests, record, problems } = setup()
+    const listed = { ...(await listedFrom(carrying(blocker), ['blocker'])), read: undefined }
+    expect(await createPreinstaller({ ...withSites(base, [listed]), withExtensions: false }).run()).toEqual([{ origin: ORIGIN, outcome: 'refused-no-files' }])
+    expect(requests).toEqual([])
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:no-files'])
+    expect(record.outcomeOf(ORIGIN)).toBe('refused-no-files')
   })
 })
 

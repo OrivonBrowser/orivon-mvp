@@ -10,6 +10,7 @@ import { isDevEthName } from '../dev/eth-resolver.js'
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import { markStartup } from '../startup/startup-marks-runner.js'
 import { askCaller } from '../consent/ask-caller.js'
+import { defaultProfileOn } from '../default-profile/default-profile.js'
 import { addedLibraries } from '../integration-host/installed-host-spec.js'
 import { createNodeHosting } from '../integration-host/node-hosting.js'
 import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
@@ -158,7 +159,7 @@ export const integrationInstallSubsystem: Subsystem = {
     seedShippedGrants(SHIPPED_INTEGRATIONS, { integrations, use: broker.use, standards: { view: standards.view, providers: standards.providers }, now: () => Date.now(), log: (message) => { console.warn(message) } })
     // The packages the build carries are added through the install every added integration takes, and waited for: the shell's first window is drawn once their rows are in the registry.
     // One that is not added is noted and tried again at the next start; the start goes on without it.
-    const preinstall = async (sites: typeof listed.packets): ReturnType<typeof startPreinstalls> => await startPreinstalls({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, sites })
+    const preinstall = async (sites: typeof listed.packets): ReturnType<typeof startPreinstalls> => await startPreinstalls({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, withExtensions: defaultProfileOn(process.env), sites })
     markStartup('packetsStart')
     await preinstall(listed.packets).catch((error: unknown) => { console.error('[preinstalled] the packages this browser carries were not added:', error) })
     markStartup('packetsAdded')

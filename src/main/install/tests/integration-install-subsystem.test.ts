@@ -107,6 +107,24 @@ describe('the integration install subsystem', () => {
     await vi.waitFor(() => { expect(events).toContain('vendored: done') })
   })
 
+  it.each([[undefined, true], ['on', true], ['off', false]])('tells the pre-install whether the extensions are added from the default profile\'s switch (%s)', async (value, expected) => {
+    const { ctx } = started(false)
+    const { startPreinstalls } = await import('../../preinstalled/start.js')
+    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [{ site: { folder: 'vendored' } }] }
+    const before = process.env['ORIVON_DEFAULT_PROFILE']
+    if (value === undefined) delete process.env['ORIVON_DEFAULT_PROFILE']
+    else process.env['ORIVON_DEFAULT_PROFILE'] = value
+    try {
+      await integrationInstallSubsystem.afterReady?.(ctx)
+      await vi.waitFor(() => { expect(vi.mocked(startPreinstalls).mock.calls.length).toBeGreaterThanOrEqual(2) })
+      const asked = vi.mocked(startPreinstalls).mock.calls.slice(-2).map(([deps]) => deps.withExtensions)
+      expect(asked).toEqual([expected, expected])
+    } finally {
+      if (before === undefined) delete process.env['ORIVON_DEFAULT_PROFILE']
+      else process.env['ORIVON_DEFAULT_PROFILE'] = before
+    }
+  })
+
   it('goes on when the packages could not be added, and holds the names of the packages only for the origins the build lists them with', async () => {
     const { ctx } = started(false)
     const { startPreinstalls } = await import('../../preinstalled/start.js')

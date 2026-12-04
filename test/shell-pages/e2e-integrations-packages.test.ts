@@ -70,7 +70,8 @@ it('opens every package as a grid of the shelf\'s cards from "See all packages",
 }, QA_TEST_TIMEOUT_MS)
 
 it('groups what the browser ships by the job it does: the search engines, the Bitcoin, Chainlink and Gnosis nodes, the extensions and the parts of Orivon\'s own are one package each, and the Default Extensions package, a packet like any package, draws no GUI of its own', async () => {
-  const { app, chrome } = await launchShell()
+  // The Default Extensions package holds a row only once the extension it carries is added, which the default profile's switch (off in a launch) allows.
+  const { app, chrome } = await launchShell({ env: { ORIVON_DEFAULT_PROFILE: 'on' } })
   try {
     const page = await openIntegrations(app, chrome, '/packages')
     await card(page, 'orivon.ipfs').waitFor()

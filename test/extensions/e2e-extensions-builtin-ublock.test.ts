@@ -2,6 +2,7 @@
 // installed, on and pinned, added with no question and recorded as carried by that site and the file its declaration pins. A profile that held the copy an earlier start loaded from the build's unpacked folder has
 // that copy taken over, with its extension id, its time of install and its choice to be off, and gets no second one. It is removed on the Extensions page like any extension, the next starts do not bring it back, and the
 // package's page offers Add for it, which asks the extension install question naming the site: Cancel adds nothing, and Add installs it again, pinned.
+// Every launch here has the default profile's switch on (`ORIVON_DEFAULT_PROFILE`), which the suite's launches leave off: with it off a start adds no extension a packet carries, and writes nothing about the packet.
 // An extension a profile held before the registry of integrations existed has the one row any extension has, uBlock Origin's included.
 //
 // Needs the fetched package (`node scripts/build/fetch-bundled-extensions.mjs`) and fails, never skips, without it.
@@ -13,6 +14,8 @@ import { join } from 'node:path'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
+import { INTEGRATIONS_DIR } from '../../src/main/integrations/stored-file.js'
+import { PREINSTALLED_FILE } from '../../src/main/preinstalled/record.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { BUNDLED_UBLOCK_ORIGIN, seedFixture, seedPackedExtension, seedUnpackedUblockOrigin } from '../support/extensions-fixtures.js'
 import type { InstalledExtension } from '../../src/main/extensions/registry.js'
@@ -34,10 +37,11 @@ interface Row { readonly id: string, readonly type: string, readonly state: stri
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-async function launched (options: { reuseProfile?: string, seed?: (dir: string) => void } = {}): Promise<ElectronApplication> {
+async function launched (options: { reuseProfile?: string, seed?: (dir: string) => void, defaultProfile?: 'on' | 'off' } = {}): Promise<ElectronApplication> {
   const app = await launchElectron({
     appPath: '.',
     args: [HERMETIC_RESOLVER],
+    env: { ORIVON_DEFAULT_PROFILE: options.defaultProfile ?? 'on' },
     sandbox: true,
     ...(options.reuseProfile === undefined ? {} : { reuseProfile: options.reuseProfile }),
     ...(options.seed === undefined ? {} : { seedProfile: async (dir: string) => { options.seed?.(dir) } })
@@ -173,6 +177,31 @@ it('is carried by the Default Extensions package\'s site: removable, not brought
     expect(await noNativeDialogs(last)).toEqual([])
   } finally {
     await closeElectron(last)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('adds no extension to a profile started with the default profile off and writes nothing about the packet that carries it: a later start with it on adds the extension', async () => {
+  const recordOf = (dir: string): string => { try { return readFileSync(join(dir, INTEGRATIONS_DIR, PREINSTALLED_FILE), 'utf8') } catch { return '' } }
+  const off = await launched({ defaultProfile: 'off' })
+  const dir = profileDirOf(off) as string
+  try {
+    // The packets are added before the first window is drawn, so what is missing now is not on its way.
+    expect(installedIds(dir)).toEqual([])
+    expect(await rowsOf(off)).toEqual([])
+    expect(await loadedIds(off)).not.toContain(UBLOCK_ORIGIN_ID)
+    expect(await cardCount(off)).toBe(0)
+    expect(recordOf(dir)).not.toContain('extensions.orivon.eth')
+  } finally {
+    await closeElectron(off, { keepProfile: true })
+  }
+
+  const on = await launched({ reuseProfile: dir })
+  try {
+    expect(await waitFor(() => installedIds(dir).includes(UBLOCK_ORIGIN_ID))).toBe(true)
+    expect(readRegistry(dir).find((entry) => entry.id === UBLOCK_ORIGIN_ID)).toMatchObject({ enabled: true, source: CARRIED })
+    expect(recordOf(dir)).toContain('extensions.orivon.eth')
+  } finally {
+    await closeElectron(on)
   }
 }, TEST_TIMEOUT_MS)
 

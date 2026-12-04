@@ -36,8 +36,8 @@ const rig = (...args: Parameters<typeof createRig>): Rig => { const made = creat
 const served = { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } }
 const principal = integrationPrincipal(ORIGIN, 'trade') ?? ''
 
-async function preinstall (made: Rig, listed: Awaited<ReturnType<typeof listedFrom>>, privateSession = false, siteExtensions?: SiteExtensions) {
-  return await startPreinstalls({ install: siteExtensions === undefined ? made.deps : { ...made.deps, siteExtensions }, turns: createTurns(), userData: made.userData, privateSession, sites: [listed] })
+async function preinstall (made: Rig, listed: Awaited<ReturnType<typeof listedFrom>>, privateSession = false, siteExtensions?: SiteExtensions, withExtensions?: boolean) {
+  return await startPreinstalls({ install: siteExtensions === undefined ? made.deps : { ...made.deps, siteExtensions }, turns: createTurns(), userData: made.userData, privateSession, sites: [listed], ...(withExtensions === undefined ? {} : { withExtensions }) })
 }
 
 describe('a site added from the build\'s snapshot', () => {
@@ -205,6 +205,31 @@ describe('an extension a packet carries', () => {
     expect(holds?.('orivon.fixture', ORIGIN)).toBe(true)
     expect(holds?.('orivon.fixture', 'https://elsewhere.example.com')).toBe(false)
     expect(holds?.('orivon.other', ORIGIN)).toBe(false)
+  })
+
+  it('is not handed to the extension subsystem when the default profile\'s extensions are off, and the start adds nothing and writes nothing', async () => {
+    const listed = await listedFrom(rig({ site: packet, paired: PAIRED }), ['blocker'])
+    const made = rig({ paired: PAIRED })
+    const installs: CarriedFile[] = []
+    expect(await preinstall(made, listed, false, fakeExtensions(installs), false)).toEqual([{ origin: ORIGIN, outcome: 'skipped' }])
+    expect(installs).toEqual([])
+    expect(made.asked).toEqual([])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])
+    expect(made.packageNames.of(ORIGIN)).toBeUndefined()
+    // A later start of the same profile with them on adds it: the off start left no record.
+    expect(await preinstall(made, listed, false, fakeExtensions(installs), true)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(installs).toHaveLength(1)
+  })
+
+  it('adds the integrations of a packet that carries an extension beside them when the extensions are off, and only the extension is left out', async () => {
+    const both = { integrations: [blocker, standardDeclaration()], files: { 'blocker.crx': CRX, 'trade.json': tradeFile() }, manifest: { id: 'orivon.fixture', name: 'Fixture' } }
+    const listed = await listedFrom(rig({ site: both, paired: PAIRED }), ['blocker', 'trade'])
+    const made = rig({ paired: PAIRED })
+    const installs: CarriedFile[] = []
+    expect(await preinstall(made, listed, false, fakeExtensions(installs), false)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(installs).toEqual([])
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => entry.id)).toEqual([`${ORIGIN}#trade`])
+    expect(made.packageNames.of(ORIGIN)).toMatchObject({ name: 'orivon.fixture' })
   })
 
   it('is added by no other install: a person\'s add of the same files carries no such mark', async () => {

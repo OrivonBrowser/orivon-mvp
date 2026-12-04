@@ -29,9 +29,12 @@ bookmarked anything or never installed an extension is not new, and a damaged re
 file. A person who empties the bar is never given it back by a start. The browser extensions a new profile starts with are not
 seeded here: they are carried by a package the build pre-installs (`../preinstalled/`, `../../packages/extensions/`), which a first start adds as it adds any site's integrations.
 
-**`ORIVON_DEFAULT_PROFILE=off` skips both seeds.** The end-to-end suite sets it so a spec starts from a
-blank profile; `npm run dev` leaves it on. The setting defaults (Web3 Score provider, Extensions button) are
-not behind the switch: they are schema defaults, not seeds.
+**`ORIVON_DEFAULT_PROFILE=off` skips the bar and the extensions.** The end-to-end suite sets it so a spec starts from a
+blank profile; `npm run dev` leaves it on. Off, the bookmark store is handed no seed and the first start of the profile adds no extension that a package the build pre-installs carries: the install
+subsystem reads `defaultProfileOn` and tells the pre-install (`../preinstalled/run.ts`, `withExtensions`), which leaves out each integration whose manifest
+declaration is an extension and adds the rest of the package as it does with the switch on. A package that lists nothing else is not tried and nothing is written down about it, so a start with the switch on
+adds it. Unlike the bar, which only a profile Orivon has never run on gets, the extensions follow the switch alone: a profile that holds the copy an earlier start loaded unpacked has it taken over by the first start with
+the switch on, and one whose person removed an extension is not given it back. The setting defaults (Web3 Score provider, Extensions button) are not behind the switch: they are schema defaults, not seeds.
 
 **A missing extension file fails the build, and is fetched first.** [`scripts/build/fetch-bundled-extensions.mjs`](../../../scripts/build/fetch-bundled-extensions.mjs) fetches
 each pinned `.crx` into this folder (the package that carries it reads it as a file of its site) and unpacks it beside it; the build scripts run it before they build. The unpacked folder is read
