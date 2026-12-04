@@ -1,4 +1,4 @@
-// Independently recomputes every row of src/wallet/btc/btc-vectors.json with node:crypto and BigInt only.
+// Independently recomputes every row of src/standards/coins/btc-0-1.vectors.json with node:crypto and BigInt only.
 //
 // A VERIFIER, NOT A GENERATOR: nothing here writes the table, whose values were copied from the BIPs each row
 // names. The wallet's Bitcoin code (noble, scure) is checked against the same rows by its own tests; agreement of
@@ -10,7 +10,7 @@
 import { createECDH, createHash, createHmac, pbkdf2Sync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-const TABLE = new URL('../../../src/wallet/btc/btc-vectors.json', import.meta.url)
+const TABLE = new URL('../../../src/standards/coins/btc-0-1.vectors.json', import.meta.url)
 
 /** Rows the table must keep. Raise when rows are added; never lower. */
 export const FLOORS = { addresses: 6, codecValid: 8, codecInvalid: 23, sighash: 1, taproot: 7, hashes: 3, simple: 5, invalid: 8 }

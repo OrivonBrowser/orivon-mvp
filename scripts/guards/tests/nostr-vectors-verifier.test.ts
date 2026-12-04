@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { REQUIRED_MODULES } from '../vectors.mjs'
 import { FLOORS, MINIMUM, verify } from '../vectors/nostr-vectors.mjs'
-import table from '../../../src/wallet/nostr/nostr-vectors.json'
+import table from '../../../src/standards/coins/nostr-0-1.vectors.json'
 
 type Table = typeof table
 const nip44 = readFileSync(new URL('../../../src/wallet/nostr/nip44.vectors.json', import.meta.url))

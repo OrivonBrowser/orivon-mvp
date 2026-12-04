@@ -1,0 +1,69 @@
+// The format of a coin file (orivon-coin/1): what Orivon holds of one crypto code besides the code's own standard module, the payload types
+// a Crypto of the code may ask an Account to sign and the keys it will ask for. One file per code; the wallet reads them for every Crypto of
+// the code, so a Crypto can neither word a request another code covers nor ask for a key outside its coin's subtree. A digest type is in no
+// file: an Account signs the 32 bytes of one without reading them, so a Crypto that could ask for one could have the person sign anything.
+
+import { parseStandardCode } from '../../broker/policy/standard-code.js'
+
+export const COIN_FORMAT = 'orivon-coin/1'
+
+/** The keys a Crypto of the coin asks an Account for; `CryptoRequires` of the wallet has the same fields. */
+export interface CoinRequires {
+  readonly scheme: string
+  readonly capabilities: readonly string[]
+  /** The coin's own subtrees, as path templates (`m/44'/60'/{*}`). */
+  readonly keyList: readonly string[]
+  /** Subtrees the coin holds back though it asks for no key in them. */
+  readonly reserved?: readonly string[]
+}
+
+export interface CoinFile {
+  readonly format: typeof COIN_FORMAT
+  readonly code: string
+  readonly payloadTypes: readonly string[]
+  readonly requires: CoinRequires
+}
+
+const WORD = /^[a-z][a-z0-9-]{0,63}$/
+const TEMPLATE = /^m(?:\/[0-9]+'?)*\/\{\*\}$/
+const DIGEST = /^digest-/
+
+const isList = (value: unknown): value is readonly unknown[] => Array.isArray(value)
+const isText = (value: unknown, pattern: RegExp): value is string => typeof value === 'string' && pattern.test(value)
+
+function listOf (value: unknown, pattern: RegExp, name: string, errors: string[], min = 1): readonly string[] {
+  if (!isList(value) || value.length < min || value.length > 16 || !value.every((each) => isText(each, pattern)) || new Set(value).size !== value.length) {
+    errors.push(`${name} is not a list of ${min === 0 ? 'zero or more' : 'one or more'} distinct entries of the right form`)
+    return []
+  }
+  return value as readonly string[]
+}
+
+/** The file as a `CoinFile`, or every rule it breaks. */
+export function validateCoin (input: unknown): { readonly ok: true, readonly file: CoinFile } | { readonly ok: false, readonly errors: readonly string[] } {
+  const errors: string[] = []
+  const file = typeof input === 'object' && input !== null && !Array.isArray(input) ? input as Record<string, unknown> : undefined
+  if (file === undefined) return { ok: false, errors: ['the file is not an object'] }
+  for (const key of Object.keys(file)) if (!['format', 'code', 'payloadTypes', 'requires'].includes(key)) errors.push(`${key} is not a field of a coin file`)
+  if (file['format'] !== COIN_FORMAT) errors.push(`format is not ${COIN_FORMAT}`)
+  const code = file['code']
+  const parsed = typeof code === 'string' ? parseStandardCode(code) : null
+  if (typeof code !== 'string' || parsed === null || parsed.definer !== undefined) errors.push('code is not a code of Orivon\'s own')
+  const payloadTypes = listOf(file['payloadTypes'], WORD, 'payloadTypes', errors)
+  if (payloadTypes.some((type) => DIGEST.test(type))) errors.push('payloadTypes names a digest type, which no coin may')
+  const requires = typeof file['requires'] === 'object' && file['requires'] !== null && !Array.isArray(file['requires']) ? file['requires'] as Record<string, unknown> : undefined
+  if (requires === undefined) {
+    errors.push('requires is not an object')
+    return { ok: false, errors }
+  }
+  for (const key of Object.keys(requires)) if (!['scheme', 'capabilities', 'keyList', 'reserved'].includes(key)) errors.push(`requires.${key} is not a field`)
+  if (!isText(requires['scheme'], WORD)) errors.push('requires.scheme is not a word')
+  const capabilities = listOf(requires['capabilities'], WORD, 'requires.capabilities', errors)
+  const keyList = listOf(requires['keyList'], TEMPLATE, 'requires.keyList', errors)
+  const reserved = requires['reserved'] === undefined ? undefined : listOf(requires['reserved'], TEMPLATE, 'requires.reserved', errors, 0)
+  if (errors.length > 0) return { ok: false, errors }
+  return {
+    ok: true,
+    file: { format: COIN_FORMAT, code: code as string, payloadTypes, requires: { scheme: requires['scheme'] as string, capabilities, keyList, ...(reserved === undefined || reserved.length === 0 ? {} : { reserved }) } }
+  }
+}

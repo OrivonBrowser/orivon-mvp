@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { REQUIRED_MODULES } from '../vectors.mjs'
 import { MINIMUM, verify } from '../vectors/eth-vectors.mjs'
 import ethModule from '../../../src/standards/official/eth-0-1.json'
-import table from '../../../src/wallet/eth/eth-vectors.json'
+import table from '../../../src/standards/coins/eth-0-1.vectors.json'
 
 type Table = Record<string, Array<Record<string, unknown>>>
 type Module = { behaviour: { vectors: Array<{ fn: string, expect: { kind: string, value?: unknown } }> } }

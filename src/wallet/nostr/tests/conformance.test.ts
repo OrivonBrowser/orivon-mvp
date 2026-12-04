@@ -7,7 +7,7 @@ import type { CryptoProvider } from '../../crypto.js'
 import { computeEventId } from '../nip01.js'
 import { CONFORMANCE_ACCOUNT_ID, createConformanceAccount, NOSTR_CONFORMANCE, nostrConformanceInvoke } from '../conformance.js'
 import { createNostrCrypto } from '../nostr-crypto.js'
-import table from '../nostr-vectors.json'
+import table from '../../../standards/coins/nostr-0-1.vectors.json'
 
 const module = OFFICIAL_MODULES.find((entry) => entry.code === 'NOSTR_0_1')
 if (module === undefined) throw new Error('NOSTR_0_1 is not an official module')

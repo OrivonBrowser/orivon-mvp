@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
-import vectors from '../../nostr/nostr-vectors.json'
+import vectors from '../../../standards/coins/nostr-0-1.vectors.json'
 import { encodeNostrEvent, MAX_CONTENT_CHARS, MAX_EVENT_PAYLOAD_BYTES, MAX_TAG_ITEMS, MAX_TAGS, nostrEventDigest, parseNostrEvent, readNostrEvent } from '../nostr.js'
 import { isPayloadType } from '../index.js'
 
