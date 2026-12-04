@@ -140,7 +140,7 @@ describe('the IPFS rows', () => {
     if (control.type !== 'action') return
     expect(control.label).toBe('Change in Integrations')
     expect(control.wrap).toBe(true)
-    expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server")
+    expect(control.shows?.(withSource('node'))).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server")
     const state = withSource('node')
     const showSection = vi.spyOn(state, 'showSection').mockReturnValue()
     await control.run(state)
@@ -149,7 +149,7 @@ describe('the IPFS rows', () => {
 
   it('leaves out of the line a source that is Off, and says which ones ask first', () => {
     const state = withOrder(setMode(setMode(DEFAULT_LOAD_ORDER, 'owner', 'off'), 'https', 'ask'))
-    expect(loadOrderSummary(state.web3.loadOrder)).toBe("Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server (asks first)")
+    expect(loadOrderSummary(state.web3.loadOrder)).toBe("Orivon's IPFS node, then Orivon's Swarm node, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server (asks first)")
   })
 
   it('sits just before the lookup switch', () => {
