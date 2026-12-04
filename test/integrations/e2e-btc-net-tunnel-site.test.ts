@@ -1,4 +1,4 @@
-// A website that has a tunnel of its own, asking BTC_NET_0_1 while the browser's nodes stay direct (the person left "Use tunnel to run network nodes" off and the
+// A website that has a tunnel of its own (a site on a name, in a tab that carries a tunnel choice), asking BTC_NET_0_1 while the browser's nodes stay direct (the person left "Use tunnel to run network nodes" off and the
 // browser as a whole is on no tunnel). The Bitcoin node the browser ships runs as a hidden page of its own origin, so its requests leave by the route of that origin
 // and a hosted integration answers a site on a tunnel only while its own origin is on that same tunnel (`checkFor` in `src/main/standards/hosted-providers.ts`): the
 // control, a site in an ordinary tab, is answered, and the site in a tab that carries a tunnel choice is told the node is `unavailable` and the explorer is never asked.
@@ -13,10 +13,11 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { TIP_HEIGHT, startEsploraNames } from '../support/esplora-fixture.js'
 import type { EsploraNames } from '../support/esplora-fixture.js'
-import { launchShell } from '../support/qa-helpers.js'
+import { launchShell, visit } from '../support/qa-helpers.js'
 import { activeTabInfo, waitFor } from '../support/smoke-helpers.mjs'
-import { openSite, runCode } from './code-support.js'
+import { grantCode, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
+import { NAMED_HOST_RULES, registerBareSite, startAppServer, underName } from './use-support.js'
 
 const READONLY = 'BTC_NET_0_1_READONLY'
 
@@ -25,11 +26,19 @@ let chrome: Page
 let names: EsploraNames
 let socks: Socks5Fixture
 const servers: AppServer[] = []
+let ordinary: AppServer
+let tunnelled: AppServer
 
 beforeAll(async () => {
   names = await startEsploraNames()
-  socks = await startSocks5Fixture({ preferAuth: true })
+  // Two sites under the name the browser maps to this computer, so each is a website that can go through a tunnel; the SOCKS5 fixture answers for both.
+  ordinary = underName(await startAppServer())
+  tunnelled = underName(await startAppServer())
+  servers.push(ordinary, tunnelled)
+  const reached = (site: AppServer): Record<string, { host: string, port: number }> => ({ [new URL(site.origin).host]: { host: '127.0.0.1', port: Number(new URL(site.origin).port) } })
+  socks = await startSocks5Fixture({ preferAuth: true, names: { ...reached(ordinary), ...reached(tunnelled) } })
   const launched = await launchShell({
+    args: [NAMED_HOST_RULES],
     env: names.env,
     seedProfile: async (userDataDir: string) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } })) }
   })
@@ -54,18 +63,23 @@ async function tunnelledTab (): Promise<void> {
   expect(await waitFor(async () => (await activeTabInfo(chrome)).activeId === id)).toBe(true)
 }
 
+/** The site registered as a Web3site that holds the read profile, and opened in the tab in front. */
+async function open (site: AppServer, id: string): Promise<Page> {
+  await registerBareSite(app, site.origin, id)
+  expect(await grantCode(app, site.origin, READONLY, ['read'])).toEqual(['read'])
+  return await visit(app, chrome, `${site.origin}/`)
+}
+
 it('[app:btc-net-0-1-reads-utxos-after-the-grant] a site in an ordinary tab is answered by the node, and one in a tab with a tunnel choice is told it is unavailable while the nodes stay direct', async () => {
-  const ordinary = await openSite(app, chrome, 'btc-tunnel-control', [{ code: READONLY, groups: ['read'] }])
-  servers.push(ordinary.site)
-  const control = await runCode(ordinary.site, ordinary.view, READONLY, [{ fn: 'getBlockHeight' }])
+  const controlView = await open(ordinary, 'btc-tunnel-control')
+  const control = await runCode(ordinary, controlView, READONLY, [{ fn: 'getBlockHeight' }])
   expect(control.steps).toEqual([{ ok: true, value: TIP_HEIGHT }])
   const asked = names.first.requests.length
   expect(asked).toBeGreaterThan(0)
 
   await tunnelledTab()
-  const tunnelled = await openSite(app, chrome, 'btc-tunnel-site', [{ code: READONLY, groups: ['read'] }])
-  servers.push(tunnelled.site)
-  const run = await runCode(tunnelled.site, tunnelled.view, READONLY, [{ fn: 'getBlockHeight' }])
+  const tunnelledView = await open(tunnelled, 'btc-tunnel-site')
+  const run = await runCode(tunnelled, tunnelledView, READONLY, [{ fn: 'getBlockHeight' }])
   // Q-N6: a hosted node answers a site on a tunnel only while its own origin is on that tunnel, so with the nodes direct this reads `unavailable`.
   expect(run.steps).toEqual([{ ok: false, code: 'unavailable' }])
   expect(names.first.requests.length, 'the explorer was not asked for the site on the tunnel').toBe(asked)
