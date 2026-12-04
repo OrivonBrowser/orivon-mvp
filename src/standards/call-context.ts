@@ -51,8 +51,8 @@ export interface CallingPage {
  */
 export type CallLane = 'page'
 
-/** The tunnels a website can have, as the route state names them. */
-export type CallTunnel = 'nym' | 'socks5' | 'integration'
+/** The tunnel a website's profile is on, by the name the route state gives it: the router reads only whether a call has one. */
+export type CallTunnel = string
 
 export interface CallContext {
   readonly caller: Principal
