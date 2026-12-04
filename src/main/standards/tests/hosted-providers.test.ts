@@ -143,12 +143,16 @@ describe('the channel of a host', () => {
     expect(hostedChannelsOf(standards)).toBe(hosted.hub)
   })
 
-  it('tells the integration\'s lifetime what its document lacks of a declared code, and takes the note back once a document provides it', () => {
+  it('tells the integration\'s lifetime what its document lacks of a group it gave in part, and takes the note back once a document provides the code whole', () => {
     const { doc, observers, lacks } = setup()
     observers[0]?.(PRINCIPAL, doc.adapter)
     doc.deliver({ type: 'lacks', code: READ, missing: ['getProof'] })
     doc.deliver({ type: 'ready', provides: [READ] })
-    expect(lacks).toEqual([{ principal: PRINCIPAL, code: READ, missing: ['getProof'] }, { principal: PRINCIPAL, code: READ, missing: [] }])
+    expect(lacks).toEqual([{ principal: PRINCIPAL, code: READ, missing: ['getProof'] }])
+    const again = setup()
+    again.observers[0]?.(PRINCIPAL, again.doc.adapter)
+    again.doc.deliver({ type: 'ready', provides: [READ] })
+    expect(again.lacks).toEqual([{ principal: PRINCIPAL, code: READ, missing: [] }])
   })
 
   it('is closed when the host exits, so a call to it ends', async () => {
@@ -463,5 +467,51 @@ describe('the channel of an AI agent\'s host', () => {
     expect(answersOf(doc.sent)).toEqual([{ type: 'answer', id: 1, ok: false, code: 'denied' }])
     expect(cards).toEqual([])
     expect(log.some((line) => line.includes('not an AI agent'))).toBe(true)
+  })
+})
+
+describe('a document that leaves a whole group out of a code it provides', () => {
+  const WIDE = integrationPrincipal(ORIGIN, 'wide') ?? ''
+  const ETH = 'ETH_NET_0_1'
+  const never = new AbortController().signal
+
+  /** A node declared for both groups of the code, its host ready, and its page said what it lacks. */
+  function readyNode (lacking: readonly string[]) {
+    const made = setup({ ownerOfPort: WIDE })
+    expect(made.service.install(installed(nodeDeclaration('wide', [ETH]), ETH)).ok).toBe(true)
+    const provider = made.hosted.providerFor(made.row('wide') ?? (() => { throw new Error('no row') })())
+    if (provider === undefined) throw new Error('no provider')
+    made.standards.providers.add(provider)
+    made.observers[0]?.(WIDE, made.doc.adapter)
+    if (lacking.length > 0) made.doc.deliver({ type: 'lacks', code: ETH, missing: lacking })
+    made.doc.deliver({ type: 'ready', provides: [ETH] })
+    return made
+  }
+
+  /** The walk over that provider and a second one that answers anything. */
+  async function walkOf (lacking: readonly string[], fn: string, args: readonly unknown[]) {
+    const made = readyNode(lacking)
+    const next: string[] = []
+    made.standards.providers.add({ id: 'next', name: 'next', where: 'here', codes: [ETH], servesTunnel: true, call: async (_code, called) => { next.push(called); return called === 'chainId' ? 1 : 'sent' } })
+    const walk = made.standards.router.forBroker.call({ caller: 'https://shop.example', depth: 1, deadlineAt: Date.now() + 5_000, code: ETH, fn, args: [...args] }, never)
+    const outcome = walk.then((value) => ({ value }), (error: { code?: string }) => ({ code: error.code ?? 'failed' }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    const sent = made.doc.sent.filter((message): message is { type: 'call', id: number } => (message as { type?: string }).type === 'call')
+    if (sent.length > 0) made.doc.deliver({ type: 'reply', id: sent[0]?.id ?? 0, ok: true, value: 7 })
+    return { reached: sent.length, next, outcome: await outcome, lacks: made.lacks }
+  }
+
+  it('is asked for the groups it gave, and leaves a write of the group it left out to the next provider as a read is left', async () => {
+    const read = await walkOf(['sendRawTransaction'], 'chainId', [])
+    expect(read).toMatchObject({ reached: 1, next: [], outcome: { value: 7 } })
+    const write = await walkOf(['sendRawTransaction'], 'sendRawTransaction', [new Uint8Array(4)])
+    expect(write).toMatchObject({ reached: 0, next: ['sendRawTransaction'], outcome: { value: 'sent' } })
+    expect(write.lacks).toEqual([{ principal: WIDE, code: ETH, missing: [] }])
+  })
+
+  it('provides nothing of the code when it gave part of a group, and the lifetime is told', async () => {
+    const made = readyNode(['getProof'])
+    expect((await made.hosted.hub.channelFor(WIDE)).provided()).toEqual([])
+    expect(made.lacks).toEqual([{ principal: WIDE, code: ETH, missing: ['getProof'] }])
   })
 })

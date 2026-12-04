@@ -28,7 +28,7 @@ interface Rig {
   readonly functionsRead: Array<readonly string[]>
 }
 
-function rig (over: { start?: AcquireResult, channel?: () => Promise<IntegrationChannel>, end?: () => Promise<void>, answer?: (call: InboundCall) => Promise<unknown> } = {}): Rig {
+function rig (over: { start?: AcquireResult, channel?: () => Promise<IntegrationChannel>, end?: () => Promise<void>, answer?: (call: InboundCall) => Promise<unknown>, left?: readonly string[] } = {}): Rig {
   const events: string[] = []
   const calls: InboundCall[] = []
   const functionsRead: Array<readonly string[]> = []
@@ -36,7 +36,8 @@ function rig (over: { start?: AcquireResult, channel?: () => Promise<Integration
     call: async (call) => { calls.push(call); return await (over.answer ?? (async () => 'answer'))(call) },
     receive: () => {},
     close: () => {},
-    provided: () => []
+    provided: () => [],
+    leftOut: async () => new Set(over.left ?? [])
   }
   const hub: Pick<ChannelHub, 'channelFor' | 'expecting'> = {
     expecting: (who, declared, functionsOf) => { events.push(`expect ${who} ${declared.provides.join()} | ${declared.uses.join()}`); functionsRead.push(...declared.provides.map((code) => functionsOf?.(code) ?? [])); return () => { events.push('withdraw') } },
@@ -92,6 +93,25 @@ describe('a component node started for the tests of an install', () => {
     if (!started.ok) throw new Error('not started')
     await started.invokeFor(CALC)('add', [])
     expect(calls[0]).toMatchObject({ code: CALC, fn: 'add', deadlineAt: 1_000 + 1_234 })
+  })
+})
+
+describe('the groups a node started for the tests of an install is held to', () => {
+  const groups = ['read', 'broadcast']
+
+  it('are the groups its declaration covers, less the ones the node left out whole', async () => {
+    const whole = await rig().hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    const partial = await rig({ left: ['sendRawTransaction'] }).hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    if (!whole.ok || !partial.ok) throw new Error('not started')
+    expect(await whole.answeredGroups?.('ETH_NET_0_1', groups)).toEqual(groups)
+    expect(await partial.answeredGroups?.('ETH_NET_0_1', groups)).toEqual(['read'])
+  })
+
+  it('keep a group of which the node gave any function, and every group of a code the registry does not hold', async () => {
+    const started = await rig({ left: ['getBalance', 'sendRawTransaction'] }).hosting.start({ origin: ORIGIN, declaration, bundleHash: HASH })
+    if (!started.ok) throw new Error('not started')
+    expect(await started.answeredGroups?.('ETH_NET_0_1', groups)).toEqual(['read'])
+    expect(await started.answeredGroups?.('NOTHING_0_1@site.example', ['a'])).toEqual(['a'])
   })
 })
 

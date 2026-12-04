@@ -379,7 +379,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
 
   const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) } })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin) },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration') },
     net,
     id,
     web,

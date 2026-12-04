@@ -10,6 +10,7 @@ import type { BrokerUseMethods, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { createChannel } from './channel.js'
+import { functionGroups } from './channel-groups.js'
 import type { ChannelAgentDoor } from './channel-agent.js'
 import type { ChannelDeps, HostLogSink, IntegrationChannel } from './channel.js'
 import type { AcquireResult, HostPool } from './host-pool.js'
@@ -30,7 +31,7 @@ export interface ChannelHubDeps {
   readonly router: () => UseRouter | undefined
   /** What the pinned declaration of the integration provides and uses; undefined for one that is not installed. */
   readonly declared: (principal: Principal) => ChannelDeps['declared'] | undefined
-  readonly registry: Pick<StandardRegistryView, 'functionsFor' | 'lookup'>
+  readonly registry: Pick<StandardRegistryView, 'functionsFor' | 'groupsFor' | 'lookup'>
   /** Whether the integration may use the browser now: one of its rows is on. A host that was told to leave still sends requests until it has exited, and they are refused. */
   readonly mayRun: (principal: Principal) => boolean
   readonly strike: (principal: Principal, reason: string) => void
@@ -82,6 +83,7 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
     const router = deps.router()
     const awaited = expected.get(principal)
     const declared = awaited?.declared ?? deps.declared(principal)
+    const functionsOf = awaited?.functionsOf ?? ((code: string) => deps.registry.functionsFor(code))
     if (broker === undefined || router === undefined || declared === undefined) {
       deps.log?.(`[integration-host] ${principal} has no channel: the broker, the router or its declaration is not there`)
       return adapter
@@ -107,7 +109,8 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
         requireStandardOn: (code) => { broker.requireStandardOn(code) }
       },
       declared,
-      functionsOf: awaited?.functionsOf ?? ((code) => deps.registry.functionsFor(code)),
+      functionsOf,
+      functionGroupsOf: (code) => functionGroups(functionsOf, deps.registry, code),
       deadlineMsOf: (code, fn) => declaredDeadlineMs(deps.registry, code, fn),
       moduleOf: moduleCodeOf,
       strike: (reason) => { deps.strike(principal, reason) },

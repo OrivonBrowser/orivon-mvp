@@ -21,7 +21,8 @@ import { createPostingWindow, placesFor } from './channel-lane.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
 import { createInboundStream, createOutboundStreams, failureOf } from './channel-streams.js'
-import { reportedFailure } from './channel-words.js'
+import { judgeLacking } from './channel-groups.js'
+import { reportedFailure, unsent } from './channel-words.js'
 import type { InboundStream, PreparedStream } from './channel-streams.js'
 import type { ChannelAccountDoor, ChannelDeps, InboundCall, IntegrationChannel } from './channel-types.js'
 export type { ChannelAccountDoor, ChannelDeps, ChannelDoors, HostLogSink, InboundCall, IntegrationChannel } from './channel-types.js'
@@ -65,8 +66,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
   let provides: readonly string[] = []
-  /** The codes the document has told this start what it lacks of. */
-  const noted = new Set<string>()
+  /** The codes the document has told this start what it lacks of, each with what the browser made of it: the functions of the groups it left out whole, or null for a code it refuses. */
+  const verdicts = new Map<string, ReadonlySet<string> | null>()
   let nextId = 1
   let closed = false
   let tokens: number = REQUEST_BUCKET.capacity
@@ -92,9 +93,9 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     return true
   }
 
-  /** The declared code the document provided that answers `fn` of the module `code`, or undefined. */
+  /** The declared code the document provided that answers `fn` of the module `code`, or undefined: a function of a group it left out is answered by no code. */
   const providedFor = (code: string, fn: string): string | undefined =>
-    provides.find((candidate) => deps.moduleOf(candidate) === code && deps.functionsOf(candidate).includes(fn))
+    provides.find((candidate) => deps.moduleOf(candidate) === code && deps.functionsOf(candidate).includes(fn) && verdicts.get(candidate)?.has(fn) !== true)
 
   /** Whether the document provided every code its declaration names for the module `code`, so that no later `provide` can add a function of it. */
   const holdsCode = (code: string): boolean => {
@@ -106,7 +107,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
    * Waits for the document to provide the code, only while the host is young and the asker still wants the answer: a later call finds it provided or is refused. The wait ends at the call's
    * deadline, when the asker leaves, when the document provides, and when the host is gone; what ended it is read from the call by `notProvided`.
    */
-  async function awaitProvided (code: string, fn: string, request: InboundCall): Promise<string | undefined> {
+  async function awaitHeld (code: string, request: Pick<InboundCall, 'deadlineAt' | 'signal'>): Promise<void> {
     const { deadlineAt, signal } = request
     while (!closed && !signal.aborted && !holdsCode(code) && now() < Math.min(deadlineAt, youngUntil)) {
       const until = Math.min(deadlineAt, youngUntil)
@@ -118,7 +119,17 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         waiters.add(wake)
       })
     }
+  }
+
+  async function awaitProvided (code: string, fn: string, request: InboundCall): Promise<string | undefined> {
+    await awaitHeld(code, request)
     return providedFor(code, fn)
+  }
+
+  /** The functions of `code` the document left out with their groups, once the wait for it to provide the code is over: none of them when it provided the code whole, or not at all. */
+  async function leftOut (code: string, request: Pick<InboundCall, 'deadlineAt' | 'signal'>): Promise<ReadonlySet<string>> {
+    await awaitHeld(code, request)
+    return new Set(provides.filter((candidate) => deps.moduleOf(candidate) === code).flatMap((candidate) => [...verdicts.get(candidate) ?? []]))
   }
 
   function call (request: InboundCall): Promise<unknown> {
@@ -126,7 +137,12 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (closed) throw fail('unavailable', 'the host is gone')
       const target = await awaitProvided(request.code, request.fn, request)
       if (closed) throw fail('unavailable', 'the host is gone')
-      if (target === undefined) throw failures.notProvided(`${request.code}.${request.fn}`, request, holdsCode(request.code) ? 'holds-the-code' : youngUntil === Infinity ? 'starting' : 'silent')
+      if (target === undefined) {
+        const holds = holdsCode(request.code)
+        const error = failures.notProvided(`${request.code}.${request.fn}`, request, holds ? 'holds-the-code' : youngUntil === Infinity ? 'starting' : 'silent')
+        // A document that provided every code and gave no such function leaves it to the next provider: nothing was sent, so a write is passed on as a read is.
+        throw holds ? unsent(error) : error
+      }
       if (request.signal.aborted) throw fail('closed', 'the call is no longer wanted')
       if (pending.size + turns.waiting() >= placesFor(request.lane, MAX_IN_FLIGHT)) throw failures.ended(`${target}.${request.fn}`, 'limit', 'too many calls in flight on this host', 'too many calls in flight on this host')
       let id = 0
@@ -357,16 +373,18 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     ended: (id) => { outbound.delete(id) }
   })
 
+  /** What the document lacks of a code it is about to provide: the groups it left out whole are the next provider's, and a code of which it gave part of a group is refused whole. */
   function onLacks (message: Extract<FromIntegration, { type: 'lacks' }>): void {
-    if (!declared.provides.includes(message.code) || provides.includes(message.code) || noted.has(message.code)) return
+    if (!declared.provides.includes(message.code) || provides.includes(message.code) || verdicts.has(message.code)) return
     // The page says it once for a code, and a page that keeps saying it, or alternates what it lacks, is not heard again: this start already told the browser.
-    noted.add(message.code)
-    deps.lacks?.(message.code, message.missing)
+    const judged = judgeLacking(deps.functionGroupsOf?.(message.code) ?? [deps.functionsOf(message.code)], message.missing)
+    verdicts.set(message.code, judged.answered ? judged.left : null)
+    if (!judged.answered) deps.lacks?.(message.code, message.missing)
   }
 
   function onReady (message: Extract<FromIntegration, { type: 'ready' }>): void {
     if (message.provides.some((code) => !declared.provides.includes(code))) deps.strike('it provides a code its declaration does not name')
-    provides = declared.provides.filter((code) => message.provides.includes(code))
+    provides = declared.provides.filter((code) => message.provides.includes(code) && verdicts.get(code) !== null)
     for (const code of provides) deps.lacks?.(code, [])
     for (const wake of [...waiters]) wake()
   }
@@ -445,6 +463,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     call,
     receive,
     provided: () => provides,
+    leftOut,
     close () {
       if (closed) return
       closed = true

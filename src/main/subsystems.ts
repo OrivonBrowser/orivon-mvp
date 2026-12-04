@@ -85,7 +85,7 @@ export const subsystems: Subsystem[] = [
   // The web hosts that serve names, in force while their resolver's row is on and the person accepted them -> src/main/integrations/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above every window: a tab restored at start maps its saved addresses by this table. Reads neither ctx.broker nor ctx.loader.
   gatewaysSubsystem,
   permissionGateSubsystem, // security -> src/main/permission-gate.ts
-  // Cancels every request to a port a local node holds, in every session -> src/main/sessions/local-node-port-gate.ts. Its beforeReady also listens for sessions as they are created, so it sits beside the permission gate. Reads neither ctx.broker nor ctx.loader.
+  // Cancels every request to a port a local node or an integration's listener holds, in every session -> src/main/sessions/local-node-port-gate.ts. Its beforeReady also listens for sessions as they are created, so it sits beside the permission gate. Reads ctx.broker only when a request arrives, and ctx.loader never.
   localNodePortGateSubsystem,
   // The same for the node the person named, when it is on this computer or a home network -> src/main/sessions/own-node-gate.ts. Reads neither ctx.broker nor ctx.loader.
   ownNodeGateSubsystem,

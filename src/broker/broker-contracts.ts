@@ -237,6 +237,11 @@ export interface Broker extends BrokerPresenceGrants {
     reachBypassesProxy(origin: string, host: string, port: number): Promise<boolean>
     /** The TLS listeners `origin` holds now, for `orivon://report`: port, scope, certificate subject and expiry, handshakes failed and the last error code, never key material (security-model.md T11d). Allocates nothing and never throws. */
     tlsListenersSync(origin: string): readonly TlsListenerReport[]
+    /**
+     * The TCP ports the listeners of integration principals hold now, at either scope, for the gate that keeps every page away from them: a listener of one principal is reached by another
+     * only through a grant. Read at each request a page makes, so it allocates a set and nothing else. Never throws.
+     */
+    integrationListenPortsSync(): ReadonlySet<number>
   }
   readonly net: {
     /** Returns a `FailableTcpSocket` -- a `TcpSocket` plus one broker-internal

@@ -185,9 +185,8 @@ dashboard, an extension page. A page that finds it in any of those has found a d
 them. It is called once per declared code: a code in the entry's `codes` or, for a type without `codes` (a
 `name-resolution` that lists none included), the code its type answers (`NAMES_0_1` for `name-resolution`, keyed by its
 `namespaces`, and likewise for the others the module registry maps). A `tunnel` entry provides no code and uses `provideTunnel`. It throws `'invalid'` for a code the entry does not declare, for
-a second call on a code, for a name the module does not define, for a function the module defines that
-the object lacks and for a group the module marks `coreAnswered`: the core answers those itself, so an
-integration implements only the groups it provides. A call arriving before `provide` has run for its
+a second call on a code, for a name the module does not define and for a group the module marks `coreAnswered`: the core answers those itself, so an
+integration implements only the groups it provides. An object may leave out whole groups of a declared code, and a call of a function of a group it left out is answered `'unavailable'` without being sent, so the router goes on to the next provider, a write included. An object that gives some functions of a group and not all of them provides nothing of the code: the browser refuses the code whole and says which functions are missing. A call arriving before `provide` has run for its
 code is answered `'unavailable'`, and the router goes on to the next provider in the person's order.
 
 **What a function receives.** The context first, then the standard's positional arguments, already

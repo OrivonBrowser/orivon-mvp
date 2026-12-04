@@ -98,6 +98,39 @@ describe('requestsHeldPort', () => {
   })
 })
 
+describe('the ports the gate keeps pages from', () => {
+  it('are the ports of Orivon\'s own nodes and of every listener an integration holds, read at each request', async () => {
+    const { gatedPorts, seatIntegrationListenPorts } = await import('../local-node-port-gate.js')
+    expect([...gatedPorts()]).toEqual([])
+    const held = new Set([30_001, 30_002])
+    seatIntegrationListenPorts(() => held)
+    expect(gatedPorts()).toEqual(new Set([30_001, 30_002]))
+    held.add(30_003)
+    expect(gatedPorts()).toEqual(new Set([30_001, 30_002, 30_003]))
+    held.clear()
+    expect([...gatedPorts()]).toEqual([])
+    seatIntegrationListenPorts(() => new Set())
+  })
+
+  it('cancel a request to the port of an integration\'s listener on any spelling of 127.0.0.1, and let the port of a site\'s own listener through', async () => {
+    const { installLocalNodePortGate, seatIntegrationListenPorts } = await import('../local-node-port-gate.js')
+    const principalPorts = new Set([30_123])
+    seatIntegrationListenPorts(() => principalPorts)
+    installLocalNodePortGate({} as never)
+    const { matches, run } = registered.runs.at(-1)!
+    for (const host of ['127.0.0.1', 'localhost', '[::1]', '0x7f.1', '[::ffff:127.0.0.1]']) {
+      const url = `http://${host}:30123/`
+      expect(matches(url), url).toBe(true)
+      expect(await run({ url }, {}), url).toEqual({ cancel: true })
+    }
+    // A site's own listener is in no principal's list: the broker lists integrations' listeners only, so a page may reach it.
+    expect(matches('http://127.0.0.1:30124/')).toBe(false)
+    principalPorts.clear()
+    expect(matches('http://127.0.0.1:30123/')).toBe(false)
+    seatIntegrationListenPorts(() => new Set())
+  })
+})
+
 describe('the local node port gate', () => {
   it('cancels a request to a held port on any spelling of 127.0.0.1, lets every other request through, and registers once per session', async () => {
     const { installLocalNodePortGate } = await import('../local-node-port-gate.js')

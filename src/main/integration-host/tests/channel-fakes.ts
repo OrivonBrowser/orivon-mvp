@@ -14,6 +14,7 @@ import type { StandardSwitch } from '../../../broker/use-contracts.js'
 import { createStandardRouter } from '../../standards/standard-router.js'
 import type { CodeProvider, ProviderContext, StandardRouter } from '../../standards/standard-router.js'
 import { createChannel } from '../channel.js'
+import { functionGroups } from '../channel-groups.js'
 import type { ChannelDeps, IntegrationChannel } from '../channel.js'
 
 export const SITE = 'https://bisq.eth'
@@ -72,6 +73,8 @@ export interface RigOptions {
   readonly agent?: ChannelDeps['agent']
   /** The person's switch on each standard, which a test turns: absent, every standard is on. */
   readonly standardSwitch?: StandardSwitch
+  /** The channel is given the groups of each code, so a document may leave a whole group out: BTC_NET_0_1 has `read` and `broadcast`. */
+  readonly groups?: true
   /** The module that defines BTC_NET_0_1, in place of the plain one; `streamModuleJson()` adds `watchBlocks`, a function that streams its result. */
   readonly module?: Record<string, any>
 }
@@ -117,6 +120,7 @@ export function rig (options: RigOptions = {}): Rig {
     },
     declared: options.declared ?? { provides: [NET], uses: options.account === undefined ? codes : [...codes, ACCOUNT_CODE] },
     functionsOf: (code) => view.functionsFor(code),
+    ...(options.groups === true ? { functionGroupsOf: (code: string) => functionGroups((named) => view.functionsFor(named), view, code) } : {}),
     deadlineMsOf: (code, fn) => view.lookup(code)?.functions[fn]?.deadlineMs,
     moduleOf: moduleCodeOf,
     strike: (reason) => { strikes.push(reason) },

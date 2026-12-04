@@ -13,6 +13,21 @@ describe('createListenerRegistry', () => {
     expect(registry.holds(APP, 9000)).toBe(false)
   })
 
+  it('lists the ports of the origins asked for while they are held, and no other', () => {
+    const registry = createListenerRegistry()
+    const node = 'integration:https://node.example#node'
+    const other = 'integration:https://node.example#other'
+    const forget = registry.add(node, 9001)
+    registry.add(other, 9002)
+    registry.add(APP, 9003)
+    const integrations = (origin: string): boolean => origin.startsWith('integration:')
+    expect(registry.portsOf(integrations)).toEqual(new Set([9001, 9002]))
+    expect(registry.portsOf((origin) => origin === APP)).toEqual(new Set([9003]))
+    forget()
+    expect(registry.portsOf(integrations)).toEqual(new Set([9002]))
+    expect(registry.portsOf(() => false)).toEqual(new Set())
+  })
+
   it('tells a subscriber the origin and port when the last listener on it is forgotten', () => {
     const registry = createListenerRegistry()
     const heard = vi.fn()

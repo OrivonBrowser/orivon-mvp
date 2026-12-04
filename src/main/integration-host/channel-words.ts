@@ -16,3 +16,16 @@ export function reportedFailure (message: { readonly code: OrivonErrorCode, read
 export function reportedWords (error: unknown): string | undefined {
   return typeof error === 'object' && error !== null ? said.get(error) : undefined
 }
+
+const notSent = new WeakSet<object>()
+
+/** Marks `error` as the browser's refusal of a call before it was posted to the document: no function of the document ran, so no write left. */
+export function unsent<T extends Error> (error: T): T {
+  notSent.add(error)
+  return error
+}
+
+/** Whether `error` ended a call the browser never posted to the document (`unsent`). */
+export function wasUnsent (error: unknown): boolean {
+  return typeof error === 'object' && error !== null && notSent.has(error)
+}

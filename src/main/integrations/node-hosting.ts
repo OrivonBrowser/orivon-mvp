@@ -32,6 +32,8 @@ export type StartedNode =
     readonly ok: true
     /** How the vectors of `code` reach the node: through its channel, with the code it reports kept. */
     readonly invokeFor: (code: string) => ConformanceInvoke
+    /** Of the `groups` a declaration covers for `code`, the ones the node gave: a group it left out whole is the next provider's, and no vector of it is the node's to pass. */
+    readonly answeredGroups?: (code: string, groups: readonly string[]) => Promise<readonly string[]>
     /** Stops the host, waits for it to leave, and clears its session. Rejects when the host does not leave. */
     readonly end: () => Promise<void>
   }

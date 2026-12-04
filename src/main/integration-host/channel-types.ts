@@ -43,6 +43,11 @@ export interface ChannelDeps extends ChannelAgentDeps {
   readonly declared: { readonly provides: readonly string[], readonly uses: readonly string[] }
   /** The functions of a code, as the standard names them for the groups the code covers. */
   readonly functionsOf: (code: string) => readonly string[]
+  /**
+   * The functions `functionsOf(code)` names, one list for each group of the code: a document may leave out whole groups and still provide the code, and gives part of a group never.
+   * Without it the functions of a code are one group, all or none.
+   */
+  readonly functionGroupsOf?: (code: string) => readonly (readonly string[])[]
   /** The deadline the standard declares for `fn` of `code`, in milliseconds; undefined for a function of an Account that declares none, which no timer of the browser ends. */
   readonly deadlineMsOf: (code: string, fn: string) => number | undefined
   /** The module code a provided code belongs to (a profile removed). */
@@ -59,7 +64,7 @@ export interface ChannelDeps extends ChannelAgentDeps {
   readonly condition?: (id: string, words: string | undefined) => void
   /** The component's background instance ended by itself, in this failure or by returning. */
   readonly backgroundEnded?: (failure: OrivonErrorCode | undefined) => void
-  /** The document's implementation of a declared code lacks functions the standard defines: the code was refused whole and nothing is routed to it. Told with no functions each time a document provides the code, so a note an earlier host left is taken back. */
+  /** The document's implementation of a declared code lacks functions of a group it gives in part: the code was refused whole and nothing is routed to it. A group left out whole is no lack. Told with no functions each time a document provides the code, so a note an earlier host left is taken back. */
   readonly lacks?: (code: string, missing: readonly string[]) => void
   readonly now?: () => number
   readonly provideWaitMs?: number
@@ -101,4 +106,6 @@ export interface IntegrationChannel {
   close (): void
   /** The declared codes the document has provided. */
   provided (): readonly string[]
+  /** The functions of the module `code` the document left out with whole groups, read once it has provided the code or the wait for it ends: none for a code it provided whole or never provided. */
+  leftOut (code: string, request: { readonly deadlineAt: number, readonly signal: AbortSignal }): Promise<ReadonlySet<string>>
 }
