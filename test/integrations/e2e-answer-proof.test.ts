@@ -1,7 +1,8 @@
 // A hosted integration says its answer is proven (`context.prove`), another asks for proof of what it is told (`use` with `proof`), and a failure of
 // `orivonIntegration.unavailable(words)` reaches the asker in words only when they are a sentence the browser holds. Two page nodes of
 // test/apps/integrations/node-pages/eth/ stand in the person's order: one calls `prove`, the other does not. A call the plain node answers asks the
-// browser for a balance of its own inside the call, and the page records what came back.
+// browser for a balance of its own inside the call, and the page records what came back. The words are read from the router's answer to the browser's own
+// call, which fails as it fails a site's call.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-answer-proof.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -58,10 +59,10 @@ it('[app:integration-says-its-answer-is-proven] [app:integration-asks-for-proof-
       await run.proves('proving', true)
 
       // ---- the words ----
-      const sentence = await askedOnPlain(NODE_ADDRESSES.askSentence)
-      check('a failure in a sentence the browser holds reaches the asking page in those words', sentence.asked?.failed === 'unavailable' && sentence.asked.message === SENTENCE, sentence.detail)
-      const other = await askedOnPlain(NODE_ADDRESSES.askOther)
-      check('a failure in any other text reaches the asking page as a bare unavailable', other.asked?.failed === 'unavailable' && (other.asked.message ?? '').length > 0 && !(other.asked.message ?? '').includes('under the mat'), other.detail)
+      const said = await run.askedBy('plain', NODE_ADDRESSES.saySentence)
+      check('a failure in a sentence the browser holds reaches the asker in those words', !said.routed.ok && said.routed.code === 'unavailable' && said.routed.message === SENTENCE, JSON.stringify(said.routed))
+      const other = await run.askedBy('plain', NODE_ADDRESSES.sayOther)
+      check('a failure in any other text reaches the asker as a bare unavailable', !other.routed.ok && other.routed.code === 'unavailable' && other.routed.message.length > 0 && !other.routed.message.includes('under the mat'), JSON.stringify(other.routed))
     } finally {
       await run.close()
     }

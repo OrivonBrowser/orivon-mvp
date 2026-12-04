@@ -32,7 +32,8 @@ export interface RoutedRequest {
 
 export type Routed =
   | { readonly ok: true, readonly value: unknown, readonly ms: number }
-  | { readonly ok: false, readonly code: string, readonly ms: number }
+  /** `message` is the text of the error the call ended with: the words a page that asked would be told. */
+  | { readonly ok: false, readonly code: string, readonly message: string, readonly ms: number }
 
 export interface ScoreCall {
   readonly fn: string
@@ -89,12 +90,12 @@ export function createHostCallSeam (deps: {
     const deadlineAt = Date.now() + (request.timeoutMs ?? DEFAULT_TIMEOUT_MS)
     try {
       const channel = request.provider === undefined ? undefined : await deps.channels()?.channelFor(request.provider)
-      if (channel === undefined) return { ok: false, code: 'unavailable', ms: performance.now() - started }
+      if (channel === undefined) return { ok: false, code: 'unavailable', message: '', ms: performance.now() - started }
       const value = await channel.call({ code: request.code, fn: request.fn, args: request.args, depth, deadlineAt, signal: asker.signal, serves: { caller: ASKER, ...(request.onBehalfOf === undefined ? {} : { onBehalfOf: request.onBehalfOf }), depth, deadlineAt } })
       return { ok: true, value, ms: performance.now() - started }
     } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code
-      return { ok: false, code: typeof code === 'string' ? code : 'unknown', ms: performance.now() - started }
+      const { code, message } = (error ?? {}) as { code?: unknown, message?: unknown }
+      return { ok: false, code: typeof code === 'string' ? code : 'unknown', message: typeof message === 'string' ? message : '', ms: performance.now() - started }
     } finally {
       clearTimeout(leaving)
     }
@@ -114,8 +115,8 @@ export function createHostCallSeam (deps: {
       const value = await deps.router.callInternal('internal:browser', request.code, request.fn, request.args, { ...(request.provider === undefined ? {} : { provider: request.provider }), parent, signal: asker.signal })
       return { ok: true, value, ms: performance.now() - started }
     } catch (error) {
-      const code = (error as { code?: unknown } | null)?.code
-      return { ok: false, code: typeof code === 'string' ? code : 'unknown', ms: performance.now() - started }
+      const { code, message } = (error ?? {}) as { code?: unknown, message?: unknown }
+      return { ok: false, code: typeof code === 'string' ? code : 'unknown', message: typeof message === 'string' ? message : '', ms: performance.now() - started }
     } finally {
       clearTimeout(leaving)
     }

@@ -23,12 +23,9 @@ const OWN = '0x00000000000000000000000000000000000000f6'
 const ASK_WITH = '0x00000000000000000000000000000000000000f7'
 const ASK_ONLY = '0x00000000000000000000000000000000000000f8'
 const ASK_PLAIN = '0x00000000000000000000000000000000000000f9'
-/** Addresses whose reading the node fails with `unavailable` in words: a sentence the browser may say as its own, and a text it may not. */
+/** Addresses whose reading the node fails with `unavailable` in words: the text of the site's `sentence` option, and a text that is no sentence of the browser's. */
 const SAY_SENTENCE = '0x00000000000000000000000000000000000000fa'
 const SAY_OTHER = '0x00000000000000000000000000000000000000fb'
-/** Addresses that make the node ask the browser for a reading that fails in words, and record the text the failure came back with. */
-const ASK_SENTENCE = '0x00000000000000000000000000000000000000fc'
-const ASK_OTHER = '0x00000000000000000000000000000000000000fd'
 /** The address the nodes ask for, and answer with the balance of `BALANCES`. */
 const ASKED = '0x00000000000000000000000000000000000000a1'
 /** The text of `unavailable` that is no sentence of the browser's. */
@@ -216,8 +213,6 @@ const readonly = {
       case ASK_WITH: return await askedBalance(context, 'with', ASKED)
       case ASK_ONLY: return await askedBalance(context, 'only', ASKED)
       case ASK_PLAIN: return await askedBalance(context, undefined, ASKED)
-      case ASK_SENTENCE: return await askedBalance(context, undefined, SAY_SENTENCE)
-      case ASK_OTHER: return await askedBalance(context, undefined, SAY_OTHER)
       case SAY_SENTENCE: throw window.orivonIntegration.unavailable(window.sentence ?? OTHER_WORDS)
       case SAY_OTHER: throw window.orivonIntegration.unavailable(OTHER_WORDS)
       default:

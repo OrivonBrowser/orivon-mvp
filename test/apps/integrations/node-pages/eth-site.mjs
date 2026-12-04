@@ -19,13 +19,13 @@ export const NODE_ADDRESSES = Object.freeze({
   askWith: '0x00000000000000000000000000000000000000f7',
   askOnly: '0x00000000000000000000000000000000000000f8',
   askPlain: '0x00000000000000000000000000000000000000f9',
-  /** The node asks the browser for a reading that fails with `unavailable` in a sentence of the browser's (`sentence`), or in a text of the node's own. */
-  askSentence: '0x00000000000000000000000000000000000000fc',
-  askOther: '0x00000000000000000000000000000000000000fd'
+  /** The node fails the reading with `unavailable` in the text of the site's `sentence` option, or in a text that is no sentence of the browser's. */
+  saySentence: '0x00000000000000000000000000000000000000fa',
+  sayOther: '0x00000000000000000000000000000000000000fb'
 })
 
 /**
- * @param {{ table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string }} [options] `table`: the calls the node answers, replacing the empty one; `proves`: the node says its balances are proven; `sentence`: the text its `askSentence` reading fails with
+ * @param {{ table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> }, proves?: boolean, sentence?: string }} [options] `table`: the calls the node answers, replacing the empty one; `proves`: the node says its balances are proven; `sentence`: the text its `saySentence` reading fails with
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
 export function ethNodePageFiles ({ table, proves = false, sentence } = {}) {
