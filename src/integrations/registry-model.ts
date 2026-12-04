@@ -1,7 +1,7 @@
 // The registry of a profile as plain data: the entries, how each type groups them, and the questions the router,
 // the pages and the wallet ask of them. Every change is in registry-edit.ts and returns a new array.
 
-import type { Integration, IntegrationType, IntegrationWidget, StandardCode } from '../contracts/index.js'
+import type { Integration, IntegrationType, IntegrationWidget, NameGateway, StandardCode } from '../contracts/index.js'
 import type { LibraryRef } from './library-ref.js'
 import type { Principal } from '../broker/policy/principal.js'
 import { isUnpackedOrigin } from './unpacked-origin.js'
@@ -148,6 +148,8 @@ export interface IntegrationEntry {
   /** What a built-in provides and uses; an installed row's come from its declaration (`dependency-graph.ts`), and an extension row states its own uses. */
   readonly provides?: readonly StandardCode[]
   readonly uses?: readonly EntryUse[]
+  /** The web hosts a built-in name resolver lists as serving its names, as an installed one's declaration does (`NameGateway`); in force while the row is on, with no grant to ask. */
+  readonly gateways?: readonly NameGateway[]
   /** The shared library a built-in `library` row states. */
   readonly library?: LibraryRef
   /** A few words on the list row: the node a built-in works through, the kind of keys an Account holds, the path an Address list derives. */

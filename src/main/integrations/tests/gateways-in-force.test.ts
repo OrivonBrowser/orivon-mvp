@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration, NameGateway } from '../../../contracts/index.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { createGatewayTable } from '../../name-gateways/gateway-table.js'
 import { followGateways, gatewaysInForce } from '../gateways-in-force.js'
 import type { GatewaySource } from '../gateways-in-force.js'
 import { GATEWAYS_GRANT_ID } from '../gateway-words.js'
+import { nameResolutionSource } from '../builtins/name-resolution.js'
 import { ORIGIN, builtIn, grantFor, installed, seeded } from './support.js'
 
 const NEWS: NameGateway = { host: 'news.example', namespace: '.one' }
@@ -16,7 +18,8 @@ const DOCS: NameGateway = { host: 'docs.example', namespace: '.two' }
 const resolver = (gateways: readonly NameGateway[], namespaces: readonly string[] = ['.one']): Integration => ({ type: 'name-resolution', id: 'names', name: 'Names', namespaces, gateways })
 const principal = integrationPrincipal(ORIGIN, 'names') ?? ''
 const accepted = (declaration: Integration, on = true): IntegrationGrant => grantFor(declaration, ORIGIN, { grants: [{ id: 'name-resolution', risk: 3, optional: false, on: true }, { id: GATEWAYS_GRANT_ID, risk: 6, optional: true, on }] })
-const BROWSER: Record<string, readonly NameGateway[]> = { 'builtin:ens': [{ host: 'ens.example', namespace: '.eth' }, { host: 'ens.other', namespace: '.eth' }] }
+const BROWSER: readonly NameGateway[] = [{ host: 'ens.example', namespace: '.eth' }, { host: 'ens.other', namespace: '.eth' }]
+const ens = (): NewBuiltIn => builtIn('ens', 'name-resolution', '.eth', { gateways: BROWSER })
 
 function sourceOf (entries: readonly IntegrationEntry[], records: readonly IntegrationGrant[] = [], revoked: readonly string[] = []): GatewaySource {
   return {
@@ -26,14 +29,18 @@ function sourceOf (entries: readonly IntegrationEntry[], records: readonly Integ
     grants: { get: (each) => records.find((record) => record.principal === each), onChange: () => () => {} }
   }
 }
-const inForce = (entries: readonly IntegrationEntry[], records: readonly IntegrationGrant[] = [], revoked: readonly string[] = []): readonly NameGateway[] => gatewaysInForce(sourceOf(entries, records, revoked), BROWSER)
+const inForce = (entries: readonly IntegrationEntry[], records: readonly IntegrationGrant[] = [], revoked: readonly string[] = []): readonly NameGateway[] => gatewaysInForce(sourceOf(entries, records, revoked))
 
 describe('the gateways in force', () => {
   it('are, for a row the browser ships, the ones it lists for that row while the row is on, with no grant to hold', () => {
-    const rows = seeded(builtIn('ens', 'name-resolution', '.eth'))
-    expect(inForce(rows)).toEqual(BROWSER['builtin:ens'])
+    const rows = seeded(ens())
+    expect(inForce(rows)).toEqual(BROWSER)
     expect(inForce(rows.map((row) => ({ ...row, state: 'off' as const })))).toEqual([])
     expect(inForce(seeded(builtIn('other', 'name-resolution', '.eth')))).toEqual([])
+  })
+
+  it('are, for the rows the browser ships, the hosts those rows declare in the browser\'s own description of them', () => {
+    expect(inForce(seeded(...nameResolutionSource()))).toEqual([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
   })
 
   it('are, for an installed resolver, the ones it declares while its row is on and the record holds the grant on', () => {
@@ -106,7 +113,7 @@ describe('following the registry', () => {
     const table = createGatewayTable()
     const heard = vi.fn()
     table.onChange(heard)
-    const stop = followGateways(source, table, BROWSER)
+    const stop = followGateways(source, table)
     expect(table.list()).toEqual([])
     records = [accepted(declaration)]
     for (const listener of grantListeners) listener(principal)

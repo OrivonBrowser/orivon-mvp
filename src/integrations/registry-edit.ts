@@ -1,7 +1,7 @@
 // Every change to the registry. Each takes the entries and answers the entries after the change, or why the change
 // is refused; nothing here writes a file or reads the clock. A row is addressed by its id and its key.
 
-import type { Integration, IntegrationType, IntegrationWidget, StandardCode } from '../contracts/index.js'
+import type { Integration, IntegrationType, IntegrationWidget, NameGateway, StandardCode } from '../contracts/index.js'
 import type { LibraryRef } from './library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { extensionPrincipal, integrationPrincipal } from '../broker/policy/principal.js'
@@ -45,6 +45,8 @@ export interface NewBuiltIn {
   readonly name: string
   readonly provides?: readonly StandardCode[]
   readonly uses?: readonly EntryUse[]
+  /** The web hosts a name resolver the browser ships lists as serving its names (`IntegrationEntry.gateways`). */
+  readonly gateways?: readonly NameGateway[]
   /** The shared library a `library` row states, by id, version and hash. */
   readonly library?: LibraryRef
   /** Where the row starts when the person has no remembered choice for it; `position` is a place in the one list of a one-list type (`ONE_LIST_TYPES`). */
