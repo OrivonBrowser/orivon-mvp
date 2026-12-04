@@ -1,4 +1,4 @@
-// A read of an Ethereum network for the browser's own code (the wallet, the payments, an install, a signing sheet), made through the router as an internal call that asks for proof:
+// A read of an `ETH_NET` network for the browser's own code (the wallet, the payments, an install, a signing sheet), made through the router as an internal call that asks for proof:
 // the person's order of nodes answers, and the read learns whether the node that did said it proved the answer and at which block. A reader that rests on the proof asks `'only'`,
 // so a node that cannot prove is passed over for it; one that shows the proof beside the answer asks `'with'`. It names no provider: the codes are the ones the standards define.
 import { fail } from '../../broker/errors.js'
@@ -6,7 +6,7 @@ import type { ProvedAnswer } from '../../broker/use-contracts.js'
 import type { StandardRouter } from './standard-router.js'
 import { MAINNET_CHAIN_ID, SEPOLIA_CHAIN_ID } from '../../wallet/eth/tokens.js'
 
-/** The Ethereum networks the browser reads: mainnet and two test networks, which only the wallet and the payments read, and only while the person has test networks on. */
+/** The `ETH_NET` networks the browser reads: mainnet and two test networks, which only the wallet and the payments read, and only while the person has test networks on. */
 export type EthReadNetwork = 'mainnet' | 'sepolia' | 'hoodi'
 
 const HOODI_CHAIN_ID = 560_048

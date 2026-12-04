@@ -3,7 +3,7 @@
 // the caller, and it keeps one single-flight and one 30 s cache that nothing resets, so asking again never repeats a burst.
 //
 // Each chain walks the person's order of nodes itself, one provider at a time, and labels from the provider it asked: the router's
-// own failover would let a node lower in the order answer under the label of the first. An Ethereum balance is 'verified' only when the
+// own failover would let a node lower in the order answer under the label of the first. A balance read with proof is 'verified' only when the
 // node that answered says it checked every answer shown (`ProvenRead.proven`), never from a setting or a connection level.
 import type { TriageState } from '../../wallet/address-groups.js'
 import { MAX_ADDRESSES, ownIndexesOf, separateIndexesOf } from '../../wallet/address-groups.js'

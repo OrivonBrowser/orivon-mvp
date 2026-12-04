@@ -128,7 +128,7 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'GNOSIS_NET_0_1.getLogs': 'free',
   'GNOSIS_NET_0_1.getTransactionReceipt': 'free',
   'GNOSIS_NET_0_1.sendRawTransaction': 'writes',
-  // Browser-only, like THORNODE_NET_0_1's: the wallet's and the payments' reads of a test network, and no site can call them. A node that answers them is held to what ETH_NET_0_1's functions are.
+  // Browser-only: the wallet's and the payments' reads of a test network, and no site can call them. A node that answers them is held to what ETH_NET_0_1's functions are.
   ...Object.fromEntries(['SEPOLIA_NET_0_1', 'HOODI_NET_0_1'].flatMap((code) => [...['chainId', 'blockNumber', 'getBalance', 'getTransactionCount', 'getCode', 'getStorageAt', 'call', 'estimateGas', 'gasPrice', 'maxPriorityFeePerGas', 'feeHistory', 'getBlock', 'getTransaction', 'getTransactionReceipt', 'getLogs', 'getProof'].map((fn) => [`${code}.${fn}`, 'free' as const]), [`${code}.sendRawTransaction`, 'writes' as const]])),
   // The reads go to the Ethereum node the person ordered, as ETH_NET_0_1's do; a status and a cancel are in the write group with the uploads they follow.
   'ETHFS_0_1.fileExists': 'free',
