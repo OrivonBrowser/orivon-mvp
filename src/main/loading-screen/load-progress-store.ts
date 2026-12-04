@@ -18,7 +18,12 @@ export const MAX_KEPT_LOADS = 64
 export const REPORTED_LOADS = 20
 
 /** The rows the registry holds, as the store reads them: only the ones the browser ships itself decide what a report may say. */
-export type ShippedRows = () => readonly Pick<IntegrationEntry, 'type' | 'key' | 'name' | 'builtIn'>[]
+export type ShippedRows = () => readonly Pick<IntegrationEntry, 'id' | 'type' | 'key' | 'name' | 'builtIn'>[]
+/**
+ * The ids of the rows the packets this build lists add at a profile's first start. Every build carries them, so a report that names one tells nothing of the person; a row
+ * the person added is never among them, whatever it is called.
+ */
+export type ListedRowIds = ReadonlySet<string>
 
 /** What a report may say a step was done by: the resolvers and rows of the load order every Orivon has, in the words their steps carry. The rows the browser ships (`ShippedRows`) add theirs. */
 const LOAD_ORDER_BY: ReadonlySet<string> = new Set(['Orivon', ...Object.values(RESOLVER_TITLES), ...BUILTIN_ROW_IDS.map((id) => rowNameOf(id))])
@@ -27,8 +32,8 @@ const SCHEME_NAMESPACES: readonly string[] = BUILTIN_PROTOCOLS.flatMap((protocol
 const INSTALLED = 'installed'
 
 /** The words and namespaces a report may carry as the rows the browser ships hold them now: never an integration the person added, whatever it is called. */
-function reportable (rows: ShippedRows): { readonly by: ReadonlySet<string>, readonly namespaces: ReadonlySet<string> } {
-  const shipped = rows().filter((row) => row.builtIn)
+function reportable (rows: ShippedRows, listed: ListedRowIds): { readonly by: ReadonlySet<string>, readonly namespaces: ReadonlySet<string> } {
+  const shipped = rows().filter((row) => row.builtIn || listed.has(row.id))
   return {
     by: new Set([...LOAD_ORDER_BY, ...shipped.map((row) => row.name)]),
     namespaces: new Set([...SCHEME_NAMESPACES, ...shipped.filter((row) => row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY).map((row) => row.key)])
@@ -49,9 +54,9 @@ interface Kept {
 }
 
 /** A report's words for a load that ended: the kind of name, the outcome and the time each step took, and nothing the load named or said. `shownMs`: when its page was shown, once told. */
-function readingOf (host: string, steps: LoadSteps, rows: ShippedRows, shownMs?: number): LoadReading {
+function readingOf (host: string, steps: LoadSteps, rows: ShippedRows, listed: ListedRowIds, shownMs?: number): LoadReading {
   const namespace = BUILTIN_ADDRESSES.servedName(host)?.namespace
-  const known = reportable(rows)
+  const known = reportable(rows, listed)
   const total = steps.steps.reduce((most, step) => Math.max(most, step.endedMs ?? step.startedMs), 0)
   const { files } = steps
   return {
@@ -76,11 +81,12 @@ export class LoadProgressStore {
   /** The start of the last load seen to end under each key, past the load's own time in `kept`, so a message of it that comes late is not taken for a new load. */
   private readonly finished = new Map<string, number>()
 
-  constructor (private readonly now: () => number = Date.now, private rows: ShippedRows = () => []) {}
+  constructor (private readonly now: () => number = Date.now, private rows: ShippedRows = () => [], private listed: ListedRowIds = new Set()) {}
 
-  /** Reads the rows the browser ships from `rows` from now on, at each load that ends: before this, and without a registry, no name resolver is the browser's own. */
-  followRows (rows: ShippedRows): void {
+  /** Reads the rows the browser ships from `rows` from now on, at each load that ends, `listed` being the ids of the ones its packets add: before this, and without a registry, no name resolver is the browser's own. */
+  followRows (rows: ShippedRows, listed: ListedRowIds = new Set()): void {
     this.rows = rows
+    this.listed = listed
   }
 
   /** The latest message of the load of `host` in `partition` over `route`, as the verifier host sent it and main checked it. */
@@ -95,7 +101,7 @@ export class LoadProgressStore {
       return
     }
     if (before !== undefined && steps.startedAt < before.steps.startedAt) return
-    const reading = steps.ended === undefined ? undefined : readingOf(host, steps, this.rows)
+    const reading = steps.ended === undefined ? undefined : readingOf(host, steps, this.rows, this.listed)
     this.kept.delete(key)
     this.kept.set(key, { host, partition, route, steps, ...(steps.ended !== undefined && { endedAt: this.now() }), ...(reading !== undefined && { reading }) })
     for (const oldest of this.kept.keys()) {
@@ -135,7 +141,7 @@ export class LoadProgressStore {
     const { files } = message
     if (before.steps.ended !== 'loaded' || message.ended !== 'loaded' || files === undefined || wentDown(before.steps.files, files)) return
     const steps: LoadSteps = { ...before.steps, files }
-    const reading = before.reading === undefined ? undefined : readingOf(before.host, steps, this.rows, before.reading.shownMs)
+    const reading = before.reading === undefined ? undefined : readingOf(before.host, steps, this.rows, this.listed, before.reading.shownMs)
     this.kept.delete(key)
     this.kept.set(key, { ...before, steps, ...(reading !== undefined && { reading }) })
     if (before.reading !== undefined && reading !== undefined) this.ended = this.ended.map((kept) => kept === before.reading ? reading : kept)
@@ -213,7 +219,7 @@ function tell (listener: Listener, steps: LoadSteps): void {
 const store = new LoadProgressStore()
 
 /** Reads the rows the browser ships from the registry, so a report names a name resolver of its own by the namespace it holds and by its name. */
-export const followShippedRows = (rows: ShippedRows): void => { store.followRows(rows) }
+export const followShippedRows = (rows: ShippedRows, listed?: ListedRowIds): void => { store.followRows(rows, listed) }
 /** Keeps what the verifier host said of a load. */
 export const recordLoadProgress = (host: string, partition: string, route: FetchRoute, steps: LoadSteps): void => { store.record(host, partition, route, steps) }
 /** The steps of the load of `host` in `partition` over `route`, now and as they change: what the loading screen draws. Returns the unsubscribe. */

@@ -1,16 +1,24 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { KEPT_AFTER_END_MS, LoadProgressStore, MAX_KEPT_LOADS, REPORTED_LOADS } from '../load-progress-store.js'
 import type { ShippedRows } from '../load-progress-store.js'
 import { FILES_COUNTED_FOR_MS } from '../../../protocols/resolution/progress.js'
 import { LOAD_PROGRESS_INTERVAL_MS } from '../../../protocols/verifier-host/load-notices-protocol.js'
 import type { LoadStep, LoadSteps, PageFiles } from '../../../protocols/resolution/progress.js'
+import { ENS_ID, ethOnTheIntegrationPath, noNamesOnThePath } from '../../integrations/tests/ens-row.test-helpers.js'
 
-/** The registry as a browser holds it: a name resolver of the browser's own for `.eth`, and one the person added for `.sol`. */
+/** The ids of the rows the packets of the build add: the `.eth` resolver's is one. */
+const LISTED = new Set([ENS_ID])
+
+// A host reads as a name of `.eth` once a resolver of it is on the integration path, as the registry puts it there in a running browser.
+beforeEach(ethOnTheIntegrationPath)
+afterEach(noNamesOnThePath)
+
+/** The registry as a browser holds it: a name resolver a packet of the build adds for `.eth`, and one the person added for `.sol`. */
 const REGISTRY: ReturnType<ShippedRows> = [
-  { type: 'name-resolution', key: '.eth', name: "Orivon's ENS resolver", builtIn: true },
-  { type: 'name-resolution', key: '.sol', name: 'Solana names', builtIn: false }
+  { id: ENS_ID, type: 'name-resolution', key: '.eth', name: "Orivon's ENS resolver", builtIn: false },
+  { id: 'https://solana.example#names', type: 'name-resolution', key: '.sol', name: 'Solana names', builtIn: false }
 ]
-const storeOf = (now?: () => number, rows: ShippedRows = () => REGISTRY): LoadProgressStore => new LoadProgressStore(now, rows)
+const storeOf = (now?: () => number, rows: ShippedRows = () => REGISTRY): LoadProgressStore => new LoadProgressStore(now, rows, LISTED)
 
 const NAME: LoadStep = { stage: 'name', by: "Orivon's ENS resolver", label: 'Finding where vitalik.eth points', state: 'done', detail: 'Found 2 records: IPFS, Swarm', startedMs: 0, endedMs: 800 }
 const CONTENT: LoadStep = { stage: 'content', by: "Orivon's IPFS node", label: 'Loading the content', state: 'done', detail: 'verified', startedMs: 800, endedMs: 2300, limitMs: 6000 }
@@ -293,6 +301,13 @@ describe('LoadProgressStore: the loads a report tells', () => {
     const [sol, eth] = store.readings()
     expect([eth?.namespace, eth?.steps[0]?.by]).toEqual(['.eth', "Orivon's ENS resolver"])
     expect([sol?.namespace, sol?.steps[0]?.by]).toEqual(['installed', 'installed'])
+  })
+
+  it('does not take a resolver the person added for a name resolver the build lists, whatever it is called and whatever it is for', () => {
+    const person: ReturnType<ShippedRows> = [{ id: 'https://mine.example#eth', type: 'name-resolution', key: '.eth', name: "Orivon's ENS resolver", builtIn: false }]
+    const store = storeOf(undefined, () => person)
+    store.record('vitalik.eth', 'https://vitalik.eth', 'direct', loadAt(10, { steps: [NAME], ended: 'loaded' }))
+    expect([store.readings()[0]?.namespace, store.readings()[0]?.steps[0]?.by]).toEqual(['installed', 'installed'])
   })
 
   it('carries no top-level domain when the registry holds no row of the browser\'s own for it, and is read again at each load', () => {
