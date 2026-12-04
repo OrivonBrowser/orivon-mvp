@@ -6,7 +6,7 @@ import type { InternalCaller, InternalDomain } from '../../pages/internal-ipc.js
 import type { StandardRouter } from '../../standards/standard-router.js'
 import { sendAssets } from '../send-assets.js'
 import { createSendLookups } from '../send-lookups.js'
-import type { SendLookups } from '../send-lookups.js'
+import type { AnswererKind, SendLookups } from '../send-lookups.js'
 import { createSendStats } from '../send-stats.js'
 import { walletDomain } from '../wallet-domain.js'
 import type { WalletHost } from '../wallet-domain.js'
@@ -29,7 +29,7 @@ interface Rigged {
   send: (command: unknown, from?: InternalCaller) => Promise<any>
 }
 
-function rig (options: { privateSession?: boolean, noSend?: boolean } = {}): Rigged {
+function rig (options: { privateSession?: boolean, noSend?: boolean, answerer?: AnswererKind } = {}): Rigged {
   const made = make({ privateSession: options.privateSession === true })
   const asked: Rigged['asked'] = []
   const reads = { from: 0, testNetworks: 0, lookup: 0 }
@@ -39,7 +39,7 @@ function rig (options: { privateSession?: boolean, noSend?: boolean } = {}): Rig
     asked.push({ code, fn, args })
     return await state.reply()
   }) as unknown as StandardRouter['callInternal']
-  const real = createSendLookups({ callInternal, answererOf: () => 'installed', now: () => 1_000, counts: createSendStats(), noteProblem: () => undefined, log: () => {} })
+  const real = createSendLookups({ callInternal, answererOf: () => options.answerer ?? 'installed', now: () => 1_000, counts: createSendStats(), noteProblem: () => undefined, log: () => {} })
   const lookups: SendLookups = { ...real, lookup: async (...call) => { reads.lookup += 1; return await real.lookup(...call) } }
   const host: WalletHost = {
     keystore: made.keystore,
@@ -123,7 +123,7 @@ describe('send.lookup', () => {
   })
 
   it('includes the block when the answer names one, and nothing of a block otherwise', async () => {
-    const rigged = rig()
+    const rigged = rig({ answerer: 'orivon' })
     rigged.state.reply = async () => await Promise.resolve({ recipient: ACCOUNT, provenance: { by: 'a node', proven: true, block: 21_345_678 } })
     expect(await rigged.send({ type: 'send.lookup', text: 'shop.fixturens', asset: 'ETH' })).toMatchObject({ proven: true, block: 21_345_678 })
   })
