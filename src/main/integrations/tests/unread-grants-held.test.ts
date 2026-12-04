@@ -167,7 +167,7 @@ describe('a site whose only trace is a grant record this build cannot read', () 
     const bundles = { release, holdsFiles: async () => true }
     const owed = createReleasesOwed({ userData: undefined })
     expect(await releaseWithoutTurn({ integrations: made.integrations, bundles, owed }, ORIGIN)).toBe('stays')
-    expect(await releaseIfLast({ integrations: made.integrations, bundles, use: made.use, owed }, ORIGIN)).toBe('stays')
+    expect(await releaseIfLast({ integrations: made.integrations, bundles, use: made.use, broker: made.broker, forgetFiles: async () => {}, owed }, ORIGIN)).toBe('stays')
     expect(release).not.toHaveBeenCalled()
     expect(owed.list()).toEqual([])
   })

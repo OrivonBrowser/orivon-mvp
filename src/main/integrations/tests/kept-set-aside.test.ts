@@ -248,7 +248,7 @@ describe('what a set-aside takes back beyond the code grants', () => {
   it('takes back nothing for a principal a record that stays still holds', async () => {
     const both = `{"principal":"${FAR}","origin":"${ORIGIN}","declarationId":"zzz","type":"teleport"}`
     const { userData, integrations } = service([both, named(OTHER_ORIGIN, 'far')])
-    const forgetHeld = vi.fn(async () => {})
+    const forgetHeld = vi.fn(async (_principal: string) => {})
     expect(await setAsideKept({ ...recording(integrations, userData).deps, forgetHeld }, ORIGIN, { release: false })).toMatchObject({ ok: true, freed: 1 })
     expect(forgetHeld.mock.calls.map(([principal]) => principal)).toEqual([`integration:${ORIGIN}#zzz`])
     expect(forgetHeld).not.toHaveBeenCalledWith(FAR)

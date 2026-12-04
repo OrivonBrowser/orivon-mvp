@@ -30,7 +30,7 @@ describe('the step that sets aside the records this version cannot read', () => 
     writeFileSync(join(userData, 'integrations', 'installed.json'), `{"version":1,"entries":[{"id":"${ORIGIN}#lib","origin":"${ORIGIN}","type":"teleport"}]}`)
     writeFileSync(join(userData, 'integrations', 'builtins.json'), '{"version":9,"choices":[]}')
     const service = createIntegrationsService({ userData, privateSession: false, log: quiet })
-    const deps = { integrations: () => service, forgetGrants: quiet, dropAccountUse: quiet, forgetChoice: quiet, principalsOf: () => [] }
+    const deps = { integrations: () => service, forgetGrants: quiet, forgetHeld: async () => {}, dropAccountUse: quiet, forgetChoice: quiet, principalsOf: () => [] }
     const step = keptRecordsStep(true, async (origin) => await setAsideKept(deps, origin, { release: false }))
 
     const report = await deleteSiteData({ refusals: [], steps: [step] }, ORIGIN)

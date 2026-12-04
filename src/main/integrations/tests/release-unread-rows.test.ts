@@ -84,7 +84,7 @@ describe('a site that holds a row this build cannot read', () => {
     const bundles = { release, holdsFiles: async () => true }
     const owed = createReleasesOwed({ userData: undefined })
     expect(await releaseWithoutTurn({ integrations: next.integrations, bundles, owed }, ORIGIN)).toBe('stays')
-    expect(await releaseIfLast({ integrations: next.integrations, bundles, use: next.use, owed }, ORIGIN)).toBe('stays')
+    expect(await releaseIfLast({ integrations: next.integrations, bundles, use: next.use, broker: next.broker, forgetFiles: async () => {}, owed }, ORIGIN)).toBe('stays')
     expect(release).not.toHaveBeenCalled()
     expect(owed.list()).toEqual([])
   })
@@ -129,7 +129,7 @@ describe('a site that is owed a release while another site holds a row this buil
     const userData = await leftover(KEPT_ELSEWHERE)
     const next = open(userData)
     const owed = createReleasesOwed({ userData, log: () => {} })
-    expect(await releaseIfLast({ integrations: next.integrations, bundles: next.bundles, use: next.use, owed }, ORIGIN)).toBe('released')
+    expect(await releaseIfLast({ integrations: next.integrations, bundles: next.bundles, use: next.use, broker: next.broker, forgetFiles: async () => {}, owed }, ORIGIN)).toBe('released')
     expect(await next.bundles.holdsFiles(ORIGIN)).toBe(false)
   })
 
@@ -149,7 +149,7 @@ describe('a site that is owed a release while another site holds a row this buil
     const owed = createReleasesOwed({ userData, log: () => {} })
     owed.drop(ORIGIN)
     owed.drop(OTHER_ORIGIN)
-    expect(await releaseIfLast({ integrations: next.integrations, bundles: next.bundles, use: next.use, owed }, ORIGIN)).toBe('stays')
+    expect(await releaseIfLast({ integrations: next.integrations, bundles: next.bundles, use: next.use, broker: next.broker, forgetFiles: async () => {}, owed }, ORIGIN)).toBe('stays')
     expect(await releaseWithoutTurn({ integrations: next.integrations, bundles: next.bundles, owed }, ORIGIN)).toBe('stays')
     expect(await next.bundles.holdsFiles(ORIGIN)).toBe(true)
     expect(owed.list()).toEqual([])
