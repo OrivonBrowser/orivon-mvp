@@ -15,8 +15,8 @@ import type { NodeSecret } from '../local-node/protocol.js'
 
 const derive = promisify(pbkdf2)
 
-export { KEYS_DIR, KEYSTORE_FILE, PLAIN_KEY_FILES, SESSION_DIR } from '../../packages/swarm/node/key-files.js'
-import { KEYS_DIR, KEYSTORE_FILE, PLAIN_KEY_FILES, SESSION_DIR } from '../../packages/swarm/node/key-files.js'
+export { KEYS_DIR, KEYSTORE_FILE, PLAIN_KEY_FILES, SESSION_DIR } from './key-files.js'
+import { KEYS_DIR, KEYSTORE_FILE, PLAIN_KEY_FILES, SESSION_DIR } from './key-files.js'
 
 /** The standard's own default for `pbkdf2`: the node derives with it when it opens the keystore. The password is 192 random bits, so the cost protects nothing more than it must. */
 const PBKDF2_ROUNDS = 262_144

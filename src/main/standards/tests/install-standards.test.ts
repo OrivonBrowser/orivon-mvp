@@ -342,14 +342,14 @@ describe('installing the standards', () => {
 
   it('puts the registry in charge of the nodes: a node answers while its row is on, and the score provider, which has no row, always does', async () => {
     const { standards, integrations } = setup(undefined, undefined, true)
-    const row = { id: 'builtin:swarm-node', key: 'SWARM_0_1' }
-    expect(standards.useRouter.hasProvider('SWARM_0_1', SITE)).toBe(true)
+    const row = { id: 'builtin:helios', key: 'ETH_NET_0_1_READONLY' }
+    expect(standards.useRouter.hasProvider('ETH_NET_0_1_READONLY', SITE)).toBe(true)
     integrations.change((entries) => setState(entries, row, 'off'))
-    expect(standards.useRouter.hasProvider('SWARM_0_1', SITE)).toBe(false)
-    expect(standards.providers.providersFor('SWARM_0_1')).toEqual([])
+    expect(standards.useRouter.hasProvider('ETH_NET_0_1_READONLY', SITE)).toBe(false)
+    expect(standards.providers.providersFor('ETH_NET_0_1_READONLY')).toEqual([])
     expect(standards.useRouter.hasProvider('WEB3_SCORE_0_1', SITE)).toBe(true)
     integrations.change((entries) => setState(entries, row, 'on'))
-    expect(standards.useRouter.hasProvider('SWARM_0_1', SITE)).toBe(true)
+    expect(standards.useRouter.hasProvider('ETH_NET_0_1_READONLY', SITE)).toBe(true)
     expect(await standards.useRouter.call(call('ETH_NET_0_1_READONLY', 'chainId'), never)).toBe(1)
   })
 

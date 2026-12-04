@@ -1,4 +1,4 @@
-// How the build's list names the Swarm package: the site its integrations are added from, which of them are added, and who publishes it. Listed by no build yet.
+// How the build's list names the Swarm package: the site its integrations are added from, which of them are added, and who publishes it. The name's controller is the publisher the build records for it.
 import type { PacketListing } from '../../../main/shipped-bundle/packet.js'
 import { SWARM_NODE_ID, SWARM_PACKAGE } from './declaration.js'
 
@@ -6,5 +6,5 @@ export const SWARM_PACKET: PacketListing = {
   name: SWARM_PACKAGE,
   address: 'swarm.orivon.eth',
   ids: [SWARM_NODE_ID],
-  publisher: { kind: 'unobservable' }
+  publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' }
 }

@@ -63,6 +63,23 @@ describe('one run of the Swarm node in the page', () => {
     await node.finished
   })
 
+  it('opens the keystore with the password it is handed and keeps its identity in the data directory only when that key is kept, and the password is in no file', async () => {
+    for (const kept of [true, false]) {
+      const parts = await rig()
+      const password = 'ab'.repeat(24)
+      const node = await startSwarmNode({ ...parts.deps, secret: { value: password, kept } })
+      const args = (parts.imports()['wasi:cli/environment']?.['getArguments'] as () => string[])()
+      expect(args).toContain(`--password=${password}`)
+      expect(args.includes('--peers-file=/data/peers.json')).toBe(!kept)
+      const yaml = new TextDecoder().decode(await (await parts.deps.files.fs.open('swarm-node.yaml', 'r')).read({ position: 0, length: 4096 }))
+      expect(yaml).toContain(kept ? 'data-dir: /data\n' : 'data-dir: /data/session\n')
+      expect(yaml).not.toContain(password)
+      await node.stop()
+      for (const path of await parts.store.keys()) expect(new TextDecoder().decode(await parts.store.get(path))).not.toContain(password)
+      parts.end()
+    }
+  })
+
   it('says it is starting, then ready once the peers its API counts reach the bar, and off when stopped, with the files written back', async () => {
     const parts = await rig({}, 8)
     const node = await startSwarmNode(parts.deps)

@@ -165,7 +165,7 @@ export function configureVerifier (options: { lightClientEnabled: () => boolean,
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
   configureIpfsNode({ ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }), ...(options.ipfsPublishRelay !== undefined && { publishRelay: options.ipfsPublishRelay }), ...(options.ipfsKeepAnnounced !== undefined && { keepAnnounced: options.ipfsKeepAnnounced }), ...(options.ipfsOpenPort !== undefined && { openPort: options.ipfsOpenPort }), readFromNode: () => rowMode('ipfs-node') !== 'off', gatewaysOn: () => rowMode('ipfs-gateways') === 'on' })
-  if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled })
+  if (options.swarmNodeEnabled !== undefined) configureSwarmNode({ enabled: options.swarmNodeEnabled, ...(options.integrationEntries !== undefined && { entries: options.integrationEntries }) })
   if (options.ethServers !== undefined) ethServers.configure(options.ethServers)
   if (options.gnosisServers !== undefined) gnosis.servers.configure(options.gnosisServers)
   if (options.ethTestnets !== undefined) hostConfigInputs.ethTestnets = options.ethTestnets
@@ -198,7 +198,11 @@ export function loadOrderChanged (): void {
 }
 
 /** The person's integrations changed: the installed node is read again, and the host sleeps when where it is or whether it is there changed. */
-export function installedNodesChanged (): void { if (ipfsNode.refresh()) { idleHost(); changed() } }
+export function installedNodesChanged (): void {
+  const ipfs = ipfsNode.refresh()
+  const swarm = swarmNode.refresh()
+  if (ipfs || swarm) { idleHost(); changed() }
+}
 
 /**
  * The person changed an IPFS setting: applied at once. The source decides the host's config, so the host sleeps and its next
