@@ -8,7 +8,6 @@
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extension-site-carried.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
@@ -20,6 +19,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { extensionCarrierFiles, sha256Of } from '../apps/integrations/extension-carrier/site.mjs'
+import { installedExtensions } from '../support/preinstalled-packets.js'
 import { buildManifestCrx, makeRsaKeyPair } from './store-crx-support.js'
 
 const SITE = 'carrier.eth'
@@ -78,7 +78,7 @@ const V5 = packageOf('1.4.0', ALL_SITES)
 const siteOf = async (version: string, crx: Buffer, over: { declaredHash?: string } = {}): Promise<Record<string, string | Uint8Array>> =>
   await withDeclaredTree(extensionCarrierFiles({ version, crx, name: NAME, ...over }))
 
-const carried = (userData: string) => readRegistry(userData).filter((entry) => entry.source.kind === 'site')
+const carried = (userData: string) => installedExtensions(userData).filter((entry) => entry.source.kind === 'site')
 
 it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follows-site] [app:integration-extension-publisher-hold] an extension a site carries is added by the hash it pins, follows the site when a version asks for no more, asks again when it asks for more, and stops following a new publisher', async () => {
   await runPhase('extension-site-carried', async (check) => {
@@ -102,7 +102,7 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       const refused = await last(app, 'outcomes', 1)
       check(`the extension is refused (${JSON.stringify(refused)})`, refused.outcome === 'refused' && refused.refusals?.length === 1)
       check(`and the words say what was wrong (${refused.refusals?.[0]?.words})`, /hash/.test(refused.refusals?.[0]?.words ?? ''))
-      check('no question was asked and nothing was installed', await questionGone(app) && readRegistry(userData).length === 0 && !(await loadedExtensions(app)).some((each) => each.startsWith(NAME)))
+      check('no question was asked and nothing was installed', await questionGone(app) && installedExtensions(userData).length === 0 && !(await loadedExtensions(app)).some((each) => each.startsWith(NAME)))
       await closeElectron(app, { keepProfile: true })
       app = undefined
 

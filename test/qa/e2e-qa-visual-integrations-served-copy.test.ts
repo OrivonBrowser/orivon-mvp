@@ -1,6 +1,6 @@
 // Visual QA of a copy that serves a group of orivon://settings/integrations and is switched off there: the row stays in the
-// group, drawn as an off row, with the keyboard on its switch (the browser lists Chainlink prices under the Bitcoin price it
-// serves, though it is stored under the Ether price), in light and in dark, audited, compared with a machine-local pixel
+// group, drawn as an off row, with the keyboard on its switch (the Bitcoin node the browser adds at a profile's first start is stored
+// under BTC_NET_0_1 and listed under the read-only Bitcoin network it serves), in light and in dark, audited, compared with a machine-local pixel
 // baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -8,11 +8,15 @@
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { runPhase } from '../support/e2e-helpers.js'
-import { ALL_BUILT_INS, CODE, FEEDS, FEEDS_PATH, MINE, describeBuiltIns, installedRow, namesUnder, openIntegrations, scrollSidebarTo, seedInstalled, servedNamesUnder } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, MINE, describeBuiltIns, installedRow, namesUnder, openIntegrations, scrollSidebarTo, seedInstalled, servedNamesUnder } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
+
+/** The group of the read-only Bitcoin network, which the Bitcoin node of BTC_NET_0_1 serves though its row is stored under that code, and the page that draws it. */
+const SERVED = 'Bitcoin network \u00b7 BTC_NET_0_1_READONLY'
+const SERVED_PATH = '/type/network-node?code=BTC_NET_0_1_READONLY'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -33,19 +37,20 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual state of a served copy switched off on the Integrations page', async (check) => {
         await describeBuiltIns(app, ALL_BUILT_INS)
-        const page = await openIntegrations(app, chrome, FEEDS_PATH)
-        const copy = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) }).locator('.irow.served-row')
+        const page = await openIntegrations(app, chrome, SERVED_PATH)
+        const group = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: SERVED }) })
+        const copy = group.locator('.irow.served-row')
         await copy.locator('.switch input').focus()
         await page.keyboard.press('Space')
         check('the copy reads Off in the group it serves', await waitFor(async () => ((await copy.locator('.row-health').textContent()) ?? '').startsWith('Off')))
-        check('it is still the one copy the group lists, after the four rows the person places', (await servedNamesUnder(page, FEEDS)).join() === 'Chainlink prices' && (await namesUnder(page, FEEDS)).join() === 'Alpha feed,Beta feed,Gamma feed,My feed')
+        check('it is still the one copy the group lists, and the group holds no row stored under its own key', (await servedNamesUnder(page, SERVED)).join() === 'mempool.space (Bitcoin)' && (await namesUnder(page, SERVED)).length === 0)
         check('the keyboard is still on its switch', await copy.locator('.switch input').evaluate((each) => each === document.activeElement))
-        check('the group does not read that nobody provides it', await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) }).locator('.empty-key').count() === 0)
+        check('the group does not read that nobody provides it', await group.locator('.empty-key').count() === 0)
         await scrollSidebarTo(page)
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-served-copy-off-${scheme}`, {
-          expected: 'orivon://settings/integrations/type/network-node?code=BTC_PRICE_0_1 is open on "Nodes" under Settings and scrolled down, because the keyboard went to a switch low in the panel: the window, its tab strip and the address stay as they are, and in the Settings sidebar the one line "Integrations" (a network glyph) is highlighted with a small orange dot at its right end. At the left the framed list of codes shows its middle part: lines for "IPFS", "Swarm", "EthFS", a second "IPFS" and "Swarm" (IPFS_0_2, SWARM_0_2), then the small grey heading "Chain nodes" and the lines "Ethereum network" and "Gnosis network" (each reads "Switched off", because this run keeps the light client off), "Bitcoin network" and "THORChain network", each with its mark, its code, its provider\'s name and a chevron. At the right the lower part of the panel of "BITCOIN PRICE": the end of the first card (a green dot with "Working") and the cards "Beta feed" 2, "Gamma feed" 3 and "My feed" 4, each on, with a grip, its number, a tile with its letter, its name with a "Web?" mark, a switch and three dots and "Working" on a line of its own. The fifth card is "Chainlink prices", the browser\'s row that serves the code from another place: no grip or number, the blue Chainlink hexagon, "Built in" and "Uses ETH_NET_0_1_READONLY: nothing answers it" in amber on two lines, its switch OFF with a visible keyboard focus ring around it and a grey dot with "Off" under it; the card keeps its place in the list instead of leaving it. Under the cards the line "The first provider that is on answers. Drag one by its grip, or press Alt and an arrow key on it, to put it higher or lower. One that is off is skipped." and the panel\'s lower edge with its small accent corner. No card is lit as if the pointer were on it, and nothing overlaps.',
-          action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://settings/integrations, focused the switch of "Chainlink prices" in the Bitcoin price group, where the browser lists it as a row that serves the code, and pressed Space.'
+          expected: 'orivon://settings/integrations/type/network-node?code=BTC_NET_0_1_READONLY is open on "Nodes" under Settings, with the page scrolled down to where the keyboard is: the window, its tab strip and the address stay as they are, and in the Settings sidebar the one line "Integrations" (a network glyph) is highlighted with a small orange dot at its right end. At the left the framed list of codes shows the line of the chosen code, "Bitcoin network" with its code, its provider\'s name and a chevron, among the other network nodes. At the right the framed panel of the Bitcoin network (read): under "Providers, in the order they are asked" stands one card, "mempool.space (Bitcoin)", the Bitcoin node the browser adds at its first start and the row that serves this code from another place: no grip or number, its mempool.space mark, its switch OFF with a visible keyboard focus ring around it and a grey dot with "Off" under it; the card keeps its place in the list instead of leaving it, and the panel does not read that nobody provides the code. No card is lit as if the pointer were on it, and nothing overlaps.',
+          action: 'Opened orivon://settings/integrations on the read-only Bitcoin network, where the browser lists the Bitcoin node it adds at its first start as a row that serves the code, focused the switch of "mempool.space (Bitcoin)" and pressed Space.'
         })
       })
     } finally {

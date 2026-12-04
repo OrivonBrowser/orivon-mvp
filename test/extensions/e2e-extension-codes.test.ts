@@ -25,6 +25,7 @@ import type { AppServer } from '../integrations/code-support.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { extensionPrincipal } from '../../src/broker/policy/principal.js'
 import { openExtensionPage, openExtensionsPage, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
+import { loadedExtensionCount } from '../support/preinstalled-packets.js'
 
 const FIXTURE = 'codes-extension'
 const NAME = 'Orivon E2E Codes Extension'
@@ -203,7 +204,7 @@ it('[app:extension-orivon-key-requests-codes] a private window starts with the c
   const second = await launched({ args: ['--orivon-private'], reuseProfile: profile })
   try {
     expect(await verifierListening(second.app)).toBe(true)
-    expect(await waitFor(async () => (await second.app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().length)) === 1)).toBe(true)
+    expect(await waitFor(async () => (await loadedExtensionCount(second.app)) === 1)).toBe(true)
     await waitRecovered(second.app)
     const report = await runOwnPage(second.app, id)
     expect(report.requested).toEqual(READS)

@@ -17,6 +17,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { blockedWords } from '../../src/main/integrations/blocked-lists.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { installedIds } from '../support/preinstalled-packets.js'
 import { moduleJson } from '../../src/standards/tests/module-fixture.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -91,7 +92,6 @@ async function removal (app: ElectronApplication, count: number): Promise<Hook['
 }
 
 const bundleDirectory = (userData: string): string => join(userData, 'integrations', 'bundles', originHash(ORIGIN))
-const installedIds = (userData: string): string[] => [...new Set(readInstalledEntries(userData).map((entry) => entry.id))].sort()
 const heldBy = (userData: string, principal: string): ReadonlyArray<{ code: string, group: string, askedAtInstall?: boolean }> => codeGrantStorageFor(userData, false).read(principal) ?? []
 const codesOf = (userData: string, id: string): string[] => heldBy(userData, principalOf(id)).map((row) => `${row.code}.${row.group}`)
 

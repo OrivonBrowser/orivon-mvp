@@ -9,6 +9,7 @@ import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { installedRows } from '../support/preinstalled-packets.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
@@ -96,7 +97,7 @@ it('[app:integration-install-asks-once] [app:name-resolver-declared-contracts-ch
       const copied = (await outcomes(app))[2]?.refusals?.[0]
       check(`the refusal names the integration that declared it first (${JSON.stringify(copied)})`, copied?.code === 'contract-declaration' &&
         copied.words === 'Copy names was not added. Its declaration of the contract at 0x1111...1111 is refused: it is declared already by Fixture names.')
-      check('the first resolver is still the one that holds its contract', readInstalledEntries(userData).some((entry) => entry.origin === ORIGIN) && readInstalledEntries(userData).every((entry) => entry.origin === ORIGIN))
+      check('the first resolver is still the one that holds its contract', installedRows(userData).some((entry) => entry.origin === ORIGIN) && installedRows(userData).every((entry) => entry.origin === ORIGIN))
       check('nothing was asked for it either', await questionGone(app))
       await closeElectronApp(app, APP_CLOSE_RACE_MS)
     } finally {

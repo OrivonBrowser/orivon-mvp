@@ -26,6 +26,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { PageFacts } from '../web3/first-visit-support.js'
 import { pageAt, pinPath, savedGrants, withDeclaredTree } from '../web3/first-visit-support.js'
+import { loadedExtensionCount } from '../support/preinstalled-packets.js'
 
 type App = ElectronApplication
 
@@ -375,7 +376,7 @@ it('[app:storage-follows-an-app-into-the-website-session] carries the storage wi
     const origin = `https://${root}.ipfs.orivon`
     const partition = partitionFor(origin)
     const env = { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '500' }
-    const extensionsLoaded = async (app: App): Promise<boolean> => await waitFor(async () => (await app.evaluate(({ session }) => session.defaultSession.extensions.getAllExtensions().length)) === 1, 20_000)
+    const extensionsLoaded = async (app: App): Promise<boolean> => await waitFor(async () => (await loadedExtensionCount(app)) === 1, 20_000)
     let first: App | undefined
     let second: App | undefined
     let profile = ''
