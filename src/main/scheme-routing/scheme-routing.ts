@@ -7,7 +7,7 @@ import { tabPromptState, type PromptingTab, type TabPromptState } from '../sessi
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { linkChoiceOf } from '../integrations/link-scheme-rows.js'
 import type { AppDirectory } from './app-directory.js'
-import { activeBuiltinHandler, type BuiltinLinkHandlers } from './builtin-handlers.js'
+import { activeInPlaceRow, type InPlaceLinks } from './in-place-links.js'
 import type { OpenUrlQueue } from './open-url-queue.js'
 import type { SchemeChoices } from './scheme-choices.js'
 
@@ -26,10 +26,12 @@ export interface SchemeRoutingDeps<W> {
   readonly tell?: ((tab: PromptingTab, words: string) => Promise<void>) | undefined
   /** Shows the app's tab in front, opening one when it has none. */
   readonly showApp: (origin: string, from: PromptingTab | undefined) => void
-  /** The rows of the registry of integrations, which say whether a built-in holds a scheme. Without them no built-in takes a link. */
+  /** The rows of the registry of integrations, which say whether a row reads a scheme's links in place. Without them no row does. */
   readonly entries?: (() => readonly IntegrationEntry[]) | undefined
-  /** The links the browser takes itself, by the row that holds them. */
-  readonly builtIns?: BuiltinLinkHandlers | undefined
+  /** Why Orivon turned a row off, or undefined: a row it turned off reads no link. */
+  readonly revocationOf?: ((entry: IntegrationEntry) => string | undefined) | undefined
+  /** Opens the links a row reads in place. Without it no row does, and its scheme's links go on to an app or the question. */
+  readonly inPlace?: InPlaceLinks | undefined
 }
 
 /** The tab that sent a control call, as far as the wait for a link reads it. */
@@ -54,12 +56,12 @@ export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: 
   const { apps, choices, queue } = deps
 
   const routing: LinkRouting<W> = {
-    // An app the person chose holds the active place, and the built-in beside it is idle: the link is the app's.
-    builtIn: (scheme, url, from) => {
-      if (deps.entries === undefined || deps.builtIns === undefined || choices.get(scheme) !== undefined) return false
-      const handler = activeBuiltinHandler(deps.entries(), scheme, deps.builtIns)
-      if (handler === undefined) return false
-      handler.open(url, from)
+    // An app the person chose in this run holds the active place, and the row that reads links in place is idle: the link is the app's.
+    inPlace: (scheme, url, from) => {
+      if (deps.entries === undefined || deps.inPlace === undefined || choices.get(scheme) !== undefined) return false
+      const row = activeInPlaceRow(deps.entries(), scheme, deps.revocationOf ?? (() => undefined))
+      if (row === undefined) return false
+      deps.inPlace.open(row, url, from)
       return true
     },
     // An app the person chose, in this run, is the more recent word: it takes the link as it takes it from the built-in row.

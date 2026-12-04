@@ -22,6 +22,8 @@ export const CRYPTO_RULES_CODE = 'CRYPTO_RULES_0_2'
 export const ADDRESS_LIST_CODE = 'ADDRESS_LIST_0_1'
 /** The code a protocol integration answers, for the browser alone: the pages of the address schemes it lists. */
 export const PROTOCOL_CODE = 'PROTOCOL_0_1'
+/** The code a link scheme that opens payments answers, for the browser alone: what a link of its scheme asks to be paid. */
+export const LINK_PAYMENT_CODE = 'LINK_PAYMENT_0_1'
 
 export interface GraphNode {
   readonly id: string
@@ -34,8 +36,8 @@ export interface GraphNode {
  * codes they list; a resolver answers the names codes it lists (`NAMES_0_1` when it lists none) and a score provider the one code of its kind, and a data gatherer that runs
  * code answers the gather group of its code. An address list is not called under its crypto code and a standard defines
  * a code without answering it, so neither provides one, and a data gatherer that asks a server provides none. An Account
- * answers the one code the wallet asks it through, a payment facilitator the one code the browser's payments ask it through, and a protocol
- * the one code the browser asks it through for the pages of its schemes.
+ * answers the one code the wallet asks it through, a payment facilitator the one code the browser's payments ask it through, a protocol
+ * the one code the browser asks it through for the pages of its schemes, and a link scheme that opens payments the one code the browser asks it through for what a link asks to be paid.
  */
 export function providesOf (declaration: Integration): readonly StandardCode[] {
   switch (declaration.type) {
@@ -45,6 +47,7 @@ export function providesOf (declaration: Integration): readonly StandardCode[] {
     case 'account': return [ACCOUNT_CODE]
     case 'payment': return [FACILITATOR_CODE]
     case 'protocol': return [PROTOCOL_CODE]
+    case 'link-scheme': return declaration.opens === 'payment' ? [LINK_PAYMENT_CODE] : []
     // One that asks a server (`endpoint`) or that gives nothing to run is answered by the browser's own gatherer, not by code.
     case 'data-gathering': return declaration.endpoint === undefined && (declaration.entry !== undefined || declaration.module !== undefined) && declaration.hosting !== 'data' ? [DATA_GATHERING_CODE] : []
     default: return []

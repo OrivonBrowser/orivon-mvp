@@ -1,7 +1,7 @@
-// How the wallet package declares itself: an `account` integration, a `crypto` integration and the `address-list` integrations of `lists.ts` in the manifest of one bundle, served as the origin of the packet's address. Each is declared exactly
+// How the wallet package declares itself: an `account` integration, a `crypto` integration, a `link-scheme` one that reads payment links and the `address-list` integrations of `lists.ts` in the manifest of one bundle, served as the origin of the packet's address. Each is declared exactly
 // as a site that offers one declares itself, and the browser reads the declarations the way it reads any other; what the package adds is the files it carries. Imported by the packet (which writes
 // the manifest), by the hosts and by the panel (which read the ids and the entry paths). It imports nothing of the browser but the contracts.
-import type { AccountDescriptor, AccountIntegration, CryptoIntegration } from '../../../contracts/index.js'
+import type { AccountDescriptor, AccountIntegration, CryptoIntegration, LinkSchemeIntegration } from '../../../contracts/index.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../account/limits.js'
 import { LIST_DECLARATIONS } from './lists.js'
 
@@ -60,6 +60,23 @@ export const ETH_CRYPTO_DECLARATION: CryptoIntegration = {
   uses: [{ code: ETH_READ_CODE, why: 'Reads the chain, the next nonce, the gas and the fees of a transaction you are asked to sign, from your Ethereum nodes.' }]
 }
 
+/** The declaration id of the row that reads `bitcoin:` links as payments, its page and the script of its page. */
+export const LINKS_DECLARATION_ID = 'bitcoin-links'
+export const LINKS_NAME = 'Orivon Bitcoin payment links'
+export const LINKS_ENTRY = 'links.html'
+export const LINKS_SCRIPT_PATH = '/links.js'
+
+/** The links row: a hidden page that reads the links of its scheme as the person follows them. It asks nothing of the person but the grant its type carries, holds no key and signs nothing: the browser opens the payment sheet. */
+export const LINKS_DECLARATION: LinkSchemeIntegration = {
+  type: 'link-scheme',
+  id: LINKS_DECLARATION_ID,
+  name: LINKS_NAME,
+  schemes: ['bitcoin'],
+  opens: 'payment',
+  hosting: 'page',
+  entry: LINKS_ENTRY
+}
+
 /** The manifest of the bundle: `assets` lists every file but the entry and the manifest, as a site's does. */
 export function walletManifest (paths: readonly string[]): string {
   return JSON.stringify({
@@ -70,7 +87,7 @@ export function walletManifest (paths: readonly string[]): string {
     entry: HOST_ENTRY,
     assets: paths.filter((path) => path !== HOST_ENTRY),
     capabilities: {},
-    package: { summary: 'Keeps your recovery phrases on this computer, signs with them when you confirm, and builds Ethereum requests.' },
-    integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, ...LIST_DECLARATIONS]
+    package: { summary: 'Keeps your recovery phrases on this computer, signs with them when you confirm, builds Ethereum requests, and reads the bitcoin: links you pay.' },
+    integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, LINKS_DECLARATION, ...LIST_DECLARATIONS]
   }, null, 2)
 }

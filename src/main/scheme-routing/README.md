@@ -10,8 +10,8 @@ manifest's `protocols` (`magnet:`), or that an installed integration declares, g
 | `scheme-choices.ts` | The app chosen for each scheme, read and written as the active row of the scheme in the registry of integrations (memory only in a private session, where a later choice in its registry ends the app remembered for the scheme); `choicesOf` names the schemes an origin holds by a choice the browser remembers, not those an installed integration of it takes, which is what the site's Delete forgets |
 | `migrate-scheme-choices.ts` | Moves the `scheme-handlers.json` an earlier version kept into the registry once, leaving it as `scheme-handlers.json.bak`; `openSchemeChoices` picks the registry or memory for this run |
 | `open-url-queue.ts` | The links not yet taken by an app's page: held up to 16 and two minutes, handed to the page that waits |
-| `builtin-handlers.ts` | The table from a built-in row's id to the handler that opens a link, and `activeBuiltinHandler`: the handler of the scheme's active row, when that row is a built-in with one |
-| `scheme-routing.ts` | What the external-link gate calls (`LinkRouting`) and what the control channel reaches (`SchemeHost`): choose, remember, queue, `requestSchemeHandler`, `isSchemeHandler`, the hand-over to a built-in that holds the scheme, and `handsToSystem`: whether the scheme's choice is to go straight to the system's app (the gate reads it, and asks for the person's press first) |
+| `in-place-links.ts` | `activeInPlaceRow`: the scheme's active row when it is an installed link-scheme integration that declares `opens: 'payment'` and is not revoked, and the `InPlaceLinks` type the payments side gives main (`open(row, url, from)`) |
+| `scheme-routing.ts` | What the external-link gate calls (`LinkRouting`) and what the control channel reaches (`SchemeHost`): choose, remember, queue, `requestSchemeHandler`, `isSchemeHandler`, the hand-over to an installed row that reads the scheme's links in place, and `handsToSystem`: whether the scheme's choice is to go straight to the system's app (the gate reads it, and asks for the person's press first) |
 | `show-app.ts` | Shows the tab already on the app, else opens one in the window the link came from |
 | `grant-watch.ts` | Ending an app's last grant forgets the schemes it was the default for |
 | `install-scheme-routing.ts` | Wires all of the above to the running shell and publishes `ctx.schemeHost` |
@@ -51,11 +51,11 @@ earlier, and an app can lose its grant, or its row, meanwhile.
 is a single-choice list ([`../shell/external-link-prompt.ts`](../shell/external-link-prompt.ts)) with the system's app selected,
 and the box that makes the pick the default stays. The list holds seven apps. *Provisional*: see the ADR.
 
-**A built-in row can take a link instead of an app.** The payment sheet is the first built-in row of `bitcoin:`
-([ADR-TBD](../../../docs/decisions/ADR-TBD-a-bitcoin-link-opens-the-built-in-payment-sheet.md)). The gate asks `LinkRouting.builtIn`
-before it asks which app should open the link; the answer is no while an app is chosen, so a chosen app keeps its link, and no
-while the active row is Ask each time or has no handler. The handler is given the tab and the page's origin, and is told nothing
-else about the link than its text, which it reads with the same grammar the gate used.
+**An installed row can take a link instead of an app.** A link-scheme integration that declares `opens: 'payment'` is read in place: its own
+hosted page is asked what the link asks (`LINK_PAYMENT_0_1`) and the browser opens the payment sheet on the tab. The gate asks
+`LinkRouting.inPlace` before it asks which app should open the link; the answer is no while an app is chosen, so a chosen app keeps its link,
+and no while the active row is a built-in, is off or is revoked. The row is given the link's text alone, never the page that held it, and
+the gate has already read the link with the scheme's grammar.
 
 **A choice is a row, and taking it back is going to the built-in.** `SchemeChoices` keeps the calls the site deletion, the site
 archive, the permissions list and the grant watch were written against; each reads or changes the scheme's exclusive key in the

@@ -10,13 +10,10 @@ import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SubsystemContext } from '../registry.js'
 import { NAMES_CODE } from '../../protocols/verifier-host/protocol.js'
 import { createRoutedProvenRead } from '../standards/routed-proven-read.js'
-import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
 import { openConfirmationForContents } from '../shell/confirm-sheet/confirm-for-contents.js'
 import { hasOpenDocument } from '../shell/tab-origin-liveness.js'
 import { askConfirmationAnchored } from '../shell/confirm-sheet/confirm-anchor.js'
 import { balancesOverStandards } from './balances-source.js'
-import { createBitcoinLinks } from './bitcoin-link.js'
-import type { LinkPayer } from './bitcoin-link-plan.js'
 import { createWalletCoreProviders, createWalletProviders } from './code-providers.js'
 import type { WalletProvidersDeps } from './code-providers.js'
 import { createNameCalls } from './name-call-context.js'
@@ -62,8 +59,6 @@ export interface WalletCodesDeps extends ShellPlaces {
   /** What the wallet subsystem started (`walletServices()`). */
   readonly wallet: WalletServices
   readonly scores: Pick<MixedScoreClient, 'operationFor'>
-  /** Opens the payment sheet for a `bitcoin:` link. Read when a link is clicked, because the payments start after the wallet does. */
-  readonly payLink: LinkPayer
   /** Pays the invoice of a page's `window.webln.sendPayment` through the payment sheet. Read when a page asks, because the payments start after the wallet does. */
   readonly webln?: WeblnHandler
   readonly now?: () => number
@@ -72,8 +67,6 @@ export interface WalletCodesDeps extends ShellPlaces {
 /** What the wallet gives the rest of the browser. */
 export interface WalletInstall {
   readonly service: WalletService
-  /** Opens a `bitcoin:` link in the payment sheet. */
-  readonly bitcoinLinks: BuiltinLinkHandler
 }
 
 /** Counts a lie against the integration behind `principal`, which is only logged when the integration host is not running. */
@@ -83,7 +76,7 @@ function strikeIntegration (ctx: SubsystemContext, principal: string, reason: st
   else lifetime.strike(principal as never, 'malformed', reason)
 }
 
-/** Adds the providers and keeps them in step with the Accounts, and makes the handler of `bitcoin:` links. Throws when the standards have not started. */
+/** Adds the providers and keeps them in step with the Accounts. Throws when the standards have not started. */
 export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps): WalletInstall {
   const { standards, integrations } = ctx
   const { wallet } = deps
@@ -146,7 +139,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const seriesGrants = (principal: string, root: string, group?: string) => watchSeriesGrant(seriesGrantPorts(ctx.broker, hasOpenDocument, group), principal, root)
   const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges, nameCalls, sends, series: wallet.series, seriesGrants }
   const providers = [...createWalletProviders(providerDeps).map((provider) => ({ provider, core: false })), ...createWalletCoreProviders(providerDeps).map((provider) => ({ provider, core: true }))]
-  const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, now) })
 
@@ -188,5 +180,5 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     turnedOff: (entry) => integrations.revocationOf(entry) !== undefined,
     changesAddressOf: addressChecker({ service, connections: wallet.connections, callersOf: (code) => wallet.triage.state().choices.filter((choice) => choice.code === code).map((choice) => choice.principal), cryptos })
   }))
-  return { service, bitcoinLinks }
+  return { service }
 }

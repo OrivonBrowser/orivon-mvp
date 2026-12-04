@@ -49,16 +49,16 @@ describe('the Address lists of the wallet package', () => {
     expect([idsOf('ETH_0_1')[0], idsOf('BTC_0_1')[0], idsOf('NOSTR_0_1')[0]]).toEqual(['eth-metamask', 'btc-bip84', 'nostr-nip06'])
   })
 
-  it('declare one page-hosted list each, for its own coin, at a page of its own, and the manifest that holds them with the Account and the Ethereum Crypto is one the loader reads', () => {
+  it('declare one page-hosted list each, for its own coin, at a page of its own, and the manifest that holds them with the Account, the Ethereum Crypto and the links row is one the loader reads', () => {
     expect(LIST_DECLARATIONS).toHaveLength(10)
     for (const [at, declaration] of LIST_DECLARATIONS.entries()) {
       const list = WALLET_LISTS[at] as WalletList
       expect(declaration).toEqual({ type: 'address-list', id: list.id, name: list.name, hosting: 'page', entry: `lists/${list.id}.html`, codes: [list.code] })
     }
-    const paths = ['index.html', 'panel.html', 'eth.html', 'host.js', 'panel.js', 'eth-host.js', 'lists.js', ...WALLET_LISTS.map((list) => listEntry(list.id))]
+    const paths = ['index.html', 'panel.html', 'eth.html', 'links.html', 'host.js', 'panel.js', 'eth-host.js', 'links.js', 'lists.js', ...WALLET_LISTS.map((list) => listEntry(list.id))]
     const read = parseManifest(walletManifest(paths))
     expect(read.ok).toBe(true)
-    expect(read.ok ? read.manifest.integrations?.map((declaration) => declaration.id) : []).toEqual(['account', 'crypto-eth', ...LIST_IDS])
+    expect(read.ok ? read.manifest.integrations?.map((declaration) => declaration.id) : []).toEqual(['account', 'crypto-eth', 'bitcoin-links', ...LIST_IDS])
   })
 
   it('serve a page each from the packet, all loading the one script that finds its list from its own path', () => {
@@ -72,8 +72,8 @@ describe('the Address lists of the wallet package', () => {
     for (const path of ['/index.html', '/lists/nothing.html', '/lists/eth-metamask.html/x', '/lists/../index.html', '']) expect(listAt(path), path).toBeUndefined()
   })
 
-  it('are listed in the build with the Account and the Ethereum Crypto, in the one listing of the packet', () => {
-    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', ...LIST_IDS])
+  it('are listed in the build with the Account, the Ethereum Crypto and the links row, in the one listing of the packet', () => {
+    expect(WALLET_PACKET.ids).toEqual(['account', 'crypto-eth', 'bitcoin-links', ...LIST_IDS])
   })
 
   it('start off for the four networks that hold no value, and as any added row starts otherwise: no list is allowed in a private window from the start', () => {

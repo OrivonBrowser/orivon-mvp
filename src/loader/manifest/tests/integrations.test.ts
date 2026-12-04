@@ -492,6 +492,14 @@ describe('manifest.integrations: what is skipped and listed', () => {
     expect(result.ignored[0]).toMatch(/: skipped$/)
   })
 
+  it('reads a link scheme that opens payments only with the page that reads its links, and only the one value', () => {
+    const opens = { ...SAMPLES['link-scheme'], opens: 'payment', entry: 'index.html' }
+    expect(read([opens]).integrations).toEqual([opens])
+    expect(() => read([{ ...SAMPLES['link-scheme'], opens: 'payment' }])).toThrow('integrations[0].entry is required when opens is "payment"')
+    expect(() => read([{ ...opens, opens: 'swap' }])).toThrow('integrations[0].opens must be "payment" when present')
+    expect(read([SAMPLES['link-scheme']]).integrations?.[0]).not.toHaveProperty('opens')
+  })
+
   it('keeps that id on other types, and on a manifest an earlier build pinned', () => {
     expect(read([{ ...SAMPLES.dashboard, id: 'links-home' }]).integrations?.[0]?.id).toBe('links-home')
     const pinned = parseManifest(manifestWith({ integrations: [{ ...SAMPLES['link-scheme'], id: 'links-magnet', schemes: ['magnet'] }] }), { pinned: true })

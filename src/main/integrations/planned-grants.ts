@@ -7,7 +7,7 @@ import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-l
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { declaredNet, netGrantId, reachOf } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROAD_RISK, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, capabilityRisk, codeGroupRisk, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROAD_RISK, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, capabilityRisk, codeGroupRisk, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, paymentLinksRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import { offerCapability } from '../consent/capability-row.js'
 import { browserCallsOf } from './browser-calls.js'
 import { GATEWAYS_GRANT_ID, gatewaysRow } from './gateway-words.js'
@@ -116,7 +116,8 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   const own = declaration.type === 'payment'
     ? paymentRoutesRow(routeWords(declaration.legs))
     : declaration.type === 'name-resolution' ? nameResolutionRow(declaration.codes)
-    : declaration.type === 'protocol' ? protocolSchemesRow(declaration.schemes, reachOf(declaration.net)) : egressTypeRow(declaration.type, reachOf(declaredNet(declaration)))
+    : declaration.type === 'protocol' ? protocolSchemesRow(declaration.schemes, reachOf(declaration.net))
+    : declaration.type === 'link-scheme' && declaration.opens === 'payment' ? paymentLinksRow(declaration.schemes) : egressTypeRow(declaration.type, reachOf(declaredNet(declaration)))
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
   const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
   const sharing = sharingRisk(declaration, standards)

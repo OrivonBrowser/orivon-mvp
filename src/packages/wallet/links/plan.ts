@@ -1,44 +1,15 @@
 // What a `bitcoin:` link asks, decided from the link alone: a payment request for the payment sheet (the amount, the address on the chain
-// and, when the link carries one the sheet can pay, its Lightning invoice), or why the browser cannot. The grammar is
-// `../../protocols/links/bip321.ts`'s; nothing here reads a link again. Every sentence the person is told is in this file, so the words of
-// the notices are read in one place. Pure.
-import type { PaymentRequest } from '../../contracts/index.js'
-import { Bolt11Error, decodeBolt11 } from '../../payments/bolt11.js'
-import { formatUnits } from '../../payments/units.js'
-import { clipDrawn, LINE_BREAKS } from '../../standards/decoders/hidden-characters.js'
-import type { BitcoinUri } from '../../protocols/links/bip321.js'
-import type { QuestionSpec } from '../shell/question/question-spec.js'
+// and, when the link carries one the sheet can pay, its Lightning invoice), or why this wallet cannot. The grammar is `bip321.ts`'s; nothing
+// here reads a link again. Every sentence the person is told about a link is in this file, so the words are read in one place. Pure.
+import type { PaymentRequest } from '../../../contracts/index.js'
+import { Bolt11Error, decodeBolt11 } from '../../../payments/bolt11.js'
+import { formatUnits } from '../../../payments/units.js'
+import { clipDrawn, LINE_BREAKS } from '../../../standards/decoders/hidden-characters.js'
+import type { BitcoinUri } from './bip321.js'
 
-/** The heading of every notice a link raises. */
-export const LINK_NOTICE_TITLE = 'Bitcoin payment link'
-
-/** What the person is told instead of being asked. */
-export interface LinkNotice {
-  readonly title: string
-  readonly message: string
-}
-
-/** The question that tells the person `notice` about the page `origin`, with one button that closes it. */
-export function noticeQuestion (origin: string, notice: LinkNotice): QuestionSpec {
-  return { kind: 'notice', origin, title: notice.title, message: notice.message, buttons: ['Close'], cancelId: 0 }
-}
-
-export const PRIVATE_WORDS = 'Payments are not available in a private window.'
 export const NO_ROUTE_WORDS = 'This link asks to be paid in a way Orivon cannot pay yet.'
 export const NO_AMOUNT_WORDS = 'This link does not say how much to send, and Orivon cannot ask for an amount yet.'
 export const NOT_MAINNET_WORDS = 'This link is for a Bitcoin test network, and Orivon pays on the main Bitcoin network only. Nothing was sent.'
-export const UNREADABLE_WORDS = 'Orivon could not read this link as a payment. Nothing was sent.'
-export const NOT_STARTED_WORDS = 'Orivon could not start this payment. Nothing was sent.'
-export const FRAMED_WORDS = 'This link is in a frame from another site, so Orivon will not ask you to pay it here. Nothing was sent.'
-
-/** Why a payment sheet was not opened for a plan's request; the link tells the person in words for the ones they did not cause. */
-export type LinkRefusal = 'unreadable' | 'busy' | 'declined' | 'failed'
-
-/** What opening the sheet came to. The payment itself is the sheet's and the payments': a link is done once the sheet is up. */
-export type LinkPaid = { readonly kind: 'begun' } | { readonly kind: 'refused', readonly why: LinkRefusal }
-
-/** Opens the payment sheet on the tab that held the link for the request the link made. */
-export type LinkPayer = (from: { readonly tab: unknown, readonly origin: string }, request: PaymentRequest) => Promise<LinkPaid>
 
 export type LinkPlan =
   | { readonly kind: 'pay', readonly request: PaymentRequest }
@@ -88,8 +59,7 @@ function referenceOf (text: string): string {
  * has not expired, asks a whole amount and asks what the link's `amount=` says when it says one; otherwise it is dropped and the chain is
  * kept. A BOLT 12 offer never joins: it asks for a payment no invoice states. Without an `amount=`, the amount is the invoice's.
  */
-export function planOf (link: BitcoinUri, privateSession: boolean, now: number): LinkPlan {
-  if (privateSession) return { kind: 'say', words: PRIVATE_WORDS }
+export function planOf (link: BitcoinUri, now: number): LinkPlan {
   const address = addressOf(link)
   if (address === undefined) return { kind: 'say', words: NO_ROUTE_WORDS }
   if (link.network !== undefined && link.network !== 'mainnet') return { kind: 'say', words: NOT_MAINNET_WORDS }

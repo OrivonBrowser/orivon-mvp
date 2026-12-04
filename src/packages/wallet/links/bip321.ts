@@ -3,11 +3,11 @@
 // never repaired. The text comes from a page, and the person is shown the
 // answer before any wallet sees it.
 
-import { createHash } from 'node:crypto'
+import { sha256 } from '@noble/hashes/sha2.js'
 import { base58btc } from 'multiformats/bases/base58'
-import { HIDDEN_CHARACTERS, VARIATION_SELECTORS } from '../../standards/decoders/hidden-characters.js'
+import { accept, MAX_LINK_LENGTH, refuse, type ParseResult } from '../../../protocols/links/result.js'
+import { HIDDEN_CHARACTERS, VARIATION_SELECTORS } from '../../../standards/decoders/hidden-characters.js'
 import { bech32Decode, isBech32Data, regroupBits } from './bech32.js'
-import { accept, MAX_LINK_LENGTH, refuse, type ParseResult } from './result.js'
 
 export type BitcoinNetwork = 'mainnet' | 'testnet' | 'regtest'
 
@@ -74,8 +74,8 @@ function decodeComponent (text: string, anyText = false): string | undefined {
   return !anyText && UNSAFE_TEXT.test(decoded) ? undefined : decoded
 }
 
-function doubleSha256 (bytes: Uint8Array): Buffer {
-  return createHash('sha256').update(createHash('sha256').update(bytes).digest()).digest()
+function doubleSha256 (bytes: Uint8Array): Uint8Array {
+  return sha256(sha256(bytes))
 }
 
 function legacyAddressNetwork (text: string): BitcoinNetwork | undefined {

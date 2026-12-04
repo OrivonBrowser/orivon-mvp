@@ -4,7 +4,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { backToBuiltIn } from '../../../integrations/registry-edit.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { ASK_EACH_TIME, DONT_OPEN_THROUGH_ORIVON, PAYMENT_SHEET_ID, PAYMENT_SHEET_NAME, ROUTED_SCHEMES, askEachTimeId, askEachTimeRow, linkSchemesSource, systemRowId } from '../builtins/link-schemes.js'
+import { ASK_EACH_TIME, DONT_OPEN_THROUGH_ORIVON, ROUTED_SCHEMES, askEachTimeId, askEachTimeRow, linkSchemesSource, systemRowId } from '../builtins/link-schemes.js'
 import { integrationsDomain } from '../integrations-domain.js'
 import type { IntegrationsDomainDeps } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -43,7 +43,7 @@ const idOf = (service: IntegrationsService, scheme: string, name: string): strin
 describe('the built-in rows of a link scheme', () => {
   it('are two for every scheme: Ask each time, active, and Do not open through Orivon, idle', () => {
     const service = open()
-    for (const scheme of ROUTED_SCHEMES.filter((each) => each !== 'bitcoin')) expect(rows(service, scheme), scheme).toEqual([`${ASK_EACH_TIME}:on`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
+    for (const scheme of ROUTED_SCHEMES) expect(rows(service, scheme), scheme).toEqual([`${ASK_EACH_TIME}:on`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
   })
 
   it('give mailto: the same three choices as the schemes the browser reads itself, asking each time to begin with', () => {
@@ -51,20 +51,14 @@ describe('the built-in rows of a link scheme', () => {
     expect(choiceOf(open(), 'mailto')).toBe('ask')
   })
 
-  it('open bitcoin: on the payment sheet, with asking and the system one click away, in that order', () => {
-    const service = open()
-    expect(rows(service, 'bitcoin')).toEqual([`${PAYMENT_SHEET_NAME}:on`, `${ASK_EACH_TIME}:idle`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
-    expect(linkSchemesSource({ modules: [] }).filter((row) => row.key === 'bitcoin').map((row) => row.id)).toEqual([PAYMENT_SHEET_ID, askEachTimeId('bitcoin'), systemRowId('bitcoin')])
-  })
-
-  it('join a profile that already holds Ask each time, as the active row it was, and never come first', () => {
+  it('join a profile that already holds Ask each time, as the active row it was', () => {
     const dir = profile()
     const earlier = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
     earlier.seedBuiltIns([askEachTimeRow('bitcoin'), askEachTimeRow('magnet')])
     expect(earlier.change((entries) => chooseHandler(entries, { scheme: 'magnet', origin: APP, name: 'torrent.example', now: 1 })).ok).toBe(true)
     const later = open(false, dir)
     expect(rows(later, 'magnet')).toEqual([`${ASK_EACH_TIME}:idle`, 'torrent.example:on', `${DONT_OPEN_THROUGH_ORIVON}:idle`])
-    expect(rows(later, 'bitcoin')).toEqual([`${ASK_EACH_TIME}:on`, `${PAYMENT_SHEET_NAME}:idle`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
+    expect(rows(later, 'bitcoin')).toEqual([`${ASK_EACH_TIME}:on`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
     expect(backToAsking(later, 'magnet')).toEqual([`${ASK_EACH_TIME}:on`, 'torrent.example:idle', `${DONT_OPEN_THROUGH_ORIVON}:idle`])
   })
 
@@ -100,10 +94,9 @@ describe('a private window', () => {
 })
 
 describe('the choice a scheme has', () => {
-  it('is Ask each time for magnet:, nostr: and mailto:, and Open through Orivon for bitcoin:, which the payment sheet opens', () => {
+  it('is Ask each time for magnet:, nostr:, mailto: and bitcoin: at the first start', () => {
     const service = open()
-    expect(['magnet', 'nostr', 'mailto'].map((scheme) => choiceOf(service, scheme))).toEqual(['ask', 'ask', 'ask'])
-    expect(choiceOf(service, 'bitcoin')).toBe('orivon')
+    expect(['magnet', 'nostr', 'mailto', 'bitcoin'].map((scheme) => choiceOf(service, scheme))).toEqual(['ask', 'ask', 'ask', 'ask'])
   })
 
   it('is Ask each time for a scheme whose group has no active row', () => {
@@ -132,13 +125,13 @@ describe('the choice a scheme has', () => {
     expect(rows(service, 'nostr')).toEqual([`${ASK_EACH_TIME}:on`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
   })
 
-  it('returns to the payment sheet, not to the system, when an app chosen for bitcoin: is taken back from the system choice', () => {
+  it('returns to Ask each time, not to the system, when an app chosen for bitcoin: is taken back from the system choice', () => {
     const service = open()
     expect(set(service, 'bitcoin', 'system')).toBe(true)
     expect(service.change((entries) => chooseHandler(entries, { scheme: 'bitcoin', origin: APP, name: 'torrent.example', now: 1 })).ok).toBe(true)
-    expect(rows(service, 'bitcoin')).toEqual([`${PAYMENT_SHEET_NAME}:idle`, `${ASK_EACH_TIME}:idle`, `${DONT_OPEN_THROUGH_ORIVON}:idle`, 'torrent.example:on'])
+    expect(rows(service, 'bitcoin')).toEqual([`${ASK_EACH_TIME}:idle`, `${DONT_OPEN_THROUGH_ORIVON}:idle`, 'torrent.example:on'])
     expect(service.change((entries) => forgetHandler(entries, 'bitcoin')).ok).toBe(true)
-    expect(choiceOf(service, 'bitcoin')).toBe('orivon')
+    expect(choiceOf(service, 'bitcoin')).toBe('ask')
   })
 })
 
@@ -162,12 +155,11 @@ describe('setting the choice', () => {
     expect(rows(service, 'magnet').filter((row) => row.endsWith(':on'))).toEqual(['Torrent:on'])
   })
 
-  it('opens bitcoin: through the payment sheet by default, and asks each time with Ask each time, never the sheet', () => {
+  it('asks each time for bitcoin: until an integration that opens it is chosen, and refuses Open through Orivon while none is installed', () => {
     const service = open()
     expect(set(service, 'bitcoin', 'ask')).toBe(true)
-    expect(rows(service, 'bitcoin')).toEqual([`${PAYMENT_SHEET_NAME}:idle`, `${ASK_EACH_TIME}:on`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
-    expect(set(service, 'bitcoin', 'orivon')).toBe(true)
-    expect(rows(service, 'bitcoin')[0]).toBe(`${PAYMENT_SHEET_NAME}:on`)
+    expect(rows(service, 'bitcoin')).toEqual([`${ASK_EACH_TIME}:on`, `${DONT_OPEN_THROUGH_ORIVON}:idle`])
+    expect(set(service, 'bitcoin', 'orivon')).toBe(false)
   })
 
   it('refuses Open through Orivon for a scheme nothing inside Orivon opens, and for a row that is not one that opens it', () => {
@@ -175,7 +167,7 @@ describe('setting the choice', () => {
     expect(service.change((entries) => setLinkChoice(entries, { scheme: 'nostr', choice: 'orivon' })).ok).toBe(false)
     expect(service.change((entries) => setLinkChoice(entries, { scheme: 'nostr', choice: 'orivon' }))).toEqual({ ok: false, reason: 'wrong-state' })
     expect(service.change((entries) => setLinkChoice(entries, { scheme: 'magnet', choice: 'orivon', id: askEachTimeId('magnet') }))).toEqual({ ok: false, reason: 'unknown-entry' })
-    expect(service.change((entries) => setLinkChoice(entries, { scheme: 'magnet', choice: 'orivon', id: idOf(service, 'bitcoin', PAYMENT_SHEET_NAME) }))).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(service.change((entries) => setLinkChoice(entries, { scheme: 'magnet', choice: 'orivon', id: idOf(service, 'bitcoin', ASK_EACH_TIME) }))).toEqual({ ok: false, reason: 'unknown-entry' })
     expect(choiceOf(service, 'magnet')).toBe('ask')
   })
 
@@ -207,11 +199,11 @@ describe('setting the choice', () => {
 })
 
 describe('the rows that can open a scheme', () => {
-  it('are the integrations installed for it and the payment sheet of bitcoin:, never the two plain rows', () => {
+  it('are the integrations installed for it, never the two plain rows', () => {
     const service = withTorrent()
     expect(linkOpeners(service.entries(), 'magnet').map((row) => row.name)).toEqual(['Torrent'])
     expect(linkOpeners(service.entries(), 'nostr')).toEqual([])
-    expect(linkOpeners(service.entries(), 'bitcoin').map((row) => row.name)).toEqual([PAYMENT_SHEET_NAME])
+    expect(linkOpeners(service.entries(), 'bitcoin')).toEqual([])
   })
 
   it('leave out a row switched off, a row Orivon turned off and the row made to remember an app that is no longer the active one', () => {
@@ -240,8 +232,8 @@ describe('the snapshot of a link scheme group', () => {
     expect(groupOf(list(open()), 'mailto').linkChoice).toEqual({ current: 'ask', openers: [], about: aboutOf('mailto') })
   })
 
-  it('names the payment sheet as the opener of bitcoin:, which is the choice at the first start', () => {
-    expect(groupOf(list(open()), 'bitcoin').linkChoice).toEqual({ current: 'orivon', openers: [{ id: PAYMENT_SHEET_ID, key: 'bitcoin' }], about: aboutOf('bitcoin') })
+  it('names no opener of bitcoin: until an integration that opens it is installed, and asks each time at the first start', () => {
+    expect(groupOf(list(open()), 'bitcoin').linkChoice).toEqual({ current: 'ask', openers: [], about: aboutOf('bitcoin') })
   })
 
   it('says what the links of every scheme with a file open, in the words of its file and in the order of the files, and sends none for a scheme with no file', () => {
