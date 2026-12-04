@@ -4,12 +4,15 @@
 import { hostProvides } from '../../../main/integration-host/installed-host-spec.js'
 import type { FunctionsOf } from '../../../main/integration-host/installed-host-spec.js'
 import { shippedHost } from '../../../main/shipped-bundle/host-spec.js'
-import { WEB3_DECLARATION_ID, WEB3_ORIGIN, WEB3_ROW_ID } from '../integration/declaration.js'
+import type { ShippedIntegration } from '../../../main/shipped-bundle/shipped.js'
+import { WEB3_DECLARATION, WEB3_DECLARATION_ID, WEB3_ORIGIN, WEB3_ROW_ID } from '../integration/declaration.js'
 import { embeddedWeb3Bundle } from './embedded.js'
+
+const WEB3_LOG_NAME = 'builtin-web3'
 
 /** The host of the built-in web3:// integration. It answers the protocol code with the functions the browser names for it, and no AI agent switch bears on it. */
 const web3Host = shippedHost<FunctionsOf>({
-  name: 'builtin-web3',
+  name: WEB3_LOG_NAME,
   origin: WEB3_ORIGIN,
   declarationId: WEB3_DECLARATION_ID,
   rowId: WEB3_ROW_ID,
@@ -30,3 +33,6 @@ export const web3HostSource = web3Host.source
  * the declaration the browser ships, or the build has no files for it.
  */
 export const builtinWeb3Spec = web3Host.spec
+
+/** The built-in web3:// integration as the list of shipped integrations reads it: its host, and what its record holds. */
+export const WEB3_SHIPPED: ShippedIntegration = { name: WEB3_LOG_NAME, rowId: WEB3_ROW_ID, origin: WEB3_ORIGIN, declaration: WEB3_DECLARATION, principal: WEB3_PRINCIPAL, spec: builtinWeb3Spec }

@@ -10,19 +10,14 @@ import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
-import type { CodeProvider } from '../standards/standard-router.js'
+import type { CodeProvider, StandardRouter } from '../standards/standard-router.js'
 import { BOLTZ_NODE_NAME, BOLTZ_PROVIDER_ID, createBoltzProvider } from './boltz-node.js'
 import { ETHFS_PROVIDER_ID, createEthfsProvider } from './ethfs-node.js'
-import { ESPLORA_NODE_NAME, ESPLORA_PROVIDER_ID, createEsploraProvider } from './esplora-node.js'
 import { THORNODE_NODE_NAME, THORNODE_PROVIDER_ID, createThornodeProvider } from './thornode-node.js'
 import type { NodeReport } from './node-conditions.js'
-import { PRICE_PROVIDER_ID, createPriceProvider } from './price-node.js'
-import type { PriceNodeDeps } from './price-node.js'
 
-export const ESPLORA_NODE_ID = 'builtin:esplora'
 export const THORNODE_NODE_ID = 'builtin:thornode'
 export const BOLTZ_NODE_ID = 'builtin:boltz'
-export const PRICE_NODE_ID = 'builtin:chainlink-prices'
 export const ETHFS_NODE_ID = 'builtin:ethfs'
 
 /** What the main process hands the nodes: how each reaches the network and which tunnel sites it may serve. */
@@ -30,15 +25,15 @@ export interface NodeSources {
   /** The fetch of the node named `name`. */
   readonly fetchFor: (name: string) => WebFetch
   readonly mayServeTunnelSite: (tunnel: TunnelKind) => boolean
-  /** The Esplora servers, in the order they are asked; a test build names its own. */
-  readonly esplora: readonly string[]
   /** The THORNode operators, which a test build replaces; absent, the public ones. */
   readonly thornode?: readonly ThornodeOperator[]
   /** The Boltz origin, which a test build replaces; absent, the public one. */
   readonly boltz?: string
 }
 
-export interface NodeEnvironment extends BuiltinEnvironment, NodeSources, Pick<PriceNodeDeps, 'callInternal'> {
+export interface NodeEnvironment extends BuiltinEnvironment, NodeSources {
+  /** The browser's own door of the standards router (`StandardRouter.callInternal`): the way a node asks another code. */
+  readonly callInternal: StandardRouter['callInternal']
   readonly siteTunnel: (origin: string) => TunnelKind | undefined
   /** Told whether the node of the row `rowId` answered or could not, and whether its operators agreed; absent, nothing is recorded. */
   readonly report?: (rowId: string) => NodeReport
@@ -53,14 +48,6 @@ interface NetworkNode {
   readonly providerId: string
   readonly rating: NodeRating
   readonly create: (env: NodeEnvironment) => CodeProvider
-}
-
-const ESPLORA: NetworkNode = {
-  providerId: ESPLORA_PROVIDER_ID,
-  row: { builtIn: true, id: ESPLORA_NODE_ID, type: 'network-node', key: 'BTC_NET_0_1', name: 'mempool.space (Bitcoin)', provides: ['BTC_NET_0_1'], installedAt: 0 },
-  // A public server answers, and nothing checks what it says.
-  rating: { level: 1 },
-  create: ({ report, ...env }) => createEsploraProvider({ ...env, fetch: env.fetchFor(ESPLORA_NODE_NAME), endpoints: env.esplora, ...(report === undefined ? {} : { report: report(ESPLORA_NODE_ID) }) })
 }
 
 const THORNODE: NetworkNode = {
@@ -79,15 +66,6 @@ const BOLTZ: NetworkNode = {
   create: ({ report, ...env }) => createBoltzProvider({ ...env, fetch: env.fetchFor(BOLTZ_NODE_NAME), endpoint: env.boltz ?? BOLTZ_ENDPOINT, ...(report === undefined ? {} : { report: report(BOLTZ_NODE_ID) }) })
 }
 
-const PRICES: NetworkNode = {
-  providerId: PRICE_PROVIDER_ID,
-  // One row, listed with the Ether price: it answers the Bitcoin price too, and takes the Ethereum node's read for both.
-  row: { builtIn: true, id: PRICE_NODE_ID, type: 'network-node', key: 'ETH_PRICE_0_1', name: 'Chainlink prices', provides: ['ETH_PRICE_0_1', 'BTC_PRICE_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }], installedAt: 0 },
-  // The feeds are on the chain, read through the person's Ethereum node, so the price is as well connected as the node that answered.
-  rating: { follows: { code: 'ETH_NET_0_1', group: 'read' } },
-  create: ({ report, ...env }) => createPriceProvider({ ...env, ...(report === undefined ? {} : { report: report(PRICE_NODE_ID) }) })
-}
-
 const ETHFS: NetworkNode = {
   providerId: ETHFS_PROVIDER_ID,
   // Reads and sends go through the person's Ethereum node and signatures through the wallet, so nothing here opens a connection of its own.
@@ -97,7 +75,7 @@ const ETHFS: NetworkNode = {
   create: ({ report, ...env }) => createEthfsProvider({ ...env, ...(report === undefined ? {} : { report: report(ETHFS_NODE_ID) }) })
 }
 
-export const NETWORK_NODES: readonly NetworkNode[] = [ESPLORA, PRICES, THORNODE, BOLTZ, ETHFS]
+export const NETWORK_NODES: readonly NetworkNode[] = [THORNODE, BOLTZ, ETHFS]
 
 /** Whether `rowId` is the row of a node the main process runs. */
 export const isNetworkNodeRow = (rowId: string): boolean => NETWORK_NODES.some((node) => node.row.id === rowId)

@@ -13,7 +13,7 @@ import { KNOWN_CALL_SIGNATURES } from '../eth-calldata.js'
 import { PERMIT2 } from '../eth-known.js'
 import { MULTICALL3 } from '../eth-token-calls.js'
 import { PINNED_TOKENS } from '../tokens.js'
-import { BTC_USD_FEED, ETH_USD_FEED } from '../chainlink.js'
+import { BTC_USD_FEED, ETH_USD_FEED } from '../../../packages/nodes/integration/chainlink.js'
 import { UNISWAP_DEPLOYMENTS } from '../uniswap-contracts.js'
 
 // The address scan reads all of src/, and the whole suite runs it there; test:changed brings it for the trees that hold a pinned address today.

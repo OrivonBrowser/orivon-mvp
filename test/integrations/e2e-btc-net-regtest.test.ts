@@ -4,8 +4,8 @@
 //
 //   ORIVON_DEVNETS=1 npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-btc-net-regtest.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { createEsploraClient } from '../../src/protocols/esplora/client.js'
-import type { EsploraClient } from '../../src/protocols/esplora/client.js'
+import { createEsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
+import type { EsploraClient } from '../../src/packages/nodes/integration/esplora/client.js'
 import { skipReason } from '../support/devnets/anvil.js'
 import { startBitcoindEsplora } from '../support/devnets/bitcoind-esplora.js'
 import type { BitcoindEsplora } from '../support/devnets/bitcoind-esplora.js'

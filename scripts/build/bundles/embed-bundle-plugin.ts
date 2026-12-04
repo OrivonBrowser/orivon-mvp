@@ -49,6 +49,10 @@ export function shippedRecord (name: string, declarationId: string, bundle: Pick
   return { name, id, declarationId, origin: bundle.origin, bundleHash: bundle.bundleHash }
 }
 
+/** The files the build writes into the main build's output for `records`, one each. */
+export const shippedRecordFiles = (records: readonly ShippedIntegrationRecord[]): readonly { readonly fileName: string, readonly source: string }[] =>
+  records.map((record) => ({ fileName: `${SHIPPED_INTEGRATIONS_DIR}/${record.name}.json`, source: `${JSON.stringify(record, null, 2)}\n` }))
+
 /** `embedPayload` for a shipped integration's bundle: the record beside the build says the id a provider is asked about it under. */
 export function embedBundle (root: string, { name, placeholder, file, sources, declarationId, make }: EmbedBundleOptions): Plugin {
   return embedPayload(root, {
@@ -57,7 +61,7 @@ export function embedBundle (root: string, { name, placeholder, file, sources, d
     file,
     sources,
     make,
-    emit: (bundle) => [{ fileName: `${SHIPPED_INTEGRATIONS_DIR}/${name}.json`, source: `${JSON.stringify(shippedRecord(name, declarationId, bundle), null, 2)}\n` }]
+    emit: (bundle) => shippedRecordFiles([shippedRecord(name, declarationId, bundle)])
   })
 }
 
