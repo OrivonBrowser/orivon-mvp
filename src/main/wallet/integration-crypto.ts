@@ -1,12 +1,12 @@
-// An installed Crypto as the wallet knows a Crypto: every member forwards over the integration channel (`CRYPTO_RULES_0_1`, called by the
-// wallet alone) and every answer is checked before it is believed. The Crypto answers a request and a result, nothing else: it has no field
-// for the facts the person is shown (they are decoded from the payload by Orivon's own decoder of the code), its request names the key
-// and the scheme the wallet sent and no others, and the address it spells is held to the browser's own spelling of the code.
-// A call that cannot be answered is `unavailable`; an answer that breaks a rule is refused and counted against the Crypto.
+// An installed Crypto as the wallet knows a Crypto: every member forwards over the integration channel (`CRYPTO_RULES_0_2`, called by the
+// wallet alone) and every answer is checked before it is believed. The Crypto answers a request, the facts the person reads of it and a
+// result: its request names the key and the scheme the wallet sent and no others, its facts are plain bounded text that the sheet draws
+// under its name as quoted words, and the address it spells is held to the browser's second opinion of the code. A call that cannot be
+// answered is `unavailable`; an answer that breaks a rule is refused and counted against the Crypto.
 import type { StandardCode } from '../../contracts/index.js'
 import { MAX_SIGN_PAYLOAD_BYTES } from '../../protocols/account-signer/protocol.js'
 import type { SignRequest } from '../../wallet/account.js'
-import type { CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult } from '../../wallet/crypto.js'
+import type { AnsweredKey, CoreCrypto, CryptoFacts, CryptoIdentity, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, ReadResult } from '../../wallet/crypto.js'
 import { keyListMatches, parsePath } from '../../wallet/key-list.js'
 import { decodePlain, encodePlain } from '../../wallet/plain-wire.js'
 import { isOfficialPayloadType, payloadTypeFits } from '../../wallet/sign-payloads/by-code.js'
@@ -16,15 +16,17 @@ import { CRYPTO_REQUIRES } from './builtins.js'
 /** The code the wallet asks a Crypto through. */
 export { CRYPTO_RULES_CODE } from '../../integrations/dependency-graph.js'
 
-/** Makes one call of `CRYPTO_RULES_0_1` to this Crypto's integration; resolves its answer, rejects when it could not answer. */
+/** Makes one call of `CRYPTO_RULES_0_2` to this Crypto's integration; resolves its answer, rejects when it could not answer. */
 export type CryptoCall = (fn: string, args: readonly unknown[]) => Promise<unknown>
 
 export interface IntegrationCryptoDeps {
   readonly code: StandardCode
+  /** The row of this Crypto: the sheet names it as the reader of the facts it answers. */
+  readonly by: Pick<CryptoIdentity, 'id' | 'name'>
   /** What the browser's own Crypto of the code needs: an installed Crypto of the code asks for the same keys. */
   readonly requires: CryptoRequires
   /** The browser's own Crypto of the code, which decides how an address is spelled. */
-  readonly builtin: Pick<CryptoProvider, 'addressFromKey'>
+  readonly builtin: Pick<CoreCrypto, 'addressFromKey'>
   readonly call: CryptoCall
   /** The keys whose address the Crypto already spelled as the browser does, so a key is asked once; the caller bounds and keeps it. */
   readonly verified?: Set<string>
@@ -37,12 +39,21 @@ export const MAX_RULES_TEXT = 262_144
 const MAX_VERIFIED = 1_024
 const WORD = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,63}$/
 const REFUSALS: readonly string[] = ['unsupported-operation', 'bad-arguments', 'unavailable', 'failed']
+/** What `finish` may refuse with besides the four: the answer is not the Account's signature of the request by the key it is held to. */
+const FINISH_REFUSALS: readonly string[] = [...REFUSALS, 'bad-signature']
+/** The most rows, cautions and keys a call or an answer carries, and the longest headline, label and caution, as the standard bounds them. */
+const MAX_ROWS = 80
+const MAX_CHIPS = 4
+const MAX_KEYS = 64
+const MAX_HEADLINE = 160
+const MAX_LABEL = 40
+const MAX_CHIP = 64
 const REQUEST_FIELDS: readonly string[] = ['scheme', 'path', 'payloadType', 'payload', 'context']
 const CONTEXT_FIELDS: readonly string[] = ['chain', 'network']
 
 const refused = (reason: CryptoRefusal): { readonly ok: false, readonly reason: CryptoRefusal } => ({ ok: false, reason })
 const record = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
-const isRefusal = (value: unknown): value is CryptoRefusal => typeof value === 'string' && REFUSALS.includes(value)
+const isRefusal = (value: unknown, allowed: readonly string[]): value is CryptoRefusal => typeof value === 'string' && allowed.includes(value)
 const onlyKeys = (value: Record<string, unknown>, allowed: readonly string[]): boolean => Object.keys(value).every((key) => allowed.includes(key))
 const isWord = (value: unknown): value is string => typeof value === 'string' && WORD.test(value)
 
@@ -59,6 +70,32 @@ function requestOf (value: unknown, code: string, from: { readonly path: string,
   const context = { ...(asked['chain'] === undefined ? {} : { chain: asked['chain'] as string }), ...(asked['network'] === undefined ? {} : { network: asked['network'] as string }) }
   return { scheme: from.scheme, path: from.path, payloadType, payload: payload.slice(), context }
 }
+
+/** The facts of an answer, or undefined when they are anything but a headline that says something, at most `MAX_ROWS` rows of a label and a value, and at most `MAX_CHIPS` cautions, all plain text within the bounds of the standard. */
+function factsOf (value: unknown): CryptoFacts | undefined {
+  const facts = record(value)
+  if (facts === undefined || !onlyKeys(facts, ['headline', 'rows', 'chips'])) return undefined
+  const { headline, rows, chips } = facts
+  if (typeof headline !== 'string' || headline.trim() === '' || headline.length > MAX_HEADLINE) return undefined
+  if (!Array.isArray(rows) || rows.length > MAX_ROWS || !Array.isArray(chips) || chips.length > MAX_CHIPS) return undefined
+  const kept: { label: string, value: string }[] = []
+  for (const each of rows as unknown[]) {
+    const row = record(each)
+    if (row === undefined || !onlyKeys(row, ['label', 'value']) || typeof row['label'] !== 'string' || row['label'].length > MAX_LABEL || typeof row['value'] !== 'string' || row['value'].length > MAX_RULES_TEXT) return undefined
+    kept.push({ label: row['label'], value: row['value'] })
+  }
+  const cautions: { kind: 'danger' | 'caution', text: string }[] = []
+  for (const each of chips as unknown[]) {
+    const chip = record(each)
+    if (chip === undefined || !onlyKeys(chip, ['kind', 'text']) || (chip['kind'] !== 'danger' && chip['kind'] !== 'caution') || typeof chip['text'] !== 'string' || chip['text'].length > MAX_CHIP) return undefined
+    cautions.push({ kind: chip['kind'], text: chip['text'] })
+  }
+  return { headline, rows: kept, chips: cautions }
+}
+
+/** The keys a `finish` is handed, as the standard words them: the asked keys the Account gave, never more than `MAX_KEYS`. */
+const keysWire = (keys: readonly AnsweredKey[] | undefined): { readonly scheme: string, readonly path: string, readonly publicKey: Uint8Array }[] =>
+  (keys ?? []).slice(0, MAX_KEYS).map(({ scheme, path, publicKey }) => ({ scheme, path, publicKey: publicKey.slice() }))
 
 /** Every path under a coin of Orivon's own: the subtrees its Cryptos ask an Account for, which hold every address its Address lists derive and the keys of its swap refunds, and the ones they hold back. */
 const OFFICIAL_KEY_LISTS: readonly string[] = Object.values(CRYPTO_REQUIRES).flatMap((requires) => [...requires.keyList, ...(requires.reserved ?? [])])
@@ -94,11 +131,12 @@ export function createIntegrationCrypto (deps: IntegrationCryptoDeps): CryptoPro
   }
 
   /** What a refusal of the Crypto says: its own reason when it is one of the four, else a failure. */
-  const reasonOf = (reply: Record<string, unknown>): { readonly ok: false, readonly reason: CryptoRefusal } => refused(isRefusal(reply['reason']) ? reply['reason'] : 'failed')
+  const reasonOf = (reply: Record<string, unknown>, allowed: readonly string[] = REFUSALS): { readonly ok: false, readonly reason: CryptoRefusal } => refused(isRefusal(reply['reason'], allowed) ? reply['reason'] : 'failed')
 
   return {
     code,
     requires: deps.requires,
+    by: { id: deps.by.id, name: deps.by.name, browser: false },
 
     async addressFromKey (publicKey, request) {
       // The browser's own spelling decides: a key it cannot spell is spelled by nobody, and an installed Crypto cannot give a site an address the browser would not.
@@ -130,13 +168,24 @@ export function createIntegrationCrypto (deps: IntegrationCryptoDeps): CryptoPro
       return { ok: true, request, ...(carry === undefined ? {} : { carry }) }
     },
 
-    async finish (operation, carry, signature): Promise<FinishResult> {
+    async read (request): Promise<ReadResult> {
+      const sent = { scheme: request.scheme, path: request.path, payloadType: request.payloadType, payload: request.payload.slice(), context: { ...request.context } }
+      const reply = record(await ask('read', [code, sent]))
+      if (reply === undefined) return refused('unavailable')
+      if (reply['ok'] !== true) return reasonOf(reply)
+      if (!onlyKeys(reply, ['ok', 'facts'])) return broke('answered a field the facts do not have')
+      const facts = factsOf(reply['facts'])
+      if (facts === undefined) return broke('answered facts that are not a headline, rows and cautions of plain bounded text')
+      return { ok: true, facts }
+    },
+
+    async finish (operation, carry, signature, keys): Promise<FinishResult> {
       const text = encodePlain({ name: operation.name, args: operation.args }, MAX_RULES_TEXT)
       if (text === null) return refused('bad-arguments')
       if (carry !== undefined && typeof carry !== 'string') return refused('bad-arguments')
-      const reply = record(await ask('finish', [code, text, carry ?? null, signature]))
+      const reply = record(await ask('finish', [code, text, carry ?? null, signature, keysWire(keys)]))
       if (reply === undefined) return refused('unavailable')
-      if (reply['ok'] !== true) return reasonOf(reply)
+      if (reply['ok'] !== true) return reasonOf(reply, FINISH_REFUSALS)
       if (!onlyKeys(reply, ['ok', 'result'])) return broke('answered a field the result does not have')
       const result: PlainValue | undefined = decodePlain(reply['result'], MAX_RULES_TEXT)
       if (result === undefined) return broke('answered a result that is not plain data')

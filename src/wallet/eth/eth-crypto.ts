@@ -5,10 +5,11 @@ import { secp256k1 } from '@noble/curves/secp256k1'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { serializeTransaction } from 'viem'
 import type { TransactionSerializable } from 'viem'
-import type { AddressRequest, CryptoOperation, CryptoProvider, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
+import type { AddressRequest, CryptoOperation, CoreCrypto, CryptoRefusal, CryptoRequires, FinishResult, PlainValue, PrepareResult, SigningSource } from '../crypto.js'
+import { coinRequires } from '../crypto.js'
 import type { SignRequest } from '../account.js'
 import { addressOfPublicKey, parseAddress, toChecksumAddress } from '../sign-payloads/eth-address.js'
-import { ethDigest, ethPayload, ETH_SCHEME, MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
+import { ethDigest, ethPayload, MAX_MESSAGE_BYTES } from '../sign-payloads/eth.js'
 import type { EthPayloadType } from '../sign-payloads/eth.js'
 import { parseUnsignedTransaction } from '../sign-payloads/eth-transaction.js'
 import { integerValue, MAX_TYPED_DATA_BYTES, readTypedData } from '../sign-payloads/eth-typed-data.js'
@@ -22,7 +23,7 @@ export interface EthCryptoDeps {
 }
 
 export const ETH_CODE = 'ETH_0_1'
-export const ETH_REQUIRES: CryptoRequires = { scheme: ETH_SCHEME, capabilities: ['sign'], keyList: ['m/44\'/60\'/{*}'] }
+export const ETH_REQUIRES: CryptoRequires = coinRequires('ETH_0_1')
 
 /** Most reads of the network one `prepare` makes: the chain, the nonce, the gas, the latest block (the gas limit it allows and its base fee), the tip the node suggests and the recent blocks' tips. */
 export const MAX_NET_READS = 6
@@ -269,7 +270,7 @@ async function finishOperation (operation: CryptoOperation, carry: PlainValue | 
 }
 
 /** The Crypto of ETH_0_1. `net` is how it reads the chain, nonce, gas and fees; the wallet gives it the read-only profile of ETH_NET_0_1. */
-export function createEthCrypto (deps: EthCryptoDeps): CryptoProvider {
+export function createEthCrypto (deps: EthCryptoDeps): CoreCrypto {
   return {
     code: ETH_CODE,
     requires: ETH_REQUIRES,

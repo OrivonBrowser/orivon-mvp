@@ -1,4 +1,4 @@
-// Independently recomputes every row of src/wallet/nostr/nostr-vectors.json and of nip44.vectors.json with node:crypto
+// Independently recomputes every row of src/standards/coins/nostr-0-1.vectors.json and of nip44.vectors.json with node:crypto
 // (OpenSSL's curve arithmetic) and BigInt only.
 //
 // A VERIFIER, NOT A GENERATOR: no mode writes a table. The NIP-44 file is the one the standard publishes, byte for
@@ -12,7 +12,7 @@
 import { createCipheriv, createECDH, createHash, createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 
-const TABLE = new URL('../../../src/wallet/nostr/nostr-vectors.json', import.meta.url)
+const TABLE = new URL('../../../src/standards/coins/nostr-0-1.vectors.json', import.meta.url)
 const NIP44 = new URL('../../../src/wallet/nostr/nip44.vectors.json', import.meta.url)
 const NIP44_SHA256 = '269ed0f69e4c192512cc779e78c555090cebc7c785b609e338a62afc3ce25040'
 
@@ -232,7 +232,7 @@ function checkEvent (row, failures) {
 
 /**
  * Recomputes every row. The tables are the published ones unless a test hands in others: the parsed
- * nostr-vectors.json, and the bytes of the NIP-44 file.
+ * nostr-0-1.vectors.json, and the bytes of the NIP-44 file.
  */
 export function verify (table = JSON.parse(readFileSync(TABLE, 'utf8')), nip44Bytes = readFileSync(NIP44)) {
   const failures = []

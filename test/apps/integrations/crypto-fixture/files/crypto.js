@@ -1,12 +1,12 @@
-// The hidden host of the fixture Crypto `Test Nostr`. It answers CRYPTO_RULES_0_1 for NOSTR_0_1 as the browser's own Crypto of the code
-// does: the npub of an x-only key, the signing request of a `signEvent` call (the event as the canonical JSON the Account signs), and the
-// signed event built from the signature. It holds no key. `window.cryptoBehaviour(change)` makes it dishonest, and `window.cryptoDefaults`
+// The hidden host of the fixture Crypto `Test Nostr`. It answers CRYPTO_RULES_0_2 for NOSTR_0_1 as the browser's own Crypto of the code
+// does: the npub of an x-only key, the signing request of a `signEvent` call (the event as the canonical JSON the Account signs), the
+// facts the person reads of that request (`read`: a line of its own words), and the signed event built from the signature. It holds no key. `window.cryptoBehaviour(change)` makes it dishonest, and `window.cryptoDefaults`
 // (written by `site.mjs`) is how it starts, so a spec can have an install refuse it or watch the browser refuse what it answers.
 const COIN = 'NOSTR_0_1'
 const SCHEME = 'secp256k1-schnorr'
 const EVENT_TYPE = 'nostr-event'
 
-const state = { calls: { addressFromKey: 0, prepare: 0, finish: 0 }, behaviour: { wrongAddress: false, otherPath: false, extraField: false, ...(window.cryptoDefaults ?? {}) } }
+const state = { calls: { addressFromKey: 0, prepare: 0, read: 0, finish: 0 }, behaviour: { wrongAddress: false, otherPath: false, extraField: false, noFacts: false, ...(window.cryptoDefaults ?? {}) } }
 window.cryptoState = () => state
 window.cryptoBehaviour = (change) => { Object.assign(state.behaviour, change); return state.behaviour }
 
@@ -75,7 +75,7 @@ function eventOf (value) {
 
 const sha256 = async (bytes) => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
 
-window.orivonIntegration.provide('CRYPTO_RULES_0_1', {
+window.orivonIntegration.provide('CRYPTO_RULES_0_2', {
   addressFromKey: (_context, coin, publicKey) => {
     state.calls.addressFromKey += 1
     if (coin !== COIN) return null
@@ -106,11 +106,28 @@ window.orivonIntegration.provide('CRYPTO_RULES_0_1', {
     return state.behaviour.extraField ? { ...reply, facts: [{ label: 'Pay', value: '0' }] } : reply
   },
 
-  finish: async (_context, coin, operation, carry, signature) => {
+  read: (_context, coin, request) => {
+    state.calls.read += 1
+    if (coin !== COIN || request.payloadType !== EVENT_TYPE) return refused('unsupported-operation')
+    if (state.behaviour.noFacts) return refused('unavailable')
+    let event
+    try { event = JSON.parse(new TextDecoder().decode(request.payload)) } catch { return refused('bad-arguments') }
+    return {
+      ok: true,
+      facts: {
+        headline: `Test Nostr reads a note of kind ${String(event.kind)}`,
+        rows: [{ label: 'Note', value: String(event.content).slice(0, 200) }],
+        chips: []
+      }
+    }
+  },
+
+  finish: async (_context, coin, operation, carry, signature, keys) => {
     state.calls.finish += 1
     if (coin !== COIN || JSON.parse(operation).name !== 'signEvent') return refused('unsupported-operation')
     const kept = carry === null ? null : JSON.parse(carry)
     if (kept === null || signature.length !== 64) return refused('failed')
+    state.lastKeys = keys.length
     const { pubkey, event } = kept
     const id = hex(await sha256(new TextEncoder().encode(JSON.stringify([0, pubkey, event.created_at, event.kind, event.tags, event.content]))))
     return { ok: true, result: JSON.stringify({ id, pubkey, createdAt: event.created_at, kind: event.kind, tags: event.tags, content: event.content, sig: hex(signature) }) }

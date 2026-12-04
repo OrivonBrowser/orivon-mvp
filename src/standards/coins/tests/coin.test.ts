@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { COIN_CODES, COIN_FILES, coinFile, coinPayloadTypes, payloadTypesOf, requiresOf } from '../index.js'
+import { validateCoin } from '../coin.js'
+
+const good = { format: 'orivon-coin/1', code: 'ETH_0_1', payloadTypes: ['eth-transaction'], requires: { scheme: 'secp256k1-ecdsa', capabilities: ['sign'], keyList: ['m/44\'/60\'/{*}'] } }
+
+describe('the coin files', () => {
+  it('are one for each code the wallet signs for, in the order its rows start in', () => {
+    expect(COIN_CODES).toEqual(['ETH_0_1', 'BTC_0_1', 'NOSTR_0_1'])
+    expect(COIN_FILES.every((file) => file.format === 'orivon-coin/1')).toBe(true)
+  })
+
+  it('name each payload type once and no digest type', () => {
+    const types = coinPayloadTypes()
+    expect(new Set(types).size).toBe(types.length)
+    expect(types.filter((type) => type.startsWith('digest-'))).toEqual([])
+  })
+
+  it('read as the lists the wallet had before they were files', () => {
+    expect(payloadTypesOf('ETH_0_1')).toEqual(['eth-transaction', 'eth-personal-message', 'eth-typed-data'])
+    expect(payloadTypesOf('BTC_0_1')).toEqual(['btc-psbt', 'btc-bip322', 'btc-bip137', 'btc-swap-refund'])
+    expect(payloadTypesOf('NOSTR_0_1')).toEqual(['nostr-event'])
+    expect(requiresOf('BTC_0_1')?.keyList).toEqual(['m/84\'/{*}', 'm/86\'/{*}'])
+    expect(requiresOf('BTC_0_1')?.reserved).toContain('m/49\'/0\'/{*}')
+    expect(requiresOf('NOSTR_0_1')?.capabilities).toEqual(['sign', 'nip44-v2'])
+  })
+
+  it('give nothing for a code with no file, and nothing from the prototype', () => {
+    expect(payloadTypesOf('XMR_0_1')).toEqual([])
+    expect(payloadTypesOf('constructor')).toEqual([])
+    expect(coinFile('__proto__')).toBeUndefined()
+    expect(requiresOf('XMR_0_1')).toBeUndefined()
+  })
+})
+
+describe('validateCoin', () => {
+  it('takes a file that follows the format', () => {
+    expect(validateCoin(good).ok).toBe(true)
+  })
+
+  it.each([
+    ['another format', { ...good, format: 'orivon-coin/2' }],
+    ['a code a site defines', { ...good, code: 'ETH_0_1@example.com' }],
+    ['a digest type', { ...good, payloadTypes: ['digest-ecdsa'] }],
+    ['no payload type', { ...good, payloadTypes: [] }],
+    ['a payload type listed twice', { ...good, payloadTypes: ['eth-transaction', 'eth-transaction'] }],
+    ['a key list that is no template', { ...good, requires: { ...good.requires, keyList: ['m/44\'/60\'/0\'/0/0'] } }],
+    ['a field it does not name', { ...good, extra: true }],
+    ['a field of requires it does not name', { ...good, requires: { ...good.requires, chain: 'x' } }]
+  ])('refuses %s', (_name, file) => {
+    expect(validateCoin(file).ok).toBe(false)
+  })
+})

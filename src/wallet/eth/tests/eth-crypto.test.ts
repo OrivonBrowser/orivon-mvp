@@ -5,7 +5,7 @@ import { parseTransaction } from 'viem'
 import { runConformance } from '../../../standards/conformance.js'
 import ethModule from '../../../standards/official/eth-0-1.json'
 import type { StandardModule } from '../../../standards/module-format.js'
-import type { CryptoOperation, CryptoProvider, PlainValue, SigningSource } from '../../crypto.js'
+import type { CryptoOperation, CoreCrypto, PlainValue, SigningSource } from '../../crypto.js'
 import { listFits } from '../../compatibility.js'
 import { derivePrivateKey } from '../../keys/hd.js'
 import { seedFromPhrase } from '../../keys/mnemonic.js'
@@ -33,7 +33,7 @@ const netOf = (chainId: number, extra: Record<string, unknown> = {}): EthNetCall
 const operation = (name: string, ...args: PlainValue[]): CryptoOperation => ({ name, args })
 
 /** Prepare, sign with the key as an Account would, and finish. */
-async function run (crypto: CryptoProvider, call: CryptoOperation, key = KEY): Promise<{ payload: Uint8Array, result: PlainValue }> {
+async function run (crypto: CoreCrypto, call: CryptoOperation, key = KEY): Promise<{ payload: Uint8Array, result: PlainValue }> {
   const prepared = await crypto.prepare(call, FROM)
   if (!prepared.ok) throw new Error(`prepare refused: ${prepared.reason}`)
   const signature = signEthPayload(prepared.request.payloadType, prepared.request.payload, key)
@@ -43,7 +43,7 @@ async function run (crypto: CryptoProvider, call: CryptoOperation, key = KEY): P
   return { payload: prepared.request.payload, result: finished.result }
 }
 
-const refusal = async (crypto: CryptoProvider, call: CryptoOperation): Promise<string> => {
+const refusal = async (crypto: CoreCrypto, call: CryptoOperation): Promise<string> => {
   const prepared = await crypto.prepare(call, FROM)
   return prepared.ok ? 'prepared' : prepared.reason
 }
@@ -423,7 +423,7 @@ describe('the address of a key', () => {
 })
 
 describe('the module run against the Crypto', () => {
-  const make = (net: EthNetCall): CryptoProvider => createEthCrypto({ net })
+  const make = (net: EthNetCall): CoreCrypto => createEthCrypto({ net })
 
   it('passes every behaviour vector of the module, answers included', async () => {
     const report = await runConformance(module, ethConformanceInvoke(make))
@@ -438,12 +438,12 @@ describe('the module run against the Crypto', () => {
   })
 
   it('fails a Crypto that gives another address, one that signs another payload and one that accepts a foreign chain', async () => {
-    const wrongAddress = (net: EthNetCall): CryptoProvider => ({ ...make(net), addressFromKey: async () => PEER })
-    const wrongPayload = (net: EthNetCall): CryptoProvider => {
+    const wrongAddress = (net: EthNetCall): CoreCrypto => ({ ...make(net), addressFromKey: async () => PEER })
+    const wrongPayload = (net: EthNetCall): CoreCrypto => {
       const real = make(net)
       return { ...real, prepare: async (call, from) => { const made = await real.prepare(call, from); return made.ok ? { ...made, request: { ...made.request, payload: Uint8Array.from(made.request.payload, (byte, index) => index === made.request.payload.length - 1 ? byte ^ 1 : byte) } } : made } }
     }
-    const anyChain = (net: EthNetCall): CryptoProvider => make(async (fn, args) => fn === 'chainId' ? 5 : net(fn, args))
+    const anyChain = (net: EthNetCall): CoreCrypto => make(async (fn, args) => fn === 'chainId' ? 5 : net(fn, args))
     for (const broken of [wrongAddress, wrongPayload, anyChain]) {
       const report = await runConformance(module, ethConformanceInvoke(broken))
       expect(report.failed.length, broken.name).toBeGreaterThan(0)

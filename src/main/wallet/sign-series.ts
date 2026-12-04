@@ -4,7 +4,7 @@
 // a prepared payload that is not its step, and a signed transaction that is not its payload or was not signed by the address the sheet named, end the call with nothing sent.
 // The signed bytes go to the record that sends them (`series-store.ts`); a call that ends before that, or fails, lets every place go.
 import { fail } from '../../broker/errors.js'
-import type { CryptoProvider, CryptoRefusal, PlainValue } from '../../wallet/crypto.js'
+import type { CoreCrypto, CryptoRefusal, PlainValue } from '../../wallet/crypto.js'
 import { MAX_GAS } from '../../wallet/eth/eth-crypto.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
 import { gasLimitOfBlock, gasWithMargin } from '../../wallet/eth/gas-margin.js'
@@ -139,7 +139,7 @@ const BALANCE_UNREAD: ConfirmChip = { kind: 'caution', text: 'Your balance could
 export interface SeriesJob {
   readonly session: Session
   readonly context: ProviderContext
-  readonly crypto: CryptoProvider
+  readonly crypto: CoreCrypto
   /** The reads of this call, answered again to every step, so the steps share one chain, one set of fees and one count. */
   readonly net: EthNetCall
   /** The series as the site asked for it. */

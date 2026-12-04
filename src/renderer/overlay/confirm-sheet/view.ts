@@ -23,6 +23,10 @@ function isOperationScore (value: unknown): boolean {
   return value === 'not rated' || (isRecord(value) && LEVELS.includes(value['level']) && optionalString(value['provider']))
 }
 
+function isReadBy (value: unknown): boolean {
+  return isRecord(value) && typeof value['name'] === 'string' && (value['level'] === null || LEVELS.includes(value['level'])) && typeof value['quoted'] === 'boolean'
+}
+
 function isFacts (value: unknown): boolean {
   if (!isRecord(value) || typeof value['headline'] !== 'string') return false
   const { rows, chips } = value
@@ -123,7 +127,7 @@ export const waitingWords = (view: ConfirmView): string => view.note ?? (view.bo
 export function isConfirmView (value: unknown): value is ConfirmView {
   if (!isRecord(value)) return false
   return typeof value['id'] === 'string' && isAsker(value['asker']) && optionalString(value['onBehalfOf']) && typeof value['verb'] === 'string' &&
-    typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
+    typeof value['code'] === 'string' && isFacts(value['facts']) && (value['readBy'] === undefined || isReadBy(value['readBy'])) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
     PHASES.includes(value['phase']) && optionalString(value['failure']) && isFailureKind(value['failureKind']) && optionalString(value['note']) && (value['cancellable'] === undefined || value['cancellable'] === true) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&

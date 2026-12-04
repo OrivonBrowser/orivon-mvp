@@ -177,6 +177,6 @@ describe('the installed Cryptos the wallet reads', () => {
     const context = { signal: new AbortController().signal } as never
     await cryptosOf(() => active, { call: (principal, code) => async (_fn, _args, serving) => { calls.push({ principal, code, serving }); return null } }).cryptos.cryptoFor('NOSTR_0_1', builtin, context)?.addressFromKey(key, { path: 'm/1' })
     expect(PRINCIPAL).toBe(row.principal)
-    expect(calls.map((call) => [call.principal, call.code, call.serving === undefined])).toEqual([[PRINCIPAL, 'CRYPTO_RULES_0_1', true], [PRINCIPAL, 'CRYPTO_RULES_0_1', false]])
+    expect(calls.map((call) => [call.principal, call.code, call.serving === undefined])).toEqual([[PRINCIPAL, 'CRYPTO_RULES_0_2', true], [PRINCIPAL, 'CRYPTO_RULES_0_2', false]])
   })
 })

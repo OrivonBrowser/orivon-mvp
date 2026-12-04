@@ -4,7 +4,9 @@
 // Three parts: the frame (who asks, the asker's Web3 Score, the operation's score, the risk) and the facts strip are
 // the shell's; only the body between them can be an integration's, and the sheet's own buttons answer. Everything
 // here is read from what main holds, never from the page that asked or the integration that will sign.
-import { LINE_BREAKS, MARK_RUN, SPELLING, TORN_SPELLING, spellHidden } from '../../../standards/decoders/hidden-characters.js'
+import { SPELLING } from '../../../standards/decoders/hidden-characters.js'
+import { cleanLine } from './clean-line.js'
+import type { ReadBy } from './read-by.js'
 import { readLook } from '../../../trust/provider-look.js'
 import type { ProviderLook } from '../../../trust/provider-look.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
@@ -16,6 +18,8 @@ import { MAX_EARLIER_LENGTH, MAX_EARLIER_LINES, MAX_PAYMENT_LEGS, MAX_PAYMENT_RO
 import type { PaymentBody, PaymentLegView, PaymentRouteView } from './payment-body.js'
 import { MAX_SERIES_STEPS, MAX_STEP_CHECKS, MAX_STEP_ROW_VALUE, MAX_STEP_ROWS } from './series-body.js'
 import type { SeriesBody, SeriesPanel, SeriesStepView } from './series-body.js'
+export { cleanLine }
+export type { ReadBy }
 
 /** What a confirmation came to. `cancelled` is every way out that is not the person pressing Reject: a closed or navigated tab, a full queue, an abort. */
 export type ConfirmAnswer = 'confirm' | 'reject' | 'cancelled'
@@ -83,6 +87,8 @@ export interface ConfirmSpec {
   /** The standard code the call is made through. */
   readonly code: string
   readonly facts: ConfirmFacts
+  /** Who read `facts`, when a Crypto did; absent for facts the browser wrote of a request no Crypto read. */
+  readonly readBy?: ReadBy
   readonly operationScore: OperationScore
   readonly risk: RiskLevel
   /** The provider's explanation of a call to a contract none of the wallet's readers claimed; absent when no provider explains it. */
@@ -133,6 +139,7 @@ export interface ConfirmView {
   readonly verb: string
   readonly code: string
   readonly facts: ConfirmFacts
+  readonly readBy?: ReadBy
   readonly operationScore: OperationScore
   readonly risk: RiskLevel
   readonly riskWord: string
@@ -210,19 +217,6 @@ export const SHELL_LABELS: ReadonlySet<string> = new Set(['Network', 'From', 'To
 const RISKS: readonly string[] = ['low', 'medium', 'high', 'severe']
 const LEVELS: readonly unknown[] = [1, 2, 3, 4]
 
-/**
- * One line of text a payload or a decoder wrote: line breaks become a space, every character that draws as nothing or as a blank
- * (control, format and bidirectional marks, the variation selectors, the Hangul fillers, the Braille blank) is spelled as `\u{...}` and never
- * dropped, so padding made of them shows as what it is wherever a reader forgot to spell it, runs of white space and of combining marks shrink,
- * and the length is capped. A value that holds a line reading 'Low risk' stays one line inside the payload style.
- */
-export function cleanLine (text: unknown, max: number): string {
-  if (typeof text !== 'string') return ''
-  const flat = spellHidden(text.replace(LINE_BREAKS, ' ')).replace(MARK_RUN, '$1').replace(/\s+/gu, ' ').trim()
-  const chars = [...flat]
-  return chars.length <= max ? flat : `${chars.slice(0, max - 3).join('').replace(TORN_SPELLING, '')}...`
-}
-
 const cleanRisk = (risk: unknown): RiskLevel => typeof risk === 'string' && RISKS.includes(risk) ? risk as RiskLevel : 'severe'
 
 function cleanLevel (level: unknown): ScoreLevel | null {
@@ -235,6 +229,11 @@ function cleanAsker (asker: ConfirmAsker): ConfirmAsker {
   const scoreLevel = cleanLevel(asker.scoreLevel)
   const look = scoreLevel === null ? undefined : readLook(asker.look)
   return { kind: 'site', origin: cleanLine(asker.origin, MAX_ORIGIN), scoreLevel, ...(provider === '' || scoreLevel === null ? {} : { provider }), ...(look === undefined ? {} : { look }) }
+}
+
+function cleanReadBy (readBy: ReadBy): ReadBy | undefined {
+  const name = cleanLine(readBy.name, MAX_PROVIDER)
+  return name === '' ? undefined : { name, level: cleanLevel(readBy.level), quoted: readBy.quoted === true }
 }
 
 function cleanOperationScore (score: OperationScore): OperationScore {
@@ -427,6 +426,7 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
   const body = cleanBody(spec.body)
   const risk = body.kind === 'series' ? body.steps.reduce((worst, step) => higherRisk(worst, step.risk), cleanRisk(spec.risk)) : cleanRisk(spec.risk)
   const explained = spec.explained === undefined ? undefined : cleanExplained(spec.explained)
+  const readBy = spec.readBy === undefined ? undefined : cleanReadBy(spec.readBy)
   const onBehalfOf = spec.onBehalfOf === undefined ? '' : cleanLine(spec.onBehalfOf, MAX_ORIGIN)
   const confirmLabel = spec.confirmLabel === undefined ? '' : cleanLine(spec.confirmLabel, MAX_BUTTON)
   const operationId = spec.operationId === undefined ? '' : cleanLine(spec.operationId, MAX_OPERATION_ID)
@@ -437,6 +437,7 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     verb: cleanLine(spec.verb, MAX_VERB),
     code: cleanLine(spec.code, MAX_CODE),
     facts: { headline: cleanLine(spec.facts.headline, MAX_HEADLINE), rows: cleanRows(spec.facts.rows), chips: cleanChips(spec.facts.chips) },
+    ...(readBy === undefined ? {} : { readBy }),
     operationScore: cleanOperationScore(spec.operationScore),
     risk,
     ...(explained === undefined ? {} : { explained }),
@@ -470,6 +471,7 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     verb: spec.verb,
     code: spec.code,
     facts: spec.facts,
+    ...(spec.readBy === undefined ? {} : { readBy: spec.readBy }),
     operationScore: spec.operationScore,
     risk: spec.risk,
     riskWord: RISK_WORD[spec.risk],

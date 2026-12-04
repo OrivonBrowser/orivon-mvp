@@ -38,6 +38,7 @@ import { createCryptoReplace } from './crypto-replace.js'
 import { seatCryptoReplace } from './crypto-replace-seat.js'
 import { installedCryptosOf } from './installed-cryptos.js'
 import { seriesGrantPorts, watchSeriesGrant } from './series-grant.js'
+import { providerIdOf } from '../integrations/detail-facts.js'
 import { createWalletDecoder } from './wallet-decode.js'
 import { seatAccountDoor } from './account-door-seat.js'
 import { createAccountSpecificSeat } from './account-specific-wiring.js'
@@ -116,6 +117,11 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     askAnchored: askConfirmationAnchored,
     siteScore: deps.siteScore,
     entryOf: (entryId) => integrations.entries().find((entry) => entry.id === entryId && entry.type === 'account'),
+    levelOfRow: (entryId) => {
+      const entry = integrations.entries().find((row) => row.id === entryId && row.type === 'crypto')
+      const rating = entry === undefined ? 'not rated' : standards.connectionLevels.levelOf(providerIdOf(entry))
+      return rating === 'not rated' ? null : rating.level
+    },
     log: wallet.signingLog,
     strike: (entryId, reason) => {
       const principal = integrations.entries().find((entry) => entry.id === entryId && entry.type === 'account' && !entry.builtIn)?.principal

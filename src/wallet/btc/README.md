@@ -7,7 +7,7 @@ chooses the coins, `btc-address-lists.ts` is the six Address lists (BIP-84 and B
 `btc-signed.ts` reads a finished transaction back (its id and outputs), so a payment can check what was signed against what was confirmed. `btc-address.ts` and `btc-paths.ts` read and write addresses and derivation paths without throwing. `psbt-inspect.ts` is the
 one reader of a PSBT in the wallet, and `psbt-screen.ts` is what a page's PSBT is put through before it is signed: it leaves the signer the inputs the page named and the site was given the address of, takes the key origins off the rest, and refuses a hash type it never signs. `btc-decoder.ts` is the decoder of `BTC_0_1`: the facts of a payment or a message request.
 `swap-refund.ts` builds, reads and finishes the one transaction that takes a Lightning swap's lockup back through its time-locked leaf, and `swap-spend.ts` reads how a transaction spent that lockup (the claim leaf, which shows the preimage, or the refund leaf). `bip322.ts`, `bip137.ts` and `message-frame.ts` sign, verify and frame the two message formats: BIP-322 simple, and BIP-137 for P2PKH, P2SH-P2WPKH and P2WPKH keys.
-`conformance.ts` presents the Crypto as the implementation the module's behaviour vectors run against. `btc-vectors.json` is the
+`conformance.ts` presents the Crypto as the implementation the module's behaviour vectors run against. `btc-0-1.vectors.json` is the
 table of published values the code must reproduce; `scripts/guards/vectors/btc-vectors.mjs` recomputes it with `node:crypto` alone.
 The handler that signs is [`../sign-payloads/btc.ts`](../sign-payloads/btc.ts), the module is
 [`../../standards/official/btc-0-1.json`](../../standards/official/btc-0-1.json).

@@ -81,7 +81,7 @@ vector assumes and the limit of the reply an Account is allowed to give. The 6-b
 adds is refused as bad padding. NIP-04 is not offered at all.
 
 **The vectors are published values, read by two stacks.** [`nip44.vectors.json`](nip44.vectors.json) is the NIP-44 file byte
-for byte, pinned by the checksum the standard prints; [`nostr-vectors.json`](nostr-vectors.json) holds the NIP-06 and
+for byte, pinned by the checksum the standard prints; [`nostr-0-1.vectors.json`](../../standards/coins/nostr-0-1.vectors.json) holds the NIP-06 and
 NIP-19 rows copied from their standards and signed events written once with the BIP-340 reference algorithm. Each is run
 over the wallet code by [`tests/`](tests/) and recomputed from the specifications with `node:crypto` and BigInt by
 [`scripts/guards/vectors/nostr-vectors.mjs`](../../../scripts/guards/vectors/nostr-vectors.mjs), through `npm run check:vectors`, whose

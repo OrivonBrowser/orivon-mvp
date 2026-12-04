@@ -4,7 +4,7 @@
 import { choiceFor, groupOf, indexOf, MAIN_GROUP_ID } from '../../wallet/address-groups.js'
 import type { TriageState } from '../../wallet/address-groups.js'
 import type { AccountSummary } from '../../wallet/account.js'
-import type { CryptoProvider } from '../../wallet/crypto.js'
+import type { CoreCrypto } from '../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
@@ -21,7 +21,7 @@ export interface AddressDeps {
 const unreachable = async (): Promise<never> => { throw new Error('no network is read to spell an address') }
 
 /** The Crypto that spells an address of `code`. It is asked for nothing but `addressFromKey`, so it is handed no way to read a chain. */
-function spellerFor (code: string): CryptoProvider | undefined {
+function spellerFor (code: string): CoreCrypto | undefined {
   if (code === 'ETH_0_1') return createEthCrypto({ net: unreachable })
   if (code === 'BTC_0_1') return createBtcCrypto({ publicKey: async () => null, getTransaction: async () => null })
   if (code === 'NOSTR_0_1') return createNostrCrypto()

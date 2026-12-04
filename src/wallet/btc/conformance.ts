@@ -22,6 +22,7 @@ const CODE_OF_REFUSAL: Readonly<Record<CryptoRefusal, string>> = {
   'bad-arguments': 'invalid',
   'unsupported-operation': 'unavailable',
   sighash: 'invalid',
+  'bad-signature': 'unavailable',
   unavailable: 'unavailable',
   failed: 'unavailable'
 }

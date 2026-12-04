@@ -53,6 +53,10 @@ describe('the coins an installed Crypto and Address list may list', () => {
   it('says which coins it can run an installed Crypto for', () => {
     expect(walletCodeRefusals({ type: 'crypto', codes: ['XMR_0_1'] })[0]).toMatchObject({ code: 'wallet-coin', words: 'This version of Orivon can run a crypto only for ETH_0_1 and NOSTR_0_1, not for XMR_0_1.' })
   })
+
+  it('refuses a coin that has a coin file and no test of an installed Crypto yet, as a coin it cannot run, never as a Crypto that failed its tests', () => {
+    expect(walletCodeRefusals({ type: 'crypto', codes: ['BTC_0_1'] })[0]).toMatchObject({ code: 'wallet-coin', words: 'This version of Orivon can run a crypto only for ETH_0_1 and NOSTR_0_1, not for BTC_0_1.' })
+  })
 })
 
 describe('the tests of an installed Crypto', () => {

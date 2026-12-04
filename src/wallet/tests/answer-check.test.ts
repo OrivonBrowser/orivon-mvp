@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SignRequest } from '../account.js'
-import { answerCheckOf, answerKeysOf } from '../answer-check.js'
+import { answerCheckOf, answerKeysOf, answeredKeysOf } from '../answer-check.js'
 import type { AnswerKey } from '../answer-check.js'
 import type { Verdict } from '../answer-verdict.js'
 import { addressOfKey } from '../eth/tests/vector-rows.js'
@@ -139,5 +139,37 @@ describe('the keys the check of a request reads, which the wallet asks the Accou
 
   it('are none for every other payload type: they are held to the key the call is signed under', () => {
     for (const [, request] of requests) expect(answerKeysOf(request)).toEqual([])
+  })
+})
+
+describe('the keys a Crypto\'s finish is handed with the answer', () => {
+  const context = { chain: 'bitcoin', network: 'mainnet' } as const
+  const pinnedAt = (_scheme: string, path: string): Uint8Array | null => publicKeyAt(path)
+  const key: AnswerKey = { publicKey: publicKeyAt(BIP84(2)), text: ownAddress(BIP84(2), 'p2wpkh'), pinned: pinnedAt }
+
+  it('are the key the call is signed under, then each pinned key the check reads, once each', () => {
+    const request: SignRequest = { scheme: ECDSA, path: BIP84(2), payloadType: BTC_PSBT, payload: new Uint8Array(), context, ownIndexes: [5, 5, 7] }
+    const keys = answeredKeysOf(request, key)
+    expect(keys.map(({ path }) => path)).toEqual([BIP84(2), BIP84(2, 1), BIP84(5), BIP84(7)])
+    expect(keys[0]?.publicKey).toEqual(key.publicKey)
+    expect(keys.every(({ scheme }) => scheme === ECDSA)).toBe(true)
+  })
+
+  it('leave out a key the wallet never pinned and one the Account gave none of, so a Crypto is told nothing the wallet did not get from the Account', () => {
+    const request: SignRequest = { scheme: ECDSA, path: BIP84(2), payloadType: BTC_PSBT, payload: new Uint8Array(), context, ownIndexes: [5, 7] }
+    expect(answeredKeysOf(request, { ...key, pinned: () => undefined }).map(({ path }) => path)).toEqual([BIP84(2)])
+    expect(answeredKeysOf(request, { ...key, pinned: () => null }).map(({ path }) => path)).toEqual([BIP84(2)])
+    expect(answeredKeysOf(request, { ...key, pinned: (_scheme, path) => path === BIP84(5) ? publicKeyAt(path) : undefined }).map(({ path }) => path)).toEqual([BIP84(2), BIP84(5)])
+  })
+
+  it('are only the key the call is signed under for a payload type that reads no other key', () => {
+    for (const [, request] of requests) expect(answeredKeysOf(request, keyOf(KEY, request.scheme)).map(({ path }) => path)).toEqual([request.path])
+  })
+
+  it('are at most the standard\'s bound, and only the request\'s own key when it names more indexes than a request may', () => {
+    const request: SignRequest = { scheme: ECDSA, path: BIP84(2), payloadType: BTC_PSBT, payload: new Uint8Array(), context, ownIndexes: Array.from({ length: 200 }, (_unused, at) => at) }
+    const keys = answeredKeysOf(request, key)
+    expect(keys.length).toBeLessThanOrEqual(64)
+    expect(keys.map(({ path }) => path)).toEqual([BIP84(2)])
   })
 })

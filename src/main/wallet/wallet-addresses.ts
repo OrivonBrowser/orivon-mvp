@@ -3,7 +3,7 @@
 // the path of the first usable list and hands the key to the Crypto.
 import type { AccountProvider } from '../../wallet/account.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
-import type { CryptoProvider } from '../../wallet/crypto.js'
+import type { CoreCrypto } from '../../wallet/crypto.js'
 import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import { pathForIndex } from '../../wallet/key-list.js'
 import { createNostrCrypto } from '../../wallet/nostr/nostr-crypto.js'
@@ -15,7 +15,7 @@ export const WALLET_CODES: readonly WalletCode[] = ['ETH_0_1', 'BTC_0_1', 'NOSTR
 
 /** The Cryptos only spell an address here: none of them reads the network or asks an Account to sign. */
 const unused = async (): Promise<never> => { throw new Error('this Crypto only spells addresses here') }
-const SPELLERS: Readonly<Record<WalletCode, CryptoProvider>> = {
+const SPELLERS: Readonly<Record<WalletCode, CoreCrypto>> = {
   ETH_0_1: createEthCrypto({ net: unused }),
   BTC_0_1: createBtcCrypto({ publicKey: async () => null, getTransaction: unused }),
   NOSTR_0_1: createNostrCrypto()

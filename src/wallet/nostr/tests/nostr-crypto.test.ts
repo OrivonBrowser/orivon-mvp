@@ -8,7 +8,7 @@ import { nostrEventDigest } from '../../sign-payloads/nostr.js'
 import { MNEMONIC, kindOf, LEDGER, descriptor, ECDSA } from '../../tests/fixtures.js'
 import { signSchnorr } from '../../keys/secp256k1.js'
 import { createNostrCrypto, finishNostrCipher, NIP06_LABEL, NIP06_TEMPLATE, nip06List, NOSTR_CODE, NOSTR_REQUIRES, NOSTR_SCHEME, nostrAnswerHolds, nostrKeyAnswer, prepareNostrCipher } from '../nostr-crypto.js'
-import table from '../nostr-vectors.json'
+import table from '../../../standards/coins/nostr-0-1.vectors.json'
 import { hexOf } from '../npub.js'
 
 const crypto = createNostrCrypto()

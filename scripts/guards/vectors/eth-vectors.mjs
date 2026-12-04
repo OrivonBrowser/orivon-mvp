@@ -1,4 +1,4 @@
-// Independently recomputes every row of src/wallet/eth/eth-vectors.json, and the signing vectors of the ETH_0_1
+// Independently recomputes every row of src/standards/coins/eth-0-1.vectors.json, and the signing vectors of the ETH_0_1
 // module (src/standards/official/eth-0-1.json), with node:crypto, keccak.mjs and BigInt only.
 //
 // A VERIFIER, NOT A GENERATOR: no mode writes a table. Rows that name viem were computed once by viem and are
@@ -11,7 +11,7 @@ import { createECDH, createHash, createHmac, pbkdf2Sync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { keccak256, keccak256Hex } from './keccak.mjs'
 
-const TABLE = new URL('../../../src/wallet/eth/eth-vectors.json', import.meta.url)
+const TABLE = new URL('../../../src/standards/coins/eth-0-1.vectors.json', import.meta.url)
 const MODULE = new URL('../../../src/standards/official/eth-0-1.json', import.meta.url)
 
 /** Rows the table must keep. Raise it when rows are added; never lower it. */

@@ -7,7 +7,7 @@ import { computeEventId } from '../nip01.js'
 import { derivePrivateKey } from '../../keys/hd.js'
 import { seedFromPhrase } from '../../keys/mnemonic.js'
 import { signSchnorr, xOnlyPublicKey } from '../../keys/secp256k1.js'
-import table from '../nostr-vectors.json'
+import table from '../../../standards/coins/nostr-0-1.vectors.json'
 import { bytesOfHex, hexOf, npubOf, publicKeyOfNpub } from '../npub.js'
 
 describe('the published NIP-06 rows', () => {

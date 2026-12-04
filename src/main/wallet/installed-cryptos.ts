@@ -9,7 +9,7 @@ import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { pinOfList } from '../../wallet/address-list.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
-import type { CryptoProvider } from '../../wallet/crypto.js'
+import type { CoreCrypto, CryptoProvider } from '../../wallet/crypto.js'
 import { parseTemplate, templatesCollide } from '../../wallet/key-list.js'
 import type { CryptoOffer } from '../../wallet/triage.js'
 import { NO_DEADLINE, nested, topLevel } from '../../standards/call-context.js'
@@ -53,9 +53,9 @@ export interface InstalledCryptos {
   /** The offers of the installed Cryptos and the installed Address lists the triage matches to their rows. */
   readonly offers: () => Promise<{ readonly cryptos: readonly CryptoOffer[], readonly lists: readonly AddressListInfo[] }>
   /** The installed Crypto that answers `code` for the call `serving`, or undefined when the built-in answers. */
-  readonly cryptoFor: (code: StandardCode, builtin: Pick<CryptoProvider, 'addressFromKey'>, serving: ProviderContext) => CryptoProvider | undefined
+  readonly cryptoFor: (code: StandardCode, builtin: Pick<CoreCrypto, 'addressFromKey'>, serving: ProviderContext) => CryptoProvider | undefined
   /** The Crypto of an installed row that is not the active one yet, answering on the wallet's own behalf: what Replace holds it to before it asks. */
-  readonly candidate: (row: IntegrationEntry, builtin: Pick<CryptoProvider, 'addressFromKey'>) => CryptoProvider | undefined
+  readonly candidate: (row: IntegrationEntry, builtin: Pick<CoreCrypto, 'addressFromKey'>) => CryptoProvider | undefined
   /** Calls `listener` when a list's description changes after the wallet read it. Returns the removal. */
   readonly onChange: (listener: () => void) => () => void
 }
@@ -179,6 +179,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       }
       return createIntegrationCrypto({
         code,
+        by: { id: row.id, name: row.name },
         requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'],
         builtin,
         verified,
@@ -191,7 +192,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
       if (!isInstalled(row, 'crypto') || principal === undefined || !Object.hasOwn(CRYPTO_REQUIRES, row.key)) return undefined
       const code = row.key
       const call = deps.call(principal, CRYPTO_RULES_CODE)
-      return createIntegrationCrypto({ code, requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'], builtin, call: async (fn, args) => await call(fn, args, undefined), strike: (reason) => { deps.strike(principal, reason) } })
+      return createIntegrationCrypto({ code, by: { id: row.id, name: row.name }, requires: CRYPTO_REQUIRES[code] as CryptoOffer['requires'], builtin, call: async (fn, args) => await call(fn, args, undefined), strike: (reason) => { deps.strike(principal, reason) } })
     },
     onChange (listener) {
       listeners.add(listener)

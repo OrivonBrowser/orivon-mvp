@@ -5,7 +5,7 @@ import { fail } from '../../broker/errors.js'
 import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { StandardCode } from '../../contracts/index.js'
 import type { SignRequest } from '../../wallet/account.js'
-import type { CryptoOperation, CryptoProvider, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
+import type { CoreCrypto, CryptoOperation, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
 import { createBtcCrypto } from '../../wallet/btc/btc-crypto.js'
 import { parseFormat, swapRefundPath } from '../../wallet/btc/btc-address-lists.js'
 import { ECDSA_SCHEME } from '../../wallet/btc/btc-paths.js'
@@ -18,7 +18,8 @@ import type { NameChangeContext } from '../../wallet/eth/decoders/ens-resolver.j
 import { failedSaying } from '../standards/failure-words.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { finishing } from './answer-finish.js'
-import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID } from './builtins.js'
+import { adaptCoreCrypto } from './builtin-adapter.js'
+import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID, builtinCryptoBy } from './builtins.js'
 import { isOwnSend, payerOf, rootOf } from './asking-place.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { btcContextOf } from './btc-context.js'
@@ -81,7 +82,7 @@ const operationOf = (fn: string, args: readonly unknown[]): CryptoOperation => (
 
 type Prepared = PreparedOperation & { readonly ok: true }
 
-async function prepared (crypto: CryptoProvider, fn: string, args: readonly unknown[], session: Session, deps: Pick<WalletProvidersDeps, 'log'>): Promise<Prepared> {
+async function prepared (crypto: CoreCrypto, fn: string, args: readonly unknown[], session: Session, deps: Pick<WalletProvidersDeps, 'log'>): Promise<Prepared> {
   const result = await crypto.prepare(operationOf(fn, args), session.source)
   if (!result.ok && result.reason === 'sighash') {
     // The person is shown nothing for it, so the log and a report say what a page's refused call was.
@@ -156,7 +157,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       if (fn === 'chainId') return await reads('chainId', [])
       // A series is prepared member by member over the same reads, so its members share the chain, the fees and the count the nonces start from.
       const net = fn === 'signTransactions' ? memoized(reads) : reads
-      const built = createEthCrypto({ net })
+      const built = adaptCoreCrypto(createEthCrypto({ net }), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'parts' })
       const crypto = deps.cryptos?.cryptoFor(code, built, context) ?? built
       const verb = change === undefined ? Object.hasOwn(ETH_VERBS, fn) ? ETH_VERBS[fn] : undefined : NAME_CHANGE_VERB
       // The EthFS node asks for the address only to sign a series from it, so an Account that needs setup is told on the tab at that call, as it would be at the signing.
@@ -178,7 +179,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
         const rows = [...(placed?.rows ?? []), ...(send?.rows ?? [])]
         const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text }) : undefined
         const answer = await confirmAndSign(deps.flow, {
-          session, context, code, verb, request: ready.request, style: 'parts', finish: finishing(crypto, operationOf(fn, asked), ready, session),
+          session, context, code, verb, request: ready.request, style: 'parts', crypto, finish: finishing(crypto, operationOf(fn, asked), ready, session),
           ...(rows.length === 0 ? {} : { rows }),
           ...(change === undefined ? {} : { eth: { nameChange: change } }),
           ...(nameCall === undefined ? {} : { nameCall }),
@@ -221,7 +222,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       }
       // The browser's own payments spend the coins at the addresses the wallet took for the person's own receiving, which no page's call does.
       const refunds = parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true ? paymentsRefundIndexes(deps.service, session.address) : []
-      const crypto = createBtcCrypto({ publicKey: session.readKey, getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) })
+      const crypto = adaptCoreCrypto(createBtcCrypto({ publicKey: session.readKey, getTransaction, ...(refunds.length === 0 ? {} : { ownIndexes: refunds }) }), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'sentences' })
       if (fn === 'buildTransaction') {
         const built = await crypto.build(args as readonly PlainValue[], session.source)
         return built.ok ? built.result : refused(built.reason)
@@ -231,7 +232,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       const btc = await btcContextOf(session, fn === 'signSwapRefund' ? refundPayScript(ready.request.payload) ?? undefined : undefined, ready.request.ownIndexes)
       mustBeWanted(context)
       const send = ownSendOf(deps, parties, code, ready.request, btc.owns)
-      return await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', finish: finishing(crypto, operationOf(fn, args), ready, session), btc, ...(send === undefined ? {} : { rows: send.rows }), ...sendChecks(deps, send) })
+      return await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', crypto, finish: finishing(crypto, operationOf(fn, args), ready, session), btc, ...(send === undefined ? {} : { rows: send.rows }), ...sendChecks(deps, send) })
     }
   }
 }
@@ -241,7 +242,7 @@ const NOSTR_KEY_USES: ReadonlySet<string> = new Set(['signEvent', 'nip44Encrypt'
 
 function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'NOSTR_0_1'
-  const builtin = createNostrCrypto()
+  const builtin = adaptCoreCrypto(createNostrCrypto(), { decode: deps.flow.decode, by: builtinCryptoBy(code), style: 'sentences' })
   return {
     ...PROVIDER_FIELDS(NOSTR_WALLET_PROVIDER_ID, 'Orivon Nostr', code),
     async call (_code, fn, args, context) {
@@ -251,7 +252,7 @@ function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
       if (fn === 'getPublicKey') return nostrKeyAnswer(session.publicKey) ?? refused('failed')
       if (fn === 'signEvent') {
         const ready = await prepared(crypto, fn, args, session, deps)
-        return await confirmAndSign(deps.flow, { session, context, code, verb: 'sign a Nostr event', request: ready.request, style: 'sentences', finish: finishing(crypto, operationOf(fn, args), ready, session) })
+        return await confirmAndSign(deps.flow, { session, context, code, verb: 'sign a Nostr event', request: ready.request, style: 'sentences', crypto, finish: finishing(crypto, operationOf(fn, args), ready, session) })
       }
       if (fn === 'nip44Encrypt' || fn === 'nip44Decrypt') {
         const operation = { name: fn, args: args as readonly PlainValue[] }

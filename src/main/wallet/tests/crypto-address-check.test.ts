@@ -24,7 +24,7 @@ function setup (spell: (own: string | null) => unknown, callers: readonly string
     accountOf: () => keyReadable ? ({ accountGetKey: async (id: string, request: Parameters<typeof account.accountGetKey>[1]) => await account.accountGetKey(id, request) }) as never : undefined
   }
   const candidate = createIntegrationCrypto({
-    code: 'NOSTR_0_1', requires: NOSTR_REQUIRES, builtin,
+    code: 'NOSTR_0_1', requires: NOSTR_REQUIRES, builtin, by: { id: row.id, name: row.name },
     call: async (_fn, args) => spell(await builtin.addressFromKey(args[1] as Uint8Array, { path: args[2] as string })),
     strike: () => undefined
   })

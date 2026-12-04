@@ -7,7 +7,7 @@ import { addressOfPublicKey, parseAddress, toChecksumAddress } from '../../sign-
 import { ethDigest, ethPayload, personalMessageDigest } from '../../sign-payloads/eth.js'
 import { signEthPayload } from '../../sign-payloads/eth-sign.js'
 import { parseUnsignedTransaction } from '../../sign-payloads/eth-transaction.js'
-import table from '../eth-vectors.json'
+import table from '../../../standards/coins/eth-0-1.vectors.json'
 
 export interface TransactionFields {
   type: 0 | 2

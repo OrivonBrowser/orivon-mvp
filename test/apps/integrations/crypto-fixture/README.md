@@ -1,7 +1,7 @@
 # `test/apps/integrations/crypto-fixture/`: a Crypto that holds no key
 
 **What lives here.** `files/` is the bundle of a site that offers one Crypto, `Test Nostr`. Its hidden host (`crypto.js`) answers
-`CRYPTO_RULES_0_1` for `NOSTR_0_1` as the browser's own Crypto of the code does: the `npub` of an x-only key, the signing request of a
+`CRYPTO_RULES_0_2` for `NOSTR_0_1` as the browser's own Crypto of the code does: the `npub` of an x-only key, the signing request of a
 `signEvent` call (the event as the canonical JSON the Account signs) and the signed event built from the signature. The bech32 and the
 event id are written out in the page, so the fixture needs nothing from `src/`. `window.cryptoState()` counts what it was asked and
 `window.cryptoBehaviour({ wrongAddress, otherPath, extraField })` makes it dishonest, for a spec that watches an install refuse it or the

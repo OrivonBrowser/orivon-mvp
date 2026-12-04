@@ -1,4 +1,4 @@
-import table from '../btc-vectors.json'
+import table from '../../../standards/coins/btc-0-1.vectors.json'
 
 export interface AddressRow {
   source: string

@@ -67,6 +67,14 @@
       "prepare": "rules"
     }
   },
+  "CRYPTO_RULES_0_2": {
+    "functions": {
+      "addressFromKey": "rules",
+      "finish": "rules",
+      "prepare": "rules",
+      "read": "rules"
+    }
+  },
   "DATA_GATHERING_0_1": {
     "functions": {
       "fetch": "fetch",

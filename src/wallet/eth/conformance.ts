@@ -4,7 +4,7 @@
 import { secp256k1 } from '@noble/curves/secp256k1'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import type { ConformanceInvoke } from '../../standards/conformance.js'
-import type { CryptoOperation, CryptoProvider, CryptoRefusal, PlainValue } from '../crypto.js'
+import type { CryptoOperation, CoreCrypto, CryptoRefusal, PlainValue } from '../crypto.js'
 import { ETH_SCHEME, isEthPayloadType } from '../sign-payloads/eth.js'
 import { signEthPayload } from '../sign-payloads/eth-sign.js'
 import type { EthNetCall } from './eth-crypto.js'
@@ -34,7 +34,7 @@ function rejection (reason: CryptoRefusal): Error {
  * Calls of the ETH_0_1 functions on the Crypto `make` builds over the run's network. The Crypto is given the key at
  * `CONFORMANCE_PATH` by an Account that signs whatever payload it prepares, with the scheme the Crypto requires.
  */
-export function ethConformanceInvoke (make: (net: EthNetCall) => CryptoProvider): ConformanceInvoke {
+export function ethConformanceInvoke (make: (net: EthNetCall) => CoreCrypto): ConformanceInvoke {
   const crypto = make(conformanceNet)
   const key = conformanceKey()
   const publicKey = secp256k1.getPublicKey(key, true)

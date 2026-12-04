@@ -88,6 +88,10 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   'CRYPTO_RULES_0_1.addressFromKey': 'free',
   'CRYPTO_RULES_0_1.prepare': 'free',
   'CRYPTO_RULES_0_1.finish': 'free',
+  'CRYPTO_RULES_0_2.addressFromKey': 'free',
+  'CRYPTO_RULES_0_2.prepare': 'free',
+  'CRYPTO_RULES_0_2.read': 'free',
+  'CRYPTO_RULES_0_2.finish': 'free',
   // The gather group is the browser's alone, and the other group hands its arguments to the source the person ordered for the record type, never to a party they pick.
   ...Object.fromEntries(['mount', 'read', 'report', 'fetch'].map((fn) => [`DATA_GATHERING_0_1.${fn}`, 'free' as const])),
   'ETH_0_1.getAddresses': 'free',

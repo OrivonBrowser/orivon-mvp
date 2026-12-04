@@ -12,7 +12,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
 import { shortAddress } from '../../src/main/wallet/address-views.js'
-import { confirmGone, pressConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
@@ -97,7 +97,7 @@ const event = { createdAt: 1_700_000_000, kind: 1, tags: [], content: 'signed th
 interface Signed { readonly pubkey: string, readonly id: string, readonly sig: string, readonly content: string }
 
 /** Signs `event` on `site`: the sheet is read, confirmed, and the event the page was given is returned with what the sheet said. */
-async function sign (site: Site, content = event.content): Promise<{ signed: Signed, said: string }> {
+async function sign (site: Site, content = event.content): Promise<{ signed: Signed, said: string, readBy: string, headline: string }> {
   await enter(site)
   const pending = start(site, NOSTR, [{ fn: 'signEvent', args: [{ ...event, content }] }], NOSTR_GROUPS)
   const sheet = await waitConfirm(app)
@@ -106,7 +106,7 @@ async function sign (site: Site, content = event.content): Promise<{ signed: Sig
   expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
   const step = (await pending).steps[0] as { ok: boolean, value: Signed }
   expect(step.ok, JSON.stringify(step)).toBe(true)
-  return { signed: step.value, said: `${shown.headline} ${shown.payloadRows.join(' ')}` }
+  return { signed: step.value, said: `${shown.headline} ${shown.payloadRows.join(' ')}`, readBy: shown.readBy, headline: shown.headline }
 }
 
 /** A signature asked for that is refused before any sheet is shown: the page learns nothing. */
@@ -174,12 +174,13 @@ it('answers a connected site from the built-in Crypto while the added one is idl
   expect(keys.a).toMatch(/^[0-9a-f]{64}$/)
   expect(keys.b, 'a site that asked for an address of its own was given one').not.toBe(keys.a)
 
-  const { signed, said } = await sign(siteA)
+  const { signed, said, readBy } = await sign(siteA)
   expect(said).toContain(event.content)
+  expect(readBy, 'the sheet names the Crypto that read the request').toContain('Read by Orivon Nostr')
   expect(signed.pubkey).toBe(keys.a)
   expect(verifies(signed.sig, signed.id, signed.pubkey)).toBe(true)
   const asked = await cryptoState(app, NOSTR_PRINCIPAL)
-  expect(asked.calls, 'an idle Crypto gets no call').toEqual({ addressFromKey: 0, prepare: 0, finish: 0 })
+  expect(asked.calls, 'an idle Crypto gets no call').toEqual({ addressFromKey: 0, prepare: 0, read: 0, finish: 0 })
 }, QA_TEST_TIMEOUT_MS)
 
 it('asks before it replaces the built-in Crypto, changes nothing on Keep, and on Replace builds the next signature with the same keys for every site', async () => {
@@ -211,12 +212,14 @@ it('asks before it replaces the built-in Crypto, changes nothing on Keep, and on
   expect(await keyNow(siteA)).toBe(keys.a)
   expect(await keyNow(siteB)).toBe(keys.b)
 
-  const { signed, said: sheet } = await sign(siteA, 'signed under the rules of Test Nostr')
-  expect(sheet, 'the sheet reads the event from the bytes the Account signs').toContain('signed under the rules of Test Nostr')
+  const { signed, said: sheet, readBy, headline } = await sign(siteA, 'signed under the rules of Test Nostr')
+  expect(sheet, 'the sheet shows what the Crypto read of the event').toContain('signed under the rules of Test Nostr')
+  expect(headline, 'the headline is the Crypto\'s own words').toContain('Test Nostr reads a note')
+  expect(readBy, 'the sheet names the Crypto that read the request, not the browser\'s own').toContain('Read by Test Nostr')
   expect(signed.pubkey).toBe(keys.a)
   expect(verifies(signed.sig, signed.id, signed.pubkey)).toBe(true)
   const after = (await cryptoState(app, NOSTR_PRINCIPAL)).calls
-  expect([after.prepare, after.finish]).toEqual([1, 1])
+  expect([after.prepare, after.read, after.finish]).toEqual([1, 1, 1])
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('ends a call whose request names another key or carries a field the standard does not have, and shows the person nothing', async () => {
@@ -230,6 +233,21 @@ it('ends a call whose request names another key or carries a field the standard 
   expect(verifies(signed.sig, signed.id, signed.pubkey)).toBe(true)
 }, QA_TEST_TIMEOUT_MS * 2)
 
+it('shows a request the Crypto could not read as one the browser cannot read, naming nobody as its reader', async () => {
+  await misbehave(app, NOSTR_PRINCIPAL, { noFacts: true })
+  await enter(siteA)
+  const pending = start(siteA, NOSTR, [{ fn: 'signEvent', args: [{ ...event, content: 'a request nobody read' }] }], NOSTR_GROUPS)
+  const sheet = await waitConfirm(app)
+  const shown = await readConfirm(sheet)
+  expect(shown.readBy, 'no one is named as the reader of what nobody read').toBe('')
+  expect(shown.headline).toBe('The browser cannot read this request')
+  expect(shown.risk).toBe('Severe')
+  await pressReject(sheet)
+  expect(await waitFor(async () => await confirmGone(app), 20_000)).toBe(true)
+  await pending.catch(() => undefined)
+  await misbehave(app, NOSTR_PRINCIPAL, { noFacts: false })
+}, QA_TEST_TIMEOUT_MS * 2)
+
 it('goes back to the built-in Crypto with no question, and no site\'s key moves', async () => {
   await onIntegrations('/type/crypto', CRYPTO_PAGE, async (page) => {
     await group(page, NOSTR).locator('.back-to').click()
@@ -241,7 +259,8 @@ it('goes back to the built-in Crypto with no question, and no site\'s key moves'
   const before = (await cryptoState(app, NOSTR_PRINCIPAL)).calls
   expect(await keyNow(siteA)).toBe(keys.a)
   expect(await keyNow(siteB)).toBe(keys.b)
-  const { signed } = await sign(siteB, 'signed by the built-in rules again')
+  const { signed, readBy } = await sign(siteB, 'signed by the built-in rules again')
+  expect(readBy, 'the browser\'s own Crypto reads again and is named').toContain('Read by Orivon Nostr')
   expect(signed.pubkey).toBe(keys.b)
   expect(verifies(signed.sig, signed.id, signed.pubkey)).toBe(true)
   expect((await cryptoState(app, NOSTR_PRINCIPAL)).calls, 'the idle Crypto is asked nothing again').toEqual(before)

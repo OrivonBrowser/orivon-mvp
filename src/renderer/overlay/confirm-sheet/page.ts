@@ -80,6 +80,12 @@ function foldedParams (explained: ConfirmExplained | undefined): HTMLElement[] {
   return [...rows, ...(explained.more === 0 ? [] : [['', moreParamsText(explained.more)] as const])].flatMap(([name, value]) => [h('dt', { className: 'cs-fold' }, name), h('dd', { className: 'cs-fold' }, value)])
 }
 
+/** The line that names who read the request, under the headline: the Crypto's row name and its level. Drawn by the shell, whoever wrote the facts beneath it. */
+function readByLine (readBy: NonNullable<ConfirmView['readBy']>): HTMLElement {
+  const level = askerScoreText(readBy.level, undefined)
+  return h('p', { className: 'cs-readby', title: `Read by ${readBy.name}, ${level}` }, 'Read by ', h('span', { className: 'cs-readby-name' }, readBy.name), `, ${level}`)
+}
+
 function factsStrip (view: ConfirmView): HTMLElement {
   const shellRows = view.facts.rows.filter((row) => row.payload !== true)
   const payloadRows = view.facts.rows.filter((row) => row.payload === true)
@@ -89,13 +95,14 @@ function factsStrip (view: ConfirmView): HTMLElement {
   const strip = h('section', { className: 'cs-facts' },
     h('div', { className: 'cs-stripe', ariaHidden: 'true' }),
     h('div', { className: 'cs-facts-main' },
-      h('div', { className: 'cs-headline-row' }, h('h1', { className: 'cs-headline', id: 'cs-headline' }, view.facts.headline), risk),
+      h('div', { className: 'cs-headline-row' }, h('h1', { className: view.readBy?.quoted === true ? 'cs-headline cs-quoted' : 'cs-headline', id: 'cs-headline' }, view.facts.headline), risk),
+      view.readBy === undefined ? null : readByLine(view.readBy),
       view.unprotected === true ? unprotectedNote() : null,
       view.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...view.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
       shellRows.length === 0 && payloadRows.length === 0 && view.agentWords === undefined && view.explained === undefined ? null : h('div', { className: 'cs-facts-scroll' },
         shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
         view.explained === undefined ? null : explainBlock(view.explained, !detailsShown(view)),
-        payloadRows.length === 0 && folded.length === 0 ? null : h('div', { className: payloadRows.length === 0 ? 'cs-payload cs-fold-only' : 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'),
+        payloadRows.length === 0 && folded.length === 0 ? null : h('div', { className: payloadRows.length === 0 ? 'cs-payload cs-fold-only' : 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, view.readBy?.quoted === true ? `Said by ${view.readBy.name}` : 'From the request'),
           h('dl', { className: 'cs-rows cs-payload-rows' }, ...payloadRows.flatMap((row) => [h('dt', null, row.label), h('dd', null, row.value)]), ...folded)),
         view.agentWords === undefined ? null : h('div', { className: 'cs-payload cs-agent' }, h('p', { className: 'cs-payload-caption' }, AGENT_CAPTION), h('p', { className: 'cs-agent-words' }, view.agentWords === '' ? AGENT_NO_REASON : view.agentWords)))))
   strip.dataset['risk'] = view.risk

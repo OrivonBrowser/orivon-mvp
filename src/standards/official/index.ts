@@ -13,6 +13,7 @@ import btcNet from './btc-net-0-1.json'
 import btcPrice from './btc-price-0-1.json'
 import cryptoAccess from './crypto-access-0-1.json'
 import cryptoRules from './crypto-rules-0-1.json'
+import cryptoRules2 from './crypto-rules-0-2.json'
 import dataGathering from './data-gathering-0-1.json'
 import eth from './eth-0-1.json'
 import ethNet from './eth-net-0-1.json'
@@ -45,7 +46,7 @@ import widgets from './widgets-0-1.json'
 /** The official modules as parsed JSON; the registry validates them when it takes them. */
 export const OFFICIAL_MODULES: readonly StandardModule[] = [
   web3Score, ipfs, ipfs2, swarm, swarm2, ethNet, btcNet, btcPrice, ethPrice, names, names2, names3, namesPay, namesOwner, cryptoAccess, dataGathering, nostr,
-  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, addressList, facilitator, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet
+  eth, btc, password, thornodeNet, boltzNet, integrationList, widgets, account, pay, cryptoRules, cryptoRules2, addressList, facilitator, gnosisNet, llm, webFetch, ethfs, protocol, sepoliaNet, hoodiNet
 ] as unknown as readonly StandardModule[]
 
 /** SHA-256 of each module's canonical JSON (`canonicalJson`), by code. A test recomputes them; an edit to a file re-pins its line. */
@@ -58,6 +59,7 @@ export const OFFICIAL_MODULE_SHA256: Readonly<Record<string, string>> = {
   BTC_PRICE_0_1: '182facd0b0ee892873305618a5ff6d414cc4d4d94d29c889c3197a3f0ea05b5e',
   CRYPTO_ACCESS_0_1: 'e816705bc4253bdf8b443ead3dde5efbe1d12bc7e329bffab865eecf791336ae',
   CRYPTO_RULES_0_1: '50572a143565deae21903cc5b0dbf1b83dfad36ffc85f1e9fd533deb94198982',
+  CRYPTO_RULES_0_2: 'b93651964883c7790e7596bae3327524c6c675e4d1f17a19e3997d6792f89043',
   DATA_GATHERING_0_1: '5e15dd8a77a39b7dde3182a1498011da0186aa802a6c22d5cd28a61f01a5c48d',
   ETH_0_1: '44f4605be09e3718731a259adb1e19278004f7949ec5aa448f20b4797ad1dc02',
   ETH_NET_0_1: '5d436926f9382eedbc39b22161702606018bc1bddd4fbef2b5c6bd78c32a2d12',
