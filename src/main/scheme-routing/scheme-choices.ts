@@ -1,4 +1,4 @@
-// The app the person chose to open each kind of link in (d-0596): "always open magnet links in this app". The registry of
+// The app the person chose to open each kind of link in (d-0596): "always open links of this kind in this app". The registry of
 // integrations keeps the choice, as the active row of the scheme's 'link-scheme' key (`../integrations/link-scheme-rows.ts`);
 // this class is the small surface the rest of the shell reads it through. A private session has no registry to write to,
 // so it holds its choices in memory, and a later choice in its registry (the Link schemes page, or any other control of the

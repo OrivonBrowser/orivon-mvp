@@ -123,8 +123,8 @@ export interface IntegrationGroup {
   readonly engineFirst?: true
   /** A line under the heading, for a scheme whose links open in the browser. */
   readonly note?: string
-  /** Set on the group of a link scheme: what its links do now (asking each time, an integration inside Orivon, or the system's app), and the rows that can open them inside Orivon; with none, the choice 'orivon' is unavailable. `setLinkChoice` sets it. */
-  readonly linkChoice?: { readonly current: 'ask' | 'orivon' | 'system', readonly openers: readonly ServingRow[] }
+  /** Set on the group of a link scheme: what its links do now (asking each time, an integration inside Orivon, or the system's app), and the rows that can open them inside Orivon; with none, the choice 'orivon' is unavailable. `setLinkChoice` sets it. `about` is what its links open, in the person's words; absent for a scheme main holds no words for. */
+  readonly linkChoice?: { readonly current: 'ask' | 'orivon' | 'system', readonly openers: readonly ServingRow[], readonly about?: string }
 }
 
 /** The place a record type no source gathers yet holds in the load order; none of a group's rows. */

@@ -20,28 +20,20 @@ export const CHOICE_NAMES: Readonly<Record<LinkChoiceId, string>> = {
   system: 'Don\'t open through Orivon'
 }
 
-/** Why the choice Open through Orivon cannot be picked, said with the scheme as the page writes it (`magnet:`). */
+/** Why the choice Open through Orivon cannot be picked, said with the scheme as the page writes it (`label`). */
 export const noOpenerWords = (label: string): string => `No integration opens ${label} links yet`
-
-/** What each scheme the browser routes opens, in a person's words; any other scheme is described by its name. */
-const SCHEME_WORDS: Readonly<Record<string, string>> = {
-  magnet: 'Links that start a file download from a peer-to-peer network.',
-  bitcoin: 'Links that ask for a Bitcoin payment.',
-  nostr: 'Links to a Nostr profile or post.',
-  mailto: 'Links that start an email.'
-}
-
-/** What a scheme's links open, under "What it opens". */
-export const schemeWords = (scheme: string): string => Object.hasOwn(SCHEME_WORDS, scheme) ? SCHEME_WORDS[scheme] as string : `Links that begin with ${scheme}:`
 
 /** One scheme of the list at the left. */
 export interface SchemeLine {
   readonly group: IntegrationGroup
   readonly scheme: string
-  /** The scheme as a person writes it: `magnet:`. */
+  /** The scheme as a person writes it: its name and a colon. */
   readonly label: string
   readonly choice: LinkChoiceId
 }
+
+/** What a scheme's links open, under "What it opens": what main sent from the scheme's file, and for a scheme with none its name. */
+export const schemeWords = (line: SchemeLine): string => line.group.linkChoice?.about ?? `Links that begin with ${line.scheme}:`
 
 /** The choice and the openers a group has; a group main sent with none asks each time and has nothing that opens it. */
 const choiceOf = (group: IntegrationGroup): NonNullable<IntegrationGroup['linkChoice']> => group.linkChoice ?? { current: 'ask', openers: [] }

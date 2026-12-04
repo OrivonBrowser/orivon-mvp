@@ -1,6 +1,6 @@
 // The Link schemes page: the schemes at the left, each with what opens its links and the choice they have now, and the chosen scheme at the right: what
 // it opens and the three choices for its links (Ask each time, Open through Orivon, Don't open through Orivon) as a radio group. The scheme is in the
-// address (`/type/link-scheme?scheme=magnet`), so one can be linked and Back returns to it; with none, the first listed is chosen. The PATH strip over
+// address (`/type/link-scheme?scheme=<scheme>`), so one can be linked and Back returns to it; with none, the first listed is chosen. The PATH strip over
 // both reads the chosen scheme's choice. A choice sends `setLinkChoice` and the page draws what main holds when it answers, so a refused one goes back.
 // The integrations that open a scheme keep their own pages: the one that opens it is a link to its page, with a pick among them when several can.
 import { h, replaceChildren } from '../../shared/dom.js'
@@ -203,7 +203,7 @@ function detailView (snapshot: Snapshot, line: SchemeLine, ctx: PageContext): HT
   radios.setAttribute('aria-labelledby', CHOICES_TITLE_ID)
   const section = h('section', { className: 'ls-detail', id: DETAIL_ID },
     h('h3', { className: 'ls-scheme mono', id: DETAIL_TITLE_ID, textContent: line.label }),
-    h('p', { className: 'ls-serves' }, h('span', { className: 'ls-serves-label cond', textContent: 'What it opens' }), h('span', { textContent: schemeWords(line.scheme) })),
+    h('p', { className: 'ls-serves' }, h('span', { className: 'ls-serves-label cond', textContent: 'What it opens' }), h('span', { textContent: schemeWords(line) })),
     line.group.note === undefined ? null : h('p', { className: 'group-note ls-note', textContent: line.group.note }),
     h('div', { className: 'ls-sub' }, h('h4', { className: 'cond', id: CHOICES_TITLE_ID, textContent: groupLabel(line.label) })),
     radios,

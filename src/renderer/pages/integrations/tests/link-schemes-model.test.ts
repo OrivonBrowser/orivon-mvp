@@ -152,12 +152,16 @@ describe('the arrow keys over the choices', () => {
 })
 
 describe('the words around a scheme', () => {
-  it('say what each scheme the browser routes opens, and any other by its name', () => {
-    expect(schemeWords('magnet')).toBe('Links that start a file download from a peer-to-peer network.')
-    expect(schemeWords('bitcoin')).toBe('Links that ask for a Bitcoin payment.')
-    expect(schemeWords('nostr')).toBe('Links to a Nostr profile or post.')
-    expect(schemeWords('mailto')).toBe('Links that start an email.')
-    expect(schemeWords('fixlink')).toBe('Links that begin with fixlink:')
+  it('say what each scheme the browser routes opens, as main sent it from the scheme\'s file, and any other by its name', () => {
+    const lines = schemeLines(snapshotOf())
+    expect(lines.map((line) => [line.scheme, schemeWords(line)])).toEqual([
+      ['magnet', 'Links that start a file download from a peer-to-peer network.'],
+      ['bitcoin', 'Links that ask for a Bitcoin payment.'],
+      ['nostr', 'Links to a Nostr profile or post.'],
+      ['mailto', 'Links that start an email.']
+    ])
+    const first = lines[0] as ReturnType<typeof schemeLines>[number]
+    expect(schemeWords({ ...first, scheme: 'fixlink', group: { ...first.group, key: 'fixlink', linkChoice: { current: 'ask', openers: [] } } })).toBe('Links that begin with fixlink:')
   })
 
   it('say what happens to a link now, under each choice', () => {

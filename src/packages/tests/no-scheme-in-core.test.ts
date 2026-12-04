@@ -32,8 +32,8 @@ interface Exception {
 
 /** The one built-in service among the schemes, the payment sheet: its row and its handler name the scheme until it is an integration's row. */
 const PAYMENT_SHEET = 'the payment sheet is a built-in row of its scheme and a handler of its own'
-/** The Link schemes page's rows and words: they name each scheme until they are read from the files' `about` and from the list of the files (provisional). */
-const PAGE_WORDS = 'the Link schemes page still words and lists each scheme itself'
+/** The Link schemes type's blurb, which the index, the page's head and Settings' search say with two schemes as examples: its words are unchanged (provisional; the owner may reword it to name none). */
+const BLURB = 'the Link schemes type has a one-line blurb that gives two schemes as examples'
 
 const EXCEPTIONS: readonly Exception[] = [
   { path: 'src/main/scheme-routing/builtin-handlers.ts', line: '`bitcoin:` links: the payment sheet', why: PAYMENT_SHEET },
@@ -41,17 +41,7 @@ const EXCEPTIONS: readonly Exception[] = [
   { path: 'src/main/integrations/builtins/link-schemes.ts', line: 'bitcoin: [{ builtIn: true, id: PAYMENT_SHEET_ID', why: PAYMENT_SHEET },
   { path: 'src/main/integrations/link-scheme-rows.ts', line: 'the payment sheet for `bitcoin:`', why: PAYMENT_SHEET },
   { path: 'src/renderer/pages/integrations/link-schemes-model.ts', line: 'the payment sheet of `bitcoin:`', why: PAYMENT_SHEET },
-  { path: 'src/main/integrations/builtins/link-schemes.ts', line: 'The schemes every start gives rows', why: PAGE_WORDS },
-  { path: 'src/main/integrations/builtins/link-schemes.ts', line: 'export const ROUTED_SCHEMES', why: PAGE_WORDS },
-  { path: 'src/renderer/pages/integrations/link-schemes-model.ts', line: 'said with the scheme as the page writes it (`magnet:`)', why: PAGE_WORDS },
-  { path: 'src/renderer/pages/integrations/link-schemes-model.ts', line: "  magnet: 'Links that start", why: PAGE_WORDS },
-  { path: 'src/renderer/pages/integrations/link-schemes-model.ts', line: "  bitcoin: 'Links that ask", why: PAGE_WORDS },
-  { path: 'src/renderer/pages/integrations/link-schemes-model.ts', line: "  nostr: 'Links to a Nostr", why: PAGE_WORDS },
-  { path: 'src/renderer/pages/integrations/link-schemes-model.ts', line: "  mailto: 'Links that start an email.'", why: PAGE_WORDS },
-  { path: 'src/renderer/pages/integrations/link-schemes-model.ts', line: 'The scheme as a person writes it: `magnet:`', why: PAGE_WORDS },
-  { path: 'src/renderer/pages/integrations/registry.ts', line: 'Links such as mailto: and magnet: open', why: PAGE_WORDS },
-  { path: 'src/main/scheme-routing/scheme-choices.ts', line: 'always open magnet links in this app', why: PAGE_WORDS },
-  { path: 'src/renderer/pages/integrations/views/link-schemes.ts', line: '/type/link-scheme?scheme=magnet', why: PAGE_WORDS }
+  { path: 'src/renderer/pages/integrations/registry.ts', line: 'Links such as mailto: and magnet: open', why: BLURB }
 ]
 
 const covered = (path: string, line: string): boolean => EXCEPTIONS.some((one) => one.path === path && line.includes(one.line))

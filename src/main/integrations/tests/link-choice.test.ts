@@ -10,6 +10,7 @@ import type { IntegrationsDomainDeps } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { chooseHandler, forgetHandler, linkChoiceOf, linkOpeners, setLinkChoice } from '../link-scheme-rows.js'
+import { linkSchemeFile } from '../../../standards/link-schemes/index.js'
 import { pageList } from '../page-rows.js'
 import type { PageList } from '../page-rows.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
@@ -231,23 +232,35 @@ describe('the snapshot of a link scheme group', () => {
   const list = (service: IntegrationsService, revoked: (row: IntegrationEntry) => string | undefined = () => undefined): PageList => pageList(service.entries(), [], undefined, revoked)
   const groupOf = (page: PageList, scheme: string): PageList['groups'][number] => page.groups.find((group) => group.type === 'link-scheme' && group.key === scheme) as PageList['groups'][number]
 
+  /** What the scheme's file says its links open: the words the group carries as `about`. */
+  const aboutOf = (scheme: string): string => (linkSchemeFile(scheme) as NonNullable<ReturnType<typeof linkSchemeFile>>).about
+
   it('carries the choice and, for a scheme nothing opens, no opener, so the page shows Open through Orivon disabled', () => {
-    expect(groupOf(list(open()), 'magnet').linkChoice).toEqual({ current: 'ask', openers: [] })
-    expect(groupOf(list(open()), 'mailto').linkChoice).toEqual({ current: 'ask', openers: [] })
+    expect(groupOf(list(open()), 'magnet').linkChoice).toEqual({ current: 'ask', openers: [], about: aboutOf('magnet') })
+    expect(groupOf(list(open()), 'mailto').linkChoice).toEqual({ current: 'ask', openers: [], about: aboutOf('mailto') })
   })
 
   it('names the payment sheet as the opener of bitcoin:, which is the choice at the first start', () => {
-    expect(groupOf(list(open()), 'bitcoin').linkChoice).toEqual({ current: 'orivon', openers: [{ id: PAYMENT_SHEET_ID, key: 'bitcoin' }] })
+    expect(groupOf(list(open()), 'bitcoin').linkChoice).toEqual({ current: 'orivon', openers: [{ id: PAYMENT_SHEET_ID, key: 'bitcoin' }], about: aboutOf('bitcoin') })
+  })
+
+  it('says what the links of every scheme with a file open, in the words of its file and in the order of the files, and sends none for a scheme with no file', () => {
+    const service = open()
+    expect(service.install(installed({ type: 'link-scheme', id: 'fixlink', name: 'Fixlink', schemes: ['fixlink'] }, 'fixlink', 'https://fixlink.example')).ok).toBe(true)
+    const schemes = list(service).groups.filter((group) => group.type === 'link-scheme')
+    expect(schemes.map((group) => group.key)).toEqual([...ROUTED_SCHEMES, 'fixlink'])
+    expect(schemes.map((group) => group.linkChoice?.about)).toEqual([...ROUTED_SCHEMES.map(aboutOf), undefined])
+    expect(Object.hasOwn(groupOf(list(service), 'fixlink').linkChoice as object, 'about')).toBe(false)
   })
 
   it('follows each choice made, and lists an integration as an opener while it is installed and on', () => {
     const service = withTorrent()
     const torrent = { id: idOf(service, 'magnet', 'Torrent'), key: 'magnet' }
-    expect(groupOf(list(service), 'magnet').linkChoice).toEqual({ current: 'ask', openers: [torrent] })
+    expect(groupOf(list(service), 'magnet').linkChoice).toEqual({ current: 'ask', openers: [torrent], about: aboutOf('magnet') })
     expect(set(service, 'magnet', 'system')).toBe(true)
-    expect(groupOf(list(service), 'magnet').linkChoice).toEqual({ current: 'system', openers: [torrent] })
+    expect(groupOf(list(service), 'magnet').linkChoice).toEqual({ current: 'system', openers: [torrent], about: aboutOf('magnet') })
     expect(set(service, 'magnet', 'orivon')).toBe(true)
-    expect(groupOf(list(service), 'magnet').linkChoice).toEqual({ current: 'orivon', openers: [torrent] })
+    expect(groupOf(list(service), 'magnet').linkChoice).toEqual({ current: 'orivon', openers: [torrent], about: aboutOf('magnet') })
     expect(groupOf(list(service, (row) => row.id === torrent.id ? 'revoked' : undefined), 'magnet').linkChoice?.openers).toEqual([])
   })
 
