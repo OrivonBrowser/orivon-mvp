@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_NET_SERVER, NET_GRANT_PREFIX, netGrantId, parseNetServer, reachOf, serverOfNetGrant } from '../net-need.js'
+import { MAX_NET_SERVER, NET_GRANT_PREFIX, declaredNet, netGrantId, parseNetServer, reachOf, serverOfNetGrant } from '../net-need.js'
 
 describe('parseNetServer', () => {
   it('gives the host and port of a name with a port, and nothing for anything else', () => {
@@ -31,5 +31,18 @@ describe('how far a protocol reaches by its declaration', () => {
     expect(reachOf(undefined)).toBe('any')
     expect(reachOf([{ server: 'a.b:443' }])).toBe('named')
     expect(reachOf([])).toBe('none')
+  })
+})
+
+describe('the servers a declaration lists', () => {
+  const need = [{ server: 'a.b:443', why: 'Reads.' }]
+
+  it('is the `net` of every type that opens connections, even an empty list, and nothing for a type that does not', () => {
+    expect(declaredNet({ type: 'network-node', id: 'n', name: 'N', codes: ['BTC_NET_0_1'], net: need })).toEqual(need)
+    expect(declaredNet({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'], net: [] })).toEqual([])
+    expect(declaredNet({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'], net: need })).toEqual(need)
+    expect(declaredNet({ type: 'protocol', id: 'p', name: 'P', schemes: ['pp'], net: need })).toEqual(need)
+    expect(declaredNet({ type: 'network-node', id: 'n', name: 'N', codes: ['BTC_NET_0_1'] })).toBeUndefined()
+    expect(declaredNet({ type: 'dashboard', id: 'h', name: 'H' })).toBeUndefined()
   })
 })

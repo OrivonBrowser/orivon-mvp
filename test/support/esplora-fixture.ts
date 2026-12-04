@@ -1,9 +1,12 @@
-// A Bitcoin block explorer on loopback, speaking the Esplora routes a Bitcoin read node needs, over plain HTTP. It answers from a
+// A Bitcoin block explorer on loopback, speaking the Esplora routes a Bitcoin read node needs, over plain HTTP or, given a certificate
+// (`tls`, from test/support/integration-servers.ts), over HTTPS as the real name an integration declares. It answers from a
 // fixed chain (one address with two coins and a short history, a transaction, fee estimates, a tip height), takes a broadcast, and
 // records every request, so a spec can tell what reached it and under which name. It can be told to fail, to stand for an explorer
 // that is down. Not *.test.ts, so vitest does not collect it as a suite.
 import { createServer } from 'node:http'
-import type { Server } from 'node:http'
+import type { RequestListener, Server } from 'node:http'
+import { createServer as createSecureServer } from 'node:https'
+import type { Server as SecureServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 
 /** The address the fixed chain knows: two coins, one confirmed and one in the pool. */
@@ -53,12 +56,14 @@ export interface EsploraFixture {
   close: () => Promise<void>
 }
 
-export async function startEsploraFixture (options: { readonly coins?: readonly WalletCoin[] } = {}): Promise<EsploraFixture> {
+export async function startEsploraFixture (options: { readonly coins?: readonly WalletCoin[], readonly tls?: { readonly cert: string, readonly key: string } } = {}): Promise<EsploraFixture> {
   const coins = options.coins ?? []
   const coinStatus = { confirmed: true, block_height: 849_995, block_hash: 'b'.repeat(64), block_time: 1_700_000_000 }
   const requests: EsploraRequest[] = []
   const state = { down: false, broadcast: 'accept' as 'accept' | 'refuse' }
-  const server: Server = createServer((request, response) => {
+  const tls = options.tls
+  const make = (listener: RequestListener): Server | SecureServer => tls === undefined ? createServer(listener) : createSecureServer({ key: tls.key, cert: tls.cert }, listener)
+  const server = make((request, response) => {
     const url = request.url ?? ''
     const chunks: Buffer[] = []
     request.on('data', (chunk: Buffer) => chunks.push(chunk))

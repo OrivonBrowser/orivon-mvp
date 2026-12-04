@@ -126,3 +126,56 @@ describe('the record after an update that moved a protocol, for its servers', ()
     expect(netGrantsAfter([item('dashboard', false, true), item('background', true, false), item('net:x.example:443', true, true)], dashboard)).toEqual([item('dashboard', false, true), item('background', true, false)])
   })
 })
+
+// The same rules for the other types that open connections, which read `net` as a protocol does.
+const node = (...net: readonly { server: string, optional?: boolean, why: string }[]): Integration =>
+  ({ type: 'network-node', id: 'fix', name: 'Fix', codes: ['BTC_NET_0_1'], ...(net.length === 0 ? {} : { net }) })
+const tunnel = (net?: readonly { server: string, optional?: boolean, why: string }[]): Integration => ({ type: 'tunnel', id: 'fix', name: 'Fix', kinds: ['tcp'], ...(net === undefined ? {} : { net }) })
+const gathering = (net?: readonly { server: string, optional?: boolean, why: string }[]): Integration => ({ type: 'data-gathering', id: 'fix', name: 'Fix', records: ['arw'], entry: 'index.html', ...(net === undefined ? {} : { net }) })
+
+describe('what an update widens in the servers a network node, a tunnel and data gathering reach', () => {
+  it('names a server the installed one did not name, and a server that turned required', () => {
+    expect(integrationWideningFrom(node(need(A, true)), node(need(A, true), need(B, true)))).toEqual({ id: 'fix', net: [B] })
+    expect(integrationWideningFrom(tunnel([need(A, true)]), tunnel([need(A)]))).toEqual({ id: 'fix', net: [A] })
+    expect(integrationWideningFrom(gathering([need(A)]), gathering([need(A), need(B)]))).toEqual({ id: 'fix', net: [B] })
+  })
+
+  it('names nothing for one that had no list and now names one: that narrows it from any public server', () => {
+    expect(integrationWideningFrom(node(), node(need(A)))).toBeNull()
+    expect(integrationWideningFrom(tunnel(), tunnel([need(A)]))).toBeNull()
+    expect(integrationWideningFrom(gathering(), gathering([need(A)]))).toBeNull()
+  })
+
+  it('names one that drops its list, which reaches every public server now, an empty one included', () => {
+    expect(integrationWideningFrom(node(need(A)), node())).toEqual({ id: 'fix', anyServer: true })
+    expect(integrationWideningFrom(tunnel([]), tunnel())).toEqual({ id: 'fix', anyServer: true })
+    expect(integrationWideningFrom(gathering([need(A)]), gathering())).toEqual({ id: 'fix', anyServer: true })
+    expect(integrationWideningFrom(gathering(), gathering([]))).toBeNull()
+  })
+})
+
+describe('the record after an update that moved a network node, a tunnel or data gathering, for its servers', () => {
+  it('drops the grant of a server it no longer names, adds the ones it newly names as the install question draws them, and keeps what the person switched', () => {
+    const held = [item('network-node', false, true), item(`net:${A}`, true, false)]
+    expect(netGrantsAfter(held, node(need(A, true), need(B)))).toEqual([item('network-node', false, true), item(`net:${A}`, true, false), item(`net:${B}`, false, true)])
+    expect(netGrantsAfter([item('tunnel', false, true), item(`net:${A}`, true, true)], tunnel([need(B, true)]))).toEqual([item('tunnel', false, true), item(`net:${B}`, true, false)])
+    expect(netGrantsAfter([item('data-gathering', false, true), item(`net:${A}`, false, true)], gathering([]))).toEqual([item('data-gathering', false, true)])
+  })
+})
+
+describe('the question an update of a network node asks about a server', () => {
+  it('lists the grant of a new server and asks, and says nothing of a server it already held', async () => {
+    const before = node(need(A, true))
+    const after = node(need(A, true), need(B))
+    const held = seeded(installed(before, 'BTC_NET_0_1'))
+    const deps = planDeps(manifestRead([after]), { integrations: { ...planDeps(manifestRead(undefined)).deps.integrations, entries: () => held } }).deps
+    const result = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
+    if (!result.ok) throw new Error(result.refusal.words)
+    const row = { id: `${ORIGIN}#fix`, principal: integrationPrincipal(ORIGIN, 'fix') as NonNullable<ReturnType<typeof integrationPrincipal>>, declaration: before, declarationHash: declarationHashOf(before) }
+    const update = planUpdate(deps, [row], result.plan)
+    expect(update.items[0]).toMatchObject({ kind: 'widened', widening: { net: [B] } })
+    expect(update.items[0]?.grants.map((grant) => [grant.id, grant.optional])).toEqual([[`net:${B}`, false]])
+    expect(update.items[0]?.facts).toEqual([`It now reaches ${B}`])
+    expect(update.asks).toBe(true)
+  })
+})

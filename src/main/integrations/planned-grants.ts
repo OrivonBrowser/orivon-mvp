@@ -4,8 +4,8 @@ import type { Integration } from '../../contracts/index.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
-import { netGrantId, reachOf } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, codeGroupRisk, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { declaredNet, netGrantId, reachOf } from '../../standards/net-need.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, codeGroupRisk, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { integrationSays } from './planned-uses.js'
 import type { StandardsRead } from './planned-uses.js'
@@ -33,13 +33,12 @@ export interface PlannedGrant {
   readonly startsOff?: true
 }
 
-/** The second line of the row of a server a protocol declares: an optional one says it is off, and both give the integration's own reason, led by its name as a use's is. */
+/** The second line of the row of a server an integration declares: an optional one says it is off, and both give the integration's own reason, led by its name as a use's is. */
 const netDetail = (optional: boolean, name: string, why: string): string => [...(optional ? ['Off until you turn it on.'] : []), integrationSays(name, why)].filter((part) => part !== '').join(' ')
 
-/** The grant of each server a protocol declares: one row each, in the declaration's order, an optional one starting off. */
+/** The grant of each server an integration declares in `net`: one row each, in the declaration's order, an optional one starting off. */
 function netGrantsOf (declaration: Integration): readonly PlannedGrant[] {
-  if (declaration.type !== 'protocol') return []
-  return (declaration.net ?? []).map((need): PlannedGrant => {
+  return (declaredNet(declaration) ?? []).map((need): PlannedGrant => {
     const optional = need.optional === true
     const row = netServerRow(need.server)
     return { id: netGrantId(need.server), risk: row.risk, words: row.words, optional, ...(optional ? { startsOff: true as const } : {}), own: true, detail: netDetail(optional, declaration.name, need.why) }
@@ -68,7 +67,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   const own = declaration.type === 'payment'
     ? paymentRoutesRow(routeWords(declaration.legs))
     : declaration.type === 'name-resolution' ? nameResolutionRow(declaration.codes)
-    : declaration.type === 'protocol' ? protocolSchemesRow(declaration.schemes, reachOf(declaration.net)) : integrationGrantRow(declaration.type)
+    : declaration.type === 'protocol' ? protocolSchemesRow(declaration.schemes, reachOf(declaration.net)) : egressTypeRow(declaration.type, reachOf(declaredNet(declaration)))
   // A Crypto answers its coins for every site, so its row names them: that is what the person decides on.
   const coins = declaration.type === 'crypto' && isWalletDeclaration(declaration) ? declaration.codes.join(' and ') : undefined
   const sharing = sharingRisk(declaration, standards)

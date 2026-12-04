@@ -7,10 +7,11 @@ import { siteFiles } from '../site-files.mjs'
 const ROOT = fileURLToPath(new URL('./btc/', import.meta.url))
 
 /**
- * @param {{ esplora: string, version?: string }} options
+ * `net` is the node's declared list of servers: absent, it reaches any public server; given, only those.
+ * @param {{ esplora: string, version?: string, net?: Array<{ server: string, optional?: boolean, why: string }> }} options
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function btcNodeSiteFiles ({ esplora, version = '1.0.0' }) {
+export function btcNodeSiteFiles ({ esplora, version = '1.0.0', net }) {
   const files = {
     ...siteFiles(ROOT),
     'config.js': `window.NODE_CONFIG = ${JSON.stringify({ esplora })}\n`
@@ -26,7 +27,7 @@ export function btcNodeSiteFiles ({ esplora, version = '1.0.0' }) {
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
       integrations: [
-        { type: 'network-node', id: 'node', name: 'Bitcoin node', codes: ['BTC_NET_0_1_READONLY'], entry: 'index.html' },
+        { type: 'network-node', id: 'node', name: 'Bitcoin node', codes: ['BTC_NET_0_1_READONLY'], entry: 'index.html', ...(net === undefined ? {} : { net }) },
         { type: 'name-resolution', id: 'resolver', name: 'Resolver', namespaces: ['.btcnode'], entry: 'logic.html' }
       ]
     })

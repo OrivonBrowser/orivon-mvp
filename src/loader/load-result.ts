@@ -22,9 +22,9 @@ export interface IntegrationWidening {
   readonly hid?: true
   /** An account now declares the camera, which it did not. */
   readonly camera?: true
-  /** The servers a protocol newly names, or that were optional and are now required. */
+  /** The servers an integration that opens connections newly names, or that were optional and are now required. */
   readonly net?: readonly string[]
-  /** A protocol that named the servers it reaches now names none, which is every public server. */
+  /** An integration that named the servers it reaches now names none, which is every public server. */
   readonly anyServer?: true
   /** What it newly supplies: a code, namespace, scheme, tunnel kind, payment leg, record type or score output it did not list, or the code a standard now defines. */
   readonly provides?: readonly string[]

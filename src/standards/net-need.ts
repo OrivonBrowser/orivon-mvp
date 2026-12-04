@@ -2,6 +2,7 @@
 // and a protocol): the grammar of a server, the bounds of the list, the id of the grant each need becomes, and how far a declaration reaches
 // (with no list, any public server; with one, only the servers it names). One place, read by the manifest reader, the install question,
 // Settings, the record of what was accepted and the broker's net path, so none can spell a server another way.
+import type { Integration, IntegrationNet } from '../contracts/index.js'
 
 /** The most needs one declaration lists. */
 export const MAX_NET_NEEDS = 8
@@ -38,6 +39,14 @@ export type NetReach = 'any' | 'named' | 'none'
 /** The reach a declaration's `net` gives: absent is every public server the egress rule allows; a list narrows it to the servers it names. */
 export function reachOf (net: readonly unknown[] | undefined): NetReach {
   return net === undefined ? 'any' : net.length === 0 ? 'none' : 'named'
+}
+
+/** The `net` a declaration lists, or undefined when it lists none or its type opens no connections of its own. */
+export function declaredNet (declaration: Integration): readonly IntegrationNet[] | undefined {
+  switch (declaration.type) {
+    case 'network-node': case 'tunnel': case 'data-gathering': case 'protocol': return declaration.net
+    default: return undefined
+  }
 }
 
 /** The server a grant id names, or undefined when the id is not a net need's. */
