@@ -7,7 +7,10 @@ const OTHER = 'https://other.example'
 
 /** Names as a profile keeps them: `kept` by origin, and the build pairing `orivon.fixture` with the packet's origin only. */
 const names = (kept: Record<string, string>): ListedNames => ({
-  of: (origin) => kept[origin] === undefined ? undefined : { origin, name: kept[origin] },
+  of: (origin) => {
+    const name = kept[origin]
+    return name === undefined ? undefined : { origin, name, title: 'A package' }
+  },
   paired: (name, origin) => name === 'orivon.fixture' && origin === PACKET
 })
 

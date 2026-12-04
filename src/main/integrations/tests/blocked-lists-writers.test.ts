@@ -177,7 +177,7 @@ describe('the Web3 Score provider the settings file held, while a file of the re
       const { userData, service } = startOver({ [name]: text })
       const settings = settingsHolding(value)
       const before = service.entries()
-      const result = migrateScoreProvider({ service, settings, isDevEthName: () => false, now: () => 5, log: () => {} })
+      const result = migrateScoreProvider({ service, settings, listed: { holds: () => false, declarations: [] }, isDevEthName: () => false, now: () => 5, log: () => {} })
       expect(result.outcome).toBe('refused')
       expect(settings.dropped()).toBe(false)
       expect(service.entries().map((row) => [row.id, row.state])).toEqual(before.map((row) => [row.id, row.state]))
