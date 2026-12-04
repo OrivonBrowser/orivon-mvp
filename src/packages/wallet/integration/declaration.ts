@@ -87,7 +87,7 @@ export function walletManifest (paths: readonly string[]): string {
     entry: HOST_ENTRY,
     assets: paths.filter((path) => path !== HOST_ENTRY),
     capabilities: {},
-    package: { summary: 'Keeps your recovery phrases on this computer, signs with them when you confirm, builds Ethereum requests, and reads the bitcoin: links you pay.' },
+    package: { summary: 'Keeps your recovery phrases on this computer, signs when you confirm, builds Ethereum requests and reads bitcoin: links.' },
     integrations: [ACCOUNT_DECLARATION, ETH_CRYPTO_DECLARATION, LINKS_DECLARATION, ...LIST_DECLARATIONS]
   }, null, 2)
 }
