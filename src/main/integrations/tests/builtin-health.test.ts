@@ -14,6 +14,7 @@ import { NYM_ID, SOCKS5_ID } from '../builtins/tunnels.js'
 import { BITCOIN_ROW_ID, PRICES_ROW_ID } from '../../../packages/nodes/main/index.js'
 import { BOLTZ_NODE_ID } from '../../network-nodes/builtins.js'
 import { THORNODE_ROW_ID } from '../../../packages/thorchain/main/index.js'
+import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../packages/web3/integration/declaration.js'
 import { BOLTZ_FACILITATOR_ID } from '../../../payments/facilitators/boltz.js'
 import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
 import { THORCHAIN_ID } from '../../../payments/facilitators/thorchain.js'
@@ -52,7 +53,8 @@ function world (): World {
     nym: { state: 'idle' },
     providers: new Set(),
     account: { status: 'working' },
-    entries: seeded(...describeBuiltins({ modules: [] })),
+    // The rows a profile holds after its first start: what the browser ships, and the web3:// row its packet adds.
+    entries: seeded(...describeBuiltins({ modules: [] }), installed(WEB3_DECLARATION, 'web3', WEB3_ORIGIN)),
     revoked: new Map(),
     hosted: new Map(),
     lacks: new Map(),
@@ -320,11 +322,11 @@ describe('what a row uses', () => {
     w.settings['web3.lightClient'] = false
     expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
     w.settings['web3.lightClient'] = true
-    const row = w.entries.find((entry) => entry.id === 'builtin:web3') as IntegrationEntry
+    const row = w.entries.find((entry) => entry.id === WEB3_ROW_ID) as IntegrationEntry
     w.hosted.set(row.principal as string, { status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })
     expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'web3:// on Ethereum, which serves web3:// addresses, is not running' })
     w.hosted.delete(row.principal as string)
-    w.entries = (setState(w.entries, { id: 'builtin:web3', key: 'web3' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
+    w.entries = (setState(w.entries, { id: WEB3_ROW_ID, key: 'web3' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
     expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'no integration serves web3:// addresses' })
     expect(of(loadEntryId('ethfs'))).not.toMatchObject({ reason: 'no integration serves web3:// addresses' })
   })

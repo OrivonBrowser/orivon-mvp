@@ -12,7 +12,7 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 | `thorchain/` | The THORChain package: the THORNode node (`THORNODE_NET_0_1`), one declaration with a hidden page |
 | `search/` | The search package: the nine engines that come with the browser, as declarations of `orivon.search` |
 | `swarm/` | The Swarm package: the storage and the own node's page |
-| `web3/` | The web3:// package: the client, the integration's page and what carries and starts it |
+| `web3/` | The web3:// package: the client, the integration's page and its packet, the `orivon.web3` package the browser adds at the first start |
 | `components/` | The components package: the Web3 Score provider the browser ships, declared as data |
 | `tests/boundary.test.ts` | Fails when core imports more of a package than its door, or a package imports another |
 

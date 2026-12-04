@@ -37,16 +37,16 @@ describe('claimedSchemes', () => {
   })
 
   it('claims a scheme for a row Orivon ships exactly as for one a site offered, and reads no flag that tells them apart', () => {
-    const shipped = seeded(builtIn('web3', 'protocol', 'web3'))
-    const offered = seeded(installed(protocolOf('web3', ['web3']), 'web3'))
-    expect(claimedSchemes(shipped, none)).toEqual([{ scheme: 'web3', followsNames: false, row: 'builtin:web3', name: 'WEB3' }])
-    expect(claimedSchemes(offered, none).map(({ scheme, followsNames }) => ({ scheme, followsNames }))).toEqual([{ scheme: 'web3', followsNames: false }])
+    const shipped = seeded(builtIn('shipnet', 'protocol', 'shipnet'))
+    const offered = seeded(installed(protocolOf('shipnet', ['shipnet']), 'shipnet'))
+    expect(claimedSchemes(shipped, none)).toEqual([{ scheme: 'shipnet', followsNames: false, row: 'builtin:shipnet', name: 'SHIPNET' }])
+    expect(claimedSchemes(offered, none).map(({ scheme, followsNames }) => ({ scheme, followsNames }))).toEqual([{ scheme: 'shipnet', followsNames: false }])
   })
 
   it('names the site that offered a row, and none for a row whose files the browser carries under a name no site can hold', () => {
-    const declaration = protocolOf('web3', ['web3'])
-    const carried = seeded(builtIn('web3', 'protocol', 'web3', { hosted: { origin: 'https://web3.orivon.invalid', declaration, declarationHash: 'c'.repeat(64) } }))
-    const offered = seeded(installed(declaration, 'web3'))
+    const declaration = protocolOf('shipnet', ['shipnet'])
+    const carried = seeded(builtIn('shipnet', 'protocol', 'shipnet', { hosted: { origin: 'https://carried.orivon.invalid', declaration, declarationHash: 'c'.repeat(64) } }))
+    const offered = seeded(installed(declaration, 'shipnet'))
     expect(claimedSchemes(carried, none).map((claim) => claim.site)).toEqual([undefined])
     expect(claimedSchemes(offered, none).map((claim) => claim.site)).toEqual(['site.example'])
   })

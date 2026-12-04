@@ -63,9 +63,9 @@ describe('the built-in packages', () => {
     expect(ens?.members.map((member) => [member.type, member.name])).toEqual([['name-resolution', "Orivon's ENS resolver"], ['protocol', '.eth names']])
   })
 
-  it('put the web3 protocol row with Ethereum, which is a row and not always on', () => {
+  it('keep the light client and the row that loads web3 records in Ethereum, which are rows and not always on; the protocol is a package of its own', () => {
     const ethereum = named(list, 'orivon.ethereum')
-    expect(ethereum?.members.map((member) => member.entry)).toEqual(['builtin:helios', 'builtin:load-web3', 'builtin:web3'])
+    expect(ethereum?.members.map((member) => member.entry)).toEqual(['builtin:helios', 'builtin:load-web3'])
     expect(ethereum?.members.some((member) => member.alwaysOn === true)).toBe(false)
   })
 

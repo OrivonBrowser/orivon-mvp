@@ -1,4 +1,4 @@
-// Runs the script of a hidden page of a built-in integration at build time, with an `orivonIntegration` that only records what the page
+// Runs the script of a hidden page offline, with an `orivonIntegration` that only records what the page
 // provides, and answers a call of it the way a call that reads nothing is answered: the context it is given has no code it may use and says
 // nothing to a loading screen. Only the build's own output is run here, never a site's.
 import type { IntegrationCallContext, IntegrationImplementation } from '../../../src/contracts/index.js'

@@ -12,6 +12,10 @@ import { PREINSTALLED_SITES_DIR, assemblePacket, builtPackets, carriedPackets, c
 import { packet } from './fixtures/packages/fixture/packet.js'
 
 const root = process.cwd()
+/** What this build lists, made once for the file: each packet bundles its scripts, which takes a while. */
+let everything: ReturnType<typeof builtPackets> | undefined
+const built = async (): ReturnType<typeof builtPackets> => await (everything ??= builtPackets(root))
+const BUILD_MS = 180_000
 const PACKAGES = 'scripts/build/tests/fixtures/packages'
 const listing: PacketListing = { name: 'fixture', address: 'fixture.orivon.eth', ids: ['node'], publisher: { kind: 'fixed' } }
 const FIXTURE_FILES = ['/.well-known/orivon.json', '/host.js', '/icon.svg', '/node.html']
@@ -37,22 +41,22 @@ function output (files: ReadonlyArray<{ readonly fileName: string, readonly sour
 
 describe('the vendored sites this build lists', () => {
   it('each have a folder whose files hash to the list, declare every listed id, and are carried whole into a folder of the packet store', async () => {
-    const built = await builtPackets(root)
-    expect(built.map((each) => each.store)).toEqual([...PREINSTALLED_PACKETS.map((each) => each.name), ...PREINSTALLED_SITES.map((site) => siteStore(site.folder))])
+    const made = await built()
+    expect(made.map((each) => each.store)).toEqual([...PREINSTALLED_PACKETS.map((each) => each.name), ...PREINSTALLED_SITES.map((site) => siteStore(site.folder))])
     for (const site of PREINSTALLED_SITES) {
-      const carried = [...built.find((each) => each.store === siteStore(site.folder))!.files.keys()].sort()
+      const carried = [...made.find((each) => each.store === siteStore(site.folder))!.files.keys()].sort()
       const held = filesUnder(join(root, PREINSTALLED_SITES_DIR, site.folder)).map((path) => `/${path}`).sort()
       expect(carried, `${site.folder}: every file of the folder is a file the site published`).toEqual(held)
       expect([...folderFiles(root, site).keys()].sort()).toEqual(held)
     }
-  })
+  }, BUILD_MS)
 
   it('are named by an address a site is added from, and each listed id has a record beside the build', async () => {
     for (const site of PREINSTALLED_SITES) expect(originOf(site)).toMatch(/^https:\/\//)
     const listed = [...PREINSTALLED_PACKETS.map((each) => ({ name: each.name, ids: each.ids })), ...PREINSTALLED_SITES.map((site) => ({ name: site.folder, ids: site.ids }))]
-    const written = preinstalledRecords(await builtPackets(root)).map((record) => record.fileName)
+    const written = preinstalledRecords(await built()).map((record) => record.fileName)
     expect(written).toEqual(listed.flatMap(({ name, ids }) => ids.map((id) => `shipped-integrations/preinstalled-${name}-${id}.json`)))
-  })
+  }, BUILD_MS)
 
   it('list a folder once and an id once', () => {
     expect(new Set(PREINSTALLED_SITES.map((site) => site.folder)).size).toBe(PREINSTALLED_SITES.length)
@@ -60,13 +64,13 @@ describe('the vendored sites this build lists', () => {
   })
 
   it('carry nothing but their names and bundle hashes in the main build, and write their files to the packet store beside it', async () => {
-    const built = await builtPackets(root)
-    const carried = carriedPackets(built)
-    expect(carried).toEqual(built.map((each) => ({ store: each.store, bundleHash: each.site.bundleHash })))
-    const files = preinstalledFiles(built).filter((file) => file.fileName.startsWith('packets/'))
+    const made = await built()
+    const carried = carriedPackets(made)
+    expect(carried).toEqual(made.map((each) => ({ store: each.store, bundleHash: each.site.bundleHash })))
+    const files = preinstalledFiles(made).filter((file) => file.fileName.startsWith('packets/'))
     expect(files.length).toBeGreaterThan(0)
     for (const site of PREINSTALLED_SITES) expect(files.map((file) => file.fileName)).toContain(`packets/${siteStore(site.folder)}/.well-known/orivon.json`)
-  })
+  }, BUILD_MS)
 })
 
 describe('a package folder the build turns into a packet', () => {
