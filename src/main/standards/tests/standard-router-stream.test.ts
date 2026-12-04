@@ -155,7 +155,7 @@ describe('a stream through the router', () => {
     sent.item(1)
     await pending
     const ctx = only.contexts[0] as ProviderContext
-    expect(Object.keys(ctx).sort()).toEqual(['deadlineAt', 'depth', 'signal'])
+    expect(Object.keys(ctx).sort()).toEqual(['deadlineAt', 'depth', 'prove', 'signal'])
     expect(ctx).toMatchObject({ depth: 1, deadlineAt: started + USE_LIMITS.maxStreamMs })
     expect(JSON.stringify(ctx)).not.toContain('bisq.eth')
   })
