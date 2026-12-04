@@ -1,4 +1,4 @@
-// The one function handed to `contextBridge.executeInMainWorld` that stands the network of an egress integration's host. SERIALISED
+// The one function handed to `contextBridge.executeInMainWorld` that stands the network of an integration's host. SERIALISED
 // (Function.prototype.toString) and re-evaluated fresh in the main world, so every helper it needs is declared INSIDE its own body: no
 // free variables, no imports. It leaves two things on `target`, both read in the same synchronous preload turn and removed, so no
 // script of the page gets a turn while they exist: `orivon.integration-net`, which `installHostApi` takes as `orivonIntegration.net`, and
@@ -69,6 +69,11 @@ export function installHostNet (
   const connect = async (opts: unknown): Promise<unknown> => await dial(bridge.netConnect as never, opts)
   const connectSecure = async (opts: unknown): Promise<unknown> => await dial(bridge.netConnectSecure as never, opts)
   const lookup = async (opts: unknown): Promise<unknown> => await callRevived(bridge.netLookup(opts as { hostname: string }))
+  // A listener and a datagram socket are built as a page's are (the builders are the same), and refused as a page's are: by the broker, which
+  // answers by the grants this integration holds, so a host that holds none gets the `denied` a site gets.
+  const udpBind = async (opts: unknown): Promise<unknown> => streams.buildUdpSocket(await callRevived(bridge.netUdpBind(opts as { port: number })))
+  const listen = async (opts: unknown): Promise<unknown> => streams.buildServer(await callRevived(bridge.netListen(opts as { port: number })))
+  const listenSecure = async (opts: unknown): Promise<unknown> => streams.buildServer(await callRevived(bridge.netListenSecure(opts as Parameters<HostNetBridge['netListenSecure']>[0])))
 
   /** What an opener that threw told: the code and message it carried when they are text, as the page set them, and nothing when reading them throws. The isolated world cleans and cuts them before they leave. */
   function refusalOf (error: unknown): { code?: string, words?: string } {
@@ -146,7 +151,7 @@ export function installHostNet (
   }
 
   // `servers` is empty when the declaration lists none (it reaches any public server), and then the member is absent, as the contract says.
-  const net = Object.freeze({ connect, connectSecure, lookup, ...(servers.length === 0 ? {} : { servers: Object.freeze([...servers]) }) })
+  const net = Object.freeze({ connect, connectSecure, udpBind, listen, listenSecure, lookup, ...(servers.length === 0 ? {} : { servers: Object.freeze([...servers]) }) })
   Reflect.defineProperty(target, Symbol.for('orivon.integration-net'), { value: net, writable: false, configurable: true, enumerable: false })
   // The routed installers dial through this and nothing else. The host's document is the integration's own code, which holds `net`
   // itself, so there is no other script in the document whose call needs telling apart: a caller check would refuse nothing.

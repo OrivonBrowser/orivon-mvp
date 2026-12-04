@@ -73,6 +73,58 @@ describe('the host\'s end of orivonIntegration.net', () => {
     }
   })
 
+  it('listens and binds a datagram socket on the same channel, taking the port from the host\'s own port channel, and leaves out a scope the integration left undefined', async () => {
+    electron.invoke.mockResolvedValue({ id: 'x', ok: true, result: { id: 'handle-9', localAddress: '127.0.0.1', localPort: 8333 } })
+    const bridge = createHostNetBridge()
+
+    const listening = bridge.netListen({ port: 8333, scope: undefined })
+    await vi.waitFor(() => { expect(electron.invoke).toHaveBeenCalled() })
+    electron.listeners.get(INTEGRATION_HOST_NET_PORT_CHANNEL)?.({ ports: [fakeRawPort()] }, { handleId: 'handle-9' })
+    const server = await listening
+
+    const [channel, envelope] = electron.invoke.mock.calls[0] as [string, { method: string, payload: unknown }]
+    expect(channel).toBe(INTEGRATION_HOST_NET_CHANNEL)
+    expect(envelope).toMatchObject({ method: 'net.listen', payload: { port: 8333 } })
+    expect(envelope.payload).not.toHaveProperty('scope')
+    expect(server).toMatchObject({ id: 'handle-9', localAddress: '127.0.0.1', localPort: 8333 })
+
+    electron.invoke.mockResolvedValue({ id: 'x', ok: true, result: { id: 'handle-10', localAddress: '127.0.0.1', localPort: 6881 } })
+    const binding = bridge.netUdpBind({ port: 6881, scope: 'local' })
+    await vi.waitFor(() => { expect(electron.invoke).toHaveBeenCalledTimes(2) })
+    electron.listeners.get(INTEGRATION_HOST_NET_PORT_CHANNEL)?.({ ports: [fakeRawPort()] }, { handleId: 'handle-10' })
+
+    expect(await binding).toMatchObject({ id: 'handle-10', localPort: 6881 })
+    expect(electron.invoke.mock.calls[1]?.[1]).toMatchObject({ method: 'net.udpBind', payload: { port: 6881, scope: 'local' } })
+  })
+
+  it('rejects a listen and a datagram bind with the broker\'s code when it refuses, and holds no port', async () => {
+    electron.invoke.mockResolvedValue({ id: 'x', ok: false, code: 'denied', message: 'no tcp.listen.local or network grant is held by this origin' })
+    const bridge = createHostNetBridge()
+
+    await expect(bridge.netListen({ port: 8333 })).rejects.toMatchObject({ code: 'denied' })
+    await expect(bridge.netUdpBind({ port: 6881 })).rejects.toMatchObject({ code: 'denied' })
+    await expect(bridge.netListenSecure({ port: 8443, cert: 'C', key: 'K' })).rejects.toMatchObject({ code: 'denied' })
+  })
+
+  it('releases the listener the broker counted when its port never arrives', async () => {
+    vi.useFakeTimers()
+    try {
+      electron.invoke.mockResolvedValue({ id: 'x', ok: true, result: { id: 'handle-9', localAddress: '127.0.0.1', localPort: 8333 } })
+      const bridge = createHostNetBridge()
+
+      const pending = bridge.netListen({ port: 8333 })
+      pending.catch(() => {})
+      await vi.advanceTimersByTimeAsync(40_000)
+      await expect(pending).rejects.toBeDefined()
+
+      const methods = electron.invoke.mock.calls.map((args) => (args[1] as { method: string }).method)
+      expect(methods).toEqual(['net.listen', 'net.close'])
+      expect(electron.invoke.mock.calls[1]?.[1]).toMatchObject({ payload: { id: 'handle-9' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('resolves a lookup on the same channel', async () => {
     electron.invoke.mockResolvedValue({ id: 'x', ok: true, result: [{ address: '93.184.216.34', family: 'IPv4' }] })
 

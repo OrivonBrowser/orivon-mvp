@@ -11,6 +11,9 @@ interface Net {
   connect: (opts?: unknown) => Promise<unknown>
   connectSecure: (opts?: unknown) => Promise<unknown>
   lookup: (opts?: unknown) => Promise<unknown>
+  udpBind: (opts?: unknown) => Promise<unknown>
+  listen: (opts?: unknown) => Promise<unknown>
+  listenSecure: (opts?: unknown) => Promise<unknown>
 }
 
 /** The installer as the main world gets it: its source text, evaluated afresh with nothing of this module around it. */
@@ -18,12 +21,17 @@ const serialised = new Function(`return (${installHostNet.toString()})`)() as ty
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] }
 
-function fakeBridge (): Writable<HostNetBridge> & { connects: unknown[][], secures: unknown[][] } {
+function fakeBridge (): Writable<HostNetBridge> & { connects: unknown[][], secures: unknown[][], binds: Array<[string, unknown]> } {
   const connects: unknown[][] = []
   const secures: unknown[][] = []
+  const binds: Array<[string, unknown]> = []
   return {
     connects,
     secures,
+    binds,
+    netListen: async (opts) => { binds.push(['listen', opts]); return await Promise.resolve({ id: 'handle-3' } as never) },
+    netListenSecure: async (opts) => { binds.push(['listenSecure', opts]); return await Promise.resolve({ id: 'handle-4' } as never) },
+    netUdpBind: async (opts) => { binds.push(['udpBind', opts]); return await Promise.resolve({ id: 'handle-5' } as never) },
     netConnect: async (...args: unknown[]) => { connects.push(args); return await Promise.resolve({ id: 'handle-1' } as never) },
     netConnectSecure: async (...args: unknown[]) => { secures.push(args); return await Promise.resolve({ id: 'handle-2' } as never) },
     netLookup: async () => await Promise.resolve([{ address: '93.184.216.34', family: 'IPv4' }])
@@ -33,7 +41,11 @@ function fakeBridge (): Writable<HostNetBridge> & { connects: unknown[][], secur
 function stand (bridge: HostNetBridge = fakeBridge(), servers: readonly string[] = []): { target: Record<symbol, unknown>, net: Net, internal: Net & { callerIsPage: () => boolean }, built: unknown[] } {
   const built: unknown[] = []
   const target: Record<symbol, unknown> = {
-    [STREAMS]: vi.fn(() => ({ buildSocket: (descriptor: unknown) => { built.push(descriptor); return { socket: descriptor } } }))
+    [STREAMS]: vi.fn(() => ({
+      buildSocket: (descriptor: unknown) => { built.push(descriptor); return { socket: descriptor } },
+      buildServer: (descriptor: unknown) => { built.push(descriptor); return { server: descriptor } },
+      buildUdpSocket: (descriptor: unknown) => { built.push(descriptor); return { udp: descriptor } }
+    }))
   }
   serialised(bridge, LIMITS, servers, target)
   return { target, net: target[INTEGRATION_NET] as Net, internal: target[INTERNAL_NET] as Net & { callerIsPage: () => boolean }, built }
@@ -54,7 +66,7 @@ describe('the network standing in an egress host\'s main world', () => {
     const { target, net, internal } = stand()
 
     expect(Object.isFrozen(net)).toBe(true)
-    expect(Object.keys(net).sort()).toEqual(['connect', 'connectSecure', 'lookup'])
+    expect(Object.keys(net).sort()).toEqual(['connect', 'connectSecure', 'listen', 'listenSecure', 'lookup', 'udpBind'])
     expect(Object.isFrozen(internal)).toBe(true)
     expect(Object.getOwnPropertySymbols(target)).toEqual(expect.arrayContaining([INTEGRATION_NET, INTERNAL_NET]))
     expect(Object.getOwnPropertySymbols(target)).not.toContain(STREAMS)
@@ -65,7 +77,7 @@ describe('the network standing in an egress host\'s main world', () => {
     const held = ['rpc.example:9545', 'index.example:443']
     const { net } = stand(fakeBridge(), held)
 
-    expect(Object.keys(net).sort()).toEqual(['connect', 'connectSecure', 'lookup', 'servers'])
+    expect(Object.keys(net).sort()).toEqual(['connect', 'connectSecure', 'listen', 'listenSecure', 'lookup', 'servers', 'udpBind'])
     expect((net as unknown as { servers: readonly string[] }).servers).toEqual(['rpc.example:9545', 'index.example:443'])
     expect(Object.isFrozen((net as unknown as { servers: readonly string[] }).servers)).toBe(true)
     held.push('later.example:443')
@@ -78,6 +90,28 @@ describe('the network standing in an egress host\'s main world', () => {
 
   it('stands nothing, and says so, when the stream builders were not left', () => {
     expect(() => { serialised(fakeBridge(), LIMITS, [], {}) }).toThrow(/stream builders/)
+  })
+
+  it('builds a listener and a datagram socket as a page\'s are, and hands the bridge the options as given', async () => {
+    const bridge = fakeBridge()
+    const { net, built } = stand(bridge)
+
+    expect(await net.listen({ port: 8333, scope: 'local' })).toEqual({ server: { id: 'handle-3' } })
+    expect(await net.listenSecure({ port: 8443, cert: 'C', key: 'K' })).toEqual({ server: { id: 'handle-4' } })
+    expect(await net.udpBind({ port: 6881 })).toEqual({ udp: { id: 'handle-5' } })
+    expect(bridge.binds).toEqual([['listen', { port: 8333, scope: 'local' }], ['listenSecure', { port: 8443, cert: 'C', key: 'K' }], ['udpBind', { port: 6881 }]])
+    expect(built).toHaveLength(3)
+  })
+
+  it('revives the refusal of a listen and of a datagram bind as an Error with its code, and the internal path carries neither', async () => {
+    const bridge = fakeBridge()
+    bridge.netListen = async () => await Promise.reject({ name: 'OrivonError', message: 'no tcp.listen.local or network grant is held by this origin', code: 'denied' })
+    bridge.netUdpBind = async () => await Promise.reject({ name: 'OrivonError', message: 'no udp.bind.local or network grant is held by this origin', code: 'denied' })
+    const { net, internal } = stand(bridge)
+
+    await expect(net.listen({ port: 8333 })).rejects.toMatchObject({ name: 'OrivonError', code: 'denied', message: 'no tcp.listen.local or network grant is held by this origin' })
+    await expect(net.udpBind({ port: 6881 })).rejects.toMatchObject({ code: 'denied' })
+    expect(Object.keys(internal).sort()).toEqual(['callerIsPage', 'connect', 'connectSecure'])
   })
 
   it('is called by the routed fetch as the integration itself: there is no other script to tell apart', () => {
