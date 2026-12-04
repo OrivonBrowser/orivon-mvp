@@ -1,12 +1,11 @@
 // The verifier host reads the IPFS node at the loopback port its installed declaration lists, and at no other. The node is an installed integration's page: a fixture
-// packet declares a port in `tcp.listen.local` and holds none, a fixture gateway stands where the declaration says the node listens, and an ipfs:// address loads from it
+// gateway holds a loopback port, a fixture packet declares that port in `tcp.listen.local` and holds none itself, and an ipfs:// address loads from the gateway
 // with no other source on the way (the run's resolver reaches nothing, and the test seam that names fixture endpoints is not on, so only the declaration says where the node is).
 // A node that answers by pointing at a port its declaration does not list is not followed: that port's gateway holds the whole site, is never asked, and the page does not load.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-declared-port.test.ts
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
-import { createServer as createNetServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
@@ -23,18 +22,9 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** A loopback port nothing holds now. */
-async function freePort (): Promise<number> {
-  const server = createNetServer()
-  await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done) })
-  const { port } = server.address() as AddressInfo
-  await new Promise<void>((done) => { server.close(() => { done() }) })
-  return port
-}
-
 it('[local-node-declared-port] reads the IPFS node at the loopback port its installed declaration lists, with no other source on the way', async () => {
-  const port = await freePort()
-  const node = await startFixtureGateway({ site: SITE }, { port })
+  const node = await startFixtureGateway({ site: SITE })
+  const port = Number(new URL(node.url).port)
   const root = node.roots['site']!
   const listing = await listFixtureIpfsNode(port)
   const launched = await launchShell({ env: listing.env })
@@ -52,7 +42,6 @@ it('[local-node-declared-port] reads the IPFS node at the loopback port its inst
 }, QA_TEST_TIMEOUT_MS)
 
 it('[local-node-declared-port] does not follow a node that points at a port its declaration does not list', async () => {
-  const port = await freePort()
   const unlisted = await startFixtureGateway({ site: SITE })
   const root = unlisted.roots['site']!
   const asked: string[] = []
@@ -60,7 +49,8 @@ it('[local-node-declared-port] does not follow a node that points at a port its 
     asked.push(request.url ?? '')
     response.writeHead(307, { location: `${unlisted.url}${request.url ?? '/'}` }).end()
   })
-  await new Promise<void>((done, fail) => { pointing.once('error', fail); pointing.listen(port, '127.0.0.1', done) })
+  await new Promise<void>((done, fail) => { pointing.once('error', fail); pointing.listen(0, '127.0.0.1', done) })
+  const port = (pointing.address() as AddressInfo).port
   const listing = await listFixtureIpfsNode(port)
   const launched = await launchShell({ env: listing.env })
   try {
