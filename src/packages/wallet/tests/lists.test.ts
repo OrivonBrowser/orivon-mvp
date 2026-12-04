@@ -20,7 +20,7 @@ import { createEthCrypto } from '../eth/crypto.js'
 import { derivePrivateKey } from '../../../wallet/keys/hd.js'
 import { seedFromPhrase } from '../../../wallet/keys/mnemonic.js'
 import { parseTemplate, templatesCollide } from '../../../wallet/key-list.js'
-import { ACCOUNT_DESCRIPTORS, walletManifest } from '../integration/declaration.js'
+import { ACCOUNT_DESCRIPTORS, LINKS_DECLARATION_ID, walletManifest } from '../integration/declaration.js'
 import { LISTS_SCRIPT_PATH, LIST_DECLARATIONS, LIST_IDS, LIST_STARTS, WALLET_LISTS, listAt, listEntry } from '../integration/lists.js'
 import type { WalletList } from '../integration/lists.js'
 import { listPage } from '../integration/pages.js'
@@ -81,7 +81,7 @@ describe('the Address lists of the wallet package', () => {
       'btc-bip84-testnet': { off: true }, 'btc-bip86-testnet': { off: true }, 'btc-bip84-regtest': { off: true }, 'btc-bip86-regtest': { off: true }
     })
     expect(WALLET_LISTS.filter((list) => list.startsOff === true).map((list) => list.id)).toEqual(Object.keys(LIST_STARTS))
-    expect(WALLET_PACKET.starts).toBe(LIST_STARTS)
+    expect(WALLET_PACKET.starts).toEqual({ ...LIST_STARTS, [LINKS_DECLARATION_ID]: { active: true } })
   })
 })
 

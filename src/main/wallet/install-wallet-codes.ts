@@ -114,6 +114,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
       return rating === 'not rated' ? null : rating.level
     },
     log: wallet.signingLog,
+    // The wallet strikes every Account that lies; the saved-passwords vault is the one built-in Account row, with no host to count it against.
     strike: (entryId, reason) => {
       const principal = integrations.entries().find((entry) => entry.id === entryId && entry.type === 'account' && !entry.builtIn)?.principal
       if (principal !== undefined) strikeIntegration(ctx, principal, reason)

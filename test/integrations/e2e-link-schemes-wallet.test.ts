@@ -63,8 +63,11 @@ let esplora: EsploraFixture
 let rig: Rig
 let listing: Listing
 const scratch: string[] = []
-/** The wallet packet listing the links row alone, so the Account the test build already holds is the one the payment is signed with. */
-const LINKS_PACKET = { ...WALLET_PACKET, ids: [LINKS_DECLARATION_ID] }
+/**
+ * The wallet packet listing the links row alone, so the Account the test build already holds is the one the payment is signed with. Its row starts as any added row does, idle until chosen:
+ * the build's own choice of the row for `bitcoin:` is the ordinary listing's, which `e2e-pay-request.test.ts` runs.
+ */
+const LINKS_PACKET = { ...WALLET_PACKET, ids: [LINKS_DECLARATION_ID], starts: {} }
 const OWNER = WALLET_PACKET.publisher.kind === 'owner' ? WALLET_PACKET.publisher.owner : ''
 
 beforeAll(async () => {

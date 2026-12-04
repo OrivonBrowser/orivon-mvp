@@ -181,12 +181,12 @@ const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => de
 
 /**
  * What the sheet waits on once the Account answered: the answer's result, or the words for the party that was wrong. An answer the wallet's check judged and refused is the Account's lie, so it
- * is a strike on an installed Account (never the built-in one) and a `bad-signature` refusal, which `confirmed` shows, logs and notes as it does the one an installed Account's proxy gives to an
+ * is a strike on the Account that answered, whichever it is, and a `bad-signature` refusal, which `confirmed` shows, logs and notes as it does the one an installed Account's proxy gives to an
  * answer that is no signature of the shape the standard allows. A request the check could not judge says nothing of the answer, so it shows the generic words, leaves a note and a line naming the
  * check's reason, and strikes nothing. A Crypto's own refusal of an answer that passed is the Crypto's, and strikes nothing, and neither does an answer to a payload type the wallet has no check
  * for, which is refused whoever gave it.
  */
-export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike' | 'entryOf'>, session: Pick<Session, 'address'>, judged: Judged): { readonly ok: true, readonly value: PlainValue } | Failed {
+export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike'>, session: Pick<Session, 'address'>, judged: Judged): { readonly ok: true, readonly value: PlainValue } | Failed {
   if (judged.ok) return { ok: true, value: judged.value }
   if (judged.fault === 'unchecked') {
     saying(deps)(UNCHECKED_LINE)
@@ -203,7 +203,7 @@ export function answered (deps: Pick<SignFlowDeps, 'say' | 'strike' | 'entryOf'>
     noteProblem({ area: 'wallet', summary: refusalWords('failed'), code: 'crypto-refused-answer', detail: 'a Crypto refused an answer that passed the wallet\'s check' })
     return { ok: false, reason: 'failed' }
   }
-  if (deps.entryOf(session.address.accountEntryId)?.builtIn === false) deps.strike(session.address.accountEntryId, BAD_ANSWER_STRIKE)
+  deps.strike(session.address.accountEntryId, BAD_ANSWER_STRIKE)
   return { ok: false, reason: 'bad-signature', why: judged.reason }
 }
 
@@ -383,16 +383,23 @@ const quoted = (facts: CryptoFacts): ConfirmFacts => ({
 /** Whether the browser itself confirmed something of a request that no Crypto is told: a call to a contract a name system declared, which it read from the node, or a name change it holds the book entry of. */
 const confirmedByBrowser = (hints: ReadHints): boolean => hints.eth?.nameCall !== undefined || hints.eth?.nameChange !== undefined
 
-/** What the reader of a job answered for its request, and who it was: the facts, or undefined when it could not read them. A job with no Crypto is read by the decoder of its code, with no reader named, and so is a request the browser confirmed something of, whichever installed Crypto prepared it (the test is the hints the browser holds, never which Crypto it is): the sheet states what the browser confirmed and no Crypto's words stand in for it. */
-async function readFacts (deps: SignFlowDeps, job: Pick<SignJob, 'code' | 'request' | 'style' | 'crypto'>, hints: ReadHints): Promise<{ readonly facts: ConfirmFacts, readonly by?: CryptoProvider['by'] } | undefined> {
+/** Who a sheet names as the reader of what the browser's own decoder read and confirmed, in the browser's own name and rating. */
+export const BROWSER_READER: ReadBy = { name: 'Orivon', level: null, quoted: false }
+
+/**
+ * What the reader of a job answered for its request, and who it was: the facts, or undefined when it could not read them. A job with no Crypto is read by the decoder of its code, with no reader named.
+ * A request the browser confirmed something of is read by the browser's own decoder, whichever installed Crypto prepared it (the test is the hints the browser holds, never which Crypto it is), and
+ * the sheet names the browser as its reader: it states what the browser confirmed and no Crypto's words stand in for it.
+ */
+async function readFacts (deps: SignFlowDeps, job: Pick<SignJob, 'code' | 'request' | 'style' | 'crypto'>, hints: ReadHints): Promise<{ readonly facts: ConfirmFacts, readonly readBy?: ReadBy } | undefined> {
   const { crypto, request } = job
   if (crypto === undefined || (!crypto.by.browser && confirmedByBrowser(hints))) {
     const outcome = await deps.decode(job.code, request.payload, hints.btc, hints.eth)
-    return outcome.ok ? { facts: factsFromLine(outcome.facts, job.style) } : undefined
+    return outcome.ok ? { facts: factsFromLine(outcome.facts, job.style), ...(crypto === undefined ? {} : { readBy: BROWSER_READER }) } : undefined
   }
   const read = await crypto.read(request, hints)
   if (!read.ok) return undefined
-  return { facts: crypto.by.browser ? read.facts : quoted(read.facts), by: crypto.by }
+  return { facts: crypto.by.browser ? read.facts : quoted(read.facts), readBy: readByOf(deps, crypto.by) }
 }
 
 /** Reads a prepared request: the facts its Crypto answers, the screening and the contract's score, each falling back as it must when it cannot answer. */
@@ -415,7 +422,7 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
     : undefined
   if (called !== undefined) say(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
-  const readBy: ReadBy | undefined = given?.by === undefined ? undefined : readByOf(deps, given.by)
+  const readBy = given?.readBy
   return {
     facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender, screening.power?.address),
     ...(readBy === undefined ? {} : { readBy }),
