@@ -64,7 +64,7 @@ export const FACTS: DiagnosticsFacts = {
     { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', at: '2026-11-05T20:00:01Z' }
   ],
   integrationHosts: {
-    hosts: [{ kind: 'component', background: true, source: 'installed', state: 'live' }, { kind: 'page', background: false, source: 'installed', state: 'live' }],
+    hosts: [{ kind: 'component', background: true, source: 'installed', state: 'live', route: 'own' }, { kind: 'page', background: false, source: 'installed', state: 'live', route: 'own' }],
     lastSlept: { kind: 'page', freeMb: 410, lineMb: 1638 }
   },
   models: [],

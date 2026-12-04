@@ -67,6 +67,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     const grant = ledger.currentGrant(key, 'udp.send')
     if (grant === undefined) return { sent: false, code: 'denied' }
 
+    if (isLoopbackTarget(datagram.address) && deps.loopbackGate?.(datagram.port) === false) return { sent: false, code: 'denied' }
+
     const live = deps.routeFor?.(key)
     const direct = (routing === undefined && live === undefined) || isLoopbackTarget(datagram.address)
     if (!direct) {

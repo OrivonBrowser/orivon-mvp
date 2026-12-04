@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { profileOfPartition, profilePartition } from '../../route/site-partition.js'
-import { hostKey, hostPartition, isHostPartition, onTheFlyPartition, partitionOfKind } from '../host-partition.js'
+import { hostKey, hostPartition, isHostPartition, onTheFlyPartition, partitionOfKind, partitionsOfKind } from '../host-partition.js'
 
 const ORIGIN = 'https://offer.example'
 /** The digits of the key a session's name carries. */
@@ -107,5 +107,32 @@ describe('the folder of a host\'s session on Windows', () => {
     const folder = (hostPartition(ORIGIN, 'node') ?? '').replace(/^persist:/, '')
     const room = LONGEST_PATH - 'Partitions/'.length - folder.length - 1 - DEEPEST_BELOW_SESSION - 1
     expect(room, folder).toBeGreaterThanOrEqual(PROFILE_FOLDER_ROOM)
+  })
+})
+
+describe('the session of an instance on a tunnel\'s route', () => {
+  it('is its own, apart from the declaration\'s own host and from the instance on another route, and the own host\'s name is the one it always had', () => {
+    const names = [hostPartition(ORIGIN, 'node'), hostPartition(ORIGIN, 'node', 'nym'), hostPartition(ORIGIN, 'node', 'socks5'), hostPartition(ORIGIN, 'node', 'integration')]
+    expect(new Set(names).size).toBe(4)
+    expect(names[0]).toBe(`persist:integration-${nameOf(ORIGIN, 'node')}`)
+    for (const name of names) expect(isHostPartition(name ?? undefined)).toBe(true)
+  })
+
+  it('is persistent where the declaration\'s own is, and in memory for a loopback origin', () => {
+    expect(hostPartition(ORIGIN, 'node', 'nym')).toMatch(/^persist:integration-[0-9a-f]{32}$/)
+    expect(hostPartition('http://127.0.0.1:8080', 'node', 'nym')).toMatch(/^integration-[0-9a-f]{32}$/)
+  })
+
+  it('is null for a declaration that is not valid, and an on-the-fly host has none of its own for a route', () => {
+    expect(hostPartition(ORIGIN, 'No Good', 'nym')).toBeNull()
+    expect(partitionOfKind('on-the-fly', ORIGIN, 'node', 'nym')).toBe(onTheFlyPartition(ORIGIN, 'node'))
+  })
+
+  it('lists every session a declaration may have had, for the end of the declaration to clear', () => {
+    const installed = partitionsOfKind('installed', ORIGIN, 'node')
+    expect(installed).toHaveLength(4)
+    expect(installed[0]).toBe(hostPartition(ORIGIN, 'node'))
+    expect(partitionsOfKind('on-the-fly', ORIGIN, 'node')).toEqual([onTheFlyPartition(ORIGIN, 'node')])
+    expect(partitionsOfKind('installed', ORIGIN, 'No Good')).toEqual([])
   })
 })

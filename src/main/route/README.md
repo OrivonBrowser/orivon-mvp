@@ -208,14 +208,7 @@ or the site goes back to the default with nothing stored. Setting the entry agai
 use the tunnel is stopped, never sent direct. Switching it on clears that refusal at once. The subsystem also keeps the last
 `instances` report (`tunnels()`: connecting and open) and names its process (`processInfo()`) for the Available networks popup.
 
-**An integration has a route identity of its own, and the site that offers it decides whether it is routed.** `route-hub.ts`'s
-`routeFor` takes an `integration:` principal before it looks for a site: whether it goes through a tunnel, and which one,
-follows the entry (or the default) of the origin that offers it, but the route is built under the integration's own key. On
-SOCKS5 and on Nym that key gives it its own user name, so the tunnel's exit and circuits are not the offering site's, and
-two integrations of one site are not each other's either. A tunnel that has no address yet is a refusing route, never a
-direct one. The one exemption is the integration that provides a tunnel: `activeTunnelPrincipal(kind)` names it, and it
-alone leaves directly, because it cannot be carried by the tunnel it is. Nothing provides a tunnel yet, so the seam
-answers nobody.
+**An integration has a route identity of its own, and its host's route is decided by what it is.** `route-hub.ts`'s `routeFor` takes an `integration:` principal before it looks for a site; `hostKindOf` says the tunnel its host leaves by, and the route is built under the integration's own key (on SOCKS5 and Nym its own user name, so two integrations of one site are not each other's). A host whose declared type is a node (`nodeHost`, never an id) follows the person's "Use tunnel to run network nodes" (`network.tunnel.nodes`); any other host follows the origin that offers it. `routeVia(kind)` is the route of an instance on `kind`. A tunnel with no address yet is a refusing route, never a direct one. The integration that provides a tunnel (`activeTunnelPrincipal(kind)`) alone leaves directly: [DESIGN.md](DESIGN.md).
 
 **A socket an integration holds ends when its route moves.** The controller drops handles of installed apps and reloads the
 tabs of apps and of the shared identity, but a socket opened direct would otherwise outlive the whole browser going on a

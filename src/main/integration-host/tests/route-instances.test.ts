@@ -1,0 +1,194 @@
+// An instance of a hosted integration on a tunnel's route starts at the first call that needs it and sleeps when unused; the loopback rule keeps
+// the hosts of one route away from the local ports a host of another route listens on.
+import { describe, expect, it, vi } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { AcquireResult, HostPool, HostSpec } from '../host-pool.js'
+import { createLoopbackRule, createRouteInstances } from '../route-instances.js'
+import type { TunnelKind } from '../../route/route-state.js'
+
+const ORIGIN = 'https://offer.example'
+const NODE = integrationPrincipal(ORIGIN, 'node')!
+const OTHER = integrationPrincipal(ORIGIN, 'other')!
+
+const own = (extra: Partial<HostSpec> = {}): HostSpec => ({
+  principal: NODE,
+  origin: ORIGIN,
+  declarationId: 'node',
+  kind: 'installed',
+  allowedInPrivate: true,
+  background: true,
+  egress: true,
+  tunnel: false,
+  entryUrl: `${ORIGIN}/node.html`,
+  source: { storage: undefined as never, bundleHash: 'h' },
+  ...extra
+})
+
+function setup (options: { spec?: HostSpec | null, busy?: (principal: string, route: TunnelKind) => boolean, ok?: boolean } = {}) {
+  const resolved: Array<HostSpec | null> = []
+  const acquired: Array<[string, TunnelKind | undefined]> = []
+  const slept: Array<[string, TunnelKind | undefined]> = []
+  const touched: Array<[string, TunnelKind | undefined]> = []
+  let sleepRoutes = 0
+  const pool: Pick<HostPool, 'acquire' | 'sleep' | 'sleepRoutes' | 'touch'> = {
+    acquire: async (principal, resolve, route) => {
+      acquired.push([principal, route])
+      resolved.push(resolve())
+      return options.ok === false ? { ok: false, reason: 'failed' } : { ok: true, adapter: {} as never } satisfies AcquireResult
+    },
+    sleep: async (principal, route) => { slept.push([principal, route]) },
+    sleepRoutes: async () => { sleepRoutes += 1 },
+    touch: (principal, route) => { touched.push([principal, route]) }
+  }
+  const timers: Array<{ run: () => void, ms: number, cancelled: boolean }> = []
+  const clock = { at: 1_000 }
+  const instances = createRouteInstances({
+    pool,
+    specOf: () => options.spec === undefined ? own() : options.spec,
+    ...(options.busy === undefined ? {} : { busy: options.busy }),
+    idleMs: 600,
+    now: () => clock.at,
+    setTimer: (run, ms) => { const timer = { run, ms, cancelled: false }; timers.push(timer); return () => { timer.cancelled = true } }
+  })
+  return { instances, resolved, acquired, slept, touched, timers, clock, sleepRoutes: () => sleepRoutes }
+}
+
+describe('an instance on a route', () => {
+  it('starts from the declaration\'s own spec on that route and never in the background', async () => {
+    const { instances, resolved, acquired, touched } = setup()
+    expect((await instances.start(NODE, 'nym')).ok).toBe(true)
+    expect(acquired).toEqual([[NODE, 'nym']])
+    expect(resolved[0]).toMatchObject({ principal: NODE, route: 'nym', background: false, kind: 'installed', egress: true })
+    expect(touched).toEqual([[NODE, 'nym']])
+  })
+
+  it('is refused for an integration with no installed host, an on-the-fly one and a tunnel, which has no instance on a route', async () => {
+    for (const spec of [null, own({ kind: 'on-the-fly' }), own({ tunnel: true })]) {
+      const { instances, resolved } = setup({ spec })
+      await instances.start(NODE, 'nym')
+      expect(resolved).toEqual([null])
+    }
+  })
+
+  it('puts the instance to sleep once it has gone unused for the idle time, and a call in the meantime moves the moment back', async () => {
+    const { instances, slept, timers, clock } = setup()
+    await instances.start(NODE, 'nym')
+    expect(timers).toHaveLength(1)
+    clock.at += 500
+    await instances.start(NODE, 'nym')
+    expect(timers).toHaveLength(1)
+    clock.at += 200
+    timers[0]!.run()
+    expect(slept).toEqual([])
+    expect(timers).toHaveLength(2)
+    clock.at += 600
+    timers[1]!.run()
+    expect(slept).toEqual([[NODE, 'nym']])
+  })
+
+  it('keeps one idle timer for each route of each integration, and puts to sleep only the one that is idle', async () => {
+    const { instances, slept, timers, clock } = setup()
+    await instances.start(NODE, 'nym')
+    clock.at += 300
+    await instances.start(NODE, 'socks5')
+    expect(timers).toHaveLength(2)
+    clock.at += 400
+    timers[0]!.run()
+    expect(slept).toEqual([[NODE, 'nym']])
+  })
+
+  it('counts a call as use for an instance the busy check protects, and does not put it to sleep', async () => {
+    let busy = true
+    const { instances, slept, timers, clock } = setup({ busy: () => busy })
+    await instances.start(NODE, 'nym')
+    clock.at += 700
+    timers[0]!.run()
+    expect(slept).toEqual([])
+    busy = false
+    clock.at += 700
+    timers.at(-1)!.run()
+    expect(slept).toEqual([[NODE, 'nym']])
+  })
+
+  it('arms no timer for a start that failed', async () => {
+    const { instances, timers } = setup({ ok: false })
+    expect((await instances.start(NODE, 'nym')).ok).toBe(false)
+    expect(timers).toHaveLength(0)
+  })
+
+  it('puts every instance to sleep at once and cancels their timers when a tunnel moved', async () => {
+    const { instances, timers, sleepRoutes } = setup()
+    await instances.start(NODE, 'nym')
+    await instances.start(NODE, 'socks5')
+    await instances.sleepAll()
+    expect(sleepRoutes()).toBe(1)
+    expect(timers.every((timer) => timer.cancelled)).toBe(true)
+  })
+
+  it('cancels its timers when the browser quits', async () => {
+    const { instances, timers } = setup()
+    await instances.start(NODE, 'nym')
+    instances.shutdown()
+    expect(timers[0]!.cancelled).toBe(true)
+  })
+})
+
+describe('the loopback rule', () => {
+  it('lets a host reach a local port nobody listens on, and one its own route holds', () => {
+    const rule = createLoopbackRule()
+    expect(rule.gateFor('own')(5001)).toBe(true)
+    rule.hold('own', 5001)
+    expect(rule.gateFor('own')(5001)).toBe(true)
+    expect(rule.gateFor('nym')(5002)).toBe(true)
+  })
+
+  it('keeps a host away from a local port a host on another route holds, whichever of the two is the instance', () => {
+    const rule = createLoopbackRule()
+    rule.hold('own', 5001)
+    rule.hold('nym', 5002)
+    expect(rule.gateFor('nym')(5001)).toBe(false)
+    expect(rule.gateFor('socks5')(5001)).toBe(false)
+    expect(rule.gateFor('own')(5002)).toBe(false)
+    expect(rule.gateFor('socks5')(5002)).toBe(false)
+    expect(rule.gateFor('nym')(5002)).toBe(true)
+  })
+
+  it('reads the port at each call, so a listener that closed is reached again, and one closed twice releases once', () => {
+    const rule = createLoopbackRule()
+    const gate = rule.gateFor('nym')
+    const release = rule.hold('own', 5001)
+    const second = rule.hold('own', 5001)
+    expect(gate(5001)).toBe(false)
+    release()
+    release()
+    expect(gate(5001)).toBe(false)
+    second()
+    expect(gate(5001)).toBe(true)
+  })
+
+  it('holds a port for two routes at once, and releases each alone', () => {
+    const rule = createLoopbackRule()
+    const a = rule.hold('own', 5001)
+    rule.hold('nym', 5001)
+    expect(rule.gateFor('own')(5001)).toBe(false)
+    expect(rule.gateFor('nym')(5001)).toBe(false)
+    a()
+    expect(rule.gateFor('nym')(5001)).toBe(true)
+    expect(rule.gateFor('own')(5001)).toBe(false)
+  })
+})
+
+describe('instances of two integrations', () => {
+  it('are files apart: each integration\'s idle moment is its own', async () => {
+    const acquire = vi.fn(async () => ({ ok: true, adapter: {} as never }) satisfies AcquireResult)
+    const timers: Array<() => void> = []
+    const instances = createRouteInstances({
+      pool: { acquire, sleep: async () => {}, sleepRoutes: async () => {}, touch: () => {} },
+      specOf: (principal) => own({ principal }),
+      setTimer: (run) => { timers.push(run); return () => {} }
+    })
+    await instances.start(NODE, 'nym')
+    await instances.start(OTHER, 'nym')
+    expect(timers).toHaveLength(2)
+  })
+})

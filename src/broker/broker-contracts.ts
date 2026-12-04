@@ -5,6 +5,7 @@
 // dependency shape is fixed, and what `Broker` is for. No state lives here.
 
 import type { BrokerUseMethods } from './use-contracts.js'
+import type { CreateBrokerOptions } from './broker-options.js'
 import type { GrantsChangeScope } from './grants/grant-events.js'
 import type { LedgerStorage, PersistedApp } from './grants/ledger-storage.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket, FailableUdpSocket, SocketUsage } from './handles/handle-contracts.js'
@@ -243,6 +244,12 @@ export interface Broker extends BrokerPresenceGrants {
      */
     integrationListenPortsSync(): ReadonlySet<number>
   }
+  /**
+   * `net` for the host instance of an integration that has a route and a loopback rule of its own (`CreateBrokerOptions.routeFor`, `loopbackGate`): the same grants,
+   * handles, socket allowance and listeners as `net`, so the instance is the integration it runs for, and only where its connections leave and which local ports it may
+   * reach differ. A field left out is the broker's own.
+   */
+  netOn(on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate'>): Broker['net']
   readonly net: {
     /** Returns a `FailableTcpSocket` -- a `TcpSocket` plus one broker-internal
      * escape hatch, see handle-contracts.ts. */

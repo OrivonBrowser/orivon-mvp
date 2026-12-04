@@ -14,6 +14,7 @@ import { functionGroups } from './channel-groups.js'
 import type { ChannelAgentDoor } from './channel-agent.js'
 import type { ChannelDeps, HostLogSink, IntegrationChannel } from './channel.js'
 import type { AcquireResult, HostPool } from './host-pool.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { HostProcessAdapter } from './host-process.js'
 
 /** The Account's door for the integrations their sites run for themselves, as the wallet gives it (`../wallet/account-specific-door.ts`). */
@@ -23,9 +24,10 @@ export interface AccountDoorSeat {
 }
 
 export interface ChannelHubDeps {
-  /** Starts the host of an installed integration, or finds it live. */
-  readonly start: (principal: Principal) => Promise<AcquireResult>
+  /** Starts the host of an installed integration, or finds it live; its instance on `route` when one is given. */
+  readonly start: (principal: Principal, route?: TunnelKind) => Promise<AcquireResult>
   readonly principalOfPort: HostPool['principalOfPort']
+  readonly routeOfPort: HostPool['routeOfPort']
   readonly log?: HostLogSink
   readonly broker: () => Pick<BrokerUseMethods, 'handleForPrincipal' | 'authorizePrincipal' | 'checkResult' | 'standardOff' | 'requireStandardOn'> | undefined
   readonly router: () => UseRouter | undefined
@@ -50,8 +52,8 @@ export interface ChannelHubDeps {
 export interface ChannelHub {
   /** Gives the host the pool just forked for `principal` its channel; returns the adapter. */
   attach: (principal: Principal, adapter: HostProcessAdapter) => HostProcessAdapter
-  /** The channel of the host of `principal`, starting the host when none runs. Rejects `unavailable` when it cannot be reached. */
-  channelFor: (principal: Principal) => Promise<IntegrationChannel>
+  /** The channel of the host of `principal` (its instance on `route`, when one is given), starting the host when none runs. Rejects `unavailable` when it cannot be reached. */
+  channelFor: (principal: Principal, route?: TunnelKind) => Promise<IntegrationChannel>
   /**
    * What the declaration of `principal` provides and uses, for a host started before any row of it exists (an install testing a
    * node); read when the pool forks the host, so it is given first. `functionsOf` names the functions of a code where the browser's
@@ -146,13 +148,13 @@ export function createChannelHub (deps: ChannelHubDeps): ChannelHub {
       expected.set(principal, held)
       return () => { if (expected.get(principal) === held) expected.delete(principal) }
     },
-    async channelFor (principal) {
-      const started = await deps.start(principal)
+    async channelFor (principal, route) {
+      const started = await deps.start(principal, route)
       if (!started.ok) throw fail('unavailable', 'the integration cannot be started')
       const channel = channels.get(started.adapter)
       const { port } = started.adapter
-      // The pool's record of the port is who is speaking on it; a host that cannot be tied to the integration asked for has no channel.
-      if (channel === undefined || port === undefined || deps.principalOfPort(port) !== principal) throw fail('unavailable', 'the integration cannot be reached now')
+      // The pool's record of the port is who is speaking on it, and on which route; a host that cannot be tied to the integration and route asked for has no channel.
+      if (channel === undefined || port === undefined || deps.principalOfPort(port) !== principal || deps.routeOfPort(port) !== route) throw fail('unavailable', 'the integration cannot be reached now')
       return channel
     }
   }

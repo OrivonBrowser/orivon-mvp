@@ -5,6 +5,8 @@
 import { createHash } from 'node:crypto'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
+import { TUNNEL_KINDS } from '../route/route-state.js'
+import type { TunnelKind } from '../route/route-state.js'
 
 /**
  * How many hex digits of a declaration's key the name of a session carries, a host's or a dashboard's: 128 bits, which no two declarations share in practice.
@@ -26,17 +28,23 @@ export function hostKey (origin: string, declarationId: string): string | null {
   return integrationPrincipal(origin, declarationId) === null ? null : createHash('sha256').update(`${origin}#${declarationId}`).digest('hex')
 }
 
-/** The first digits of the key, which the name of a session carries; null when the origin or the id is not valid. */
-export function partitionKey (origin: string, declarationId: string): string | null {
-  return hostKey(origin, declarationId)?.slice(0, NAME_DIGITS) ?? null
+/**
+ * The first digits of the key, which the name of a session carries; null when the origin or the id is not valid. A host instance on a tunnel's route
+ * (`route`) has a session of its own, named by the declaration and the route: its storage is never the declaration's own host's, so what one stored
+ * (the sync of a light client, a node's data) is not read by the other, and the key of a host with no route is the one it always was.
+ */
+export function partitionKey (origin: string, declarationId: string, route?: TunnelKind): string | null {
+  if (route === undefined) return hostKey(origin, declarationId)?.slice(0, NAME_DIGITS) ?? null
+  if (hostKey(origin, declarationId) === null) return null
+  return createHash('sha256').update(`${origin}#${declarationId}#route:${route}`).digest('hex').slice(0, NAME_DIGITS)
 }
 
 /**
  * The partition of the declaration's host: persistent for an origin that may be remembered, in memory for one that may not
  * (a loopback or plain-http origin lives until the browser quits). Null when the origin or the id is not valid.
  */
-export function hostPartition (origin: string, declarationId: string): string | null {
-  const key = partitionKey(origin, declarationId)
+export function hostPartition (origin: string, declarationId: string, route?: TunnelKind): string | null {
+  const key = partitionKey(origin, declarationId, route)
   if (key === null) return null
   return isPersistableOrigin(origin) ? `persist:integration-${key}` : `integration-${key}`
 }
@@ -50,9 +58,15 @@ export function onTheFlyPartition (origin: string, declarationId: string): strin
   return key === null ? null : `integration-otf-${key}`
 }
 
-/** The partition a host of `kind` runs in. */
-export function partitionOfKind (kind: HostKind, origin: string, declarationId: string): string | null {
-  return kind === 'on-the-fly' ? onTheFlyPartition(origin, declarationId) : hostPartition(origin, declarationId)
+/** The partition a host of `kind` runs in; an on-the-fly host has no instance on a route, so `route` is read for the others only. */
+export function partitionOfKind (kind: HostKind, origin: string, declarationId: string, route?: TunnelKind): string | null {
+  return kind === 'on-the-fly' ? onTheFlyPartition(origin, declarationId) : hostPartition(origin, declarationId, route)
+}
+
+/** Every partition a declaration's host of `kind` may have had, the one of its own and one for each route: what an end of the declaration clears. */
+export function partitionsOfKind (kind: HostKind, origin: string, declarationId: string): readonly string[] {
+  const routes: ReadonlyArray<TunnelKind | undefined> = kind === 'on-the-fly' ? [undefined] : [undefined, ...TUNNEL_KINDS]
+  return routes.flatMap((route) => partitionOfKind(kind, origin, declarationId, route) ?? [])
 }
 
 /** Whether `name` is exactly the partition of a host, in any of the three forms. */
