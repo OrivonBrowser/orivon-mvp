@@ -289,14 +289,15 @@ export interface OrivonIntegrationHost {
   unavailable(words: string): Error
 
   /**
-   * Opens connections of its own. Present only on an integration whose type
-   * reaches the network (a network node, a tunnel, data gathering or a protocol) and
-   * which holds that reach; absent on every other type, so a logic type has
-   * no way out but codes. The same operations, checks and errors as
-   * `orivon.net`, and the person's route for the integration's origin
-   * beneath them.
+   * Opens connections of its own, and listens and binds datagram ports. Present
+   * only on an integration whose type reaches the network (a network node, a
+   * tunnel, data gathering or a protocol) and which holds that reach; absent on
+   * every other type, so a logic type has no way out but codes. The same
+   * operations, checks and errors as `orivon.net`, and the person's route for
+   * the integration's origin beneath them: a listener or a datagram port is
+   * served only under a grant the integration holds, as for a site.
    */
-  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'> & {
+  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'> & {
     /**
      * The servers of the integration's `net` list that it holds now, each as written there; absent when it lists none, so
      * its sockets reach any public server. The browser reads this once, when it starts the host, and a change of the servers
