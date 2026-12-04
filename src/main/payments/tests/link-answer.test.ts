@@ -40,7 +40,7 @@ describe('what a payment link row answers', () => {
     expect(readLinkAnswer({ request: REQUEST, says: null }, `bitcoin:${MERCHANT.replace('qw5', '%71w5')}?amount=0.001`).kind).toBe('pay')
     const invoice = 'lnbc2500u1pjexample'
     expect(readLinkAnswer({ request: { ...REQUEST, accepts: [{ coin: 'BTC_0_1', to: MERCHANT, lightning: invoice }] }, says: null }, `${LINK}&lightning=${invoice}`).kind).toBe('pay')
-    expect(readLinkAnswer({ request: { ...REQUEST, accepts: [{ coin: 'BTC_0_1', to: MERCHANT, lightning: invoice }] }, says: null }, LINK)).toMatchObject({ kind: 'wrong', why: expect.stringContaining('invoice the link does not contain') })
+    expect(readLinkAnswer({ request: { ...REQUEST, accepts: [{ coin: 'BTC_0_1', to: MERCHANT, lightning: invoice }] }, says: null }, LINK)).toMatchObject({ kind: 'wrong', why: expect.stringContaining('the link does not contain') })
   })
 
   it('refuses a request that is not an amount and ways to be paid', () => {

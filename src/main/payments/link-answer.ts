@@ -1,6 +1,6 @@
 // What a link scheme that opens payments answers when the browser asks it what a link asks to be paid (`LINK_PAYMENT_0_1`'s `read`), checked before anything is shown or used.
 // The row's answer is its word and nothing more: the module's shape has already been held, so this file holds what the shape cannot say. Exactly one of the request and the words is set; the words are
-// plain and bounded, as the row spoke them; and every destination the request names (an address, a Lightning invoice) is written in the link itself, so a row can read a link its own way but can never
+// plain and bounded, as the row spoke them; and every destination the request names (an address, an invoice) is written in the link itself, so a row can read a link its own way but can never
 // send the person's money somewhere the link did not name. The amount is the one thing left to the row's reading (an amount the link states, or one an invoice states, the payment gate reads again);
 // the sheet shows it with the page that held the link before anything is sent. Pure.
 import type { PaymentAccept, PaymentRequest } from '../../contracts/index.js'
@@ -35,14 +35,16 @@ const names = (texts: readonly string[], text: string): boolean => text.length >
 function acceptOf (raw: unknown, texts: readonly string[]): PaymentAccept | string {
   const accept = record(raw)
   if (accept === undefined) return 'a way to be paid that is not an object'
-  const { coin, to, lightning } = accept
+  const { coin, to, ...rest } = accept
   if (typeof coin !== 'string' || typeof to !== 'string') return 'a way to be paid with no coin or no address'
   if (!names(texts, to)) return 'a way to be paid to an address the link does not contain'
-  if (lightning !== undefined) {
-    if (typeof lightning !== 'string' || !names(texts, lightning)) return 'a way to be paid by an invoice the link does not contain'
-    return { code: coin, to, lightning }
+  const others: Record<string, string> = {}
+  for (const [key, value] of Object.entries(rest)) {
+    if (value === undefined) continue
+    if (typeof value !== 'string' || !names(texts, value)) return 'a way to be paid by something the link does not contain'
+    others[key] = value
   }
-  return { code: coin, to }
+  return { ...others, code: coin, to }
 }
 
 /** Reads `answer`, the value `read` gave for `link`. */
