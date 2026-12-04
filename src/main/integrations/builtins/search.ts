@@ -1,19 +1,17 @@
-// The engines the address bar searches with, as rows of the registry. The ones Orivon ships are search integrations like any a site offers: the package
-// declares them (`src/packages/search/`) and this file only describes each as a row that runs no files, so every function below reads a row's declaration and
-// treats the two kinds alike. Which engine each mode searches with is chosen in Settings (`search.web3Engine`, `search.engine`, `search.mode`) by the id of its
-// row; the registry's one default row is the engine of the mode in effect, and a default made in the registry is written to those settings.
-import { SEARCH_ORIGIN, SEARCH_ROWS } from '../../../packages/search/main/index.js'
-import type { NewBuiltIn, RegistryEdit } from '../../../integrations/registry-edit.js'
+// The engines the address bar searches with, read from the rows of the registry. Every engine is a search integration a site offers and the person added (the ones the
+// browser comes with are added at a profile's first start, like any), so every function below reads a row's declaration and treats them alike. Which engine each mode
+// searches with is chosen in Settings (`search.web3Engine`, `search.engine`, `search.mode`) by the id of its row; the registry's one default row is the engine of the
+// mode in effect, and a default made in the registry is written to those settings.
+import type { RegistryEdit } from '../../../integrations/registry-edit.js'
 import { makeDefault } from '../../../integrations/registry-edit.js'
 import { claimedSchemes } from '../../../integrations/claimed-schemes.js'
 import type { RevocationOf } from '../../../integrations/claimed-schemes.js'
-import { isReservedOrigin } from '../../../integrations/reserved-origin.js'
 import { entriesOf, searchModeOf } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { searchUrlRejection } from '../../../loader/manifest/integration-types.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { CUSTOM_SEARCH_ENGINE } from '../../browsing/search-engines.js'
+import type { PreinstalledAdd } from '../preinstalled-adds.js'
 import type { EngineSource, OpenEngine } from '../../browsing/search-engines.js'
 
 import { isAllowedEndpoint } from '../../omnibox/suggest-fetch.js'
@@ -21,18 +19,6 @@ import { isNonPublicAddressLiteral } from '../../../broker/policy/address.js'
 import { isLoopbackHost } from '../../../broker/policy/origin.js'
 
 const KEY = 'search'
-
-/** The rows of the engines the browser ships, as the package lists them: the Web3's first, as the Web3 is the mode a new profile searches in. Each is described as a row that runs no files (`NewBuiltIn.hosted`). */
-export const searchSource = (): readonly NewBuiltIn[] => SEARCH_ROWS.map((row): NewBuiltIn => ({
-  builtIn: true,
-  id: row.rowId,
-  type: 'search',
-  key: KEY,
-  name: row.declaration.name,
-  icon: row.icon,
-  hosted: { origin: SEARCH_ORIGIN, declaration: row.declaration, declarationHash: declarationHashOf(row.declaration) },
-  installedAt: 0
-}))
 
 /** Whether an address of a scheme is one Orivon opens now: `https`, a protocol the browser has built in, or a scheme an integration serves. */
 export type ServedScheme = (scheme: string) => boolean
@@ -59,7 +45,7 @@ export interface SearchFacts {
 /** The facts of a search row, or undefined for a row of another type. */
 export function searchFactsOf (row: IntegrationEntry, serves: ServedScheme): SearchFacts | undefined {
   if (row.type !== 'search') return undefined
-  const address = openEngineOf(row, serves)?.template
+  const address = openEngineOf(row, serves, NO_ICONS)?.template
   return { mode: isWeb3Row(row) ? 'web3' : 'web2', engine: row.id, ...(address === undefined ? {} : { address }) }
 }
 
@@ -70,35 +56,41 @@ function mayAskForSuggestions (address: string | undefined): address is string {
   return !isLoopbackHost(hostname) && !isNonPublicAddressLiteral(hostname.replace(/^\[|\]$/g, ''))
 }
 
+/** The icons main vetted for the engines' rows, by row id, as `data:` URLs (`installed-icons.ts`): read from each engine's own files. */
+export type EngineIcons = ReadonlyMap<string, string>
+
+const NO_ICONS: EngineIcons = new Map()
+
 /** The engine a search row stands for, or undefined while its address cannot be searched with: not a search address, or of a scheme nothing serves now. */
-function openEngineOf (row: IntegrationEntry, serves: ServedScheme): OpenEngine | undefined {
+function openEngineOf (row: IntegrationEntry, serves: ServedScheme, icons: EngineIcons): OpenEngine | undefined {
   const { declaration } = row
   if (declaration?.type !== 'search' || searchUrlRejection(declaration.url) !== null || !serves(declaration.url.slice(0, declaration.url.indexOf('://')))) return undefined
+  const iconUrl = icons.get(row.id)
   return {
     id: row.id,
     label: row.name,
     template: declaration.url,
     ...(mayAskForSuggestions(declaration.suggest) ? { suggestUrl: declaration.suggest } : {}),
     ...(declaration.keyword === undefined ? {} : { keyword: declaration.keyword }),
-    ...(row.icon === undefined ? {} : { icon: row.icon }),
-    ...(row.origin === undefined || isReservedOrigin(row.origin) ? {} : { origin: row.origin })
+    ...(iconUrl === undefined ? {} : { iconUrl }),
+    ...(row.origin === undefined ? {} : { origin: row.origin })
   }
 }
 
 /** The engines of one mode whose rows are on, in the person's order. */
-const enginesOf = (entries: readonly IntegrationEntry[], web3: boolean, serves: ServedScheme): OpenEngine[] =>
-  rowsOn(entries).filter((row) => isWeb3Row(row) === web3).flatMap((row) => openEngineOf(row, serves) ?? [])
+const enginesOf = (entries: readonly IntegrationEntry[], web3: boolean, serves: ServedScheme, icons: EngineIcons): OpenEngine[] =>
+  rowsOn(entries).filter((row) => isWeb3Row(row) === web3).flatMap((row) => openEngineOf(row, serves, icons) ?? [])
 
 /** The Web3 engines whose rows are on, in the person's order. */
-export const web3EnginesOf = (entries: readonly IntegrationEntry[], serves: ServedScheme): OpenEngine[] => enginesOf(entries, true, serves)
+export const web3EnginesOf = (entries: readonly IntegrationEntry[], serves: ServedScheme, icons: EngineIcons = NO_ICONS): OpenEngine[] => enginesOf(entries, true, serves, icons)
 
 /** The Web2 engines whose rows are on, in the person's order. */
-export const web2EnginesOf = (entries: readonly IntegrationEntry[], serves: ServedScheme): OpenEngine[] => enginesOf(entries, false, serves)
+export const web2EnginesOf = (entries: readonly IntegrationEntry[], serves: ServedScheme, icons: EngineIcons = NO_ICONS): OpenEngine[] => enginesOf(entries, false, serves, icons)
 
-/** Where the engines open now are read from, over the rows as they are at each call. */
-export const engineSourceOver = (entries: () => readonly IntegrationEntry[], revocationOf: RevocationOf): EngineSource => ({
-  web2: () => web2EnginesOf(entries(), servedOver(entries(), revocationOf)),
-  web3: () => web3EnginesOf(entries(), servedOver(entries(), revocationOf))
+/** Where the engines open now are read from, over the rows and the icons vetted for them as they are at each call. */
+export const engineSourceOver = (entries: () => readonly IntegrationEntry[], revocationOf: RevocationOf, icons: () => EngineIcons = () => NO_ICONS): EngineSource => ({
+  web2: () => web2EnginesOf(entries(), servedOver(entries(), revocationOf), icons()),
+  web3: () => web3EnginesOf(entries(), servedOver(entries(), revocationOf), icons())
 })
 
 /** The choices Settings holds that decide the default row. */
@@ -146,9 +138,9 @@ export function settingsFor (row: IntegrationEntry): { readonly mode: 'web2' | '
   return isWeb3Row(row) ? { mode: 'web3', key: 'search.web3Engine', engine: row.id } : { mode: 'web2', key: 'search.engine', engine: row.id }
 }
 
-/** A text that changes when the engines open do, for a listener that only cares about those. */
-export const enginesSignature = (entries: readonly IntegrationEntry[], serves: ServedScheme): string =>
-  JSON.stringify([web3EnginesOf(entries, serves), web2EnginesOf(entries, serves)].map((engines) => engines.map((engine) => [engine.id, engine.label, engine.template, engine.suggestUrl ?? null, engine.keyword ?? null])))
+/** A text that changes when the engines open do, or an icon is vetted for one, for a listener that only cares about those. */
+export const enginesSignature = (entries: readonly IntegrationEntry[], serves: ServedScheme, icons: EngineIcons = NO_ICONS): string =>
+  JSON.stringify([web3EnginesOf(entries, serves, icons), web2EnginesOf(entries, serves, icons)].map((engines) => engines.map((engine) => [engine.id, engine.label, engine.template, engine.suggestUrl ?? null, engine.keyword ?? null, engine.iconUrl ?? null])))
 
 /** The values `search.web3Engine` and `search.engine` held before an engine's choice was the id of its row: the engine's own short id. */
 export interface EngineChoices {
@@ -157,16 +149,17 @@ export interface EngineChoices {
 }
 
 /**
- * The choices to write so that each names a row: a value with no `:` that is not the person's own address (`custom`) or empty is the id of a declaration of the
- * browser's own engines in that mode, and becomes the id of its row; one that names none becomes empty, the first engine on. A row's id and a site's engine id
- * hold a `:`, so what is already a row's is left as it is.
+ * The choices to write so that each names a row: a value with no `:` that is not the person's own address (`custom`) or empty is the id of a declaration a site the build
+ * pre-installs adds (`listed`), and becomes the id its row has once that site's integrations are added (`<origin>#<id>`), whether or not the row is there yet; one that
+ * names none becomes empty, the first engine on. A row's id and a site's engine id hold a `:`, so what is already a row's is left as it is.
  */
-export function migratedEngineChoices (entries: readonly IntegrationEntry[], held: EngineChoices): Partial<EngineChoices> {
-  const own = (web3: boolean, value: string): string | undefined => {
-    if (value === '' || value.includes(':') || (!web3 && value === CUSTOM_SEARCH_ENGINE)) return undefined
-    return entriesOf(entries, 'search', KEY).find((row) => row.builtIn && row.origin !== undefined && isReservedOrigin(row.origin) && isWeb3Row(row) === web3 && row.declaration?.id === value)?.id ?? ''
+export function migratedEngineChoices (held: EngineChoices, listed: readonly PreinstalledAdd[]): Partial<EngineChoices> {
+  const own = (web2: boolean, value: string): string | undefined => {
+    if (value === '' || value.includes(':') || (web2 && value === CUSTOM_SEARCH_ENGINE)) return undefined
+    const site = listed.find((each) => each.ids.includes(value))
+    return site === undefined ? '' : `${site.origin}#${value}`
   }
-  const web3Engine = own(true, held.web3Engine)
-  const engine = own(false, held.engine)
+  const web3Engine = own(false, held.web3Engine)
+  const engine = own(true, held.engine)
   return { ...(web3Engine === undefined ? {} : { web3Engine }), ...(engine === undefined ? {} : { engine }) }
 }

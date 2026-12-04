@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
 import type { PairedNames } from '../../integrations/package-name.js'
+import type { PreinstalledAdd } from '../integrations/preinstalled-adds.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
 import { embeddedPackets } from './embedded.js'
 import { PREINSTALLED_PACKETS } from './packets.js'
@@ -60,6 +61,18 @@ export function pairedNamesOf (packets: readonly ListedSite[]): PairedNames {
     }
   }
   return (name, origin) => pairs.get(name) === origin
+}
+
+/** Where each of `packets` has its integrations added from, and which ids: what a choice held under an older name is read against, before any row is added. */
+export function addsOf (packets: readonly ListedSite[]): readonly PreinstalledAdd[] {
+  return packets.flatMap(({ site }) => {
+    try {
+      return [{ origin: originOf(site), ids: site.ids }]
+    } catch {
+      // An address no site can have is refused where the packet is tried; it adds nothing.
+      return []
+    }
+  })
 }
 
 function compiled (): Listed {

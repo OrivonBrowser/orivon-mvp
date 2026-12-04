@@ -10,6 +10,7 @@ import type { BuiltinEnv } from './builtins/index.js'
 import { chosenInRegistry, defaultRowId, followSearch, migratedEngineChoices, settingsFor } from './builtins/search.js'
 import { followTunnel } from './builtins/tunnels.js'
 import type { IntegrationsService } from './integrations-service.js'
+import type { PreinstalledAdd } from './preinstalled-adds.js'
 
 type SearchKey = 'search.mode' | 'search.engine' | 'search.web3Engine'
 const SEARCH_KEYS: ReadonlySet<string> = new Set<SearchKey>(['search.mode', 'search.engine', 'search.web3Engine'])
@@ -22,6 +23,8 @@ export interface MirrorSources {
     readonly set?: (key: SearchKey, value: string) => void
     readonly onChange: (listener: (change: { readonly key: string }) => void) => () => void
   }
+  /** The sites the build adds at a profile's first start: a short engine id an older profile holds is read against them, so it holds before their rows are there. Absent, the short ids are left as they are. */
+  readonly preinstalled?: readonly PreinstalledAdd[]
 }
 
 /** What the sources describe from: the modules this build defines, the schemes the registry already holds a row for, and the namespaces it holds a name resolver for. */
@@ -82,11 +85,11 @@ export function mirrorBuiltins (service: IntegrationsService, sources: MirrorSou
     }
     seenDefault = defaultRowId(service.entries())
   }
-  /** An engine chosen by its short id, as profiles kept it before an engine's choice was the id of its row, is chosen by the row's id from here. */
+  /** An engine chosen by its short id, as profiles kept it before an engine's choice was the id of its row, is chosen by the row's id from here, whether or not that row is there yet. */
   const migrateChoices = (): void => {
-    if (settings.set === undefined) return
+    if (settings.set === undefined || sources.preinstalled === undefined) return
     const text = (key: SearchKey): string => { const value = settings.get(key); return typeof value === 'string' ? value : '' }
-    const changes = migratedEngineChoices(service.entries(), { web3Engine: text('search.web3Engine'), engine: text('search.engine') })
+    const changes = migratedEngineChoices({ web3Engine: text('search.web3Engine'), engine: text('search.engine') }, sources.preinstalled)
     if (changes.web3Engine !== undefined) settings.set('search.web3Engine', changes.web3Engine)
     if (changes.engine !== undefined) settings.set('search.engine', changes.engine)
   }

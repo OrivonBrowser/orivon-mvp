@@ -12,7 +12,7 @@ import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { WEB3_DECLARATION_ID, WEB3_ORIGIN } from '../../src/packages/web3/integration/declaration.js'
 import type { Integration, Manifest } from '../../src/contracts/index.js'
-import { searchSource } from '../../src/main/integrations/builtins/search.js'
+import { SEARCH_ENGINES, SEARCH_SITE } from '../../src/packages/search/main/tests/engine-rows.js'
 import { scoresSource } from '../../src/main/integrations/builtins/scores.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
@@ -30,7 +30,7 @@ import type { PrivatePeer } from '../window/private-peer.js'
 const ORIGIN = 'https://score.example'
 const PROVIDER: Integration = { type: 'web3-score', id: 'provider', name: 'Score site', address: 'https://score.example/score' }
 const ENGINE: Integration = { type: 'search', id: 'engine', name: 'Site search', url: `${ORIGIN}/?q=%s` }
-const BUILT_INS = [...scoresSource(), ...searchSource()]
+const BUILT_INS = scoresSource()
 const PROVIDER_ID = `${ORIGIN}#provider`
 const ENGINE_ID = `${ORIGIN}#engine`
 /** How long a write that must not happen is given to happen. */
@@ -39,6 +39,9 @@ const ABSENCE_SETTLE_MS = 1_500
 const principalOf = (declaration: Integration): string => integrationPrincipal(ORIGIN, declaration.id) ?? ''
 /** The record of the web3:// row the browser ships: a profile holds it from its first start, whatever is seeded. */
 const SHIPPED_PRINCIPAL = integrationPrincipal(WEB3_ORIGIN, WEB3_DECLARATION_ID) ?? ''
+/** The engines the browser comes with are added at a profile's first start as the rows and records of one site, off in a private window as any added integration is: they are no part of what this profile seeds. */
+const PACKET_ENGINES = SEARCH_ENGINES.map((engine) => ({ id: `${SEARCH_SITE}#${engine.id}`, principal: integrationPrincipal(SEARCH_SITE, engine.id) ?? '' }))
+const isPacketEngine = (id: string): boolean => PACKET_ENGINES.some((engine) => engine.id === id)
 
 function seed (dir: string): void {
   seedInstalled(dir, [installedRow(PROVIDER, 'web3-score', ORIGIN), installedRow(ENGINE, 'search', ORIGIN)], [PROVIDER_ID], BUILT_INS)
@@ -50,7 +53,7 @@ const FILES = ['builtins.json', 'installed.json', 'grants.json'] as const
 const readFiles = (folder: string): Record<string, string | undefined> =>
   Object.fromEntries(FILES.map((name) => [name, existsSync(join(folder, 'integrations', name)) ? readFileSync(join(folder, 'integrations', name), 'utf8') : undefined]))
 const idsIn = (folder: string, file: 'installed.json'): string[] =>
-  (JSON.parse(readFileSync(join(folder, 'integrations', file), 'utf8')) as { entries: Array<{ id: string }> }).entries.map((entry) => entry.id)
+  (JSON.parse(readFileSync(join(folder, 'integrations', file), 'utf8')) as { entries: Array<{ id: string }> }).entries.map((entry) => entry.id).filter((id) => !isPacketEngine(id))
 const principalsIn = (folder: string): string[] =>
   (JSON.parse(readFileSync(join(folder, 'integrations', 'grants.json'), 'utf8')) as { grants: Array<{ principal: string }> }).grants.map((entry) => entry.principal)
 
@@ -98,8 +101,9 @@ it('lists the provider the person allowed in private windows and not the engine 
     expect(await scores.names()).toEqual(['Attila', 'Score site'])
     const engines = await listed(second.app, second.chrome, 'search')
     const engineNames = await engines.names()
-    expect(engineNames.length).toBeGreaterThan(1)
     expect(engineNames).not.toContain('Site search')
+    // The engines the browser comes with are added integrations too, and the person allowed none of them here.
+    for (const engine of SEARCH_ENGINES) expect(engineNames, engine.name).not.toContain(engine.name)
 
     // A reorder made here is made for this window.
     const page = (await listed(second.app, second.chrome, 'web3-score')).page
@@ -121,7 +125,7 @@ it('lists the provider the person allowed in private windows and not the engine 
     const engines = await listed(third.app, third.chrome, 'search')
     expect(await engines.names()).toContain('Site search')
     expect(idsIn(home, 'installed.json')).toEqual([PROVIDER_ID, ENGINE_ID])
-    expect(principalsIn(home).sort()).toEqual([principalOf(ENGINE), principalOf(PROVIDER), SHIPPED_PRINCIPAL].sort())
+    expect(principalsIn(home).sort()).toEqual([principalOf(ENGINE), principalOf(PROVIDER), SHIPPED_PRINCIPAL, ...PACKET_ENGINES.map((engine) => engine.principal)].sort())
   } finally {
     await closeElectron(third.app)
   }

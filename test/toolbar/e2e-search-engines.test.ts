@@ -205,7 +205,7 @@ it('lists the engines in Settings, adds, edits, removes and makes one the defaul
 
     await itemNamed(page, 'Google').locator('.engine-default').click()
     expect(await waitFor(async () => (await itemNamed(page, 'Google').locator('.badge.ok').count()) === 1)).toBe(true)
-    expect(await page.locator('#row-search-engine select').inputValue()).toBe('builtin:search-google')
+    expect(await page.locator('#row-search-engine select').inputValue()).toBe('https://search-engines.orivon.eth#google')
     expect(await page.locator('#row-search-suggestions input').isDisabled()).toBe(false)
     expect(await page.locator('#row-search-suggestions .row-help').innerText()).toContain('Orivon sends what you type to Google.')
 
@@ -369,7 +369,7 @@ it('searches the Web3 with Explore on a fresh profile, switches to the Web2 from
     // Settings holds the same choice, and changing it there moves the chip.
     const page = await openSettings(app, chrome)
     expect(await page.locator('#row-search-mode select').inputValue()).toBe('web2')
-    expect(await page.locator('#row-search-web3-engine select').inputValue()).toBe('builtin:search-web3-explore')
+    expect(await page.locator('#row-search-web3-engine select').inputValue()).toBe('https://search-engines.orivon.eth#explore')
     await page.locator('#row-search-mode select').selectOption('web3')
     await chrome.click('#address')
     expect(await waitFor(async () => (await chipOf(chrome).innerText()) === 'Web3')).toBe(true)

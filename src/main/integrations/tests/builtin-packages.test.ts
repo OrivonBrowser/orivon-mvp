@@ -78,11 +78,9 @@ describe('the packages this build ships', () => {
     expect(BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined).map((each) => each.name)).toEqual(['orivon.components'])
   })
 
-  it('gather every search engine in Default search and the Bitcoin, Chainlink and Gnosis nodes in Default nodes, the other services keeping a package each', () => {
+  it('gather the Bitcoin, Chainlink and Gnosis nodes in Default nodes, the other services keeping a package each, and hold no search engine, which a site\'s package does', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
-    const engines = rows.filter((row) => row.type === 'search').map((row) => row.id)
-    expect(engines.length).toBeGreaterThan(1)
-    for (const id of engines) expect(of(id), id).toBe('orivon.search')
+    expect(rows.filter((row) => row.type === 'search')).toEqual([])
     for (const id of ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client']) expect(of(id), id).toBe('orivon.nodes')
     expect(of('builtin:thornode')).toBe('orivon.thorchain')
     expect(of('builtin:boltz')).toBe('orivon.boltz')
@@ -102,7 +100,6 @@ describe('the packages this build ships', () => {
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')
     expect(of('builtin:boltz-swap')).toBe('orivon.boltz')
     expect(of('builtin:thornode')).toBe('orivon.thorchain')
-    expect(of('builtin:search-duckduckgo')).toBe('orivon.search')
     expect(of('builtin:std-IPFS_0_1')).toBe('orivon.components')
   })
 

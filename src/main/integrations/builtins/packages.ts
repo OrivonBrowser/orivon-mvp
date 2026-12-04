@@ -8,7 +8,6 @@ import type { ExtensionIntegration } from '../../../contracts/index.js'
 import { COMPONENTS_PACKAGE, SCORE_PROVIDER_ROWS } from '../../../packages/components/main/index.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
-import { SEARCH_ROWS } from '../../../packages/search/main/index.js'
 import { EXTENSIONS_DECLARATIONS, EXTENSIONS_MARK, EXTENSIONS_NAME, EXTENSIONS_ORIGIN, EXTENSIONS_SUMMARY, EXTENSIONS_TITLE } from '../../../packages/extensions/main/index.js'
 import { markOf } from './marks.js'
 import { STANDARD_ID_PREFIX } from './standards.js'
@@ -73,13 +72,6 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
   { name: 'orivon.thorchain', title: 'THORChain', mark: 'thorchain', rows: ['builtin:thornode', 'builtin:thorchain'] },
   { name: 'orivon.boltz', title: 'Boltz', mark: 'boltz', rows: ['builtin:boltz', 'builtin:boltz-swap'] },
   single('builtin:uniswap', 'orivon.uniswap', 'Uniswap'),
-  {
-    name: 'orivon.search',
-    title: 'Default search',
-    summary: 'The search engines the address bar can use, Web3 Explore among them.',
-    mark: SEARCH_ROWS[0]?.icon ?? 'orivon',
-    rows: SEARCH_ROWS.map((row) => row.rowId)
-  },
   { name: EXTENSIONS_NAME, title: EXTENSIONS_TITLE, summary: EXTENSIONS_SUMMARY, mark: EXTENSIONS_MARK, rows: [], origin: EXTENSIONS_ORIGIN, carries: EXTENSIONS_DECLARATIONS, gui: true },
   single('builtin:sqlite3', 'orivon.sqlite', 'SQLite'),
   {

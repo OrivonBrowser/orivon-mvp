@@ -4,21 +4,20 @@ import type { Integration } from '../../../contracts/index.js'
 import { makeDefault, move, setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { SEARCH_ROWS } from '../../../packages/search/main/index.js'
-import { chosenInRegistry, chosenRow, defaultRowId, engineSourceOver, enginesSignature, migratedEngineChoices, searchFactsOf, searchSource, servedBy, servedOver, settingsFor, web2EnginesOf, web3EnginesOf } from '../builtins/search.js'
+import { SEARCH_ENGINES, SEARCH_SITE, rowOf as engineRow, searchPacketRows } from '../../../packages/search/main/tests/engine-rows.js'
+import { chosenInRegistry, chosenRow, defaultRowId, engineSourceOver, enginesSignature, migratedEngineChoices, searchFactsOf, servedBy, servedOver, settingsFor, web2EnginesOf, web3EnginesOf } from '../builtins/search.js'
 import { integrationsDomain } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
 import type { MirrorSources } from '../seed-builtins.js'
-import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
-import { builtIn, installed, profile } from './support.js'
+import { installed, profile } from './support.js'
 
-const EXPLORE = 'builtin:search-web3-explore'
-const DUCK = 'builtin:search-duckduckgo'
-const BRAVE = 'builtin:search-brave'
-const STARTPAGE = 'builtin:search-startpage'
-const SHIPPED_WEB2 = SEARCH_ROWS.filter((row) => row.declaration.mode !== 'web3')
+const EXPLORE = engineRow('explore')
+const DUCK = engineRow('duckduckgo')
+const BRAVE = engineRow('brave')
+const STARTPAGE = engineRow('startpage')
+const SHIPPED_WEB2 = SEARCH_ENGINES.filter((declaration) => declaration.mode !== 'web3')
 /** The schemes served with no protocol integration installed: https and the protocols built in. */
 const serves = servedBy(new Set())
 
@@ -30,8 +29,11 @@ const siteSearch = (over: Record<string, unknown> = {}): Integration =>
 const open = (): IntegrationsService => {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   seedBuiltins(service, { modules: OFFICIAL_MODULES })
+  for (const row of searchPacketRows()) service.install(row)
   return service
 }
+/** The sites a build pre-installs, as the choices are read against them: the search package's, which adds every engine. */
+const LISTED = [{ origin: SEARCH_SITE, ids: SEARCH_ENGINES.map((declaration) => declaration.id) }]
 const rowOf = (service: IntegrationsService, id: string): IntegrationEntry | undefined => service.entries().find((row) => row.id === id)
 const defaultOf = (service: IntegrationsService): string | undefined => defaultRowId(service.entries())
 
@@ -50,44 +52,45 @@ function settingsOf (values: Record<string, unknown>): MirrorSources['settings']
 }
 const DEFAULTS = { 'search.mode': 'web3', 'search.web3Engine': EXPLORE, 'search.engine': DUCK, 'network.route.kind': 'nym' }
 
-describe('the search rows Orivon ships', () => {
-  it('are one for each engine, the Web3 ones first, all of the type search under one key', () => {
-    const rows = searchSource()
-    expect(rows.map((row) => row.name)).toEqual(['Explore', ...SHIPPED_WEB2.map((row) => row.declaration.name)])
-    expect(rows.every((row) => row.builtIn && row.type === 'search' && row.key === 'search')).toBe(true)
+describe('the engines the browser comes with, once the package\'s site is added', () => {
+  it('are one row for each engine, the Web3 one first, all of the type search under one key and held by one site', () => {
+    const rows = open().entries().filter((row) => row.type === 'search')
+    expect(rows.map((row) => row.name)).toEqual(['Explore', ...SHIPPED_WEB2.map((declaration) => declaration.name)])
+    expect(rows.every((row) => !row.builtIn && row.key === 'search' && row.origin === SEARCH_SITE)).toBe(true)
     expect(new Set(rows.map((row) => row.id)).size).toBe(rows.length)
-  })
-
-  it('are described as rows that run no files, from the declarations their package keeps, each with its mark', () => {
-    for (const row of searchSource()) {
-      const shipped = SEARCH_ROWS.find((each) => each.rowId === row.id)
-      expect(row.hosted?.declaration, row.id).toBe(shipped?.declaration)
-      expect(row.hosted?.bundleHash, row.id).toBeUndefined()
-      expect(row.icon, row.id).toBe(shipped?.icon)
-    }
   })
 
   it('make the first row the default, and open every engine', () => {
     const service = open()
     expect(defaultOf(service)).toBe(EXPLORE)
     expect(web3EnginesOf(service.entries(), serves).map((engine) => engine.id)).toEqual([EXPLORE])
-    expect(web2EnginesOf(service.entries(), serves).map((engine) => engine.id)).toEqual(SHIPPED_WEB2.map((row) => row.rowId))
+    expect(web2EnginesOf(service.entries(), serves).map((engine) => engine.id)).toEqual(SHIPPED_WEB2.map((declaration) => engineRow(declaration.id)))
   })
 
-  it('read their mode from the declaration, as a site\'s engine\'s is: a copy of a shipped declaration installed from a site is the same engine under its own id', () => {
+  it('read their mode from the declaration, as any site\'s engine\'s is: a copy of a declaration installed from another site is the same engine under its own id', () => {
     const service = open()
-    for (const row of SEARCH_ROWS) {
-      const copy = installed({ ...row.declaration, id: 'copy' } as Integration, 'search', SITE)
-      expect(service.install(copy).ok, row.rowId).toBe(true)
-      const [shipped] = [...web2EnginesOf(service.entries(), serves), ...web3EnginesOf(service.entries(), serves)].filter((engine) => engine.id === row.rowId)
-      const [alike] = [...web2EnginesOf(service.entries(), serves), ...web3EnginesOf(service.entries(), serves)].filter((engine) => engine.id === `${SITE}#copy`)
-      const { id: _a, origin: _b, icon: _c, ...sharedShipped } = shipped ?? {}
-      const { id: _d, origin: _e, icon: _f, ...sharedCopy } = alike ?? {}
-      expect(sharedCopy, row.rowId).toEqual(sharedShipped)
+    for (const declaration of SEARCH_ENGINES) {
+      const copy = installed({ ...declaration, id: 'copy' } as Integration, 'search', SITE)
+      expect(service.install(copy).ok, declaration.id).toBe(true)
+      const open2 = [...web2EnginesOf(service.entries(), serves), ...web3EnginesOf(service.entries(), serves)]
+      const [own] = open2.filter((engine) => engine.id === engineRow(declaration.id))
+      const [alike] = open2.filter((engine) => engine.id === `${SITE}#copy`)
+      const { id: _a, origin: _b, ...sharedOwn } = own ?? {}
+      const { id: _d, origin: _e, ...sharedCopy } = alike ?? {}
+      expect(sharedCopy, declaration.id).toEqual(sharedOwn)
       expect(alike?.origin).toBe(SITE)
-      expect(shipped?.origin).toBeUndefined()
+      expect(own?.origin).toBe(SEARCH_SITE)
       service.uninstall(`${SITE}#copy`)
     }
+  })
+
+  it('are drawn with the icon vetted for them, and with none while there is none', () => {
+    const service = open()
+    const icons = new Map([[EXPLORE, 'data:image/svg+xml;base64,AAAA']])
+    expect(web3EnginesOf(service.entries(), serves, icons)[0]?.iconUrl).toBe('data:image/svg+xml;base64,AAAA')
+    expect(web2EnginesOf(service.entries(), serves, icons).every((engine) => engine.iconUrl === undefined)).toBe(true)
+    expect(web3EnginesOf(service.entries(), serves)[0]?.iconUrl).toBeUndefined()
+    expect(engineSourceOver(() => service.entries(), () => undefined, () => icons).web3()[0]?.iconUrl).toBe('data:image/svg+xml;base64,AAAA')
   })
 
   it('are listed only while their address\'s scheme is served: https, a protocol built in, or a scheme an installed protocol claims', () => {
@@ -112,7 +115,7 @@ describe('the engines a site added', () => {
     expect(service.install(installed(siteSearch(), 'search', SITE)).ok).toBe(true)
     const engines = web2EnginesOf(service.entries(), serves)
     expect(engines.at(-1)).toEqual({ id: SITE_ENGINE_ID, label: 'Site search', template: 'https://search.example/?q=%s', suggestUrl: 'https://search.example/suggest?q=%s', origin: SITE })
-    expect(engines.slice(0, -1).every((engine) => engine.origin === undefined && engine.icon !== undefined)).toBe(true)
+    expect(engines.slice(0, -1).every((engine) => engine.origin === SEARCH_SITE)).toBe(true)
     expect(engineSourceOver(() => service.entries(), () => undefined).web2().map((engine) => engine.id)).toContain(SITE_ENGINE_ID)
   })
 
@@ -149,16 +152,17 @@ describe('the engines a site added', () => {
     const before = enginesSignature(service.entries(), serves)
     service.change((rows) => makeDefault(rows, { id: BRAVE, key: 'search' }))
     expect(enginesSignature(service.entries(), serves)).toBe(before)
+    expect(enginesSignature(service.entries(), serves, new Map([[BRAVE, 'data:image/svg+xml;base64,AAAA']]))).not.toBe(before)
     service.install(installed(siteSearch(), 'search', SITE))
     expect(enginesSignature(service.entries(), serves)).not.toBe(before)
   })
 })
 
 describe('what the Integrations page is told of a search row', () => {
-  it('names the mode, the id Settings keeps (its row\'s) and the address of each engine Orivon ships', () => {
+  it('names the mode, the id Settings keeps (its row\'s) and the address of each engine the browser comes with', () => {
     const service = open()
     const facts = (id: string) => searchFactsOf(rowOf(service, id) as IntegrationEntry, serves)
-    for (const row of SEARCH_ROWS) expect(facts(row.rowId)).toEqual({ mode: row.declaration.mode ?? 'web2', engine: row.rowId, address: row.declaration.url })
+    for (const declaration of SEARCH_ENGINES) expect(facts(engineRow(declaration.id))).toEqual({ mode: declaration.mode ?? 'web2', engine: engineRow(declaration.id), address: declaration.url })
   })
 
   it('names a site\'s engine by its own id and the address its declaration gives, and no address once that cannot be searched with', () => {
@@ -274,7 +278,7 @@ describe('the last engine of a mode', () => {
     const domain = integrationsDomain({ service, modules: [], remove: async () => ({ ok: false, reason: 'unknown' }) })
     return async (id: string, state: 'on' | 'off'): Promise<unknown> => await domain.handle({ type: 'setState', id, key: 'search', state }, { page: 'settings', contents: {} as WebContents })
   }
-  const WEB2 = SHIPPED_WEB2.map((row) => row.rowId)
+  const WEB2 = SHIPPED_WEB2.map((declaration) => engineRow(declaration.id))
 
   it('is not turned off in the Web3, and the row stays on', async () => {
     const service = open()
@@ -314,53 +318,69 @@ describe('the last engine of a mode', () => {
   })
 
   it('moves the Web3 choice the same way', async () => {
-    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
-    const web3 = (name: string): NewBuiltIn => builtIn(`search-web3-${name}`, 'search', 'search', {
-      hosted: { origin: 'https://search.orivon.invalid', declaration: { type: 'search', id: name, name, url: `ipfs://${name}.eth/?q=%s`, mode: 'web3' }, declarationHash: 'a'.repeat(64) }
-    })
-    service.seedBuiltIns([web3('explore'), web3('other'), builtIn('search-duckduckgo', 'search', 'search')])
-    const choices = { mode: 'web3', web3Engine: 'builtin:search-web3-other', engine: DUCK }
-    expect(chosenRow(service.entries(), choices)?.id).toBe('builtin:search-web3-other')
-    expect(await switching(service)('builtin:search-web3-other', 'off')).toEqual({ ok: true })
+    const service = open()
+    const other = engineRow('other')
+    service.install(installed({ type: 'search', id: 'other', name: 'other', url: 'ipfs://other.eth/?q=%s', mode: 'web3' } as Integration, 'search', SEARCH_SITE))
+    const choices = { mode: 'web3', web3Engine: other, engine: DUCK }
+    expect(chosenRow(service.entries(), choices)?.id).toBe(other)
+    expect(await switching(service)(other, 'off')).toEqual({ ok: true })
     expect(chosenRow(service.entries(), choices)?.id).toBe(EXPLORE)
     expect(await switching(service)(EXPLORE, 'off')).toEqual({ ok: false, reason: 'last-web3-engine' })
   })
 })
 
 describe('the choices an earlier profile kept, as ids of rows', () => {
-  it('turn the short id of an engine of the browser\'s own into the id of its row, in the mode it is chosen for', () => {
-    const entries = open().entries()
-    expect(migratedEngineChoices(entries, { web3Engine: 'explore', engine: 'brave' })).toEqual({ web3Engine: EXPLORE, engine: BRAVE })
-    expect(migratedEngineChoices(entries, { web3Engine: 'duckduckgo', engine: 'explore' })).toEqual({ web3Engine: '', engine: '' })
+  it('turn the short id of an engine a site the build adds declares into the id its row has once added, from the list and not from the rows', () => {
+    expect(migratedEngineChoices({ web3Engine: 'explore', engine: 'brave' }, LISTED)).toEqual({ web3Engine: EXPLORE, engine: BRAVE })
+    expect(migratedEngineChoices({ web3Engine: '', engine: 'google' }, LISTED)).toEqual({ engine: engineRow('google') })
+    expect(migratedEngineChoices({ web3Engine: 'explore', engine: 'brave' }, [{ origin: 'https://other.example', ids: ['explore', 'brave'] }, ...LISTED])).toEqual({ web3Engine: 'https://other.example#explore', engine: 'https://other.example#brave' })
   })
 
   it('leave a row\'s id, a site\'s engine id, the person\'s own address and nothing as they are', () => {
-    const entries = open().entries()
-    expect(migratedEngineChoices(entries, { web3Engine: EXPLORE, engine: BRAVE })).toEqual({})
-    expect(migratedEngineChoices(entries, { web3Engine: '', engine: 'custom' })).toEqual({})
-    expect(migratedEngineChoices(entries, { web3Engine: '', engine: SITE_ENGINE_ID })).toEqual({})
+    expect(migratedEngineChoices({ web3Engine: EXPLORE, engine: BRAVE }, LISTED)).toEqual({})
+    expect(migratedEngineChoices({ web3Engine: '', engine: 'custom' }, LISTED)).toEqual({})
+    expect(migratedEngineChoices({ web3Engine: '', engine: SITE_ENGINE_ID }, LISTED)).toEqual({})
+    expect(migratedEngineChoices({ web3Engine: '', engine: '' }, LISTED)).toEqual({})
   })
 
-  it('empty a short id no engine of the browser\'s own declares, and let a site\'s engine of that id alone', () => {
-    const service = open()
-    service.install(installed(siteSearch({ id: 'gone' }), 'search', SITE))
-    expect(migratedEngineChoices(service.entries(), { web3Engine: 'gone', engine: 'gone' })).toEqual({ web3Engine: '', engine: '' })
+  it('empty a short id no site the build adds declares', () => {
+    expect(migratedEngineChoices({ web3Engine: 'gone', engine: 'gone' }, LISTED)).toEqual({ web3Engine: '', engine: '' })
+    expect(migratedEngineChoices({ web3Engine: 'explore', engine: 'brave' }, [])).toEqual({ web3Engine: '', engine: '' })
   })
 
   it('are written at the start, before the registry mirrors Settings, so the profile keeps its engines', () => {
     const service = open()
     const settings = settingsOf({ ...DEFAULTS, 'search.mode': 'web2', 'search.web3Engine': 'explore', 'search.engine': 'startpage' })
-    mirrorBuiltins(service, { settings })
+    mirrorBuiltins(service, { settings, preinstalled: LISTED })
     expect(settings.get('search.web3Engine')).toBe(EXPLORE)
     expect(settings.get('search.engine')).toBe(STARTPAGE)
     expect(defaultOf(service)).toBe(STARTPAGE)
+  })
+
+  it('hold on a start where the rows are not there yet, and the engine comes back as the default once they are', () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    seedBuiltins(service, { modules: OFFICIAL_MODULES })
+    const settings = settingsOf({ ...DEFAULTS, 'search.mode': 'web2', 'search.web3Engine': 'explore', 'search.engine': 'startpage' })
+    mirrorBuiltins(service, { settings, preinstalled: LISTED })
+    expect(settings.get('search.engine')).toBe(STARTPAGE)
+    expect(settings.get('search.web3Engine')).toBe(EXPLORE)
+    for (const row of searchPacketRows()) service.install(row)
+    expect(defaultOf(service)).toBe(STARTPAGE)
+  })
+
+  it('are left as they are when no list of the build\'s sites was handed over', () => {
+    const service = open()
+    const settings = settingsOf({ ...DEFAULTS, 'search.mode': 'web2', 'search.web3Engine': 'explore', 'search.engine': 'startpage' })
+    mirrorBuiltins(service, { settings })
+    expect(settings.get('search.engine')).toBe('startpage')
+    expect(settings.writes).toEqual([])
   })
 
   it('keeps an engine that is off as the choice, so it is the default again when it is on', () => {
     const service = open()
     service.change((rows) => setState(rows, { id: BRAVE, key: 'search' }, 'off'))
     const settings = settingsOf({ ...DEFAULTS, 'search.mode': 'web2', 'search.engine': 'brave' })
-    mirrorBuiltins(service, { settings })
+    mirrorBuiltins(service, { settings, preinstalled: LISTED })
     expect(settings.get('search.engine')).toBe(BRAVE)
     service.change((rows) => setState(rows, { id: BRAVE, key: 'search' }, 'on'))
     expect(defaultOf(service)).toBe(BRAVE)

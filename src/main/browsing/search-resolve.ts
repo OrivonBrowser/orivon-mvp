@@ -14,10 +14,10 @@ export interface EngineView {
   /** `%s` marks where the terms go. */
   readonly template: string
   readonly kind: EngineKind
-  /** The site that offered an integration's engine; absent for the browser's own. */
+  /** The site that offered an integration's engine. */
   readonly origin?: string
-  /** The id of the mark an integration's engine is drawn with. */
-  readonly icon?: string
+  /** The icon an integration's engine carries in its own files, as main vetted it (a `data:` URL). */
+  readonly iconUrl?: string
 }
 
 /** What a search with no keyword goes to. `name` is empty when the person's own address is not one of the engines. */

@@ -4,7 +4,6 @@
 // the letter tile, and no row this build ships is left out (a test lists any that is).
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
-import { SEARCH_ROWS } from '../../../packages/search/main/index.js'
 
 const ORIVON = 'orivon'
 
@@ -70,7 +69,7 @@ const MARK_OF_PLACE: Readonly<Record<string, string>> = {
 export const MARKED_ROW_IDS: readonly string[] = [...Object.keys(MARK_OF_ROW), ...Object.keys(MARK_OF_PLACE)]
 
 /** The ids of the marks the built-ins show: the services and features an installed integration may not be named as. A package names the marks of its own rows. */
-export const MARK_IDS: readonly string[] = [...new Set([...Object.values(MARK_OF_ROW), ...SEARCH_ROWS.map((row) => row.icon)])]
+export const MARK_IDS: readonly string[] = [...new Set(Object.values(MARK_OF_ROW))]
 
 /** The rows made one for each standard and two for each link scheme (asking each time, and sending its links to the system) are all Orivon's own. */
 const ORIVON_PREFIXES: readonly string[] = ['builtin:std-', 'builtin:ask-', SYSTEM_LINK_ROW_PREFIX]

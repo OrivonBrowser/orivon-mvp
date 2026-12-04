@@ -38,8 +38,9 @@ import type { CatalogueService } from './integrations/catalogue-service.js'
 import type { IntegrationInstall } from './integrations/integration-install.js'
 import type { IntegrationsService } from './integrations/integrations-service.js'
 import type { OnTheFly } from './integrations/on-the-fly.js'
+import type { PreinstalledAdd } from './integrations/preinstalled-adds.js'
 import { createPublishedSlot } from './published-slot.js'
-import { dashboardSlot, integrationHealthSlot, integrationHostSlot, integrationInstallSlot, integrationsSlot, catalogueSlot, librariesSlot, newTabWidgetsSlot, onTheFlySlot, standardsSlot } from './registry-integrations.js'
+import { dashboardSlot, integrationHealthSlot, integrationHostSlot, integrationInstallSlot, integrationsSlot, catalogueSlot, librariesSlot, newTabWidgetsSlot, onTheFlySlot, preinstalledAddsSlot, standardsSlot } from './registry-integrations.js'
 import type { DashboardService } from './newtab/dashboard-service.js'
 import type { NewTabWidgets } from './newtab/newtab-widgets.js'
 import type { LibraryStore } from './libraries/library-store.js'
@@ -360,6 +361,10 @@ class SubsystemContextImpl implements SubsystemContext {
     return librariesSlot.get(this)
   }
 
+  get preinstalledAdds (): readonly PreinstalledAdd[] | undefined {
+    return preinstalledAddsSlot.get(this)
+  }
+
   get showNotice (): ((notice: { readonly title: string, readonly message: string }) => void) | undefined {
     return showNoticeSlot.get(this)
   }
@@ -479,6 +484,7 @@ export {
   publishLibraries,
   publishNewTabWidgets,
   publishOnTheFly,
+  publishPreinstalledAdds,
   publishStandards
 } from './registry-integrations.js'
 export type { IntegrationsContext } from './registry-integrations.js'

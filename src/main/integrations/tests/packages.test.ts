@@ -39,7 +39,7 @@ describe('the built-in packages', () => {
 
   it('come first, in the shelf\'s order, each with the origin it has: none', () => {
     expect(list.slice(0, 6).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym'])
-    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.search', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
+    expect(list.filter((each) => each.builtIn).map((each) => each.name)).toEqual(['orivon.ipfs', 'orivon.swarm', 'orivon.ethereum', 'orivon.ens', 'orivon.wallet', 'orivon.nym', 'orivon.nodes', 'orivon.ethfs', 'orivon.thorchain', 'orivon.boltz', 'orivon.uniswap', 'orivon.extensions', 'orivon.sqlite', 'orivon.components'])
     for (const each of list) {
       expect(each.builtIn).toBe(true)
       expect(each.origin).toBeUndefined()
@@ -77,19 +77,15 @@ describe('the built-in packages', () => {
     expect(shown.length).toBe(new Set(shown).size)
   })
 
-  it('make one package of the parts of Orivon\'s own and its standards, and one of every search engine', () => {
+  it('make one package of the parts of Orivon\'s own and its standards, and none of the search engines, which a site\'s package holds', () => {
     const components = named(list, 'orivon.components')
     expect(components?.title).toBe('Orivon Components')
     expect(components?.hasGui).toBe(false)
     expect(components?.members.filter((member) => member.type === 'standard').length).toBeGreaterThan(10)
     const others = components?.members.filter((member) => member.type !== 'standard').map((member) => member.entry)
     expect(others).toEqual(expect.arrayContaining(['builtin:socks5', 'builtin:attila', 'builtin:orivon-agent', 'builtin:newtab', 'builtin:featured', 'builtin:load-https']))
-    const search = named(list, 'orivon.search')
-    expect(search?.title).toBe('Default search')
-    expect(search?.members.every((member) => member.type === 'search')).toBe(true)
-    expect(search?.members[0]).toEqual({ type: 'search', name: 'Explore', mark: 'explore', entry: 'builtin:search-web3-explore' })
-    expect(search?.members.map((member) => member.name)).toContain('DuckDuckGo')
-    expect(list.filter((each) => each.name.startsWith('orivon.') && each.members.some((member) => member.type === 'search')).map((each) => each.name)).toEqual(['orivon.search'])
+    expect(named(list, 'orivon.search')).toBeUndefined()
+    expect(list.filter((each) => each.members.some((member) => member.type === 'search'))).toEqual([])
   })
 
   it('make one package of the Bitcoin, Chainlink and Gnosis nodes, leave THORChain, Boltz and EthFS their own, and stand the package of the default extensions with no row of its own', () => {
