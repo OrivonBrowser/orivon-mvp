@@ -83,7 +83,7 @@ export function ipfsWorld (options: RowOptions & { readonly fetch: Fetch }, orde
     const own = OWN.get(message.row)
     const controller = new AbortController()
     stoppable.set(message.id, controller)
-    const context = { depth: 1, deadlineAt: Infinity, signal: controller.signal, use: (async () => { throw new Error('no use') }) as never, progress: () => {}, ...(own === undefined ? {} : { row: own }) } as IntegrationCallContext
+    const context = { depth: 1, deadlineAt: Infinity, signal: controller.signal, use: (async () => { throw new Error('no use') }) as never, progress: () => {}, ...(own === undefined ? {} : { row: own }) } as unknown as IntegrationCallContext
     calls.push(`${own?.own ?? 'typed'}:${message.call.fn}`)
     const { call } = message
     if (call.fn === 'mount') mounts.push(call.partition)
