@@ -104,7 +104,7 @@ it('[app:removing-an-integration-forgets-its-principal] removing an integration 
 
       const removed = await remove(app, `${ORIGIN}#node`)
       check(`the node is removed (${JSON.stringify(removed)})`, removed?.ok === true)
-      check('with nothing left that the result says may remain', removed?.ok === true && removed.keptFilesRemain === undefined)
+      check('with nothing left that the result says may remain', removed?.ok === true && removed.keptFilesRemain === undefined && removed.folderRemains === undefined)
       check('its host has ended and the sibling\'s still runs', await waitFor(async () => !(await live(app!)).includes(NODE), 30_000) && (await live(app)).includes(SIBLING))
       check('its files folder is deleted, and the resolver\'s and the site\'s stay', !existsSync(appDataRoot(userData, NODE)) && existsSync(join(folders.sibling, 'note.txt')) && existsSync(join(folders.site, 'note.txt')))
       const secretOfSibling = await call<Secret>(app, SIBLING, 'probeSecrets', { op: 'available' })

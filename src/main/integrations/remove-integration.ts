@@ -19,8 +19,8 @@ import type { UpdateKept } from './update-kept.js'
 export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved' | 'list-unreadable'
 
 export type RemoveResult =
-  /** `keptFilesRemain`: what the integration's code kept in the node, or its files folder, could not be deleted and may remain. */
-  | { readonly ok: true, readonly bundleReleased: boolean, readonly keptFilesRemain?: true }
+  /** `keptFilesRemain`: what the integration's code kept in the node could not be let go of. `folderRemains`: its files folder could not be deleted. Either way it is removed, and a retry finds nothing to try again. */
+  | { readonly ok: true, readonly bundleReleased: boolean, readonly keptFilesRemain?: true, readonly folderRemains?: true }
   /** `words` is set for `list-unreadable`: what Orivon cannot use and the ways out (`blockedWords`). */
   | { readonly ok: false, readonly reason: RemoveRefusal, readonly words?: string }
 
@@ -124,6 +124,7 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
   // refusal would find nothing to retry. Nor does a folder that cannot be deleted, and each is tried whatever the other did. The result says
   // so, since nothing else will: a retry finds no principal that kept anything.
   let keptFilesRemain = false
+  let folderRemains = false
   try {
     await deps.forgetKept(principal)
   } catch (error) {
@@ -133,10 +134,10 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
   try {
     await deps.forgetFiles(principal)
   } catch (error) {
-    keptFilesRemain = true
+    folderRemains = true
     console.warn(`[integrations] the files folder of ${principal} may remain: ${String(error)}`)
   }
-  return { ok: true, bundleReleased: await releaseIfLast(deps, origin, known) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}) }
+  return { ok: true, bundleReleased: await releaseIfLast(deps, origin, known) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}), ...(folderRemains ? { folderRemains: true as const } : {}) }
 }
 
 /**

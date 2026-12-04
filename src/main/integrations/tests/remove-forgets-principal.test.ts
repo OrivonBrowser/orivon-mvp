@@ -133,12 +133,12 @@ describe('what a removal forgets on disk', () => {
     expect(existsSync(folderOf(made, ORIGIN))).toBe(true)
   })
 
-  it('removes the integration anyway, and says files remain, when the folder cannot be deleted; what the node kept is let go of all the same', async () => {
+  it('removes the integration anyway, and says its folder remains, when the folder cannot be deleted; what the node kept is let go of all the same', async () => {
     const { made } = await installedTwo()
     const forgetKept = vi.fn(async () => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const result = await removeIntegration(depsOf(made, { forgetKept, forgetFiles: async () => { throw new Error('EBUSY') } }), `${ORIGIN}#sol`)
-    expect(result).toEqual({ ok: true, bundleReleased: false, keptFilesRemain: true })
+    expect(result).toEqual({ ok: true, bundleReleased: false, folderRemains: true })
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('EBUSY'))
     expect(forgetKept).toHaveBeenCalledExactlyOnceWith(SOL)
     expect(rowsOf(made)).toEqual([`${ORIGIN}#moon`])
