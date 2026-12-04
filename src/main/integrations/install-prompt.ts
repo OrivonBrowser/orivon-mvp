@@ -169,8 +169,8 @@ function detailOf (item: PromptItem, grant: PlannedGrant): string | undefined {
   return lines.length === 0 ? undefined : lines.join('\n')
 }
 
-/** The mark of a grant's row: the device and camera rows have their own, every other is drawn as the code it names. */
-const iconOf = (grant: PlannedGrant): string => grant.id === HID_GRANT_ID ? 'devices.hid' : grant.id === CAMERA_GRANT_ID ? 'media.camera' : 'code-network'
+/** The mark of a grant's row: a capability kind's is the kind's own, as a site's prompt draws it, the device and camera rows have theirs, and every other is drawn as the code it names. */
+const iconOf = (grant: PlannedGrant): string => grant.capability ?? (grant.id === HID_GRANT_ID ? 'devices.hid' : grant.id === CAMERA_GRANT_ID ? 'media.camera' : 'code-network')
 
 function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softening: Softening): Built {
   const detail = detailOf(item, grant)

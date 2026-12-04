@@ -3,7 +3,7 @@
 // over a test Account that holds a published key and a test network that answers the chain only; the person's Account is never reached.
 // A list is asked what it describes and held to the coin's keys and to the lists the build offers. Nothing here writes.
 import { parseStandardCode, moduleCodeOf } from '../../broker/policy/standard-code.js'
-import type { AddressListIntegration, CryptoIntegration, Integration, StandardCode } from '../../contracts/index.js'
+import type { AddressListIntegration, CryptoIntegration, Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
 import { ACCOUNT_CODE, INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import type { ConformanceInvoke, ConformanceReport } from '../../standards/conformance.js'
 import { runConformance } from '../../standards/conformance.js'
@@ -20,7 +20,7 @@ import { createIntegrationAddressList, ADDRESS_LIST_CODE } from '../wallet/integ
 import { createIntegrationCrypto, CRYPTO_RULES_CODE } from '../wallet/integration-crypto.js'
 import { conformanceFailed, listUnusable, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
-import { accountOnTheFly, ownCoinOnTheFly, walletCoin } from './install-refusals.js'
+import { accountOnTheFly, keysOnTheFly, ownCoinOnTheFly, walletCoin } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 
@@ -32,12 +32,16 @@ export function walletCodeRefusals (declaration: { readonly type: string, readon
   return wrong.length === 0 ? [] : [walletCoin(declaration.type, shipped, wrong)]
 }
 
+/** The types that hold the person's keys themselves: an installed one answers for the browser, and none runs for one site alone. A Crypto only asks for the keys, so it is not one. */
+const KEY_HOLDERS: ReadonlySet<IntegrationType> = new Set<IntegrationType>(['account'])
+
 /**
  * What a site's own integration is held to in place of `walletCodeRefusals`. Its crypto answers a coin that site itself defines (a code whose definer is the site's own host) to that site alone, never
  * one the wallet asks an installed Crypto for, and the only integration of a site's own that may use the person's Account is such a crypto: a type
  * that can reach a network would carry what the Account derives out.
  */
 export function onTheFlyWalletRefusals (declaration: Integration, origin: string): readonly Refusal[] {
+  if (KEY_HOLDERS.has(declaration.type)) return [keysOnTheFly(declaration.type)]
   if (declaration.type === 'address-list') return walletCodeRefusals(declaration)
   if (declaration.type !== 'crypto') {
     return (declaration.uses ?? []).some((use) => moduleCodeOf(use.code) === ACCOUNT_CODE) ? [accountOnTheFly(declaration.type)] : []

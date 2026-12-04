@@ -36,6 +36,7 @@ export type RefusalCode =
   | 'payment-route'
   | 'wallet-coin'
   | 'on-the-fly-coin'
+  | 'on-the-fly-keys'
   | 'dropped-integration'
   | 'not-proven'
   | 'unreadable-entry'
@@ -253,6 +254,10 @@ export const ownCoinOnTheFly = (codes: readonly string[]): Refusal =>
 /** An integration of a type that can reach a network, among those a site runs for itself, that asks to use the person's Account. */
 export const accountOnTheFly = (type: IntegrationType): Refusal =>
   refusal('account-reach', `${subject(type)} a site runs for itself cannot use your account. Only a crypto, which reaches no network, can.`)
+
+/** A type that holds the person's keys itself, offered by a site to run for that site alone: the keys are the person's, never one site's to carry. */
+export const keysOnTheFly = (type: IntegrationType): Refusal =>
+  refusal('on-the-fly-keys', `${subject(type)} holds your keys, so it cannot run only for the site that offers it. Add it to the browser first.`)
 
 export const accountKept = (): Refusal =>
   refusal('account-reach', 'An Account that keeps its keys on this computer or on a device reaches no network and uses no code.')

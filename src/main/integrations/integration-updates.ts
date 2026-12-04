@@ -12,12 +12,14 @@ import type { DialogCaller } from '../consent/request-grant.js'
 import type { ApplyDeps } from './update-apply.js'
 import { applyUpdate } from './update-apply.js'
 import { buildInstallPlan } from './install-plan.js'
+import type { InstallPlan } from './install-plan.js'
 import type { InstallRunDeps } from './install-runner.js'
 import type { ItemAnswer } from './install-prompt.js'
 import type { PublisherReader } from './publisher-reader.js'
 import type { PlanItem, Refusal } from './install-plan.js'
 import { nameNotProven } from './install-refusals.js'
 import { keptBundleOf } from './kept-bundle.js'
+import { createKeyFiles } from './key-files.js'
 import { liveOriginsOf } from './package-names.js'
 import { offerReplace } from './replace-offer.js'
 import { notSaved } from './run-refusals.js'
@@ -82,7 +84,7 @@ export interface IntegrationUpdates {
    * An install from a site whose integrations run another version of its files asks this update first. `updated`: the files moved.
    * The protocol rows the update gave a new scheme are pushed onto `added`, for the install to offer the replace for once its turn is released.
    */
-  beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }>
+  beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal | RunRefusal }>
   /** Why the newer version of `origin` is not applied, when the integrations of the site are held back by a record this version cannot read; undefined when nothing holds them back. */
   heldBack: (origin: string) => string | undefined
   /** Forgets the version of `origin` the person kept, so the same version is asked about again. */
@@ -133,6 +135,13 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   const noted = new BoundedNotes()
   const planDeps = { ...deps, skipRunnableGate: true }
   const heldAt = (origin: string): readonly InstalledRow[] => installedOf(deps.integrations.entries(), origin)
+  const keyFiles = createKeyFiles(deps)
+
+  /** The update of `held` to what `offered` carries, planned with the files read for the integrations that hold keys: their code is replaced when only the files moved, and the person is asked. The refusal when those files cannot be fetched. */
+  async function planWith (origin: string, held: readonly InstalledRow[], offered: InstallPlan, signal: AbortSignal | undefined): Promise<{ readonly plan: UpdatePlan } | { readonly refusal: RunRefusal }> {
+    const files = await keyFiles.read(held, offered, signal)
+    return files.ok ? { plan: planUpdate(deps, held, offered, await keptBundleOf(deps, origin), files.files) } : { refusal: files.refusal }
+  }
   const callerOf = (origin: string, given: DialogCaller | undefined): DialogCaller | undefined => given ?? deps.callerFor?.(origin)
 
   async function stop (grant: IntegrationGrant, reason: StopReason, seen: Publisher | undefined): Promise<void> {
@@ -222,9 +231,12 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     return done
   }
 
-  async function plan (origin: string, hintedUrl: string): Promise<UpdatePlan | undefined> {
+  async function plan (origin: string, hintedUrl: string, signal: AbortSignal | undefined): Promise<UpdatePlan | undefined> {
     const planned = await buildInstallPlan(planDeps, { hintedUrl, boundMs: BOUND_MS })
-    return planned.ok && planned.plan.origin === origin ? planUpdate(deps, heldAt(origin), planned.plan, await keptBundleOf(deps, origin)) : undefined
+    if (!planned.ok || planned.plan.origin !== origin) return undefined
+    const made = await planWith(origin, heldAt(origin), planned.plan, signal)
+    if ('refusal' in made) console.warn(`[integrations] ${origin} was not looked at: ${made.refusal.words}`)
+    return 'plan' in made ? made.plan : undefined
   }
 
   /** Records that a record this version cannot read holds the site's integrations back, and notes it once for the version offered, where the person and a report can read it. */
@@ -235,7 +247,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
 
   async function offer (origin: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
     for (let round = 0; round < ROUNDS; round += 1) {
-      const update = await plan(origin, origin)
+      const update = await plan(origin, origin, signal)
       // A site that cannot be read now says nothing about a hold a record keeps: the line stays until a plan that was made says otherwise.
       if (update === undefined) return { outcome: 'none' }
       if (!update.asks) {
@@ -261,7 +273,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       const done = await turns(async () => {
         const looked = await checkPublisher(origin, heldAt(origin), signal)
         if (looked === 'stopped') return { outcome: 'stopped' } as const
-        const fresh = await plan(origin, origin)
+        const fresh = await plan(origin, origin, signal)
         if (looked === 'unproven' || (fresh !== undefined && nameUnproven(fresh))) return await notProven(origin, callerOf(origin, caller), signal)
         return fresh === undefined || !sameBasis(update, fresh) ? undefined : await moveTo(update, asked.answers, origin, callerOf(origin, caller), signal)
       })
@@ -287,7 +299,9 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     if (held.length === 0) return { outcome: 'refused', words: [NOTHING_LOADED] }
     const planned = await buildInstallPlan(planDeps, { hintedUrl: origin, boundMs: BOUND_MS })
     if (!planned.ok) return refused(planned.refusal)
-    const update = planUpdate(deps, held, planned.plan, await keptBundleOf(deps, origin))
+    const made = await planWith(origin, held, planned.plan, signal)
+    if ('refusal' in made) return refused(made.refusal)
+    const { plan: update } = made
     if (update.refusals.length > 0) {
       console.warn(`[integrations] ${origin} was not reloaded: ${update.refusals.map((refusal) => refusal.words).join(' ')}`)
       return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words), refusals: update.refusals }
@@ -298,7 +312,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     const done = await turns(async () => {
       const looked = await checkPublisher(origin, heldAt(origin), signal)
       if (looked === 'stopped') return { outcome: 'stopped' } as const
-      const fresh = await plan(origin, origin)
+      const fresh = await plan(origin, origin, signal)
       if (looked === 'unproven' || fresh === undefined || !sameBasis(update, fresh)) return { outcome: 'refused', words: [CHANGED_WHILE_ASKED] } as const
       return await moveTo(update, asked?.answers ?? new Map(), origin, callerOf(origin, caller), signal, true)
     })
@@ -378,7 +392,9 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       const looked = await checkPublisher(origin, held, signal)
       if (looked === 'unproven') return { refused: nameNotProven(NOT_PROVEN) }
       if (looked !== 'ok') return 'none'
-      const update = planUpdate(deps, held, planned.plan, await keptBundleOf(deps, origin))
+      const made = await planWith(origin, held, planned.plan, signal)
+      if ('refusal' in made) return { refused: made.refusal }
+      const { plan: update } = made
       if (update.refusals[0] !== undefined) {
         noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
         return { refused: update.refusals[0] }
