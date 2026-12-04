@@ -1,0 +1,42 @@
+// test:changed reads src/wallet/ scripts/build/ src/main/shipped-bundle/ src/main/preinstalled/
+import { describe, expect, it } from 'vitest'
+import { builtPackets, carriedPackets, preinstalledRecords } from '../../../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import { checkSnapshot, originOf } from '../../../main/preinstalled/snapshot.js'
+import { pairedNamesOf } from '../../../main/preinstalled/listed.js'
+import { WALLET_PACKET } from '../main/index.js'
+
+/** Bundling the two page scripts takes seconds on a machine under load. */
+const BUILD_TIMEOUT_MS = 120_000
+
+describe('the wallet packet as the build makes it', () => {
+  it('assembles into a site that declares the one Account, carries the pages and both scripts, and hashes as the browser checks it', async () => {
+    const [built, ...rest] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
+    expect(rest).toEqual([])
+    expect(built?.store).toBe('wallet')
+    expect([...built?.files.keys() ?? []].sort()).toEqual(['/.well-known/orivon.json', '/host.js', '/index.html', '/panel.html', '/panel.js'])
+    expect(built?.site).toMatchObject({ address: 'wallet.orivon.eth', ids: ['account'], folder: 'wallet' })
+    await expect(checkSnapshot(built!.site, built!.files)).resolves.toBeDefined()
+    expect(carriedPackets([built!])).toEqual([{ store: 'wallet', bundleHash: built?.site.bundleHash }])
+    expect(preinstalledRecords([built!]).map((record) => record.fileName)).toEqual(['shipped-integrations/preinstalled-wallet-account.json'])
+  }, BUILD_TIMEOUT_MS)
+
+  it('bundles scripts that name no network API and no browser-main module, with nothing left to load beside them', async () => {
+    const [built] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
+    const decoder = new TextDecoder()
+    for (const path of ['/host.js', '/panel.js']) {
+      const code = decoder.decode(built?.files.get(path))
+      expect(code.length, path).toBeGreaterThan(1000)
+      expect(code, path).not.toMatch(/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|RTCPeerConnection|sendBeacon|importScripts|require\(['"]electron/)
+      expect(code, path).not.toMatch(/\bimport\s*\(/)
+    }
+    expect(decoder.decode(built?.files.get('/host.js'))).toContain('ACCOUNT_0_1')
+  }, BUILD_TIMEOUT_MS)
+
+  it('is paired with its own origin as the package name `orivon.wallet`, and with no other', async () => {
+    const [built] = await builtPackets(process.cwd(), { packets: [WALLET_PACKET], sites: [] })
+    const paired = pairedNamesOf([{ site: built!.site, read: undefined }])
+    expect(paired('orivon.wallet', originOf(built!.site))).toBe(true)
+    expect(paired('orivon.wallet', 'https://other.example')).toBe(false)
+    expect(paired('orivon.other', originOf(built!.site))).toBe(false)
+  }, BUILD_TIMEOUT_MS)
+})

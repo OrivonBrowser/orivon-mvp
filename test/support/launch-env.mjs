@@ -63,3 +63,20 @@ export function visibleDesktopRefusal (env, platform = process.platform) {
     '`node scripts/run/run-headless.mjs <command>` (or an npm script that does), or set ORIVON_ALLOW_VISIBLE_WINDOW=1 ' +
     'for a run you mean to watch.'
 }
+
+/**
+ * The value of `ORIVON_TEST_INTEGRATION_VALUES` once the test wallet phrase is in it: the JSON object `current` holds (or none), with the entry for the wallet package's name added
+ * when it has none of its own and `phrase` is not empty. Anything `current` holds that is not a JSON object is dropped.
+ * @param {string | undefined} current
+ * @param {string | undefined} phrase
+ * @returns {string}
+ */
+export function withWalletTestValue (current, phrase) {
+  let values = {}
+  try {
+    const parsed = current === undefined || current === '' ? {} : JSON.parse(current)
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) values = parsed
+  } catch { /* a value that is not JSON holds nothing */ }
+  if (phrase !== undefined && phrase.trim() !== '' && !Object.hasOwn(values, 'orivon.wallet')) values = { ...values, 'orivon.wallet': phrase }
+  return JSON.stringify(values)
+}

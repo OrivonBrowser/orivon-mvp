@@ -11,7 +11,7 @@ import type { MenuItem } from '../../shared/row-menu.js'
 import { BLOCK_LIST_TITLE, ENGINE_TAG_WORDS, FORGET_FOUND_WORDS, foundLabel, foundWords, forgetFoundWords, healthWords, offersControls, placeKey, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
 import { notAnsweringLines, usesSegments, usesWords } from '../uses-words.js'
-import { VERIFIED_WORDS } from '../wallet-words.js'
+import { REMOVE_KEYS_WORDS, VERIFIED_WORDS } from '../wallet-words.js'
 import type { FoundCarrier, IntegrationGroup, IntegrationRow, PageContext, RowParts } from '../types.js'
 import { command } from './command.js'
 import { moveRow } from './engine-sheet.js'
@@ -161,16 +161,21 @@ export function defaultButton (row: IntegrationRow, ctx: PageContext, place: str
   return button
 }
 
+/** What Remove says once armed: for an Account that keeps keys on this computer, that its recovery phrases go with it. */
+const armedWords = (row: Pick<IntegrationRow, 'keepsKeys'>): string => row.keepsKeys === true ? REMOVE_KEYS_WORDS : 'Press again to remove'
+
+const confirmLabel = (row: Pick<IntegrationRow, 'name' | 'keepsKeys'>): string => row.keepsKeys === true ? `Confirm removing ${row.name}: its recovery phrases are deleted with it` : `Confirm removing ${row.name}`
+
 /** The way out of a row Orivon turned off, on the row itself: Remove, then the second press. */
 export function removeCell (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement {
   const armed = isArmed(removeKey(row))
   const button = h('button', {
     className: armed ? 'btn danger small armed' : 'btn danger small',
     type: 'button',
-    textContent: armed ? 'Press again to remove' : 'Remove',
+    textContent: armed ? armedWords(row) : 'Remove',
     onclick: () => { press(removeKey(row), () => { command(ctx, 'remove', { id: row.id }) }) }
   })
-  button.setAttribute('aria-label', armed ? `Confirm removing ${row.name}` : `Remove ${row.name}`)
+  button.setAttribute('aria-label', armed ? confirmLabel(row) : `Remove ${row.name}`)
   button.dataset['focus'] = `${place}:remove`
   return button
 }
@@ -214,10 +219,10 @@ function menuCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly 
     const confirm = h('button', {
       className: 'btn danger small armed',
       type: 'button',
-      textContent: 'Press again to remove',
+      textContent: armedWords(row),
       onclick: () => { press(removeKey(row), () => { command(ctx, 'remove', { id: row.id }) }) }
     })
-    confirm.setAttribute('aria-label', `Confirm removing ${row.name}`)
+    confirm.setAttribute('aria-label', confirmLabel(row))
     confirm.dataset['focus'] = `${place}:menu`
     return confirm
   }
