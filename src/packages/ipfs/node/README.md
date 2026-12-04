@@ -2,9 +2,8 @@
 
 **What lives here.** The hidden page that runs Orivon's IPFS node, as a `network-node` integration of this package: the node's declaration ([`declaration.ts`](declaration.ts)), the page ([`page.ts`](page.ts)),
 when the component runs ([`lifecycle.ts`](lifecycle.ts)), how it is started ([`start.ts`](start.ts)) and the files it is given ([`storage/`](storage/), [`packed.ts`](packed.ts), [`secret.ts`](secret.ts)).
-The node is the same build the utility process runs today (`resources/ipfs-node/ipfs-node.json` pins it), and its arguments come from
-[`../../../protocols/ipfs-node/`](../../../protocols/ipfs-node/); nothing of the node changes. It is not listed in
-[`../../../main/preinstalled/packets.ts`](../../../main/preinstalled/packets.ts), so no profile adds it, and it answers no code yet.
+The node is the build `resources/ipfs-node/ipfs-node.json` pins, and its arguments come from
+[`../../../protocols/ipfs-node/`](../../../protocols/ipfs-node/). The package's packet is listed in [`../../preinstalled.ts`](../../preinstalled.ts), so every profile adds it, and the page answers no code yet.
 
 **How it runs.** The page runs the component with the WASI host of `@orivon/shim` on its own thread: a socket or file wait suspends through JSPI, so no Worker runs the node. Its sockets are the browser's
 (`orivonIntegration.net`), under the grants the declaration asks for: connect to any public address, listen on the one loopback API port ([`NODE_API_PORT`](declaration.ts)), 300 sockets. The limits the
@@ -20,6 +19,8 @@ off with its reason as the integration's condition.
 arguments ([`../../../protocols/ipfs-node/`](../../../protocols/ipfs-node/)); core takes nothing of this folder.
 
 **Tied to Electron?** No: the files here are the page's own code, durable DOM and Worker code over the contract.
+
+**Moving an earlier node in.** At a start, before the component runs, the page asks the browser for an offer ([`import-offered.ts`](import-offered.ts)): an earlier version's repository files and the key's secret sealed for this page's principal. It copies the files into its storage, keeps the sealed secret where `secret.ts` reads it, and tells the browser what it holds; storage that holds the node's own files is never written over, and a copy that does not finish leaves nothing.
 
 **Not here yet.** The `secrets` the page asks for are read from `orivonIntegration.secrets` when the host has the member; with none, the node's keys live in memory for the run, as an unsealed start's do.
 The provided groups, the settings and the publishing options belong to the lanes that switch the browser to this node.

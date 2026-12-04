@@ -58,6 +58,7 @@ Which hosts run, and when:
 - **Quits with the last window.** A host is an offscreen view, not a window, so it keeps nothing alive: closing the last window
   ends the browser and every host with it, with no tray and no resident process. Where the browser stays resident (macOS outside a
   private session), the hosts stay up with it ([`ADR-TBD`](../decisions/ADR-TBD-background-execution-and-integration-lifetime.md)).
+- **A host may be lent something once.** A package that must carry a one-time move into its principal's storage lends its host an offer (files and sealed texts) under `/.orivon-offer/` in the host's own session; the page imports it and says what it holds, and only then does the package let go of the originals ([`DESIGN.md`](../../src/main/integration-host/DESIGN.md) of the integration host).
 - **A memory budget for each set of hosts.** A host counts for what it costs (a page 24 MB, a component 32 MB; provisional), so one
   origin's many integrations cannot pass a budget. The hosts that run in the background hold 256 MB between them, and a start past it
   is refused with the integration shown as needing setup, with that reason; no host is put to sleep for it. Every other host holds
