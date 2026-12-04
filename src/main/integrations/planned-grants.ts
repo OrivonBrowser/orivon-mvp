@@ -1,5 +1,6 @@
 // The grants the install question lists for an integration, each with its risk from the one table: the grant of the type, and beside it the
-// ones an Account, a protocol, a network node and a background run ask for. Plain TypeScript over the declaration and the standards read.
+// ones an Account, a protocol, a network node, a name resolver and a background run ask for, and one for each capability kind the declaration
+// lists. Plain TypeScript over the declaration and the standards read.
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import type { CapabilityKind, Integration } from '../../contracts/index.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'

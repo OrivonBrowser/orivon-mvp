@@ -325,6 +325,14 @@ providers chosen for those codes for it alone, the hash of the declaration and o
 pinned for it, and the conformance run made at install. The risk of each grant is a row of the one
 risk table by type. The question is asked at install and at update only; the person turns one group of a code the integration uses on or off later on its page, and the record and the broker change together for that group alone. An integration reports `working`, `starting`, `needs setup`, `failing` or `off`.
 
+The capability kinds a declaration lists are not in that record: the broker's grant ledger holds each under the integration's principal,
+over the patterns the declaration names, as it holds a site's under its origin. An update compares the new declaration's `capabilities`
+with the one the person accepted by the subset rule of an app update (security model T19): a kind it did not list, a pattern no accepted
+pattern covers, and a quota, socket count or list of curves that grew each ask again, one row for each kind, and nothing is granted before the
+answer. A narrower declaration applies without a question and bounds the kind to the new patterns; a kind the declaration drops is revoked;
+a change of type forgets the old kinds and grants what the answer accepts. The update of an Account or a Crypto, the two types that hold keys,
+asks first in one plain row ("Replaces the code that holds your keys") even when its capabilities are the ones accepted.
+
 An install is refused when the codes the integration provides and uses close a cycle with those of
 the integrations already there, built-ins included. A node and a crypto integration provide the
 codes they list, a resolver provides `NAMES_0_1`, a score provider `WEB3_SCORE_0_1` and a data
@@ -576,14 +584,23 @@ A host is told, when it is started, which codes its declaration provides and the
 The question also says the integration level of the node's content: the level the person's Web3 Score providers give the
 content the node was pinned from, or 'Not rated'. The node's own claim about itself is never shown as a level.
 
-The question has one row for each grant of the integration itself and each group of each code it uses. A row the
+The question has one row for each grant of the integration itself and each group of each code it uses. Each kind the
+declaration lists in `capabilities` is one more required row, in the words a site's prompt uses for the same kind and with the
+one risk table's risk for the patterns the declaration names; nothing else is said about it. A name resolver that lists
+`gateways` has one required row naming every host. A row the
 integration cannot work without has no switch and reads 'Required'; the others start on. A button that adds needs a
 second press while a High or Severe row is on. Only Add to browser adds anything.
 
 The writes follow one order, and a failing step takes back the ones before it: the bundle is pinned, a standard's module
 is added to the live registry, the code grants of each integration's own principal are recorded (marked as asked at
-install), each grant record is written with the hash of its declaration, the hash of the bundle and the conformance run,
-and the rows are added last as one change. The site's current manifest is never read again for an integration that is
+install), the principal is registered with the broker from its declaration and granted each capability kind it accepted over
+exactly the patterns the declaration names (starting from nothing: a principal of the same name that was removed holds none of
+what it held), each grant record is written with the hash of its declaration, the hash of the bundle and the conformance run,
+and the rows are added last as one change. The kinds are held by the broker's one grant ledger under the integration's
+principal, as a site's are held under its origin, so the record keeps none of them. At each start every installed principal
+that declares capabilities is registered again from the declaration its row holds and the version its record holds, so its
+persisted grants come back there and nowhere else, bounded by that declaration; the site's current manifest, and anything a
+frame sends, never builds a principal's manifest. The site's current manifest is never read again for an integration that is
 added: what runs is what the person accepted, until an update is accepted. Adding what is added already asks nothing, and
 a declaration the site has changed since is refused with that reason.
 
