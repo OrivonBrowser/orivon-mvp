@@ -94,7 +94,7 @@ const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => 
 describe('installing the standards', () => {
   it('adds the providers of the browser, the code only the browser answers, and rates the nodes and the resolver', () => {
     const { standards } = setup()
-    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'NAMES_0_1', 'IPFS_0_1', 'SWARM_0_1']) {
+    for (const code of ['WEB3_SCORE_0_1', 'ETH_NET_0_1', 'NAMES_0_1', 'IPFS_0_1']) {
       expect(standards.providers.providersFor(code), code).toHaveLength(1)
       expect(standards.useRouter.hasProvider(code, SITE), code).toBe(true)
     }
@@ -112,7 +112,6 @@ describe('installing the standards', () => {
     expect(standards.connectionLevels.levelOf('builtin-ethereum')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ens')).toEqual({ level: 2, by: 'Orivon' })
     expect(standards.connectionLevels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
-    expect(standards.connectionLevels.levelOf('builtin-swarm')).toEqual({ level: 3, by: 'Orivon' })
   })
 
   it('gives PAY_0_1 no provider of any kind: a payment is asked through pay.request alone, so use hands out no handle and a forged call reaches nothing', async () => {

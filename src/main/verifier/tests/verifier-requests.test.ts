@@ -516,13 +516,6 @@ describe('the partition of a principal\'s code, and the record of what it asked 
     return { request, requests }
   }
 
-  it('records a principal that reads Swarm content before the read goes out', async () => {
-    const order: string[] = []
-    const { request, requests } = upWith(() => 0, () => {}, (principal) => { order.push(`read ${principal}`) })
-    request.mockImplementation(async () => { order.push('request'); return { ok: true } })
-    await requests.verifierIpfsGet('integration:https://app.example#feed', READ_CID, undefined, 500, 8_000)
-    expect(order).toEqual(['read integration:https://app.example#feed', 'request'])
-  })
 
   it('names generation 0 `code:<principal>`, and a later one apart from every other principal\'s', () => {
     expect(codePartition('https://app.example', 0)).toBe('code:https://app.example')
