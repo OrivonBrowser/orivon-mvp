@@ -163,6 +163,32 @@
       ]
     }
   },
+  "HOODI_NET_0_1": {
+    "functions": {
+      "blockNumber": "read",
+      "call": "read",
+      "chainId": "read",
+      "estimateGas": "read",
+      "feeHistory": "read",
+      "gasPrice": "read",
+      "getBalance": "read",
+      "getBlock": "read",
+      "getCode": "read",
+      "getLogs": "read",
+      "getProof": "read",
+      "getStorageAt": "read",
+      "getTransaction": "read",
+      "getTransactionCount": "read",
+      "getTransactionReceipt": "read",
+      "maxPriorityFeePerGas": "read",
+      "sendRawTransaction": "broadcast"
+    },
+    "profiles": {
+      "READONLY": [
+        "read"
+      ]
+    }
+  },
   "INTEGRATION_LIST_0_1": {
     "functions": {
       "list": "read"
@@ -262,6 +288,32 @@
       "canonical": "serve",
       "mount": "serve",
       "read": "serve"
+    }
+  },
+  "SEPOLIA_NET_0_1": {
+    "functions": {
+      "blockNumber": "read",
+      "call": "read",
+      "chainId": "read",
+      "estimateGas": "read",
+      "feeHistory": "read",
+      "gasPrice": "read",
+      "getBalance": "read",
+      "getBlock": "read",
+      "getCode": "read",
+      "getLogs": "read",
+      "getProof": "read",
+      "getStorageAt": "read",
+      "getTransaction": "read",
+      "getTransactionCount": "read",
+      "getTransactionReceipt": "read",
+      "maxPriorityFeePerGas": "read",
+      "sendRawTransaction": "broadcast"
+    },
+    "profiles": {
+      "READONLY": [
+        "read"
+      ]
     }
   },
   "SWARM_0_1": {
