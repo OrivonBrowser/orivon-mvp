@@ -13,7 +13,7 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType, StandardCode } from '../../contracts/index.js'
 import { hasOwnPrincipal } from '../../integrations/grant-record.js'
 import type { GrantConformance, GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../integrations/grant-record.js'
-import { isPublisher } from '../../integrations/publisher.js'
+import { publisherOf } from '../../integrations/publisher.js'
 import type { PublisherStop, StopReason } from '../../integrations/publisher.js'
 import { BROWSER_SCOPE } from '../../integrations/registry-model.js'
 import type { ConformanceFailure } from '../../standards/conformance.js'
@@ -101,8 +101,8 @@ const STOP_REASONS: readonly StopReason[] = ['new-publisher', 'not-recorded']
 
 function stopOf (value: unknown): PublisherStop | undefined {
   if (!isRecord(value) || !(STOP_REASONS as readonly unknown[]).includes(value.reason) || !isMoment(value.at)) return undefined
-  if (value.seen !== undefined && !isPublisher(value.seen)) return undefined
-  return { reason: value.reason as StopReason, at: value.at, ...(value.seen === undefined ? {} : { seen: value.seen }) }
+  const seen = publisherOf(value.seen)
+  return value.seen !== undefined && seen === undefined ? undefined : { reason: value.reason as StopReason, at: value.at, ...(seen === undefined ? {} : { seen }) }
 }
 
 /** One stored record, or null. A record that names a principal other than the one its origin and declaration make is no record. */
@@ -119,8 +119,8 @@ export function grantOf (item: unknown): IntegrationGrant | null {
   const providerOverrides = overridesOf(item.providerOverrides)
   const held = conformance === undefined ? undefined : conformanceOf(conformance)
   const pins = item.listPins === undefined ? undefined : pinsOf(item.listPins)
-  if (scope === undefined || grants === undefined || uses === undefined || providerOverrides === undefined || (conformance !== undefined && held === undefined) || (item.listPins !== undefined && pins === undefined)) return null
-  if (publisher !== undefined && !isPublisher(publisher)) return null
+  const recorded = publisherOf(publisher)
+  if (scope === undefined || grants === undefined || uses === undefined || providerOverrides === undefined || (conformance !== undefined && held === undefined) || (item.listPins !== undefined && pins === undefined) || (publisher !== undefined && recorded === undefined)) return null
   const stop = stopped === undefined ? undefined : stopOf(stopped)
   if (stopped !== undefined && stop === undefined) return null
   const grant: IntegrationGrant = {
@@ -137,7 +137,7 @@ export function grantOf (item: unknown): IntegrationGrant | null {
     ...(isRecordedVersion(item.version) ? { version: item.version } : {}),
     ...(held === undefined ? {} : { conformance: held }),
     ...(pins === undefined ? {} : { listPins: pins }),
-    ...(publisher === undefined ? {} : { publisher }),
+    ...(recorded === undefined ? {} : { publisher: recorded }),
     ...(stop === undefined ? {} : { stopped: stop }),
     grantedAt
   }

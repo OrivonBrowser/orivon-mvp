@@ -105,7 +105,7 @@ it('[app:integration-update-routed-pause] the look for a new version pauses for 
       }, `${TUNNEL_ORIGIN}/`)
       check(`and the tunnel integration (${JSON.stringify(tunnelled)})`, tunnelled.outcome === 'installed')
       const recorded = [...siteGrants(userData, PLAIN_ORIGIN), ...siteGrants(userData, TUNNEL_ORIGIN)]
-      check('both name ALICE as their publisher', recorded.length === 2 && recorded.every((record) => record.publisher?.kind === 'ens' && record.publisher.owner === ALICE))
+      check('both name ALICE as their publisher', recorded.length === 2 && recorded.every((record) => record.publisher?.kind === 'owner' && record.publisher.owner === ALICE))
       await closeElectron(app, { keepProfile: true })
       app = undefined
 

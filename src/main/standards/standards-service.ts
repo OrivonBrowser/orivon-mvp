@@ -72,6 +72,8 @@ export interface StandardsService {
   askSpentFrom (source: (() => AskSpentSite | undefined) | undefined): void
   /** Tells the router whether a call that missed a provider paid by subscription may go on to one paid per request. The router asks at each call; until this is called, it may not. */
   allowPerRequestFallback (allowed: (() => boolean) | undefined): void
+  /** Tells the router which parties' chains follow no offchain lookup (`StandardRouterOptions.followsNoOffchain`). The router asks at each call; until this is called, none does. */
+  followNoOffchain (judge: ((party: string) => boolean) | undefined): void
 }
 
 export interface StandardsServiceOptions {
@@ -137,7 +139,8 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
   let budgets: (() => UseBudgets | undefined) | undefined
   let perRequest: (() => boolean) | undefined
   let spentAsker: (() => AskSpentSite | undefined) | undefined
-  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true })
+  let noOffchain: ((party: string) => boolean) | undefined
+  const router = createStandardRouter({ registry: registry.view, providers, now, tracker, outcomes: () => watching, budgets: () => budgets?.(), askSpent: () => spentAsker?.(), fallbackToPerRequest: () => perRequest?.() === true, followsNoOffchain: () => noOffchain })
   return {
     registry,
     view: registry.view,
@@ -150,6 +153,7 @@ export function createStandardsService ({ registry = liveRegistry(), now = Date.
     observe: (outcomes) => { watching = outcomes },
     budgetsFrom: (source) => { budgets = source },
     askSpentFrom: (source) => { spentAsker = source },
-    allowPerRequestFallback: (allowed) => { perRequest = allowed }
+    allowPerRequestFallback: (allowed) => { perRequest = allowed },
+    followNoOffchain: (judge) => { noOffchain = judge }
   }
 }

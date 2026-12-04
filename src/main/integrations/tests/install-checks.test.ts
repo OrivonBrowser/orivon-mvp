@@ -198,13 +198,16 @@ describe('cycles', () => {
     expect(codesOf(node('d', ['Z_NET_0_1'], 'X_NET_0_1'), { entries })).toContain('cycle')
   })
 
-  describe('a node of Ethereum offered from a name that is read through Ethereum', () => {
+  describe('a node offered from a name whose resolver reads through it', () => {
     const ethereum = (...codes: string[]): Integration => ({ ...nodeDeclaration('eth', codes), entry: 'node.html' })
-    const fromName = { ...CTX, origin: 'https://mynode.eth' }
+    const resolverRow = builtIn('ens', 'name-resolution', '.eth', { uses: [{ code: 'ETH_NET_0_1_READONLY' }] })
+    const withResolver = seeded(resolverRow)
+    const fromName = { ...CTX, origin: 'https://mynode.eth', entries: withResolver }
 
-    it('is refused, naming the node and the name, for it could only start after a node had read its own name', () => {
+    it('is refused, naming the node, the resolver and the name, for it could only start after a resolver had read its own name', () => {
       const refusal = checkDeclaration(ethereum('ETH_NET_0_1'), fromName).find((each) => each.code === 'cycle')
       expect(refusal?.words).toContain('ETH')
+      expect(refusal?.words).toContain('ENS')
       expect(refusal?.words).toContain('mynode.eth')
     })
 
@@ -212,13 +215,18 @@ describe('cycles', () => {
       expect(codesOf(ethereum('ETH_NET_0_1_READONLY'), fromName)).toContain('cycle')
     })
 
-    it('is let in from an address that is not read through Ethereum, and for another network from a .eth name', () => {
-      expect(codesOf(ethereum('ETH_NET_0_1'))).not.toContain('cycle')
+    it('is let in from an address that is not read through the resolver, and for another network from a .eth name', () => {
+      expect(codesOf(ethereum('ETH_NET_0_1'), { entries: withResolver })).not.toContain('cycle')
       expect(codesOf(ethereum('BTC_NET_0_1'), fromName)).not.toContain('cycle')
     })
 
+    it('is let in when no resolver of the name\'s namespace is in the registry, whatever the namespace is', () => {
+      expect(codesOf(ethereum('ETH_NET_0_1'), { origin: 'https://mynode.eth' })).not.toContain('cycle')
+      expect(codesOf(ethereum('ETH_NET_0_1'), { origin: 'https://mynode.sol', entries: withResolver })).not.toContain('cycle')
+    })
+
     it('is refused on the fly as at install, whatever else is in the registry', () => {
-      expect(codesOf(ethereum('ETH_NET_0_1'), { ...fromName, entries: rows })).toContain('cycle')
+      expect(codesOf(ethereum('ETH_NET_0_1'), { ...fromName, entries: seeded(resolverRow, installed(node('other', ['ETH_NET_0_1_READONLY'], 'NAMES_0_1'), 'ETH_NET_0_1_READONLY')) })).toContain('cycle')
     })
   })
 

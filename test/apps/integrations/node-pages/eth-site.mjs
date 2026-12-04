@@ -20,7 +20,7 @@ export const NODE_ADDRESSES = Object.freeze({
   askWith: '0x00000000000000000000000000000000000000f8',
   askOnly: '0x00000000000000000000000000000000000000f9',
   askPlain: '0x00000000000000000000000000000000000000fa',
-  /** The node fails the reading with `unavailable` in the text of the site's `sentence` option, or in a text that is no sentence of the browser's. */
+  /** The node fails the reading with `unavailable` in the text of the site's `sentence` option, or in a text of the page's own. */
   saySentence: '0x00000000000000000000000000000000000000fb',
   sayOther: '0x00000000000000000000000000000000000000fc',
   /** The node says what it is doing while it answers, in the line `is syncing with the Ethereum network`. */

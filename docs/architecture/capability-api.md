@@ -954,7 +954,7 @@ and that page, and no other document, has `window.orivonIntegration` (`OrivonInt
 - `use` is `orivon.use` on the integration's own grants (the codes in its declaration's `uses`).
 - `condition(id, words?)` says, in the integration's own words, that something it depends on has gone wrong or is well again; it never throws and changes only what the person reads.
 - `refusal(reason)` makes the error a function throws to decline a call on purpose: the asker reads `'invalid'` and the router's walk ends.
-- `unavailable(words)` makes the error a function throws to fail in the browser's own words: a page that asked reads `words` when they are one of a closed set the browser passes on, and a bare `'unavailable'` otherwise.
+- `unavailable(words)` makes the error a function throws to fail in its own words: the asker reads `<the integration's name>: <words>`, with `words` cleaned as the words of `condition` are, and a bare `'unavailable'` when they are empty once cleaned.
 - `net` (`connect`, `connectSecure`, `lookup`) exists only on a type that reaches the network.
 - `provideTunnel(open)` exists only on a `tunnel` integration.
 

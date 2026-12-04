@@ -25,7 +25,7 @@ export interface UpdatesRig {
   readonly publishes: (read: PublisherRead) => void
 }
 
-export const ens = (owner: string, key?: string): PublisherRead => ({ ok: true, publisher: { kind: 'ens', owner, ...(key === undefined ? {} : { key }) } })
+export const ens = (owner: string, key?: string): PublisherRead => ({ ok: true, publisher: { kind: 'owner', owner, ...(key === undefined ? {} : { key }) } })
 /** A publisher read of a DNS name whose DNSLink names an IPNS key, as the reader makes it: unproven, with no block. */
 export const dnslink = (key: string): PublisherRead => ({ ok: true, publisher: { kind: 'dnslink', key } })
 export const ALICE = `0x${'a1'.repeat(20)}`

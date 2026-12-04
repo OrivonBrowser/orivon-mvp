@@ -8,12 +8,13 @@ import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifi
 import type { OrivonErrorCode } from '../../../contracts/index.js'
 import type { FolderInspector, PreviewInspector, PreviewOpener } from '../../preview/preview-ports.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
+import { failedSaying } from '../failure-words.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
 import type { NoteLogRead } from './log-reads.js'
 import type { NoteNameLookup } from './name-lookups.js'
 
-/** The host requests the built-in providers make: reads of Ethereum, the records of a name and the account it is paid to, IPFS and Swarm, the content a record names, and the keeping of files. */
-export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNamePayTo' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsStat' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierRecordFetch'>
+/** The host requests the built-in providers make: reads of Ethereum, the records of a name, the account it is paid to and the account that controls it, IPFS and Swarm, the content a record names, and the keeping of files. */
+export type BuiltinVerifier = Pick<VerifierRequests, 'verifierEthRpc' | 'verifierNameRecords' | 'verifierNamePayTo' | 'verifierNameOwner' | 'verifierNameForget' | 'verifierIpfsGet' | 'verifierIpfsFolder' | 'verifierIpfsStat' | 'verifierIpfsAdd' | 'verifierIpfsImport' | 'verifierIpfsPin' | 'verifierIpfsPins' | 'verifierIpfsPublish' | 'verifierSwarmGet' | 'verifierRecordFetch'>
 
 /** What the modules say a read of IPFS or Swarm may return. */
 export const MAX_READ_BYTES = MAX_CODE_READ_BYTES
@@ -106,10 +107,11 @@ export function codeFailureCode (failure: CodeFailure): OrivonErrorCode {
 }
 
 /**
- * Throws what a failed reply of the host means to a page; the reason the host gave stays out of it. `words` is one of the closed set of
- * `../page-words.ts`, which the router passes on for a `limit` and for an `unavailable`.
+ * Throws what a failed reply of the host means to a page; the reason the host gave stays out of it. `words` are one of the browser's own sentences: an `unavailable` says them to the
+ * asker (`../failure-words.ts`), and for a `limit` or an `invalid` they are one of the closed set of `../page-words.ts`, which the router passes on.
  */
 export function failedWith (code: OrivonErrorCode, words?: string): never {
+  if (code === 'unavailable' && words !== undefined) throw failedSaying(words)
   throw fail(code, words ?? (code === 'invalid' ? 'the request was refused' : code === 'limit' ? 'the answer is over the limit' : 'no provider can answer this call now'))
 }
 

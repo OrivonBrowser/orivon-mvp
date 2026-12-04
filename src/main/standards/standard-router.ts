@@ -16,9 +16,10 @@ import { nestedLines } from '../../integrations/progress-line.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { hear, type Mark } from './answer-mark.js'
-import { answersAlone, checkedAnswer, refusedArguments } from './call-rules.js'
+import { answersAlone, checkedAnswer, handedArguments, refusedArguments } from './call-rules.js'
 import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
-import { pageInvalidWords, pageLimitWords, pageUnavailableWords } from './page-words.js'
+import { wordsSaid } from './failure-words.js'
+import { pageInvalidWords, pageLimitWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
 import { wordsFor } from './router-words.js'
@@ -90,7 +91,7 @@ function namespaceOf (name: string): string | null {
   return /^[a-z0-9-]+$/.test(label) ? `.${label}` : null
 }
 
-export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest }: StandardRouterOptions): StandardRouter {
+export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, fallbackToPerRequest, followsNoOffchain }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** What a call refused for a figure a site spent needs to put it to the person. */
   const asking = { budgets, askSpent, now }
@@ -202,7 +203,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
 
   /**
    * What a provider that failed or ran out of time before it answered means for the walk: the miss is recorded when it came at the deadline,
-   * and the walk goes on only for `unavailable`. Returns to go on, with the few words of `page-words.ts` the provider gave for it if the walk ends
+   * and the walk goes on only for `unavailable`. Returns to go on, with the words the provider said for it (`failure-words.ts`) if the walk ends
    * unavailable; throws to end the call.
    */
   function afterMiss (error: unknown, provider: CodeProvider, asked: number, deadlineAt: number, abandoned: AbortSignal, streaming: boolean): string | undefined {
@@ -219,7 +220,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       const refusal = fail(kind, (kind === 'limit' ? pageLimitWords(error) : kind === 'invalid' ? pageInvalidWords(error) : undefined) ?? wordsFor(kind))
       throw kind === 'limit' && isAddressHeld(error) ? addressHeld(refusal) : refusal
     }
-    return pageUnavailableWords(error)
+    return wordsSaid(error)
   }
 
   /** The context a provider is handed, which the router can trace back to the call it serves. */
@@ -255,6 +256,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     })
     const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
     const alone = answersAlone(found.moduleCode, fn)
+    const judge = followsNoOffchain?.()
+    const given = handedArguments(found.moduleCode, fn, args, judge !== undefined && [context.caller, context.onBehalfOf].some((party) => party !== undefined && judge(party)))
     let words: string | undefined
     let crashed = false
     try {
@@ -268,7 +271,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         const mark: Mark | undefined = proof === undefined ? undefined : { proven: false, block: undefined, open: true }
         const { handed, controller } = handOut(context, context.deadlineAt, internal, provider, mark, proof)
         const work = new Promise<unknown>((resolve) => {
-          resolve(provider.call(found.moduleCode, fn, args, handed))
+          resolve(provider.call(found.moduleCode, fn, given, handed))
         })
         const ended = hold(heldKey, work, context.deadlineAt, abandoned)
         watchers.get(context)?.(ended)

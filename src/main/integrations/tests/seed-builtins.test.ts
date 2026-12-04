@@ -47,7 +47,7 @@ describe('seeding the built-ins', () => {
     expect(ids.filter((id) => id.startsWith('builtin:std-'))).toHaveLength(OFFICIAL_MODULES.length)
     expect(stateOf(service, NYM_ID)).toBe('on')
     expect(stateOf(service, SOCKS5_ID)).toBe('idle')
-    expect(entry(service, ENS_ID)).toMatchObject({ type: 'name-resolution', key: '.eth', provides: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }, { code: 'ETH_0_1', optional: true }, { code: 'ETH_NET_0_1', optional: true }] })
+    expect(entry(service, ENS_ID)).toMatchObject({ type: 'name-resolution', key: '.eth', provides: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1', 'NAMES_OWNER_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }, { code: 'ETH_0_1', optional: true }, { code: 'ETH_NET_0_1', optional: true }] })
     // The light client answers the whole code, its broadcast group included, as well as the read profile.
     expect(entry(service, HELIOS_ID)).toMatchObject({ type: 'network-node', key: 'ETH_NET_0_1_READONLY', provides: ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1'] })
     expect(heard).toBe(1)

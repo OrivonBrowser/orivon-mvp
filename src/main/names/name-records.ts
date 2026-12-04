@@ -8,6 +8,7 @@ import { NAMES_PRINCIPAL } from '../../broker/policy/principal.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { contenthashAddress, encodeContenthash } from '../../protocols/ens/contenthash-encode.js'
 import { ensNameFromHost } from '../../protocols/ens/name.js'
+import { failedSaying } from '../standards/failure-words.js'
 import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER, readContenthash, readManagement, type ChainRead } from '../../protocols/ens/manager.js'
 import { readSignedTransaction } from '../../wallet/eth/eth-signed.js'
 import type { ProvenRead, ProvenReadOptions } from '../standards/builtin-providers/eth-net.js'
@@ -151,7 +152,7 @@ async function change (deps: NameRecordsDeps, call: SetRecordCall, flow: Flow, r
     flow.outcome = 'unjudged'
     const reason = UNJUDGED_REASONS.get(managed.words)
     if (reason !== undefined) deps.stats.refused(reason)
-    throw fail('unavailable', managed.words)
+    throw failedSaying(managed.words)
   }
   deps.stats.judged({ registry: managed.registry, own: managed.entry === name, setter: managed.setter, mirrored: managed.mirrored, ...(managed.otherRecords === undefined ? {} : { otherRecords: managed.otherRecords }) })
 

@@ -1,5 +1,5 @@
-// What a page is told when the node that keeps and announces its folders cannot do what it asked, in a closed set of words. The router gives every
-// `unavailable` one wording so that a page never reads which provider failed or why; these are the few it passes on (`../../main/standards/page-words.ts`),
+// What a page is told when the node that keeps and announces its folders cannot do what it asked, in a closed set of sentences. The router gives every
+// `unavailable` one wording so that a page never reads which provider failed or why; these are the few the node's own provider says (`../../main/standards/failure-words.ts`),
 // because a site can act on them: show the person the setting to turn on, or offer the bytes instead of a content id. The host gives four of them as the
 // `reason` of the failure it answers and the shell passes a reason on only when it is exactly one of these, or begins with `NODE_DOWN_WORDS`, whose tail is
 // the node's own detail and stays in the host's reply; the announcer says the other two of its own switches. Nothing here names a content id, a key, a
@@ -40,7 +40,7 @@ export const lacksWords = (feature: NodeFeature): string => `this IPFS node cann
 
 const PAGE_WORDS: ReadonlySet<string> = new Set([NO_NODE_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS])
 
-/** Every word a page may be told of the node, for the router's closed set. */
+/** Every sentence the browser's own provider of the node says to a page. */
 export const KEEP_PAGE_WORDS: readonly string[] = [NO_WAY_WORDS, PAUSED_WORDS, NO_NODE_WORDS, NODE_DOWN_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS]
 
 /** The words a page may be told for a host's reason: the reason itself when it is one of the set, `NODE_DOWN_WORDS` for one that begins with it, else none. */

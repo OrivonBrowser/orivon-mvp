@@ -131,6 +131,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
       if (origin !== undefined) standards.served.note(origin, code, group, name)
     }
   }
+  // A chain that serves an AI agent or a protocol integration follows no offchain lookup, whichever node reads for it.
+  standards.followNoOffchain((party) => env.isAgent?.(party) === true || env.isProtocol?.(party) === true)
   // The check before a publish is built here, beside the providers that keep content, and the announcer that calls it after it.
   installPublishGate(verifier, retirementsOf, answeredByMode)
   const hold = publishing === undefined ? undefined : installPublishingHold({ ...publishing, folder: profileFolder, privateSession: ctx.privateSession, relaySet: publishRelaySet, ...(publishPort !== undefined && { portOpens: publishPort.opens }) })

@@ -22,7 +22,7 @@ that calls it; the resolving half of the module is the verifier host's.
    there), the resolver resolution reads for the name, the contenthash it holds, and whether the resolver accepts the change from the account
    (the call, in the form that resolver takes, is run without being sent, which tells an approved manager from a stranger on every resolver).
    `not-manager` and `no-resolver` are answers, with nothing signed. A name or resolver that cannot be judged is `unavailable`, in one of five
-   fixed sentences (`../../protocols/ens/manager-words.ts`), which the router passes on to the page (`../standards/page-words.ts`).
+   fixed sentences (`../../protocols/ens/manager-words.ts`), which the router passes on to the page (`../standards/failure-words.ts`).
 4. The addresses this browser published for the caller (`Announcer.addresses`: an IPNS key it made, a folder it announced; and the manifests of the Swarm feeds it made, `FeedKeys.manifests`) are listed, so the
    sheet can say whether the new value is one of them.
 5. The wallet is asked to sign the transaction (`signTransaction` of `ETH_0_1`, as the names caller, on the site's behalf, in the site's tab).

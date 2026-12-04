@@ -128,7 +128,7 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       check('the extension is added', await waitFor(async () => carried(userData).length === 1, 120_000))
       const [first] = carried(userData)
       check(`the registry names the site, the declaration and the file (${JSON.stringify(first?.source)})`, carried(userData).length === 1 && first?.source.kind === 'site' && first.source.origin === ORIGIN && first.source.declarationId === 'blocker' && first.source.hash === sha256Of(V1))
-      check(`it follows the site, and the publisher the person accepted is recorded (${JSON.stringify(first?.updater)})`, first?.updater.kind === 'site' && first.updater.lastResult === 'installed' && first.updater.publisher?.kind === 'ens')
+      check(`it follows the site, and the publisher the person accepted is recorded (${JSON.stringify(first?.updater)})`, first?.updater.kind === 'site' && first.updater.lastResult === 'installed' && first.updater.publisher?.kind === 'owner')
       check(`and it runs (${JSON.stringify(await loadedExtensions(app!))})`, await waitFor(async () => (await loadedExtensions(app!)).includes(`${NAME}@1.0.0`)))
       const reopened = await openSiteInfo(app, chrome)
       if (await reopened.locator('#uses-summary').count() > 0) await reopened.click('#uses-summary')
@@ -203,7 +203,7 @@ it('[app:integration-extension-pinned-by-hash] [app:integration-extension-follow
       const held = await last(app, 'updated', 1)
       const stayed = carried(userData)[0]
       check(`nothing is asked and nothing moves (${JSON.stringify(held)})`, held.outcome === 'none' && await questionGone(app) && stayed?.version === '1.3.0' && stayed.source.kind === 'site' && stayed.source.hash === sha256Of(V4))
-      check(`the record says why (${JSON.stringify(stayed?.updater)})`, stayed?.updater.kind === 'site' && (stayed.updater.lastResult ?? '').includes('new publisher') && stayed.updater.publisher?.kind === 'ens')
+      check(`the record says why (${JSON.stringify(stayed?.updater)})`, stayed?.updater.kind === 'site' && (stayed.updater.lastResult ?? '').includes('new publisher') && stayed.updater.publisher?.kind === 'owner')
       check('and the version it runs is the one the person accepted', (await loadedExtensions(app)).includes(`${NAME}@1.3.0`))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     } finally {

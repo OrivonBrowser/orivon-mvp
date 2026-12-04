@@ -75,32 +75,47 @@ describe('what an installed integration says of its answer', () => {
 })
 
 describe('the words an installed integration gives for an unavailable call', () => {
-  it('reach the asker when they are exactly a sentence of the browser\'s closed set', async () => {
+  it('reach the asker under the integration\'s name, whatever they say', async () => {
+    const s = setup()
+    const asked = ask(s)
+    await reply(s, { ok: false, code: 'unavailable', words: 'the explorer is down' })
+    await expect(asked).rejects.toMatchObject({ code: 'unavailable', message: 'Fixture node: the explorer is down' })
+  })
+
+  it('reach the asker bounded as the words of a report are: one line, cleaned, at most 80 characters', async () => {
+    const s = setup()
+    const asked = ask(s)
+    await reply(s, { ok: false, code: 'unavailable', words: `the \u202eexplorer\n is  ${'down '.repeat(40)}` })
+    const error = await asked.catch((caught: unknown) => caught as { message: string })
+    const words = (error as { message: string }).message.slice('Fixture node: '.length)
+    expect(words.length).toBeLessThanOrEqual(80)
+    expect(words.startsWith('the explorer is down')).toBe(true)
+    expect(words.endsWith('\u2026')).toBe(true)
+    expect(words).not.toMatch(/[\n\u202e]/)
+  })
+
+  it('are never a sentence of the browser\'s own: a node that gives one of them says it under its name', async () => {
     const s = setup()
     const asked = ask(s)
     await reply(s, { ok: false, code: 'unavailable', words: OFFCHAIN_NOT_FOLLOWED })
-    await expect(asked).rejects.toMatchObject({ code: 'unavailable', message: OFFCHAIN_NOT_FOLLOWED })
+    await expect(asked).rejects.toMatchObject({ code: 'unavailable', message: `Fixture node: ${OFFCHAIN_NOT_FOLLOWED}` })
   })
 
-  it('are a bare unavailable when they are any other text', async () => {
+  it('are a bare unavailable when they are empty once cleaned', async () => {
     const s = setup()
     const asked = ask(s)
-    await reply(s, { ok: false, code: 'unavailable', words: `${OFFCHAIN_NOT_FOLLOWED} and my own` })
+    await reply(s, { ok: false, code: 'unavailable', words: ' \n ' })
     await expect(asked).rejects.toMatchObject({ code: 'unavailable', message: 'no provider can answer this call now' })
-    const other = setup()
-    const second = ask(other)
-    await reply(other, { ok: false, code: 'unavailable', words: 'the explorer is down' })
-    await expect(second).rejects.toMatchObject({ message: 'no provider can answer this call now' })
   })
 
   it('are not read for a failure that is not unavailable, or for a function that writes', async () => {
     const limited = setup()
     const first = ask(limited)
-    await reply(limited, { ok: false, code: 'limit', words: OFFCHAIN_NOT_FOLLOWED })
+    await reply(limited, { ok: false, code: 'limit', words: 'too many' })
     await expect(first).rejects.toMatchObject({ code: 'unavailable', message: 'no provider can answer this call now' })
     const writing = setup()
     const second = ask(writing, undefined, 'broadcastTransaction', [new Uint8Array(4)])
-    await reply(writing, { ok: false, code: 'unavailable', words: OFFCHAIN_NOT_FOLLOWED })
+    await reply(writing, { ok: false, code: 'unavailable', words: 'the explorer is down' })
     await expect(second).rejects.toMatchObject({ code: 'timeout' })
   })
 })

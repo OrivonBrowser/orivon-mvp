@@ -4,7 +4,6 @@
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
-import { NOT_YET_WORDS } from '../../src/main/standards/page-words.js'
 import { closeElectron } from '../support/launch-electron.mjs'
 import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -14,8 +13,12 @@ import { ethNodePageSiteFiles, HISTORY_HASH, NODE_ADDRESSES } from '../apps/inte
 import type { Routed } from '../../src/main/dev/dev-integration-calls.js'
 import { ETH, seam } from './channel-support.js'
 
-/** The sentence of the browser's the nodes fail a reading with, when asked to say one. */
-export const SENTENCE = NOT_YET_WORDS
+/** The words the nodes fail a reading with, when asked to say the site's `sentence`. */
+export const SENTENCE = 'the explorer has not seen that block yet'
+/** The words the nodes fail a reading with, when asked to say the other text of the page. */
+export const OTHER_WORDS = 'the key of this node is under the mat'
+/** The name the test site's node integration declares, which the asker reads before the words. */
+export const NODE_NAME = 'Chain node'
 /** The block the proving node answers at. */
 export const PROVEN_BLOCK = 19_000_000
 export { ETH, HISTORY_HASH, NODE_ADDRESSES }

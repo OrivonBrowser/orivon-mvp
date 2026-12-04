@@ -177,9 +177,17 @@ describe('the publisher and the stop a record carries', () => {
   it('keeps the publisher the person accepted and the stop that waits for them, and reads both back', () => {
     const userData = profile()
     const store = new GrantStore(userData, { writable: true, log: quiet })
-    const grant = grantFor(monero, undefined, { publisher: { kind: 'ens', owner, key: 'k1' }, stopped: { reason: 'new-publisher', at: 5, seen: { kind: 'ens', owner: `0x${'b'.repeat(40)}` } } })
+    const grant = grantFor(monero, undefined, { publisher: { kind: 'owner', owner, key: 'k1' }, stopped: { reason: 'new-publisher', at: 5, seen: { kind: 'owner', owner: `0x${'b'.repeat(40)}` } } })
     store.put(grant)
     expect(new GrantStore(userData, { writable: true, log: quiet }).get(grant.principal)).toEqual(grant)
+  })
+
+  it('reads a publisher and a stop stored when an account\'s publisher was kind `ens` as kind `owner`', () => {
+    const grant = grantFor(monero, undefined, { publisher: { kind: 'owner', owner, key: 'k1' }, stopped: { reason: 'new-publisher', at: 5, seen: { kind: 'owner', owner: `0x${'b'.repeat(40)}` } } })
+    const stored = JSON.parse(JSON.stringify(grant)) as { publisher: { kind: string }, stopped: { seen: { kind: string } } }
+    stored.publisher.kind = 'ens'
+    stored.stopped.seen.kind = 'ens'
+    expect(grantOf(stored)).toEqual(grant)
   })
 
   it('names the principals that wait, the same set until a record changes, and none for a record with no stop', () => {
@@ -220,11 +228,11 @@ describe('the publisher and the stop a record carries', () => {
 
   it('drops a record whose publisher or stop is not what this build writes', () => {
     const base = stored(grantFor(monero))
-    expect(grantOf({ ...base, publisher: { kind: 'ens', owner: 'not an address' } })).toBeNull()
+    expect(grantOf({ ...base, publisher: { kind: 'owner', owner: 'a'.repeat(91) } })).toBeNull()
     expect(grantOf({ ...base, publisher: 'someone' })).toBeNull()
     expect(grantOf({ ...base, stopped: { reason: 'tired', at: 1 } })).toBeNull()
     expect(grantOf({ ...base, stopped: { reason: 'new-publisher' } })).toBeNull()
-    expect(grantOf({ ...base, stopped: { reason: 'new-publisher', at: 1, seen: { kind: 'ens', owner: 'x' } } })).toBeNull()
+    expect(grantOf({ ...base, stopped: { reason: 'new-publisher', at: 1, seen: { kind: 'owner', owner: '' } } })).toBeNull()
   })
 
   it('keeps the manifest version the declaration was read from, and reads a record without one, or with one it cannot print, as one with no version', () => {

@@ -1,24 +1,42 @@
 // Reads who publishes the site that offers an integration, as far as this build can tell, for the baseline an add records and the
-// comparison every later check makes (`../../integrations/publisher.ts`). A `.eth` name is read through the verifier at the newest
-// block the light client has verified; an address that is its own content (an `ipfs`, `bzz` or IPNS-key origin) cannot change hands; a
-// DNS name served under `ipns` is read for the IPNS key its DNSLink names, which DNS does not prove; every other address is not observable. A read of a `.eth` name that is not
-// proven says so and is never taken for an answer.
+// comparison every later check makes (`../../integrations/publisher.ts`). A name whose namespace has a resolver that answers who controls a name
+// (`NAMES_OWNER_0_1`) is read through the person's name resolvers: the account that controls it and, when the name's default record is an IPNS key, that key,
+// and both answers must be proven, else the read says so and is never taken for an answer. An address that is its own content (an `ipfs`, `bzz` or IPNS-key origin)
+// cannot change hands; a DNS name served under `ipns` is read for the IPNS key its DNSLink names, which DNS does not prove; every other address is not observable.
 import type { Publisher, PublisherRead } from '../../integrations/publisher.js'
+import { canonicalOwner, isPublisher, MAX_OWNER } from '../../integrations/publisher.js'
 import { parseContentPath } from '../../protocols/ipfs/names.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MAX_IPNS_KEY } from '../../protocols/verifier-host/name-owner-protocol.js'
 import type { HostReplies } from '../../protocols/verifier-host/protocol.js'
 
-/** How long a read of the verifier may take. */
+/** How long a read may take. */
 export const PUBLISHER_READ_MS = 20_000
 
+/** Who answered and whether its answer was proven, as a name resolver says it. */
+export interface NameProvenance {
+  readonly by: string
+  readonly proven: boolean
+  readonly block?: number
+}
+
+/** The two reads of a name a publisher is made of, asked of the first resolver of the name's namespace, on the route `origin` travels. Each says what the resolver said of its own answer. */
+export interface PublisherNames {
+  /** Whether a resolver the person has on answers `NAMES_OWNER_0_1` for the names of `namespace` (`.eth`): a name of any other namespace has no publisher to read. */
+  readonly answersOwner: (namespace: string) => boolean
+  /** `NAMES_OWNER_0_1.owner`: the account that controls `name`, or null when it has none. */
+  readonly owner: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<{ readonly owner: string | null, readonly provenance: NameProvenance }>
+  /** `NAMES_0_1.resolve`: the default record of `name` (the contenthash, with its protocol), or null when it has none. */
+  readonly records: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<{ readonly ownerDefault: { readonly type: string, readonly value: string } | null, readonly provenance: NameProvenance }>
+}
+
 export interface PublisherReaderDeps {
-  /** One owner read through the verifier, on the route `origin` travels. */
-  readonly nameOwner: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-owner']>
+  /** The reads of a name through the person's name resolvers. */
+  readonly names: PublisherNames
   /** The DNSLink values of a domain, on the route `origin` travels. Absent, a DNS name is not observable. */
   readonly dnslinkValues?: (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['dnslink-values']>
   readonly deadlineMs?: number
-  /** Where a line about a read goes: the log, a report's neighbour. Fixed words only, never a name, an account or a key. */
+  /** Where a line about a read of a name goes: the log, which a report carries. It names the resolvers that answered and whether each proved its answer, never the site, an account or a key. */
   readonly note?: (line: string) => void
 }
 
@@ -29,15 +47,18 @@ const FIXED = new Set(['ipfs:', 'bzz:'])
 
 const read = (publisher: Publisher, block?: number): PublisherRead => ({ ok: true, publisher, ...(block === undefined ? {} : { block }) })
 
-/** Whether the origin is a `.eth` name: what the owner read can say anything about. */
-function ethNameOf (origin: string): string | undefined {
+/** The host of an `https` or `http` origin, which is a name when its namespace has a resolver; undefined for any other origin. */
+function hostOf (origin: string): string | undefined {
   try {
     const url = new URL(origin)
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.endsWith('.eth') ? url.hostname : undefined
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.hostname : undefined
   } catch {
     return undefined
   }
 }
+
+/** The namespace of a name: its last label with the dot before it (`.eth` for `vitalik.eth`). */
+const namespaceOf = (name: string): string => name.slice(name.lastIndexOf('.'))
 
 /** Where an origin served under a protocol's address leads, or undefined for any other origin. */
 function servedOf (origin: string): { readonly namespace: string, readonly name: string } | undefined {
@@ -63,12 +84,15 @@ function ipnsKeyOf (values: readonly string[]): string | undefined {
   return undefined
 }
 
-/** Which registry named the owner of a `.eth` name and how far up the name its entry was, in words a report can carry: none of the name, the account or the key. */
-function ownerNote (name: string, answer: { readonly registry: 'v1' | 'v2', readonly entry: string }): string {
-  const up = name.split('.').length - answer.entry.split('.').length
-  const where = up <= 0 ? 'the name itself' : `an ancestor ${String(up)} ${up === 1 ? 'label' : 'labels'} up`
-  return `[integrations] publisher of a .eth name: read from ENS${answer.registry}, the entry of ${where}`
+/** The IPNS key a name's default record names (`ipns://<key>`); undefined when the record names none, or names a DNS name. */
+function defaultKeyOf (ownerDefault: { readonly type: string, readonly value: string } | null): string | undefined {
+  if (ownerDefault === null || ownerDefault.type !== 'ipns' || !ownerDefault.value.startsWith('ipns://')) return undefined
+  const target = parseContentPath(`/ipns/${ownerDefault.value.slice('ipns://'.length)}`)
+  return target?.kind === 'ipns-key' && target.key.length <= MAX_IPNS_KEY ? target.key : undefined
 }
+
+/** What one resolver said of an answer, in words a report can carry. `by` is the resolver's own word for itself: it keeps no control character and no more than the standard allows. */
+const saidBy = (what: string, provenance: NameProvenance): string => `${what} answered by ${provenance.by.replace(/\p{C}/gu, ' ').slice(0, 80)} (${provenance.proven ? 'proven' : 'not proven'})`
 
 export function createPublisherReader (deps: PublisherReaderDeps): PublisherReader {
   const note = deps.note ?? ((line: string) => { console.info(line) })
@@ -85,6 +109,34 @@ export function createPublisherReader (deps: PublisherReaderDeps): PublisherRead
     }
   }
 
+  /** The account that controls `name` and the key its default record names, each as its resolver proved it. A read that was not proven, or that failed, is no answer. One line says which resolvers answered and how it ended. */
+  async function ownedBy (origin: string, name: string, signal: AbortSignal | undefined): Promise<PublisherRead> {
+    const until = Date.now() + (deps.deadlineMs ?? PUBLISHER_READ_MS)
+    const left = (): number => Math.max(1, until - Date.now())
+    const heard: string[] = []
+    const ended = (result: PublisherRead, why?: string): PublisherRead => {
+      note(`[integrations] publisher read of a name: ${heard.length === 0 ? 'no resolver answered' : heard.join(', ')}${why === undefined ? '' : `; no publisher taken, ${why}`}`)
+      return result
+    }
+    try {
+      const owner = await deps.names.owner(origin, name, left(), signal)
+      heard.push(saidBy('owner', owner.provenance))
+      if (!owner.provenance.proven) return ended({ ok: false, reason: `the owner of ${name} was not proven by ${owner.provenance.by}` }, 'the owner was not proven')
+      if (owner.owner === null) return ended({ ok: false, reason: `${name} has no owner` }, 'the name has no owner')
+      const records = await deps.names.records(origin, name, left(), signal)
+      heard.push(saidBy('records', records.provenance))
+      if (!records.provenance.proven) return ended({ ok: false, reason: `the records of ${name} were not proven by ${records.provenance.by}` }, 'the records were not proven')
+      const key = defaultKeyOf(records.ownerDefault)
+      // The router has already held the answer to the standard's shape (an owner of at most 90 characters); what is left is that the record this read makes is one the store takes back.
+      const publisher: unknown = { kind: 'owner', owner: canonicalOwner(owner.owner), ...(key === undefined ? {} : { key }) }
+      if (!isPublisher(publisher)) return ended({ ok: false, reason: `the owner of ${name} cannot be recorded: an account is 1 to ${String(MAX_OWNER)} characters` }, 'the owner cannot be recorded')
+      const blocks = [owner.provenance.block, records.provenance.block].filter((block): block is number => block !== undefined)
+      return ended(read(publisher, blocks.length === 0 ? undefined : Math.min(...blocks)))
+    } catch (error) {
+      return ended({ ok: false, reason: error instanceof Error ? error.message : String(error) }, 'a read failed')
+    }
+  }
+
   return async (origin, signal) => {
     try {
       new URL(origin)
@@ -97,16 +149,8 @@ export function createPublisherReader (deps: PublisherReaderDeps): PublisherRead
       const domain = dnsNameOf(served.name)
       return domain === undefined ? read({ kind: 'fixed' }) : await dnslinkPublisher(origin, domain, signal)
     }
-    const name = ethNameOf(origin)
-    if (name === undefined) return read({ kind: 'unobservable' })
-    try {
-      const reply = await deps.nameOwner(origin, name, deps.deadlineMs ?? PUBLISHER_READ_MS, signal)
-      if (!reply.ok) return { ok: false, reason: reply.reason }
-      if (!reply.provenance.proven) return { ok: false, reason: `the owner of ${name} was not proven by ${reply.provenance.by}` }
-      note(ownerNote(name, reply))
-      return read({ kind: 'ens', owner: reply.owner, ...(reply.ipnsKey === null ? {} : { key: reply.ipnsKey }) }, reply.provenance.block)
-    } catch (error) {
-      return { ok: false, reason: error instanceof Error ? error.message : String(error) }
-    }
+    const name = hostOf(origin)
+    if (name === undefined || !deps.names.answersOwner(namespaceOf(name))) return read({ kind: 'unobservable' })
+    return await ownedBy(origin, name, signal)
   }
 }

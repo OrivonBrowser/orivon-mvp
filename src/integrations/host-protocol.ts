@@ -80,7 +80,7 @@ export type FromIntegration =
   /** The function returned an async iterable: the integration holds it under `id` and gives its items to a `pull` one at a time. */
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly stream: true }
   /** `detail` is what the function threw, in words for a log (`failureDetailOf`): the one thing of a failure the browser keeps besides its code, and it keeps it only in the log, and there only for a folder loaded for testing. */
-  /** `words` is the text a function gave to `OrivonIntegrationHost.unavailable`: the browser passes it on only when it is one sentence of the closed set of `page-words.ts`, and only for `unavailable`. */
+  /** `words` is the text a function gave to `OrivonIntegrationHost.unavailable`: the browser cleans it as `conditionWordsOf` does and tells the asker under the integration's name, only for `unavailable`. */
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly detail?: string, readonly words?: string }
   /** The function threw the error `orivonIntegration.refusal` made: it declined the call on purpose. `code` is `invalid`; the asker reads `invalid` and the router's walk ends. */
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly code: 'invalid', readonly refused: true, readonly detail?: string }

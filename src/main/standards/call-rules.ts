@@ -1,6 +1,7 @@
 // The rules the router keeps for a function whose call or answer the shape language cannot judge: a coin type refused before any provider is asked, one provider
 // that answers, and an answer rewritten to its canonical text. One entry per `module.function`. Plain TypeScript; the router asks, nothing here asks a provider.
 import { isPayableCoinType, recipientText } from '../../protocols/resolution/coin-types.js'
+import { withoutCcipRead } from '../integration-host/channel-ccip.js'
 import { noteRefusedCall } from './answer-form-notes.js'
 
 /** Why these arguments are refused before any provider is asked, or null. */
@@ -26,7 +27,8 @@ const accountOfCoin: AnswerCheck = (args, value) => {
 }
 
 const RULES: ReadonlyMap<string, CallRules> = new Map([
-  ['NAMES_PAY_0_1.payTo', { gate: payableCoin, alone: true, check: accountOfCoin }]
+  ['NAMES_PAY_0_1.payTo', { gate: payableCoin, alone: true, check: accountOfCoin }],
+  ['NAMES_OWNER_0_1.owner', { alone: true }]
 ])
 
 const rulesOf = (moduleCode: string, fn: string): CallRules | undefined => RULES.get(`${moduleCode}.${fn}`)
@@ -45,6 +47,9 @@ const MODULES_WITH_AN_ALONE_FUNCTION: ReadonlySet<string> = new Set([...RULES].f
 
 /** Whether some function of the module is answered by one provider alone, so a row that cannot answer keeps its place in the order of the module's providers. */
 export const hasAloneFunction = (moduleCode: string): boolean => MODULES_WITH_AN_ALONE_FUNCTION.has(moduleCode)
+
+/** The arguments a provider is handed: for a call in a chain that follows no offchain lookup, those that tell a node to follow none (`ETH_NET_0_1.call`), whichever node answers; any other call as it was made. */
+export const handedArguments = (moduleCode: string, fn: string, args: readonly unknown[], followsNoOffchain: boolean): readonly unknown[] => followsNoOffchain ? withoutCcipRead(moduleCode, fn, args) : args
 
 /** The answer to `fn` as the router passes it on, or undefined when it breaks a rule of its function. */
 export function checkedAnswer (moduleCode: string, fn: string, args: readonly unknown[], value: unknown): { readonly value: unknown } | undefined {

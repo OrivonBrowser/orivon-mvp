@@ -15,6 +15,7 @@ import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import { createNostrCrypto, finishNostrCipher, nostrKeyAnswer, prepareNostrCipher } from '../../wallet/nostr/nostr-crypto.js'
 import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
 import type { NameChangeContext } from '../../wallet/eth/decoders/ens-resolver.js'
+import { failedSaying } from '../standards/failure-words.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { finishing } from './answer-finish.js'
 import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID } from './builtins.js'
@@ -66,11 +67,11 @@ const WHERE = 'this computer'
 const PROVIDER_FIELDS = (id: string, name: string, code: StandardCode): Pick<CodeProvider, 'id' | 'name' | 'where' | 'codes'> => ({ id, name, where: WHERE, codes: [code] })
 
 /**
- * What a refusal of a Crypto is to the page: its own arguments, or a source that cannot answer now. A hash type the wallet never signs is the second, in the words of
- * `page-words.ts` that the router passes on, since another provider of the code may sign it.
+ * What a refusal of a Crypto is to the page: its own arguments, or a source that cannot answer now. A hash type the wallet never signs is the second, in the words the router
+ * passes on (`../standards/failure-words.ts`), since another provider of the code may sign it.
  */
 function refused (reason: CryptoRefusal): never {
-  if (reason === 'sighash') throw fail('unavailable', HASH_TYPE_REFUSAL_WORDS)
+  if (reason === 'sighash') throw failedSaying(HASH_TYPE_REFUSAL_WORDS)
   if (reason === 'bad-arguments' || reason === 'unsupported-operation') throw fail('invalid', 'the request was refused')
   throw fail('unavailable', 'no provider can answer this call now')
 }
