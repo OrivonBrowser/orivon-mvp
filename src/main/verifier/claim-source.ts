@@ -10,8 +10,8 @@ export interface ClaimSource {
   readonly entries: () => readonly IntegrationEntry[]
   readonly revocationOf: RevocationOf
   /**
-   * What a row's host was started to reach, as one word that is `none` while it reaches nothing (`egressReachKey`). A scheme's claim names it, so a host that
-   * moves its reach is a new claim and the verifier mounts the scheme's names anew. Absent: no row reaches anything.
+   * Whether a row's host is given the browser's sockets, as one word that is `none` while its declaration declares no socket kind (`netWord`). A scheme's claim names it, so a host that
+   * gains or loses them is a new claim and the verifier mounts the scheme's names anew. Absent: no row has any.
    */
   readonly reachOf?: (entry: IntegrationEntry) => string
   readonly onChange: (listener: () => void) => () => void

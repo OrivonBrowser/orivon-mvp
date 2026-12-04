@@ -51,17 +51,13 @@ export interface HostSpec {
   readonly allowedInPrivate: boolean
   /** Whether it keeps running with no tab of its site open: it counts in the background pool and is never put to sleep for room. */
   readonly background: boolean
-  /** Whether the declaration is of a type that reaches the network and holds that reach: only its host is given `orivonIntegration.net`. */
+  /** Whether its declaration declares a socket kind: only its host is given `orivonIntegration.net`, and each socket is still the broker's to allow by what the person granted. A change of it ends the host, which starts again with what the declaration now says. */
   readonly egress: boolean
-  /** The key of the reach `egress` was read from (`egressReachKey`), so that a later change of it ends this host. Absent: `egress` alone says it. */
-  readonly reach?: string
-  /** The servers of its declared `net` list that it holds, which its page reads as `orivonIntegration.net.servers`; absent when it lists none. Read with `egress`: a change of the servers held changes `reach`, which ends the host, so the list a live host was started with is the one it holds. */
-  readonly servers?: readonly string[]
   /** What its page may provide: each code its declaration provides, with the functions the module defines for the groups a page answers. */
   readonly provides?: Readonly<Record<string, readonly string[]>>
   /** Whether its row is an AI agent's: only its host is given `orivonIntegration.agent`, and the browser asks the person before its calls that write or spend (src/main/agent-floor/). */
   readonly agent?: true
-  /** Whether it is a tunnel that holds that reach: only its host is given `orivonIntegration.provideTunnel`, and the browser opens streams in it. */
+  /** Whether it is a tunnel whose host is given `net`: only its host is given `orivonIntegration.provideTunnel`, and the browser opens streams in it. */
   readonly tunnel: boolean
   /** The declared entry document, as an address; for a component, the host's own document. */
   readonly entryUrl: string

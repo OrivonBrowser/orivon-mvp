@@ -1,11 +1,17 @@
 // What each kind of integration can reach, and what a call of each official function lets a logic integration send out.
 // The reasons are in README.md's Design notes.
 import type { Integration, IntegrationType } from '../../contracts/index.js'
-import { declaredNet } from '../../standards/net-need.js'
+import { declaresSocketKind } from './declared-sockets.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import { OFFICIAL_MODULE_SHA256 } from '../../standards/official/index.js'
 
-/** `logic` reaches no network of its own, `egress` is the network, `open` is data or pages that act as a site does. */
+/**
+ * `logic` reaches no network of its own, `egress` is the network, `open` is data or pages that act as a site does.
+ * The class gates no socket: what a socket may reach is the declaration's `capabilities` and what the person granted, for every type alike. It says
+ * which codes a type may use (`reach-checks.ts`: a network type is refused the codes that reach keys, a type that holds keys is refused the codes that
+ * carry data out), which declarations may sit beside an Account's panel (`account-panel.ts`), and how a call served by the integration is checked
+ * (`standards/hosted-providers.ts`).
+ */
 export type ReachClass = 'logic' | 'egress' | 'open'
 
 export const REACH_CLASS_BY_TYPE: Readonly<Record<IntegrationType, ReachClass>> = {
@@ -30,11 +36,11 @@ export const REACH_CLASS_BY_TYPE: Readonly<Record<IntegrationType, ReachClass>> 
 }
 
 /**
- * Whether an integration may open a connection of its own: its type reaches the network or acts as a site does (`REACH_CLASS_BY_TYPE`), or its declaration lists servers.
- * A `logic` type that lists none reaches a network only through the codes it uses, so whatever it sends out, a provider of those codes sends.
+ * Whether an integration may open a connection of its own: its declaration declares a socket kind, or its type acts as a site does (`open`).
+ * One that does neither reaches a network only through the codes it uses, so whatever it sends out, a provider of those codes sends.
  */
 export function opensConnection (row: { readonly type: IntegrationType, readonly declaration?: Integration }): boolean {
-  return REACH_CLASS_BY_TYPE[row.type] !== 'logic' || (row.declaration !== undefined && declaredNet(row.declaration) !== undefined)
+  return REACH_CLASS_BY_TYPE[row.type] === 'open' || (row.declaration !== undefined && declaresSocketKind(row.declaration))
 }
 
 /** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */

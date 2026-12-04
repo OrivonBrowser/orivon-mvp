@@ -6,6 +6,9 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { ORIGIN, builtIn, installed, nodeDeclaration, profile, resolverDeclaration } from '../../integrations/tests/support.js'
+
+/** A node that declares a socket kind, so it opens connections of its own and its answers are checked against the website's tunnel. */
+const withNet = (declaration: Integration): Integration => ({ ...declaration, capabilities: { net: { https: { connect: ['node.example:443'] } } } })
 import type { AcquireResult } from '../../integration-host/host-pool.js'
 import type { HostProcessAdapter } from '../../integration-host/host-process.js'
 import type { SubsystemContext } from '../../registry.js'
@@ -54,7 +57,7 @@ interface Routes {
 function setup (options: { ownerOfPort?: Principal | undefined, routes?: Routes } = {}) {
   const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
   service.seedBuiltIns([builtIn('helios', 'network-node', READ, { provides: [READ] })])
-  service.install(installed(nodeDeclaration('mine', [READ]), READ))
+  service.install(installed(withNet(nodeDeclaration('mine', [READ])), READ))
   const standards = createStandardsService({ now: Date.now })
   const doc = document()
   const observers: Array<(principal: Principal, adapter: HostProcessAdapter) => unknown> = []
@@ -478,7 +481,7 @@ describe('a document that leaves a whole group out of a code it provides', () =>
   /** A node declared for both groups of the code, its host ready, and its page said what it lacks. */
   function readyNode (lacking: readonly string[]) {
     const made = setup({ ownerOfPort: WIDE })
-    expect(made.service.install(installed(nodeDeclaration('wide', [ETH]), ETH)).ok).toBe(true)
+    expect(made.service.install(installed(withNet(nodeDeclaration('wide', [ETH])), ETH)).ok).toBe(true)
     const provider = made.hosted.providerFor(made.row('wide') ?? (() => { throw new Error('no row') })())
     if (provider === undefined) throw new Error('no provider')
     made.standards.providers.add(provider)

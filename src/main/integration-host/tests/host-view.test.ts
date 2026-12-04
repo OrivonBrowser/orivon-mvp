@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
-import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_NET_SERVERS_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL } from '../../channels.js'
+import { INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL } from '../../channels.js'
 import { createBusy } from '../../web3site-data/site-busy.js'
 import { isIntegrationHost, markIntegrationHost, openedHostOf, openHostView } from '../host-view.js'
 
@@ -90,31 +90,6 @@ describe('the view of a sealed host', () => {
     contents.ipcHandlers.get(INTEGRATION_HOST_READY_CHANNEL)?.({ senderFrame: contents.frame })
     await opening
     expect(settled).toBe(true)
-  })
-
-  describe('the servers it holds', () => {
-    const SERVERS = ['rpc.example:9545', 'index.example:443']
-    async function launchedWith (extra: Record<string, unknown>): Promise<string[]> {
-      electron.loadUrl.mockImplementation(async (url: string, contents: FakeContents) => {
-        contents.url = url
-        contents.ipcHandlers.get(INTEGRATION_HOST_READY_CHANNEL)?.({ senderFrame: contents.frame })
-      })
-      await openHostView({ ...spec, preload: '/p.js', ...extra })
-      return lastContents().options.webPreferences['additionalArguments'] as string[]
-    }
-    const component = { glue: `${ORIGIN}/c.p2/c.js`, base: `${ORIGIN}/c.p2/`, egress: true, background: false, codes: {} }
-
-    it('go to the preload of a page that reaches the network, as JSON beside the network argument', async () => {
-      const launched = await launchedWith({ egress: true, servers: SERVERS })
-      expect(launched).toContain(INTEGRATION_HOST_NET_ARGUMENT)
-      expect(launched).toContain(`${INTEGRATION_HOST_NET_SERVERS_ARGUMENT}${JSON.stringify(SERVERS)}`)
-    })
-
-    it('are never named when the declaration lists none, when the host has no network, or for a component\'s document', async () => {
-      expect((await launchedWith({ egress: true })).some((argument) => argument.startsWith(INTEGRATION_HOST_NET_SERVERS_ARGUMENT))).toBe(false)
-      expect((await launchedWith({ servers: SERVERS })).some((argument) => argument.startsWith(INTEGRATION_HOST_NET_SERVERS_ARGUMENT))).toBe(false)
-      expect((await launchedWith({ egress: true, servers: SERVERS, component })).some((argument) => argument.startsWith(INTEGRATION_HOST_NET_SERVERS_ARGUMENT))).toBe(false)
-    })
   })
 
   it('takes a ready message that came before the load finished', async () => {

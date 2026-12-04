@@ -4,7 +4,7 @@
 import { WebContentsView } from 'electron'
 import type { MessagePortMain, Session, WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_NET_SERVERS_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT } from '../channels.js'
+import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT } from '../channels.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
 import { componentLaunchArgument } from './component-launch.js'
 import type { ComponentLaunch } from './component-launch.js'
@@ -21,13 +21,11 @@ export interface HostViewSpec extends HostSessionSpec {
    * is not open until that preload says so; absent only where a page is measured with no integration surface at all.
    */
   readonly preload?: string
-  /** The declaration reaches the network and holds that reach: its preload is told so, and stands `orivonIntegration.net` and the routed fetch; a component's document is given the sockets for its Worker only. */
+  /** The declaration declares a socket kind: its preload is told so, and stands `orivonIntegration.net` and the routed fetch; a component's document is given the sockets for its Worker only. */
   readonly egress?: boolean
-  /** The servers of the declaration's `net` list it holds: its preload is told them and stands them as `orivonIntegration.net.servers`. Read only with `egress`; a component's document is never given them. */
-  readonly servers?: readonly string[]
   /** What the page may provide: each declared code with the functions it must implement. Absent, the page may provide nothing. */
   readonly provides?: Readonly<Record<string, readonly string[]>>
-  /** The declaration is a tunnel with that reach: its preload is also told so, and stands `orivonIntegration.provideTunnel`. */
+  /** The declaration is a tunnel that declares a socket kind: its preload is also told so, and stands `orivonIntegration.provideTunnel`. */
   readonly tunnel?: boolean
   /** The row is an AI agent's: its preload is told so, and stands `orivonIntegration.agent`. A component's document never is. */
   readonly agent?: boolean
@@ -94,7 +92,7 @@ function watchReady (contents: WebContents): () => Promise<void> {
   }
 }
 
-/** What the preload of a host is told at launch: the entry, what the page may provide, and each thing the browser gave this host from its own record. A component's document is never told the servers, the tunnel or the agent. */
+/** What the preload of a host is told at launch: the entry, what the page may provide, and each thing the browser gave this host from its own record. A component's document is never told the tunnel or the agent. */
 function launchArguments (spec: HostViewSpec): string[] {
   const page = spec.component === undefined
   return [
@@ -102,7 +100,6 @@ function launchArguments (spec: HostViewSpec): string[] {
     `${INTEGRATION_HOST_PROVIDES_ARGUMENT}${JSON.stringify(spec.provides ?? {})}`,
     ...(spec.component === undefined ? [] : [componentLaunchArgument(spec.component)]),
     ...(spec.egress === true ? [INTEGRATION_HOST_NET_ARGUMENT] : []),
-    ...(spec.egress === true && page && spec.servers !== undefined ? [`${INTEGRATION_HOST_NET_SERVERS_ARGUMENT}${JSON.stringify(spec.servers)}`] : []),
     ...(spec.egress === true && page && spec.tunnel === true ? [INTEGRATION_HOST_TUNNEL_ARGUMENT] : []),
     ...(spec.agent === true && page ? [INTEGRATION_HOST_AGENT_ARGUMENT] : [])
   ]

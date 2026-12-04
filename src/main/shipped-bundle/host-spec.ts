@@ -9,7 +9,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { HostSource } from '../integration-host/host-handler.js'
 import type { HostSpec } from '../integration-host/host-pool.js'
-import { hostEgress } from '../integrations/egress-grant.js'
+import { hostHasNet } from '../integrations/declared-sockets.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { EmbeddedBundle } from './assemble.js'
 import { embeddedStorage } from './storage.js'
@@ -74,7 +74,7 @@ export function shippedHost<Input> (config: ShippedHostConfig<Input>): ShippedHo
         kind: 'installed',
         allowedInPrivate: allowedInPrivateWindows(row),
         background: false,
-        ...hostEgress(integrations, principal),
+        egress: hostHasNet(integrations, principal),
         provides: provides(declaration, input),
         tunnel: false,
         ...(agent === true ? { agent } : {}),

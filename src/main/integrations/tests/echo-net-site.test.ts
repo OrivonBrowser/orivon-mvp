@@ -11,20 +11,20 @@ import { checkComponent } from '../component-checks.js'
 import type { BundleFiles } from '../conformance-at-install.js'
 import { checkStandard } from '../conformance-at-install.js'
 import { buildInstallPlan, checkDeclaration } from '../install-plan.js'
-import { REACH_CLASS_BY_TYPE } from '../reach-tables.js'
+import { declaresSocketKind } from '../declared-sockets.js'
 import { manifestRead, planDeps, standardsWith } from './plan-support.js'
 
 const ECHO_FILES = join(import.meta.dirname, '..', '..', '..', '..', 'test', 'apps', 'integrations', 'echo-net-component', 'files')
 
 const ORIGIN = 'https://echo-net-component.eth'
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
-const nodeSite = echoNetSiteFiles()
-const nodes = echoNetIntegrations('node') as unknown as Integration[]
+const NET = { net: { tcp: { connect: ['93.184.216.34:443'] } } }
+const nodeSite = echoNetSiteFiles({ capabilities: NET })
+const nodes = echoNetIntegrations('node', NET) as unknown as Integration[]
 const [standard, first, second] = nodes as [Integration, Integration, Integration]
 const [logicStandard, logic] = echoNetIntegrations('logic') as unknown as [Integration, Integration]
 const bundle = (origin = ORIGIN): BundleFiles => ({ origin, read: async (path) => echoNetFiles()[path.replace(/^\//, '')] })
 const context = (origin: string): Parameters<typeof checkDeclaration>[1] => ({ origin, entries: [], standards: standardsWith([]), revocationFor: () => undefined, skipRunnableGate: true })
-const egressOf = (declaration: Integration): boolean => REACH_CLASS_BY_TYPE[declaration.type] === 'egress'
 
 describe('the echo network component\'s sites', () => {
   it('is a manifest this build reads, with a standard and two nodes that provide it from one component', () => {
@@ -59,20 +59,20 @@ describe('the echo network component\'s sites', () => {
     expect(Object.keys(result.module.functions).sort()).toEqual(['bind', 'datagram', 'echo', 'get', 'hold', 'probe', 'put', 'resolve'])
   })
 
-  it('passes the checks an install makes: the standard is the file it names, and the node is a reactor that may name sockets', async () => {
+  it('passes the checks an install makes: the standard is the file it names, and the node declares a socket kind and is a reactor that may name sockets', async () => {
     const checked = await checkStandard(standard as never, { files: bundle(), registry: standardsWith([]).view })
     expect(checked.ok).toBe(true)
-    expect(egressOf(first)).toBe(true)
-    expect(await checkComponent(first, bundle(), egressOf(first))).toBeUndefined()
-    expect(await checkComponent(second, bundle(), egressOf(second))).toBeUndefined()
+    expect(declaresSocketKind(first)).toBe(true)
+    expect(await checkComponent(first, bundle())).toBeUndefined()
+    expect(await checkComponent(second, bundle())).toBeUndefined()
   })
 
   it('refuses the same component declared as a logic integration, naming the socket it asks for', async () => {
-    expect(egressOf(logic)).toBe(false)
-    const refused = await checkComponent(logic, bundle(), egressOf(logic))
+    expect(declaresSocketKind(logic)).toBe(false)
+    const refused = await checkComponent(logic, bundle())
     expect(refused).toMatchObject({ code: 'glue-refused' })
     expect(refused?.words).toMatch(/wasi:sockets\/tcp/)
-    expect((await checkComponent(first, bundle(), false))?.code).toBe('glue-refused')
+    expect((await checkComponent({ ...first, capabilities: undefined } as Integration, bundle()))?.code).toBe('glue-refused')
   })
 
   it('has its standards accepted from their own .eth names and refused from any other', () => {

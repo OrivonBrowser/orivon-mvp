@@ -90,14 +90,24 @@ describe('opensConnection', () => {
     expect(opensConnection({ type: 'account', declaration: declared('account') })).toBe(false)
   })
 
-  it('is true for every type that is the network or acts as a site does, with or without a declaration', () => {
+  it('is true for every type that acts as a site does, with or without a declaration', () => {
     for (const [type, kind] of Object.entries(REACH_CLASS_BY_TYPE)) {
-      if (kind === 'logic') continue
+      if (kind !== 'open') continue
       expect(opensConnection({ type: type as keyof typeof REACH_CLASS_BY_TYPE }), type).toBe(true)
     }
   })
 
-  it('is true for a logic type whose declaration lists servers, never decided by the name of a type', () => {
-    expect(opensConnection({ type: 'library', declaration: declared('network-node', { net: [{ server: 'node.example:443', why: 'its node' }] }) })).toBe(true)
+  it('is decided by what the declaration declares for the types that are the network: a socket kind opens a connection, none does not', () => {
+    const net = { capabilities: { net: { https: { connect: ['node.example:443'] } } } }
+    for (const [type, kind] of Object.entries(REACH_CLASS_BY_TYPE)) {
+      if (kind !== 'egress') continue
+      expect(opensConnection({ type: type as keyof typeof REACH_CLASS_BY_TYPE }), type).toBe(false)
+      expect(opensConnection({ type: type as keyof typeof REACH_CLASS_BY_TYPE, declaration: declared(type, net) }), type).toBe(true)
+    }
+  })
+
+  it('is true for a logic type whose declaration declares a socket kind, never decided by the name of a type', () => {
+    expect(opensConnection({ type: 'library', declaration: declared('network-node', { capabilities: { net: { tcp: { connect: ['node.example:443'] } } } }) })).toBe(true)
+    expect(opensConnection({ type: 'library', declaration: declared('library', { capabilities: { fs: {} } }) })).toBe(false)
   })
 })

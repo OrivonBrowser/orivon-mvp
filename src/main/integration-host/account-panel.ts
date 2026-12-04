@@ -42,7 +42,8 @@ const transportsOf = (account: AccountIntegration): readonly string[] =>
 
 /**
  * Whether the declarations of an origin leave its Account a panel. Keys held here or on a device: none of the origin's declarations may
- * reach the network or use a code. Keys held elsewhere: none may use a code but the transport the Account names.
+ * reach the network or use a code. Keys held elsewhere: none may use a code but the transport the Account names. A declaration "reaches the network" here by
+ * its type's class (`REACH_CLASS_BY_TYPE`), not by what it declares today: an update of a sibling that adds a socket kind must not put a panel beside it.
  */
 export function originAllowsPanel (account: AccountIntegration, declarations: readonly Integration[]): boolean {
   const kept = account.descriptors.some((descriptor) => descriptor.key.held !== 'elsewhere')

@@ -15,7 +15,6 @@ import { checkItem } from './item-checks.js'
 import { checkLibrary } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
-import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
 import { gatewayClaimsOf, gatewayRefusalOf, installedGatewayClaims } from './gateway-claims.js'
 import { claimsOf, installedClaims } from './name-call-claims.js'
 import { accountTransportKind } from './run-refusals.js'
@@ -92,7 +91,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
   const gatewayClaims = [...installedGatewayClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
   const standardsFirst = [...items.filter((item) => item.declaration.type === 'standard'), ...items.filter((item) => item.declaration.type !== 'standard')]
   for (const item of standardsFirst) {
-    const refused = await checkComponent(item.declaration, conformance.files, REACH_CLASS_BY_TYPE[item.declaration.type] === 'egress') ?? await checkLibrary(item.declaration, conformance.files)
+    const refused = await checkComponent(item.declaration, conformance.files) ?? await checkLibrary(item.declaration, conformance.files)
     if (refused !== undefined) return { refusal: refused }
     const transport = transportOf(item.declaration)
     const defined = transport === undefined ? undefined : [...modules.values()].find((module) => module.code === transport)
