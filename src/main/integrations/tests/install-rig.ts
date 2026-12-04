@@ -9,6 +9,7 @@ import { CodeGrantLedger } from '../../../broker/grants/code-grant-ledger.js'
 import { createUseCapability } from '../../../broker/capabilities/use.js'
 import type { BrokerUseMethods } from '../../../broker/use-contracts.js'
 import type { Integration } from '../../../contracts/index.js'
+import type { PairedNames } from '../../../integrations/package-name.js'
 import { createLoader } from '../../../loader/index.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from '../../../loader/tests/test-helpers.js'
 import type { RouteSpec } from '../../../loader/tests/test-helpers.js'
@@ -114,7 +115,7 @@ export const refusingNodes: NodeHosting = {
 export const pressed = (response: number, chosen?: readonly string[]): QuestionResult =>
   ({ response, checkboxChecked: false, clicked: true, ...(chosen === undefined ? {} : { chosen }) })
 
-export function createRig (over: { site?: Partial<Site>, privateSession?: boolean, userData?: string, decoders?: InstallRunDeps['decoders'], libraries?: InstallRunDeps['libraries'], chain?: InstallRunDeps['chain'] } = {}): Rig {
+export function createRig (over: { site?: Partial<Site>, privateSession?: boolean, userData?: string, paired?: PairedNames, decoders?: InstallRunDeps['decoders'], libraries?: InstallRunDeps['libraries'], chain?: InstallRunDeps['chain'] } = {}): Rig {
   const userData = over.userData ?? profile()
   const routes: Record<string, RouteSpec> = {}
   const site: Site = { integrations: [], files: {}, version: '1.0.0', ...over.site }
@@ -130,7 +131,7 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
   const fetch = stubFetch(routes)
   const reader = createLoader({ fetch, storage: memoryStorage(), now: () => 5, resolve: PUBLIC_RESOLVER })
   const integrations = createIntegrationsService({ userData, privateSession: over.privateSession ?? false, log: () => {} })
-  const packageNames = createPackageNames({ userData, writable: over.privateSession !== true, log: () => {} })
+  const packageNames = createPackageNames({ userData, writable: over.privateSession !== true, ...(over.paired === undefined ? {} : { paired: over.paired }), log: () => {} })
   const bundles = createIntegrationBundles({ userData, fetch, resolve: PUBLIC_RESOLVER, now: () => 5, named: () => bundlesNamedBy(integrations.grants) })
   const registry = createLiveRegistry()
   const ledger = new CodeGrantLedger({ now: () => 1000 })

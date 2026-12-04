@@ -368,11 +368,12 @@ const TITLE_LENGTH = 200
 
 /**
  * The package the site makes of its integrations, or why it may not: its address gives no name, the file of names cannot be used, or another site holds
- * the name. The same site always passes for the name it holds, which is how its package is added to and updated.
+ * the name. The same site always passes for the name it holds, which is how its package is added to and updated. A manifest `id` under the browser's reserved prefix
+ * names the package only where the build's list pairs it with this origin; anywhere else the site is named by its address, as for any `id` it may not take.
  */
 function packageOf (deps: InstallPlanDeps, read: FirstManifestApp): { readonly ok: true, readonly package: PlanPackage } | { readonly ok: false, readonly refusal: Refusal } {
   const origin = read.canonicalOrigin
-  const name = packageNameOf(read.manifest.id, origin)
+  const name = packageNameOf(read.manifest.id, origin, deps.packageNames.paired)
   if (name === undefined) return { ok: false, refusal: noPackageName(origin) }
   if (!deps.packageNames.usable()) return { ok: false, refusal: packageNamesUnreadable() }
   const holder = holderOfName(deps.packageNames, liveOriginsOf(deps.integrations), name)

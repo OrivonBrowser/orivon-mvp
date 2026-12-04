@@ -2,7 +2,9 @@
 // panel opens, the row is the one a network add writes (the same rows, records and identity), and from then on it is an added copy. It is added with the
 // site unreachable too, follows its name to a new version, and is gone for good once removed, until the person adds it from the site again. The site is
 // the page-hosted name resolver of test/apps/integrations/fixturens-resolver/, listed through the test build's own variable (ORIVON_TEST_PREINSTALLED_SITES).
-// The last case lists the sites the build itself carries (`list`), whatever they are.
+// A package the build carries is listed as a packet (the variable's `packets`): it is in the registry when the first window is drawn, holds its `orivon.<name>`
+// package name for the origin its listing gives, is off in a private window as an added copy is, and stays removed across a restart until it is added again from its
+// site. The last case lists the sites the build itself carries (`list`), whatever they are.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-preinstalled-sites.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -17,9 +19,10 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { PREINSTALLED_SITES } from '../../src/main/preinstalled/sites.js'
 import { originOf } from '../../src/main/preinstalled/snapshot.js'
-import { listFixtureSite, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
+import { listFixtureSite, packageNameOf, recordedOutcome, recordedTries, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
 
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
@@ -27,6 +30,9 @@ const ROW = `${ORIGIN}#fixturens`
 const ALICE = `0x${'a1'.repeat(20)}`
 const FIRST = 'site.fixturens'
 const TITLE = 'preinstalled resolver page'
+/** The package the fixture packet is: its folder, and the name its manifest holds and the list pairs with its site. */
+const PACKET = 'fixturens'
+const PACKET_NAME = `orivon.${PACKET}`
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 6 + DEFAULT_ACTION_TIMEOUT_MS * 30 + APP_CLOSE_RACE_MS * 4 + 300_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -75,6 +81,12 @@ async function versions () {
   const v1 = await withDeclaredTree(fixturensResolverFiles({ names: { [FIRST]: records } }))
   const v2 = await withDeclaredTree(fixturensResolverFiles({ version: '2.0.0', namespaces: ['.fixturens', '.fixtureb'], names: { [FIRST]: records } }))
   return { v1, v2 }
+}
+
+/** The files of the fixture packet: the resolver site, whose manifest `id` is the package name the list pairs with its origin. */
+async function packetFiles (): Promise<Record<string, string>> {
+  const cid = await pageIdentifier()
+  return await withDeclaredTree(fixturensResolverFiles({ appId: PACKET_NAME, names: { [FIRST]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } })) as Record<string, string>
 }
 
 it('a listed site is added at a fresh profile\'s first start with no question, as the row a network add writes, and its resolver answers', async () => {
@@ -219,6 +231,77 @@ it('the sites the build lists are added at a first start, one row for every id e
     } finally {
       if (app !== undefined) await closeElectron(app)
       await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('a listed packet is in the registry when the first window is drawn, holds its package name under the browser\'s prefix, and is off in a private window', async () => {
+  await runPhase('preinstalled-packet-first-start', async (check) => {
+    const v1 = await packetFiles()
+    const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'ens', owner: ALICE }, PACKET)])
+    const rig = await startRig({ v1, page: page(TITLE) }, {})
+    let app: ElectronApplication | undefined
+    let privateApp: ElectronApplication | undefined
+    try {
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE }, env: listing.env })
+      await stubNativeDialogs(app)
+      const userData = profileOf(app)
+      // No wait here: a first window that opened before the packet was added would find neither the record nor the rows.
+      check('the packet is added and written down by the time the first window is there', recordedOutcome(userData, ORIGIN) === 'installed', String(recordedOutcome(userData, ORIGIN)))
+      check('its row is in the registry by then', siteRows(userData, ORIGIN).map((row) => row.id).join() === ROW, rowsOf(userData))
+      check('it holds the package name its manifest says and the list pairs with its site', packageNameOf(userData, ORIGIN) === PACKET_NAME, String(packageNameOf(userData, ORIGIN)))
+      check('no question was asked', await questionGone(app))
+      const chrome = findChrome(app)
+      const integrations = await openIntegrations(app, chrome, '/type/name-resolution')
+      check('Integrations lists it as the site\'s', (await rowNamed(integrations, 'Fixture names').locator('.row-origin').textContent())?.includes(SITE) === true)
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      privateApp = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE }, reuse: userData, args: ['--orivon-private'], env: listing.env })
+      const session = await privateApp.evaluate(({ app: electron }) => electron.getPath('userData'))
+      check('the private window runs in a folder of its own', session !== userData, session)
+      check('the packet\'s row is not in the private window: an added copy is off there until the person allows it', readInstalledEntries(session).every((entry) => entry.origin !== ORIGIN), JSON.stringify(readInstalledEntries(session).map((entry) => entry.id)))
+      check('the profile it was opened from still holds the row, tried once', siteRows(userData, ORIGIN).map((row) => row.id).join() === ROW && recordedTries(userData, ORIGIN) === 1, JSON.stringify([rowsOf(userData), recordedTries(userData, ORIGIN)]))
+    } finally {
+      if (privateApp !== undefined) await closeElectron(privateApp)
+      if (app !== undefined) await closeElectron(app)
+      await rig.close()
+      listing.dispose()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('a removed packet stays removed across a restart, and \'Add from a site...\' adds it again under its package name', async () => {
+  await runPhase('preinstalled-packet-lifecycle', async (check) => {
+    const v1 = await packetFiles()
+    const listing = writeListing([], [await listFixtureSite(SITE, ['fixturens'], v1, { kind: 'ens', owner: ALICE }, PACKET)])
+    const rig = await startRig({ v1, page: page(TITLE) }, {})
+    let app: ElectronApplication | undefined
+    try {
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE }, env: listing.env })
+      await stubNativeDialogs(app)
+      const userData = profileOf(app)
+      check('the packet is added at the first start under its package name', recordedOutcome(userData, ORIGIN) === 'installed' && packageNameOf(userData, ORIGIN) === PACKET_NAME, JSON.stringify([recordedOutcome(userData, ORIGIN), packageNameOf(userData, ORIGIN)]))
+      await call(app, 'remove', ROW)
+      const removed = await waitFor(async () => (await hookState(app!)).removals[0]?.ok === true, 90_000)
+      check('Remove removes it', removed && siteRows(userData, ORIGIN).length === 0, JSON.stringify([(await hookState(app)).removals, rowsOf(userData)]))
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE }, reuse: userData, env: listing.env })
+      await stubNativeDialogs(app)
+      await delay(ABSENCE_SETTLE_MS * 4)
+      check('after a restart it is still gone, and the record still says the packet was added', siteRows(userData, ORIGIN).length === 0 && recordedOutcome(userData, ORIGIN) === 'installed', JSON.stringify([rowsOf(userData), recordedOutcome(userData, ORIGIN)]))
+      check('no question was asked', await questionGone(app))
+
+      await call(app, 'install', `${ORIGIN}/`)
+      await answerQuestion(app, 'Add to browser')
+      check('\'Add from a site...\' adds it again', await waitFor(() => rowsOf(userData) === `${ROW} x1`, 90_000), JSON.stringify([(await hookState(app)).outcomes, rowsOf(userData)]))
+      check('under the same package name, which the list pairs with its site', packageNameOf(userData, ORIGIN) === PACKET_NAME, String(packageNameOf(userData, ORIGIN)))
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig.close()
+      listing.dispose()
     }
   })
 }, TEST_TIMEOUT_MS)

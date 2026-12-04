@@ -1,6 +1,6 @@
-// What the specs of the pre-installed sites share: a fixture site listed the way the build lists one, its files written to a folder as the build writes
-// them to the packet store, handed to a launch through the test build's own variable, and what the profile holds afterwards (the record of the sites
-// tried, and the rows and records an add wrote).
+// What the specs of the pre-installed sites share: a fixture site or packet listed the way the build lists one, its files written to a folder as the build
+// writes them to the packet store, handed to a launch through the test build's own variable, and what the profile holds afterwards (the record of the sites
+// tried, the names of the packages, and the rows and records an add wrote). A fixture packet's `folder` is its package name without the `orivon.` in front.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -15,10 +15,10 @@ const DDOC = '.well-known/orivon-ddoc.json'
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
 
 /** The site as the build would list it from `files` (path without a leading slash -> text), with the files it would write to the packet store. */
-export async function listFixtureSite (address: string, ids: readonly string[], files: Record<string, string>, publisher: Publisher): Promise<{ site: PreinstalledSite, files: ReadonlyMap<string, Uint8Array> }> {
+export async function listFixtureSite (address: string, ids: readonly string[], files: Record<string, string>, publisher: Publisher, folder = 'fixture'): Promise<{ site: PreinstalledSite, files: ReadonlyMap<string, Uint8Array> }> {
   const bytes = new Map(Object.entries(files).map(([path, text]) => [`/${path}`, encode(text)]))
   const tree = await bundleTree([...bytes].filter(([path]) => path !== `/${DDOC}`).map(([path, content]) => ({ path, content })))
-  const site: PreinstalledSite = { address, folder: 'fixture', ids, bundleHash: tree.root, publisher }
+  const site: PreinstalledSite = { address, folder, ids, bundleHash: tree.root, publisher }
   return { site, files: await checkSnapshot(site, bytes) }
 }
 
@@ -28,19 +28,35 @@ export interface Listing {
   readonly dispose: () => void
 }
 
-export function writeListing (sites: ReadonlyArray<Awaited<ReturnType<typeof listFixtureSite>>>): Listing {
+type Fixture = Awaited<ReturnType<typeof listFixtureSite>>
+
+/** The listing a launch is given: the vendored `sites` and, added before the first window and holding their `orivon.<folder>` names, the `packets` that stand in for the build's own (absent: the build's own are added). */
+export function writeListing (sites: readonly Fixture[], packets?: readonly Fixture[]): Listing {
   const folder = mkdtempSync(join(tmpdir(), 'orivon-preinstalled-'))
   const path = join(folder, 'sites.json')
-  const listed = sites.map(({ site, files }, index) => {
-    const directory = join(folder, String(index))
+  let count = 0
+  const written = (fixtures: readonly Fixture[]) => fixtures.map(({ site, files }) => {
+    const directory = join(folder, String(count++))
     for (const [file, bytes] of files) {
       mkdirSync(dirname(join(directory, file)), { recursive: true })
       writeFileSync(join(directory, file), bytes)
     }
     return { site, directory }
   })
-  writeFileSync(path, JSON.stringify({ sites: listed }))
+  writeFileSync(path, JSON.stringify({ sites: written(sites), ...(packets === undefined ? {} : { packets: written(packets) }) }))
   return { env: { ORIVON_TEST_PREINSTALLED_SITES: path }, dispose: () => { rmSync(folder, { recursive: true, force: true }) } }
+}
+
+/** The package name the profile keeps for `origin` (`integrations/package-names.json`); undefined while it keeps none. */
+export function packageNameOf (userData: string, origin: string): string | undefined {
+  try {
+    const file = JSON.parse(readFileSync(join(userData, 'integrations', 'package-names.json'), 'utf8')) as { packages?: unknown }
+    const kept = (Array.isArray(file.packages) ? file.packages : []) as Array<{ origin?: unknown, name?: unknown }>
+    const name = kept.find((record) => record.origin === origin)?.name
+    return typeof name === 'string' ? name : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** How the profile's record says the last try of `origin` ended (the entry is `<origin> <outcome> <tries>`); undefined while it holds none. */

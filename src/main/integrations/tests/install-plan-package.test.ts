@@ -35,6 +35,24 @@ describe('the package of a plan', () => {
     expect(bare.ok && bare.plan.package?.record.title).toBe('site.example')
   })
 
+  it('takes a name under the browser\'s prefix from the one origin the build\'s list pairs it with, and from no other', async () => {
+    const packageNames = createPackageNames({ userData: undefined, paired: (name, origin) => name === 'orivon.fixture' && origin === ORIGIN })
+    const own = await planAt(ORIGIN, { id: 'orivon.fixture', name: 'Fixture' }, { packageNames })
+    expect(own.ok && own.plan.package).toEqual({ name: 'orivon.fixture', record: { origin: ORIGIN, name: 'orivon.fixture', title: 'Fixture' } })
+    const other = await planAt(OTHER_ORIGIN, { id: 'orivon.fixture', name: 'Fixture' }, { packageNames })
+    expect(other.ok && other.plan.package?.name).toBe('example.other')
+    const unlisted = await planAt(ORIGIN, { id: 'orivon.unlisted', name: 'Fixture' }, { packageNames })
+    expect(unlisted.ok && unlisted.plan.package?.name).toBe('example.site')
+  })
+
+  it('passes for the paired origin that holds the name, which is how a packet updates', async () => {
+    const packageNames = createPackageNames({ userData: undefined, paired: (name, origin) => name === 'orivon.fixture' && origin === ORIGIN })
+    packageNames.keep({ origin: ORIGIN, name: 'orivon.fixture', title: 'Fixture' }, () => true)
+    const integrations = { ...planDeps(manifestRead(declarations)).deps.integrations, entries: () => seeded(installed(nodeDeclaration('held', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', ORIGIN)) }
+    const again = await planAt(ORIGIN, { id: 'orivon.fixture', name: 'Fixture' }, { packageNames, integrations })
+    expect(again.ok && again.plan.package?.name).toBe('orivon.fixture')
+  })
+
   it('is refused for a name another origin that holds integrations has, in words that name that origin', async () => {
     const refused = refusalOf(await planAt(ORIGIN, { id: 'com.example.prices', name: 'Prices' }, holding(OTHER_ORIGIN, 'com.example.prices')))
     expect(refused?.code).toBe('package-name-held')

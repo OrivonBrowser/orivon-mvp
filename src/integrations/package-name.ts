@@ -9,8 +9,14 @@ import { originFromUrl } from '../broker/policy/origin.js'
 /** A label of a package name: letters and digits, with hyphens only between them. */
 export const PACKAGE_LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
 
-/** Names that start with this belong to the browser's own packages; no installed manifest may take one. */
+/** Names that start with this belong to the browser's own packages; no installed manifest may take one unless the build's own list pairs the name with its origin (`PairedNames`). */
 export const RESERVED_PACKAGE_PREFIX = 'orivon.'
+
+/**
+ * Whether the build's own list pairs a package name under `RESERVED_PACKAGE_PREFIX` with `origin`: the one origin the build carries that package's files for, and the only one a
+ * manifest of that name is read from. A name the list does not pair with the origin asked about is never given, whoever serves the manifest.
+ */
+export type PairedNames = (name: string, origin: string) => boolean
 
 /** Whether `name` is written as a package name is: reverse-DNS, `PACKAGE_LIMITS.nameMinLabels` to `nameMaxLabels` labels, lower case only. */
 export function isPackageName (name: string): boolean {
@@ -57,26 +63,31 @@ function labelsOf (url: URL): string[] {
   return url.port === '' ? labels.reverse() : [url.port, ...labels.reverse()]
 }
 
-/** Whether a manifest `id` may name its origin's package: a package name that is not the browser's and not one only an address or a port derives. */
-function isClaimableName (id: string): boolean {
-  return isPackageName(id) && !isReservedPackageName(id) && !/^[0-9]+\./.test(id)
+/** Whether a manifest `id` may name its origin's package: a package name that is not the browser's (unless `paired` pairs it with the origin) and not one only an address or a port derives. */
+function isClaimableName (id: string, origin: string, paired: PairedNames | undefined): boolean {
+  if (!isPackageName(id) || /^[0-9]+\./.test(id)) return false
+  if (!isReservedPackageName(id)) return true
+  const canonical = originFromUrl(origin)
+  return canonical !== null && paired?.(id, canonical) === true
 }
 
 /**
  * The name of the package an origin offers: the manifest's `id` when it is a name the origin may take, else the origin's
  * reversed host. Undefined only when neither gives a name (a host with a label no name can hold, or one with more labels
- * than a name may have), and then the origin offers no package.
+ * than a name may have), and then the origin offers no package. A name under the reserved prefix is the origin's only where `paired` says so.
  */
-export function packageNameOf (manifestId: string | undefined, origin: string): string | undefined {
-  return manifestId !== undefined && isClaimableName(manifestId) ? manifestId : reversedHost(origin)
+export function packageNameOf (manifestId: string | undefined, origin: string, paired?: PairedNames): string | undefined {
+  return manifestId !== undefined && isClaimableName(manifestId, origin, paired) ? manifestId : reversedHost(origin)
 }
 
 /**
  * Whether the name is the origin's reversed host or sits under it, so the origin that offers the package is the one the
- * name says. Only an https origin is verified: another could be answered by anyone on the road, and a name an address or
- * a port derives (`reversedHost`) is the origin's own, never a claim on a domain.
+ * name says, or the build's own list pairs the name with the origin. Only an https origin is verified: another could be
+ * answered by anyone on the road, and a name an address or a port derives (`reversedHost`) is the origin's own, never a claim on a domain.
  */
-export function isVerifiedName (name: string, origin: string): boolean {
+export function isVerifiedName (name: string, origin: string, paired?: PairedNames): boolean {
+  const canonical = originFromUrl(origin)
+  if (canonical?.startsWith('https://') === true && isPackageName(name) && isReservedPackageName(name)) return paired?.(name, canonical) === true
   const own = reversedHost(origin)
   if (own === undefined || !isPackageName(name) || !originFromUrl(origin)?.startsWith('https://')) return false
   return name === own || name.startsWith(`${own}.`)

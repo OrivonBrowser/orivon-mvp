@@ -6,7 +6,13 @@ import type { App } from 'electron'
 
 // Everything the subsystem reaches is replaced by a stub that does nothing, except the registry that publishes what it builds and the store of the
 // releases owed: the subject is what the subsystem gives the install, and when it asks it to release what a site is owed.
-const built = vi.hoisted(() => ({ deps: undefined as undefined | Record<string, unknown>, calls: [] as string[], rpc: vi.fn() }))
+const built = vi.hoisted(() => ({
+  deps: undefined as undefined | Record<string, unknown>,
+  calls: [] as string[],
+  rpc: vi.fn(),
+  // What the build lists to add at the first start: the packets (each with its package name's folder) and the vendored sites.
+  listed: { packets: [], sites: [] } as { packets: Array<{ site: { folder: string } }>, sites: Array<{ site: { folder: string } }> }
+}))
 
 vi.mock('electron', () => ({ session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn(), onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() } } } }))
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn() }))
@@ -19,6 +25,11 @@ vi.mock('../../integration-host/node-hosting.js', () => ({ createNodeHosting: vi
 vi.mock('../../integrations/integration-bundles.js', () => ({ bundlesNamedBy: vi.fn(), createIntegrationBundles: vi.fn(() => ({ settle: async () => {} })) }))
 vi.mock('../../integrations/publisher-reader.js', () => ({ createPublisherReader: vi.fn(() => ({})) }))
 vi.mock('../../shipped-bundle/grants.js', () => ({ seedShippedGrants: vi.fn(() => { built.calls.push('shipped grants seeded'); return [] }) }))
+vi.mock('../../preinstalled/listed.js', () => ({
+  listedSites: () => built.listed,
+  pairedNamesOf: (packets: typeof built.listed.packets) => (name: string, origin: string) => packets.some((each) => name === `orivon.${each.site.folder}` && origin === `https://${each.site.folder}.orivon.eth`)
+}))
+vi.mock('../../preinstalled/start.js', () => ({ startPreinstalls: vi.fn(async () => []) }))
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
 vi.mock('../../newtab/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
@@ -49,7 +60,7 @@ const { startUpdateWatch } = await import('../update-watch.js')
 const { slugOf, unpackedOrigin } = await import('../../../integrations/unpacked-origin.js')
 
 const folders: string[] = []
-afterEach(() => { built.deps = undefined; built.calls.length = 0; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
+afterEach(() => { built.deps = undefined; built.calls.length = 0; built.listed = { packets: [], sites: [] }; for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
 
 function started (privateSession: boolean) {
   const userData = mkdtempSync(join(tmpdir(), 'orivon-subsystem-'))
@@ -74,6 +85,40 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(ctx)
     expect(built.calls).toEqual(['standards restored', 'shipped grants seeded', 'leftovers released'])
     expect(publishedAtRelease).toEqual([true])
+  })
+
+  it('adds the packages the build carries before it publishes the install and waits for them, and adds the vendored sites after, without waiting', async () => {
+    const { ctx } = started(false)
+    const { startPreinstalls } = await import('../../preinstalled/start.js')
+    built.listed = { packets: [{ site: { folder: 'one' } }, { site: { folder: 'two' } }], sites: [{ site: { folder: 'vendored' } }] }
+    const events: string[] = []
+    const slowly = async ({ sites }: { sites: ReadonlyArray<{ site: { folder: string } }> }): Promise<[]> => {
+      const names = sites.map((each) => each.site.folder).join(' ')
+      events.push(`${names}: started, install published ${String(ctx.integrationInstall !== undefined)}`)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      events.push(`${names}: done`)
+      return []
+    }
+    vi.mocked(startPreinstalls).mockImplementationOnce(slowly as never).mockImplementationOnce(slowly as never)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    expect(events).toEqual(['one two: started, install published false', 'one two: done', 'vendored: started, install published true'])
+    await vi.waitFor(() => { expect(events).toContain('vendored: done') })
+  })
+
+  it('goes on when the packages could not be added, and holds the names of the packages only for the origins the build lists them with', async () => {
+    const { ctx } = started(false)
+    const { startPreinstalls } = await import('../../preinstalled/start.js')
+    built.listed = { packets: [{ site: { folder: 'one' } }], sites: [] }
+    vi.mocked(startPreinstalls).mockRejectedValueOnce(new Error('the disk is full'))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    expect(error).toHaveBeenCalledWith('[preinstalled] the packages this browser carries were not added:', expect.any(Error))
+    expect(ctx.integrationInstall).toBeDefined()
+    error.mockRestore()
+    const names = (built.deps?.['packageNames'] ?? {}) as { paired: (name: string, origin: string) => boolean }
+    expect(names.paired('orivon.one', 'https://one.orivon.eth')).toBe(true)
+    expect(names.paired('orivon.one', 'https://evil.example')).toBe(false)
+    expect(names.paired('orivon.two', 'https://one.orivon.eth')).toBe(false)
   })
 
   it('gives the install the list of releases owed, kept in the profile, and in a private session one that writes nothing', async () => {

@@ -118,6 +118,54 @@ describe('the built-in packages', () => {
   })
 })
 
+describe('a package the build carries as a packet', () => {
+  const NODES = 'https://nodes.orivon.eth'
+  const FRESH = 'https://fresh.orivon.eth'
+  const paired = (name: string, origin: string): boolean => (name === 'orivon.nodes' && origin === NODES) || (name === 'orivon.fresh' && origin === FRESH)
+  const cards = (service: IntegrationsService, records: readonly PackageRecord[]): readonly PackageDetail[] => {
+    const names = createPackageNames({ userData: undefined, paired })
+    for (const record of records) expect(names.keep(record, () => true)).toBeDefined()
+    return packagesOf({ entries: service.entries(), names, protocols: BUILTIN_PROTOCOLS })
+  }
+
+  it('is one card with a name the table of built-in rows still holds: the packet\'s title, summary and origin over the members of both, at the built-in\'s place', () => {
+    const service = open()
+    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', NODES)
+    const list = cards(service, [{ origin: NODES, name: 'orivon.nodes', title: 'Nodes', info: { summary: 'Served by the site' } }])
+    const held = list.filter((each) => each.name === 'orivon.nodes')
+    expect(held).toHaveLength(1)
+    expect(held[0]).toMatchObject({ title: 'Nodes', builtIn: false, origin: NODES, site: 'nodes.orivon.eth', verified: true, summary: 'Served by the site' })
+    const ids = held[0]?.members.flatMap((member) => member.entry ?? []) ?? []
+    expect(ids).toContain(`${NODES}#feed`)
+    expect(ids.filter((id) => id.startsWith('builtin:')).length).toBeGreaterThan(0)
+    expect(ids.indexOf(ids.find((id) => id.startsWith('builtin:')) ?? '')).toBeLessThan(ids.indexOf(`${NODES}#feed`))
+    expect(list.map((each) => each.name).indexOf('orivon.nodes')).toBe(list.map((each) => each.name).indexOf('orivon.ethfs') - 1)
+    expect(list.filter((each) => each.origin === NODES)).toHaveLength(1)
+  })
+
+  it('keeps the table\'s summary and mark where the packet gives none', () => {
+    const service = open()
+    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', NODES)
+    const held = cards(service, [{ origin: NODES, name: 'orivon.nodes', title: 'Nodes' }]).find((each) => each.name === 'orivon.nodes')
+    expect(held?.summary).toBe('The nodes the browser reads Bitcoin, Chainlink prices and Gnosis Chain from.')
+    expect(held?.mark).toBe('orivon')
+  })
+
+  it('is a card of its own, after the built-ins, with a name no line of the table holds, and shows as verified', () => {
+    const service = open()
+    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', FRESH)
+    const list = cards(service, [{ origin: FRESH, name: 'orivon.fresh', title: 'Fresh' }])
+    expect(list.at(-1)).toMatchObject({ name: 'orivon.fresh', builtIn: false, origin: FRESH, verified: true })
+  })
+
+  it('is not told apart from a site that merely offers a name under the browser\'s prefix: the list pairs no such name, and the site is named by its address', () => {
+    const service = open()
+    install(service, nodeDeclaration('feed', ['BTC_PRICE_0_1']), 'BTC_PRICE_0_1', PRICES)
+    const list = over(service)
+    expect(list.filter((each) => each.name === 'orivon.nodes').every((each) => each.builtIn)).toBe(true)
+  })
+})
+
 describe('an installed package', () => {
   it('is the rows of one origin: its two integrations are one package, with the types in order', () => {
     const service = open()

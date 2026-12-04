@@ -74,6 +74,35 @@ describe('the names of the packages a profile holds', () => {
     expect(names.list()).toEqual([])
   })
 
+  it('keeps a name under the browser\'s prefix for the one origin the build\'s list pairs it with, reads it again, and gives it to no other', () => {
+    const userData = folder()
+    const SEARCH = 'https://search.orivon.eth'
+    const paired = (name: string, origin: string): boolean => name === 'orivon.search' && origin === SEARCH
+    const names = createPackageNames({ userData, paired, log: () => {} })
+    expect(names.paired('orivon.search', SEARCH)).toBe(true)
+    expect(names.keep({ origin: SEARCH, name: 'orivon.search', title: 'Search' }, LIVE)).toBeDefined()
+    expect(names.keep({ ...PRICES, name: 'orivon.search' }, LIVE)).toBeUndefined()
+    expect(names.keep({ origin: SEARCH, name: 'orivon.ipfs', title: 'Search' }, LIVE)).toBeUndefined()
+    const again = createPackageNames({ userData, paired, log: () => {} })
+    expect(again.usable()).toBe(true)
+    expect(again.of(SEARCH)?.name).toBe('orivon.search')
+    expect(nameOfOrigin(again, SEARCH)).toBe('orivon.search')
+  })
+
+  it('forgets a record of a name under the prefix that the build no longer pairs, and stays usable for every other', () => {
+    const userData = folder()
+    const SEARCH = 'https://search.orivon.eth'
+    const before = createPackageNames({ userData, paired: (name, origin) => name === 'orivon.search' && origin === SEARCH, log: () => {} })
+    before.keep({ origin: SEARCH, name: 'orivon.search', title: 'Search' }, LIVE)
+    before.keep(PRICES, LIVE)
+    const after = createPackageNames({ userData, log: () => {} })
+    expect(after.usable()).toBe(true)
+    expect(after.list()).toEqual([PRICES])
+    expect(after.paired('orivon.search', SEARCH)).toBe(false)
+    expect(nameOfOrigin(after, SEARCH)).toBe('eth.orivon.search')
+    expect(noted).toEqual([])
+  })
+
   it('says it could not keep a record when the folder cannot be written, and keeps the list as it was', () => {
     const userData = folder()
     writeFileSync(join(userData, 'integrations'), 'a file where the folder goes')

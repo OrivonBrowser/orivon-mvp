@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { ORIGIN, TRADE, createRig, refusingNodes, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { ALICE, BOB, dnslink, ens, updatesRig } from './updates-rig.js'
@@ -9,7 +11,7 @@ import type { UpdatesRig } from './updates-rig.js'
 
 const rigs: Rig[] = []
 const start = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
-afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
+afterEach(() => { for (const made of rigs.splice(0)) made.dispose(); setProblemNoter(() => undefined) })
 
 const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
 const rowOf = (made: Rig, id: string) => made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#${id}`)
@@ -453,5 +455,31 @@ describe('who publishes a site that a DNS name leads to', () => {
     expect(question?.facts?.[1]).toContain('DNS does not prove')
     expect(JSON.stringify(question)).not.toMatch(/proven|verified/i)
     expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'dnslink', key: OTHER })
+  })
+})
+
+describe('a packet whose name leads to no site', () => {
+  const paired = (name: string, origin: string): boolean => name === 'orivon.fixture' && origin === ORIGIN
+
+  it.each([
+    ['the name still reads as the account that published it', ens(ALICE)],
+    ['no record of the name can be read', { ok: false, reason: 'the name has no record' } as const]
+  ])('keeps the copy it was added with and notes nothing at any look, when %s', async (_words, read) => {
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return 'note' })
+    const made = start({ site: { integrations: [searchDeclaration()], manifest: { id: 'orivon.fixture', name: 'Fixture' } }, paired })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE))
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(made.packageNames.of(ORIGIN)?.name).toBe('orivon.fixture')
+    const held = JSON.stringify([made.integrations.entries().filter((entry) => !entry.builtIn), made.integrations.grants.get(principalOf('search')), await made.bundles.pinnedHash(ORIGIN)])
+    for (const key of Object.keys(made.routes)) delete made.routes[key]
+    up.publishes(read)
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(JSON.stringify([made.integrations.entries().filter((entry) => !entry.builtIn), made.integrations.grants.get(principalOf('search')), await made.bundles.pinnedHash(ORIGIN)])).toBe(held)
+    expect(made.integrations.grants.get(principalOf('search'))?.stopped).toBeUndefined()
+    expect(up.sleep).not.toHaveBeenCalled()
+    expect(noted).toEqual([])
   })
 })

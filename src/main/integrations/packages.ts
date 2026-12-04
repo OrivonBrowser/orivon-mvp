@@ -1,7 +1,8 @@
 // The registry's rows grouped into packages, for the cards, the list of all packages and the Info page. Pure: the rows, the names the profile holds and
 // the descriptors of the protocols that are no row come in, and nothing is read or written. A built-in package is a line of `builtins/packages.ts`; an
 // installed one is the rows of one offering origin, named as the origin was added (`package-names.ts`), with what its manifest said of it. What a
-// person is shown is a name, the origin it came from beside it, and whether the name says that origin (`isVerifiedName`).
+// person is shown is a name, the origin it came from beside it, and whether the name says that origin (`isVerifiedName`). A name that both a line of the table
+// and an installed origin hold (a package the build carries as an added integration while the table still describes some of its rows) is one card.
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { isVerifiedName } from '../../integrations/package-name.js'
@@ -80,7 +81,7 @@ export interface PackageDetail extends PackageCard {
 
 export interface PackagesInput {
   readonly entries: readonly IntegrationEntry[]
-  readonly names: Pick<PackageNames, 'of' | 'list'>
+  readonly names: Pick<PackageNames, 'of' | 'list'> & Partial<Pick<PackageNames, 'paired'>>
   /** The protocols the browser serves without a row (`BUILTIN_PROTOCOLS`). */
   readonly protocols: readonly Pick<ProtocolDescriptor, 'id' | 'schemes' | 'topLevelDomains'>[]
   /** The vetted picture of an installed package, by its origin. */
@@ -120,6 +121,12 @@ function membersOf (rows: readonly IntegrationEntry[], mark: (row: IntegrationEn
 const markOfRows = (rows: readonly IntegrationEntry[], input: PackagesInput): IntegrationMark | undefined =>
   input.markOf === undefined ? undefined : packageMarkOf(rows, input.markOf)
 
+/** A card with the registry rows it was made from, which a card that joins two of them needs to rate as one. */
+interface Held {
+  readonly detail: PackageDetail
+  readonly rows: readonly IntegrationEntry[]
+}
+
 function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], input: PackagesInput): PackageDetail | undefined {
   const own = new Map<string, number>(each.rows.map((id, at) => [id, at]))
   const ordered = [...rows].sort((a, b) => (own.get(a.id) ?? 0) - (own.get(b.id) ?? 0))
@@ -147,7 +154,7 @@ function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], i
 const builtInHolderOf = (row: IntegrationEntry): BuiltinPackage | undefined => row.builtIn ? packagesHolding(row)[0] : row.carrier === undefined ? undefined : builtinPackageAt(row.carrier.origin)
 
 /** The built-in packages that hold at least one row the registry has, or a protocol the browser serves, or carry an extension in their own files, in the shelf's order. */
-function builtInPackages (input: PackagesInput): PackageDetail[] {
+function builtInPackages (input: PackagesInput): Held[] {
   const held = new Map<string, { readonly package: BuiltinPackage, readonly rows: IntegrationEntry[] }>()
   for (const row of input.entries) {
     const each = builtInHolderOf(row)
@@ -163,10 +170,13 @@ function builtInPackages (input: PackagesInput): PackageDetail[] {
   const position = (name: string): number => { const at = BUILTIN_ORDER.indexOf(name); return at < 0 ? BUILTIN_ORDER.length : at }
   return [...held.values()]
     .sort((a, b) => position(a.package.name) - position(b.package.name) || (a.rows[0]?.installedAt ?? 0) - (b.rows[0]?.installedAt ?? 0))
-    .flatMap(({ package: each, rows }) => builtInCard(each, rows, input) ?? [])
+    .flatMap(({ package: each, rows }) => {
+      const detail = builtInCard(each, rows, input)
+      return detail === undefined ? [] : [{ detail, rows }]
+    })
 }
 
-function installedPackages (input: PackagesInput): PackageDetail[] {
+function installedPackages (input: PackagesInput): Held[] {
   const byOrigin = new Map<string, IntegrationEntry[]>()
   for (const row of input.entries) {
     const origin = originOfRow(row)
@@ -175,7 +185,7 @@ function installedPackages (input: PackagesInput): PackageDetail[] {
   const named = new Set<string>()
   return [...byOrigin]
     .sort(([, a], [, b]) => Math.min(...a.map((row) => row.installedAt)) - Math.min(...b.map((row) => row.installedAt)))
-    .flatMap(([origin, rows]): PackageDetail[] => {
+    .flatMap(([origin, rows]): Held[] => {
       const name = nameOfOrigin(input.names, origin)
       // An origin whose address gives no name offers no package, and a name two origins could hold is shown once, for the first to hold it.
       if (name === undefined || named.has(name)) return []
@@ -187,27 +197,56 @@ function installedPackages (input: PackagesInput): PackageDetail[] {
       const unpacked = isUnpackedOrigin(origin)
       const site = unpacked ? unpackedSite(input.folderName?.(origin)) : siteOf(origin)
       return [{
-        name,
-        title: record?.title ?? site,
-        builtIn: false,
-        origin,
-        site,
-        verified: !unpacked && isVerifiedName(name, origin),
-        ...(levelMark === undefined ? {} : { levelMark }),
-        ...(picture === undefined ? {} : { picture }),
-        ...(info?.picture === undefined ? {} : { hasPicture: true as const }),
-        ...(info?.summary === undefined ? {} : { summary: info.summary }),
-        ...(info?.description === undefined ? {} : { description: info.description }),
-        ...(info?.homepage === undefined ? {} : { homepage: info.homepage }),
-        members: byType(membersOf(rows, () => undefined, input)),
-        hasGui: info?.gui !== undefined
+        detail: {
+          name,
+          title: record?.title ?? site,
+          builtIn: false,
+          origin,
+          site,
+          verified: !unpacked && isVerifiedName(name, origin, input.names.paired),
+          ...(levelMark === undefined ? {} : { levelMark }),
+          ...(picture === undefined ? {} : { picture }),
+          ...(info?.picture === undefined ? {} : { hasPicture: true as const }),
+          ...(info?.summary === undefined ? {} : { summary: info.summary }),
+          ...(info?.description === undefined ? {} : { description: info.description }),
+          ...(info?.homepage === undefined ? {} : { homepage: info.homepage }),
+          members: byType(membersOf(rows, () => undefined, input)),
+          hasGui: info?.gui !== undefined
+        },
+        rows
       }]
     })
 }
 
-/** Every package the registry holds, built-ins first in the shelf's order, then the installed ones in the order their origins were added. */
+/**
+ * The one card of a name that a line of the table and an installed origin both hold: the installed package's look and words (the table's own summary and mark only where it has none), its
+ * origin and verdict, and the members of both, the table's first. The mark is of every row of both, rated as one package.
+ */
+function joinedCard (table: Held, installed: Held, input: PackagesInput): PackageDetail {
+  const { levelMark: _own, ...card } = installed.detail
+  const levelMark = markOfRows([...table.rows, ...installed.rows], input)
+  const { summary, mark } = table.detail
+  return {
+    ...card,
+    ...(levelMark === undefined ? {} : { levelMark }),
+    ...(card.summary === undefined && summary !== undefined ? { summary } : {}),
+    ...(card.picture === undefined && card.hasPicture === undefined && mark !== undefined ? { mark } : {}),
+    members: byType([...table.detail.members, ...installed.detail.members]),
+    hasGui: table.detail.hasGui || installed.detail.hasGui
+  }
+}
+
+/** Every package the registry holds, built-ins first in the shelf's order, then the installed ones in the order their origins were added; a name both hold is one card, at the built-in's place. */
 export function packagesOf (input: PackagesInput): readonly PackageDetail[] {
-  return [...builtInPackages(input), ...installedPackages(input)]
+  const installed = installedPackages(input)
+  const joined = new Set<string>()
+  const shelf = builtInPackages(input).map((table) => {
+    const same = installed.find((each) => each.detail.name === table.detail.name)
+    if (same === undefined) return table.detail
+    joined.add(same.detail.name)
+    return joinedCard(table, same, input)
+  })
+  return [...shelf, ...installed.filter((each) => !joined.has(each.detail.name)).map((each) => each.detail)]
 }
 
 /** The card of a package: what the Info page adds is left out. */

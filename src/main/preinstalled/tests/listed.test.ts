@@ -1,11 +1,11 @@
 // test:changed reads resources/preinstalled-sites/
 // The sites a run lists and where each is read from: the packet store folder of each, with the hash the build embedded, and nothing for a site the build embedded no folder for.
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PacketListing } from '../../shipped-bundle/packet.js'
-import { listSites, listedSites } from '../listed.js'
+import { listSites, listedSites, pairedNamesOf } from '../listed.js'
 import { PREINSTALLED_PACKETS } from '../packets.js'
 import { PREINSTALLED_SITES } from '../sites.js'
 import { checkSnapshot } from '../snapshot.js'
@@ -28,7 +28,7 @@ describe('the sites a run lists', () => {
   it('read a vendored site from its folder of the packet store, and refuse the files when one changed or is missing', async () => {
     const dir = storeDir()
     cpSync(join(process.cwd(), 'resources/preinstalled-sites', vendored.folder), join(dir, store), { recursive: true })
-    const [listed] = listSites([], [vendored], [{ store, bundleHash: vendored.bundleHash }], dir)
+    const [listed] = listSites([], [vendored], [{ store, bundleHash: vendored.bundleHash }], dir).sites
     expect(listed?.site).toEqual(vendored)
     const files = await listed?.read?.()
     expect([...(await checkSnapshot(listed!.site, files!)).keys()]).toContain('/.well-known/orivon.json')
@@ -39,22 +39,117 @@ describe('the sites a run lists', () => {
   it('check a package against the hash the build embedded for it, not the one a list holds', async () => {
     const packet: PacketListing = { name: 'fixture', address: 'fixture.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
     const embedded = `sha256:${'c'.repeat(64)}`
-    const [listed] = listSites([packet], [], [{ store: 'fixture', bundleHash: embedded }], storeDir())
+    const [listed] = listSites([packet], [], [{ store: 'fixture', bundleHash: embedded }], storeDir()).packets
     expect(listed?.site).toEqual({ address: 'fixture.orivon.eth', folder: 'fixture', ids: ['trade'], bundleHash: embedded, publisher: PUBLISHER })
     await expect(listed?.read?.()).rejects.toThrow(/ENOENT/)
   })
 
   it('have no way to read a site the build embedded no folder for', () => {
     const packet: PacketListing = { name: 'fixture', address: 'fixture.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
-    expect(listSites([packet], [vendored], [], storeDir()).map((listed) => listed.read)).toEqual([undefined, undefined])
+    const listed = listSites([packet], [vendored], [], storeDir())
+    expect([...listed.packets, ...listed.sites].map((each) => each.read)).toEqual([undefined, undefined])
   })
 
   it('are the vendored sites and the listed packages of this build, with none readable when the build embedded none', () => {
-    expect(listedSites({}).map((listed) => listed.site.folder)).toEqual([...PREINSTALLED_PACKETS.map((packet) => packet.name), ...PREINSTALLED_SITES.map((site) => site.folder)])
-    expect(listedSites({}).every((listed) => listed.read === undefined)).toBe(true)
+    const { packets, sites } = listedSites({})
+    expect(packets.map((listed) => listed.site.folder)).toEqual(PREINSTALLED_PACKETS.map((packet) => packet.name))
+    expect(sites.map((listed) => listed.site.folder)).toEqual(PREINSTALLED_SITES.map((site) => site.folder))
+    expect([...packets, ...sites].every((listed) => listed.read === undefined)).toBe(true)
   })
 
   it('keep a folder of the packet store apart for each package and each vendored site', () => {
     expect(new Set([...PREINSTALLED_PACKETS.map((packet) => packet.name), ...PREINSTALLED_SITES.map((site) => siteStore(site.folder))]).size).toBe(PREINSTALLED_PACKETS.length + PREINSTALLED_SITES.length)
+  })
+})
+
+describe('the package names the packets pair with their origins', () => {
+  const packet: PacketListing = { name: 'fixture', address: 'fixture.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
+  const [listed] = listSites([packet], [], [], '/nowhere').packets
+  const paired = pairedNamesOf(listed === undefined ? [] : [listed])
+
+  it('are orivon.<name> and the origin of the packet\'s address, and nothing else', () => {
+    expect(paired('orivon.fixture', 'https://fixture.orivon.eth')).toBe(true)
+    expect(paired('orivon.fixture', 'https://evil.example')).toBe(false)
+    expect(paired('orivon.fixture', 'https://fixture.orivon.eth:8443')).toBe(false)
+    expect(paired('orivon.other', 'https://fixture.orivon.eth')).toBe(false)
+    expect(paired('fixture', 'https://fixture.orivon.eth')).toBe(false)
+  })
+
+  it('pair nothing for a packet whose address is none a site can have', () => {
+    const bad = listSites([{ ...packet, address: 'not an address' }], [], [], '/nowhere')
+    expect(pairedNamesOf(bad.packets)('orivon.fixture', 'https://fixture.orivon.eth')).toBe(false)
+  })
+})
+
+describe('the list a spec hands a test build', () => {
+  const made: string[] = []
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+    for (const folder of made.splice(0)) rmSync(folder, { recursive: true, force: true })
+  })
+
+  it('names packets and sites apart, each read from its folder, and pairs a packet\'s name with its origin', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-seam-'))
+    made.push(folder)
+    mkdirSync(join(folder, 'packet'))
+    mkdirSync(join(folder, 'site'))
+    writeFileSync(join(folder, 'packet', 'index.html'), 'packet')
+    writeFileSync(join(folder, 'site', 'index.html'), 'site')
+    const entry = (name: string, directory: string) => ({ site: { address: `${name}.orivon.eth`, folder: name, ids: ['trade'], bundleHash: `sha256:${'d'.repeat(64)}`, publisher: PUBLISHER }, directory: join(folder, directory) })
+    const file = join(folder, 'list.json')
+    writeFileSync(file, JSON.stringify({ packets: [entry('fixture', 'packet')], sites: [entry('vendored', 'site')] }))
+    vi.resetModules()
+    vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
+    const seamed = await import('../listed.js')
+    const { packets, sites } = seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file })
+    expect(packets.map((each) => each.site.folder)).toEqual(['fixture'])
+    expect(sites.map((each) => each.site.folder)).toEqual(['vendored'])
+    expect([...(await packets[0]?.read?.() ?? new Map()).keys()]).toEqual(['/index.html'])
+    expect(seamed.pairedNamesOf(packets)('orivon.fixture', 'https://fixture.orivon.eth')).toBe(true)
+  })
+
+  it('lists the packets of the build with no seam, and the vendored sites only when the seam asks', async () => {
+    const packet: PacketListing = { name: 'compiled', address: 'compiled.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
+    vi.resetModules()
+    vi.doMock('../packets.js', () => ({ PREINSTALLED_PACKETS: [packet] }))
+    vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
+    const seamed = await import('../listed.js')
+    const bare = seamed.listedSites({})
+    expect(bare.packets.map((each) => each.site.folder)).toEqual(['compiled'])
+    expect(bare.sites).toEqual([])
+    expect(seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: '  ' })).toEqual(bare)
+    const all = seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: 'list' })
+    expect(all.packets.map((each) => each.site.folder)).toEqual(['compiled'])
+    expect(all.sites.map((each) => each.site.folder)).toEqual(PREINSTALLED_SITES.map((site) => site.folder))
+    vi.doUnmock('../packets.js')
+  })
+
+  it('keeps the packets of the build when a file lists only sites, and adds none when its packets are empty', async () => {
+    const packet: PacketListing = { name: 'compiled', address: 'compiled.orivon.eth', ids: ['trade'], publisher: PUBLISHER }
+    const folder = mkdtempSync(join(tmpdir(), 'orivon-seam-'))
+    made.push(folder)
+    mkdirSync(join(folder, 'site'))
+    writeFileSync(join(folder, 'site', 'index.html'), 'site')
+    const site = { site: { address: 'vendored.orivon.eth', folder: 'vendored', ids: ['trade'], bundleHash: `sha256:${'d'.repeat(64)}`, publisher: PUBLISHER }, directory: join(folder, 'site') }
+    const file = join(folder, 'list.json')
+    vi.resetModules()
+    vi.doMock('../packets.js', () => ({ PREINSTALLED_PACKETS: [packet] }))
+    vi.stubGlobal('__ORIVON_DEV_GRANT_ENABLED__', true)
+    const seamed = await import('../listed.js')
+    writeFileSync(file, JSON.stringify({ sites: [site] }))
+    const sitesOnly = seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file })
+    expect(sitesOnly.packets.map((each) => each.site.folder)).toEqual(['compiled'])
+    expect(sitesOnly.sites.map((each) => each.site.folder)).toEqual(['vendored'])
+    writeFileSync(file, JSON.stringify({ packets: [], sites: [site] }))
+    expect(seamed.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: file }).packets).toEqual([])
+    vi.doUnmock('../packets.js')
+  })
+
+  it('is not read where the compiled-in flag is not set', async () => {
+    vi.resetModules()
+    const plain = await import('../listed.js')
+    expect(plain.listedSites({ ORIVON_TEST_PREINSTALLED_SITES: '/nowhere/list.json' }).packets).toHaveLength(PREINSTALLED_PACKETS.length)
+    expect(plain.listedSites({}).sites).toHaveLength(PREINSTALLED_SITES.length)
   })
 })

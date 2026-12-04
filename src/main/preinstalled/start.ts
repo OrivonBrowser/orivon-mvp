@@ -1,10 +1,12 @@
-// Wires the pre-install to the browser: for each listed site, an install runner made of the install's own parts with three things changed.
+// Wires the pre-install to the browser: for each listed packet or site, an install runner made of the install's own parts with three things changed.
 // The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn; and the publisher
-// recorded is the one the build read. Every check the runner makes is the one a person's install meets. The runner and its parts are handed
+// recorded is the one the build read. Every check the runner makes is the one a person's install meets, and the icon the question shows is read from
+// the files being added, as an Add reads it. The runner and its parts are handed
 // in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { fetchManifestAtRoot } from '../../loader/fetch/manifest-at-root.js'
 import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
+import { createInstalledIcons } from '../integrations/installed-icons.js'
 import { createInstallRunner } from '../integrations/install-runner.js'
 import type { InstallRunDeps } from '../integrations/install-runner.js'
 import type { Turns } from '../integrations/turns.js'
@@ -22,13 +24,13 @@ export interface StartPreinstallsDeps {
   readonly turns: Turns
   readonly userData: string
   readonly privateSession: boolean
-  /** The sites to add, from `listedSites`. */
+  /** The packets or the sites to add, from `listedSites`, in the order they are added. */
   readonly sites: readonly ListedSite[]
 }
 
-/** Starts the pre-install and returns at once; what happened to each site comes back through the promise. */
+/** Starts the pre-install of `deps.sites`; what happened to each comes back through the promise, which a caller that needs the rows awaits and one that does not leaves running. */
 export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly PreinstallResult[]> {
-  const { updates: _updates, replaceOffer: _replaceOffer, agentSwitch: _agentSwitch, siteExtensions: _siteExtensions, icons: _icons, ...base } = deps.install
+  const { updates: _updates, replaceOffer: _replaceOffer, agentSwitch: _agentSwitch, siteExtensions: _siteExtensions, ...base } = deps.install
   const preinstaller = createPreinstaller({
     sites: deps.sites,
     record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
@@ -48,6 +50,7 @@ export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly 
           }
         },
         bundles,
+        icons: createInstalledIcons(bundles, base.packageNames),
         ask: async (_caller, spec) => {
           if (spec.kind === 'notice') notices.push(spec.message)
           return answerAsDrawn(spec)

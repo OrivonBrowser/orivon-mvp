@@ -23,10 +23,11 @@ integration of that type runs.
   service or an engine list, and none knows a link grammar: what a link of a scheme must look like before a program
   may be handed it is Orivon's standards data (`src/standards/link-schemes/`, one file per scheme, as
   `official/btc-0-1.json` names a chain), read by one matcher that names no scheme, no chain and no network.
-- **A built-in package** is the code in `src/packages/<name>/` of this repository, built with a manifest into a bundle
-  when the browser is built, pinned by its hash, carried by the browser, served from an origin no site can hold, and
-  registered as the built-in rows of its package. It holds no privilege an installed integration of its type lacks, and
-  a test fails when core names one of its rows or branches on it, as the `web3://` protocol's does today.
+- **A built-in package** is the code in `src/packages/<name>/` of this repository, built into a packet and installed at a
+  profile's first start as the pre-installed sites are ([ADR-TBD](ADR-TBD-preinstalled-sites.md)); from then on it is an
+  added integration: removable, judged, updated and shown as one. It holds no privilege an installed integration of its
+  type lacks, and a test fails when core names one of its rows or branches on it, as the `web3://` protocol's does today.
+  The AI agent is still served from an origin no site can hold, as a built-in row, until its own step.
 - **A capability a built-in needs is the host's, for every integration of the type.** It is given behind a grant with a
   risk, or the built-in gives it up. Core never branches on a built-in row.
 - **What core reads of a service comes from its declaration:** the schemes and top-level domains it serves, its rows in

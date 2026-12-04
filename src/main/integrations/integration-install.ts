@@ -86,7 +86,7 @@ export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps
     await releaseWithoutTurn(deps, origin) ?? await turns(async () => stillOwed() ? await releaseIfLast(removing, origin, known) : 'stays')
   const base = extras === undefined ? undefined : createIntegrationUpdates({ ...deps, ...extras }, turns)
   const updates = base === undefined || extras === undefined ? undefined : withCarried(base, deps, extras)
-  const icons = createInstalledIcons(deps.bundles)
+  const icons = createInstalledIcons(deps.bundles, deps.packageNames)
   const { install } = createInstallRunner(updates === undefined ? { ...deps, icons } : { ...deps, icons, updates }, turns)
   const offers = deps.siteExtensions === undefined ? undefined : createCarriedOffers({ ...deps, siteExtensions: deps.siteExtensions, ...(extras === undefined ? {} : { paused: (origin: string) => extras.paused(origin, false) }) })
   return {

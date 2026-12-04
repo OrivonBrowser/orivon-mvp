@@ -1,9 +1,9 @@
 # ADR-TBD: A build may carry the files of a site and add its integrations at a profile's first start, as an added copy
 
-- **Status:** proposed
+- **Status:** proposed; amended in the same proposal to cover the packages the build carries as packets
 - **Date:** 2026-11-16
 - **Type:** architecture
-- **Decided by:** owner for the rule that built-in means only pre-installed, so that behaviour never changes between a built-in and an added copy; AI recommendation for the shape
+- **Decided by:** owner for the rule that built-in means only pre-installed, so that behaviour never changes between a built-in and an added copy, that a pre-installed integration is as removable as an added one and starts off in private windows as an added one does, and that the name of a package's site is the browser's own; AI recommendation for the shape
 - **Builds on:** [ADR-TBD](ADR-TBD-integration-grant-and-per-profile-registry.md) (the registry, the grant and the one bundle pinned for each offering site), [ADR-TBD](ADR-TBD-integration-updates-and-publisher-change.md) (an added copy follows the site's name)
 
 ## Decision
@@ -16,6 +16,16 @@ there were. A site that was added, or whose integrations the profile already hol
 started) is tried at the next start, up to three tries in all, and then it stops. After the first start the row is an ordinary added copy: it follows the site's name, is judged under the identity of the
 same files added over the network, and Remove removes it for good until "Add from a site..." adds it back. A build that lists no site embeds
 nothing and starts as before.
+
+**A build carries its own packages as packets.** Each package folder (`src/packages/<name>/`) is built into a site's files under a name of the browser's own site
+(`https://<name>.orivon.eth`), listed with its bundle hash, and installed at a profile's first start through the install every added integration takes, with the question answered as
+Add answers it, before the first window: the profile holds a packet's rows when the person first sees it. Packets are listed in every build, test builds included, and are added
+in the order the list names them; the sites a build vendors keep their background run, after the packets. A packet that is listed may hold its `orivon.` package name: a manifest `id` under that
+prefix is accepted only from the origin the build's list pairs it with, and from no other, so no site can take the name of a built-in package. Once added, a packet is an added integration in every
+respect: it follows its name and updates by the update path (asked only when it asks for more), a newer build's packet reaches an existing profile the same way, a name that leads to no site leaves
+its copy as it is and notes nothing, it starts off in private windows until the person allows it there, and Remove removes it for good until "Add from a site..." adds it back. A package name
+that a packet and the browser's own table of built-in rows both hold shows as one card, with the packet's title, summary and icon and the members of both. The AI agent is the one built-in still
+served from an origin no site can hold.
 
 ## Context
 
@@ -51,7 +61,17 @@ the person did not ask for.
   tried again; the person adds the site from its address after that. A record this build cannot read tries no site.
 - The path is reachable only from the subsystem that starts the browser: the install request has no field that selects it, and a unit test
   fails when a file of the request path names it.
-- A test build adds no site unless a spec hands it a list through a variable that exists only in that build.
+- A test build adds the packets its list names, as an ordinary build does, so a spec starts from the profile a person's holds; it adds no vendored site unless a spec hands it a list through a variable that exists only in that build,
+  which may also stand other packets in for the build's own. A packet's name is paired with its origin from the list the build is given.
+- **Accepted risk: whoever controls `orivon.eth` can ship to every profile's built-in packages between browser releases.** A packet follows its name as any added integration does, so a new version published
+  at the name reaches every profile that holds it, with the question asked only when the version asks for more than was accepted. Only a change of the account or key that publishes the name is stopped, by the
+  update path's own check against the publisher the build read: the packet's rows stay off until the person accepts the new publisher.
+- **A packet keeps the icon it carries (provisional, for the owner to confirm).** Icon vetting refuses an icon whose bytes equal a mark core bundles and an icon beside a name that holds a word core keeps, so a packet that
+  stands in for a built-in would lose its mark. A package whose `orivon.` name the build's list pairs with the origin that offers it is exempt from those two refusals, at its first-start install and at every update
+  from that origin, and is still vetted as an image (size, type, active content). The exemption reads the build's list and never a package name; any other integration, an added copy of the same manifest from another
+  origin included, is vetted as before. It rests on the accepted risk above: the origin is the one the build was made with.
+- A packet whose name leads to no site (its site is not yet published) keeps the copy it was added with and notes nothing at each look.
+- A build whose list pairs fewer names than the profile's file of package names holds forgets the entries it no longer pairs, and names those origins as any other site is named.
 
 ## Reversibility
 
