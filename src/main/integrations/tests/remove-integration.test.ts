@@ -25,7 +25,7 @@ const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? 
 const bundleDirectory = (made: Rig): string => join(made.userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN))
 
 const depsOf = (made: Rig, endHost: RemoveDeps['endHost'] = async () => {}, forgetKept: RemoveDeps['forgetKept'] = async () => {}, starts: Pick<RemoveDeps, 'refuseStarts' | 'allowStarts'> = { refuseStarts: () => {}, allowStarts: () => {} }): RemoveDeps =>
-  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost, forgetKept, ...starts })
+  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, broker: made.broker, endHost, forgetKept, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, ...starts })
 
 async function installed (...kinds: ('search' | 'trade' | 'score')[]): Promise<Rig> {
   const file = tradeFile()
@@ -375,7 +375,7 @@ describe('the last row of a site', () => {
     const uninstall = vi.fn(() => ({ ok: true as const }))
     const entries = [{ builtIn: true, id: 'builtin:sample', origin: ORIGIN, type: 'search', key: 'search', name: 'SAMPLE' }]
     const release = vi.fn(async () => {})
-    const result = await releaseIfLast({ integrations: { entries: () => entries, privateSession: false, loadedWholeFor: () => true, holdsUnreadable: () => false, blockedFiles: () => [], noteBlocked: () => undefined, uninstall } as never, bundles: { release, holdsFiles: async () => false }, use: { forgetPrincipal: () => {} } as never }, ORIGIN)
+    const result = await releaseIfLast({ integrations: { entries: () => entries, privateSession: false, loadedWholeFor: () => true, holdsUnreadable: () => false, blockedFiles: () => [], noteBlocked: () => undefined, uninstall } as never, bundles: { release, holdsFiles: async () => false }, use: { forgetPrincipal: () => {} } as never, broker: { forgetOrigin: async () => {} }, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const }, ORIGIN)
     expect(result).toBe('released')
     expect(uninstall).not.toHaveBeenCalled()
     expect(release).toHaveBeenCalledExactlyOnceWith(ORIGIN)

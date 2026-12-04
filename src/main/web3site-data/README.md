@@ -168,8 +168,8 @@ read it.
 partition of the node that is its own (`code:<principal>`, or `code:<profile>:<principal>` in a tunnel's profile,
 `../verifier/code-partitions.ts`), exempt from eviction and counted against the pin budget. `keptFilesStep` runs once, after
 the site's grants are gone, for the site's own principal and each integration of it that asked the node to keep something and is not
-installed (an installed one is spared: its own removal lets go of what it kept, when it is ticked, and `removedFilesStep` names
-*files kept through IPFS* when the node would not): it
+installed (an installed one is spared: its own removal lets go of what it kept, when it is ticked, and `removedFilesStep` and `removedFoldersStep` name
+what the node or the disk would not let go of): it
 lets go of every pin the node lists for the principal in the shared partition and in each profile's, whatever profile the site
 runs in now, listing again until none, and then retires the principal's partition, so blocks the node holds as cache (what the site read, what an
 unpinned file leaves) are no longer under a name the site can ask for. The node is reached only for a principal recorded as
@@ -208,8 +208,7 @@ reports it with the sentence in `later` (`CONNECTIONS_NOT_READ_WORDS`), which sa
 what only the set-aside changes. The principals of the removed integrations whose connections are owed are kept in memory by the runner (`OwedPrincipals`), and an entry goes once
 `forgetPrincipals` returned or the wallet wrote the forget down (`ConnectionsOwed`): the wallet pays that debt at the first start that reads its file and drops it when the
 file is set aside, so forgetting a principal added again since never erases what the person made. A forget the wallet could neither make nor write down, any other
-failure, and a wallet not started leave the entry to the next Delete of the site in the run; an integration installed again since is the person's new one, and the entry
-does not forget it. A debt across a restart is the wallet's. Clear data names the unread file as the cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal that a record
+failure, and a wallet not started leave the entry to the site's next Delete in the run, which skips an integration installed again since. A debt across a restart is the wallet's. Clear data names the unread file as the cause (`walletConnectionsBlocked`) and not the connections alone. A Delete and Clear data spare the Account use and the remembered choice of a principal that a record
 this build cannot read holds and that names its site (`keptByNamedRecord`), as they spare its code grants; a record that names no site keeps every integration from running but is no site's, so
 they forget them all the same. The steps that forget the files an integration's code kept in the IPFS node and the wallet connections of the site's integrations read the same named set
 (`namedUnreadPrincipalsOf`): a record or a row that names no site spares no integration of the site in them either. Clearing Cached files under Privacy lets go of them, and clears the whole IPFS store, other

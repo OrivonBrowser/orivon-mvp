@@ -1,8 +1,13 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { App } from 'electron'
+import { appDataRoot } from '../../../broker/grants/origin-hash.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
+import { createConnections } from '../../wallet/connections.js'
+import { createTriageStore } from '../../wallet/triage-store.js'
 
 // Everything the subsystem reaches is replaced by a stub that does nothing, except the registry that publishes what it builds and the store of the
 // releases owed: the subject is what the subsystem gives the install, and when it asks it to release what a site is owed.
@@ -11,7 +16,9 @@ const built = vi.hoisted(() => ({
   calls: [] as string[],
   callInternal: vi.fn(),
   // What the build lists to add at the first start: the packets (each with its package name's folder) and the vendored sites.
-  listed: { packets: [], sites: [] } as { packets: Array<{ site: { folder: string } }>, sites: Array<{ site: { folder: string } }> }
+  listed: { packets: [], sites: [] } as { packets: Array<{ site: { folder: string } }>, sites: Array<{ site: { folder: string } }> },
+  // What the wallet subsystem started, once it has: the install reads it when a removal asks, since the wallet starts after it.
+  wallet: undefined as undefined | Record<string, unknown>
 }))
 
 vi.mock('electron', () => ({ session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn(), onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() } } } }))
@@ -45,6 +52,7 @@ vi.mock('../dialog-caller.js', () => ({ dialogCallerFor: vi.fn() }))
 vi.mock('../site-extensions.js', () => ({ siteExtensionsOf: vi.fn() }))
 vi.mock('../integration-install-test-hook.js', () => ({ installIntegrationInstallTestHook: vi.fn() }))
 vi.mock('../update-watch.js', () => ({ INTEGRATION_CHECK_MS: 1, startUpdateWatch: vi.fn() }))
+vi.mock('../../wallet/wallet-subsystem.js', () => ({ walletServices: () => built.wallet }))
 vi.mock('../../wallet/crypto-replace-seat.js', () => ({ seatedCryptoReplace: vi.fn() }))
 vi.mock('../../integrations/integration-install.js', () => ({
   createIntegrationInstall: vi.fn((deps: Record<string, unknown>) => {
@@ -166,6 +174,56 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(private_.ctx)
     ;(built.deps?.['owed'] as { add: (origin: string) => void }).add('https://a.example')
     expect(existsSync(join(private_.userData, 'integrations', RELEASES_OWED_FILE))).toBe(false)
+  })
+
+  it('gives the removal the folder of an integration\'s principal to delete, and no folder of the site that offers it or of another declaration', async () => {
+    const { ctx, userData } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const site = 'https://site.example'
+    const [sol, moon] = [integrationPrincipal(site, 'sol') ?? '', integrationPrincipal(site, 'moon') ?? '']
+    for (const key of [sol, moon, site]) mkdirSync(join(appDataRoot(userData, key), 'files'), { recursive: true })
+    await (built.deps?.['forgetFiles'] as (principal: string) => Promise<void>)(sol)
+    expect(existsSync(appDataRoot(userData, sol))).toBe(false)
+    expect(existsSync(appDataRoot(userData, moon))).toBe(true)
+    expect(existsSync(appDataRoot(userData, site))).toBe(true)
+  })
+
+  it('gives the removal the wallet\'s records of an integration\'s principal to forget, and none of the site\'s or of another declaration\'s; before the wallet starts it forgets nothing', async () => {
+    const { ctx } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const forgetWallet = built.deps?.['forgetWallet'] as (principal: string, oweIfDown: boolean) => string
+    const site = 'https://site.example'
+    const [sol, moon] = [integrationPrincipal(site, 'sol') ?? '', integrationPrincipal(site, 'moon') ?? '']
+    expect(forgetWallet(sol, false)).toBe('not-running')
+    const connections = createConnections({ triage: createTriageStore({ log: () => {} }), log: () => {} })
+    const accountSpecific = createAccountSpecificGrants(null)
+    for (const principal of [sol, moon, site]) connections.connected(principal, ['ETH_0_1'], 'asked')
+    for (const principal of [sol, moon]) accountSpecific.grant({ principal, origin: site, declarationHash: 'a'.repeat(64), account: { entryId: 'builtin:account', accountId: 'a1', label: 'Main' }, duration: 'remembered' })
+    built.wallet = { connections, accountSpecific }
+    try {
+      expect(forgetWallet(sol, true)).toBe('forgotten')
+    } finally {
+      built.wallet = undefined
+    }
+    expect(connections.list().map((record) => record.principal).sort()).toEqual([moon, site].sort())
+    expect(accountSpecific.all().map((grant) => grant.principal)).toEqual([moon])
+  })
+
+  it('has the forget written down for the wallet\'s next start when the wallet is not running and the caller asks for it (a library does not), and writes nothing in a private window', async () => {
+    const { ctx, userData } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const sol = integrationPrincipal('https://site.example', 'sol') ?? ''
+    const forgetWallet = built.deps?.['forgetWallet'] as (principal: string, oweIfDown: boolean) => string
+    expect(forgetWallet(sol, false)).toBe('not-running')
+    expect(existsSync(join(userData, 'wallet', 'connections-owed.json'))).toBe(false)
+    expect(forgetWallet(sol, true)).toBe('owed')
+    expect(existsSync(join(userData, 'wallet', 'connections-owed.json'))).toBe(true)
+    expect(existsSync(join(userData, 'integrations', 'account-specific-owed.json'))).toBe(true)
+    const private_ = started(true)
+    await integrationInstallSubsystem.afterReady?.(private_.ctx)
+    const privateForget = built.deps?.['forgetWallet'] as (principal: string, oweIfDown: boolean) => string
+    expect(privateForget(sol, true)).toBe('not-running')
+    expect(existsSync(join(private_.userData, 'wallet', 'connections-owed.json'))).toBe(false)
   })
 
   it('gives the install a read of the contracts of a name resolver through the router, on behalf of the site and with the answer\'s proof', async () => {

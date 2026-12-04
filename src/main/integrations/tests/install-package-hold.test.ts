@@ -105,7 +105,7 @@ describe('the name a site takes at install', () => {
   it('stays while any integration of the package is left and is free once the last is removed', async () => {
     const made = rig({ site: { integrations: [scoreDeclaration(), searchDeclaration()], manifest: { id: NAME, name: 'Prices' } } })
     await made.runner.install({ hintedUrl: ORIGIN })
-    const deps = { integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {}, forgetKept: async () => {}, refuseStarts: () => {}, allowStarts: () => {} }
+    const deps = { integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, broker: made.broker, endHost: async () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, forgetWallet: () => 'forgotten' as const, refuseStarts: () => {}, allowStarts: () => {} }
     const holder = (): string | undefined => holderOfName(made.packageNames, liveOriginsOf(made.integrations), NAME)
     await removeIntegration(deps, `${ORIGIN}#search`)
     expect(holder()).toBe(ORIGIN)

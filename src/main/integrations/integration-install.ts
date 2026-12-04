@@ -22,7 +22,7 @@ export interface IntegrationInstall extends InstallEntryPoints {
   /** Reads what a site offers, checks it, asks the person once, and adds what they agreed to. */
   readonly install: InstallRunner['install']
   /**
-   * Removes an installed integration (`<origin>#<declarationId>`) with everything its install put in the browser. A built-in is never removed.
+   * Removes an installed integration (`<origin>#<declarationId>`) with everything its install put in the browser, and everything its principal holds: its grants, its files folder and its host's storage, so that adding it again asks again. A built-in is never removed.
    * `known` is the libraries of its site a Delete was answered for: a library added after is not released with the site (`releaseIfLast`). Without it,
    * the libraries the site holds when the removal is asked for: one an install adds while the removal waits its turn is not released.
    */
@@ -80,7 +80,7 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
   }
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns }): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns }): IntegrationInstall {
   const turns = deps.turns ?? createTurns()
   const extras = deps.updateExtras
   const removing = extras === undefined ? deps : { ...deps, updateKept: extras.kept }
