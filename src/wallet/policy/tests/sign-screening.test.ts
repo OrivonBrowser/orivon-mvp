@@ -111,6 +111,27 @@ describe('an Ethereum transaction', () => {
   })
 })
 
+describe('the warnings of the browser\'s own reading', () => {
+  it('are handed over for every kind of Ethereum request, so the sheet can draw them whatever the Crypto that read it says', () => {
+    expect(eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(MAX)), 'eth-transaction').readingWarnings).toEqual([expect.stringContaining('Unlimited approval')])
+    expect(eth(typed(permit(USDC, MAX.toString())), 'eth-typed-data').readingWarnings).toEqual([expect.stringContaining('Unlimited approval')])
+    const recap = signIn('app.example', undefined, { resources: ['urn:recap:eyJhdHQiOnt9fQ'] })
+    expect(eth(message(recap), 'eth-personal-message')).toMatchObject({ warnings: [], readingWarnings: ['It also gives the site permissions to act for you'] })
+  })
+
+  it('stay apart from the screening\'s own warnings, which only this layer can write', () => {
+    const elsewhere = eth(message(signIn('evil.example', undefined, { uri: 'https://evil.example/' })), 'eth-personal-message')
+    expect(elsewhere.warnings).toEqual(['It is written for a different site than the one asking'])
+    expect(elsewhere.readingWarnings).toEqual([])
+  })
+
+  it('are empty for a request that warns of nothing, and absent for a request of another code', () => {
+    expect(eth(transaction({ to: SPENDER, value: 10n ** 18n }), 'eth-transaction').readingWarnings).toEqual([])
+    const note = encodeNostrEvent({ created_at: 1_700_000_000, kind: 1, tags: [], content: 'x' }) ?? new Uint8Array()
+    expect(screenPayload({ payloadType: 'nostr-event', payload: note, origin: SITE })).not.toHaveProperty('readingWarnings')
+  })
+})
+
 describe('Ethereum typed data', () => {
   it('rates an unlimited permit severe, with the spender as the power and a pinned token not lent to the rating', () => {
     const screening = eth(typed(permit(USDC, MAX.toString())), 'eth-typed-data')

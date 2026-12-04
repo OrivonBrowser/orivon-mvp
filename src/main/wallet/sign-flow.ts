@@ -407,7 +407,9 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   mustBeWanted(context)
   const decoded = given !== undefined ? withWarnings(given.facts, screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
   const read = named?.changed === true ? withChangedCodeDanger(decoded) : decoded
-  const asRead = withNotes(withRows(withCautions(read, job.cautions ?? []), [...job.rows ?? [], ...named?.rows ?? []]), job.notes ?? [])
+  // What the browser's own reading warns of is drawn as the browser's whatever the Crypto that gave the facts wrote; a request nothing could read has no such lines.
+  const readingCautions = given === undefined ? [] : screening.readingWarnings ?? []
+  const asRead = withNotes(withRows(withCautions(read, [...job.cautions ?? [], ...readingCautions]), [...job.rows ?? [], ...named?.rows ?? []]), job.notes ?? [])
   const rating = named?.rating ?? await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
   // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words and the risk the wallet gave them.
   const called = given !== undefined && screening.call !== undefined && screening.contract !== undefined
