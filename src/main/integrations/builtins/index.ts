@@ -14,7 +14,6 @@ import { loadingGapsSource, loadingSource } from './loading.js'
 import { withMarks } from './marks.js'
 import { nameResolutionSource } from './name-resolution.js'
 import { networkNodesSource } from './network-nodes.js'
-import { nodesSource } from './nodes.js'
 import { passwordsSource } from './passwords.js'
 import { packagedNodesSource } from './packaged-nodes.js'
 import { paymentsSource } from './payments.js'
@@ -40,7 +39,6 @@ export type BuiltinSource = (env: BuiltinEnv, described: readonly NewBuiltIn[]) 
 
 export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   networkNodesSource,
-  nodesSource,
   packagedNodesSource,
   networkNodeRows,
   nameResolutionSource,

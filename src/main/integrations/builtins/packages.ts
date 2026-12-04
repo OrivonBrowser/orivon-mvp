@@ -66,8 +66,8 @@ export const BUILTIN_PACKAGES: readonly BuiltinPackage[] = [
     title: 'Default nodes',
     summary: 'The nodes the browser reads Bitcoin, Chainlink prices and Gnosis Chain from.',
     mark: 'orivon',
-    // A node moves in or out of this package by moving its row.
-    rows: ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client']
+    // The Bitcoin and prices nodes are rows of the packet that holds this name; the table keeps the rows core still describes under it.
+    rows: ['builtin:gnosis-light-client']
   },
   { name: 'orivon.ethfs', title: 'EthFS', mark: 'ethereum', rows: ['builtin:ethfs', 'builtin:load-ethfs'], protocols: ['ethfs'] },
   { name: 'orivon.og', title: '.og names', summary: 'Turns .og names, from the Linagee registry, into the records that say where a site is.', mark: 'orivon', rows: ['builtin:og'], protocols: ['og'] },

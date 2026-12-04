@@ -8,7 +8,7 @@ the IPFS and Swarm protocol code is core's in this build, and a service added fr
 |---|---|
 | `extensions/` | The Default Extensions package: the extensions a new profile starts with, declared as a site declares a carried one |
 | `ipfs/` | The IPFS package: the pinning service and its page |
-| `nodes/` | The network nodes package: the Bitcoin node (`BTC_NET_0_1`) and the prices node (`ETH_PRICE_0_1`, `BTC_PRICE_0_1`), two declarations of one origin, each with a hidden page |
+| `nodes/` | The network nodes package, a packet: the Bitcoin node (`BTC_NET_0_1`) and the prices node (`ETH_PRICE_0_1`, `BTC_PRICE_0_1`), two declarations of the site `nodes.orivon.eth`, each with a hidden page |
 | `thorchain/` | The THORChain package: the THORNode node (`THORNODE_NET_0_1`), one declaration with a hidden page |
 | `search/` | The search package: the nine engines that come with the browser, as declarations of `orivon.search` |
 | `swarm/` | The Swarm package: the storage and the own node's page |

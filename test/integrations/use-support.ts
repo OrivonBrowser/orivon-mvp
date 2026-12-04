@@ -3,6 +3,7 @@
 import { expect } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
+import { BITCOIN_CODE, BITCOIN_DECLARATION_ID, BTC_PRICE_CODE, ETH_PRICE_CODE, NODES_ORIGIN, PRICES_DECLARATION_ID } from '../../src/packages/nodes/integration/declaration.js'
 import { appManifest, pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
 import type { AppServer } from '../app-behaviours/app-behaviour-support.js'
@@ -39,21 +40,27 @@ export async function registerBareSite (app: ElectronApplication, origin: string
 }
 
 /**
- * Switches the built-in Bitcoin node off, as the person's own switch does, so a spec about a code nothing provides keeps `BTC_NET_0_1`
+ * Switches the Bitcoin node the browser ships off, as the person's own switch does, so a spec about a code nothing provides keeps `BTC_NET_0_1`
  * as that code: the row stays, and nothing answers from it.
  */
 export async function leaveBitcoinUnprovided (app: ElectronApplication): Promise<void> {
-  const done = await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean } }).__orivonDevIntegrations?.switchOff('builtin:esplora', 'BTC_NET_0_1') ?? null)
-  if (done !== true) throw new Error('the Bitcoin node could not be switched off: run this against the e2e build (node scripts/build/build-e2e.mjs)')
+  await switchOff(app, `${NODES_ORIGIN}#${BITCOIN_DECLARATION_ID}`, [BITCOIN_CODE], 'the Bitcoin node')
 }
 
 /**
- * Switches the built-in Chainlink prices off, as the person's own switch does, so a spec about a code nothing provides keeps
- * `BTC_PRICE_0_1` as that code: the one row answers both prices, and nothing answers from it once it is off.
+ * Switches the prices node the browser ships off, as the person's own switch does, so a spec about a code nothing provides keeps
+ * `BTC_PRICE_0_1` as that code: the node holds one row for each price, and nothing answers from either once both are off.
  */
 export async function leavePricesUnprovided (app: ElectronApplication): Promise<void> {
-  const done = await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean } }).__orivonDevIntegrations?.switchOff('builtin:chainlink-prices', 'ETH_PRICE_0_1') ?? null)
-  if (done !== true) throw new Error('the Chainlink prices could not be switched off: run this against the e2e build (node scripts/build/build-e2e.mjs)')
+  await switchOff(app, `${NODES_ORIGIN}#${PRICES_DECLARATION_ID}`, [ETH_PRICE_CODE, BTC_PRICE_CODE], 'the prices node')
+}
+
+async function switchOff (app: ElectronApplication, id: string, keys: readonly string[], what: string): Promise<void> {
+  const done = await app.evaluate((_electron, request) => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean } }).__orivonDevIntegrations
+    return hook === undefined ? null : request.keys.every((key) => hook.switchOff(request.id, key))
+  }, { id, keys })
+  if (done !== true) throw new Error(`${what} could not be switched off: run this against the e2e build (node scripts/build/build-e2e.mjs)`)
 }
 
 /** The page's own `orivon.use(codes)`, started now and settled when the person has answered. */

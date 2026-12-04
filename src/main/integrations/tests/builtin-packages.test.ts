@@ -78,12 +78,13 @@ describe('the packages this build ships', () => {
     expect(BUILTIN_PACKAGES.filter((each) => each.rowPrefix !== undefined).map((each) => each.name)).toEqual(['orivon.components'])
   })
 
-  it('gather every search engine in Default search and the Bitcoin, Chainlink and Gnosis nodes in Default nodes, the other services keeping a package each', () => {
+  it('gather every search engine in Default search and the Gnosis node in Default nodes (the Bitcoin and prices nodes are rows of the packet that holds that name), the other services keeping a package each', () => {
     const of = (id: string): string | undefined => packageNameOfRow({ id, name: id })
     const engines = rows.filter((row) => row.type === 'search').map((row) => row.id)
     expect(engines.length).toBeGreaterThan(1)
     for (const id of engines) expect(of(id), id).toBe('orivon.search')
-    for (const id of ['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client']) expect(of(id), id).toBe('orivon.nodes')
+    expect(of('builtin:gnosis-light-client')).toBe('orivon.nodes')
+    expect([...new Set(rows.filter((row) => packageNameOfRow(row) === 'orivon.nodes').map((row) => row.id))]).toEqual(['builtin:gnosis-light-client'])
     expect(of('builtin:thornode')).toBe('orivon.thorchain')
     expect(of('builtin:boltz')).toBe('orivon.boltz')
     expect(of('builtin:load-ethfs')).toBe('orivon.ethfs')

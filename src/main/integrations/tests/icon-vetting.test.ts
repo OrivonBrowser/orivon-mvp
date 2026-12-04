@@ -218,7 +218,7 @@ describe('the marks the build bundles', () => {
 })
 
 describe('takesBuiltInPlace', () => {
-  const builtIns = builtInNamesOf([{ name: 'Helios' }, { name: 'Chainlink prices' }, { name: "Orivon's ENS resolver" }], MARK_IDS)
+  const builtIns = builtInNamesOf([{ name: 'Helios' }, { name: 'Boltz swaps' }, { name: "Orivon's ENS resolver" }], MARK_IDS)
   const own = digestOf(pngOf(16, 16))
 
   it('lets a name and an icon of its own be drawn', () => {
@@ -226,7 +226,7 @@ describe('takesBuiltInPlace', () => {
   })
 
   it('keeps the name of a built-in, however it is spelled, from an installed integration', () => {
-    for (const name of ['Helios', 'helios', ' H e l i o s ', 'HELIOS!', 'Chainlink-prices', "orivon's ENS resolver", 'ＨＥＬＩＯＳ']) expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
+    for (const name of ['Helios', 'helios', ' H e l i o s ', 'HELIOS!', 'Boltz-swaps', "orivon's ENS resolver", 'ＨＥＬＩＯＳ']) expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
   })
 
   it('keeps the name of a service or feature a mark stands for, and the names Orivon reads records from', () => {
@@ -234,16 +234,16 @@ describe('takesBuiltInPlace', () => {
   })
 
   it('keeps a name that only looks like a built-in\'s: another alphabet, a capital i for an l, an accent, a width, a zero-width gap', () => {
-    for (const name of ['H\u0435lios', 'HELI\u041eS', 'Ch\u0430inlink prices', 'Orivon\u2019s \u0415NS resolver', 'Ch\u0430inlink', '\u0399PFS', 'H\u00e9lios', 'He\u200Blios', 'H.e.l.i.o.s', 'Hel\u0131os', 'He|ios', 'L\u0435dger', 'Iedger']) {
+    for (const name of ['H\u0435lios', 'HELI\u041eS', 'B\u043eltz swaps', 'Orivon\u2019s \u0415NS resolver', 'B\u043eltz', '\u0399PFS', 'H\u00e9lios', 'He\u200Blios', 'H.e.l.i.o.s', 'Hel\u0131os', 'He|ios', 'L\u0435dger', 'Iedger']) {
       expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
     }
   })
 
   it('keeps a name that holds a built-in\'s name as a word, or as a run of words, and not one that holds its letters inside a longer word', () => {
-    for (const name of ['Helios Connect', 'My Helios', 'L\u0435dger Connect', 'Ledger Live Connect', 'ENS Tools', 'Pricing by Chainlink prices', 'H\u0435lios-lite', 'He|ios Connect', 'Nym (beta)', 'L.e.d.g.e.r Pro']) {
+    for (const name of ['Helios Connect', 'My Helios', 'L\u0435dger Connect', 'Ledger Live Connect', 'ENS Tools', 'Swapping by Boltz swaps', 'H\u0435lios-lite', 'He|ios Connect', 'Nym (beta)', 'L.e.d.g.e.r Pro']) {
       expect(takesBuiltInPlace(name, own, builtIns), name).toBe(true)
     }
-    for (const name of ['Lens', 'Sensors', 'Heliosphere', 'Densities', 'Nymph', 'Dnsmasq', 'Hello', 'Acme feed', 'Chain prices']) {
+    for (const name of ['Lens', 'Sensors', 'Heliosphere', 'Densities', 'Nymph', 'Dnsmasq', 'Hello', 'Acme feed', 'Bolt swaps']) {
       expect(takesBuiltInPlace(name, own, builtIns), name).toBe(false)
     }
   })

@@ -69,8 +69,8 @@ describe('the path of a group tried in order', () => {
   })
 
   it('carries the mark a row names, and the icon main vetted for an installed one', () => {
-    const path = orderedPath(cause, [row('a', 0, 'network-node', 'BTC_0_1', { icon: 'chainlink' }), row('b', 1, 'network-node', 'BTC_0_1', { builtIn: false, iconUrl: 'data:image/png;base64,AAAA' })])
-    expect(path.chips[1]?.mark).toEqual({ kind: 'row', name: 'A', icon: 'chainlink' })
+    const path = orderedPath(cause, [row('a', 0, 'network-node', 'BTC_0_1', { icon: 'helios' }), row('b', 1, 'network-node', 'BTC_0_1', { builtIn: false, iconUrl: 'data:image/png;base64,AAAA' })])
+    expect(path.chips[1]?.mark).toEqual({ kind: 'row', name: 'A', icon: 'helios' })
     expect(path.chips[2]?.mark).toEqual({ kind: 'row', name: 'B', iconUrl: 'data:image/png;base64,AAAA' })
   })
 })

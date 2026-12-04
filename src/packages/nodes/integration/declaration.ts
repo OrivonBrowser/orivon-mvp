@@ -1,27 +1,26 @@
-// How the built-in network nodes declare themselves: two `network-node` integrations in the manifest of one bundle, served as one origin, each with a page of its
-// own. They are declared exactly as a site that offers a network node declares itself, and the browser reads the declarations the way it reads any other: the only
-// differences are where the files come from and the origin they are said to come from. Imported by the build (which writes the manifest) and by the browser (which
-// reads the rows).
+// How the nodes package declares its two network nodes: two `network-node` integrations in the manifest of one site, each with a page of its own. They are declared
+// exactly as a site that offers a network node declares itself, and the browser adds them from the site's files as it adds any other. Imported by the build (which
+// writes the manifest) and by the packet and its tests.
 import type { NetworkNodeIntegration } from '../../../contracts/index.js'
-import { RESERVED_HOST } from '../../../integrations/reserved-origin.js'
 import { ESPLORA_SERVERS } from './esplora/endpoints.js'
 
-/** The origin the bundle is served as: a name under the one the browser reserves for its own integrations (`src/integrations/reserved-origin.ts`). */
-export const NODES_ORIGIN = `https://nodes.${RESERVED_HOST}`
+/** The site as 'Add from a site...' takes it, and the origin the integrations are added from. */
+export const NODES_ADDRESS = 'nodes.orivon.eth'
+export const NODES_ORIGIN = `https://${NODES_ADDRESS}`
 export const NODES_VERSION = '1.0.0'
-export const NODES_APP_ID = `nodes.${RESERVED_HOST}`
-export const NODES_NAME = 'Network nodes that come with the browser'
+/** The package name: the `id` of the manifest, held only by the origin the build's list pairs it with. */
+export const NODES_APP_ID = 'orivon.nodes'
+/** The title the package's card carries, and the line under it. */
+export const NODES_NAME = 'Default nodes'
+export const NODES_SUMMARY = 'The nodes the browser reads Bitcoin, Chainlink prices and Gnosis Chain from.'
 
 /** The code the Bitcoin node answers. */
 export const BITCOIN_CODE = 'BTC_NET_0_1'
 export const BITCOIN_DECLARATION_ID = 'bitcoin'
 export const BITCOIN_NAME = 'mempool.space (Bitcoin)'
-/** The registry row of the Bitcoin node. */
-export const BITCOIN_ROW_ID = 'builtin:esplora'
-/** The code the Bitcoin row is listed under. */
-export const BITCOIN_KEY = BITCOIN_CODE
 export const BITCOIN_ENTRY = 'bitcoin.html'
 export const BITCOIN_SCRIPT_PATH = '/bitcoin.js'
+export const BITCOIN_ICON = 'mempool.png'
 
 /** The codes the prices node answers, and the one it reads through. */
 export const ETH_PRICE_CODE = 'ETH_PRICE_0_1'
@@ -29,12 +28,9 @@ export const BTC_PRICE_CODE = 'BTC_PRICE_0_1'
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'
 export const PRICES_DECLARATION_ID = 'prices'
 export const PRICES_NAME = 'Chainlink prices'
-/** The registry row of the prices node: one row, listed with the Ether price, which answers the Bitcoin price too. */
-export const PRICES_ROW_ID = 'builtin:chainlink-prices'
-/** The code the prices row is listed under. */
-export const PRICES_KEY = ETH_PRICE_CODE
 export const PRICES_ENTRY = 'prices.html'
 export const PRICES_SCRIPT_PATH = '/prices.js'
+export const PRICES_ICON = 'chainlink.svg'
 
 const [MEMPOOL_SPACE, BLOCKSTREAM_INFO] = ESPLORA_SERVERS as readonly [string, string]
 
@@ -45,6 +41,7 @@ export const BITCOIN_DECLARATION: NetworkNodeIntegration = {
   name: BITCOIN_NAME,
   hosting: 'page',
   entry: BITCOIN_ENTRY,
+  icon: BITCOIN_ICON,
   codes: [BITCOIN_CODE],
   net: [
     { server: MEMPOOL_SPACE, why: 'Answers the reads of an address, a transaction and the fees, and takes the transactions you send. It learns the addresses and transactions asked about.' },
@@ -59,6 +56,7 @@ export const PRICES_DECLARATION: NetworkNodeIntegration = {
   name: PRICES_NAME,
   hosting: 'page',
   entry: PRICES_ENTRY,
+  icon: PRICES_ICON,
   codes: [ETH_PRICE_CODE, BTC_PRICE_CODE],
   net: [],
   uses: [
@@ -69,7 +67,7 @@ export const PRICES_DECLARATION: NetworkNodeIntegration = {
 /** Every declaration of the bundle, in the order the manifest lists them. */
 export const NODES_DECLARATIONS: readonly NetworkNodeIntegration[] = [BITCOIN_DECLARATION, PRICES_DECLARATION]
 
-/** The manifest of the bundle: `assets` lists every file but the entry and the manifest, as a site's does. */
+/** The manifest of the site: `assets` lists every file but the entry and the manifest, as a site's does. */
 export function nodesManifest (paths: readonly string[]): string {
   return JSON.stringify({
     orivonApiVersion: 0,
@@ -79,6 +77,7 @@ export function nodesManifest (paths: readonly string[]): string {
     entry: BITCOIN_ENTRY,
     assets: paths.filter((path) => path !== BITCOIN_ENTRY),
     capabilities: {},
-    integrations: NODES_DECLARATIONS
+    integrations: NODES_DECLARATIONS,
+    package: { summary: NODES_SUMMARY }
   }, null, 2)
 }

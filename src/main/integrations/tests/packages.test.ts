@@ -92,10 +92,10 @@ describe('the built-in packages', () => {
     expect(list.filter((each) => each.name.startsWith('orivon.') && each.members.some((member) => member.type === 'search')).map((each) => each.name)).toEqual(['orivon.search'])
   })
 
-  it('make one package of the Bitcoin, Chainlink and Gnosis nodes, leave THORChain, Boltz and EthFS their own, and stand the package of the default extensions with no row of its own', () => {
+  it('make one package of the nodes the table still holds under Default nodes (Gnosis; the Bitcoin and prices nodes belong to a packet), leave THORChain, Boltz and EthFS their own, and stand the package of the default extensions with no row of its own', () => {
     const nodes = named(list, 'orivon.nodes')
     expect(nodes?.title).toBe('Default nodes')
-    expect(nodes?.members.map((member) => member.entry)).toEqual(['builtin:esplora', 'builtin:chainlink-prices', 'builtin:gnosis-light-client'])
+    expect(nodes?.members.map((member) => member.entry)).toEqual(['builtin:gnosis-light-client'])
     expect(named(list, 'orivon.thorchain')?.title).toBe('THORChain')
     expect(named(list, 'orivon.boltz')?.title).toBe('Boltz')
     expect(named(list, 'orivon.ethfs')?.members.find((member) => member.alwaysOn === true)).toMatchObject({ type: 'protocol', mark: 'ethereum' })
