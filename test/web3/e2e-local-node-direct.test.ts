@@ -5,7 +5,7 @@
 //   - "Use tunnel to run network nodes" left off (its default) no longer takes the node outside the tunnel, as it took the node the browser used to run in a process of its
 //     own: with the whole browser on the tunnel and the node's site left as it is, the node's connections arrive at the fixture as the node's integration.
 // What a node outside the tunnel does on the network (its lookups, its datagram sockets) is the broker's to bound under the grants the declaration lists; this spec reads only
-// where the node leaves. Skipped when the node's files were not fetched into resources/.
+// where the node leaves. The first test reads the operating system's socket table, so it runs on Linux; the whole file is skipped when the node's files were not fetched into resources/.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-direct.test.ts
 import { existsSync } from 'node:fs'
