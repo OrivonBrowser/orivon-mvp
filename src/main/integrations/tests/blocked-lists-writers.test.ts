@@ -126,7 +126,7 @@ describe('the release of what a site left, while builtins.json cannot be used', 
     const calls: string[] = []
     const use = { ...made.use, forgetPrincipal: (principal: string) => { calls.push(`forget ${principal}`); made.use.forgetPrincipal(principal) } }
     const bundles = { ...made.bundles, release: async (origin: string) => { calls.push(`release ${origin}`); await made.bundles.release(origin) } }
-    const service = createIntegrationInstall({ ...made.deps, use, bundles, owed, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {} })
+    const service = createIntegrationInstall({ ...made.deps, use, bundles, owed, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {} })
     return { made, service, owed, calls, before: snapshotOf(first.userData) }
   }
 

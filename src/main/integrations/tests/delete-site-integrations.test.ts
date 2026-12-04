@@ -26,7 +26,7 @@ const VISITOR = 'https://visitor.example'
 const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? ''
 
 const depsOf = (made: Rig): RemoveDeps =>
-  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {} })
+  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, broker: made.broker, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {} })
 
 async function installedAll (): Promise<Rig> {
   const file = tradeFile()

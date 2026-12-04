@@ -25,7 +25,7 @@ const principalOf = (id: string): string => integrationPrincipal(ORIGIN, id) ?? 
 const bundleDirectory = (made: Rig): string => join(made.userData, 'integrations', 'bundles', appRootDirectoryName(ORIGIN))
 
 const depsOf = (made: Rig, endHost: RemoveDeps['endHost'] = async () => {}, forgetKept: RemoveDeps['forgetKept'] = async () => {}, starts: Pick<RemoveDeps, 'refuseStarts' | 'allowStarts'> = { refuseStarts: () => {}, allowStarts: () => {} }): RemoveDeps =>
-  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost, forgetKept, ...starts })
+  ({ integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, broker: made.broker, endHost, forgetKept, forgetFiles: async () => {}, ...starts })
 
 async function installed (...kinds: ('search' | 'trade' | 'score')[]): Promise<Rig> {
   const file = tradeFile()

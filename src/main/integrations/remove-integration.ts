@@ -1,6 +1,8 @@
-// Removes an installed integration with everything its install put in the browser: its host first, then its code grants, its rows
-// and record, the standard it defined, what its code kept in the IPFS node and, with the last integration of its site, the
-// site's files it ran from. A built-in is never removed: it can be turned off.
+// Removes an installed integration with everything its install put in the browser: its host first, then what its principal holds in the
+// broker (the ledger's grants, its handles, its registration and its code grants), its rows and record, the standard it defined, what its
+// code kept in the IPFS node, its own files folder and, with the last integration of its site, the site's files it ran from. A built-in is
+// never removed: it can be turned off.
+import type { Broker } from '../../broker/broker-contracts.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -17,6 +19,7 @@ import type { UpdateKept } from './update-kept.js'
 export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved' | 'list-unreadable'
 
 export type RemoveResult =
+  /** `keptFilesRemain`: what the integration's code kept in the IPFS node, or its files folder, could not be deleted and may remain. */
   | { readonly ok: true, readonly bundleReleased: boolean, readonly keptFilesRemain?: true }
   /** `words` is set for `list-unreadable`: what Orivon cannot use and the ways out (`blockedWords`). */
   | { readonly ok: false, readonly reason: RemoveRefusal, readonly words?: string }
@@ -26,6 +29,8 @@ export interface RemoveDeps {
   readonly bundles: Pick<IntegrationBundles, 'release' | 'holdsFiles'>
   readonly registry: Pick<LiveRegistry, 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  /** Forgets what the principal holds in the broker's one grant ledger: its capability grants (each revoked, closing what it authorised), its handles, what the person picked for it, its registration and its version floor. Never the site that offers it. */
+  readonly broker: Pick<Broker, 'forgetOrigin'>
   /** Stops the integration's host and resolves once it is gone and its storage is cleared. Resolves at once for an integration that has no host. */
   readonly endHost: (principal: Principal) => Promise<void>
   /** From now nothing starts the integration's host or the server of its tunnel, though its row is still listed: a call that waited for the host's end would start a new one in the cleared session. Counted with `allowStarts`. */
@@ -34,6 +39,8 @@ export interface RemoveDeps {
   readonly allowStarts: (principal: Principal) => void
   /** Lets go of what the principal's code kept in the IPFS node, and names its partitions anew so a reinstall finds none of it. Rejects when the node could not be asked or did not let go of a pin; the partitions are named anew all the same. */
   readonly forgetKept: (principal: Principal) => Promise<void>
+  /** Deletes the principal's `orivon.fs` folder, and no other: not the site that offers the integration, not another declaration of it. Rejects when the folder could not be deleted. */
+  readonly forgetFiles: (principal: Principal) => Promise<void>
   /** The versions of a site the person kept the old one of: forgotten with the last integration of the site. Absent in a build that does not look for updates. */
   readonly updateKept?: Pick<UpdateKept, 'forget'>
   /** The sites whose release may not have been finished, tried again at the next start. Absent in a build that does not keep the list. */
@@ -91,11 +98,12 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
     console.warn(`[integrations] the host of ${principal} did not stop, so it is not removed: ${String(error)}`)
     return refused('host-running')
   }
-  // Grants first: if the disk refuses, nothing else has moved, and a removed integration never leaves grants for a reinstall to inherit.
+  // Grants first: the ledger's, then the code grants. If either cannot be forgotten, nothing else has moved, and a removed integration never leaves grants for a reinstall to inherit.
   try {
+    await deps.broker.forgetOrigin(principal)
     deps.use.forgetPrincipal(principal)
   } catch (error) {
-    console.warn(`[integrations] the code grants of ${principal} could not be removed, so it is not removed: ${String(error)}`)
+    console.warn(`[integrations] the grants of ${principal} could not be removed, so it is not removed: ${String(error)}`)
     return refused('not-saved')
   }
   if (declaration?.type === 'standard') {
@@ -113,13 +121,20 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
   if (declaration?.type === 'standard') deps.registry.uninstall(declaration.code, { official: false, host: origin })
   // Only now: the row is unlisted and the grants are gone, so nothing can start the host again while the node is asked. A node that cannot
   // be asked does not stop the removal: the forget names the partitions anew before it rejects, so a reinstall finds nothing, and a
-  // refusal would find nothing to retry. The result says so, since nothing else will: a retry finds no principal that kept anything.
+  // refusal would find nothing to retry. Nor does a folder that cannot be deleted, and each is tried whatever the other did. The result says
+  // so, since nothing else will: a retry finds no principal that kept anything.
   let keptFilesRemain = false
   try {
     await deps.forgetKept(principal)
   } catch (error) {
     keptFilesRemain = true
     console.warn(`[integrations] what ${principal} kept in the IPFS node may remain: ${String(error)}`)
+  }
+  try {
+    await deps.forgetFiles(principal)
+  } catch (error) {
+    keptFilesRemain = true
+    console.warn(`[integrations] the files folder of ${principal} may remain: ${String(error)}`)
   }
   return { ok: true, bundleReleased: await releaseIfLast(deps, origin, known) === 'released', ...(keptFilesRemain ? { keptFilesRemain: true as const } : {}) }
 }
@@ -177,12 +192,19 @@ export function oweBeforePin (deps: Pick<RemoveDeps, 'integrations' | 'owed'>, o
   return owed.add(origin)
 }
 
-/** Takes the grants and the row of a library off the site; false when either could not be taken. */
-function removeLibrary (deps: Pick<RemoveDeps, 'integrations' | 'use'>, entry: IntegrationEntry): boolean {
+/**
+ * Takes what a library's principal holds (the ledger's grants, the code grants and the files folder) and then its row off the site; false when any
+ * could not be taken. A library has no host, so nothing writes to its folder again, and the row stays until the folder is gone: a retry finds it.
+ */
+async function removeLibrary (deps: Pick<RemoveDeps, 'integrations' | 'use' | 'broker' | 'forgetFiles'>, entry: IntegrationEntry): Promise<boolean> {
   try {
-    if (entry.principal !== undefined) deps.use.forgetPrincipal(entry.principal)
+    if (entry.principal !== undefined) {
+      await deps.broker.forgetOrigin(entry.principal)
+      deps.use.forgetPrincipal(entry.principal)
+      await deps.forgetFiles(entry.principal)
+    }
   } catch (error) {
-    console.warn(`[integrations] the grants of ${entry.id} could not be removed: ${String(error)}`)
+    console.warn(`[integrations] what ${entry.id} holds could not be removed: ${String(error)}`)
     return false
   }
   return deps.integrations.uninstall(entry.id).ok
@@ -201,7 +223,7 @@ function removeLibrary (deps: Pick<RemoveDeps, 'integrations' | 'use'>, entry: I
  * library added since is among what that start releases. When there is no list, or the site cannot be written down, or is not to be, a release
  * that is cut short answers `unfinished`.
  */
-export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'updateKept' | 'owed'>, origin: string, known?: ReadonlySet<string>): Promise<Release> {
+export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bundles' | 'use' | 'broker' | 'forgetFiles' | 'updateKept' | 'owed'>, origin: string, known?: ReadonlySet<string>): Promise<Release> {
   const left = leavings(deps, origin)
   if (left === 'stays') return 'stays'
   const listed = known === undefined ? left : left.filter((entry) => known.has(entry.id))
@@ -231,7 +253,7 @@ export async function releaseIfLast (deps: Pick<RemoveDeps, 'integrations' | 'bu
   }
   // A library entry is not listed for removal on its own, so it goes with the last integration of its site.
   for (const entry of listed) {
-    if (!removeLibrary(deps, entry)) return stuck()
+    if (!await removeLibrary(deps, entry)) return stuck()
   }
   // The site has nothing left here, so nothing remembers which version of it was turned down.
   deps.updateKept?.forget(origin)

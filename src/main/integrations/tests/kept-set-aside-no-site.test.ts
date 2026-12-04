@@ -38,6 +38,7 @@ function recording (integrations: IntegrationsService, owed: ReleasesOwed, seen:
   return {
     integrations: () => integrations,
     forgetGrants: (principal) => { seen.push(`grants ${principal}`) },
+    forgetHeld: async () => {},
     dropAccountUse: (principal) => { seen.push(`account ${principal}`) },
     forgetChoice: (principal) => { seen.push(`choice ${principal}`) },
     principalsOf: (site) => (traces[site] ?? []) as never,

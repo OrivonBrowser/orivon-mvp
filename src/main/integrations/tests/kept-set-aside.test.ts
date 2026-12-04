@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -38,6 +38,7 @@ function recording (integrations: IntegrationsService, userData: string, options
       seen.push(`grants ${principal} (copy ${String(readdirSync(join(userData, 'integrations')).some((name) => name.startsWith('grants.set-aside-')))}, file ${readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8').includes('"type":"teleport"') ? 'unchanged' : 'written'})`)
       if (principal === options.grantsFail) throw new Error('the disk refused')
     },
+    forgetHeld: async () => {},
     dropAccountUse: (principal) => { seen.push(`account ${principal}`) },
     forgetChoice: (principal) => { seen.push(`choice ${principal}`) },
     principalsOf: () => (options.choices ?? []) as never,
@@ -200,5 +201,56 @@ describe('setting aside the records kept for a site', () => {
     expect(await setAsideKept(deps, ORIGIN, { release: false })).toMatchObject({ ok: true, freed: 1 })
     expect(seen.filter((line) => line.startsWith('grants')).map((line) => line.split(' ')[1])).toEqual([`integration:${ORIGIN}#zzz`])
     expect(integrations.holdsUnreadable(OTHER_ORIGIN)).toBe(true)
+  })
+})
+
+describe('what a set-aside takes back beyond the code grants', () => {
+  const OTHER_PRINCIPAL = `integration:${ORIGIN}#other`
+
+  it('takes back what each integration it freed holds in the ledger and in its files folder, after the file is written and before the site is let go of', async () => {
+    const { userData, integrations } = service([named(ORIGIN, 'price')])
+    const events: string[] = []
+    const { deps } = recording(integrations, userData, { release: async () => { events.push('released'); return 'released' } })
+    const forgetHeld = async (principal: string): Promise<void> => { events.push(`held ${principal} (file ${readFileSync(join(userData, 'integrations', 'grants.json'), 'utf8').includes('teleport') ? 'unchanged' : 'written'})`) }
+    const done = await setAsideKept({ ...deps, forgetHeld }, ORIGIN, { release: true })
+    expect(done).toMatchObject({ ok: true, freed: 1, release: 'released' })
+    expect(done).not.toHaveProperty('leftover')
+    expect(events).toEqual([`held ${PRICE} (file written)`, 'released'])
+  })
+
+  it('still sets the records aside, and says what was not forgotten, when one integration\'s ledger or folder cannot be taken back; the others are', async () => {
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { if (problem.code !== 'kept-grants') noted.push(problem); return 'note' })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { userData, integrations } = service([named(ORIGIN, 'price'), named(ORIGIN, 'other')])
+    const taken: string[] = []
+    const forgetHeld = async (principal: string): Promise<void> => {
+      if (principal === PRICE) throw new Error('the folder is in use')
+      taken.push(principal)
+    }
+    const done = await setAsideKept({ ...recording(integrations, userData).deps, forgetHeld }, ORIGIN, { release: false })
+    warn.mockRestore()
+    expect(done).toMatchObject({ ok: true, freed: 2, leftover: expect.stringContaining(PRICE) })
+    expect(done).toMatchObject({ leftover: expect.not.stringContaining(OTHER_PRINCIPAL) })
+    expect(taken).toEqual([OTHER_PRINCIPAL])
+    expect(integrations.holdsUnreadable(ORIGIN)).toBe(false)
+    expect(noted[0]?.detail).toContain(PRICE)
+  })
+
+  it('takes back nothing of the ledger or the folder when the records could not be set aside', async () => {
+    const { userData, integrations } = service([named(ORIGIN, 'price'), named(ORIGIN, 'other')])
+    const forgetHeld = vi.fn(async () => {})
+    const { deps } = recording(integrations, userData, { grantsFail: OTHER_PRINCIPAL })
+    expect(await setAsideKept({ ...deps, forgetHeld }, ORIGIN, { release: false })).toMatchObject({ ok: false, reason: 'not-saved' })
+    expect(forgetHeld).not.toHaveBeenCalled()
+  })
+
+  it('takes back nothing for a principal a record that stays still holds', async () => {
+    const both = `{"principal":"${FAR}","origin":"${ORIGIN}","declarationId":"zzz","type":"teleport"}`
+    const { userData, integrations } = service([both, named(OTHER_ORIGIN, 'far')])
+    const forgetHeld = vi.fn(async () => {})
+    expect(await setAsideKept({ ...recording(integrations, userData).deps, forgetHeld }, ORIGIN, { release: false })).toMatchObject({ ok: true, freed: 1 })
+    expect(forgetHeld.mock.calls.map(([principal]) => principal)).toEqual([`integration:${ORIGIN}#zzz`])
+    expect(forgetHeld).not.toHaveBeenCalledWith(FAR)
   })
 })

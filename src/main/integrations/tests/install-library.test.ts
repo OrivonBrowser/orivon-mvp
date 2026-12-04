@@ -123,7 +123,7 @@ describe('adding a library', () => {
   it('goes with the last other integration of its site when that one is removed, and the site\'s files are released', async () => {
     const made = rig([scoreDeclaration(), library()])
     expect((await made.runner.install({ hintedUrl: ORIGIN })).outcome).toBe('installed')
-    const deps = { integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {} }
+    const deps = { integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, broker: made.broker, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {} }
     const score = made.integrations.entries().find((entry) => !entry.builtIn && entry.type === 'web3-score')
     expect(await removeIntegration(deps, score?.id ?? '')).toEqual({ ok: true, bundleReleased: true })
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toEqual([])

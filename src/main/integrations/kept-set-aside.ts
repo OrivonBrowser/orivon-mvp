@@ -1,6 +1,7 @@
-// What the person's say to set aside the records this version of Orivon cannot read does beyond the files: it takes back what the records held, as a removal does
-// for an integration that goes, and lets go of what a site keeps only while it has an integration here. The Health view and a ticked Delete both run it. No
-// Electron: the stores come in, so it runs under plain vitest. See README.md.
+// What the person's say to set aside the records this version of Orivon cannot read does beyond the files: it takes back what the records held (the code
+// grants, the grants in the broker's ledger and the files folder of each integration they freed), as a removal does for an integration that goes, and lets
+// go of what a site keeps only while it has an integration here. The Health view and a ticked Delete both run it. No Electron: the stores come in, so it
+// runs under plain vitest. See README.md.
 import type { Principal } from '../../broker/policy/principal.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
@@ -18,6 +19,12 @@ export interface KeptSetAsideDeps {
   readonly integrations: () => Pick<IntegrationsService, 'setAsideKept' | 'holdsUnreadable' | 'blockedFiles'> | undefined
   /** Takes back the code grants of an integration's principal and what its code stored; throws when the disk refuses, and then nothing is set aside. */
   readonly forgetGrants: (principal: Principal) => void
+  /**
+   * Takes back what the principal holds beyond its code grants: its grants in the broker's ledger (with its handles, registration and version floor) and its
+   * files folder. Run once the records are set aside, for each principal they freed that nothing else still holds; each part is tried whatever the other did,
+   * and it rejects when either could not be forgotten. The set-aside stands, and the outcome says what was not forgotten.
+   */
+  readonly forgetHeld: (principal: Principal) => Promise<void>
   /** Ends what a site let the integration use of an Account, and takes from the Account file the records of it that this build cannot read, which a start would read as live. */
   readonly dropAccountUse: (principal: Principal) => void
   /** Forgets the choice to run the integration on the fly for its site. */
@@ -56,6 +63,23 @@ function sitesFreed (origin: string | null, freed: Freed, going: readonly Princi
     if (parsed?.kind === 'integration') sites.add(parsed.origin)
   }
   return [...sites]
+}
+
+/**
+ * Takes back what each of `principals` holds in the ledger and in its files folder, one after the other; the words that name those it could not, or
+ * undefined when every one was forgotten.
+ */
+async function forgottenHeld (deps: Pick<KeptSetAsideDeps, 'forgetHeld'>, principals: readonly Principal[]): Promise<string | undefined> {
+  const failed: string[] = []
+  for (const principal of principals) {
+    try {
+      await deps.forgetHeld(principal)
+    } catch (error) {
+      console.warn(`[integrations] what ${principal} holds in the ledger or in its files folder was not all forgotten after its records were set aside: ${String(error)}`)
+      failed.push(principal)
+    }
+  }
+  return failed.length === 0 ? undefined : `the grants or the files folder of ${failed.join(', ')} were not forgotten`
 }
 
 /** The answers in the order of what the person is told: a release cut short with no start to try again says the most, one that a start tries again next, and one that went or found nothing to do the least. */
@@ -130,7 +154,10 @@ export async function setAsideKept (deps: KeptSetAsideDeps, origin: string | nul
   }
   // A site the set-aside leaves held by something this build cannot read owes nothing yet, and a start that finds the debt would release it once that is set aside by hand.
   for (const [site, unowe] of owed) if (integrations.holdsUnreadable(site) || integrations.blockedFiles().length > 0) unowe()
-  noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_NOTE, code: 'grants-set-aside', detail: `${String(done.records)} record(s) kept for ${origin ?? 'no site'} set aside; ${String(going.length)} integration(s) freed; ${done.copies.length === 1 ? 'copy' : 'copies'} ${done.copies.join(', ')}` })
+  // The code grants went before the file was written; the rest of what a freed principal holds goes now, and a principal a record that stays still holds keeps it.
+  const notForgotten = await forgottenHeld(deps, going.filter((principal) => !done.freed.stillHeld(principal)))
+  const leftover = [done.leftover, notForgotten].filter((part): part is string => part !== undefined).join('; ')
+  noteProblem({ area: 'integration', summary: KEPT_SET_ASIDE_NOTE, code: 'grants-set-aside', detail: `${String(done.records)} record(s) kept for ${origin ?? 'no site'} set aside; ${String(going.length)} integration(s) freed${notForgotten === undefined ? '' : ` (${notForgotten})`}; ${done.copies.length === 1 ? 'copy' : 'copies'} ${done.copies.join(', ')}` })
   const release = options.release ? await releasedAll(deps, sitesFreed(origin, done.freed, going)) : undefined
-  return { ok: true, records: done.records, copy: done.copy, copies: done.copies, freed: going.length, ...(release === undefined ? {} : { release }), ...(done.leftover === undefined ? {} : { leftover: done.leftover }) }
+  return { ok: true, records: done.records, copy: done.copy, copies: done.copies, freed: going.length, ...(release === undefined ? {} : { release }), ...(leftover === '' ? {} : { leftover }) }
 }

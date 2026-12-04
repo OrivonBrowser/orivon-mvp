@@ -47,7 +47,7 @@ describe('what a Delete lets go of for a site that kept a library as a row this 
     const store = made.start({ named: NOTHING_NAMED })
     const service = siteWithKeptRow()
     const forgetGrants = vi.fn()
-    const deps = { integrations: () => service, forgetGrants, dropAccountUse: () => {}, forgetChoice: () => {}, principalsOf: () => [] }
+    const deps = { integrations: () => service, forgetGrants, forgetHeld: async () => {}, dropAccountUse: () => {}, forgetChoice: () => {}, principalsOf: () => [] }
     const named = namedLibraries(service, A, [`${A}#adder`], true)
     const step = sharedLibrariesStep({ integrations: () => service, libraries: () => store, chosen: [], named, spared: () => {} })
 

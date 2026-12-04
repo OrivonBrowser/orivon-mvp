@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { appDataRoot } from '../../../broker/grants/origin-hash.js'
 import type { SubsystemContext } from '../../registry.js'
 import { createAccountSpecificGrants } from '../../wallet/account-specific-grant.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -30,7 +31,7 @@ describe('setting aside the records kept for a site, from the Health view', () =
     const accounts = createAccountSpecificGrants(accountFile)
     wallet.services = { accountSpecific: accounts }
     const forgotten: string[] = []
-    const ctx = { integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }), broker: { use: { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, integrationPrincipals: () => [] } } } as unknown as SubsystemContext
+    const ctx = { integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }), app: { getPath: () => userData }, broker: { forgetOrigin: async () => {}, use: { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, integrationPrincipals: () => [] } } } as unknown as SubsystemContext
 
     expect(await setAsideKept(keptSetAsideDeps(ctx), ORIGIN, { release: false })).toMatchObject({ ok: true, freed: 1 })
     await accounts.flush()
@@ -51,7 +52,7 @@ describe('setting aside the records kept for a site, from the Health view', () =
     const accounts = createAccountSpecificGrants(accountFile)
     wallet.services = { accountSpecific: accounts }
     const forgotten: string[] = []
-    const ctx = { integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }), broker: { use: { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, integrationPrincipals: () => [] } } } as unknown as SubsystemContext
+    const ctx = { integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }), app: { getPath: () => userData }, broker: { forgetOrigin: async () => {}, use: { forgetPrincipal: (principal: string) => { forgotten.push(principal) }, integrationPrincipals: () => [] } } } as unknown as SubsystemContext
 
     expect(await setAsideKept(keptSetAsideDeps(ctx), ORIGIN, { release: false })).toMatchObject({ ok: true, freed: 1 })
     await accounts.flush()
@@ -79,7 +80,8 @@ describe('which integrations a set-aside frees through the stores other than the
     const seen = { forgotten: [] as string[], owed: [] as string[], released: [] as string[] }
     const ctx = {
       integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }),
-      broker: { use: { forgetPrincipal: (principal: string) => { seen.forgotten.push(principal) }, integrationPrincipals: () => ledger } },
+      app: { getPath: () => userData },
+      broker: { forgetOrigin: async () => {}, use: { forgetPrincipal: (principal: string) => { seen.forgotten.push(principal) }, integrationPrincipals: () => ledger } },
       integrationInstall: {
         oweBeforeSetAside: (site: string) => { seen.owed.push(site); return () => {} },
         releaseIfLast: async (site: string) => { seen.released.push(site); return 'released' }
@@ -125,5 +127,47 @@ describe('which integrations a set-aside frees through the stores other than the
     expect(await setAsideKept(keptSetAsideDeps(ctx), null, { release: false })).toMatchObject({ ok: false, reason: 'not-saved' })
     expect(seen.forgotten).toEqual([])
     expect(ctx.integrations?.keptHoldOf(null).records).toBe(1)
+  })
+})
+
+describe('what the shell takes back of an integration a set-aside freed beyond its code grants', () => {
+  const folderOf = (userData: string, key: string): string => join(appDataRoot(userData, key), 'files', 'note.txt')
+  function writeFolder (userData: string, key: string): void {
+    mkdirSync(join(appDataRoot(userData, key), 'files'), { recursive: true })
+    writeFileSync(folderOf(userData, key), key)
+  }
+
+  function started (forgetOrigin: (principal: string) => Promise<void>) {
+    const userData = profile()
+    mkdirSync(join(userData, 'integrations'), { recursive: true })
+    writeFileSync(join(userData, 'integrations', 'grants.json'), `{"version":1,"grants":[{"principal":"${FUTURE}","origin":"${ORIGIN}","declarationId":"future","type":"teleport","n":1.0}]}`)
+    wallet.services = { accountSpecific: createAccountSpecificGrants(null) }
+    const ctx = {
+      integrations: createIntegrationsService({ userData, privateSession: false, log: quiet }),
+      app: { getPath: () => userData },
+      broker: { forgetOrigin, use: { forgetPrincipal: () => {}, integrationPrincipals: () => [] } }
+    } as unknown as SubsystemContext
+    return { ctx, userData }
+  }
+
+  it('forgets its ledger through the broker and deletes its files folder, and no other folder', async () => {
+    const forgotten: string[] = []
+    const { ctx, userData } = started(async (principal) => { forgotten.push(principal) })
+    for (const key of [FUTURE, ORIGIN, `integration:${ORIGIN}#other`]) writeFolder(userData, key)
+    expect(await setAsideKept(keptSetAsideDeps(ctx), ORIGIN, { release: false })).toMatchObject({ ok: true, freed: 1 })
+    expect(forgotten).toEqual([FUTURE])
+    expect(existsSync(folderOf(userData, FUTURE))).toBe(false)
+    expect(existsSync(folderOf(userData, ORIGIN))).toBe(true)
+    expect(existsSync(folderOf(userData, `integration:${ORIGIN}#other`))).toBe(true)
+  })
+
+  it('deletes the folder all the same when the ledger cannot be forgotten, and says what was not forgotten', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { ctx, userData } = started(async () => { throw new Error('the ledger could not be written') })
+    writeFolder(userData, FUTURE)
+    const done = await setAsideKept(keptSetAsideDeps(ctx), ORIGIN, { release: false })
+    warn.mockRestore()
+    expect(done).toMatchObject({ ok: true, freed: 1, leftover: expect.stringContaining(FUTURE) })
+    expect(existsSync(folderOf(userData, FUTURE))).toBe(false)
   })
 })

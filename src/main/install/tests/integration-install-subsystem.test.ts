@@ -1,8 +1,10 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { App } from 'electron'
+import { appDataRoot } from '../../../broker/grants/origin-hash.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 
 // Everything the subsystem reaches is replaced by a stub that does nothing, except the registry that publishes what it builds and the store of the
 // releases owed: the subject is what the subsystem gives the install, and when it asks it to release what a site is owed.
@@ -68,7 +70,7 @@ function started (privateSession: boolean) {
   const userData = mkdtempSync(join(tmpdir(), 'orivon-subsystem-'))
   folders.push(userData)
   const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, privateSession)
-  publishIntegrations(ctx, { grants: { list: () => [] } } as never)
+  publishIntegrations(ctx, { grants: { list: () => [] }, entries: () => [] } as never)
   publishLoader(ctx, {} as never)
   publishStandards(ctx, { view: {}, registry: {}, router: { callInternal: built.callInternal } } as never)
   publishBroker(ctx, {} as never)
@@ -134,6 +136,18 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(private_.ctx)
     ;(built.deps?.['owed'] as { add: (origin: string) => void }).add('https://a.example')
     expect(existsSync(join(private_.userData, 'integrations', RELEASES_OWED_FILE))).toBe(false)
+  })
+
+  it('gives the removal the folder of an integration\'s principal to delete, and no folder of the site that offers it or of another declaration', async () => {
+    const { ctx, userData } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    const site = 'https://site.example'
+    const [sol, moon] = [integrationPrincipal(site, 'sol') ?? '', integrationPrincipal(site, 'moon') ?? '']
+    for (const key of [sol, moon, site]) mkdirSync(join(appDataRoot(userData, key), 'files'), { recursive: true })
+    await (built.deps?.['forgetFiles'] as (principal: string) => Promise<void>)(sol)
+    expect(existsSync(appDataRoot(userData, sol))).toBe(false)
+    expect(existsSync(appDataRoot(userData, moon))).toBe(true)
+    expect(existsSync(appDataRoot(userData, site))).toBe(true)
   })
 
   it('gives the install a read of the contracts of a name resolver through the router, on behalf of the site and with the answer\'s proof', async () => {

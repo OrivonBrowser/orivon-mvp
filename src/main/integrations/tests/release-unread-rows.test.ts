@@ -25,7 +25,7 @@ describe('a site that holds a row this build cannot read', () => {
     rigs.push(made)
     return made
   }
-  const serviceOf = (made: Rig, userData: string) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, owed: createReleasesOwed({ userData, log: () => {} }) })
+  const serviceOf = (made: Rig, userData: string) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, owed: createReleasesOwed({ userData, log: () => {} }) })
 
   /** A profile whose site has left its files behind and is owed their release, and whose installed.json holds a row of the site this build cannot read. */
   async function leftover (kept = UNREAD): Promise<string> {
@@ -99,7 +99,7 @@ describe('a site that is owed a release while another site holds a row this buil
     rigs.push(made)
     return made
   }
-  const serviceOf = (made: Rig, userData: string) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, owed: createReleasesOwed({ userData, log: () => {} }) })
+  const serviceOf = (made: Rig, userData: string) => createIntegrationInstall({ ...made.deps, endHost: async () => {}, refuseStarts: () => {}, allowStarts: () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, owed: createReleasesOwed({ userData, log: () => {} }) })
 
   /** A profile whose site has left its files behind and is owed their release, and whose installed.json holds the row `kept`. */
   async function leftover (kept: string): Promise<string> {

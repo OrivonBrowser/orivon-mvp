@@ -66,7 +66,7 @@ export function unpackedRig (over: { privateSession?: boolean, nodes?: NodeHosti
   const end = vi.fn(async (_principal: Principal) => {})
   const relaunch = vi.fn(async () => {})
   const kept = createUpdateKept({ userData: undefined, log: () => {} })
-  const removal = { integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, endHost: async () => {}, forgetKept: async () => {}, refuseStarts: () => {}, allowStarts: () => {} }
+  const removal = { integrations: made.integrations, bundles: made.bundles, registry: made.registry, use: made.use, broker: made.broker, endHost: async () => {}, forgetKept: async () => {}, forgetFiles: async () => {}, refuseStarts: () => {}, allowStarts: () => {} }
   const unpacked = createUnpackedInstall({
     install: { ...made.deps, ...(over.nodes === undefined ? {} : { nodes: over.nodes }) },
     turns,
