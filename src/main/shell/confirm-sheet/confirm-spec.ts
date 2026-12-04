@@ -4,7 +4,9 @@
 // Three parts: the frame (who asks, the asker's Web3 Score, the operation's score, the risk) and the facts strip are
 // the shell's; only the body between them can be an integration's, and the sheet's own buttons answer. Everything
 // here is read from what main holds, never from the page that asked or the integration that will sign.
-import { LINE_BREAKS, MARK_RUN, SPELLING, TORN_SPELLING, spellHidden } from '../../../standards/decoders/hidden-characters.js'
+import { SPELLING } from '../../../standards/decoders/hidden-characters.js'
+import { cleanLine } from './clean-line.js'
+import type { ReadBy } from './read-by.js'
 import { readLook } from '../../../trust/provider-look.js'
 import type { ProviderLook } from '../../../trust/provider-look.js'
 import type { ScoreLevel } from '../../../trust/website-level.js'
@@ -16,6 +18,8 @@ import { MAX_EARLIER_LENGTH, MAX_EARLIER_LINES, MAX_PAYMENT_LEGS, MAX_PAYMENT_RO
 import type { PaymentBody, PaymentLegView, PaymentRouteView } from './payment-body.js'
 import { MAX_SERIES_STEPS, MAX_STEP_CHECKS, MAX_STEP_ROW_VALUE, MAX_STEP_ROWS } from './series-body.js'
 import type { SeriesBody, SeriesPanel, SeriesStepView } from './series-body.js'
+export { cleanLine }
+export type { ReadBy }
 
 /** What a confirmation came to. `cancelled` is every way out that is not the person pressing Reject: a closed or navigated tab, a full queue, an abort. */
 export type ConfirmAnswer = 'confirm' | 'reject' | 'cancelled'
@@ -42,16 +46,6 @@ export interface ConfirmFacts {
   readonly headline: string
   readonly rows: readonly ConfirmRow[]
   readonly chips: readonly ConfirmChip[]
-}
-
-/**
- * Who read the facts of the request: the Crypto's row name and its level (null when it has none), and whether its words are an integration's (`quoted`: the sheet draws them as
- * quoted words under that name and never as its own) or the browser's own code's. Set by main for the Crypto whose `read` answered the facts, and for no other reading.
- */
-export interface ReadBy {
-  readonly name: string
-  readonly level: ScoreLevel | null
-  readonly quoted: boolean
 }
 
 /** A piece of a provider's sentence: its own words, or a value Orivon read from the call's data. */
@@ -222,19 +216,6 @@ export const SHELL_LABELS: ReadonlySet<string> = new Set(['Network', 'From', 'To
 
 const RISKS: readonly string[] = ['low', 'medium', 'high', 'severe']
 const LEVELS: readonly unknown[] = [1, 2, 3, 4]
-
-/**
- * One line of text a payload or a decoder wrote: line breaks become a space, every character that draws as nothing or as a blank
- * (control, format and bidirectional marks, the variation selectors, the Hangul fillers, the Braille blank) is spelled as `\u{...}` and never
- * dropped, so padding made of them shows as what it is wherever a reader forgot to spell it, runs of white space and of combining marks shrink,
- * and the length is capped. A value that holds a line reading 'Low risk' stays one line inside the payload style.
- */
-export function cleanLine (text: unknown, max: number): string {
-  if (typeof text !== 'string') return ''
-  const flat = spellHidden(text.replace(LINE_BREAKS, ' ')).replace(MARK_RUN, '$1').replace(/\s+/gu, ' ').trim()
-  const chars = [...flat]
-  return chars.length <= max ? flat : `${chars.slice(0, max - 3).join('').replace(TORN_SPELLING, '')}...`
-}
 
 const cleanRisk = (risk: unknown): RiskLevel => typeof risk === 'string' && RISKS.includes(risk) ? risk as RiskLevel : 'severe'
 
