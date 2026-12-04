@@ -184,6 +184,8 @@ export function stubBroker (
       // settings-surface call (PermissionsController), never CONTROL_CHANNEL.
       pickedPaths: async () => []
     },
+    // Satisfies `Broker`; a host instance's net is the subsystem's to ask for, never the control channel's.
+    netOn: () => { throw new Error('netOn is not stubbed') },
     net: {
       connect: async (origin, opts) => {
         calls.push({ method: 'net.connect', origin, args: withoutSignal(opts) })
