@@ -61,11 +61,15 @@ the person did not ask for.
   tried again; the person adds the site from its address after that. A record this build cannot read tries no site.
 - The path is reachable only from the subsystem that starts the browser: the install request has no field that selects it, and a unit test
   fails when a file of the request path names it.
-- A test build adds no site unless a spec hands it a list through a variable that exists only in that build. A packet is handed the same way, through the same variable, and its name is paired with its origin
-  only there.
+- A test build adds the packets its list names, as an ordinary build does, so a spec starts from the profile a person's holds; it adds no vendored site unless a spec hands it a list through a variable that exists only in that build,
+  which may also stand other packets in for the build's own. A packet's name is paired with its origin from the list the build is given.
 - **Accepted risk: whoever controls `orivon.eth` can ship to every profile's built-in packages between browser releases.** A packet follows its name as any added integration does, so a new version published
   at the name reaches every profile that holds it, with the question asked only when the version asks for more than was accepted. Only a change of the account or key that publishes the name is stopped, by the
   update path's own check against the publisher the build read: the packet's rows stay off until the person accepts the new publisher.
+- **A packet keeps the icon it carries (provisional, for the owner to confirm).** Icon vetting refuses an icon whose bytes equal a mark core bundles and an icon beside a name that holds a word core keeps, so a packet that
+  stands in for a built-in would lose its mark. A package whose `orivon.` name the build's list pairs with the origin that offers it is exempt from those two refusals, at its first-start install and at every update
+  from that origin, and is still vetted as an image (size, type, active content). The exemption reads the build's list and never a package name; any other integration, an added copy of the same manifest from another
+  origin included, is vetted as before. It rests on the accepted risk above: the origin is the one the build was made with.
 - A packet whose name leads to no site (its site is not yet published) keeps the copy it was added with and notes nothing at each look.
 - A build whose list pairs fewer names than the profile's file of package names holds forgets the entries it no longer pairs, and names those origins as any other site is named.
 

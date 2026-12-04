@@ -1,8 +1,9 @@
 // Which packets and sites this run adds at a profile's first start, and where each one's files are read from. An ordinary build adds the packages and the sites its
-// lists name, reading each from its folder of the packet store. A test build adds none unless a spec asks (`ORIVON_TEST_PREINSTALLED_SITES`: `list` for what
-// the build lists, or the path of a JSON file holding `{ packets?: [{ site, directory }], sites?: [{ site, directory }] }`, each `directory` a folder of the files of the packet
-// or the site, a packet's `site.folder` being its package name), so a spec that is about something else starts from the profile it always did. The variable is read only where
-// the compiled-in flag the developer grant uses is set: scripts/guards/dev-grant-absent.mjs looks for its name in an ordinary build.
+// lists name, reading each from its folder of the packet store. A test build adds the packets its list names, as an ordinary build does, so every profile a spec starts
+// from holds what a person's holds; the vendored sites it adds only when a spec asks (`ORIVON_TEST_PREINSTALLED_SITES`: `list` for the sites the build lists too, or the path of a JSON
+// file holding `{ packets?: [{ site, directory }], sites?: [{ site, directory }] }`, each `directory` a folder of the files of the packet or the site, a packet's `site.folder`
+// being its package name; a `packets` key stands in for the build's own packets, `[]` adding none). The variable is read only where the compiled-in flag the developer
+// grant uses is set: scripts/guards/dev-grant-absent.mjs looks for its name in an ordinary build.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RESERVED_PACKAGE_PREFIX } from '../../integrations/package-name.js'
@@ -68,10 +69,10 @@ function compiled (): Listed {
 export function listedSites (env: NodeJS.ProcessEnv = process.env): Listed {
   if (!SEAM_ENABLED) return compiled()
   const asked = env['ORIVON_TEST_PREINSTALLED_SITES']?.trim()
-  if (asked === undefined || asked === '') return { packets: [], sites: [] }
+  if (asked === undefined || asked === '') return { packets: compiled().packets, sites: [] }
   if (asked === 'list') return compiled()
   type Folders = ReadonlyArray<{ readonly site: PreinstalledSite, readonly directory: string }>
   const { packets, sites } = JSON.parse(readFileSync(asked, 'utf8')) as { readonly packets?: Folders, readonly sites?: Folders }
   const read = (listed: Folders | undefined): readonly ListedSite[] => (listed ?? []).map(({ site, directory }) => ({ site, read: async () => await readPacketFolder(directory) }))
-  return { packets: read(packets), sites: read(sites) }
+  return { packets: packets === undefined ? compiled().packets : read(packets), sites: read(sites) }
 }

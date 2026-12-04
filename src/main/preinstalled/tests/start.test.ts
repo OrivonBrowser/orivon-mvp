@@ -1,4 +1,5 @@
 // The pre-install over the real install runner, the real registry, grant store and bundle store, and a site served from a snapshot.
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { allowedInPrivateWindows } from '../../../integrations/registry-model.js'
@@ -152,5 +153,19 @@ describe('a packet added from the build\'s files', () => {
     const made = rig({ paired: PAIRED })
     expect(await preinstall(made, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
     expect(questions.asked.map((spec) => spec.icon)).toEqual([`data:image/png;base64,${Buffer.from(blue).toString('base64')}`])
+  })
+
+  it('keeps the icon it carries when that is a built-in\'s mark beside a name core keeps, which the same files added from an origin the list does not pair are refused', async () => {
+    const mark = readFileSync(new URL('../../../renderer/assets/integrations/helios.png', import.meta.url))
+    const site = { integrations: [searchDeclaration({ name: 'Helios', icon: 'mark.png' })], files: { 'mark.png': new Uint8Array(mark) }, manifest: packet.manifest }
+    const listed = await listedFrom(rig({ site, paired: PAIRED }), ['search'])
+    const made = rig({ paired: PAIRED })
+    expect(await preinstall(made, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(questions.asked.map((spec) => spec.icon)).toEqual([`data:image/png;base64,${mark.toString('base64')}`])
+    expect(made.packageNames.paired(made.packageNames.of(ORIGIN)?.name ?? '', ORIGIN)).toBe(true)
+    questions.asked.length = 0
+    const elsewhere = rig({ site })
+    expect(await preinstall(elsewhere, listed)).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(questions.asked.map((spec) => spec.icon)).toEqual([undefined])
   })
 })

@@ -30,8 +30,8 @@ export interface Listing {
 
 type Fixture = Awaited<ReturnType<typeof listFixtureSite>>
 
-/** The listing a launch is given: the vendored `sites` and, added before the first window and holding their `orivon.<folder>` names, the `packets`. */
-export function writeListing (sites: readonly Fixture[], packets: readonly Fixture[] = []): Listing {
+/** The listing a launch is given: the vendored `sites` and, added before the first window and holding their `orivon.<folder>` names, the `packets` that stand in for the build's own (absent: the build's own are added). */
+export function writeListing (sites: readonly Fixture[], packets?: readonly Fixture[]): Listing {
   const folder = mkdtempSync(join(tmpdir(), 'orivon-preinstalled-'))
   const path = join(folder, 'sites.json')
   let count = 0
@@ -43,7 +43,7 @@ export function writeListing (sites: readonly Fixture[], packets: readonly Fixtu
     }
     return { site, directory }
   })
-  writeFileSync(path, JSON.stringify({ sites: written(sites), packets: written(packets) }))
+  writeFileSync(path, JSON.stringify({ sites: written(sites), ...(packets === undefined ? {} : { packets: written(packets) }) }))
   return { env: { ORIVON_TEST_PREINSTALLED_SITES: path }, dispose: () => { rmSync(folder, { recursive: true, force: true }) } }
 }
 

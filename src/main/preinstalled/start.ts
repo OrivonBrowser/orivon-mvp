@@ -50,7 +50,7 @@ export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly 
           }
         },
         bundles,
-        icons: createInstalledIcons(bundles),
+        icons: createInstalledIcons(bundles, base.packageNames),
         ask: async (_caller, spec) => {
           if (spec.kind === 'notice') notices.push(spec.message)
           return answerAsDrawn(spec)
