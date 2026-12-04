@@ -21,6 +21,8 @@ export const GROUP_OF_CODE: Readonly<Record<string, KnownGroup>> = {
   ETH_NET_0_1: 'Networks',
   GNOSIS_NET_0_1: 'Networks',
   THORNODE_NET_0_1: 'Networks',
+  SEPOLIA_NET_0_1: 'Networks',
+  HOODI_NET_0_1: 'Networks',
   NAMES_0_1: 'Names',
   NAMES_0_2: 'Names',
   NAMES_0_3: 'Names',

@@ -61,6 +61,8 @@ describe('the official network nodes', () => {
     BTC_NET_0_1: 'chain',
     GNOSIS_NET_0_1: 'chain',
     THORNODE_NET_0_1: 'chain',
+    SEPOLIA_NET_0_1: 'chain',
+    HOODI_NET_0_1: 'chain',
     LLM_0_1: 'other',
     BOLTZ_NET_0_1: 'other'
   }

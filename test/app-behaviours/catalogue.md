@@ -912,10 +912,12 @@ and the spec replaces the line.
 | `NAMES_0_3` | `names-0-3-answers-the-address-of-a-server`, `integration-namespace-star-and-delegated-domains` |
 | `NAMES_OWNER_0_1` | `names-owner-answered-by-the-namespace-resolver` |
 | `NAMES_PAY_0_1` | `names-pay-to-answered-by-the-namespace-resolver`, `names-pay-to-refuses-what-is-not-an-account`, `names-pay-to-ends-at-a-stopped-first-resolver`, `names-pay-to-eth-reads-the-ens-account` |
+| `HOODI_NET_0_1` | not covered: browser-only, no page reaches it |
 | `NOSTR_0_1` | `nostr-0-1-signs-an-event-after-confirm`, `nostr-0-1-encrypts-with-nip44`, `nostr-provider-signs-through-nostr-0-1`, `nostr-provider-encrypts-with-nip44`, `id-request-identity-returns-the-nostr-key`, `wallet-code-null-without-an-account`, `wallet-call-waits-as-long-as-the-account-takes` |
 | `PASSWORD_0_1` | not covered: browser-only, no page reaches it |
 | `PAY_0_1` | `pay-needs-user-activation`, `pay-refuses-the-zero-address`, `pay-needs-a-secure-page`, `pay-marks-an-unprotected-page`, `pay-asks-the-pay-grant-once`, `pay-shows-ranked-routes`, `pay-resolves-with-a-receipt`, `pay-from-a-worker`, `pay-from-a-forked-child`, `webln-send-payment-opens-the-sheet`, `webln-other-methods-not-supported` |
 | `PROTOCOL_0_1` | not covered: browser-only, no page reaches it |
+| `SEPOLIA_NET_0_1` | not covered: browser-only, no page reaches it |
 | `SWARM_0_1` | `swarm-code-get` |
 | `SWARM_0_2` | `swarm-code-publish-after-the-persons-yes`, `swarm-code-publish-needs-storage`, `swarm-code-upload-outlives-the-call`, `swarm-code-feed-signed-by-the-browser`, `swarm-code-feed-writes-are-bounded`, `swarm-code-feed-points-at-what-was-checked`, `swarm-own-node-named-in-settings`, `swarm-own-node-publishes`, `swarm-own-node-answers-are-not-believed`, `swarm-own-node-name-judged-by-connection`, `builtin-ai-agent-publishes-a-described-site-as-one-content-id`, `builtin-ai-agent-publish-refusals-stop-the-call-and-the-agent-says-so`, `builtin-ai-agent-declined-calls-read-as-the-persons-no` |
 | `THORNODE_NET_0_1` | `thornode-net-0-1-answers-a-quote`, `thornode-net-0-1-says-when-its-operators-differ`, `integration-node-answers-the-browsers-own-calls` |

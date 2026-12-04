@@ -1,0 +1,1051 @@
+{
+  "format": "orivon-standard/1",
+  "code": "HOODI_NET_0_1",
+  "kind": "network-node",
+  "nodeKind": "chain",
+  "title": "Hoodi network",
+  "waitWords": "your Hoodi node",
+  "description": "Read the Hoodi test network, and send a transaction already signed. Only the browser's own wallet and payments ask it: a site's ask for it is answered as for a code nothing defines.",
+  "browserOnly": true,
+  "profiles": {
+    "READONLY": [
+      "read"
+    ]
+  },
+  "groups": {
+    "read": {
+      "words": "Read the Hoodi blockchain: balances, transactions and contract data",
+      "risk": 2,
+      "section": "read",
+      "learns": "the addresses, contracts and blocks the site asks about",
+      "privacy": "the state of the addresses the site asks about"
+    },
+    "broadcast": {
+      "words": "Send transactions you have signed to the Hoodi network",
+      "risk": 4,
+      "section": "write",
+      "learns": "the signed transaction, and so the address it comes from",
+      "privacy": "that you sent it, and what became of it"
+    }
+  },
+  "functions": {
+    "chainId": {
+      "group": "read",
+      "args": [],
+      "result": {
+        "kind": "integer",
+        "min": 0,
+        "max": 9007199254740991
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "blockNumber": {
+      "group": "read",
+      "args": [],
+      "result": {
+        "kind": "integer",
+        "min": 0,
+        "max": 9007199254740991
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "getBalance": {
+      "group": "read",
+      "args": [
+        {
+          "name": "address",
+          "type": {
+            "kind": "string",
+            "maxLength": 42
+          }
+        },
+        {
+          "name": "block",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 66,
+        "format": "quantity"
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "getTransactionCount": {
+      "group": "read",
+      "args": [
+        {
+          "name": "address",
+          "type": {
+            "kind": "string",
+            "maxLength": 42
+          }
+        },
+        {
+          "name": "block",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "integer",
+        "min": 0,
+        "max": 9007199254740991
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "getCode": {
+      "group": "read",
+      "args": [
+        {
+          "name": "address",
+          "type": {
+            "kind": "string",
+            "maxLength": 42
+          }
+        },
+        {
+          "name": "block",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 65536
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "getStorageAt": {
+      "group": "read",
+      "args": [
+        {
+          "name": "address",
+          "type": {
+            "kind": "string",
+            "maxLength": 42
+          }
+        },
+        {
+          "name": "slot",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          }
+        },
+        {
+          "name": "block",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 32
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "call": {
+      "group": "read",
+      "args": [
+        {
+          "name": "transaction",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "from": {
+                "kind": "string",
+                "maxLength": 42
+              },
+              "to": {
+                "kind": "string",
+                "maxLength": 42
+              },
+              "gas": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              },
+              "gasPrice": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              },
+              "maxFeePerGas": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              },
+              "maxPriorityFeePerGas": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              },
+              "value": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              },
+              "data": {
+                "kind": "bytes",
+                "maxBytes": 131072
+              },
+              "nonce": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              }
+            },
+            "optional": [
+              "from",
+              "to",
+              "gas",
+              "gasPrice",
+              "maxFeePerGas",
+              "maxPriorityFeePerGas",
+              "value",
+              "data",
+              "nonce"
+            ]
+          }
+        },
+        {
+          "name": "block",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "optional": true
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "ccipRead": {
+                "kind": "boolean"
+              }
+            },
+            "optional": [
+              "ccipRead"
+            ]
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "data": {
+            "kind": "nullable",
+            "of": {
+              "kind": "bytes",
+              "maxBytes": 1048576
+            }
+          },
+          "revert": {
+            "kind": "nullable",
+            "of": {
+              "kind": "bytes",
+              "maxBytes": 65536
+            }
+          },
+          "offchainLookup": {
+            "kind": "nullable",
+            "of": {
+              "kind": "bytes",
+              "maxBytes": 65536
+            }
+          }
+        }
+      },
+      "deadlineMs": 50000,
+      "effect": "network"
+    },
+    "estimateGas": {
+      "group": "read",
+      "args": [
+        {
+          "name": "transaction",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "from": {
+                "kind": "string",
+                "maxLength": 42
+              },
+              "to": {
+                "kind": "string",
+                "maxLength": 42
+              },
+              "gas": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              },
+              "gasPrice": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              },
+              "maxFeePerGas": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              },
+              "maxPriorityFeePerGas": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              },
+              "value": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              },
+              "data": {
+                "kind": "bytes",
+                "maxBytes": 131072
+              },
+              "nonce": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              }
+            },
+            "optional": [
+              "from",
+              "to",
+              "gas",
+              "gasPrice",
+              "maxFeePerGas",
+              "maxPriorityFeePerGas",
+              "value",
+              "data",
+              "nonce"
+            ]
+          }
+        },
+        {
+          "name": "block",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "integer",
+        "min": 0,
+        "max": 9007199254740991
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "gasPrice": {
+      "group": "read",
+      "args": [],
+      "result": {
+        "kind": "string",
+        "maxLength": 66,
+        "format": "quantity"
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "maxPriorityFeePerGas": {
+      "group": "read",
+      "args": [],
+      "result": {
+        "kind": "string",
+        "maxLength": 66,
+        "format": "quantity"
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "feeHistory": {
+      "group": "read",
+      "args": [
+        {
+          "name": "blockCount",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 1024
+          }
+        },
+        {
+          "name": "newestBlock",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          }
+        },
+        {
+          "name": "rewardPercentiles",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "number"
+            },
+            "maxItems": 16
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "oldestBlock": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "baseFeePerGas": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 66,
+              "format": "quantity"
+            },
+            "maxItems": 1025
+          },
+          "gasUsedRatio": {
+            "kind": "array",
+            "items": {
+              "kind": "number"
+            },
+            "maxItems": 1024
+          },
+          "reward": {
+            "kind": "nullable",
+            "of": {
+              "kind": "array",
+              "items": {
+                "kind": "array",
+                "items": {
+                  "kind": "string",
+                  "maxLength": 66,
+                  "format": "quantity"
+                },
+                "maxItems": 16
+              },
+              "maxItems": 1024
+            }
+          }
+        }
+      },
+      "deadlineMs": 20000,
+      "effect": "network"
+    },
+    "getBlock": {
+      "group": "read",
+      "args": [
+        {
+          "name": "block",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "number": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "hash": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "parentHash": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "timestamp": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "gasLimit": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "gasUsed": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "baseFeePerGas": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              }
+            },
+            "miner": {
+              "kind": "string",
+              "maxLength": 42
+            },
+            "transactions": {
+              "kind": "array",
+              "items": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "maxItems": 8192
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "getTransaction": {
+      "group": "read",
+      "args": [
+        {
+          "name": "hash",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "hash": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "blockHash": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 66
+              }
+            },
+            "blockNumber": {
+              "kind": "nullable",
+              "of": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              }
+            },
+            "from": {
+              "kind": "string",
+              "maxLength": 42
+            },
+            "to": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 42
+              }
+            },
+            "nonce": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "value": {
+              "kind": "string",
+              "maxLength": 66,
+              "format": "quantity"
+            },
+            "gas": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "gasPrice": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              }
+            },
+            "maxFeePerGas": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              }
+            },
+            "maxPriorityFeePerGas": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 66,
+                "format": "quantity"
+              }
+            },
+            "input": {
+              "kind": "bytes",
+              "maxBytes": 131072
+            },
+            "type": {
+              "kind": "integer",
+              "min": 0,
+              "max": 255
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "getTransactionReceipt": {
+      "group": "read",
+      "args": [
+        {
+          "name": "hash",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "transactionHash": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "blockHash": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "blockNumber": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "status": {
+              "kind": "nullable",
+              "of": {
+                "kind": "integer",
+                "min": 0,
+                "max": 1
+              }
+            },
+            "gasUsed": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "effectiveGasPrice": {
+              "kind": "string",
+              "maxLength": 66,
+              "format": "quantity"
+            },
+            "contractAddress": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 42
+              }
+            },
+            "logs": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "address": {
+                    "kind": "string",
+                    "maxLength": 42
+                  },
+                  "topics": {
+                    "kind": "array",
+                    "items": {
+                      "kind": "string",
+                      "maxLength": 66
+                    },
+                    "maxItems": 4
+                  },
+                  "data": {
+                    "kind": "bytes",
+                    "maxBytes": 65536
+                  },
+                  "blockNumber": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "transactionHash": {
+                    "kind": "string",
+                    "maxLength": 66
+                  },
+                  "logIndex": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "removed": {
+                    "kind": "boolean"
+                  }
+                }
+              },
+              "maxItems": 1024
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "getLogs": {
+      "group": "read",
+      "args": [
+        {
+          "name": "filter",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "fromBlock": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "toBlock": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "address": {
+                "kind": "array",
+                "items": {
+                  "kind": "string",
+                  "maxLength": 42
+                },
+                "maxItems": 32
+              },
+              "topics": {
+                "kind": "array",
+                "items": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "string",
+                    "maxLength": 66
+                  }
+                },
+                "maxItems": 4
+              }
+            },
+            "optional": [
+              "address",
+              "topics"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "object",
+          "fields": {
+            "address": {
+              "kind": "string",
+              "maxLength": 42
+            },
+            "topics": {
+              "kind": "array",
+              "items": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "maxItems": 4
+            },
+            "data": {
+              "kind": "bytes",
+              "maxBytes": 65536
+            },
+            "blockNumber": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "transactionHash": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "logIndex": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "removed": {
+              "kind": "boolean"
+            }
+          }
+        },
+        "maxItems": 10000
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "getProof": {
+      "group": "read",
+      "args": [
+        {
+          "name": "address",
+          "type": {
+            "kind": "string",
+            "maxLength": 42
+          }
+        },
+        {
+          "name": "storageKeys",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "maxItems": 64
+          }
+        },
+        {
+          "name": "block",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "address": {
+            "kind": "string",
+            "maxLength": 42
+          },
+          "balance": {
+            "kind": "string",
+            "maxLength": 66,
+            "format": "quantity"
+          },
+          "nonce": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "codeHash": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "storageHash": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "accountProof": {
+            "kind": "array",
+            "items": {
+              "kind": "bytes",
+              "maxBytes": 1024
+            },
+            "maxItems": 64
+          },
+          "storageProof": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "key": {
+                  "kind": "string",
+                  "maxLength": 66
+                },
+                "value": {
+                  "kind": "string",
+                  "maxLength": 66
+                },
+                "proof": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "bytes",
+                    "maxBytes": 1024
+                  },
+                  "maxItems": 64
+                }
+              }
+            },
+            "maxItems": 64
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "sendRawTransaction": {
+      "group": "broadcast",
+      "args": [
+        {
+          "name": "transaction",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 131072
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 66
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "Amounts of Hoodi test ether, in wei, and fee rates (balances, values, gas prices, fees) are hexadecimal quantities: 0x, then digits with no leading zero (0x0 for zero), at most 64 of them. An amount in any other form (a decimal string, 0x, 0x00, 0x01) is invalid, in an argument and in an answer alike, and an answer in another form is refused and never given to the page; counts, block numbers, gas, nonces and timestamps are integers; addresses and hashes are 0x followed by hexadecimal, and a block is a tag (latest, finalized, safe), a hexadecimal number or a block hash; left out, a block means latest. call and estimateGas take a transaction object. call answers exactly one of data (the return value), revert (the data of an ordinary revert) and offchainLookup. CCIP-Read is part of call: on an OffchainLookup revert the node itself follows EIP-3668 and answers the final result in data. It fetches over https only, from a public unicast address, on port 443, with no credentials, at most 1 MiB and 10 seconds per gateway, at most 4 lookups in one call, and only when the sender the revert names is the contract that was called. A lookup that names the batch gateway x-batch-gateway:true is ENSIP-21's local batch: the node reads the lookups inside it, never fetches that address, and fetches each of them under this same fence, each counting toward the 4. With options.ccipRead false it follows nothing and answers the revert data in offchainLookup. getLogs refuses a range over 1024 blocks with limit. feeHistory is not answered by the light client (the pinned Helios has no case for it, and the host answers refused), so only a test endpoint answers it. A READONLY profile keeps the read group. chainId answers 560048, the id of Hoodi. With a verified node, an answer is proven against a block header; the Web3 Score provider's connection level says whether it is.",
+    "vectors": [
+      {
+        "fn": "chainId",
+        "args": [],
+        "expect": {
+          "kind": "equals",
+          "value": 560048
+        },
+        "live": true
+      },
+      {
+        "fn": "blockNumber",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      },
+      {
+        "fn": "getBalance",
+        "args": [
+          "not an address"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "call",
+        "args": [
+          {
+            "to": "0xeeeeeeee14d718c2b47d9923deab1335e144eeee",
+            "value": "1000000000000000000"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "call",
+        "args": [
+          {
+            "to": "0xeeeeeeee14d718c2b47d9923deab1335e144eeee",
+            "value": "0x01"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "call",
+        "args": [
+          {
+            "to": "0xeeeeeeee14d718c2b47d9923deab1335e144eeee",
+            "value": "0x"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "getLogs",
+        "args": [
+          {
+            "fromBlock": "0x0",
+            "toBlock": "0x1000"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "limit"
+        }
+      },
+      {
+        "fn": "sendRawTransaction",
+        "args": [
+          "00"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "getTransactionReceipt",
+        "args": [
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      },
+      {
+        "fn": "call",
+        "args": [
+          {
+            "to": "0xeeeeeeee14d718c2b47d9923deab1335e144eeee",
+            "data": "9061b92300000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000001a04746573740f6f6666636861696e6578616d706c65036574680000000000000000000000000000000000000000000000000000000000000000000000000000243b3b57dec02dba0d5312aa26ca58b1eddfa12a16bc1c09dbe7b30fa2b139836215c0e0c000000000000000000000000000000000000000000000000000000000"
+          }
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      }
+    ]
+  }
+}
