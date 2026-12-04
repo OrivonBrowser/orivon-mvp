@@ -4,7 +4,7 @@
 
 import type { LightClientNetwork } from '../chain-params.js'
 import type { LightClientConfig, TunnelRoute } from '../protocol.js'
-import { displayEndpoint, maskText } from './endpoint-mask.js'
+import { displayEndpoint, maskText } from '../../servers/endpoint-mask.js'
 
 /** The lane of a client that is not the shared one: a tunnel's profile, or the front of the whole browser's tunnel, which answers a page's reads while the shared client proves names outside it. */
 export type ClientLane = TunnelRoute | 'front'

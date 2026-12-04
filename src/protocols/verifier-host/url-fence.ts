@@ -4,7 +4,7 @@
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
 import { BUILTIN_ADDRESSES } from '../builtin.js'
 import { foundDomainOfHost, foundNameWords } from './found-names.js'
-import { LOCAL_NAME } from './light-client/server-address.js'
+import { LOCAL_NAME } from '../servers/server-address.js'
 
 /** What the fence needs of the route a request travels. */
 export interface FenceHost {

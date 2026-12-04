@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { NAME_ROUTER } from '../../../name-router.js'
-import { HOME_NETWORK_SUFFIXES } from '../../../reserved-names.js'
+import { NAME_ROUTER } from '../../name-router.js'
+import { HOME_NETWORK_SUFFIXES } from '../../reserved-names.js'
 import { isInternetHost, serverAddressProblem } from '../server-address.js'
-import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { routeDomains, routeNothing } from '../../tests/name-router.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })

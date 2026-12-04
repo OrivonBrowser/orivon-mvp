@@ -1,15 +1,15 @@
-// What an Ethereum server the person types in Settings must look like, and why one is refused, in words the Settings page can
+// What the address of a server the person types in Settings must look like, and why one is refused, in words the Settings page can
 // show. Also the one rule for "could this host be on the internet", shared with the CCIP fetch's checks. Pure: no I/O.
 
-import { classifyAddress, isPublicUnicast } from '../../../broker/policy/address.js'
-import { BUILTIN_ADDRESSES } from '../../builtin.js'
-import { HOME_NETWORK_SUFFIXES } from '../../reserved-names.js'
+import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
+import { BUILTIN_ADDRESSES } from '../builtin.js'
+import { HOME_NETWORK_SUFFIXES } from '../reserved-names.js'
 import { isLocalLiteral } from './endpoint-mask.js'
 
 /** Names that only mean something on a local network: a tunnel's far end would resolve them on its own side. */
 export const LOCAL_NAME = new RegExp(`\\.(?:${HOME_NETWORK_SUFFIXES.map((suffix) => suffix.replaceAll('.', '\\.')).join('|')})$`, 'i')
 
-/** `.invalid` never resolves (RFC 2606): the names Helios is given for its lanes are under it. */
+/** `.invalid` never resolves (RFC 2606): the names a client is given for its lanes are under it. */
 const NEVER_RESOLVES = /\.invalid$/i
 
 /** The longest address a setting holds. */

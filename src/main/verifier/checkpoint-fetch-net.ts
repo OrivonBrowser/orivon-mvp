@@ -5,7 +5,7 @@
 
 import { ownFetch } from '../route/own-requests.js'
 import { createLocalRpcFetch } from '../../protocols/verifier-host/local-rpc-fetch.js'
-import { displayEndpoint } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
+import { displayEndpoint } from '../../protocols/servers/endpoint-mask.js'
 import { BOOTSTRAP_SEGMENT, MalformedAnswer, NotFoundAnswer } from './checkpoint-fetch.js'
 
 /** One request's whole time to answer; a whole attempt is cut off at `ATTEMPT_DEADLINE_MS` however many requests it makes. */

@@ -6,7 +6,7 @@ import { CHAIN_PARAMS } from '../chain-params.js'
 import type { ChainParams } from '../chain-params.js'
 import type { WebFetch } from '../egress.js'
 import { withTimeout } from '../../resolution/timing.js'
-import { maskEndpoint } from './endpoint-mask.js'
+import { maskEndpoint } from '../../servers/endpoint-mask.js'
 
 const CHAIN_ID_BODY = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] })
 const DEFAULT_TIMEOUT_MS = 10_000

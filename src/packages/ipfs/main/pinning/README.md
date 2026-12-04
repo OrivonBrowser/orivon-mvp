@@ -69,5 +69,5 @@ copy therefore stays while any other site still has the folder pinned or announc
 fixture service in `test/apps/pinning-service/`.
 
 **What it depends on.** [`../../../../main/diagnostics/`](../../../../main/diagnostics/) (`pinning-hook.ts`, which the report reads the counts through), [`../../../../main/standards/model-providers/`](../../../../main/standards/model-providers/) (the credential vault and the address check),
-[`../../../../protocols/ipfs/names.ts`](../../../../protocols/ipfs/names.ts) (the canonical content id), [`../../../../protocols/verifier-host/light-client/endpoint-mask.ts`](../../../../protocols/verifier-host/light-client/endpoint-mask.ts)
+[`../../../../protocols/ipfs/names.ts`](../../../../protocols/ipfs/names.ts) (the canonical content id), [`../../../../protocols/servers/endpoint-mask.ts`](../../../../protocols/servers/endpoint-mask.ts)
 (the host name shown), [`../../../../main/route/hosted-road.ts`](../../../../main/route/hosted-road.ts) (the refusal a hosted road raises, read by `pin-wire.ts`). It imports of `../../../../main/announce/` only `pin-port.ts` and `release-hook.ts`, which are core's side of what it fills in, and never the announcer: the announcer takes a service handed to it.

@@ -1,7 +1,7 @@
-// How an Ethereum server the person typed in is shown and scrubbed. An address may carry a key (in its path, its query or a
+// How the address of a server the person typed in is shown and scrubbed. An address may carry a key (in its path, its query or a
 // host label), and nothing that reaches a screen, a log, a report or an error may carry it. Pure: no I/O.
 
-import { canonicalAddress, classifyAddress } from '../../../broker/policy/address.js'
+import { canonicalAddress, classifyAddress } from '../../broker/policy/address.js'
 
 /** What stands in for the part of an address that may be a key. */
 export const MASK = '••••'
