@@ -65,7 +65,7 @@ describe('the EthFS packet the build makes', () => {
     expect(ETHFS_DECLARATION).toMatchObject({ type: 'protocol', id: 'eth', name: 'eth:// on Ethereum', hosting: 'page', schemes: ['eth'], identity: 'ethfs' })
     expect(ETHFS_DECLARATION.loadRows).toEqual([expect.objectContaining({ record: 'ethfs', place: 'early', source: 'Files on Ethereum' })])
     expect(ETHFS_DECLARATION.uses?.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY'])
-    expect(ETHFS_DECLARATION.net).toBeUndefined()
+    expect(ETHFS_DECLARATION.capabilities?.net).toBeUndefined()
     expect(parsed.manifest.package).toEqual(ETHFS_PACKAGE_INFO)
     expect((ETHFS_PACKAGE_INFO.summary ?? '').length).toBeLessThanOrEqual(PACKAGE_LIMITS.summaryLength)
     expect(parsed.manifest.assets).not.toContain('index.html')

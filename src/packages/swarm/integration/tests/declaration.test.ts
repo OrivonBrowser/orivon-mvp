@@ -28,7 +28,7 @@ describe('the Swarm package\'s declaration', () => {
   })
 
   it('is listed by no build: the packet is named, not added', async () => {
-    const { PREINSTALLED_PACKETS } = await import('../../../../main/preinstalled/packets.js')
+    const { PREINSTALLED_PACKETS } = await import('../../../preinstalled.js')
     expect(PREINSTALLED_PACKETS.map((each) => each.name)).not.toContain(SWARM_PACKET.name)
   })
 
