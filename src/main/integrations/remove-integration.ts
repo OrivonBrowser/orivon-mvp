@@ -19,7 +19,7 @@ import type { UpdateKept } from './update-kept.js'
 export type RemoveRefusal = 'unknown' | 'built-in' | 'private-session' | 'host-running' | 'not-saved' | 'list-unreadable'
 
 export type RemoveResult =
-  /** `keptFilesRemain`: what the integration's code kept in the IPFS node, or its files folder, could not be deleted and may remain. */
+  /** `keptFilesRemain`: what the integration's code kept in the node, or its files folder, could not be deleted and may remain. */
   | { readonly ok: true, readonly bundleReleased: boolean, readonly keptFilesRemain?: true }
   /** `words` is set for `list-unreadable`: what Orivon cannot use and the ways out (`blockedWords`). */
   | { readonly ok: false, readonly reason: RemoveRefusal, readonly words?: string }
