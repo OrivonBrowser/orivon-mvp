@@ -1,6 +1,7 @@
 // What a spec of the wallet's three types in orivon://settings/integrations starts a profile with: an Account a site offers, a rival for the
 // built-in Bitcoin rules, and the registry as it stands after the browser has started once.
 import type { Integration } from '../../src/contracts/index.js'
+import { passwordsSource, VAULT_ENTRY_ID } from '../../src/main/integrations/builtins/passwords.js'
 import { cryptoSource } from '../../src/main/wallet/builtins.js'
 import { ACCOUNT_DECLARATION_ID, WALLET_ADDRESS } from '../../src/packages/wallet/integration/declaration.js'
 import { WALLET_LISTS, listDeclaration } from '../../src/packages/wallet/integration/lists.js'
@@ -31,4 +32,9 @@ const listRows = WALLET_LISTS.map((list) => installedRow(listDeclaration(list), 
 /** The profile of a person whose registry holds the pre-installed wallet's Account row, with its private-windows answer as given, and whose Address lists were added by an earlier start and left as they start. */
 export const seedAccountRow = (privateWindows: boolean) => (dir: string): void => {
   seedInstalled(dir, listRows, privateWindows ? [WALLET_ACCOUNT_ROW] : [], [])
+}
+
+/** The profile of a person whose registry holds the saved-passwords Account, the one Account built in, with its private-windows answer as given, and whose Address lists were added by an earlier start. */
+export const seedVaultRow = (privateWindows: boolean) => (dir: string): void => {
+  seedInstalled(dir, listRows, privateWindows ? [VAULT_ENTRY_ID] : [], passwordsSource())
 }
