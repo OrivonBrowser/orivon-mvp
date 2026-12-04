@@ -95,7 +95,7 @@ describe('the packages this build ships', () => {
     expect(of('builtin:load-ipfs-gateways')).toBe('orivon.ipfs')
     expect(of('builtin:load-swarm-node')).toBe('orivon.swarm')
     expect(of('builtin:helios')).toBe('orivon.ethereum')
-    expect(of('builtin:web3')).toBe('orivon.ethereum')
+    expect(of('builtin:load-web3')).toBe('orivon.ethereum')
     expect(of('builtin:ens')).toBe('orivon.ens')
     expect(of('builtin:payment-sheet')).toBe('orivon.wallet')
     expect(of('builtin:direct-transfer')).toBe('orivon.wallet')

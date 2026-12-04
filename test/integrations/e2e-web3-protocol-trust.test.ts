@@ -1,14 +1,14 @@
-// The trust half of the web3:// parity: the protocol the browser comes with and a site that offers the same protocol are one thing to the trust of
-// a page too. A test site serves the exact files the browser bundles under a manifest that declares the same integration; it is added and made
-// the one in use after the built-in row has been through the same run. A Web3 Score provider on loopback rates the addresses of two contracts
-// Level 4 and says nothing of either integration at first. Each row, in turn, is the one that serves:
+// The trust half of the web3:// parity: the protocol the browser adds at its first start and a site that offers the same protocol are one thing to the
+// trust of a page too. A test site serves the exact files the packet is built from under a manifest of its own that declares the same integration; it
+// is added and made the one in use after the packet's row has been through the same run. A Web3 Score provider on loopback rates the addresses of two
+// contracts Level 4 and says nothing of either integration at first. Each row, in turn, is the one that serves:
 //   - the page of an address shows Level 2 and says it is capped by the integration, which nobody rates;
 //   - the page of a site that holds a broad grant is held before it loads, with the question naming the integration;
 //   - once the provider rates the integration Level 3 the page shows Level 3 and says so, and rated Level 4 it shows the Level 4 it was judged,
 //     with no cap, and the held page loads with no question.
-// What the person sees is recorded for each row, and the two records are one, but for the site a copy's name carries ("web3:// on Ethereum from <site>"). Each is filed under its code: the built-in row under the bundle
-// the build recorded (out/main/shipped-integrations), the copy under the bundle its site pinned. The provider rates the built-in row Level 4
-// before the site's row is added and never the copy until its own run says so: its files are not the built-in row's, so it starts unrated.
+// What the person sees is recorded for each row, and the two records are one, but for the site a row's name carries ("web3:// on Ethereum from <site>"). Each is filed under its code: the packet's row under the bundle
+// its site pinned at the first start (the build recorded it in out/main/shipped-integrations), the copy under the bundle its own site pinned. The provider rates the packet's row Level 4
+// before the site's row is added and never the copy until its own run says so: its files are not the packet's, so it starts unrated.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol-trust.test.ts
 import { writeFile } from 'node:fs/promises'
@@ -16,9 +16,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { builtinWeb3Bundle } from '../../scripts/build/bundles/builtin-web3-bundle.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { WEB3_DECLARATION, web3Manifest } from '../../src/packages/web3/integration/declaration.js'
+import { WEB3_DECLARATION, WEB3_ORIGIN } from '../../src/packages/web3/integration/declaration.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { MANUAL_SITE, RESOURCE_SITE } from '../support/devnets/web3-sites.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
@@ -37,7 +36,7 @@ import { seam, startInstall } from './install-seam-support.js'
 import { installedOutcomes } from './protocol-support.js'
 import { FILES_KEPT_MS, HELD_BACK_MS, installedIntegrationId, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
 import type { TrustProvider } from './protocol-trust-support.js'
-import { ETHEREUM_CODE, originOf, shippedWeb3Id, WEB3_ROW_NAME } from './web3-protocol-support.js'
+import { builtWeb3Packet, ETHEREUM_CODE, originOf, packetWeb3Id, WEB3_PACKET_SITE, WEB3_ROW_ID, WEB3_ROW_NAME } from './web3-protocol-support.js'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 24 + DEFAULT_ACTION_TIMEOUT_MS * 80 + APP_CLOSE_RACE_MS * 4 + LOAD_TIMEOUT_MS * 16 + HELD_BACK_MS * 4 + 600_000
@@ -49,20 +48,24 @@ const ETHEREUM_NODE = { ...builtIn('Test node', 'network-node', ETHEREUM_CODE), 
 const REPLACE_TITLE = 'Open web3:// addresses with'
 const HELD_HOST = new URL(originOf(MANUAL_SITE)).host
 const TWIN_NAME = `${WEB3_ROW_NAME} (${SITE})`
+/** How the questions and the buttons name the packet's row: its name with the site it was added from. */
+const PACKET_NAME = `${WEB3_ROW_NAME} (${WEB3_PACKET_SITE})`
 
 let chain: RunningEthRpcFixture
-/** What the providers are asked about the integration the browser ships: filed under its code, as an installed copy of the same files is. */
-let builtInId = ''
+/** What the providers are asked about the integration the packet adds: filed under its code, as an installed copy of the same files is. */
+let packetId = ''
 let rig: Rig
 let app: ElectronApplication | undefined
 
 beforeAll(async () => {
   chain = await startWeb3Chain()
-  const bundle = await builtinWeb3Bundle(ROOT)
-  builtInId = shippedWeb3Id(ROOT)
-  expect(builtInId).toBe(`integration:${bundle.bundleHash.slice('sha256:'.length)}#${WEB3_DECLARATION.id}`)
-  const manifest = { ...(JSON.parse(web3Manifest([])) as Record<string, unknown>), id: 'web3.twin.example', name: 'Twin of web3://', assets: ['host.js'] }
-  const files = { 'index.html': bundle.files['/index.html'] ?? '', 'host.js': bundle.files['/host.js'] ?? '', '.well-known/orivon.json': JSON.stringify(manifest, null, 2) }
+  const packet = await builtWeb3Packet(ROOT)
+  packetId = packetWeb3Id(ROOT)
+  expect(packetId).toBe(`integration:${packet.site.bundleHash.slice('sha256:'.length)}#${WEB3_DECLARATION.id}`)
+  const files: Record<string, string | Uint8Array> = {}
+  for (const [path, bytes] of packet.files) if (path !== '/.well-known/orivon-ddoc.json') files[path.slice(1)] = bytes
+  const stated = JSON.parse(new TextDecoder().decode(packet.files.get('/.well-known/orivon.json'))) as Record<string, unknown>
+  files['.well-known/orivon.json'] = JSON.stringify({ ...stated, id: 'web3.twin.example', name: 'Twin of web3://' }, null, 2)
   rig = await startRig({ twin: await withDeclaredTree(files) }, {})
 }, 120_000)
 
@@ -150,7 +153,7 @@ async function runWith (running: ElectronApplication, chrome: Page, provider: Tr
   return { unrated, held: { holding, asked, stays }, level3, level4, loadedAsked }
 }
 
-it('shows a page the built-in web3:// row serves and one a site\'s copy of it serves the same level, the same note and the same hold, each judged under its own identifier', async () => {
+it('shows a page the packet\'s web3:// row serves and one a site\'s copy of it serves the same level, the same note and the same hold, each judged under its own identifier', async () => {
   await runPhase('web3-protocol-trust', async (check) => {
     const provider = await startTrustProvider(PROVIDER_NAME)
     provider.judge('website', `address:web3://${RESOURCE_SITE}`, 'Resource page', 4)
@@ -169,20 +172,22 @@ it('shows a page the built-in web3:// row serves and one a site\'s copy of it se
       await stubNativeDialogs(running)
       await describeBuiltIns(running, [ETHEREUM_NODE])
       const userData = profileOf(running)
-      const added = (): Array<[string, string]> => readInstalledEntries(userData).filter((entry) => entry.type === 'protocol' && !entry.builtIn).map((entry) => [entry.id, entry.state])
+      // The rows the person added are in the profile's store, the packet's row, which every profile holds from its first start, apart.
+      const added = (): Array<[string, string]> => readInstalledEntries(userData).filter((entry) => entry.type === 'protocol' && !entry.builtIn && entry.id !== WEB3_ROW_ID).map((entry) => [entry.id, entry.state])
 
-      // ---- 1. the built-in row serves: no provider rates it ----
-      check(`nothing is added, and the built-in row serves (${JSON.stringify(added())})`, added().length === 0)
-      const builtInRun = await runWith(running, chrome, provider, builtInId, WEB3_ROW_NAME, check)
+      // ---- 1. the packet's row serves: no provider rates it ----
+      check(`nothing is added, and the packet's row serves (${JSON.stringify(added())})`, added().length === 0)
+      check(`the packet's row is filed under the code its site pinned (${String(installedIntegrationId(userData, WEB3_DECLARATION.id, WEB3_ORIGIN))})`, installedIntegrationId(userData, WEB3_DECLARATION.id, WEB3_ORIGIN) === packetId)
+      const packetRun = await runWith(running, chrome, provider, packetId, `${WEB3_ROW_NAME} from ${WEB3_PACKET_SITE}`, check)
 
-      // ---- 2. the site's copy is added and made the one in use; the provider still rates the built-in row Level 4 and the copy nothing ----
+      // ---- 2. the site's copy is added and made the one in use; the provider still rates the packet's row Level 4 and the copy nothing ----
       await startInstall(running, ORIGIN)
       await waitQuestion(running, 90_000)
       await answerQuestion(running, 'Add to browser')
       const replacing = await waitQuestion(running, 90_000)
       await replacing.waitForSelector('.q:not(.arming)')
       check(`it is asked whether to open web3:// addresses with the copy (${(await replacing.textContent('.q'))?.slice(0, 120)})`, ((await replacing.textContent('.q')) ?? '').includes(REPLACE_TITLE))
-      await answerQuestion(running, `Keep ${WEB3_ROW_NAME}`)
+      await answerQuestion(running, `Keep ${PACKET_NAME}`)
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
       const page = await openIntegrations(running, chrome, '/type/protocol')
       await page.getByRole('button', { name: `Make ${TWIN_NAME} the default` }).click()
@@ -190,7 +195,7 @@ it('shows a page the built-in web3:// row serves and one a site\'s copy of it se
       await answerQuestion(running, `Open with ${TWIN_NAME}`)
       check(`the copy is the row in use (${JSON.stringify(added())})`, await waitFor(() => JSON.stringify(added()) === JSON.stringify([[TWIN_ROW_ID, 'on']]), 20_000))
       const twinId = installedIntegrationId(userData, WEB3_DECLARATION.id, ORIGIN)
-      check(`the copy is filed under an identifier of its own, not the built-in row's (${String(twinId)})`, twinId !== undefined && twinId !== builtInId)
+      check(`the copy is filed under an identifier of its own, not the packet row's (${String(twinId)})`, twinId !== undefined && twinId !== packetId)
       if (twinId === undefined) return
 
       // ---- 3. the same run with the copy serving ----
@@ -199,9 +204,9 @@ it('shows a page the built-in web3:// row serves and one a site\'s copy of it se
       check(`the copy's host is the one that answered (${JSON.stringify(live)})`, live.includes(integrationPrincipal(ORIGIN, WEB3_DECLARATION.id) ?? ''))
 
       // ---- 4. what the person saw of one is what they saw of the other ----
-      // The one difference is the name: a copy a site offered carries the site, which the built-in row has none to name.
-      const withoutSite = (record: unknown): string => JSON.stringify(record).replaceAll(` from ${SITE}`, '')
-      for (const key of ['unrated', 'level3', 'level4', 'held', 'loadedAsked'] as const) check(`the built-in row and the copy show the same: ${key} (${JSON.stringify(builtInRun[key])})`, withoutSite(twinRun[key]) === withoutSite(builtInRun[key]), JSON.stringify([builtInRun[key], twinRun[key]]))
+      // The one difference is the name: each row carries the site it was added from.
+      const withoutSite = (record: unknown): string => JSON.stringify(record).replaceAll(` from ${SITE}`, '').replaceAll(` from ${WEB3_PACKET_SITE}`, '')
+      for (const key of ['unrated', 'level3', 'level4', 'held', 'loadedAsked'] as const) check(`the packet's row and the copy show the same: ${key} (${JSON.stringify(packetRun[key])})`, withoutSite(twinRun[key]) === withoutSite(packetRun[key]), JSON.stringify([packetRun[key], twinRun[key]]))
       check('no native dialog was asked', (await noNativeDialogs(running)).length === 0)
     } finally {
       await provider.close()

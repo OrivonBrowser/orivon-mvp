@@ -1,8 +1,7 @@
 # `src/main/shipped-bundle/`: the files of an integration the browser carries, assembled and served the way any site's are
 
 **What lives here.** The pieces every integration that ships with the browser shares: how its files become one pinned bundle at build
-time, and how that bundle is handed to the loader as a read-only store. The integrations that use it ([`../builtin-agent/`](../builtin-agent/),
-[`../../packages/web3/main/`](../../packages/web3/main/)) own what is specific to them: the page scripts and the declaration. Two more pieces serve any
+time, and how that bundle is handed to the loader as a read-only store. The integrations that use it, such as [`../builtin-agent/`](../builtin-agent/), own what is specific to them: the page scripts and the declaration. Two more pieces serve any
 set of files held in memory as a site: the files of a pre-installed site ([`../preinstalled/`](../preinstalled/)) and a folder the person loaded
 ([`../unpacked/`](../unpacked/)) use them to reach the install through the loader's own path.
 

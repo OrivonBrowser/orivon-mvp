@@ -17,7 +17,6 @@ import { networkNodesSource } from './network-nodes.js'
 import { passwordsSource } from './passwords.js'
 import { packagedNodesSource } from './packaged-nodes.js'
 import { paymentsSource } from './payments.js'
-import { protocolsSource } from './protocols.js'
 import { scoresSource } from './scores.js'
 import { standardsSource } from './standards.js'
 import { tunnelsSource } from './tunnels.js'
@@ -57,8 +56,7 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   passwordsSource,
   paymentsSource,
   uniswapSource,
-  aiAgentSource,
-  protocolsSource
+  aiAgentSource
 ]
 
 /** Every row this build ships, in the order the sources are listed, each with the mark it shows (`marks.ts`). */

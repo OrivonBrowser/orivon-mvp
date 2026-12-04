@@ -1,11 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { WEB3_DECLARATION } from '../../../packages/web3/integration/declaration.js'
-import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
-import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
-import { protocolsSource } from '../../integrations/builtins/protocols.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createProtocolScopes } from '../../../integrations/protocol-scopes.js'
@@ -214,57 +209,5 @@ describe('the integration of a scope a site serves its scheme with on the fly', 
     for (const [fly, installedOutcome] of results) expect(fly).toEqual(installedOutcome)
     expect(results.map(([fly]) => (fly as { level: number }).level)).toEqual([2, 3, 4])
     expect(results.map(([fly]) => (fly as { binds: boolean }).binds)).toEqual([true, true, false])
-  })
-})
-
-describe('the integration of the web3:// row Orivon ships', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
-
-  const WEB3_PRINCIPAL_OF_COPY = integrationPrincipal('https://site.example', WEB3_DECLARATION.id) as string
-  const shippedWith = (bundleHash: string): IntegrationEntry[] => {
-    const [row] = protocolsSource() as [NewBuiltIn]
-    return [...seeded({ ...row, hosted: { ...(row.hosted as NonNullable<NewBuiltIn['hosted']>), bundleHash } })]
-  }
-  const copy = (): IntegrationEntry[] => [...seeded(installed(WEB3_DECLARATION, 'web3', { declarationHash: declarationHashOf(WEB3_DECLARATION) }))]
-  const copyGrant = (bundleHash: string) => (principal: string): IntegrationGrant | undefined => principal === WEB3_PRINCIPAL_OF_COPY
-    ? { principal, declarationId: 'web3', declarationHash: declarationHashOf(WEB3_DECLARATION), bundleHash, type: 'protocol' } as unknown as IntegrationGrant
-    : undefined
-  const identityOfHandle = (entries: readonly IntegrationEntry[], grantOf: (principal: string) => IntegrationGrant | undefined) => {
-    const { sources, handle } = claimed(entries)
-    const identity = protocolRowsOf(sources, grantOf)(handle)?.identity
-    BUILTIN_ADDRESSES.claimSchemes([])
-    return identity
-  }
-
-  it('is filed under the bundle the build pinned, the identity an installed copy of the same files has', () => {
-    const shipped = identityOfHandle(shippedWith(BUNDLE), () => undefined)
-    expect(shipped).toEqual({ kind: 'pinned', bundleHash: BUNDLE, declarationId: 'web3' })
-    expect(identityOfHandle(copy(), copyGrant(BUNDLE))).toEqual(shipped)
-    expect(integrationIdOf(shipped!)).toBe(`integration:${'a'.repeat(64)}#web3`)
-  })
-
-  it('is judged by one verdict with an installed copy of the same files, and a verdict on other files does not cover it', () => {
-    const verdictOn = (id: string) => ({ integrationFor: async () => ({}) as never, integrationKnown: (identity: IntegrationIdentity) => (integrationIdOf(identity) === id ? { level: 4, by: 'Attila' } : undefined) as never, integrationPending: () => false })
-    const binds = (entries: readonly IntegrationEntry[], grantOf: (principal: string) => IntegrationGrant | undefined, id: string): boolean | undefined => {
-      const { sources } = claimed(entries)
-      const bound = createProtocolCap(protocolRowsOf(sources, grantOf), verdictOn(id)).bindsAt('https://0xa1.web3.orivon')
-      BUILTIN_ADDRESSES.claimSchemes([])
-      return bound
-    }
-    const judged = `integration:${'a'.repeat(64)}#web3`
-    expect(binds(shippedWith(BUNDLE), () => undefined, judged)).toBe(false)
-    expect(binds(copy(), copyGrant(BUNDLE), judged)).toBe(false)
-    expect(binds(shippedWith(`sha256:${'b'.repeat(64)}`), () => undefined, judged)).toBe(true)
-    expect(binds(copy(), copyGrant(`sha256:${'b'.repeat(64)}`), judged)).toBe(true)
-  })
-
-  it('is unjudged while the build embedded no files for it, so no verdict reaches it and its pages are capped at Level 2', () => {
-    const [row] = protocolsSource() as [NewBuiltIn]
-    const { bundleHash: _none, ...hosted } = row.hosted as NonNullable<NewBuiltIn['hosted']>
-    const { sources, handle } = claimed([...seeded({ ...row, hosted })])
-    const rowOf = protocolRowsOf(sources, () => undefined)
-    const verdict = { integrationFor: async () => ({}) as never, integrationKnown: () => ({ level: 4, by: 'Attila' }) as never, integrationPending: () => false }
-    expect(rowOf(handle)?.identity).toBeUndefined()
-    expect(createProtocolCap(rowOf, verdict).bindsAt('https://0xa1.web3.orivon')).toBe(true)
   })
 })

@@ -4,8 +4,7 @@ import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
-import { WEB3_NAME } from '../../../packages/web3/integration/declaration.js'
-import { protocolsSource } from '../builtins/protocols.js'
+import { WEB3_NAME, WEB3_ORIGIN } from '../../../packages/web3/integration/declaration.js'
 import { createProtocolReplace, replaceQuestion } from '../protocol-replace.js'
 import type { ProtocolReplaceDeps } from '../protocol-replace.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
@@ -62,13 +61,13 @@ describe('opening the addresses of a scheme with another integration', () => {
     expect(JSON.stringify(alone)).not.toContain('built in')
   })
 
-  it('shows the site an installed row came from beside its name, so a site\'s integration cannot pass for the one the browser ships by carrying its name', () => {
-    const [shipped, lookalike] = seeded(...protocolsSource(), installed({ ...mine, id: 'web3', name: WEB3_NAME, schemes: ['web3'] }, 'web3', 'https://evil.example')) as [IntegrationEntry, IntegrationEntry]
-    const asked = replaceQuestion(lookalike, shipped)
+  it('shows the site an installed row came from beside its name, so a site\'s integration cannot pass for the one the packet added by carrying its name', () => {
+    const [packet, lookalike] = seeded(installed({ ...mine, id: 'web3', name: WEB3_NAME, schemes: ['web3'] }, 'web3', WEB3_ORIGIN), installed({ ...mine, id: 'web3', name: WEB3_NAME, schemes: ['web3'] }, 'web3', 'https://evil.example')) as [IntegrationEntry, IntegrationEntry]
+    const asked = replaceQuestion(lookalike, packet)
     expect(asked.title).toBe('Open web3:// addresses with web3:// on Ethereum (evil.example)?')
-    expect(asked.buttons).toEqual(['Keep web3:// on Ethereum', 'Open with web3:// on Ethereum (evil.example)'])
-    const back = replaceQuestion(shipped, lookalike)
-    expect(back.buttons).toEqual(['Keep web3:// on Ethereum (evil.example)', 'Open with web3:// on Ethereum'])
+    expect(asked.buttons).toEqual(['Keep web3:// on Ethereum (web3.orivon.eth)', 'Open with web3:// on Ethereum (evil.example)'])
+    const back = replaceQuestion(packet, lookalike)
+    expect(back.buttons).toEqual(['Keep web3:// on Ethereum (evil.example)', 'Open with web3:// on Ethereum (web3.orivon.eth)'])
     expect(new Set([...asked.buttons, ...back.buttons]).size).toBe(4)
   })
 

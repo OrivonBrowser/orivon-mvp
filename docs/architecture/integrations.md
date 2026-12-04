@@ -191,21 +191,19 @@ the browser's code (`out/main/shipped-integrations/<name>.json`, from `scripts/b
 revocation list names such a row as it names an installed one, by its declaration or its origin. A built-in with no code of its own (a
 network node, a name service) keeps its row id as its identifier.
 
-The `web3://` protocol that comes with the browser is a row of the same kind (`builtin:web3`, a `protocol` integration for the scheme
-`web3`, origin `web3.orivon.invalid`), and everything above holds for it. Its page is bundled from [`src/packages/web3/integration/`](../../src/packages/web3/integration/)
-when the browser is built, with a manifest that declares it as any site that offers a protocol would, and the files are pinned and
-embedded the way the agent's are (one shared assembly, [`src/main/shipped-bundle/`](../../src/main/shipped-bundle/)). It reads Ethereum
-only through `ETH_NET_0_1_READONLY` and names only through `NAMES_0_2_READONLY`, as the call it is answering was handed those codes, so it
+The `web3://` protocol that comes with the browser is a package, `orivon.web3`, and not a row of core's: the browser adds it at the first start of a profile through the install every added integration takes,
+with the question answered as it is drawn, as the row `https://web3.orivon.eth#web3` (a `protocol` integration for the scheme `web3`) of a card of its own. Its page is bundled from
+[`src/packages/web3/integration/`](../../src/packages/web3/integration/) when the browser is built, with a manifest that declares it as any site that offers a protocol would, and its files are served from the profile's pinned copy
+([`src/main/preinstalled/`](../../src/main/preinstalled/)). It reads Ethereum only through `ETH_NET_0_1_READONLY` and names only through `NAMES_0_2_READONLY`, as the call it is answering was handed those codes, so it
 reads from the Ethereum nodes the person chose, and from the name service the person has for a name's namespace, and a node that is off
 is a node it does not use; with none answering, its row says "no Ethereum node" or "no name resolver". A name in an address stands for the
 contract of its `web3` record, whichever name system holds it, and no lookup is followed offchain. Serving, trust and
 Settings never name it and never ask whether a protocol row is built in: a protocol a site offers for `web3` is added beside it, made
 the one in use by the same question and the same two presses, and then serves the same pages and is listed the same way
-(`test/integrations/e2e-web3-protocol-parity.test.ts`); a site's row is told from the shipped one by its site, which the question,
-the list and the page that says an integration failed show beside a name the two share. Its grant is recorded at every start for the
-declaration this build ships, as an accepted update would record it, with each need the install question draws as off (below) held off until
-the person turns it on. It declares one optional server, EthStorage's, so the files a `web3://` address keeps there open only while the
-person has turned that switch on, in the shipped row and in a copy a site offers alike.
+(`test/integrations/e2e-web3-protocol-parity.test.ts`); the two rows are told apart by their site, which the question,
+the list and the page that says an integration failed show beside a name the two share. Its grant is the install's, with each need the install question draws as off (below) held off until
+the person turns it on, and the install tests the page against the vectors of the scheme file with no server. It declares one optional server, EthStorage's, so the files a `web3://` address keeps there open only while the
+person has turned that switch on, in the packet's row and in a copy a site offers alike. It is off in a private window, as any added integration is.
 
 An `ai-agent` also declares a `panel`, a page of its own bundle that the side panel shows beside the page of the tab
 in front, in a view of the host's session (see [`integration-hosting.md`](integration-hosting.md)), under a frame the
@@ -422,7 +420,6 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1`; a hidden page at `thorchain.<reserved host>`, declared as an installed node declares itself, with `thornode.ninerealms.com` and `gateway.liquify.com` as its servers | its row in the registry; its grant, `browser-calls` among it, is recorded at each start as an accepted install would hold it |
 | `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
-| `builtin:web3` | Protocol (exclusive), `web3` | provides `PROTOCOL_0_1` for `web3`, uses `ETH_NET_0_1_READONLY` and `NAMES_0_2_READONLY` | its row in the registry |
 | `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |

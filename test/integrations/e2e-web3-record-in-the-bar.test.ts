@@ -1,4 +1,4 @@
-// A name whose chosen record is a contract (`web3`) opens in the address bar, at the name's own origin, through the web3:// integration the browser has on.
+// A name whose chosen record is a contract (`web3`) opens in the address bar, at the name's own origin, through the web3:// integration the browser adds at its first start.
 // A name resolver installed from a site answers NAMES_0_2 with a `web3` record that names a contract of the local chain. What the walk checks:
 //   - typing https://x.<namespace>/ opens the contract's page at that address, with no redirect to a host of the web3:// scheme;
 //   - a name that holds a record of IPFS beside its `web3` record opens the one whose row stands higher in the person's order, and by default that is the
@@ -37,7 +37,6 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld, tracing } from '../web3/reask-support.js'
 import { readScore } from '../web3/score-provider-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { builtinWeb3Bundle } from '../../scripts/build/bundles/builtin-web3-bundle.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
@@ -45,7 +44,7 @@ import { readPage, shownPage } from './protocol-serving-support.js'
 import type { ShownPage } from './protocol-serving-support.js'
 import { FILES_KEPT_MS, HELD_BACK_MS, installedIntegrationId, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
 import type { TrustProvider } from './protocol-trust-support.js'
-import { request, shippedWeb3Id, WEB3_ROW_ID, WEB3_ROW_NAME, WEB3_SCHEME } from './web3-protocol-support.js'
+import { builtWeb3Packet, packetWeb3Id, request, WEB3_PACKET_SITE, WEB3_ROW_ID, WEB3_ROW_NAME, WEB3_SCHEME } from './web3-protocol-support.js'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const SITE = 'fixturens-resolver.eth'
@@ -71,6 +70,8 @@ const NO_SERVICE = 'no integration is on for web3:// addresses'
 const ONLY_MAINNET = 'Only Ethereum mainnet is read.'
 /** What the load row is called where a page says it loaded through it. */
 const LOAD_ROW_NAME = 'Web3 Sites on Ethereum'
+/** How a page's note and an integration's own words name the web3:// row: an installed row is named with the site it was added from. */
+const WEB3_NAMED = `${WEB3_ROW_NAME} from ${WEB3_PACKET_SITE}`
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 16 + DEFAULT_ACTION_TIMEOUT_MS * 80 + APP_CLOSE_RACE_MS * 4 + LOAD_TIMEOUT_MS * 12 + HELD_BACK_MS * 2 + 600_000
 
 let chain: RunningEthRpcFixture
@@ -129,9 +130,9 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
     const ipfsProbe = await startFixtureGateway({ ipfs: IPFS_PAGE })
     const ipfsRoot = ipfsProbe.roots['ipfs']!
     await ipfsProbe.close()
-    const bundle = await builtinWeb3Bundle(ROOT)
-    const protocolId = shippedWeb3Id(ROOT)
-    expect(protocolId).toBe(`integration:${bundle.bundleHash.slice('sha256:'.length)}#web3`)
+    const packet = await builtWeb3Packet(ROOT)
+    const protocolId = packetWeb3Id(ROOT)
+    expect(protocolId).toBe(`integration:${packet.site.bundleHash.slice('sha256:'.length)}#web3`)
     const loadRowId = integrationIdOf({ kind: 'builtin', rowId: loadEntryId('web3') }) ?? ''
     expect(BUILTIN_ROW_IDS).toContain('web3')
     const record = (type: string, value: string): { type: string, value: string } => ({ type, value })
@@ -213,7 +214,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       // ---- 3. a chain the integration does not read ----
       await go(OTHER_CHAIN)
       const other = await shownPage(running, chrome, `https://${OTHER_CHAIN}/`, 60_000)
-      check(`a record on another chain is a page that gives the integration's refusal under the integration's name (${JSON.stringify(other)})`, other !== undefined && other.text.includes(`${WEB3_ROW_NAME} says: `) && other.text.includes(ONLY_MAINNET))
+      check(`a record on another chain is a page that gives the integration's refusal under the integration's name (${JSON.stringify(other)})`, other !== undefined && other.text.includes(`${WEB3_NAMED} says: `) && other.text.includes(ONLY_MAINNET))
 
       // ---- 3b. the row was tried, so the bar names its scheme whether or not the contract answers; a name with nothing found is bare ----
       await go(REFUSED)
@@ -244,7 +245,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       check(`the install left a record the resolver is rated under (${resolverId})`, resolverId !== '')
       const ensId = integrationIdOf({ kind: 'builtin', rowId: ENS_RESOLVER_ID }) ?? ''
       const capped = (shown: Shown, level: string, names: string, rated: string): boolean => shown.level === level && shown.heading === `Website level ${level}` && shown.cap !== null && shown.cap.startsWith(`Capped at Level ${level}: loaded through ${names}, which ${names.includes(' and ') ? 'are' : 'is'} ${rated}`)
-      const both = `${LOAD_ROW_NAME} and ${WEB3_ROW_NAME}`
+      const both = `${LOAD_ROW_NAME} and ${WEB3_NAMED}`
       const all = `${RESOLVER_NAME} and ${both}`
 
       // the installed resolver's own limit, at a name it chose a record for
@@ -270,7 +271,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
 
       provider.judge('integration', loadRowId, LOAD_ROW_NAME, 4)
       const integrationUnrated = await shownAt(TABLE, '2', 'Capped at Level 2')
-      check(`with the load row rated Level 4 and the integration not rated, the integration's limit holds the page at Level 2 (${JSON.stringify(integrationUnrated)})`, capped(integrationUnrated, '2', WEB3_ROW_NAME, 'not rated'))
+      check(`with the load row rated Level 4 and the integration not rated, the integration's limit holds the page at Level 2 (${JSON.stringify(integrationUnrated)})`, capped(integrationUnrated, '2', WEB3_NAMED, 'not rated'))
 
       provider.withdraw('integration', loadRowId)
       provider.judge('integration', protocolId, WEB3_ROW_NAME, 4)
@@ -284,7 +285,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       provider.judge('integration', loadRowId, LOAD_ROW_NAME, 4)
       provider.judge('integration', protocolId, WEB3_ROW_NAME, 3)
       const integrationLevel3 = await shownAt(TABLE, '3', 'Capped at Level 3')
-      check(`with the integration rated Level 3 and the load row Level 4, the page shows Level 3 (${JSON.stringify(integrationLevel3)})`, capped(integrationLevel3, '3', WEB3_ROW_NAME, 'rated Level 3'))
+      check(`with the integration rated Level 3 and the load row Level 4, the page shows Level 3 (${JSON.stringify(integrationLevel3)})`, capped(integrationLevel3, '3', WEB3_NAMED, 'rated Level 3'))
 
       provider.judge('integration', protocolId, WEB3_ROW_NAME, 4)
       const bothRated = await shownAt(TABLE, '4', 'judged by')

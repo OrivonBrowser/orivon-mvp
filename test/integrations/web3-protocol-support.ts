@@ -1,22 +1,35 @@
-// What the specs of the web3:// protocol the browser ships share: a node that answers after a wait the spec sets (so the loading screen
-// can be read), the page a tab shows for an address, and what a list row offers the person.
+// What the specs of the web3:// protocol the browser adds at its first start share: the packet's files as the build makes them, a node that answers after a wait the spec sets
+// (so the loading screen can be read), the page a tab shows for an address, and what a list row offers the person.
 import { readFileSync } from 'node:fs'
 import { createServer, request as httpRequest } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
+import { builtPackets } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import type { BuiltPacket } from '../../scripts/build/bundles/preinstalled-sites-bundle.js'
+import { WEB3_ADDRESS, WEB3_ROW_ID } from '../../src/packages/web3/integration/declaration.js'
+import { WEB3_PACKET } from '../../src/packages/web3/main/index.js'
 
+export { WEB3_ROW_ID }
 export const WEB3_ROW_NAME = 'web3:// on Ethereum'
-export const WEB3_ROW_ID = 'builtin:web3'
 export const WEB3_SCHEME = 'web3'
+/** The site the packet is added from: what a row's name says it came from, beside the name. */
+export const WEB3_PACKET_SITE = WEB3_ADDRESS
 export const WEB3_HEADING = 'web3:// addresses'
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'
 
-/** The identifier the providers are asked about the web3:// integration the browser ships, as the build recorded it beside the browser's code. */
-export function shippedWeb3Id (root: string): string {
-  const record = JSON.parse(readFileSync(join(root, 'out', 'main', 'shipped-integrations', 'builtin-web3.json'), 'utf8')) as { id?: unknown }
-  if (typeof record.id !== 'string') throw new Error('the build recorded no identifier for the web3:// integration it ships')
+/** The web3 packet as the build makes it: its files by canonical path, the manifest included, and the hash they are listed under. */
+export async function builtWeb3Packet (root: string): Promise<BuiltPacket> {
+  const [built] = await builtPackets(root, { packets: [WEB3_PACKET], sites: [] })
+  if (built === undefined) throw new Error('the web3 packet was not built')
+  return built
+}
+
+/** The identifier the providers are asked about the web3:// integration the packet adds, as the build recorded it beside the browser's code. */
+export function packetWeb3Id (root: string): string {
+  const record = JSON.parse(readFileSync(join(root, 'out', 'main', 'shipped-integrations', 'preinstalled-web3-web3.json'), 'utf8')) as { id?: unknown }
+  if (typeof record.id !== 'string') throw new Error('the build recorded no identifier for the web3:// integration its packet adds')
   return record.id
 }
 

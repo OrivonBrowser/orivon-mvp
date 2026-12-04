@@ -1,8 +1,8 @@
 # `src/packages/web3/integration/`: the page of the web3:// integration that comes with the browser
 
 **What lives here.** The source of the hidden page that answers `web3://` addresses (ERC-6860, Ethereum mainnet). It is a `protocol`
-integration that comes with the browser: the browser bundles the page into one script, puts it in a bundle with a manifest that declares
-the integration like any site would, pins it when the browser is built, and serves it from the integration's own session
+integration that comes with the browser: the build bundles the page into one script and makes the packet of it ([`../packet.ts`](../packet.ts)), with a manifest that declares
+the integration like any site would, and the browser adds that packet at the first start of a profile and serves the page from the integration's own session
 ([`../main/`](../main/)). It runs exactly as an installed protocol's page does: it provides `PROTOCOL_0_1` for the scheme `web3`, reads
 Ethereum only through `ETH_NET_0_1_READONLY` and names only through `NAMES_0_2_READONLY`, each as the call it is answering was handed that
 code (`context.use`), and holds no privilege a third party's protocol lacks. The reading of an address is the pure client of [`../client/`](../client/); this folder puts
@@ -10,7 +10,7 @@ Ethereum and ENS under it.
 
 | File | Job |
 |---|---|
-| `declaration.ts` | The integration's declaration, its origin, its row id and the manifest the bundle carries. Read by the build and by the browser |
+| `declaration.ts` | The integration's declaration, the package's name and card, the origin of its site, its row id and the manifest the packet carries. Read by the build and by the browser |
 | `row.ts` | The three functions of `PROTOCOL_0_1`: `canonical`, `mount` and `read`, each given the Ethereum reads of its own call; the mounts the page holds under ids only it can read back; a failure that is the address's or the contract's as a page that says so |
 | `chain.ts` | The client's `Web3Chain` over `ETH_NET_0_1_READONLY`: the block a mount fixes, a call and the code at an address, each at that block |
 | `names.ts` | The one name lookup: the `web3` record of a name, from the name service of the namespace the host ends in, and for a `.eth` name with none, its address, through ENS's Universal Resolver |
@@ -27,7 +27,7 @@ touches `window`. Durable: nothing here would change with the engine.
 bundled into the script. The worker script carries `micro-eth-signer` and the trusted setup. None is a native module.
 
 **What it must never import.** `electron`, anything under `../main/` or core's `../../../main/`, `../../../trust/` or `../../../protocols/verifier-host/`, or a module that
-reaches a network. The page script is bundled alone and a unit test (`../main/tests/bundle.test.ts`) fails when it names a way out other than the one `fetch` of `ethstorage.ts` and the
+reaches a network. The page script is bundled alone and a unit test (`../main/tests/packet.test.ts`) fails when it names a way out other than the one `fetch` of `ethstorage.ts` and the
 one worker it starts; the worker script is bundled alone and the same test fails when it names any.
 
 **Owner stream.** `ens-ipfs`.

@@ -5,10 +5,12 @@
 import { NODES_PACKET } from '../../packages/nodes/main/index.js'
 import { OG_PACKET } from '../../packages/og/main/index.js'
 import { SEARCH_PACKET } from '../../packages/search/main/index.js'
+import { WEB3_PACKET } from '../../packages/web3/main/index.js'
 import type { PacketListing } from '../shipped-bundle/packet.js'
 
 export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   NODES_PACKET,
+  WEB3_PACKET,
   OG_PACKET,
   SEARCH_PACKET
 ]

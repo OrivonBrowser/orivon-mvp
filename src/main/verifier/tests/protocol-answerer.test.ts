@@ -203,7 +203,7 @@ describe('answering the verifier host about the row of an address scheme', () =>
 })
 
 describe('the mounts and the calls of one row among the others\'', () => {
-  const VICTIM = { handle: 'pvictim', scheme: 'web3', principal: 'integration:builtin:web3' }
+  const VICTIM = { handle: 'pvictim', scheme: 'web3', principal: 'integration:https://web3.orivon.eth#web3' }
   const HOSTILE = { handle: 'phostile', scheme: 'fixproto', principal: 'integration:https://evil.example#fix' }
   const PROVIDERS = [VICTIM, HOSTILE]
 
