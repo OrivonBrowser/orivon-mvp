@@ -132,3 +132,19 @@ describe('the trust of a page whose name an integration answered with an address
     expect(trust).toMatchObject({ displayedLevel: 2, sourceCap: { level: 2, source: 'First names' } })
   })
 })
+
+// A page a third-party row loads for a record whose identity no hash of the host covers (Arweave, a torrent, EthFS) rests on that integration's word that it checked the bytes, so
+// the level shown is the level its rating allows: Level 2 while it is not rated, and never above the rating it has.
+describe('the trust of a page an installed row loaded for a record type the host cannot hash', () => {
+  it.each(['arw', 'magnet', 'ethfs'])('holds a page a %s row loaded to Level 2 while the integration is not rated, whatever the provider judged', async (type) => {
+    const row = { row: `https://third.example#reader@${type}`, name: `Third ${type} reader` }
+    const trust = await trustOf(evidence(undefined, row), rated({}))
+    expect(trust).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: row.name, rated: false } })
+  })
+
+  it.each(['arw', 'magnet', 'ethfs'])('shows no more than the rating of the integration behind a %s row, and the judged level once it is rated Level 4', async (type) => {
+    const row = { row: `https://third.example#reader@${type}`, name: `Third ${type} reader` }
+    expect(await trustOf(evidence(undefined, row), rated({ [row.row]: 2 }))).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, rated: true } })
+    expect(await trustOf(evidence(undefined, row), rated({ [row.row]: 4 }))).toMatchObject({ displayedLevel: 3, cappedBySource: false, sourceCap: { level: 4, rated: true } })
+  })
+})

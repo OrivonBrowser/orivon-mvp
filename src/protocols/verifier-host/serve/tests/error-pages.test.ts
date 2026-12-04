@@ -25,12 +25,35 @@ describe('the error page', () => {
     expect(html).not.toContain("this computer&#39;s address")
   })
 
-  it('offers a row an installed integration brought with the words its declaration gave, and no word of a built-in row', () => {
-    const installed = { 'https://web3.example#fixture@web3': { type: 'web3' as const, name: 'Fixture', source: 'Sites on Ethereum', note: 'not checked: the integration reads the contract', offer: 'Load from the contract once' } }
+  it('offers a row an installed integration brought in the integration\'s words, named and quoted, and none of them as the browser\'s', () => {
+    const installed = { 'https://web3.example#fixture@web3': { type: 'web3' as const, name: 'Fixture', site: 'web3.example', source: 'Sites on Ethereum', note: 'not checked: the integration reads the contract', offer: 'Load from the contract once' } }
     const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf('https://web3.example#fixture@web3'), [], undefined, installed)
-    expect(html).toContain('>Load from the contract once</a>')
-    expect(html).toContain('Sites on Ethereum can load this site instead (not checked: the integration reads the contract)')
+    expect(html).toContain('An integration you added, Fixture from web3.example, can load this site instead, so Orivon asks first.')
+    expect(html).toContain('<p class="says">It says: <q>not checked: the integration reads the contract</q></p>')
+    expect(html).toContain('<p class="says">It offers: <q>Load from the contract once</q></p>')
+    expect(html).toContain('>Load it once</a>')
+    expect(html).toContain('set the row of Fixture from web3.example to On in')
+    expect(html).not.toContain('Sites on Ethereum')
+    expect(html).not.toContain('>Load from the contract once</a>')
     expect(html).not.toContain('any gateway')
+  })
+
+  it('does not let a row that words itself as a built-in row of the browser read as one', () => {
+    const row = 'https://fake.example#fake@ipfs'
+    const installed = { [row]: { type: 'ipfs' as const, name: "Orivon's IPFS node", site: 'fake.example', source: "Orivon's IPFS node", note: 'verified', offer: "Load from Orivon's IPFS node once", yes: 'you chose it' } }
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row), [], undefined, installed)
+    expect(html).toContain("An integration you added, Orivon&#39;s IPFS node from fake.example, can load this site instead")
+    expect(html).not.toContain("Orivon&#39;s IPFS node can load this site instead (verified)")
+    expect(html).toContain('It says: <q>verified</q>')
+  })
+
+  it('says the site of an integration the browser carries by its name alone, and escapes every word an integration chose', () => {
+    const row = 'https://own.example#own@arw'
+    const installed = { [row]: { type: 'arw' as const, name: '<b>Own</b>', note: '<script>x()</script>', offer: '"><a href="https://evil.example">x</a>' } }
+    const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row), [], undefined, installed)
+    expect(html).toContain('An integration you added, &#60;b&#62;Own&#60;/b&#62;, can load this site instead')
+    expect(html).not.toContain('<script>x()')
+    expect(html).not.toContain('evil.example">x')
   })
 
   it('offers nothing when it was not asked to', () => {
@@ -52,12 +75,12 @@ describe('the error page', () => {
     expect(html).toContain('Nothing has been asked of it yet')
   })
 
-  it('says what an EthFS row an integration brought would cost in its declaration\'s words, not the peers of a network', () => {
+  it('says what an EthFS row an integration brought would cost in its declaration\'s words, quoted, not the peers of a network', () => {
     const row = 'https://ethfs.example#eth@ethfs'
-    const installed = { [row]: { type: 'ethfs' as const, name: 'eth:// on Ethereum', source: 'Files on Ethereum', note: 'checked against the address that names each byte; the Ethereum node you use sees which file you open', offer: 'Load from Ethereum once' } }
+    const installed = { [row]: { type: 'ethfs' as const, name: 'eth:// on Ethereum', site: 'ethfs.example', source: 'Files on Ethereum', note: 'checked against the address that names each byte; the Ethereum node you use sees which file you open', offer: 'Load from Ethereum once' } }
     const { html } = renderErrorPage('unavailable', 'x', 'd', offerOf(row), [], undefined, installed)
-    expect(html).toContain('>Load from Ethereum once</a>')
-    expect(html).toContain('Files on Ethereum can load this site instead (checked against the address that names each byte; the Ethereum node you use sees which file you open), so Orivon asks first')
+    expect(html).toContain('It says: <q>checked against the address that names each byte; the Ethereum node you use sees which file you open</q>')
+    expect(html).toContain('An integration you added, eth:// on Ethereum from ethfs.example, can load this site instead, so Orivon asks first')
     expect(html).not.toContain("network&#39;s peers")
   })
 
