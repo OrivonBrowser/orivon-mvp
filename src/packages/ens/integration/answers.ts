@@ -6,6 +6,9 @@ import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/resolution/pay-to-word
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { ETHEREUM_CODE } from './declaration.js'
 import { ensNameFromHost } from './name.js'
+import { setRecord } from './set-record.js'
+import type { SetRecordAnswer } from './set-record.js'
+import { bytesToHex } from 'viem'
 import { readNameOwner } from './owner.js'
 import { readNamePayTo } from './pay-to.js'
 import { createEnsResolver } from './resolver.js'
@@ -46,7 +49,7 @@ export interface EnsNames {
   readonly resolve: (context: IntegrationCallContext, name: unknown) => Promise<NamesAnswer>
   readonly payTo: (context: IntegrationCallContext, name: unknown, coinType: unknown) => Promise<PayToAnswer>
   readonly owner: (context: IntegrationCallContext, name: unknown) => Promise<OwnerAnswer>
-  readonly setRecord: (context: IntegrationCallContext, name: unknown, recordType: unknown, value: unknown) => Promise<never>
+  readonly setRecord: (context: IntegrationCallContext, name: unknown, recordType: unknown, value: unknown) => Promise<SetRecordAnswer>
 }
 
 /**
@@ -132,12 +135,16 @@ export function createEnsNames (options: EnsNamesOptions): EnsNames {
       }
     },
 
-    async setRecord (_context, name, recordType, value) {
-      nameOf(name)
+    async setRecord (context, name, recordType, value) {
+      const host = nameOf(name)
       if (recordType !== 'contenthash' || typeof value !== 'string') throw options.refusal('only a contenthash can be set')
       const encoded = encodeContenthash(value)
       if (!encoded.ok) throw options.refusal('a contenthash is an ipfs://, ipns:// or bzz:// address with no path')
-      throw options.unavailable('changing where a name points is not answered by this resolver yet')
+      try {
+        return await setRecord(context, { nodes: async () => { const handle = await context.use(ETHEREUM_CODE, { proof: 'with' }); if (handle === null) throw new ResolutionError('unavailable', 'no Ethereum node is set to answer'); return handle as Handle }, refusal: options.refusal, unavailable: options.unavailable, log }, host, bytesToHex(encoded.bytes), encoded.address)
+      } catch (error) {
+        throw error instanceof ResolutionError ? ended(error, context) : error
+      }
     }
   }
 }

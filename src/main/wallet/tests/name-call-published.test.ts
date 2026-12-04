@@ -6,7 +6,7 @@ import { encodeFunctionData, namehash, parseAbi } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { encodeContenthash } from '../../../protocols/ens/contenthash-encode.js'
 import { REGISTRY, SET_CONTENT, SIGNATURES_WITH_CONTENT, describing, plain } from '../../integrations/tests/name-call-world.js'
-import { labelOf, nameCallLines, setTextData, worldOf } from './name-call-sheet-support.js'
+import { PRINCIPAL, labelOf, nameCallLines, setTextData, worldOf } from './name-call-sheet-support.js'
 import type { WorldOptions } from './name-call-sheet-support.js'
 import { nextSheet, SITE } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
@@ -101,34 +101,41 @@ describe('the sheet of a call that points a name at an address', () => {
 })
 
 describe('what the resolver that answers for the name says of its other records', () => {
-  const INHERITED = { kind: 'caution', text: 'Its inherited address and records stop applying once sent' }
-  const MAYBE = { kind: 'caution', text: 'Any inherited address and records stop applying once sent' }
-  const ask = async (says: 'inherited' | 'unknown' | undefined | Error, data: Uint8Array = setContent('alice', MINE.address)) => {
-    const asked: Array<{ name: string, provider: string, origin: string | undefined }> = []
-    const { fixture } = await world({
-      published: async () => [MINE.address],
-      otherRecords: async ({ name, provider, origin }) => {
-        asked.push({ name, provider, origin })
-        if (says instanceof Error) throw says
-        return says
-      }
-    })
-    return { spec: await sheetOf(fixture, data), asked }
+  const NOTE = { label: 'Other records' }
+  const INHERITED = 'Its inherited address and records stop applying once sent'
+  const MAYBE = 'Any inherited address and records stop applying once sent'
+  /** The sheet of a call the answering resolver made itself (`caller` is its principal), with the word it said, or none. */
+  const say = async (word: 'inherited' | 'set' | 'unknown' | undefined, caller: string = PRINCIPAL, data: Uint8Array = setContent('alice', MINE.address)) => {
+    const { fixture } = await world({ published: async () => [MINE.address] })
+    fixture.auto.answer = 'reject'
+    await fixture.call('ETH_0_1', 'signTransaction', [{ to: REGISTRY, data }], { tab: fixture.newTab(7), caller, ...(word === undefined ? {} : { otherRecords: word }) }).catch(() => undefined)
+    return (await nextSheet(fixture)).spec
   }
+  const noteOf = (spec: Awaited<ReturnType<typeof say>>) => spec.facts.rows.find((row) => row.label === NOTE.label)
 
-  it('asks the answering integration about the name of a call that sets a record, and says it in the sheet\'s words', async () => {
-    const inherited = await ask('inherited')
-    expect(inherited.spec.facts.chips).toEqual([INHERITED])
-    expect(inherited.asked).toEqual([{ name: 'alice.demo', provider: expect.stringContaining('demo') as string, origin: SITE }])
-    expect((await ask('unknown')).spec.facts.chips).toEqual([MAYBE])
+  it('draws the resolver\'s word as a line of the request\'s box under its name, never as a caution of the browser\'s own', async () => {
+    const inherited = await say('inherited')
+    expect(noteOf(inherited)).toEqual({ label: 'Other records', value: INHERITED, payload: true })
+    expect(inherited.saidBy).toBe(inherited.facts.rows.find((row) => row.label === 'Described by')?.value.split(',')[0])
+    expect(inherited.facts.chips.map((chip) => chip.text)).not.toContain(INHERITED)
+    expect(noteOf(await say('unknown'))?.value).toBe(MAYBE)
   })
 
-  it('says nothing when the resolver says nothing, does not answer, or the call sets no record', async () => {
-    expect((await ask(undefined)).spec.facts.chips).toEqual([])
-    expect((await ask(new Error('no answer'))).spec.facts.chips).toEqual([])
-    const claim = await ask('inherited', hexToBytes(encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf('alice')] }).slice(2)))
-    expect(claim.asked).toEqual([])
-    expect(claim.spec.facts.chips.map((chip) => chip.text)).not.toContain(INHERITED.text)
+  it('says nothing when the resolver says the name has records of its own, and the cautious words when it says nothing', async () => {
+    const own = await say('set')
+    expect(noteOf(own)).toBeUndefined()
+    expect(own.saidBy).toBeUndefined()
+    expect(noteOf(await say(undefined))?.value).toBe(MAYBE)
+  })
+
+  it('ignores the word of a caller that is not the resolver answering for the contract, and draws the cautious words', async () => {
+    expect(noteOf(await say('inherited', SITE))?.value).toBe(MAYBE)
+  })
+
+  it('says it of a call that sets a record and of no other', async () => {
+    const claim = await say('inherited', PRINCIPAL, hexToBytes(encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf('alice')] }).slice(2)))
+    expect(noteOf(claim)).toBeUndefined()
+    expect(claim.saidBy).toBeUndefined()
   })
 })
 

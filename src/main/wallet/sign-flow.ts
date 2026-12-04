@@ -4,7 +4,7 @@
 // (`CryptoProvider.read`), shown under its name, and the rating and the shell's own lines are read from the bytes the Account will
 // hash and from nothing a page said. Nothing is signed for an answer that came after the call ended.
 import { fail } from '../../broker/errors.js'
-import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS } from '../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS } from '../../broker/policy/principal.js'
 import type { AccountRefusal, CipherRequest, CipherResult, SignRequest } from '../../wallet/account.js'
 import type { BtcDecoderContext } from '../../wallet/btc/btc-decoder.js'
 import type { CryptoFacts, CryptoIdentity, CryptoProvider, PlainValue, ReadHints } from '../../wallet/crypto.js'
@@ -242,7 +242,7 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
   const headers: readonly LogHeader[] = 'kind' in work.entry ? [work.entry] : work.entry
   const record = (outcome: SigningLogEntry['outcome']): void => {
     for (const header of headers) {
-      deps.log.append({ ...header, at: deps.now(), principal: WALLET_SERVED_INTERNALS.includes(session.principal) || session.principal === NAMES_PRINCIPAL ? session.root : session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
+      deps.log.append({ ...header, at: deps.now(), principal: WALLET_SERVED_INTERNALS.includes(session.principal) ? session.root : session.principal, accountEntryId: session.address.accountEntryId, accountId: session.address.accountId, outcome })
     }
   }
   // What ends the work after Confirm: the call ending, the person's Cancel, or the page leaving. Each says the same to the Account (its signal) and to the page (the refusal that fits).
@@ -338,7 +338,7 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
   }
 }
 
-export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore, explained?: ConfirmExplained, readBy?: ReadBy): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
+export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmFacts, risk: ConfirmSpec['risk'], operationScore: OperationScore, explained?: ConfirmExplained, readBy?: ReadBy, saidBy?: string): Promise<{ spec: ConfirmSpec, place: AskPlace }> {
   const { session, context } = common
   mustBeWanted(context)
   const place = placeOf(session.parties, deps.places)
@@ -354,6 +354,7 @@ export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmF
       code: common.code,
       facts,
       ...(readBy === undefined ? {} : { readBy }),
+      ...(saidBy === undefined ? {} : { saidBy }),
       operationScore,
       risk,
       ...(explained === undefined ? {} : { explained }),
@@ -368,6 +369,8 @@ export interface RequestReading {
   readonly facts: ConfirmFacts
   /** Who read `facts`: set only when the Crypto of the job answered them. */
   readonly readBy?: ReadBy
+  /** The integration whose words a line of the request's box holds: a declared name call carries the answering integration's word on the name's other records. */
+  readonly saidBy?: string
   readonly risk: ConfirmSpec['risk']
   readonly score: OperationScore
   readonly explained?: ConfirmExplained
@@ -400,7 +403,7 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   mustBeWanted(context)
   const decoded = given !== undefined ? withWarnings(given.facts, screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
   const read = named?.changed === true ? withChangedCodeDanger(decoded) : decoded
-  const asRead = withNotes(withRows(withCautions(read, job.cautions ?? []), [...job.rows ?? [], ...named?.rows ?? []]), job.notes ?? [])
+  const asRead = withNotes(withRows(withCautions(read, job.cautions ?? []), [...job.rows ?? [], ...named?.rows ?? []]), [...job.notes ?? [], ...named?.notes ?? []])
   const rating = named?.rating ?? await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
   // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words and the risk the wallet gave them.
   const called = given !== undefined && screening.call !== undefined && screening.contract !== undefined
@@ -409,9 +412,13 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   if (called !== undefined) say(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
   const readBy: ReadBy | undefined = given?.by === undefined ? undefined : readByOf(deps, given.by)
+  const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender)
+  // A line the request's box holds that no signed byte gave is the answering integration's own word, so the box is captioned with its name.
+  const saidBy = named?.used === true && named.nameCall !== undefined && readBy === undefined && (named.notes?.length ?? 0) > 0 ? named.nameCall.integration : undefined
   return {
-    facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender),
+    facts,
     ...(readBy === undefined ? {} : { readBy }),
+    ...(saidBy === undefined ? {} : { saidBy }),
     risk: given === undefined ? 'severe' : called?.risk.risk ?? screening.risk,
     score: rating.score,
     ...(words?.kind === 'explained' ? { explained: words.explained } : {})
@@ -430,7 +437,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
   await pinKeysFor(session, request)
   mustBeWanted(context)
   const reading = await readRequest(deps, job)
-  const { spec, place } = await frame(deps, job, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy)
+  const { spec, place } = await frame(deps, job, reading.facts, reading.risk, reading.score, reading.explained, reading.readBy, reading.saidBy)
   return await confirmed(deps, {
     session,
     context,

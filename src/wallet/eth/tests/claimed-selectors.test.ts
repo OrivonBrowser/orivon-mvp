@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest'
 import { selectorOf } from '../abi-read.js'
 import { CLAIMED_SELECTORS, CLAIMED_SIGNATURES, PINNED_CONTRACTS, isClaimedSelector, isPinnedContract } from '../claimed-selectors.js'
 import { ETHFS_CREATE_SIGNATURES, ETHFS_FACTORY, ETHFS_FILE_STORE } from '../decoders/ethfs.js'
-import { SET_CONTENTHASH_SIGNATURES } from '../decoders/ens-resolver.js'
 import { DEPOSIT_SIGNATURES, THORCHAIN_ROUTERS } from '../decoders/thorchain-router.js'
 import { EXECUTE, EXECUTE_WITH_DEADLINE } from '../decoders/universal-router-parse.js'
 import { KNOWN_CALL_SIGNATURES } from '../eth-calldata.js'
@@ -71,9 +70,9 @@ describe('every reader of the browser is held', () => {
     for (const signature of KNOWN_CALL_SIGNATURES) expect(isClaimedSelector(selectorOf(signature)), signature).toBe(true)
   })
 
-  it('holds the two spellings of setContenthash the ENS resolver reader matches', () => {
-    expect(Object.values(SET_CONTENTHASH_SIGNATURES)).toHaveLength(2)
-    for (const signature of Object.values(SET_CONTENTHASH_SIGNATURES)) expect(isClaimedSelector(selectorOf(signature)), signature).toBe(true)
+  it('leaves setContenthash to the declaration of a name system, since no reader of the wallet words it', () => {
+    expect(isClaimedSelector(selectorOf('setContenthash(bytes32,bytes)'))).toBe(false)
+    expect(isClaimedSelector(selectorOf('setContenthash(bytes,bytes)'))).toBe(false)
   })
 
   it("holds the Universal Router's two execute selectors", () => {

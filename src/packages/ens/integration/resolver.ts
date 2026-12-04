@@ -7,7 +7,8 @@
 import { BaseError, ContractFunctionRevertedError, createPublicClient, custom, decodeErrorResult, decodeFunctionResult, encodeFunctionData, hexToBytes, parseAbi, toFunctionSelector, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash, packetToBytes } from 'viem/ens'
-import { RESOLVER_TITLES, mostSpecificFailure, ResolutionError } from '../../../protocols/resolution/records.js'
+import { mostSpecificFailure, ResolutionError } from '../../../protocols/resolution/records.js'
+import { ENS_NAME } from './declaration.js'
 import type { NameRecord, ResolutionFailure } from '../../../protocols/resolution/records.js'
 import type { NameResolver, ResolveOptions } from '../../../protocols/resolution/providers.js'
 import type { StepReport } from '../../../protocols/resolution/progress.js'
@@ -357,7 +358,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
 
   return {
     id: 'ens',
-    title: RESOLVER_TITLES.ens,
+    title: ENS_NAME,
     namespaces: ['.eth'],
     unprovenAnswerBy: (outcome) => unprovenWord.get(outcome),
     async resolve (host, signal = new AbortController().signal, report, asked?: ResolveOptions) {

@@ -8,7 +8,6 @@ import { encodeContenthash } from '../../../../protocols/ens/contenthash-encode.
 import { ethPayload } from '../../../sign-payloads/eth.js'
 import { createEthDecoder } from '../../eth-decoder.js'
 import type { EthDecoderContext } from '../../eth-decoder.js'
-import { INHERITED_WORDS, MAYBE_INHERITED_WORDS } from '../name-calls.js'
 import type { NameCallAnswer, NameCallContext } from '../name-calls.js'
 
 // A name given to a declared function only as its hash: shown as a name only when a candidate the chain carries hashes to it.
@@ -105,33 +104,5 @@ describe('a name given to a declared function as its hash', () => {
     const unknown = line(claim, { names: ['bob.fixturens'] })
     expect(headlineOf(unknown)).toBe('Register a name')
     expect(chipsOf(unknown)).toContain(UNKNOWN_NAME)
-  })
-})
-
-describe('what the resolver says of the name\'s other records', () => {
-  const data = setContent('alice.fixturens', IPNS)
-
-  it('warns in the two sets of words when a record is set and the resolver says they are inherited or may be', () => {
-    expect(chipsOf(line(data, { names: ['alice.fixturens'], now: nowIs(IPFS), otherRecords: 'inherited' }))).toContain(INHERITED_WORDS)
-    expect(chipsOf(line(data, { names: ['alice.fixturens'], now: nowIs(IPFS), otherRecords: 'unknown' }))).toContain(MAYBE_INHERITED_WORDS)
-    expect(INHERITED_WORDS).toBe('Its inherited address and records stop applying once sent')
-    expect(MAYBE_INHERITED_WORDS).toBe('Any inherited address and records stop applying once sent')
-  })
-
-  it('says one of them and never both, and nothing when the resolver says neither', () => {
-    const inherited = chipsOf(line(data, { names: ['alice.fixturens'], now: nowIs(IPFS), otherRecords: 'inherited' }))
-    expect(inherited).not.toContain(MAYBE_INHERITED_WORDS)
-    const none = chipsOf(line(data, { names: ['alice.fixturens'], now: nowIs(IPFS) }))
-    expect(none).not.toContain(INHERITED_WORDS)
-    expect(none).not.toContain(MAYBE_INHERITED_WORDS)
-  })
-
-  it('says it of a record being set and of no other call', () => {
-    const claim = encodeFunctionData({ abi, functionName: 'reserveByHash', args: [namehash('alice.fixturens')] })
-    expect(chipsOf(line(claim, { names: ['alice.fixturens'], otherRecords: 'inherited' }))).not.toContain(INHERITED_WORDS)
-  })
-
-  it('says it whether the name is known or not', () => {
-    expect(chipsOf(line(data, { now: nowIs(IPFS), otherRecords: 'unknown' }))).toEqual(expect.arrayContaining([UNKNOWN_NAME, MAYBE_INHERITED_WORDS]))
   })
 })

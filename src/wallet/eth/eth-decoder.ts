@@ -8,8 +8,6 @@ import { parseUnsignedTransaction, type EthTransaction } from '../sign-payloads/
 import { readTypedData } from '../sign-payloads/eth-typed-data.js'
 import { readKnownCall, selectorOf } from './eth-calldata.js'
 import { readEthfsCall } from './decoders/ethfs.js'
-import { readNameRecordCall } from './decoders/ens-resolver.js'
-import type { NameChangeContext } from './decoders/ens-resolver.js'
 import { NAME_CALL_CODE_CHANGED, nameCallCodeChanged, readNameCall } from './decoders/name-calls.js'
 import type { NameCallContext } from './decoders/name-calls.js'
 import { readThorchainRouterCall } from './decoders/thorchain-router.js'
@@ -22,7 +20,6 @@ import { typedDataReading } from './eth-typed-facts.js'
 
 /** What only the wallet knows about the request in hand. Each part is used only when the payload proves it fits. */
 export interface EthDecoderContext {
-  readonly nameChange?: NameChangeContext
   readonly nameCall?: NameCallContext
 }
 
@@ -60,8 +57,6 @@ function transactionReading (tx: EthTransaction, context: EthDecoderContext): Et
   if (tx.data.length === 0) {
     return { kind: 'transfer', headline: `Send ${nativeAmount(tx.chainId, tx.value)} to ${shortAddress(to)}`, rows, warnings, ...chain }
   }
-  const renamed = readNameRecordCall(to, tx.chainId, tx.data, tx.value, feeRow(tx), context.nameChange)
-  if (renamed !== null) return { ...renamed, warnings: [...renamed.warnings, ...warnings], ...chain }
   const routed = ROUTER_READERS.reduce<EthReading | null>((found, read) => found ?? read(to, tx.chainId, tx.data, tx.value), null)
   if (routed !== null) return { ...routed, rows: [...routed.rows, feeRow(tx)], warnings: [...routed.warnings, ...warnings], ...chain }
   const call = readKnownCall(to, tx.chainId, tx.data)

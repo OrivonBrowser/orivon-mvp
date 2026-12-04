@@ -4,7 +4,7 @@
 // page was no tab, nothing is asked. Only a chain with no site at its root, a background integration's own work, has no
 // tab to ask on, and is asked on the wallet's page instead.
 import { AGENT_ORIGIN } from '../../builtin-agent/declaration.js'
-import { NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
+import { PAYMENTS_PRINCIPAL, WALLET_SERVED_INTERNALS, parsePrincipal } from '../../broker/policy/principal.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { ProviderLook } from '../../trust/provider-look.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
@@ -101,11 +101,11 @@ function integrationLabel (principal: string): string {
  */
 export async function askingFor (place: Place, parties: ServedParties, scoreOf: (contents: unknown, origin: string) => Promise<SiteScore>): Promise<Asking> {
   if (place.kind === 'anchored' && place.payment === true) return { asker: { kind: 'internal', label: place.principal === OWN_SEND_ORIGIN ? 'A send from your wallet' : `A payment in progress (${siteWords(place.principal)})` } }
-  if (place.kind === 'anchored') return { asker: { kind: 'internal', label: integrationLabel(WALLET_SERVED_INTERNALS.includes(parties.caller) || parties.caller === NAMES_PRINCIPAL ? place.principal : parties.caller) } }
+  if (place.kind === 'anchored') return { asker: { kind: 'internal', label: integrationLabel(WALLET_SERVED_INTERNALS.includes(parties.caller) ? place.principal : parties.caller) } }
   if (place.kind === 'none') return { asker: { kind: 'internal', label: 'Unknown' } }
   if (place.root === OWN_SEND_ORIGIN && isOwnSend(parties)) return { asker: { kind: 'internal', label: 'Your wallet' } }
-  // A payment signs in the name of the site it pays, a series of file transactions in the name of the site that stores the files, and a name change in the name of the site that asked for it: the sheet names that site, never the browser's own caller.
-  if (parties.caller === place.root || WALLET_SERVED_INTERNALS.includes(parties.caller) || parties.caller === NAMES_PRINCIPAL) {
+  // A payment signs in the name of the site it pays and a series of file transactions in the name of the site that stores the files: the sheet names that site, never the browser's own caller.
+  if (parties.caller === place.root || WALLET_SERVED_INTERNALS.includes(parties.caller)) {
     const score = await scoreOf(place.contents, place.root).catch((): SiteScore => ({ level: null }))
     return { asker: { kind: 'site', origin: shown(place.root), scoreLevel: score.level, ...(score.provider === undefined ? {} : { provider: score.provider }), ...(score.look === undefined ? {} : { look: score.look }) } }
   }

@@ -21,8 +21,6 @@ import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletCoreProviders, createWalletProviders } from './code-providers.js'
 import type { WalletProvidersDeps } from './code-providers.js'
 import { createNameCalls } from './name-call-context.js'
-import { createNameChangeBook } from './name-change-book.js'
-import { seatNameChanges } from './name-change-seat.js'
 import { seatedPublishedAddresses } from './published-seat.js'
 import { createSendBook } from './send-book.js'
 import { seatSendBook } from './send-book-seat.js'
@@ -131,8 +129,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   }
   const reads = createNetReads({ callInternal: (...call) => standards.router.callInternal(...call), now, routedApp: (origin) => ctx.routes?.hub.isApp(origin) === true && ctx.routes.hub.isRouted(origin) })
   const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
-  const nameChanges = createNameChangeBook()
-  seatNameChanges(nameChanges)
   const sends = createSendBook()
   seatSendBook(sends)
   const nameCalls = createNameCalls({
@@ -146,7 +142,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   // The grant of the series group a series was confirmed under is watched from the broker's own grants: one the person removes stops the series at the next step, and one that
   // ended with the site's last page does not (`series-grant.ts`). The shell's count of open pages tells the two apart: it is already zero when the broker is told the visit ended.
   const seriesGrants = (principal: string, root: string) => watchSeriesGrant(seriesGrantPorts(ctx.broker, hasOpenDocument), principal, root)
-  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges, nameCalls, sends, series: wallet.series, seriesGrants }
+  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameCalls, sends, series: wallet.series, seriesGrants }
   const providers = [...createWalletProviders(providerDeps).map((provider) => ({ provider, core: false })), ...createWalletCoreProviders(providerDeps).map((provider) => ({ provider, core: true }))]
   const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 

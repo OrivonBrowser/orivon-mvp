@@ -45,11 +45,6 @@ export interface NameCallContext {
    * leaves the call drawn with the hash alone. Never used for a name given in any other form.
    */
   readonly names?: readonly string[]
-  /**
-   * What the answering resolver says of the name's other records when a record is set: `inherited`, the name has none of its own and reads a default the change
-   * ends; `unknown`, the resolver does not say. Left out when it says neither. Used only for a call that sets a record.
-   */
-  readonly otherRecords?: 'inherited' | 'unknown'
 }
 
 /** Said, with today's unknown-call sheet, when the contract's code is no longer the code the declaration was checked against. A chip is cut at 64 characters. */
@@ -67,9 +62,9 @@ const NOT_THE_SIGNER = 'That address will be able to change every record of the 
 const REMOVES_MANAGER = 'This removes the manager'
 const HELD_ELSEWHERE = 'This name already belongs to another address'
 const NAME_NOT_KNOWN = 'The browser cannot tell which name this changes'
-/** Said when a write gives a name a record of its own on a resolver whose default record the name has been reading. A chip is cut at 60 characters. */
+/** Said, as the answering integration's own word, when a write gives a name a record of its own on a resolver whose default record the name has been reading. */
 export const INHERITED_WORDS = 'Its inherited address and records stop applying once sent'
-/** Said when the resolver does not say whether the name has a record of its own. */
+/** Said, as the answering integration's own word, when the call carries no word on whether the name has a record of its own, or the integration does not say. */
 export const MAYBE_INHERITED_WORDS = 'Any inherited address and records stop applying once sent'
 /** What the headline calls a name the browser cannot tell. */
 const A_NAME = 'a name'
@@ -414,8 +409,6 @@ export function readNameCall (contract: string, chainId: bigint, data: Uint8Arra
         if ((match.context.published ?? []).some((one) => one.toLowerCase() === next.content?.toLowerCase())) afterFee.push({ label: 'Published here', value: PUBLISHED })
         else warnings.push(NOT_PUBLISHED)
       }
-      if (match.context.otherRecords === 'inherited') warnings.push(INHERITED_WORDS)
-      else if (match.context.otherRecords === 'unknown') warnings.push(MAYBE_INHERITED_WORDS)
       break
     }
     case 'clear-record':

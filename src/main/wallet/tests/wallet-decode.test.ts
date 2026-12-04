@@ -14,13 +14,6 @@ const tx = { type: 'eip1559', chainId: 1, nonce: 1, gas: 80_000n, maxFeePerGas: 
 const payload = ethPayload('eth-transaction', hexToBytes(serializeTransaction(tx).slice(2)))
 
 const decode = createWalletDecoder((code) => code === 'ETH_0_1' ? { decoder: { kind: 'builtin', id: 'eth-0-1' } } : null)
-const nameChange = { name: 'site.eth', resolver: RESOLVER, previous: new Uint8Array(0), previousProven: true, published: [] as string[] }
 
 describe('the decoder made for one Ethereum request', () => {
-  it('names the name when the request comes with what the wallet read, and only for that request', async () => {
-    const named = await decode('ETH_0_1', payload, undefined, { nameChange })
-    expect(named.ok && named.facts).toContain('Name: site.eth')
-    const alone = await decode('ETH_0_1', payload)
-    expect(alone.ok && alone.facts).not.toContain('site.eth')
-  })
 })
