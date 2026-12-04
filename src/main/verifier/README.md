@@ -336,7 +336,7 @@ question drawn by the browser.
 With the setting off a node runs direct beside the whole-browser tunnel, and the proxy question goes to the session that follows the system
 alone (`systemProxyFor`), because the default session answers with the tunnel's own front. [`node-route.ts`](node-route.ts) holds the
 three answers the rest asks (`nodesRunThroughTunnel`, `nodesMayServeTunnelSites`, `nodesFollowTunnel`); `buildHostConfig` hands the host
-`tunnelSitesReadNodes` and `ethereumOutside` from them. The Ethereum light client follows the same setting: outside the tunnel when it
+`tunnelSitesReadNodes` and `ethereumOutside` from them. `nodesMayServeTunnelSites(tunnel)` is the one rule for what a website in a tunnel's profile may read of the nodes, and any reader of `ipfs://` or `bzz://` for such a website asks it: true only when the nodes run through that same tunnel, so with the setting off (its default) a node that connects directly is never read by a tunnelled website, whose IPFS reads fall to the gateways that go through its own tunnel and whose Swarm reads are refused. The Ethereum light client follows the same setting: outside the tunnel when it
 is off, unless the system sets a proxy of its own. It does not start either when its files are
 missing or are not the ones the build pins ([`local-node-artifact.ts`](local-node-artifact.ts), checked once for
 each start, a restart included, with the proxy looked at first so nothing is read while one is set; the process
