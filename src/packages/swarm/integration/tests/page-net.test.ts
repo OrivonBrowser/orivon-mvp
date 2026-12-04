@@ -42,7 +42,7 @@ const rig = (received: readonly Datagram[] = []): { net: PageNet, sockets: Array
       connect: async () => { const one = socket(); sockets.push(one); return one },
       listen: async () => server(),
       udpBind: async () => { const one = datagrams(received); udp.push(one); return one },
-      lookup: async () => Array.from({ length: 100 }, (_, index): LookupAddress => ({ address: `8.8.8.${String(index)}`, family: 4 }))
+      lookup: async () => Array.from({ length: 100 }, (_, index): LookupAddress => ({ address: `8.8.8.${String(index)}`, family: 'IPv4' }))
     }
   }
 }
@@ -61,15 +61,15 @@ describe('the node\'s sockets over the page\'s net', () => {
   })
 
   it('drops a datagram to or from anything but a public resolver\'s port 53, and sends the others as the address that was checked', async () => {
-    const answer: Datagram = { address: '8.8.8.8', port: 53, data: new Uint8Array([1]) }
-    const stranger: Datagram = { address: '8.8.4.4', port: 4000, data: new Uint8Array([2]) }
+    const answer: Datagram = { address: '8.8.8.8', port: 53, data: new Uint8Array([1]), family: 'IPv4' }
+    const stranger: Datagram = { address: '8.8.4.4', port: 4000, data: new Uint8Array([2]), family: 'IPv4' }
     const parts = rig([stranger, answer])
     const { net } = swarmNodeNet(parts.net)
     const socketOf = await net.udpBind({ port: 0 })
     const writer = socketOf.writable.getWriter()
-    await writer.write({ address: '8.8.8.8', port: 53, data: new Uint8Array([3]) })
-    await writer.write({ address: '10.0.0.1', port: 53, data: new Uint8Array([4]) })
-    await writer.write({ address: '8.8.8.8', port: 443, data: new Uint8Array([5]) })
+    await writer.write({ address: '8.8.8.8', port: 53, data: new Uint8Array([3]), family: 'IPv4' })
+    await writer.write({ address: '10.0.0.1', port: 53, data: new Uint8Array([4]), family: 'IPv4' })
+    await writer.write({ address: '8.8.8.8', port: 443, data: new Uint8Array([5]), family: 'IPv4' })
     expect(parts.udp[0]?.sent.map((datagram) => datagram.data[0])).toEqual([3])
     const reader = socketOf.readable.getReader()
     expect((await reader.read()).value).toEqual(answer)
