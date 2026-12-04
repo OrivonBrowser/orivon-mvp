@@ -52,7 +52,7 @@ function bridgeWith (registered: TunnelRun[], refusal?: unknown): HostNetBridge 
     netConnect: async () => await Promise.resolve({} as never),
     netConnectSecure: async () => await Promise.resolve({} as never),
     netListen: async () => await Promise.resolve({} as never),
-    netListenSecure: async () => await Promise.resolve({} as never)
+    netListenSecure: async () => await Promise.resolve({} as never),
     netUdpBind: async () => await Promise.resolve({} as never),
     netLookup: async () => await Promise.resolve([]),
     tunnel: { provide: (run) => { if (refusal !== undefined) throw refusal; registered.push(run) } }
