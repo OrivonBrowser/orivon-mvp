@@ -30,7 +30,7 @@ import type { CapabilityKind, Manifest } from '../../contracts/index.js'
  * capability failing to grant must not be read as that having failed.
  */
 export async function grantChangedCapabilities (
-  broker: Broker,
+  broker: Pick<Broker, 'grant'> & { readonly app: Pick<Broker['app'], 'grants'> },
   origin: string,
   manifest: Manifest,
   capabilities: readonly CapabilityKind[]

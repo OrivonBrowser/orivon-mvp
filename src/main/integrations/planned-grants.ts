@@ -1,15 +1,20 @@
 // The grants the install question lists for an integration, each with its risk from the one table: the grant of the type, and beside it the
-// ones an Account, a protocol, a network node and a background run ask for. Plain TypeScript over the declaration and the standards read.
-import type { Integration } from '../../contracts/index.js'
+// ones an Account, a protocol, a network node, a name resolver and a background run ask for, and one for each capability kind the declaration
+// lists. Plain TypeScript over the declaration and the standards read.
+import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
+import type { CapabilityKind, Integration } from '../../contracts/index.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { declaredNet, netGrantId, reachOf } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, codeGroupRisk, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROAD_RISK, BROWSER_CALLS_GRANT_ID, CAMERA_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, cameraAccessRow, capabilityRisk, codeGroupRisk, egressTypeRow, hidAccessRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { offerCapability } from '../consent/capability-row.js'
 import { browserCallsOf } from './browser-calls.js'
+import { GATEWAYS_GRANT_ID, gatewaysRow } from './gateway-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { integrationSays } from './planned-uses.js'
 import type { StandardsRead } from './planned-uses.js'
+import { principalManifest } from './principal-manifest.js'
 
 /** What the install prompt adds under an Account's grant: the browser cannot see what an Account does with a key it holds. */
 export const ACCOUNT_DETAIL = 'Orivon cannot stop an Account from signing without asking.'
@@ -34,6 +39,47 @@ export interface PlannedGrant {
   readonly startsOff?: true
   /** The codes the grant is for, when asking again depends on them: an update that adds one the person did not accept asks the grant again. */
   readonly covers?: readonly string[]
+  /** The capability kind the row asks for, when it is one the declaration lists in `capabilities`: the ledger holds it, never the integration's record. */
+  readonly capability?: CapabilityKind
+}
+
+/** The id prefix of the row that asks for one capability kind of the declaration's `capabilities`. */
+const CAPABILITY_GRANT_PREFIX = 'capability:'
+
+/** The id of the row that asks for `kind`. */
+export const capabilityGrantId = (kind: CapabilityKind): string => `${CAPABILITY_GRANT_PREFIX}${kind}`
+
+/** The id of the one row an update of an integration that holds keys asks, whatever it changes. It is a question only: nothing records it. */
+export const UPDATE_KEYS_GRANT_ID = 'update-keys'
+
+/**
+ * The rows of an answer that the integration's record keeps. A capability kind is held by the ledger as a site's is, and the row that asks again
+ * for an update of an integration that holds keys is answered by the update itself, so neither is written into the record.
+ */
+export function keptInRecord<Row extends { readonly id: string }> (rows: readonly Row[]): readonly Row[] {
+  return rows.filter((row) => !row.id.startsWith(CAPABILITY_GRANT_PREFIX) && row.id !== UPDATE_KEYS_GRANT_ID)
+}
+
+/** The version a row is worded under: the words and the risk of a kind do not depend on it. */
+const ROW_VERSION = '0.0.0'
+
+/**
+ * One required row for each kind the declaration lists in `capabilities`, in the words a site's prompt uses for the same kind and with the one
+ * risk table's risk for the patterns the declaration names. A kind the declaration's own limits would not let be granted draws no row.
+ */
+function capabilityRowsOf (declaration: Integration): readonly PlannedGrant[] {
+  if (declaration.capabilities === undefined) return []
+  const manifest = principalManifest(declaration, ROW_VERSION)
+  return (Object.keys(patternSetFromCapabilities(declaration.capabilities)) as CapabilityKind[]).flatMap((kind): PlannedGrant[] => {
+    const offer = offerCapability(manifest, kind)
+    return offer === undefined ? [] : [{ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offer.patterns), words: offer.message, optional: false, own: true, capability: kind }]
+  })
+}
+
+/** The row an update of `declaration` asks when the integration holds keys, even if it asks for nothing more: the code that holds them is replaced. */
+export function keyUpdateRow (declaration: Integration, risk: number = BROAD_RISK): PlannedGrant {
+  const what = declaration.type === 'account' ? 'the code that holds your keys' : 'the code that builds what your account signs'
+  return { id: UPDATE_KEYS_GRANT_ID, risk, words: `Replaces ${what}`, optional: false, own: true }
 }
 
 /** The second line of the row of a server an integration declares: an optional one says it is off, and both give the integration's own reason, led by its name as a use's is. */
@@ -85,12 +131,14 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
       ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : declaration.type === 'search' && declaration.keyword !== undefined ? { detail: keywordDetail(declaration.name, declaration.keyword) } : {}) }
       : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true },
     ...netGrantsOf(declaration),
+    ...capabilityRowsOf(declaration),
     ...(devices === undefined ? [] : [{ id: HID_GRANT_ID, risk: devices.risk, words: devices.words, optional: true }]),
     ...(camera === undefined ? [] : [{ id: CAMERA_GRANT_ID, risk: camera.risk, words: camera.words, optional: true }]),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
     ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }]),
     ...(browserCalls === undefined ? [] : [{ id: BROWSER_CALLS_GRANT_ID, risk: browserCalls.risk, words: browserCalls.words, optional: false, own: true, detail: browserCalls.detail, covers: browserCalls.codes }]),
-    ...(declaration.type === 'name-resolution' && declaration.contracts !== undefined && declaration.contracts.length > 0 ? [{ id: NAME_CALLS_GRANT_ID, ...nameCallsRow(declaration.contracts), optional: false, own: true }] : [])
+    ...(declaration.type === 'name-resolution' && declaration.contracts !== undefined && declaration.contracts.length > 0 ? [{ id: NAME_CALLS_GRANT_ID, ...nameCallsRow(declaration.contracts), optional: false, own: true }] : []),
+    ...(declaration.type === 'name-resolution' && declaration.gateways !== undefined && declaration.gateways.length > 0 ? [{ id: GATEWAYS_GRANT_ID, ...gatewaysRow(declaration.gateways), optional: false, own: true }] : [])
   ]
 }
 
